@@ -1,0 +1,48 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, render } from "@testing-library/react"
+
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import type { Act } from "../../../../packages/view/src/index"
+import { askIn, asksUnder, LiveData, NO_LIVE_DATA, openGarden, Reading, tendyIn, type Live } from "./live"
+
+afterEach(cleanup)
+
+const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, act: (act) => void acts.push(act) })
+
+const named = (id: string) => (
+  <Reading find={({ data }) => tendyIn(data, id)} missing={`No Tendy called "${id}" is here.`}>
+    {(tendy) => <b>{tendy.name}</b>}
+  </Reading>
+)
+
+test("a reading part draws what the live data holds under the name it was given", () => {
+  const view = render(<LiveData live={liveOf([])}>{named("t-moss")}</LiveData>)
+  expect(view.getByText("moss").tagName).toBe("B")
+})
+
+test("a name the live data does not hold draws one plain line saying so", () => {
+  const view = render(<LiveData live={liveOf([])}>{named("nobody")}</LiveData>)
+  expect(view.container.textContent).toBe('No Tendy called "nobody" is here.')
+})
+
+test("with no live data above it, a reading part says so and draws nothing invented", () => {
+  const view = render(named("t-moss"))
+  expect(view.container.textContent).toBe(NO_LIVE_DATA)
+})
+
+test("an ask is read with its asker, and the asks under a garden are its own and every garden inside it", () => {
+  const live = liveOf([])
+  expect(askIn(live, "ask-cap")?.who.name).toBe("tidal wren")
+  expect(askIn(live, "nobody")).toBeNull()
+  expect(asksUnder(live, TendyId.spelled("t-moss")).map((ask) => String(ask.ask))).toEqual(["ask-cap", "ask-gate"])
+  expect(asksUnder(live, TendyId.spelled("t-fern"))).toEqual([])
+})
+
+test("a part sends what a press does as the app's own act", () => {
+  const acts: Act[] = []
+  void openGarden(liveOf(acts), TendyId.spelled("t-fern"))
+  expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-fern") } }])
+})
