@@ -9,12 +9,11 @@ import { drawnLive } from "../seen-live"
 
 afterEach(cleanup)
 
-test("a Need shows the question its ask holds, and pressing it opens the garden that asks", () => {
+test("a Need shows the question its ask holds, and its Open press opens the garden that asks", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Need("ask-cap")])', fixture())
-  const need = view.getByRole("button", { name: /Cap per endpoint, or per plan\?/ })
-  expect(need.textContent).toContain("tidal wren")
-  expect(need.textContent).toContain("Open")
-  fireEvent.click(need)
+  expect(view.getByText("Cap per endpoint, or per plan?")).toBeTruthy()
+  expect(view.getByText("tidal wren asks")).toBeTruthy()
+  fireEvent.click(view.getByRole("button", { name: "Open" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-tidal-wren") } }])
 })
 

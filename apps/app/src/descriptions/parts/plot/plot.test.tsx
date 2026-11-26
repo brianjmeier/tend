@@ -12,13 +12,14 @@ afterEach(cleanup)
 
 const open = (tendy: string): Act => ({ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled(tendy) } })
 
-test("a Plot shows its garden's Tendy, role, how long it has grown and where, and pressing its name steps in", () => {
+test("a Plot shows its garden's Tendy, role, how long it has grown and where, and its Step in press steps in", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Builder")).toBeTruthy()
   expect(plot.getByText("Working. Growing for 3h on Home's machine.")).toBeTruthy()
   expect(view.container.querySelector('[data-sprite="role-1"][data-pose="working"]')).not.toBeNull()
-  fireEvent.click(plot.getByRole("button", { name: "moss" }))
+  expect(plot.getByRole("heading", { name: "moss" })).toBeTruthy()
+  fireEvent.click(plot.getByRole("button", { name: "Step in" }))
   expect(seen.acts).toEqual([open("t-moss")])
 })
 
