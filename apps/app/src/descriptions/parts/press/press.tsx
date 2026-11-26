@@ -2,8 +2,8 @@ import { useTriggerAction } from "@openuidev/react-lang"
 import type { z } from "zod/v4"
 
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
-import { Icon } from "../../icons"
-import { pressClass } from "../../primitives"
+import { Icon } from "../../../kit/icons"
+import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 
 function Pressed({ word, glyph, does }: z.infer<typeof Press.props>) {

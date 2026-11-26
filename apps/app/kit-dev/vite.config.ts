@@ -19,7 +19,7 @@ export default defineConfig({
   root,
   cacheDir: `${repository}.cache/tend/vite-kit`,
   plugins: [noDaemon, tailwindcss(), react()],
-  resolve: { alias: { "@openuidev/devtools": `${repository}apps/app/src/kit/no-devtools.ts` } },
+  resolve: { alias: { "@openuidev/devtools": `${repository}apps/app/src/descriptions/no-devtools.ts` } },
   server: {
     host: "127.0.0.1",
     cors: false,
