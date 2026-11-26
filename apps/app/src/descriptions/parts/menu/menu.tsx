@@ -8,11 +8,11 @@ import { cx, Icon } from "../../../kit/icons"
 import { ITEM, POPUP } from "../../../kit/menu"
 import { Nothing, drawn } from "../drawing"
 import { useInBox } from "../overlay/covering"
-import { pressesIn, type Pressable } from "./pressed"
+import { heldPresses, type HeldPress } from "./held-presses"
 
-type Listed = { readonly name: string; readonly presses: readonly Pressable[]; readonly onPress: (press: Pressable) => void; readonly onClose: () => void }
+type Listed = { readonly name: string; readonly presses: readonly HeldPress[]; readonly onPress: (press: HeldPress) => void; readonly onClose: () => void }
 
-function Word({ press }: { readonly press: Pressable }) {
+function Word({ press }: { readonly press: HeldPress }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
       <span className="flex-none text-muted">
@@ -83,7 +83,7 @@ function BoxMenu({ name, presses, onPress, onClose }: Listed) {
 function Listing({ name, closes, children }: z.infer<typeof Menu.props>) {
   const trigger = useTriggerAction()
   const inBox = useInBox()
-  const presses = pressesIn(Menu.holds, children)
+  const presses = heldPresses(Menu.holds, children)
   const listed: Listed = { name, presses, onPress: (press) => void trigger(press.word, undefined, press.does), onClose: () => void trigger(name, undefined, closes) }
   if (presses.length === 0) return <Nothing />
   return inBox ? <BoxMenu {...listed} /> : <WindowMenu {...listed} />

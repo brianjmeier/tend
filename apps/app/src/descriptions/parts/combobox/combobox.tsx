@@ -8,14 +8,14 @@ import { Icon } from "../../../kit/icons"
 import { PaletteRow } from "../../../kit/palette"
 import { Kbd } from "../../../kit/primitives"
 import { drawn } from "../drawing"
-import { pressesIn, type Pressable } from "../menu/pressed"
+import { heldPresses, type HeldPress } from "../menu/held-presses"
 import { Cover } from "../overlay/covering"
 
 const NOTHING_BY_THAT_NAME = "Nothing by that name."
 
-type Shown = { readonly press: Pressable; readonly match: SearchMatch }
+type Shown = { readonly press: HeldPress; readonly match: SearchMatch }
 
-const narrowed = (presses: readonly Pressable[], query: string): readonly Shown[] => {
+const narrowed = (presses: readonly HeldPress[], query: string): readonly Shown[] => {
   const score = searchScorer(query)
   return presses
     .flatMap((press) => {
@@ -38,8 +38,8 @@ function Narrowing({ name, closes, children }: z.infer<typeof Combobox.props>) {
   const [query, setQuery] = useState("")
   const [at, setAt] = useState<number | null>(null)
   const list = useId()
-  const shown = narrowed(pressesIn(Combobox.holds, children), query)
-  const press = (one: Pressable) => void trigger(one.word, undefined, one.does)
+  const shown = narrowed(heldPresses(Combobox.holds, children), query)
+  const press = (one: HeldPress) => void trigger(one.word, undefined, one.does)
   const rowId = (index: number) => `${list}-${index}`
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const step = STEPS[event.key]

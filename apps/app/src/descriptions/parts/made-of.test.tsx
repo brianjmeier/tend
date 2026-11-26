@@ -27,25 +27,25 @@ const generic = () => {
   return look
 }
 
-const pressesIn = (root: HTMLElement, words: readonly string[]): readonly string[] =>
+const pressLooks = (root: HTMLElement, words: readonly string[]): readonly string[] =>
   words.map((word) => [...root.querySelectorAll("button")].find((button) => button.textContent === word)?.getAttribute("class") ?? `no press ${word}`)
 
 test("a Plot is the kit's Card holding its Title and a Press that steps in", () => {
   const look = generic()
   const { container } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture()).view
-  expect([classOf(container, "article"), classOf(container, "article h2"), ...pressesIn(container, ["Step in"])]).toEqual([look.card, look.title, look.press])
+  expect([classOf(container, "article"), classOf(container, "article h2"), ...pressLooks(container, ["Step in"])]).toEqual([look.card, look.title, look.press])
 })
 
 test("a Piece is the kit's Card holding its Title, a Meter for its checks and a Press that steps in", () => {
   const look = generic()
   const { container } = drawnLive('root = Stack("stack", [Piece("Rate limiter", "t-reed", "Carrying it to main.", "#482", 11, 12, [])])', fixture()).view
-  expect([classOf(container, "article"), classOf(container, "article h2"), classOf(container, '[role="progressbar"]'), ...pressesIn(container, ["Step in"])]).toEqual([look.card, look.title, look.meter, look.press])
+  expect([classOf(container, "article"), classOf(container, "article h2"), classOf(container, '[role="progressbar"]'), ...pressLooks(container, ["Step in"])]).toEqual([look.card, look.title, look.meter, look.press])
 })
 
 test("a Hold's two presses and a Need's Open are the kit's Press", () => {
   const look = generic()
   const hold = drawnLive('root = Stack("stack", [Hold("t-pale-rush", "the migration", "It drops a column.", @Do("lift"), @Do("keep")), Need("ask-cap")])', fixture()).view.container
-  expect(pressesIn(hold, ["Let it go ahead", "Keep it held", "Open"])).toEqual([look.press, look.press, look.press])
+  expect(pressLooks(hold, ["Let it go ahead", "Keep it held", "Open"])).toEqual([look.press, look.press, look.press])
 })
 
 test("a Decision sits on the kit's Card, and Machines lists its rows on one with the kit's Badges", () => {
