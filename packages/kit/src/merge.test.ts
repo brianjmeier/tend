@@ -1,33 +1,34 @@
 import { describe, expect, test } from "bun:test"
 
-import { DESCRIPTION_CHARS, describedWith } from "./describe"
+import { DESCRIPTION_CHARS, merged } from "./merge"
+import { KIT_VERSION } from "./version"
 
 const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', 'ship = Press("Ship it", "play", @Do("ship"))'].join("\n")
 
 const keptOf = (kept: string, statements: string): string => {
-  const merged = describedWith(kept, statements)
-  if (merged.kind !== "described") throw new Error(`the description was refused: ${merged.reasons.join(" ")}`)
-  return merged.text
+  const written = merged(kept, statements)
+  if (written.kind !== "described") throw new Error(`the description was refused: ${written.reasons.join(" ")}`)
+  return written.text
 }
 
 describe("a garden's description, merged by statement name", () => {
   test("written over nothing, it keeps what root reaches, drops a statement root does not reach and names it, and leaves out a statement written as null", () => {
-    expect(describedWith("", `${GARDEN}\nstray = Text("Nobody reaches me")\ngone = null`)).toEqual({ kind: "described", text: GARDEN, statements: ["root", "title", "ship"], dropped: ["stray"] })
+    expect(merged("", `${GARDEN}\nstray = Text("Nobody reaches me")\ngone = null`)).toEqual({ kind: "described", kit: KIT_VERSION, text: GARDEN, statements: ["root", "title", "ship"], dropped: ["stray"] })
   })
 
   test("two statements sent change those two and leave the rest as they were", () => {
-    const patched = describedWith(GARDEN, 'title = Title("The pantry")\nship = Press("Ship the pantry", "check", @Do("ship-pantry"))')
-    expect(patched).toEqual({ kind: "described", text: 'root = Stack("stack", [title, ship])\ntitle = Title("The pantry")\nship = Press("Ship the pantry", "check", @Do("ship-pantry"))', statements: ["root", "title", "ship"], dropped: [] })
+    const patched = merged(GARDEN, 'title = Title("The pantry")\nship = Press("Ship the pantry", "check", @Do("ship-pantry"))')
+    expect(patched).toEqual({ kind: "described", kit: KIT_VERSION, text: 'root = Stack("stack", [title, ship])\ntitle = Title("The pantry")\nship = Press("Ship the pantry", "check", @Do("ship-pantry"))', statements: ["root", "title", "ship"], dropped: [] })
   })
 
   test("a new statement is added once root reaches it, and one root does not reach is dropped and named", () => {
     expect(keptOf(GARDEN, 'root = Stack("stack", [title, ship, note])\nnote = Text("Lids are tight")')).toBe(`${GARDEN.replace("[title, ship]", "[title, ship, note]")}\nnote = Text("Lids are tight")`)
-    expect(describedWith(GARDEN, 'note = Text("Lids are tight")')).toEqual({ kind: "described", text: GARDEN, statements: ["root", "title", "ship"], dropped: ["note"] })
+    expect(merged(GARDEN, 'note = Text("Lids are tight")')).toEqual({ kind: "described", kit: KIT_VERSION, text: GARDEN, statements: ["root", "title", "ship"], dropped: ["note"] })
   })
 
   test("a statement written as null is taken out, and what only it reached goes with it", () => {
     const kept = `${GARDEN.replace("[title, ship]", "[title, ship, card]")}\ncard = Card([note])\nnote = Text("Lids are tight")`
-    expect(describedWith(kept, 'root = Stack("stack", [title, ship])\ncard = null')).toEqual({ kind: "described", text: GARDEN, statements: ["root", "title", "ship"], dropped: ["note"] })
+    expect(merged(kept, 'root = Stack("stack", [title, ship])\ncard = null')).toEqual({ kind: "described", kit: KIT_VERSION, text: GARDEN, statements: ["root", "title", "ship"], dropped: ["note"] })
   })
 
   test("everything sent again rewrites the garden", () => {
@@ -35,37 +36,37 @@ describe("a garden's description, merged by statement name", () => {
   })
 
   test("a statement taken out while root still names it leaves a gap, and the patch is refused naming the statement", () => {
-    expect(describedWith(GARDEN, "ship = null")).toEqual({ kind: "refused", reasons: ["ship: is used but never written"] })
+    expect(merged(GARDEN, "ship = null")).toEqual({ kind: "refused", reasons: ["ship: is used but never written"] })
   })
 
   test("a Board holding a Card is refused", () => {
-    expect(describedWith(GARDEN, 'root = Board("Work", [Card([title])])').kind).toBe("refused")
+    expect(merged(GARDEN, 'root = Board("Work", [Card([title])])').kind).toBe("refused")
   })
 
   test("a description with problems is refused whole, each problem named by its statement", () => {
-    const refused = describedWith(GARDEN, 'ship = Press("Ship it", "rocket", @Do("ship"))')
+    const refused = merged(GARDEN, 'ship = Press("Ship it", "rocket", @Do("ship"))')
     expect(refused.kind).toBe("refused")
     const reasons = refused.kind === "refused" ? refused.reasons : []
     expect([reasons.length, reasons[0]?.startsWith('ship, a Press: field "/glyph" expects one of')]).toEqual([1, true])
   })
 
   test("a part the kit does not have is refused in words that list the parts it has", () => {
-    const refused = describedWith(GARDEN, 'root = Stack("stack", [title, Wiggle("hi")])')
+    const refused = merged(GARDEN, 'root = Stack("stack", [title, Wiggle("hi")])')
     expect(refused.kind === "refused" && refused.reasons.some((reason) => reason.startsWith('root, a Wiggle: Unknown component "Wiggle"') && reason.includes("Stack, Section, Card"))).toBe(true)
   })
 
   test("a description with no root is refused, whether never written or taken out, and so is one that would hold nothing", () => {
-    expect(describedWith("", 'title = Title("The kitchen")').kind).toBe("refused")
-    expect(describedWith("", "gone = null")).toEqual({ kind: "refused", reasons: ["the description: has no statements; a description starts with root = Stack(...)"] })
-    expect(describedWith(GARDEN, "root = null").kind).toBe("refused")
+    expect(merged("", 'title = Title("The kitchen")').kind).toBe("refused")
+    expect(merged("", "gone = null")).toEqual({ kind: "refused", reasons: ["the description: has no statements; a description starts with root = Stack(...)"] })
+    expect(merged(GARDEN, "root = null").kind).toBe("refused")
   })
 
   test("statements that hold no statement are refused, not taken as a change", () => {
-    expect(describedWith(GARDEN, "this is no statement")).toEqual({ kind: "refused", reasons: ["statements holds no statement: write one per line as name = Part(...), and name = null to take one out"] })
+    expect(merged(GARDEN, "this is no statement")).toEqual({ kind: "refused", reasons: ["statements holds no statement: write one per line as name = Part(...), and name = null to take one out"] })
   })
 
   test("a description longer than a garden keeps is refused, with the length it would have", () => {
     const long = `root = Stack("stack", [note])\nnote = Text("${"a".repeat(DESCRIPTION_CHARS)}")`
-    expect(describedWith("", long)).toEqual({ kind: "refused", reasons: [`the description would hold ${long.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`] })
+    expect(merged("", long)).toEqual({ kind: "refused", reasons: [`the description would hold ${long.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`] })
   })
 })
