@@ -1,18 +1,18 @@
 import { z } from "zod/v4"
 
 import { Do } from "../../do"
-import { anything, lines, part, words } from "../../part"
+import { holdsAny, lines, part, words } from "../../part"
 import { SIGNED } from "./sheet.signature"
 
 export const Sheet = part({
   name: "Sheet",
   description: "An Overlay with one Card in the middle, named at its top, with a Close press. It is open while it is in the description; Close, Esc or pressing the dimmed page does closes.",
-  props: z.object({ name: words, closes: Do.ref, children: anything }),
-  holds: "any",
+  props: z.object({ name: words, closes: Do.ref, children: holdsAny }),
   signed: SIGNED,
   sample: {
     text: lines(
-      'root = Sheet("Opened in place, in Billing rewrite", @Do("close"), [Title("Which ledger do invoices move to?"), Text("Hazel found two. The new one keeps totals in minor units."), choices])',
+      'root = Stack("stack", [decide])',
+      'decide = Sheet("Opened in place, in Billing rewrite", @Do("close"), [Title("Which ledger do invoices move to?"), Text("Hazel found two. The new one keeps totals in minor units."), choices])',
       'choices = Stack("row", [Press("The new ledger", "check", @Do("new ledger")), Press("Ask me later", "clock", @Do("later"))])',
     ),
     narrow: true,

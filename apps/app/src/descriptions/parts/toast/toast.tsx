@@ -3,8 +3,8 @@ import { useEffect, useState } from "react"
 import type { z } from "zod/v4"
 
 import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
-import { cx, Icon } from "../../icons"
-import { pressClass } from "../../primitives"
+import { cx, Icon } from "../../../kit/icons"
+import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { useInBox } from "../overlay/covering"
 

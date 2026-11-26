@@ -1,7 +1,7 @@
 import { createContext, useContext, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 
-import { cx } from "../../icons"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../../use-overlay-focus"
+import { cx } from "../../../kit/icons"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../../../kit/use-overlay-focus"
 
 export const InBox = createContext(false)
 

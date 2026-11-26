@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
 import { Opening } from "../overlay/opening"
-import { drawnFrom } from "../seen"
+import { drawnFrom, drawnPressing } from "../seen"
 
 afterEach(cleanup)
 
@@ -20,7 +20,7 @@ test("a Toast says what just happened, read aloud as it arrives, and does not ta
 
 test("its press takes back what happened, and Dismiss or Esc in it reports closing", () => {
   const pressed: string[] = []
-  const view = drawnFrom(ANSWERED, (what) => pressed.push(what))
+  const view = drawnPressing(ANSWERED, (what) => pressed.push(what))
   const take = view.getByRole("button", { name: "Take back" })
   expect(take.querySelector("svg")).not.toBeNull()
   fireEvent.click(take)

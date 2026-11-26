@@ -3,8 +3,8 @@ import { useId } from "react"
 import type { z } from "zod/v4"
 
 import { Confirm } from "../../../../../../packages/kit/src/parts/confirm/confirm"
-import { Icon } from "../../icons"
-import { pressClass } from "../../primitives"
+import { Icon } from "../../../kit/icons"
+import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { Cover } from "../overlay/covering"
 

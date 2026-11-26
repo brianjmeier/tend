@@ -1,12 +1,17 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("an Overlay holds any part and says what closing it does", () => {
-  expect(problemsIn('root = Overlay("Talking to Fern", @Do("put away"), [Title("Fern"), Card([Text("Inside")])])')).toEqual([])
+  expect(said(inStack('Overlay("Talking to Fern", @Do("put away"), [Title("Fern"), Card([Text("Inside")])])'))).toEqual([])
 })
 
-test("an Overlay has a name, and closing it does only @Do", () => {
-  expect(problemsIn('root = Overlay("", @Do("put away"), [Text("Inside")])').map((problem) => problem.part)).toEqual(["Overlay"])
-  expect(problemsIn('root = Overlay("Talking", @OpenUrl("https://example.com"), [Text("Inside")])').map((problem) => problem.message)).toEqual(['"closes": only @Do is the kit\'s own, so @OpenUrl does nothing here and this Overlay is left out'])
+test("an Overlay has a name", () => {
+  expect(said(inStack('Overlay("", @Do("put away"), [Text("Inside")])'))).toEqual(['root Overlay: "name": Too small: expected string to have >=1 characters'])
+})
+
+test("an Overlay that closes by anything but @Do refuses the whole description", () => {
+  const told = said(inStack('Overlay("Talking", @OpenUrl("https://example.com"), [Text("Inside")])'))
+  expect(told.length).toBeGreaterThan(0)
+  expect(told.join("\n")).toContain("@OpenUrl")
 })

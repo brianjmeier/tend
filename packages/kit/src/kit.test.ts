@@ -45,6 +45,12 @@ describe("what a part holds", () => {
       Badge: "none",
       Board: ["Column"],
       Column: "any",
+      Overlay: "any",
+      Sheet: "any",
+      Confirm: "none",
+      Menu: ["Press"],
+      Combobox: ["Press"],
+      Toast: "none",
     })
   })
 

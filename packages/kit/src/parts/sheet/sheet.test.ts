@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Sheet holds any part and says what closing it does", () => {
-  expect(problemsIn('root = Sheet("Invoice totals", @Do("close"), [Title("Which ledger?"), Press("Keep it", "check", @Do("keep"))])')).toEqual([])
+  expect(said(inStack('Sheet("Invoice totals", @Do("close"), [Title("Which ledger?"), Press("Keep it", "check", @Do("keep"))])'))).toEqual([])
 })
 
-test("a Sheet has a name, and closing it does only @Do", () => {
-  expect(problemsIn('root = Sheet("", @Do("close"), [Text("Inside")])').map((problem) => problem.part)).toEqual(["Sheet"])
-  expect(problemsIn('root = Sheet("Invoice totals", @ToAssistant("hi"), [Text("Inside")])').map((problem) => problem.part)).toEqual(["Sheet"])
+test("a Sheet has a name", () => {
+  expect(said(inStack('Sheet("", @Do("close"), [Text("Inside")])'))).toEqual(['root Sheet: "name": Too small: expected string to have >=1 characters'])
+})
+
+test("a Sheet that closes by anything but @Do refuses the whole description", () => {
+  expect(said(inStack('Sheet("Invoice totals", @ToAssistant("hi"), [Text("Inside")])')).join("\n")).toContain("@ToAssistant")
 })

@@ -7,11 +7,11 @@ import { frame } from "../../../../test-support/dom"
 import { Description } from "../../description"
 import { InBox } from "../overlay/covering"
 import { Opening } from "../overlay/opening"
-import { drawnFrom, problemsOf } from "../seen"
+import { drawnFrom, drawnPressing, problemsOf } from "../seen"
 
 afterEach(cleanup)
 
-const PROGRAMS = 'root = Menu("Program", @Do("close"), [Press("Claude Code", "terminal", @Do("claude code")), Press("Pi", "terminal", @Do("pi")), Press("Codex", "terminal", @Do("codex"))])'
+const PROGRAMS = 'root = Stack("stack", [Menu("Program", @Do("close"), [Press("Claude Code", "terminal", @Do("claude code")), Press("Pi", "terminal", @Do("pi")), Press("Codex", "terminal", @Do("codex"))])])'
 
 const settled = async (): Promise<void> => {
   await act(async () => {
@@ -36,7 +36,7 @@ test("a Menu lists its presses, each a glyph beside a word, and nothing in it is
 
 test("the arrow keys move to an item, and pressing one reports what that press does", async () => {
   const pressed: string[] = []
-  const view = drawnFrom(PROGRAMS, (what) => pressed.push(what))
+  const view = drawnPressing(PROGRAMS, (what) => pressed.push(what))
   await settled()
   await act(async () => {
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
@@ -84,7 +84,7 @@ test("in the kit page's box a Menu sits in place and leaves focus where it was",
 })
 
 test("a Menu holds only presses: anything else is left out and reported", () => {
-  const view = drawnFrom('root = Menu("Program", @Do("close"), [Text("Pi")])')
+  const view = drawnFrom('root = Stack("stack", [Menu("Program", @Do("close"), [Text("Pi")])])')
   expect(view.queryByRole("menu")).toBeNull()
-  expect(problemsOf(view).some((problem) => problem.startsWith("Menu"))).toBe(true)
+  expect(problemsOf(view).some((problem) => problem.startsWith("In root, Menu"))).toBe(true)
 })

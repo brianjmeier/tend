@@ -4,14 +4,14 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
-import { drawnFrom, problemsOf } from "../seen"
+import { drawnFrom, drawnPressing, problemsOf } from "../seen"
 import { InBox } from "./covering"
 import { Opening } from "./opening"
 import { Description } from "../../description"
 
 afterEach(cleanup)
 
-const TALK = 'root = Overlay("Talking to Fern", @Do("put away"), [Text("Shall I run it tonight?"), Press("Tonight", "check", @Do("tonight"))])'
+const TALK = 'root = Stack("stack", [Overlay("Talking to Fern", @Do("put away"), [Text("Shall I run it tonight?"), Press("Tonight", "check", @Do("tonight"))])])'
 
 test("an Overlay dims the whole window, holds its parts on one surface, and takes focus onto that surface", () => {
   const view = drawnFrom(TALK)
@@ -24,7 +24,7 @@ test("an Overlay dims the whole window, holds its parts on one surface, and take
 
 test("Esc, its Close press and pressing the dimmed page each report what closing does, and pressing on the surface does not", () => {
   const pressed: string[] = []
-  const view = drawnFrom(TALK, (what) => pressed.push(what))
+  const view = drawnPressing(TALK, (what) => pressed.push(what))
   const talk = view.getByRole("dialog", { name: "Talking to Fern" })
   fireEvent.click(talk)
   fireEvent.keyDown(talk, { key: "Escape" })
@@ -76,9 +76,9 @@ test("in the kit page's box an Overlay dims only its box and leaves focus where 
 })
 
 test("an Overlay with nothing in it says so, and one that closes by anything but @Do is not drawn", () => {
-  expect(within(drawnFrom('root = Overlay("Empty", @Do("close"), [])').getByRole("dialog")).getByText("Nothing here.")).toBeTruthy()
+  expect(within(drawnFrom('root = Stack("stack", [Overlay("Empty", @Do("close"), [])])').getByRole("dialog")).getByText("Nothing here.")).toBeTruthy()
   cleanup()
-  const view = drawnFrom('root = Overlay("Away", @OpenUrl("https://example.com"), [Text("Inside")])')
+  const view = drawnFrom('root = Stack("stack", [Overlay("Away", @OpenUrl("https://example.com"), [Text("Inside")])])')
   expect(view.queryByRole("dialog")).toBeNull()
-  expect(problemsOf(view).some((problem) => problem.startsWith("Overlay"))).toBe(true)
+  expect(problemsOf(view).some((problem) => problem.startsWith("In root, Overlay") || problem.includes("@OpenUrl"))).toBe(true)
 })
