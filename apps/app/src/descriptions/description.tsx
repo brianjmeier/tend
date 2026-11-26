@@ -43,8 +43,8 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
 }
 
 function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (what: string) => void; readonly read: readonly Problem[] }) {
-  const [met, setMet] = useState<readonly Problem[]>([])
-  const problems = [...read, ...met]
+  const [met, setMet] = useState<{ readonly text: string; readonly problems: readonly Problem[] }>({ text, problems: [] })
+  const problems = [...read, ...(met.text === text ? met.problems : [])]
   return (
     <>
       <Renderer
@@ -55,7 +55,7 @@ function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (
         onAction={(event) => {
           if (event.type === Do.name) onDo(event.params.what)
         }}
-        onError={(errors) => setMet(drawingProblems(errors))}
+        onError={(errors) => setMet({ text, problems: drawingProblems(errors) })}
       />
       {problems.length > 0 ? <Problems problems={problems} /> : null}
     </>
@@ -66,7 +66,7 @@ export function Description({ text, onDo }: { readonly text: string; readonly on
   const reading = useMemo(() => readDescription(text), [text])
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {reading.drawn ? <Drawing key={text} text={text} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}
+      {reading.drawn ? <Drawing text={text} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}
     </div>
   )
 }
