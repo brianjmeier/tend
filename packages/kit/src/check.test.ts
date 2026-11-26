@@ -26,6 +26,12 @@ describe("a literal description", () => {
   })
 })
 
+describe("a statement reached more than once", () => {
+  test("is told once for each thing wrong in it, however often it is reached", () => {
+    expect(said(lines('root = Stack("stack", [t, t, Card([t])])', "t = Title($x)", "$x = 3"))).toEqual([`$x is a $variable; ${literal}, so write its value where it is used`, `In t, Title "words" reads $x; ${literal}`])
+  })
+})
+
 describe("a description that draws nothing", () => {
   test("an empty text, or text with no statement in it, is a problem", () => {
     expect(said("")).toEqual(["The description has no statements; a description starts with root = Stack(...)"])
