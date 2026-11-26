@@ -11,3 +11,8 @@ test("a Section holds what is put in it under its name", () => {
   const view = drawnFrom('root = Section("More", "row", [Text("In a section")])')
   expect(within(view.getByRole("region", { name: "More" })).getByText("In a section")).toBeTruthy()
 })
+
+test("a Section whose every child was refused says so under its name", () => {
+  const view = drawnFrom('root = Section("More", "row", [Badge("Late", "red")])')
+  expect(within(view.getByRole("region", { name: "More" })).getByText("Nothing here.")).toBeTruthy()
+})
