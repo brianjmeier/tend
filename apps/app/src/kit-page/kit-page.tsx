@@ -34,7 +34,7 @@ function Sample({ part, text, onDo }: { readonly part: Part; readonly text: stri
       </h2>
       <p className="m-0 text-ui text-muted">{part.description}</p>
       <div className="flex min-w-0 flex-col gap-3">
-        <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-paper-deep p-3 font-mono text-meta text-ink">{text}</pre>
+        <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{text}</pre>
         <div className="flex min-w-0 flex-col gap-4">
           <Description text={text} onDo={onDo} />
           {part.name === "Board" ? (

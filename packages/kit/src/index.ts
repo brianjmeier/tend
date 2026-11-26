@@ -80,7 +80,7 @@ const problemsOf = (part: Part, props: Readonly<Record<string, unknown>>): reado
   const children = Array.isArray(props.children) ? props.children : []
   const misplaced = children.filter((child) => !heldBy(part.holds, child)).map((child) => ({
     part: part.name,
-    message: `${part.name} holds only ${[part.holds].flat().join(", ")}, so the ${isElement(child) ? child.typeName : "value"} put in it is left out`,
+    message: `holds only ${[part.holds].flat().join(", ")}, so the ${isElement(child) ? child.typeName : "value"} put in it is left out`,
   }))
   return [...wordsWrong(part, props), ...misplaced]
 }
