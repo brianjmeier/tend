@@ -34,21 +34,24 @@ describe("a garden's description, merged by statement name", () => {
     expect(keptOf(GARDEN, 'root = Stack("row", [hello])\nhello = Text("Hello")')).toBe('root = Stack("row", [hello])\nhello = Text("Hello")')
   })
 
-  test("a description with problems is refused whole, each problem named by its statement and part", () => {
+  test("a Board holding a Card is refused", () => {
+    expect(describedWith(GARDEN, 'root = Board("Work", [Card([title])])').kind).toBe("refused")
+  })
+
+  test("a description with problems is refused whole, each problem in the kit's own words", () => {
     const refused = describedWith(GARDEN, 'ship = Press("Ship it", "rocket", @Do("ship"))')
     expect(refused.kind).toBe("refused")
     const reasons = refused.kind === "refused" ? refused.reasons : []
-    expect([reasons.length, reasons[0]?.startsWith('ship, a Press: field "/glyph" expects one of')]).toEqual([1, true])
+    expect([reasons.length, reasons[0]?.startsWith('Press: field "/glyph" expects one of')]).toEqual([1, true])
   })
 
   test("a part the kit does not have is refused in words that list the parts it has", () => {
     const refused = describedWith(GARDEN, 'root = Stack("stack", [title, Wiggle("hi")])')
-    expect(refused.kind === "refused" && refused.reasons.some((reason) => reason.startsWith('root, a Wiggle: Unknown component "Wiggle"') && reason.includes("Stack, Section, Card"))).toBe(true)
+    expect(refused.kind === "refused" && refused.reasons.some((reason) => reason.startsWith('Wiggle: Unknown component "Wiggle"') && reason.includes("Stack, Section, Card"))).toBe(true)
   })
 
-  test("a description with no root is refused, and so is one that would hold nothing", () => {
+  test("a description with no root is refused, whether never written or taken out", () => {
     expect(describedWith("", 'title = Title("The kitchen")').kind).toBe("refused")
-    expect(describedWith("", "gone = null")).toEqual({ kind: "refused", reasons: ["the garden would be described by nothing: write root = Part(...), the entry, and the statements it names"] })
     expect(describedWith(GARDEN, "root = null").kind).toBe("refused")
   })
 

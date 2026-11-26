@@ -3604,13 +3604,13 @@ export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
       expect([narrowed, await b.described(own)]).toEqual([doneAll({ statements: ["root", "title"], dropped: ["ship"] }), kept('root = Stack("stack", [title])\ntitle = Title("The pantry")')])
     })
 
-    test("a description with problems is refused whole in words that name each statement, and the garden keeps what it said", async () => {
+    test("a description with problems is refused whole in the kit's words, and the garden keeps what it said", async () => {
       const b = await writers()
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
       await writer.call("board.describe", { statements: GARDEN })
       const bad = await writer.call("board.describe", { statements: 'title = Title("The pantry")\nship = Press("Ship it", "rocket", @Do("ship"))' })
-      expect([refusedSaying(bad, 'ship, a Press: field "/glyph" expects one of'), refusedSaying(bad, "nothing was kept"), await b.described(own)]).toEqual([["invalid", true], ["invalid", true], kept(GARDEN)])
+      expect([refusedSaying(bad, 'Press: field "/glyph" expects one of'), refusedSaying(bad, "nothing was kept"), await b.described(own)]).toEqual([["invalid", true], ["invalid", true], kept(GARDEN)])
       const long = await writer.call("board.describe", { statements: `root = Stack("stack", [note])\nnote = Text("${"a".repeat(131_072)}")` })
       expect([refusedSaying(long, "a garden's description holds at most 131072"), await b.described(own)]).toEqual([["invalid", true], kept(GARDEN)])
     })

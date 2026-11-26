@@ -17,15 +17,13 @@ export type DescribedPress = { readonly word: string; readonly what: string }
 
 const NO_STATEMENT = "statements holds no statement: write one per line as name = Part(...), and name = null to take one out"
 
-const NOTHING_LEFT = "the garden would be described by nothing: write root = Part(...), the entry, and the statements it names"
-
 const parser = createParser(KIT_LIBRARY.toJSONSchema(), KIT_ROOT)
 
 type Statement = { readonly name: string; readonly removes: boolean }
 
 const statementsOf = (text: string): readonly Statement[] => split(tokenize(text)).map((one) => ({ name: one.id, removes: /=\s*null\s*$/.test(text.slice(one.start, one.end)) }))
 
-type Node = { readonly type?: unknown; readonly typeName?: unknown; readonly componentId?: unknown; readonly props?: unknown }
+type Node = { readonly type?: unknown; readonly typeName?: unknown; readonly props?: unknown }
 
 const isNode = (value: unknown): value is Node => typeof value === "object" && value !== null
 
@@ -35,26 +33,9 @@ const elementsIn = (value: unknown): readonly Node[] => {
   return [value, ...Object.values(isNode(value.props) ? value.props : {}).flatMap(elementsIn)]
 }
 
-const statementOf = (element: Node): string => String(element.componentId ?? "").split(".")[0] ?? ""
-
-type Read = ReturnType<typeof parser.parse>
-
-const namedBy = (read: Read, problem: Problem): readonly string[] => {
-  const said = read.meta.errors.filter((one) => one.component === problem.part && one.message === problem.message).map((one) => one.statementId ?? "")
-  const held = elementsIn(read.root).filter((one) => one.typeName === problem.part).map(statementOf)
-  return [...new Set(said.length > 0 ? said : held)].filter((name) => name !== "")
-}
-
-const problemWords = (read: Read) => (problem: Problem): string => {
-  const named = namedBy(read, problem)
-  return named.length === 0 ? `a ${problem.part}: ${problem.message}` : `${named.join(" or ")}, a ${problem.part}: ${problem.message}`
-}
-
 const refusedFor = (text: string): readonly string[] => {
-  if (text.trim() === "") return [NOTHING_LEFT]
   if (text.length > DESCRIPTION_CHARS) return [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`]
-  const problems = problemsIn(text)
-  return problems.map(problemWords(parser.parse(text)))
+  return problemsIn(text).map((problem) => `${problem.part}: ${problem.message}`)
 }
 
 export const describedWith = (kept: string, statements: string): Describing => {
