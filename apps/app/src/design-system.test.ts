@@ -62,8 +62,8 @@ describe("the design system sheet", () => {
 
   test("the garden shell's colours are the sheet's own, scoped to nothing a page has to set", () => {
     expect(stylesheet.includes("data-garden-shell")).toBe(false)
-    expect(["paper-deep", "line", "line-strong", "selected"].map((name) => hexIn("@theme", name))).toEqual(["#f6f5f3", "#e8e6e4", "#c9c5c1", "#ebe9e7"])
-    expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#0f0f0e", "#f1efec", "#a8a49e", "#292827", "#242322"])
+    expect(["paper", "paper-deep", "line", "line-strong", "selected"].map((name) => hexIn("@theme", name))).toEqual(["#e9eee3", "#dfe6d6", "#d2dbc9", "#b4c2a9", "#d6dfcb"])
+    expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#151d18", "#e6ede0", "#aebbae", "#2c3a31", "#2f3e35"])
   })
 
   test("the working pulse rests for a person who asks for reduced motion", () => {
@@ -96,5 +96,45 @@ describe("the design system sheet", () => {
         expect([appearance, palette, contrastRatio(hexIn(selector, `${palette}-text`), hexIn(selector, `${palette}-wash`)) >= 4.5]).toEqual([appearance, palette, true]),
       ),
     )
+  })
+
+  test("words that wait on you read on every solid surface and on their own wash in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) =>
+      ["paper", "paper-deep", "surface", "card", "turn", "waits-wash"].forEach((background) =>
+        expect([appearance, background, contrastRatio(hexIn(selector, "waits-text"), hexIn(selector, background)) >= 4.5]).toEqual([appearance, background, true]),
+      ),
+    )
+  })
+
+  test("the waits-on-you mark stands out from every solid surface in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) =>
+      ["paper", "paper-deep", "surface", "card", "turn"].forEach((background) =>
+        expect([appearance, background, contrastRatio(hexIn(selector, "waits"), hexIn(selector, background)) >= 3]).toEqual([appearance, background, true]),
+      ),
+    )
+  })
+
+  test("the chrome's words read on every chrome shade in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) =>
+      ["chrome-ink", "chrome-muted"].forEach((foreground) =>
+        ["chrome", "chrome-raised", "chrome-high"].forEach((background) =>
+          expect([appearance, foreground, background, contrastRatio(hexIn(selector, foreground), hexIn(selector, background)) >= 4.5]).toEqual([appearance, foreground, background, true]),
+        ),
+      ),
+    )
+  })
+
+  test("a role's mark stands out from every solid surface in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) =>
+      PALETTES.forEach((palette) =>
+        ["paper", "paper-deep", "surface", "card"].forEach((background) =>
+          expect([appearance, palette, background, contrastRatio(hexIn(selector, `${palette}-mark`), hexIn(selector, background)) >= 3]).toEqual([appearance, palette, background, true]),
+        ),
+      ),
+    )
+  })
+
+  test("a press's word reads on the accent it is drawn on in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) => expect([appearance, contrastRatio(hexIn(selector, "accent-foreground"), hexIn(selector, "accent")) >= 4.5]).toEqual([appearance, true]))
   })
 })
