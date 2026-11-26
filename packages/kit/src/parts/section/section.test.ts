@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Section has a name", () => {
-  expect(problemsIn('root = Section("", "stack", [Text("Under no name")])').map((problem) => problem.part)).toEqual(["Section"])
+  expect(said(inStack('Section("", "stack", [Text("Under no name")])'))).toEqual(['root Section: "name": Too small: expected string to have >=1 characters'])
 })

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
-test("a Board holds only Columns", () => {
-  expect(problemsIn('root = Board("Work", [Card([Text("Loose")])])').map((problem) => problem.part)).toContain("Board")
+test("a Board holds only Columns, and says so for anything else put in it", () => {
+  expect(said(inStack('Board("Work", [Column("Doing", []), Card([Text("Loose")])])'))).toEqual(["root Board: holds only Column, so the Card put in it is left out"])
 })

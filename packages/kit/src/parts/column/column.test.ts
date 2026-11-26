@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Column has a name and holds any part", () => {
-  expect(problemsIn('root = Column("Doing", [Card([Text("A card")]), Text("Loose words")])')).toEqual([])
-  expect(problemsIn('root = Column("", [])').map((problem) => problem.part)).toEqual(["Column"])
+  expect(said(inStack('Column("Doing", [Card([Text("A card")]), Text("Loose words")])'))).toEqual([])
+  expect(said(inStack('Column("", [])')).map((one) => one.split(":")[0])).toEqual(["root Column"])
 })

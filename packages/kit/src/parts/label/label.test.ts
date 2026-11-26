@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Label has words", () => {
-  expect(problemsIn('root = Label("")').map((problem) => problem.part)).toEqual(["Label"])
+  expect(said(inStack('Label("")'))).toEqual(['root Label: "words": Too small: expected string to have >=1 characters'])
 })

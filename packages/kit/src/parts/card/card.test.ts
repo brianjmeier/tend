@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Card holds any part, a Board too", () => {
-  expect(problemsIn('root = Card([Title("Inside"), Board("Work", [Column("Doing", [])])])')).toEqual([])
+  expect(said(inStack('Card([Title("Inside"), Board("Work", [Column("Doing", [])])])'))).toEqual([])
 })

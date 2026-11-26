@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Badge takes only the tones the kit draws", () => {
-  expect(problemsIn('root = Badge("Late", "red")').map((problem) => problem.part)).toEqual(["Badge"])
+  expect(said(inStack('Badge("Late", "red")')).map((one) => one.split(":")[0])).toEqual(["root Badge"])
 })

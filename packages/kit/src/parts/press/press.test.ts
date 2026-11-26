@@ -1,32 +1,36 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { lines } from "../../part"
+import { inStack, said } from "../../said"
+
+const pressing = (does: string, ...more: readonly string[]): readonly string[] => said(lines(inStack(`Press("Open", "plus", ${does})`), ...more)).filter((one) => one.startsWith("root Press"))
 
 test("a Press without its glyph is a problem, and so is a Press without a word", () => {
-  expect(problemsIn('root = Stack("stack", [Press("Open")])').map((problem) => problem.part)).toContain("Press")
-  expect(problemsIn('root = Stack("stack", [Press("", "plus", @Do("open"))])').map((problem) => problem.part)).toContain("Press")
+  expect(said(inStack('Press("Open")')).join("\n")).toContain("root Press")
+  expect(said(inStack('Press("", "plus", @Do("open"))'))).toEqual(['root Press: "word": Too small: expected string to have >=1 characters'])
 })
 
-test("a Press that does @Do, or an Action of only @Do, is the kit's own", () => {
-  expect(problemsIn('root = Press("Open", "plus", @Do("open"))')).toEqual([])
-  expect(problemsIn('root = Press("Open", "plus", Action([@Do("open"), @Do("close")]))')).toEqual([])
+test('a Press that does @Do("word") is the kit\'s own', () => {
+  expect(pressing('@Do("open")')).toEqual([])
 })
 
 test("a Press that does anything but @Do is reported, named by what it would have done", () => {
   const refused = [
-    ['@OpenUrl("https://example.com")', "", "@OpenUrl"],
-    ['@ToAssistant("hello")', "", "@ToAssistant"],
-    ["@Run(q)", 'q = Query("tickets", {})', "@Run"],
-    ["@Set($open, true)", "$open = false", "@Set"],
-    ['Action([@Do("open"), @OpenUrl("https://example.com")])', "", "@OpenUrl"],
-    ["go", 'go = @OpenUrl("https://example.com")', "@OpenUrl"],
+    ['@OpenUrl("https://evil.example")', [], "@OpenUrl"],
+    ['@ToAssistant("hello")', [], "@ToAssistant"],
+    ["@Run(q)", ['q = Query("tickets", {})'], "@Run"],
+    ["@Set($open, true)", ["$open = false"], "@Set"],
+    ['Action([@Do("open")])', [], "@Action"],
+    ['Action([@Set($w, "b"), @Do("open")])', ['$w = "a"'], "@Action"],
+    ["go", ['go = @OpenUrl("https://evil.example")'], "@OpenUrl"],
   ] as const
   for (const [does, more, named] of refused) {
-    const problems = problemsIn(`root = Press("Open", "plus", ${does})\n${more}`)
-    expect(problems.map((problem) => `${problem.part}: ${problem.message}`)).toEqual([`Press: "does": only @Do is the kit's own, so ${named} does nothing here and this Press is left out`])
+    expect(pressing(does, ...more)).toEqual([`root Press: "does": only @Do("word") is the kit's own, so ${named} does nothing here and this Press is left out`])
   }
 })
 
-test("a Press whose Action names nothing to do is reported", () => {
-  expect(problemsIn('root = Press("Open", "plus", Action([]))').map((problem) => problem.message)).toEqual(['"does": names nothing to do, so this Press is left out'])
+test("a @Do without one word is reported", () => {
+  for (const does of ['@Do("")', "@Do($w)", "@Do()", '@Do("a", "b")']) {
+    expect(pressing(does, '$w = "x"')).toEqual(['root Press: "does": @Do takes one word, so this Press is left out'])
+  }
 })

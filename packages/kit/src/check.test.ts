@@ -1,26 +1,97 @@
 import { describe, expect, test } from "bun:test"
 
-import { problemsIn } from "./check"
+import { DEEPEST, MOST_STATEMENTS, problemsIn } from "./check"
 import { lines } from "./part"
+import { said } from "./said"
 
-const wordsOf = (text: string): readonly string[] => problemsIn(text).map((problem) => `${problem.part}: ${problem.message}`)
+const literal = "a description is literal"
 
-describe("a description read without drawing anything", () => {
-  test("one written only with kit parts has no problems", () => {
+describe("a literal description", () => {
+  test("written only with kit parts, strings, numbers, booleans, arrays, references and @Do, has no problems", () => {
     const text = lines(
-      'root = Stack("stack", [title, work])',
+      'root = Stack("stack", [title, work, Section("More", "row", [Badge("Going", "good")])])',
       'title = Title("The week")',
-      'work = Board("Work", [Column("Doing", [Card([Label("Now"), Text("Writing the kit."), Badge("Going", "good"), Press("Open", "plus", @Do("open"))])]), Column("Done", [])])',
-      'more = Section("More", "row", [])',
+      'work = Board("Work", [doing, Column("Done", [])])',
+      'doing = Column("Doing", [Card([Label("Now"), Text("Writing the kit."), Press("Open", "plus", @Do("open"))])])',
     )
-    expect(wordsOf(text)).toEqual([])
+    expect(said(text)).toEqual([])
   })
 
-  test("a part the kit does not have is named in the problems", () => {
-    expect(wordsOf('root = Stack("stack", [Title("Here"), Gauge("x")])').join("\n")).toContain('Unknown component "Gauge"')
+  test("each problem names the statement it is about, and the part when there is one", () => {
+    expect(problemsIn(lines('root = Stack("stack", [t])', "t = Title(3)"))).toEqual([
+      { about: "part", statement: "t", part: "Title", message: 'field "/words" expects string but got number' },
+    ])
+    expect(problemsIn(lines('root = Stack("stack", [Title("x")])', "$x = 3"))).toEqual([{ about: "statement", statement: "$x", message: `is a $variable; ${literal}, so write its value where it is used` }])
+    expect(problemsIn("")).toEqual([{ about: "text", message: "has no statements; a description starts with root = Stack(...)" }])
   })
 })
 
-test("a bare value put among a part's children is named, since only parts are drawn", () => {
-  expect(wordsOf('root = Stack("row", ["loose words", Text("Kept")])')).toEqual(["Stack: holds only parts, so the value put in it is left out"])
+describe("a description that draws nothing", () => {
+  test("an empty text, or text with no statement in it, is a problem", () => {
+    expect(said("")).toEqual(["the text: has no statements; a description starts with root = Stack(...)"])
+    expect(said("!!!@@@")).toEqual(["the text: has no statements; a description starts with root = Stack(...)"])
+  })
+
+  test("statements with no root are a problem", () => {
+    expect(said('x = Title("a")')).toEqual(["the text: has no root; a description starts with root = Stack(...)"])
+  })
+
+  test("a root that is not a Stack is a problem", () => {
+    expect(said('root = Title("x")')).toEqual(["root: is a Title, and a description's root is always a Stack"])
+  })
+
+  test("a name used and never written is a problem", () => {
+    expect(said('root = Stack("stack", [a])')).toEqual(["a: is used but never written"])
+  })
+
+  test("a statement nothing reaches is a problem", () => {
+    expect(said(lines('root = Stack("stack", [])', 'loose = Text("Never shown")'))).toEqual(["loose: is not reached from root, so it is not drawn"])
+  })
+})
+
+describe("what a literal description may not hold", () => {
+  test("a $variable, read anywhere, is a problem where it is declared and where it is read", () => {
+    expect(said(lines("$x = 3", 'root = Stack("stack", [Title($x)])'))).toEqual([`$x: is a $variable; ${literal}, so write its value where it is used`, `root Title: "words" reads $x; ${literal}`])
+    expect(said(lines('$g = "nope"', 'root = Stack("stack", [Press("Open", $g, @Do("o"))])'))).toContain(`root Press: "glyph" reads $g; ${literal}`)
+    expect(said(lines('$g = ["a"]', 'root = Stack("stack", [Press("Open", $g, @Do("o"))])'))).toContain(`root Press: "glyph" reads $g; ${literal}`)
+    expect(said(lines("$x = {a: 1}", 'root = Stack("stack", [Title($x)])'))).toContain(`root Title: "words" reads $x; ${literal}`)
+  })
+
+  test("a condition, an operator or a field of something is a problem", () => {
+    expect(said('root = Stack("stack", [Title(true ? "a" : "b")])')).toEqual([`root Title: "words" is a condition; ${literal}`])
+    expect(said('root = Stack("stack", [Text("a" + "b")])')).toEqual([`root Text: "words" uses the operator +; ${literal}`])
+    expect(said(lines('q = Query("people", {})', 'root = Stack("stack", [Text(q.name)])'))).toEqual([`q: is a Query; ${literal} and reaches no data`, `root Text: "words" reads a field of something; ${literal}`])
+  })
+
+  test("a Mutation is a problem", () => {
+    expect(said(lines('m = Mutation("save", {})', 'root = Stack("stack", [Press("Save", "check", @Run(m))])'))).toContain(`m: is a Mutation; ${literal} and reaches no data`)
+  })
+
+  test("an expression among a part's children is a problem", () => {
+    expect(said(lines("$x = 3", 'root = Stack("stack", [$x])'))).toContain(`root Stack: "children" reads $x; ${literal}`)
+  })
+
+  test("a bare value among a part's children is a problem, since only parts are drawn", () => {
+    expect(said('root = Stack("row", ["loose words", Text("Kept")])')).toEqual(["root Stack: holds only parts, so the value put in it is left out"])
+  })
+})
+
+describe("how deep and how long", () => {
+  const nested = (depth: number): string => `root = Stack("stack", [${"Card([".repeat(depth)}Text("x")${"])".repeat(depth)}])`
+
+  test(`brackets nested deeper than ${DEEPEST} are a problem, and nothing else is read`, () => {
+    expect(said(nested(3000))).toEqual([`the text: nests brackets 6002 deep; a description nests them at most ${DEEPEST} deep`])
+    expect(said(nested(DEEPEST / 2 - 1))).toEqual([])
+  })
+
+  test(`more than ${MOST_STATEMENTS} statements are a problem`, () => {
+    const many = Array.from({ length: MOST_STATEMENTS }, (_, index) => `t${index} = Text("${index}")`)
+    const text = lines(`root = Stack("stack", [${many.map((_, index) => `t${index}`).join(", ")}])`, ...many)
+    expect(said(text)).toEqual([`the text: has ${MOST_STATEMENTS + 1} statements; a description holds at most ${MOST_STATEMENTS}`])
+    expect(said(lines(`root = Stack("stack", [${many.slice(1).map((_, index) => `t${index}`).join(", ")}])`, ...many.slice(0, -1)))).toEqual([])
+  })
+})
+
+test("a part the kit does not have is named in the problems", () => {
+  expect(said('root = Stack("stack", [Title("Here"), Gauge("x")])').join("\n")).toContain('root Gauge: Unknown component "Gauge"')
 })
