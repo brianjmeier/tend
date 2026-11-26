@@ -48,6 +48,9 @@ const md = (text: string, world: Held = held(writes)) => {
 
 const anchors = (view: { container: HTMLElement }): readonly HTMLAnchorElement[] => Array.from(view.container.querySelectorAll("a"))
 
+const codesOf = (container: HTMLElement): readonly { readonly language: string; readonly code: string }[] =>
+  [...container.querySelectorAll("pre")].map((pre) => ({ language: pre.parentElement?.querySelector(":scope > div > span")?.textContent ?? "", code: pre.querySelector("code")?.textContent ?? "" }))
+
 describe("markdown links", () => {
   test("hands a web address to the shell", () => {
     const { view, opened } = md("[Tend](https://tend.dev/docs)")
@@ -282,6 +285,33 @@ describe("markdown block characterization", () => {
     const { view } = md(["- Build:", "  ```", "  bun run build", "  ```", "  then look in dist"].join("\n"))
     const step = view.container.querySelector("li")!
     expect([step.querySelector("code")?.textContent, step.lastChild?.textContent]).toEqual(["bun run build", "then look in dist"])
+  })
+
+  test("a closing fence indented further than its opener still closes the code under a step, and the next step and the paragraph after are drawn as themselves", () => {
+    const { view } = md(["1. a", "   ```", "   x", "     ```", "2. b", "more"].join("\n"))
+    const steps = [...view.container.querySelectorAll("ol > li")]
+    expect([steps.map((step) => step.firstChild?.textContent), codesOf(view.container), view.getByText("more").tagName]).toEqual([["a", "b"], [{ language: "", code: "x" }], "P"])
+  })
+
+  test("a four-backtick fence under a step reads its language and closes on four backticks, and the next step follows it", () => {
+    const { view } = md(["1. Run:", "   ````sh", "   a", "   ````", "2. next"].join("\n"))
+    expect([[...view.container.querySelectorAll("ol > li")].map((step) => step.firstChild?.textContent), codesOf(view.container)]).toEqual([["Run:", "next"], [{ language: "sh", code: "a" }]])
+  })
+
+  test("a four-backtick fence holds a three-backtick line as code, and closes on four", () => {
+    const { view } = md(["````md", "```js", "x", "```", "````", "after"].join("\n"))
+    expect([codesOf(view.container), view.getByText("after").tagName]).toEqual([[{ language: "md", code: "```js\nx\n```" }], "P"])
+  })
+
+  test("a tilde fence is a code block, under a step and on its own", () => {
+    const under = md(["1. Run:", "   ~~~sh", "   a", "   b", "   ~~~"].join("\n")).view
+    const alone = md(["~~~", "c", "~~~", "after"].join("\n")).view
+    expect([codesOf(under.container), under.container.querySelector("li")?.firstChild?.textContent, codesOf(alone.container), alone.getByText("after").tagName]).toEqual([[{ language: "sh", code: "a\nb" }], "Run:", [{ language: "", code: "c" }], "P"])
+  })
+
+  test("a fence closes only on the character it opened with", () => {
+    const { view } = md(["~~~", "```", "still code"].join("\n"))
+    expect([codesOf(view.container), view.container.querySelector("pre")?.textContent?.includes("▌")]).toEqual([[{ language: "", code: "```\nstill code" }], true])
   })
 
   test("an indented quote under a list item ends the item and shows as a quote", () => {

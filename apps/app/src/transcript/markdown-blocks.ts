@@ -84,19 +84,32 @@ const tableStart = (lines: readonly string[], index: number): { readonly header:
 
 type Read = { readonly block: MarkdownBlock | null; readonly next: number }
 
-const FENCE = /^(\s*)```(\S*)\s*$/
+type Fence = { readonly indent: string; readonly run: string; readonly language: string }
+
+const FENCE = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})(.*)$/
+
+const fenceOf = (line: string): Fence | null => {
+  const opened = FENCE.exec(line)
+  if (opened === null) return null
+  return { indent: opened[1] ?? "", run: opened[2] ?? "", language: (opened[3] ?? "").trim().split(/\s+/)[0] ?? "" }
+}
+
+const closes = (line: string, fence: Fence): boolean => {
+  const run = line.trim()
+  return run.length >= fence.run.length && run === (fence.run[0] ?? "").repeat(run.length)
+}
 
 const unindented = (line: string, indent: string): string => (line.startsWith(indent) ? line.slice(indent.length) : line.trimStart())
 
-const readCode = (lines: readonly string[], index: number, indent: string, language: string): { readonly code: CodeBlock; readonly next: number } => {
+const readCode = (lines: readonly string[], index: number, fence: Fence): { readonly code: CodeBlock; readonly next: number } => {
   const body: string[] = []
   let at = index + 1
-  while (at < lines.length && !/^```\s*$/.test(unindented(lines[at] ?? "", indent))) {
-    body.push(unindented(lines[at] ?? "", indent))
+  while (at < lines.length && !closes(lines[at] ?? "", fence)) {
+    body.push(unindented(lines[at] ?? "", fence.indent))
     at += 1
   }
   const closed = at < lines.length
-  return { code: { kind: "code", language, lines: body, open: !closed }, next: closed ? at + 1 : at }
+  return { code: { kind: "code", language: fence.language, lines: body, open: !closed }, next: closed ? at + 1 : at }
 }
 
 const ITEM = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/
@@ -119,13 +132,13 @@ const readList = (lines: readonly string[], index: number): Read => {
   while (reading && at < lines.length) {
     const line = lines[at] ?? ""
     const item = ITEM.exec(line)
-    const fence = FENCE.exec(line)
+    const fence = fenceOf(line)
     const on = ENDS_ITEM.test(line) ? null : GOES_ON.exec(line)
     if (item !== null) {
       items.push([{ kind: "text", text: item[1] ?? "" }])
       at += 1
-    } else if (fence !== null && (fence[1] ?? "") !== "") {
-      const read = readCode(lines, at, fence[1] ?? "", fence[2] ?? "")
+    } else if (fence !== null && fence.indent !== "") {
+      const read = readCode(lines, at, fence)
       items[items.length - 1] = [...(items.at(-1) ?? []), read.code]
       at = read.next
     } else if (on !== null) {
@@ -164,7 +177,7 @@ const readTable = (lines: readonly string[], index: number, start: { readonly he
 
 const endsParagraph = (lines: readonly string[], index: number): boolean => {
   const next = lines[index] ?? ""
-  return next.trim() === "" || next.startsWith("```") || /^#{1,6}\s/.test(next) || LIST_ITEM.test(next) || next.startsWith(">") || tableStart(lines, index) !== null
+  return next.trim() === "" || fenceOf(next) !== null || /^#{1,6}\s/.test(next) || LIST_ITEM.test(next) || next.startsWith(">") || tableStart(lines, index) !== null
 }
 
 const readParagraph = (lines: readonly string[], index: number): Read => {
@@ -179,9 +192,9 @@ const readParagraph = (lines: readonly string[], index: number): Read => {
 
 const readBlock = (lines: readonly string[], index: number): Read => {
   const line = lines[index] ?? ""
-  const fence = /^```(\S*)\s*$/.exec(line)
+  const fence = fenceOf(line)
   if (fence !== null) {
-    const read = readCode(lines, index, "", fence[1] ?? "")
+    const read = readCode(lines, index, fence)
     return { block: read.code, next: read.next }
   }
   const heading = /^(#{1,6})\s+(.*)$/.exec(line)
