@@ -65,6 +65,18 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(code.roles().find((info) => info.id === BUILDER)).toMatchObject({ name: "Builder", pickable: true })
   })
 
+  test("through the real registry the Builder, the Fixer and the Reviewer work in a worktree, and every other role in a folder", async () => {
+    const code = await registry()
+    expect(code.roles().map((info) => [String(info.id), info.worksIn]).sort()).toEqual([
+      ["builder", "worktree"],
+      ["fixer", "worktree"],
+      ["gardener", "folder"],
+      ["reader", "folder"],
+      ["reviewer", "worktree"],
+      ["safety-reviewer", "folder"],
+    ])
+  })
+
   test("every call it picks is a tool of a real tool", async () => {
     const code = await registry()
     expect(builder.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])

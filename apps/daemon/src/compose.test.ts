@@ -4728,6 +4728,24 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     expect([kindOfBody(written.body), started.kind]).toEqual(["done", "done"])
   })
 
+  test("Home's data stream carries the repository of a garden hosted on devbox: Home's, read through it, then the one written for that garden, chosen there", async () => {
+    const pair = await keeperPair()
+    const home = await homeOf(pair.home)
+    const remote = `file://${await bareRemote(await scratch())}`
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "repository", path: [], value: remote })
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    const of = (seen: Data["repositories"]) => seen.find((one) => one.garden === far) ?? null
+    const inherited = of(await until(async () => (await firstData(pair.home)).data.repositories, (seen) => of(seen)?.repository === remote))
+    const written = await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "repository", path: [], value: "/work/own" })
+    const own = of(await until(async () => (await firstData(pair.home)).data.repositories, (seen) => of(seen)?.repository === "/work/own"))
+    await pair.stop()
+    expect([inherited, kindOfBody(written.body), own]).toEqual([
+      { garden: far, repository: remote, from: { kind: "chosen", at: home }, above: { kind: "chosen", at: home } },
+      "done",
+      { garden: far, repository: "/work/own", from: { kind: "chosen", at: far }, above: { kind: "chosen", at: home } },
+    ])
+  })
+
   test("chosen at a garden under Home and not at Home, a keeper started under that garden on devbox works in that garden's repository", async () => {
     const pair = await keeperPair()
     const home = await homeOf(pair.home)
