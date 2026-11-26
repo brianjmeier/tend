@@ -183,6 +183,37 @@ export const programEntryOf = (listed: Json, adapter: string, machine: string, p
 
 export const programsWith = (listed: Json, entry: Json): Json => [...(Array.isArray(listed) ? listed : []), entry]
 
+export type ProgramOffer =
+  | { readonly kind: "add"; readonly key: string; readonly called: string; readonly where: string; readonly path: string; readonly entry: Json }
+  | { readonly kind: "added"; readonly key: string; readonly called: string; readonly where: string; readonly path: string }
+  | { readonly kind: "missing"; readonly key: string; readonly called: string; readonly where: string }
+
+export type ProgramOffers = { readonly offers: readonly ProgramOffer[]; readonly notes: readonly string[] }
+
+type MachineChoice = { readonly value: string; readonly label: string }
+
+const unreadWords = (named: string, why: string): string => `The programs on ${named} could not be read: ${why}`
+
+const offerOf = (listed: Json, machine: MachineChoice, one: ProgramFound): ProgramOffer => {
+  const said = { key: `${machine.value}:${one.adapter}`, called: one.called, where: machine.label }
+  if (one.kind === "missing") return { kind: "missing", ...said }
+  if (keptOf(listed, one.adapter, machine.value, one.path) !== null) return { kind: "added", ...said, path: one.path }
+  return { kind: "add", ...said, path: one.path, entry: programEntryOf(listed, one.adapter, machine.value, one.path) }
+}
+
+const unreadNote = (machine: MachineChoice, read: ProgramsRead | undefined): readonly string[] => {
+  if (read === undefined || read.kind === "reading") return [`Looking for programs on ${machine.label}.`]
+  return read.kind === "refused" ? [unreadWords(machine.label, read.why)] : []
+}
+
+export const programOffersOf = (machines: readonly MachineChoice[], reads: ReadonlyMap<string, ProgramsRead>, listed: Json): ProgramOffers => ({
+  offers: machines.flatMap((machine) => {
+    const read = reads.get(machine.value)
+    return read?.kind === "read" ? read.found.map((one) => offerOf(listed, machine, one)) : []
+  }),
+  notes: machines.flatMap((machine) => unreadNote(machine, reads.get(machine.value))),
+})
+
 const hasRung = (ladder: { readonly [key: string]: Json }): boolean => listOf(ladder["rungs"]).length > 0
 
 export const homeRuns = (programs: Json, ladders: Json): boolean => listedEntries(programs).some((one) => one["on"] === true) && listedEntries(ladders).some(hasRung)
@@ -229,7 +260,7 @@ const programsOfStep = (data: Data, home: Tendy, reads: SetUpReads): SetUp => {
   const notes = machines.flatMap((machine) => {
     const read = readOf(machine)
     const named = machine === here ? "this machine" : machine
-    if (read.kind === "refused") return [`The programs on ${named} could not be read: ${read.why}`]
+    if (read.kind === "refused") return [unreadWords(named, read.why)]
     if (read.kind === "read" && read.found.every((one) => one.kind === "missing")) return [`No program Tend has an adapter for was found on ${named}.`]
     return []
   })

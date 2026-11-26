@@ -1,17 +1,18 @@
-import { useState } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
-import { isRecord, SettingId, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
+import { isRecord, SettingId, type ItemField, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
 import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
-import type { ProgramsRead } from "../../../../packages/view/src/set-up"
-import { cx } from "../kit/icons"
-import { FOCUS_RING, IconButton } from "../kit/primitives"
+import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
+import { cx, Icon } from "../kit/icons"
+import { FOCUS_RING, IconButton, Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { failedLast, type Picks } from "../kit/route-picker"
 import { Switch } from "../kit/switch"
 import type { Place } from "./declared"
 import type { DeclaredState } from "./use-declared"
-import { AddableRows } from "./list-items"
+import { shownItems } from "./edits"
+import { AddableRows, type Adding } from "./list-items"
 import { ItemEntry, NOTHING_FIXED, offersOf, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
@@ -65,8 +66,77 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
   )
 }
 
+const offerWords = (offer: ProgramOffer): string => (offer.kind === "missing" ? `not found on ${offer.where}` : `${offer.where} · ${offer.path}`)
+
+function OfferRow({ offer, onAdd }: { readonly offer: ProgramOffer; readonly onAdd: (entry: Json) => void }) {
+  return (
+    <li data-offer={offer.key} className="flex min-h-[34px] items-center gap-3 py-1 text-ui text-ink">
+      <span data-offer-said="" className="min-w-0 flex-1 break-words">
+        <span className="font-medium">{offer.called}</span> <span className="text-meta text-muted">{offerWords(offer)}</span>
+      </span>
+      {offer.kind === "added" ? (
+        <span className="inline-flex flex-none items-center gap-[4px] text-meta text-muted">
+          <Icon name="check" size={12} />
+          Added
+        </span>
+      ) : null}
+      {offer.kind === "add" ? (
+        <button type="button" aria-label={`Add ${offer.called} on ${offer.where}`} className={pressClass("quiet")} onClick={() => onAdd(offer.entry)}>
+          <Icon name="plus" size={14} />
+          Add
+        </button>
+      ) : null}
+    </li>
+  )
+}
+
+function ProgramOffers({ place, kept, fields, adding }: { readonly place: Place; readonly kept: Json; readonly fields: readonly ItemField[]; readonly adding: Adding }) {
+  const [byPath, setByPath] = useState(false)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const group = useRef<HTMLDivElement>(null)
+  const reads = useReadings(place.machines.map((one) => one.value), place.programsOn)
+  useEffect(() => {
+    group.current?.querySelector("button")?.focus()
+  }, [])
+  if (byPath) return <ItemEntry label="New program" fields={fields} fixed={NOTHING_FIXED} start={adding.starts} offers={offersOf(place)} onSave={adding.onSave} onCancel={adding.onCancel} />
+  const shown = programOffersOf(place.machines, reads, kept)
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.defaultPrevented || event.key !== "Escape") return
+    event.preventDefault()
+    adding.onCancel()
+  }
+  const add = async (entry: Json): Promise<void> => setNotice(await adding.onSave(entry))
+  return (
+    <div ref={group} role="group" aria-label="Add a program" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
+      {shown.offers.length === 0 ? null : (
+        <ul aria-label="Programs Tend can run" className="m-0 list-none p-0">
+          {shown.offers.map((offer) => (
+            <OfferRow key={offer.key} offer={offer} onAdd={(entry) => void add(entry)} />
+          ))}
+        </ul>
+      )}
+      {shown.notes.map((words) => (
+        <p key={words} role="status" data-offers-note="" className="m-0 text-meta text-muted">
+          {words}
+        </p>
+      ))}
+      <Note notice={notice} />
+      <div className="flex items-center gap-2">
+        <Press kind="quiet" icon="pencil" onClick={() => setByPath(true)}>
+          Add one by its path
+        </Press>
+        <Press kind="ghost" icon="x" onClick={adding.onCancel}>
+          Cancel
+        </Press>
+      </div>
+    </div>
+  )
+}
+
 export function ProgramRows({ listed, state, place, picks, now, words }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks; readonly now: number; readonly words: (item: ListItem) => string }) {
   const found = useReadings((listed.items ?? []).map((item) => textOf(item.value, "machine")), place.programsOn)
+  const { control } = listed.setting
+  const kept = shownItems(listed, state.edits.get(listed.setting.id), place.here).map((item) => item.value)
   return (
     <AddableRows
       listed={listed}
@@ -74,7 +144,7 @@ export function ProgramRows({ listed, state, place, picks, now, words }: { reado
       place={place}
       addLabel="Add a program"
       row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} place={place} picks={picks} found={found} now={now} words={words(item)} save={save} />}
-      adding={({ starts, onSave, onCancel }) => (listed.setting.control.kind === "list" ? <ItemEntry label="New program" fields={listed.setting.control.fields} fixed={NOTHING_FIXED} start={starts} offers={offersOf(place)} onSave={onSave} onCancel={onCancel} /> : null)}
+      adding={(adding) => (control.kind === "list" ? <ProgramOffers place={place} kept={kept} fields={control.fields} adding={adding} /> : null)}
     />
   )
 }

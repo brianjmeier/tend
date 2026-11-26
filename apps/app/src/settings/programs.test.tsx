@@ -153,10 +153,50 @@ describe("Settings › Programs", () => {
 
   const notes = (field: string): string => form().querySelector(`[data-field="${field}"] [role="status"]`)?.textContent ?? ""
 
-  const adding = async (shown: ReturnType<typeof daemon>) => {
+  const offers = (): HTMLElement => document.querySelector('[role="group"][aria-label="Add a program"]') as HTMLElement
+
+  const offer = (key: string): HTMLElement => offers().querySelector(`[data-offer="${key}"]`) as HTMLElement
+
+  const offering = async (shown: ReturnType<typeof daemon>) => {
     await opened(shown.client)
     await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
   }
+
+  const adding = async (shown: ReturnType<typeof daemon>) => {
+    await offering(shown)
+    await press(within(offers()).getByRole("button", { name: "Add one by its path" }))
+  }
+
+  test("Add a program lists the programs Tend can run on each machine: one found is added by one press with its name and path, one kept says Added, and one not found says where", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    await offering(shown)
+    await waitFor(() => expect(offer("devbox:pi")).not.toBeNull())
+    expect([...offers().querySelectorAll("[data-offer]")].map((one) => [one.getAttribute("data-offer"), one.querySelector("[data-offer-said]")!.textContent])).toEqual([
+      ["local:claude-code", "Claude Code Home's machine · /opt/claude"],
+      ["local:pi", "Pi not found on Home's machine"],
+      ["local:codex", "Codex not found on Home's machine"],
+      ["devbox:claude-code", "Claude Code not found on devbox"],
+      ["devbox:pi", "Pi devbox · /far/pi"],
+      ["devbox:codex", "Codex not found on devbox"],
+    ])
+    expect(offer("local:claude-code").textContent).toContain("Added")
+    expect(within(offers()).getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual(["Add Pi on devbox", "Add one by its path", "Cancel"])
+    expect([...offers().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
+    expect(form()).toBeNull()
+    await press(within(offers()).getByRole("button", { name: "Add Pi on devbox" }))
+    expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { name: "pi", kind: "pi", machine: "devbox", executable: "/far/pi", on: true }]])
+    await waitFor(() => expect(programRow("pi")).not.toBeNull())
+    expect(offers()).toBeNull()
+  })
+
+  test("a refused add from the list stays open with the daemon's words, and a machine that was read leaves no note", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, () => "the program pi's executable /far/pi is not on devbox")
+    await offering(shown)
+    await waitFor(() => expect(offer("devbox:pi")).not.toBeNull())
+    expect(offers().querySelector("[data-offers-note]")).toBeNull()
+    await press(within(offers()).getByRole("button", { name: "Add Pi on devbox" }))
+    expect(within(offers()).getByRole("alert").textContent).toBe("the program pi's executable /far/pi is not on devbox")
+  })
 
   test("Add asks for a name, a machine, a kind from what that machine can run and a path filled from the one it was found to have, with nothing typed but the name; Save writes it last, its name and path trimmed", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
@@ -174,7 +214,7 @@ describe("Settings › Programs", () => {
     expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi")
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/far/pi " } })
     expect([...form().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
-    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "local" }, { machine: "devbox" }])
+    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "local" }, { machine: "local" }, { machine: "devbox" }, { machine: "devbox" }])
     await press(within(form()).getByRole("button", { name: "Save" }))
     expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { name: "spare", kind: "pi", machine: "devbox", executable: "/far/pi", on: true }]])
     await waitFor(() => expect(programRow("spare")).not.toBeNull())
@@ -196,7 +236,7 @@ describe("Settings › Programs", () => {
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/home/me/claude" } })
     expect(within(form()).getByRole("button", { name: "Use /opt/claude" })).toBeDefined()
     expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
-    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "devbox" }, { machine: "local" }])
+    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "local" }, { machine: "devbox" }, { machine: "devbox" }, { machine: "local" }])
   })
 
   test("a refused add keeps the form open with the daemon's words; a refused switch shows its words on that program's row", async () => {
@@ -222,13 +262,21 @@ describe("Settings › Programs", () => {
     expect([shown.writes(), said]).toEqual([[], [["machine", "Choose a machine."], ["kind", "Choose a kind."], ["executable", "Type its path, or use one found."]]])
   })
 
-  test("Add a program opens with the cursor on its machine, and Escape closes it with focus back on Add a program", async () => {
+  test("Add a program opens with the cursor in its list, the form by a path opens with the cursor on its machine, and Escape closes either with focus back on Add a program", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
-    await adding(shown)
+    const add = (): HTMLElement => within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" })
+    await offering(shown)
+    expect(document.activeElement).toBe(within(offers()).getByRole("button", { name: "Add one by its path" }))
+    await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
+    expect(offers()).toBeNull()
+    expect(document.activeElement).toBe(add())
+    await press(add())
+    await press(within(offers()).getByRole("button", { name: "Add one by its path" }))
+    expect(offers()).toBeNull()
     expect(document.activeElement).toBe(within(form()).getByRole("button", { name: "Machine" }))
     await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
     expect(form()).toBeNull()
-    expect(document.activeElement).toBe(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
+    expect(document.activeElement).toBe(add())
     expect(shown.writes()).toEqual([])
   })
 
