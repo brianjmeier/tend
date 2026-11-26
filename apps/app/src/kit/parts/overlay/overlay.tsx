@@ -24,7 +24,7 @@ function Covered({ name, closes, held }: Pick<z.infer<typeof Overlay.props>, "na
   const trigger = useTriggerAction()
   const close = () => void trigger(name, undefined, closes)
   return (
-    <Cover name={name} role="dialog" into="[role=dialog]" surface="mx-auto mt-auto w-[720px] gap-3 p-4" onClose={close}>
+    <Cover name={name} role="dialog" into="[role=dialog]" surface="mx-auto mt-auto w-full max-w-[720px] gap-3 p-4" onClose={close}>
       <div className="flex justify-end">
         <ClosePress onClose={close} />
       </div>

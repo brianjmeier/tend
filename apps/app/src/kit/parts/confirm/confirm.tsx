@@ -13,7 +13,7 @@ function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Conf
   const said = useId()
   const close = () => void trigger(question, undefined, closes)
   return (
-    <Cover name={question} role="alertdialog" into="[role=alertdialog]" surface="m-auto w-[420px] gap-1.5 p-5" onClose={close}>
+    <Cover name={question} role="alertdialog" into="[role=alertdialog]" surface="m-auto w-full max-w-[420px] gap-1.5 p-5" onClose={close}>
       <h2 className="m-0 text-pane-title font-semibold text-ink">{question}</h2>
       <p id={said} className="m-0 text-ui text-muted">
         {says}

@@ -52,7 +52,7 @@ function Narrowing({ name, closes, children }: z.infer<typeof Combobox.props>) {
     if (chosen !== undefined) press(chosen.press)
   }
   return (
-    <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-[620px] overflow-hidden" onClose={() => void trigger(name, undefined, closes)}>
+    <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-full max-w-[620px] overflow-hidden" onClose={() => void trigger(name, undefined, closes)}>
       <div className="flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink">
         <span className="text-muted">
           <Icon name="search" size={16} />
