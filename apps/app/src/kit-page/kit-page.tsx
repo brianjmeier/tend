@@ -1,8 +1,11 @@
-import { useId, useState } from "react"
+import { useId, useMemo, useState } from "react"
 
 import { KIT } from "../../../../packages/kit/src/kit"
 import type { Part } from "../../../../packages/kit/src/part"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import type { Act } from "../../../../packages/view/src/index"
 import { Description } from "../descriptions/description"
+import { LiveData } from "../descriptions/live"
 import { InBox } from "../descriptions/parts/overlay/covering"
 
 function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: string) => void }) {
@@ -31,21 +34,30 @@ function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: str
   )
 }
 
+const actWords = (act: Act): string => {
+  if (act.kind === "open" && act.subject.kind === "tendy") return `open ${act.subject.tendy}`
+  if (act.kind === "answer") return `answer ${act.ask}: ${act.replies.map((reply) => (reply.kind === "picked" ? reply.labels.join(", ") : reply.words)).join("; ")}`
+  return act.kind
+}
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
+  const data = useMemo(fixture, [])
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-4 py-6">
-        <header className="flex flex-col gap-1">
-          <h1 className="m-0 text-page-heading font-semibold text-ink">The kit</h1>
-          <p role="status" className="m-0 text-meta text-muted">
-            {pressed === null ? "Nothing pressed yet." : `The last press did "${pressed}".`}
-          </p>
-        </header>
-        {KIT.map((part) => (
-          <Sample key={part.name} part={part} onDo={setPressed} />
-        ))}
+    <LiveData live={{ data, now: FIXTURE_NOW, act: (act) => setPressed(actWords(act)) }}>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-4 py-6">
+          <header className="flex flex-col gap-1">
+            <h1 className="m-0 text-page-heading font-semibold text-ink">The kit</h1>
+            <p role="status" className="m-0 text-meta text-muted">
+              {pressed === null ? "Nothing pressed yet." : `The last press did "${pressed}".`}
+            </p>
+          </header>
+          {KIT.map((part) => (
+            <Sample key={part.name} part={part} onDo={setPressed} />
+          ))}
+        </div>
       </div>
-    </div>
+    </LiveData>
   )
 }

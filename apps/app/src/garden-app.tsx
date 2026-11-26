@@ -16,6 +16,7 @@ import type { Alerts } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
+import { LiveData } from "./descriptions/live"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
@@ -415,34 +416,36 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <PressCallContext.Provider value={client.call}>
             <DownloadsShelf.Provider value={downloads}>
-              <GardenShell
-                layout={layout}
-                held={tabs}
-                home={home.id}
-                boardOf={boardFor}
-                onAct={onAct}
-                onWindow={openWindow}
-                onNotice={setRefusal}
-                surfaces={{ conversation }}
-                settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} onKit={() => tabs.open({ kind: "kit" })} updates={updates} />}
-                archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
-                ended={(tendy, gone) => (
-                  <EndedOr
-                    key={tendy}
-                    client={client}
-                    tendy={tendy}
-                    gone={gone}
-                    shown={(line) => (
-                      <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
-                        <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} />
-                      </div>
-                    )}
-                  />
-                )}
-                health={<HealthPage client={client} machines={data.machines} nameOf={(machine) => machineWords(data, machine)} now={now} viewer={viewer} />}
-                kit={<KitPage />}
-                terminal={(tendy) => <TerminalSeat hosts={terminalHosts} tendy={tendy} />}
-              />
+              <LiveData live={{ data, now, act: onAct }}>
+                <GardenShell
+                  layout={layout}
+                  held={tabs}
+                  home={home.id}
+                  boardOf={boardFor}
+                  onAct={onAct}
+                  onWindow={openWindow}
+                  onNotice={setRefusal}
+                  surfaces={{ conversation }}
+                  settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} onKit={() => tabs.open({ kind: "kit" })} updates={updates} />}
+                  archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
+                  ended={(tendy, gone) => (
+                    <EndedOr
+                      key={tendy}
+                      client={client}
+                      tendy={tendy}
+                      gone={gone}
+                      shown={(line) => (
+                        <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
+                          <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} />
+                        </div>
+                      )}
+                    />
+                  )}
+                  health={<HealthPage client={client} machines={data.machines} nameOf={(machine) => machineWords(data, machine)} now={now} viewer={viewer} />}
+                  kit={<KitPage />}
+                  terminal={(tendy) => <TerminalSeat hosts={terminalHosts} tendy={tendy} />}
+                />
+              </LiveData>
               <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
             </DownloadsShelf.Provider>
           </PressCallContext.Provider>

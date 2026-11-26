@@ -1,0 +1,54 @@
+import { createContext, useContext, type ReactNode } from "react"
+
+import type { TendyId } from "../../../../packages/protocol/src/index"
+import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
+import type { Acts, AskView, AskWho, Data, Tendy } from "../../../../packages/view/src/index"
+
+export type Live = { readonly data: Data; readonly now: number; readonly act: Acts }
+
+const LiveContext = createContext<Live | null>(null)
+
+export function LiveData({ live, children }: { readonly live: Live; readonly children: ReactNode }) {
+  return <LiveContext.Provider value={live}>{children}</LiveContext.Provider>
+}
+
+export const NO_LIVE_DATA = "Nothing live reaches this part here."
+
+export function Unread({ words }: { readonly words: string }) {
+  return (
+    <p data-unread="" className="m-0 text-meta text-muted">
+      {words}
+    </p>
+  )
+}
+
+export function Reading<T>({ find, missing, children }: { readonly find: (live: Live) => T | null; readonly missing: string; readonly children: (found: T, live: Live) => ReactNode }) {
+  const live = useContext(LiveContext)
+  if (live === null) return <Unread words={NO_LIVE_DATA} />
+  const found = find(live)
+  return found === null ? <Unread words={missing} /> : children(found, live)
+}
+
+export const WAITS_ON_YOU = { ink: "text-amber", wash: "bg-amber-wash" } as const
+
+export const tendyIn = (data: Data, id: string): Tendy | null => data.tendies.find((tendy) => tendy.id === id) ?? null
+
+export const whoIn = (data: Data, id: string): AskWho | null => {
+  const tendy = tendyIn(data, id)
+  return tendy === null ? null : askWhoOf(data, tendy)
+}
+
+export const askIn = ({ data, now }: Live, id: string): AskView | null => {
+  const ask = data.asks.find((one) => one.id === id)
+  const asker = ask === undefined ? null : tendyIn(data, ask.from)
+  return ask === undefined || asker === null ? null : askViewOf(data, asker, ask, now)
+}
+
+const under = (data: Data, id: TendyId): readonly TendyId[] => [id, ...data.tendies.filter((tendy) => tendy.parent === id).flatMap((tendy) => under(data, tendy.id))]
+
+export const asksUnder = (live: Live, id: TendyId): readonly AskView[] => {
+  const inside = new Set<string>(under(live.data, id))
+  return live.data.asks.filter((ask) => inside.has(ask.from)).flatMap((ask) => askIn(live, ask.id) ?? [])
+}
+
+export const openGarden = (live: Live, tendy: TendyId) => live.act({ kind: "open", subject: { kind: "tendy", tendy } })
