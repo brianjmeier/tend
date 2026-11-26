@@ -1,0 +1,33 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { fixture } from "../../../../../../packages/view/src/fake"
+import { drawnLive } from "../seen-live"
+
+afterEach(cleanup)
+
+const HOLD = 'root = Hold("t-pale-rush", "reed\'s migration of the charges table", "It drops a column three services still read.", @Do("lift-migration"), @Do("keep-migration"))'
+
+test("a Hold shows the reviewer who holds it, read live, with what it holds and why", () => {
+  const { view } = drawnLive(HOLD, fixture())
+  const hold = within(view.getByRole("region", { name: "pale rush is holding reed's migration of the charges table" }))
+  expect(hold.getByText("Safety reviewer")).toBeTruthy()
+  expect(hold.getByText("It drops a column three services still read.")).toBeTruthy()
+  expect(view.container.querySelector('[data-sprite="role-5"][data-pose="attentive"]')).not.toBeNull()
+})
+
+test("a Hold's presses only report what the description named, since no daemon call lifts or keeps a hold", () => {
+  const { view, seen } = drawnLive(HOLD, fixture())
+  fireEvent.click(view.getByRole("button", { name: "Let it go ahead" }))
+  fireEvent.click(view.getByRole("button", { name: "Keep it held" }))
+  expect(seen.said).toEqual(["lift-migration", "keep-migration"])
+  expect(seen.acts).toEqual([])
+})
+
+test("a Hold by a reviewer who is not here draws one plain line", () => {
+  const { view } = drawnLive('root = Hold("t-nobody", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))', fixture())
+  expect(view.queryByRole("button")).toBeNull()
+  expect(view.getByText('No Tendy called "t-nobody" is here.')).toBeTruthy()
+})
