@@ -1,0 +1,58 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent } from "@testing-library/react"
+
+import { drawnFrom } from "../seen"
+
+afterEach(cleanup)
+
+const JUMP = 'root = Combobox("Jump to a garden", @Do("close"), [Press("Home", "home", @Do("home")), Press("Billing rewrite", "leaf", @Do("billing")), Press("Settings", "settings", @Do("settings"))])'
+
+const options = (view: ReturnType<typeof drawnFrom>): readonly string[] => view.queryAllByRole("option").map((option) => option.textContent ?? "")
+
+test("a Combobox takes focus into its box and lists every press, none of them picked", () => {
+  const view = drawnFrom(JUMP)
+  const box = view.getByRole("combobox", { name: "Jump to a garden" })
+  expect(document.activeElement).toBe(box)
+  expect(options(view)).toEqual(["Home", "Billing rewrite", "Settings"])
+  expect(view.getAllByRole("option").filter((option) => option.getAttribute("aria-selected") === "true")).toEqual([])
+  expect(box.hasAttribute("aria-activedescendant")).toBe(false)
+})
+
+test("Enter presses nothing until the person moves to a row, then presses only that row", () => {
+  const pressed: string[] = []
+  const view = drawnFrom(JUMP, (what) => pressed.push(what))
+  const box = view.getByRole("combobox")
+  fireEvent.keyDown(box, { key: "Enter" })
+  expect(pressed).toEqual([])
+  fireEvent.keyDown(box, { key: "ArrowDown" })
+  fireEvent.keyDown(box, { key: "ArrowDown" })
+  expect(view.getByRole("option", { selected: true }).textContent).toBe("Billing rewrite")
+  fireEvent.keyDown(box, { key: "Enter" })
+  expect(pressed).toEqual(["billing"])
+})
+
+test("typing narrows the list and forgets where the person had moved to", () => {
+  const pressed: string[] = []
+  const view = drawnFrom(JUMP, (what) => pressed.push(what))
+  const box = view.getByRole("combobox")
+  fireEvent.keyDown(box, { key: "ArrowUp" })
+  expect(view.getByRole("option", { selected: true }).textContent).toBe("Settings")
+  fireEvent.change(box, { target: { value: "bill" } })
+  expect(options(view)).toEqual(["Billing rewrite"])
+  fireEvent.keyDown(box, { key: "Enter" })
+  expect(pressed).toEqual([])
+  fireEvent.change(box, { target: { value: "zzz" } })
+  expect(options(view)).toEqual([])
+  expect(view.getByText("Nothing by that name.")).toBeTruthy()
+})
+
+test("pressing a row reports it; Esc and pressing the dimmed page report closing", () => {
+  const pressed: string[] = []
+  const view = drawnFrom(JUMP, (what) => pressed.push(what))
+  fireEvent.click(view.getByRole("option", { name: "Settings" }))
+  fireEvent.keyDown(view.getByRole("combobox"), { key: "Escape" })
+  fireEvent.click(view.getByRole("dialog").closest("[data-dimmed]")!)
+  expect(pressed).toEqual(["settings", "close", "close"])
+})

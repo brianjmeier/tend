@@ -1,0 +1,90 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+
+import { frame } from "../../../../test-support/dom"
+import { Description } from "../../description"
+import { InBox } from "../overlay/covering"
+import { Opening } from "../overlay/opening"
+import { drawnFrom, problemsOf } from "../seen"
+
+afterEach(cleanup)
+
+const PROGRAMS = 'root = Menu("Program", @Do("close"), [Press("Claude Code", "terminal", @Do("claude code")), Press("Pi", "terminal", @Do("pi")), Press("Codex", "terminal", @Do("codex"))])'
+
+const settled = async (): Promise<void> => {
+  await act(async () => {
+    await frame()
+    await frame()
+  })
+}
+
+test("a Menu lists its presses, each a glyph beside a word, and nothing in it is picked for the person", async () => {
+  const view = drawnFrom(PROGRAMS)
+  await settled()
+  const menu = view.getByRole("menu", { name: "Program" })
+  const items = within(menu).getAllByRole("menuitem")
+  expect(items.map((item) => [item.textContent, item.querySelector("svg") !== null])).toEqual([
+    ["Claude Code", true],
+    ["Pi", true],
+    ["Codex", true],
+  ])
+  expect(document.activeElement).toBe(menu)
+  expect(items.filter((item) => item.hasAttribute("data-highlighted"))).toEqual([])
+})
+
+test("the arrow keys move to an item, and pressing one reports what that press does", async () => {
+  const pressed: string[] = []
+  const view = drawnFrom(PROGRAMS, (what) => pressed.push(what))
+  await settled()
+  await act(async () => {
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    await frame()
+  })
+  expect(document.activeElement?.textContent).toBe("Claude Code")
+  fireEvent.click(within(view.getByRole("menu")).getByRole("menuitem", { name: "Pi" }))
+  expect(pressed).toEqual(["pi"])
+})
+
+test("Esc reports closing, and focus goes back to the press that opened the Menu once the page takes it away", async () => {
+  const pressed: string[] = []
+  const shut = 'root = Stack("row", [Press("Program", "terminal", @Do("open"))])'
+  const open = 'root = Stack("row", [Press("Program", "terminal", @Do("open")), Menu("Program", @Do("close"), [Press("Pi", "terminal", @Do("pi"))])])'
+  const view = render(<Opening shut={shut} open={open} onDo={(what) => pressed.push(what)} />)
+  view.getByRole("button", { name: "Program" }).focus()
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Program" }))
+    await frame()
+    await frame()
+  })
+  expect(document.activeElement).toBe(view.getByRole("menu", { name: "Program" }))
+  await act(async () => {
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    await frame()
+    await frame()
+  })
+  expect(pressed).toEqual(["open", "close"])
+  expect(view.queryByRole("menu")).toBeNull()
+  expect(document.activeElement).toBe(view.getByRole("button", { name: "Program" }))
+})
+
+test("in the kit page's box a Menu sits in place and leaves focus where it was", () => {
+  const pressed: string[] = []
+  const view = render(
+    <InBox value={true}>
+      <Description text={PROGRAMS} onDo={(what) => pressed.push(what)} />
+    </InBox>,
+  )
+  const menu = view.getByRole("menu", { name: "Program" })
+  expect(document.activeElement).toBe(document.body)
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Codex" }))
+  fireEvent.keyDown(menu, { key: "Escape" })
+  expect(pressed).toEqual(["codex", "close"])
+})
+
+test("a Menu holds only presses: anything else is left out and reported", () => {
+  const view = drawnFrom('root = Menu("Program", @Do("close"), [Text("Pi")])')
+  expect(view.queryByRole("menu")).toBeNull()
+  expect(problemsOf(view).some((problem) => problem.startsWith("Menu"))).toBe(true)
+})

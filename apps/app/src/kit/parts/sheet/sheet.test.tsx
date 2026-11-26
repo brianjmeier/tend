@@ -1,0 +1,41 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { drawnFrom } from "../seen"
+
+afterEach(cleanup)
+
+const SHEET = 'root = Sheet("Opened in place, in Billing rewrite", @Do("close"), [Title("Which ledger?"), Press("The new ledger", "check", @Do("new ledger"))])'
+
+test("a Sheet is one card over the dimmed window, named at its top, and takes focus onto itself", () => {
+  const view = drawnFrom(SHEET)
+  const sheet = view.getByRole("dialog", { name: "Opened in place, in Billing rewrite" })
+  expect(sheet.getAttribute("aria-modal")).toBe("true")
+  expect(within(sheet).getByText("Opened in place, in Billing rewrite")).toBeTruthy()
+  expect(within(sheet).getByRole("heading", { name: "Which ledger?" })).toBeTruthy()
+  expect(document.activeElement).toBe(sheet)
+})
+
+test("Close, Esc and pressing the dimmed page report what closing does; the presses it holds report their own", () => {
+  const pressed: string[] = []
+  const view = drawnFrom(SHEET, (what) => pressed.push(what))
+  const sheet = view.getByRole("dialog")
+  fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
+  fireEvent.keyDown(sheet, { key: "Escape" })
+  fireEvent.click(sheet.closest("[data-dimmed]")!)
+  fireEvent.click(within(sheet).getByRole("button", { name: "The new ledger" }))
+  expect(pressed).toEqual(["close", "close", "close", "new ledger"])
+})
+
+test("the keyboard cannot leave an open Sheet", () => {
+  const view = drawnFrom(SHEET)
+  const sheet = view.getByRole("dialog")
+  const presses = within(sheet).getAllByRole("button")
+  presses[presses.length - 1]!.focus()
+  fireEvent.keyDown(document.activeElement!, { key: "Tab" })
+  expect(document.activeElement).toBe(presses[0]!)
+  fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true })
+  expect(document.activeElement).toBe(presses[presses.length - 1]!)
+})
