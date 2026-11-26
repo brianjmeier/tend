@@ -1,6 +1,7 @@
 export { DEEPEST, DEEPEST_PARTS, heldBy, MOST_PARTS, MOST_STATEMENTS, problemFrom, problemsIn, readDescription, wordsWrong, type Problem, type Reading } from "./check"
 export { Do } from "./do"
 export { KIT, KIT_LIBRARY, KIT_ROOT } from "./kit"
+export { pressesIn, type Pressable } from "./presses"
 export type { Holds, Part, Sample } from "./part"
 export { signatureProblems, type Signed } from "./signature"
 export { KIT_VERSION } from "./version"
