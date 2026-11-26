@@ -179,7 +179,7 @@ describe("Settings › Programs", () => {
       ["devbox:pi", "Pi devbox · /far/pi"],
       ["devbox:codex", "Codex not found on devbox"],
     ])
-    expect(offer("local:claude-code").textContent).toContain("Added")
+    expect(offer("local:claude-code").querySelector("[data-offer-kept]")!.textContent).toBe("Added")
     expect(within(offers()).getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual(["Add Pi on devbox", "Add one by its path", "Cancel"])
     expect([...offers().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
     expect(form()).toBeNull()
@@ -187,6 +187,13 @@ describe("Settings › Programs", () => {
     expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { name: "pi", kind: "pi", machine: "devbox", executable: "/far/pi", on: true }]])
     await waitFor(() => expect(programRow("pi")).not.toBeNull())
     expect(offers()).toBeNull()
+  })
+
+  test("a kept program that is turned off says so beside Added", async () => {
+    const shown = daemon({ programs: [{ ...CLAUDE, on: false }], ladders: [] }, NOBODY)
+    await offering(shown)
+    await waitFor(() => expect(offer("local:claude-code")).not.toBeNull())
+    expect(offer("local:claude-code").querySelector("[data-offer-kept]")!.textContent).toBe("Added, turned off")
   })
 
   test("a refused add from the list stays open with the daemon's words, and a machine that was read leaves no note", async () => {
@@ -262,7 +269,7 @@ describe("Settings › Programs", () => {
     expect([shown.writes(), said]).toEqual([[], [["machine", "Choose a machine."], ["kind", "Choose a kind."], ["executable", "Type its path, or use one found."]]])
   })
 
-  test("Add a program opens with the cursor in its list, the form by a path opens with the cursor on its machine, and Escape closes either with focus back on Add a program", async () => {
+  test("Add a program opens with the cursor on its first press, the form by a path opens with the cursor on its machine, and Escape closes either with focus back on Add a program", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     const add = (): HTMLElement => within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" })
     await offering(shown)

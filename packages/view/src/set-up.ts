@@ -175,7 +175,12 @@ const keptOf = (listed: Json, adapter: string, machine: string, path: string): K
 
 const turnedOn = (listed: Json, name: string): Json => listOf(listed).map((one) => (isRecord(one) && (one as { readonly [key: string]: Json })["name"] === name ? { ...one, on: true } : one))
 
-const nameFor = (listed: Json, adapter: string, machine: string): string => (listedEntries(listed).some((one) => one["name"] === adapter) ? `${adapter}-${machine}` : adapter)
+const nameFor = (listed: Json, adapter: string, machine: string): string => {
+  const taken = listedEntries(listed).map((one) => one["name"])
+  const onMachine = `${adapter}-${machine}`
+  const numbered = taken.map((_, at) => `${onMachine}-${at + 2}`)
+  return [adapter, onMachine, ...numbered].find((name) => !taken.includes(name)) ?? `${onMachine}-${taken.length + 2}`
+}
 
 export const programEntryOf = (listed: Json, adapter: string, machine: string, path: string): Json => {
   return { name: nameFor(listed, adapter, machine), kind: adapter, machine, executable: path, on: true }
@@ -185,7 +190,7 @@ export const programsWith = (listed: Json, entry: Json): Json => [...(Array.isAr
 
 export type ProgramOffer =
   | { readonly kind: "add"; readonly key: string; readonly called: string; readonly where: string; readonly path: string; readonly entry: Json }
-  | { readonly kind: "added"; readonly key: string; readonly called: string; readonly where: string; readonly path: string }
+  | { readonly kind: "added"; readonly key: string; readonly called: string; readonly where: string; readonly path: string; readonly on: boolean }
   | { readonly kind: "missing"; readonly key: string; readonly called: string; readonly where: string }
 
 export type ProgramOffers = { readonly offers: readonly ProgramOffer[]; readonly notes: readonly string[] }
@@ -197,7 +202,8 @@ const unreadWords = (named: string, why: string): string => `The programs on ${n
 const offerOf = (listed: Json, machine: MachineChoice, one: ProgramFound): ProgramOffer => {
   const said = { key: `${machine.value}:${one.adapter}`, called: one.called, where: machine.label }
   if (one.kind === "missing") return { kind: "missing", ...said }
-  if (keptOf(listed, one.adapter, machine.value, one.path) !== null) return { kind: "added", ...said, path: one.path }
+  const kept = keptOf(listed, one.adapter, machine.value, one.path)
+  if (kept !== null) return { kind: "added", ...said, path: one.path, on: kept.on }
   return { kind: "add", ...said, path: one.path, entry: programEntryOf(listed, one.adapter, machine.value, one.path) }
 }
 

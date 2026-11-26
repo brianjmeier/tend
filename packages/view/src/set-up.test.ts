@@ -154,11 +154,11 @@ describe("the programs a garden can add", () => {
   }
   const KEPT = [{ name: "claude-code", kind: "claude-code", machine: "local", executable: "/opt/claude", on: false }]
 
-  test("each program Tend has an adapter for is a line per machine: one found is added whole in one press, one kept already says so, and one not found says where it was not found", () => {
+  test("each program Tend has an adapter for is a line per machine: one found is added whole in one press, one kept already says so and whether it is on, and one not found says where it was not found", () => {
     const shown = programOffersOf([MACHINES[0]!], new Map([["local", LOCAL]]), KEPT)
     expect(shown).toEqual({
       offers: [
-        { kind: "added", key: "local:claude-code", called: "Claude Code", where: "Home's machine", path: "/opt/claude" },
+        { kind: "added", key: "local:claude-code", called: "Claude Code", where: "Home's machine", path: "/opt/claude", on: false },
         { kind: "add", key: "local:pi", called: "Pi", where: "Home's machine", path: "/opt/pi", entry: { name: "pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true } },
         { kind: "missing", key: "local:codex", called: "Codex", where: "Home's machine" },
       ],
@@ -176,6 +176,13 @@ describe("the programs a garden can add", () => {
       path: "/opt/claude",
       entry: { name: "claude-code-local", kind: "claude-code", machine: "local", executable: "/opt/claude", on: true },
     })
+  })
+
+  test("a name is given that no kept program has, however many of its kind are kept on that machine", () => {
+    const named = (name: string, executable: string): Json => ({ name, kind: "pi", machine: "local", executable, on: true })
+    const kept = [named("pi", "/a/pi"), named("pi-local", "/b/pi"), named("pi-local-2", "/c/pi")]
+    const offered = programOffersOf([MACHINES[0]!], new Map([["local", LOCAL]]), kept).offers[1]
+    expect(offered?.kind === "add" ? offered.entry : null).toEqual(named("pi-local-3", "/opt/pi"))
   })
 
   test("a machine still being read, and one that could not be read, each say so in place of their lines", () => {

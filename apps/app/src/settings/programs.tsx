@@ -75,9 +75,9 @@ function OfferRow({ offer, onAdd }: { readonly offer: ProgramOffer; readonly onA
         <span className="font-medium">{offer.called}</span> <span className="text-meta text-muted">{offerWords(offer)}</span>
       </span>
       {offer.kind === "added" ? (
-        <span className="inline-flex flex-none items-center gap-[4px] text-meta text-muted">
+        <span data-offer-kept="" className="inline-flex flex-none items-center gap-[4px] text-meta text-muted">
           <Icon name="check" size={12} />
-          Added
+          {offer.on ? "Added" : "Added, turned off"}
         </span>
       ) : null}
       {offer.kind === "add" ? (
