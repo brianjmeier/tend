@@ -28,8 +28,8 @@ export const markBar = async (tend: Tend, ref: PrRef, facts: PrFacts, rulings: R
 const lineOf = async (tend: Tend, key: string, held: ReadonlySet<string>): Promise<readonly Json[]> => {
   const read = decodeRecord(key, await tend.store.get(key))
   if (read.kind === "refused") return []
-  const left = read.record.holding?.left ?? null
-  if (read.record.holding !== null && left !== null) return [leftLine(read.record.holding.pull, left.why, left.owes)]
+  const holding = read.record.holding
+  if (holding !== null && holding.left !== null) return [leftLine(holding.pull, holding.left.why, holding.left.owes)]
   if (read.record.bar === null || !held.has(key)) return []
   return [{ id: key.slice(RECORD_PREFIX.length), title: read.record.bar.title, end: short(read.record.bar.head), word: BAR_WORDS, tone: "ok" }]
 }
