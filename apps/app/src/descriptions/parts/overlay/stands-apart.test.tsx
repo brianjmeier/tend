@@ -1,0 +1,53 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, render } from "@testing-library/react"
+
+import { Description } from "../../description"
+import { InBox } from "./covering"
+import { drawnFrom } from "../seen"
+
+afterEach(cleanup)
+
+const PANELS = [
+  'Overlay("Talk", @Do("close"), [Text("Hello")])',
+  'Sheet("Billing", @Do("close"), [Text("Hello")])',
+  'Confirm("Remove it?", "It goes.", "Remove", "x", @Do("remove"), @Do("close"))',
+] as const
+
+const looksOf = (container: HTMLElement) => {
+  const dim = container.querySelector("[data-dimmed]")
+  const panel = dim?.querySelector('[role="dialog"], [role="alertdialog"]')
+  return { dim: dim?.className.includes("bg-scrim-strong") ?? false, edge: panel?.className.includes("ring-overlay-edge") ?? false }
+}
+
+test("Overlay, Sheet and Confirm dim the window strongly and carry an edge that stands off the dimmed garden", () => {
+  const seen = PANELS.map((panel) => {
+    const { container } = drawnFrom(`root = Stack("stack", [${panel}])`)
+    const looks = looksOf(container)
+    cleanup()
+    return looks
+  })
+  expect(seen).toEqual(PANELS.map(() => ({ dim: true, edge: true })))
+})
+
+test("in the kit page's box they dim and stand apart the same way", () => {
+  const seen = PANELS.map((panel) => {
+    const { container } = render(
+      <InBox value={true}>
+        <Description text={`root = Stack("stack", [${panel}])`} onDo={() => {}} />
+      </InBox>,
+    )
+    const looks = looksOf(container)
+    cleanup()
+    return looks
+  })
+  expect(seen).toEqual(PANELS.map(() => ({ dim: true, edge: true })))
+})
+
+test("a Toast is a dark chrome pill, and its presses are drawn for the chrome", () => {
+  const { container } = drawnFrom('root = Stack("stack", [Toast("Answered.", "Take back", "retry", @Do("take back"), @Do("dismiss"))])')
+  const pill = container.querySelector("[data-toast]")
+  const presses = [...(pill?.querySelectorAll("button") ?? [])].map((press) => press.className)
+  expect([pill?.className.includes("bg-chrome") ?? false, pill?.className.includes("bg-surface") ?? true, presses.map((press) => press.includes("chrome"))]).toEqual([true, false, [true, true]])
+})
