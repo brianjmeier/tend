@@ -1,0 +1,68 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, render } from "@testing-library/react"
+
+import { AskId } from "../../../../../../packages/protocol/src/index"
+import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
+import type { Act } from "../../../../../../packages/view/src/index"
+import { Description } from "../../description"
+import { LiveData } from "../../live"
+import { drawnLive } from "../seen-live"
+
+afterEach(cleanup)
+
+const answer = (label: string): Act => ({ kind: "answer", ask: AskId.spelled("ask-cap"), replies: [{ kind: "picked", labels: [label] }] })
+
+test("a Decision shows the question, why it is asked, and every option with what it leads to, with nothing picked", () => {
+  const { view } = drawnLive('root = Decision("ask-cap")', fixture())
+  expect(view.getByRole("heading", { name: "Cap per endpoint, or per plan?" })).toBeTruthy()
+  expect(view.getByText("The rate limiter takes one cap.")).toBeTruthy()
+  const options = view.getAllByRole("radio")
+  expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "false"])
+  expect(options[1]!.textContent).toContain("One limit covers every call a plan makes.")
+  expect(view.getByRole("button", { name: "Pick one to answer" }).hasAttribute("disabled")).toBe(true)
+})
+
+test("Enter answers only once something is picked, and sends what was picked", () => {
+  const { view, seen } = drawnLive('root = Decision("ask-cap")', fixture())
+  const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
+  fireEvent.keyDown(decision, { key: "Enter" })
+  expect(seen.acts).toEqual([])
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  fireEvent.keyDown(view.getByRole("radio", { name: /Per plan/ }), { key: "Enter" })
+  expect(seen.acts).toEqual([answer("Per plan")])
+})
+
+test("once the answer has gone, the Decision says what was answered, though the ask has left the stream", async () => {
+  const { view, seen } = drawnLive('root = Decision("ask-cap")', fixture())
+  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  expect(seen.acts).toEqual([answer("Per endpoint")])
+  expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
+})
+
+test("an answer the app refused leaves the Decision open to answer again", async () => {
+  const acts: Act[] = []
+  const refuse = (act: Act): Promise<void> => {
+    acts.push(act)
+    return Promise.reject(new Error("refused"))
+  }
+  const view = render(
+    <LiveData live={{ data: fixture(), now: FIXTURE_NOW, act: refuse }}>
+      <Description text={'root = Decision("ask-cap")'} onDo={() => {}} />
+    </LiveData>,
+  )
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  const again = await view.findByRole("button", { name: "Answer" })
+  expect(again.hasAttribute("disabled")).toBe(false)
+  expect(view.queryByText(/You answered/)).toBeNull()
+  expect(acts).toHaveLength(1)
+})
+
+test("a Decision whose ask is not waiting draws one plain line", () => {
+  const { view } = drawnLive('root = Decision("ask-gone")', fixture())
+  expect(view.queryByRole("radio")).toBeNull()
+  expect(view.getByText('No question called "ask-gone" waits on you.')).toBeTruthy()
+})

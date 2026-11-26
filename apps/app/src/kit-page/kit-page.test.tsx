@@ -42,4 +42,11 @@ describe("the kit page", () => {
     fireEvent.click(press.getAllByRole("button")[0]!)
     expect(view.getByRole("status").textContent).toContain('"open"')
   })
+
+  test("a part that reads live data reads the page's sample data, and its press says what it did", () => {
+    const view = render(<KitPage />)
+    const plot = within(view.getByRole("region", { name: "Plot" }))
+    fireEvent.click(plot.getAllByRole("button", { name: "moss" })[0]!)
+    expect(view.getByRole("status").textContent).toContain('"open t-moss"')
+  })
 })
