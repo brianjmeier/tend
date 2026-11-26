@@ -1,31 +1,20 @@
 import { Renderer } from "@openuidev/react-lang"
 import { useId, useMemo, useState, type ReactNode } from "react"
 
-import { drawnProblems, pressedIn, readDescription, type Done, type Problem } from "../../../../packages/kit/src/index"
+import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Done, type Piece, type Problem } from "../../../../packages/kit/src/index"
 import { KIT_DRAWN } from "./drawn"
 
 export type { Done, Value } from "../../../../packages/kit/src/index"
 
-const keyOf = (problem: Problem): string => (problem.about === "text" ? `text ${problem.message}` : `${problem.statement} ${problem.message}`)
-
-function Said({ problem }: { readonly problem: Problem }): ReactNode {
-  if (problem.about === "text") return <>The description {problem.message}</>
-  if (problem.about === "statement")
-    return (
-      <>
-        <code className="font-mono">{problem.statement}</code> {problem.message}
-      </>
-    )
-  return (
-    <>
-      In <code className="font-mono">{problem.statement}</code>, <b className="font-semibold">{problem.part}</b> {problem.message}
-    </>
-  )
+function Laid({ piece }: { readonly piece: Piece }): ReactNode {
+  if (piece.kind === "statement") return <code className="font-mono">{piece.text}</code>
+  if (piece.kind === "part") return <b className="font-semibold">{piece.text}</b>
+  return piece.text
 }
 
 function Problems({ problems }: { readonly problems: readonly Problem[] }) {
   const id = useId()
-  const shown = [...new Map(problems.map((problem) => [keyOf(problem), problem])).entries()]
+  const shown = [...new Map(problems.map((problem) => [problemWords(problem), problem])).entries()]
   return (
     <section data-problems="" aria-labelledby={id} className="flex flex-col gap-1.5 rounded-card border border-line bg-red-wash p-3">
       <h3 id={id} className="m-0 text-row-title font-semibold text-red">
@@ -34,7 +23,9 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
       <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
         {shown.map(([key, problem]) => (
           <li key={key} className="text-meta text-ink">
-            <Said problem={problem} />
+            {problemPieces(problem).map((piece, at) => (
+              <Laid key={at} piece={piece} />
+            ))}
           </li>
         ))}
       </ul>
