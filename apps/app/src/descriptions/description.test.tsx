@@ -58,4 +58,11 @@ describe("a description drawn with the kit", () => {
     expect(view.getByRole("heading", { name: "Fine" })).toBeTruthy()
     expect(document.querySelector("[data-problems]")).toBeNull()
   })
+
+  test("a description refused as a whole is not drawn, and says why", () => {
+    const fanned = lines('root = Stack("stack", [s0])', ...Array.from({ length: 40 }, (_, at) => `s${at} = Stack("row", [s${at + 1}, s${at + 1}, s${at + 1}, s${at + 1}])`), 's40 = Text("x")')
+    const view = drawnFrom(fanned)
+    expect(view.queryByText("x")).toBeNull()
+    expect(problemsOf(view)).toEqual(["The description draws more than 2000 parts; a description draws at most 2000"])
+  })
 })

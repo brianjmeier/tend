@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { DEEPEST, MOST_STATEMENTS, problemsIn } from "./check"
+import { DEEPEST, DEEPEST_PARTS, MOST_PARTS, MOST_STATEMENTS, problemsIn } from "./check"
 import { lines } from "./part"
 import { said } from "./said"
 
@@ -90,6 +90,21 @@ describe("how deep and how long", () => {
     const text = lines(`root = Stack("stack", [${many.map((_, index) => `t${index}`).join(", ")}])`, ...many)
     expect(said(text)).toEqual([`the text: has ${MOST_STATEMENTS + 1} statements; a description holds at most ${MOST_STATEMENTS}`])
     expect(said(lines(`root = Stack("stack", [${many.slice(1).map((_, index) => `t${index}`).join(", ")}])`, ...many.slice(0, -1)))).toEqual([])
+  })
+})
+
+describe("how much a description draws once its references are followed", () => {
+  const fanned = (levels: number): string =>
+    lines('root = Stack("stack", [s0])', ...Array.from({ length: levels }, (_, at) => `s${at} = Stack("row", [s${at + 1}, s${at + 1}, s${at + 1}, s${at + 1}])`), `s${levels} = Text("x")`)
+
+  test(`more than ${MOST_PARTS} parts are a problem, found without walking them all`, () => {
+    expect(said(fanned(40))).toEqual([`the text: draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`])
+    expect(said(fanned(4))).toEqual([])
+  })
+
+  test(`parts nested more than ${DEEPEST_PARTS} deep through references are a problem`, () => {
+    const chain = lines('root = Stack("stack", [c0])', ...Array.from({ length: DEEPEST_PARTS }, (_, at) => `c${at} = Card([c${at + 1}])`), `c${DEEPEST_PARTS} = Text("x")`)
+    expect(said(chain)).toEqual([`the text: nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`])
   })
 })
 
