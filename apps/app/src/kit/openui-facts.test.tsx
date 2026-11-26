@@ -2,7 +2,7 @@ import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
-import { createLibrary, defineComponent, Renderer, type ToolProvider } from "@openuidev/react-lang"
+import { createLibrary, defineComponent, Renderer } from "@openuidev/react-lang"
 import { useEffect } from "react"
 import { z } from "zod/v4"
 
@@ -41,6 +41,8 @@ const Rows = defineComponent({
     </div>
   ),
 })
+
+type Tools = Readonly<Record<string, (args: Record<string, unknown>) => Promise<unknown>>>
 
 const library = createLibrary({ root: "Rows", components: [Rows, Said, Field] })
 
@@ -96,7 +98,7 @@ describe("OpenUI 1.2: data reaching a description whose text does not change", (
 
   test("a Query asks the toolProvider once and does not ask again when the app's data changes", async () => {
     const asked: string[] = []
-    const provider = (answer: string): ToolProvider => ({
+    const provider = (answer: string): Tools => ({
       tickets: async () => {
         asked.push(answer)
         return { words: answer }
@@ -114,7 +116,7 @@ describe("OpenUI 1.2: data reaching a description whose text does not change", (
 
   test("a Query asks again when a $ value it is given changes", async () => {
     const asked: unknown[] = []
-    const provider: ToolProvider = {
+    const provider: Tools = {
       tickets: async (args: Record<string, unknown>) => {
         asked.push(args["which"])
         return { words: `for ${String(args["which"])}` }
