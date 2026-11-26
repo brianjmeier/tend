@@ -1,6 +1,7 @@
 import { expect } from "bun:test"
 
 import { SayId, SettingId, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { done, doneAll } from "../../../packages/tend/src/answers"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, callAs, eventually, homeTendy, tendyOf, transcript, yoloAtHome } from "../steps"
 
@@ -31,10 +32,10 @@ export const gardenDescribed: Scenario = {
     expect(await callAs(home, garden, "board.describe", { statements: GARDEN })).toMatchObject({ kind: "done" })
     const shown = await eventually(daemons, () => tendyOf(home, garden), (tendy) => tendy?.description.kind === "described")
     expect(shown?.description).toEqual({ kind: "described", text: GARDEN, kit: 1 })
-    expect(await callAs(home, garden, "board.description", {})).toEqual({ kind: "done", done: { description: GARDEN, kit: 1 } })
+    expect(await callAs(home, garden, "board.description", {})).toEqual(doneAll({ description: GARDEN, kit: 1 }))
 
     program.play([{ kind: "say", text: "Shipping the kitchen." }])
-    expect(await home.call("gardens.press", { tendy: garden, what: "ship" }, PERSON)).toEqual({ kind: "done", done: { told: garden } })
+    expect(await home.call("gardens.press", { tendy: garden, what: "ship" }, PERSON)).toEqual(done("told", garden))
     const rows = await eventually(daemons, () => transcript(home, garden), (seen) => toldOfThePress(seen) && agentSaid(seen, "Shipping the kitchen."))
     expect([toldOfThePress(rows), agentSaid(rows, "Shipping the kitchen.")]).toEqual([true, true])
 

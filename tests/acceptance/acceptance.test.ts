@@ -163,7 +163,7 @@ describe("the harness's second daemon", () => {
 })
 
 describe("the scenarios", () => {
-  test("are the eight the rebuild is done by, in its order, then the project garden", () => {
+  test("are the eight the rebuild is done by, in its order, then the project garden, then a garden described", () => {
     expect(SCENARIOS.map((scenario) => scenario.name)).toEqual([
       "builder-in-a-garden",
       "reviewer-beside-it",
@@ -174,6 +174,7 @@ describe("the scenarios", () => {
       "home-toolkit-on-a-schedule",
       "board-changed-by-proposal",
       "project-garden",
+      "garden-described",
     ])
   })
 
