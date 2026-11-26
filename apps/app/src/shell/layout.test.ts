@@ -299,10 +299,10 @@ describe("back and forward", () => {
 })
 
 describe("kept across a reload", () => {
-  test("the layout reads back as it was written, the settings, archive and health tabs too", () => {
+  test("the layout reads back as it was written, the settings, archive, health and kit tabs too", () => {
     const panes = treeToggled(adjusted(splitDone(split(twoPanes(), "bottom", ROOMY)), [], 0, 0.25, 0.2))
     expect(workspaceRead(workspaceText(panes))).toEqual(panes)
-    const pages = opened(opened(opened(workspaceOf([HOME], HOME), SETTINGS), { kind: "archive" }), { kind: "health" })
+    const pages = opened(opened(opened(opened(workspaceOf([HOME], HOME), SETTINGS), { kind: "archive" }), { kind: "health" }), { kind: "kit" })
     expect(workspaceRead(workspaceText(pages))).toEqual(pages)
   })
 
