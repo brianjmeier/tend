@@ -16,7 +16,7 @@ export type Covering = {
   readonly children: ReactNode
 }
 
-export const SURFACE = "flex min-w-0 max-w-full flex-col rounded-palette bg-surface shadow-pop outline-none"
+export const SURFACE = "flex min-w-0 flex-col rounded-palette bg-card shadow-pop outline-none"
 
 const closesOnEscape = (onClose: () => void, more: (event: KeyboardEvent<HTMLElement>) => void) => (event: KeyboardEvent<HTMLElement>) => {
   if (event.key === "Escape") {
