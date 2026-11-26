@@ -1,0 +1,36 @@
+import { useTriggerAction } from "@openuidev/react-lang"
+import type { ReactNode } from "react"
+import type { z } from "zod/v4"
+
+import { Overlay } from "../../../../../../packages/kit/src/parts/overlay/overlay"
+import { Icon } from "../../icons"
+import { Kbd, pressClass } from "../../primitives"
+import { Nothing, drawn } from "../drawing"
+import { Cover } from "./covering"
+
+export function ClosePress({ onClose }: { readonly onClose: () => void }) {
+  return (
+    <button type="button" className={pressClass("ghost")} onClick={onClose}>
+      <Icon name="x" size={14} />
+      Close
+      <span aria-hidden="true">
+        <Kbd>Esc</Kbd>
+      </span>
+    </button>
+  )
+}
+
+function Covered({ name, closes, held }: Pick<z.infer<typeof Overlay.props>, "name" | "closes"> & { readonly held: ReactNode }) {
+  const trigger = useTriggerAction()
+  const close = () => void trigger(name, undefined, closes)
+  return (
+    <Cover name={name} role="dialog" into="[role=dialog]" surface="mx-auto mt-auto w-[720px] gap-3 p-4" onClose={close}>
+      <div className="flex justify-end">
+        <ClosePress onClose={close} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-3">{held}</div>
+    </Cover>
+  )
+}
+
+export const DrawnOverlay = drawn(Overlay, ({ props, held }) => <Covered name={props.name} closes={props.closes} held={held(props.children) ?? <Nothing />} />)

@@ -1,0 +1,42 @@
+import { useTriggerAction } from "@openuidev/react-lang"
+import type { z } from "zod/v4"
+
+import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
+import { cx, Icon } from "../../icons"
+import { pressClass } from "../../primitives"
+import { drawn } from "../drawing"
+import { useInBox } from "../overlay/covering"
+
+function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props>) {
+  const trigger = useTriggerAction()
+  const inBox = useInBox()
+  return (
+    <div
+      aria-live="polite"
+      data-toast={inBox ? "box" : "window"}
+      className={cx(
+        "flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-palette bg-surface py-1.5 pl-3.5 pr-1.5 shadow-pop",
+        inBox ? "self-start" : "fixed left-1/2 top-14 z-[var(--z-dialog)] w-max max-w-[calc(100%-24px)] -translate-x-1/2",
+      )}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.stopPropagation()
+        void trigger(said, undefined, closes)
+      }}
+    >
+      <span className="min-w-0 text-ui text-ink">{said}</span>
+      <span className="flex items-center gap-1">
+        <button type="button" className={pressClass("quiet")} onClick={() => void trigger(word, undefined, does)}>
+          <Icon name={glyph} size={14} />
+          {word}
+        </button>
+        <button type="button" className={pressClass("ghost")} onClick={() => void trigger(said, undefined, closes)}>
+          <Icon name="x" size={14} />
+          Dismiss
+        </button>
+      </span>
+    </div>
+  )
+}
+
+export const DrawnToast = drawn(Toast, ({ props }) => <Toasted {...props} />)

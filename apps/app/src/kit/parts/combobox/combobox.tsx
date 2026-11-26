@@ -1,0 +1,107 @@
+import { useTriggerAction } from "@openuidev/react-lang"
+import { useId, useState, type KeyboardEvent } from "react"
+import type { z } from "zod/v4"
+
+import { compareMatches, labelParts, searchScorer, type SearchMatch } from "../../../../../../packages/view/src/search-match"
+import { Combobox } from "../../../../../../packages/kit/src/parts/combobox/combobox"
+import { Icon } from "../../icons"
+import { PaletteRow } from "../../palette"
+import { Kbd } from "../../primitives"
+import { drawn } from "../drawing"
+import { pressesIn, type Pressable } from "../menu/pressed"
+import { Cover } from "../overlay/covering"
+
+type Shown = { readonly press: Pressable; readonly match: SearchMatch }
+
+const narrowed = (presses: readonly Pressable[], query: string): readonly Shown[] => {
+  const score = searchScorer(query)
+  return presses
+    .flatMap((press) => {
+      const match = score(press.word, "", [])
+      return match === null ? [] : [{ press, match }]
+    })
+    .sort((a, b) => compareMatches(a.match, b.match))
+}
+
+const movedTo = (at: number | null, count: number, step: 1 | -1): number | null => {
+  if (count === 0) return null
+  if (at === null) return step === 1 ? 0 : count - 1
+  return (at + step + count) % count
+}
+
+const STEPS: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 }
+
+function Narrowing({ name, closes, children }: z.infer<typeof Combobox.props>) {
+  const trigger = useTriggerAction()
+  const [query, setQuery] = useState("")
+  const [at, setAt] = useState<number | null>(null)
+  const list = useId()
+  const shown = narrowed(pressesIn(Combobox.holds, children), query)
+  const press = (one: Pressable) => void trigger(one.word, undefined, one.does)
+  const rowId = (index: number) => `${list}-${index}`
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const step = STEPS[event.key]
+    if (step !== undefined) {
+      event.preventDefault()
+      setAt(movedTo(at, shown.length, step))
+      return
+    }
+    if (event.key !== "Enter") return
+    event.preventDefault()
+    const chosen = at === null ? undefined : shown[at]
+    if (chosen !== undefined) press(chosen.press)
+  }
+  return (
+    <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-[620px] overflow-hidden" onClose={() => void trigger(name, undefined, closes)}>
+      <div className="flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink">
+        <span className="text-muted">
+          <Icon name="search" size={16} />
+        </span>
+        <input
+          aria-label={name}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={list}
+          aria-autocomplete="list"
+          aria-activedescendant={at === null ? undefined : rowId(at)}
+          autoCorrect="off"
+          autoCapitalize="off"
+          autoComplete="off"
+          spellCheck={false}
+          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none placeholder:text-faint"
+          value={query}
+          placeholder={name}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setAt(null)
+          }}
+          onKeyDown={onKeyDown}
+        />
+        <span aria-hidden="true">
+          <Kbd>Esc</Kbd>
+        </span>
+      </div>
+      <div role="listbox" id={list} aria-label={name} className="min-h-0 flex-1 overflow-y-auto p-[6px]">
+        {shown.length === 0 ? (
+          <div className="px-3 py-2 text-row-title text-muted">Nothing by that name.</div>
+        ) : (
+          shown.map((one, index) => (
+            <PaletteRow
+              key={index}
+              id={rowId(index)}
+              icon={one.press.glyph}
+              parts={labelParts(one.press.word, one.match.ranges)}
+              sub=""
+              keys={null}
+              selected={index === at}
+              onSelect={() => press(one.press)}
+              onHover={() => setAt(index)}
+            />
+          ))
+        )}
+      </div>
+    </Cover>
+  )
+}
+
+export const DrawnCombobox = drawn(Combobox, ({ props }) => <Narrowing {...props} />)
