@@ -114,7 +114,7 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
               ) : (
                 <span className="mr-2">{`${notice.rows.length} new questions`}</span>
               )}
-              {waiting ? <span className="inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact text-amber">waiting</span> : null}
+              {waiting ? <span className="inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact text-waits-text">waiting</span> : null}
             </Suggestion>
           </div>
         )

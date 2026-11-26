@@ -14,7 +14,7 @@ const SILENT = "border-transparent bg-transparent"
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
   working: "border-green bg-green animate-working",
-  needs: "border-amber bg-amber",
+  needs: "border-waits bg-waits",
   resting: SILENT,
 }
 

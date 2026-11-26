@@ -7,7 +7,7 @@ import { onlyOnTheBoard } from "../../../../packages/view/src/fill"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
-import { BackPress, FOCUS_RING, Press, StateDot } from "../kit/primitives"
+import { BackPress, FOCUS_RING, Press } from "../kit/primitives"
 import { Acting } from "../regions/acting"
 import { RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 import { useScroll } from "../transcript/scroll"
@@ -115,7 +115,7 @@ function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly coun
   return (
     <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-amber-wash pl-4 pr-[6px] touch:h-auto touch:flex-wrap touch:py-1" data-layout="changes">
       <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-meta text-amber">
-        <StateDot state="needs" size={6} className="" />
+        <span aria-hidden="true" className="inline-block size-1.5 flex-none rounded-full bg-amber" />
         {`${count} ${count === 1 ? "change" : "changes"} to this layout`}
       </span>
       <span className="flex-1" />
@@ -271,7 +271,7 @@ function Floating({
           onClick={() => pressed(() => onSeat({ corner: seat.corner, tucked: false }))}
         >
           <Sprite palette={tendy.palette} size="small" pose="quiet" ahead={null} />
-          {tendy.bubble === null ? null : <span data-waiting="" className="absolute -right-[3px] -top-[3px] h-2 w-2 rounded-full bg-amber" title={tendy.bubble} />}
+          {tendy.bubble === null ? null : <span data-waiting="" className="absolute -right-[3px] -top-[3px] h-2 w-2 rounded-full bg-waits" title={tendy.bubble} />}
         </button>
       </div>
     )
@@ -448,7 +448,7 @@ function OwnLine({ tendy, onTalk }: { readonly tendy: FloatingTendy; readonly on
       <Sprite palette={tendy.palette} size="small" pose={tendy.bubble === null ? "quiet" : "presenting"} ahead={null} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-ui font-semibold text-ink">{tendy.name}</span>
-        {tendy.bubble === null ? <span className="truncate text-meta text-muted">{tendy.facts.join(" · ")}</span> : <span className="truncate text-meta text-amber">{tendy.bubble}</span>}
+        {tendy.bubble === null ? <span className="truncate text-meta text-muted">{tendy.facts.join(" · ")}</span> : <span className="truncate text-meta text-waits-text">{tendy.bubble}</span>}
       </span>
       <LastHeard words={tendy.heard} className="" />
       <span className="flex text-faint">

@@ -54,7 +54,7 @@ const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-gre
 
 const FACT = "font-mono text-fact text-muted"
 
-const COUNT_VOICE = { quiet: "font-mono text-fact text-faint", loud: "rounded-full bg-amber-wash px-[7px] py-px font-mono text-fact font-medium text-amber" } as const
+const COUNT_VOICE = { quiet: "font-mono text-fact text-faint", loud: "rounded-full bg-waits-wash px-[7px] py-px font-mono text-fact font-medium text-waits-text" } as const
 
 export function RegionHeading({
   title,
@@ -445,7 +445,7 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
 function NeedsCount({ count }: { readonly count: number }) {
   if (count < 2) return null
   return (
-    <span data-waiting="" className="ml-[6px] flex-none font-semibold tabular-nums text-amber">
+    <span data-waiting="" className="ml-[6px] flex-none font-semibold tabular-nums text-waits-text">
       {count}
     </span>
   )
@@ -481,7 +481,7 @@ function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order:
         onClick={() => act(opened(row))}
       >
         <Sprite palette={row.palette} size="mark" pose={POSE_OF[state]} ahead={order * STAGGER_MS} />
-        {state === "needs" ? <span aria-hidden="true" className="absolute right-0 top-0 h-[7px] w-[7px] rounded-full bg-amber" /> : null}
+        {state === "needs" ? <span aria-hidden="true" className="absolute right-0 top-0 h-[7px] w-[7px] rounded-full bg-waits" /> : null}
       </button>
     </Tip>
   )
@@ -568,7 +568,7 @@ const GARDEN_INSET = 8
 
 const WORDS_INSET = 42.5
 
-const WORDS_VOICE: Readonly<Record<FaceState, string>> = { needs: "text-amber", working: "text-ink", idle: "text-muted" }
+const WORDS_VOICE: Readonly<Record<FaceState, string>> = { needs: "text-waits-text", working: "text-ink", idle: "text-muted" }
 
 const tipOf = (row: TendyRowView): string => tipWords(row, [saidOf(row), row.machine === null ? "" : `on ${row.machine}`])
 
@@ -597,7 +597,7 @@ const GIVEN_WAY = "group-hover/line:opacity-0 group-focus-within/line:opacity-0 
 function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: boolean }) {
   return (
     <span className="relative ml-[6px] flex h-5 w-[30px] flex-none items-center justify-end touch:static touch:ml-0 touch:w-0">
-      <span data-age="" className={cx("hidden tabular-nums @[168px]:inline touch:hidden", GIVEN_WAY, waits ? "text-amber" : "text-muted")}>
+      <span data-age="" className={cx("hidden tabular-nums @[168px]:inline touch:hidden", GIVEN_WAY, waits ? "text-waits-text" : "text-muted")}>
         {row.age}
       </span>
       <span className={cx("absolute inset-y-0 right-0 flex items-center opacity-0", REACHED)} onClick={keep} onKeyDown={keep}>
@@ -625,7 +625,7 @@ function GardenLine(props: LineProps) {
         <NeedsCount count={waiting} />
         <LineEnd row={row} waits={state === "needs"} />
       </div>
-      <div className={cx("truncate", state === "needs" ? "text-amber" : "text-muted", words === "" && "hidden touch:block")} style={{ marginLeft: WORDS_INSET }}>
+      <div className={cx("truncate", state === "needs" ? "text-waits-text" : "text-muted", words === "" && "hidden touch:block")} style={{ marginLeft: WORDS_INSET }}>
         <span data-state-words="" aria-hidden="true" className="hidden touch:inline">
           {words === "" ? stateWords : `${stateWords} · `}
         </span>

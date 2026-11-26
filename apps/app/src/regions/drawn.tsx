@@ -27,7 +27,7 @@ function Word({ words, tone }: { readonly words: string; readonly tone: Tone }) 
   return (
     <span data-tone={tone} className={cx(WORDS, "inline-flex items-center gap-[6px] self-start", tone === "amber" ? "text-amber" : "text-red")}>
       {tone === "amber" ? (
-        <StateDot state="needs" size={6} className="" />
+        <span aria-hidden="true" className="inline-block size-1.5 flex-none rounded-full bg-amber" />
       ) : (
         <span aria-hidden="true" className="flex">
           <Icon name="x" size={12} />
@@ -57,7 +57,7 @@ function Chip({ state }: { readonly state: WorkState }) {
   return (
     <span data-chip="" className="inline-flex items-center gap-[6px] self-start text-meta">
       <StateDot state={ROW_STATE[face.state]} size={8} className="" />
-      <span className={face.state === "needs" ? "text-amber" : "text-muted"}>{face.word}</span>
+      <span className={face.state === "needs" ? "text-waits-text" : "text-muted"}>{face.word}</span>
     </span>
   )
 }
