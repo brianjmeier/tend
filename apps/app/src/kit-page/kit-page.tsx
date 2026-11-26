@@ -28,18 +28,18 @@ const SAMPLES: Readonly<Record<string, string>> = {
 function Sample({ part, text, onDo }: { readonly part: Part; readonly text: string; readonly onDo: (what: string) => void }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className="@container/sample flex min-w-0 flex-col gap-2 border-t border-line pt-4">
-      <h2 id={id} className="text-pane-title font-semibold text-ink">
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 border-t border-line pt-4">
+      <h2 id={id} className="m-0 text-pane-title font-semibold text-ink">
         {part.name}
       </h2>
-      <p className="text-ui text-muted">{part.description}</p>
-      <div className="grid min-w-0 items-start gap-3 @min-[760px]/sample:grid-cols-2">
-        <pre className="m-0 min-w-0 overflow-x-auto rounded-card bg-paper-deep p-3 font-mono text-meta text-ink">{text}</pre>
+      <p className="m-0 text-ui text-muted">{part.description}</p>
+      <div className="flex min-w-0 flex-col gap-3">
+        <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-paper-deep p-3 font-mono text-meta text-ink">{text}</pre>
         <div className="flex min-w-0 flex-col gap-4">
           <Description text={text} onDo={onDo} />
           {part.name === "Board" ? (
             <div className="flex w-full max-w-[360px] flex-col gap-1.5">
-              <p className="text-meta text-muted">The same Board in 360px</p>
+              <p className="m-0 text-meta text-muted">The same Board in 360px</p>
               <Description text={text} onDo={onDo} />
             </div>
           ) : null}
@@ -55,8 +55,8 @@ export function KitPage() {
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-4 py-6">
         <header className="flex flex-col gap-1">
-          <h1 className="text-page-heading font-semibold text-ink">The kit</h1>
-          <p role="status" className="text-meta text-muted">
+          <h1 className="m-0 text-page-heading font-semibold text-ink">The kit</h1>
+          <p role="status" className="m-0 text-meta text-muted">
             {pressed === null ? "Nothing pressed yet." : `The last press did "${pressed}".`}
           </p>
         </header>

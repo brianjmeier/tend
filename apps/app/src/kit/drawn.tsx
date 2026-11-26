@@ -36,7 +36,7 @@ function Named({ name, level, children, className }: { readonly name: string; re
   const Heading = level
   return (
     <section aria-labelledby={id} className={className}>
-      <Heading id={id} className={cx("text-ink", level === "h3" ? "text-pane-title font-semibold" : "text-row-title font-semibold")}>
+      <Heading id={id} className={cx("m-0 text-ink", level === "h3" ? "text-pane-title font-semibold" : "text-row-title font-semibold")}>
         {name}
       </Heading>
       {children}
@@ -62,9 +62,9 @@ export const DRAWN = [
     </Named>
   )),
   drawn(Card, ({ props, held }) => <article className="flex min-w-0 flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5">{held(props.children)}</article>),
-  drawn(Title, ({ props }) => <h2 className="text-page-heading font-semibold text-ink">{props.words}</h2>),
-  drawn(Label, ({ props }) => <p className="text-eyebrow uppercase text-muted">{props.words}</p>),
-  drawn(Text, ({ props }) => <p className="text-prose text-ink">{props.words}</p>),
+  drawn(Title, ({ props }) => <h2 className="m-0 text-page-heading font-semibold text-ink">{props.words}</h2>),
+  drawn(Label, ({ props }) => <p className="m-0 text-eyebrow uppercase text-muted">{props.words}</p>),
+  drawn(Text, ({ props }) => <p className="m-0 text-prose text-ink">{props.words}</p>),
   drawn(Press, ({ props }) => <Pressed {...props} />),
   drawn(Badge, ({ props }) => <span className={cx("inline-flex h-5 items-center whitespace-nowrap rounded-chip px-[7px] text-meta font-semibold", TONE_LOOK[props.tone])}>{props.words}</span>),
   drawn(Board, ({ props, held }) => (
@@ -74,7 +74,7 @@ export const DRAWN = [
   )),
   drawn(Column, ({ props, held }) => (
     <Named name={props.name} level="h4" className="flex min-w-0 flex-col gap-2 rounded-card bg-paper-deep p-2.5">
-      {props.children.length > 0 ? held(props.children) : <p className="text-meta text-muted">Nothing here.</p>}
+      {props.children.length > 0 ? held(props.children) : <p className="m-0 text-meta text-muted">Nothing here.</p>}
     </Named>
   )),
 ]

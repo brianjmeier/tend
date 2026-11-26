@@ -67,6 +67,7 @@ export default defineConfig(({ command }) => {
     cacheDir: `${repository}.cache/tend/vite`,
     publicDir: `${root}public`,
     plugins: [pageOnly, tailwindcss(), react()],
+    resolve: { alias: { "@openuidev/devtools": `${root}src/kit/no-devtools.ts` } },
     build: { outDir: `${repository}${BUILT_PAGE}`, emptyOutDir: true },
     server: {
       host: "127.0.0.1",
