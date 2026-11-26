@@ -4714,6 +4714,17 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     expect([cwds, branch]).toEqual([[`${pair.far().under}/worktrees/${tendy}`], tendy])
   })
 
+  test("a start sent to devbox right after the repository is written at Home, as the Spawn dialog sends it, is started at once: devbox reads Home's change before it runs the start", async () => {
+    const pair = await keeperPair()
+    const home = await homeOf(pair.home)
+    expect((await startKeeper(pair, home)).kind).toBe("refused")
+    const remote = `file://${await bareRemote(await scratch())}`
+    const written = await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "repository", path: [], value: remote })
+    const started = await startKeeper(pair, home)
+    await pair.stop()
+    expect([kindOfBody(written.body), started.kind]).toEqual(["done", "done"])
+  })
+
   test("chosen at a garden under Home and not at Home, a keeper started under that garden on devbox works in that garden's repository", async () => {
     const pair = await keeperPair()
     const home = await homeOf(pair.home)

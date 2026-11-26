@@ -99,7 +99,7 @@ const ran = async (root: string): Promise<Seen> => {
     const unchosen = await until("the start refused for no repository chosen", start, (seen) => JSON.stringify(seen).includes("has no repository chosen"))
     await rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: `file://${bare}` })
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const answer = (await until("the Builder started on devbox", start, (seen) => (seen as Answer).kind === "done")) as Answer
+    const answer = (await start()) as Answer
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`the Builder did not start on devbox: ${JSON.stringify(answer)}`)
     const worktree = `${farUnder}/worktrees/${builder}`
