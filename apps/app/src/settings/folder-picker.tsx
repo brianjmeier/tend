@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
-import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { Call, Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { folderPathOf, type FolderListing, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "../kit/icons"
@@ -16,7 +16,9 @@ export const FOLDERS_NOWHERE: FolderPlace = { kind: "none" }
 
 export const foldersOnMachine = (client: Client, machine: string, where: string): FolderPlace => ({ kind: "on", where, browse: (at) => client.call("folders.list", { on: { kind: "machine", machine }, at }) })
 
-export const foldersOfGarden = (client: Client, garden: TendyId, where: string): FolderPlace => ({ kind: "on", where, browse: (at) => client.call("folders.list", { on: { kind: "garden", garden }, at }) })
+export type FoldersOn = Extract<FolderPlace, { readonly kind: "on" }>
+
+export const foldersOfGarden = (call: Call, garden: TendyId, where: string): FoldersOn => ({ kind: "on", where, browse: (at) => call("folders.list", { on: { kind: "garden", garden }, at }) })
 
 const useFolderRead = (browse: Browse, at: string | null): FolderRead => {
   const [read, setRead] = useState<FolderRead>({ kind: "reading", at })
@@ -57,7 +59,7 @@ function GroupHeading({ group }: { readonly group: FolderGroup }) {
 
 type PickerProps = { readonly title: string; readonly value: Json; readonly takes: FolderTakes; readonly place: Extract<FolderPlace, { kind: "on" }>; readonly onTake: (path: string) => void; readonly onClose: () => void }
 
-function FolderPicker({ title, value, takes, place, onTake, onClose }: PickerProps) {
+export function FolderPicker({ title, value, takes, place, onTake, onClose }: PickerProps) {
   const [shownAt, setShownAt] = useState<string | null>(() => startOf(value))
   const [typed, setTyped] = useState("")
   const [cursor, setCursor] = useState<string | null>(null)

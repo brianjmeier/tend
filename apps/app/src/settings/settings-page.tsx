@@ -236,7 +236,7 @@ function EverySetting({
       return asked
     }
   }, [client, here])
-  const keptIn = (garden: TendyId, name: string): AskedOn => ({ ...ASKED_NOWHERE, folders: foldersOfGarden(client, garden, `${name}'s machine`) })
+  const keptIn = (garden: TendyId, name: string): AskedOn => ({ ...ASKED_NOWHERE, folders: foldersOfGarden(client.call, garden, `${name}'s machine`) })
   const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
   const every = useEvery()
   const links = useMachineLinks(client, every, JSON.stringify(entries), ALWAYS)

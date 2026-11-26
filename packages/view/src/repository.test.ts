@@ -23,8 +23,8 @@ describe("the repository line on a garden's board", () => {
   test("chosen here it shows the repository and offers Change, and the way back to what is above, or to none at Home", () => {
     const data = withRepositories(kept(JUNIPER, "/Users/you/code/tend", at(JUNIPER), NONE), kept(MOSS, "git@github.com:you/shelf.git", at(MOSS), at(JUNIPER)))
     expect([repositoryLineOf(data, JUNIPER), repositoryLineOf(data, MOSS)]).toEqual([
-      { garden: JUNIPER, value: "/Users/you/code/tend", shown: "/Users/you/code/tend", from: null, press: "Change", back: "Use the default", title: "The repository Home's Tendies work in" },
-      { garden: MOSS, value: "git@github.com:you/shelf.git", shown: "git@github.com:you/shelf.git", from: null, press: "Change", back: "Use what is above", title: "The repository moss's Tendies work in" },
+      { garden: JUNIPER, value: "/Users/you/code/tend", shown: "/Users/you/code/tend", from: null, press: "Change", back: "Use the default", title: "The repository Home's Tendies work in", where: "Home's machine" },
+      { garden: MOSS, value: "git@github.com:you/shelf.git", shown: "git@github.com:you/shelf.git", from: null, press: "Change", back: "Use what is above", title: "The repository moss's Tendies work in", where: "moss's machine" },
     ])
   })
 
@@ -38,7 +38,7 @@ describe("the repository line on a garden's board", () => {
 
   test("with none chosen anywhere it says so and offers Choose; a garden it holds nothing for draws no line", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
-    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", shown: "none chosen", from: null, press: "Choose", back: null, title: "The repository moss's Tendies work in" }, null])
+    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", shown: "none chosen", from: null, press: "Choose", back: null, title: "The repository moss's Tendies work in", where: "moss's machine" }, null])
   })
 
   test("the way back reads as the settings rows read it", () => {
@@ -61,8 +61,8 @@ describe("the repository the Spawn dialog asks for", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
     const asked = spawnRepositoryOf(data, MOSS, BUILDER)
     expect([asked, spawnRepositoryOf(data, JUNIPER, BUILDER)]).toEqual([
-      { kind: "asks", title: "The repository moss's Tendies work in", words: "moss has none yet. The one you choose is kept for moss." },
-      { kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home." },
+      { kind: "asks", title: "The repository moss's Tendies work in", words: "moss has none yet. The one you choose is kept for moss.", where: "moss's machine" },
+      { kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" },
     ])
     expect([repositoryNeeded(asked, ""), repositoryNeeded(asked, "  "), repositoryNeeded(asked, "/Users/you/code/tend"), repositoryNeeded({ kind: "folder" }, "")]).toEqual([true, true, false, false])
   })

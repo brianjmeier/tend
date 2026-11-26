@@ -14,6 +14,7 @@ import { useScroll } from "../transcript/scroll"
 import { useFollowedWhenShown } from "../transcript/visibility"
 import { GROUND_UNDER_HOME_BAR } from "../screen/ground"
 import { FootRoom } from "./foot"
+import { RepositoryLine } from "./repository-line"
 import { useOffered } from "../kit/offered"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
@@ -507,6 +508,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
         <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", GROUND_UNDER_HOME_BAR, arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
           {board.layout.kind === "changes" && offers.arrangeBoards ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
           {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={offers.readSettings ? onAct : null} overTalk={talksHere} />}
+          {board.repository !== null && offers.readSettings ? <RepositoryLine line={board.repository} /> : null}
           <div ref={setScroller} className={placing.scroller} data-board-scroller="">
             <div ref={setContent} className={cx(placing.content, "min-h-full")} style={placing.contentStyle}>
               {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}

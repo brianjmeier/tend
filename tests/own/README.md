@@ -138,7 +138,7 @@ Paths are from the root of the repository. To use an example, you copy it into y
 2. Point Tend at your folder.
 3. In the garden's settings, under "Toolkits each role carries here", add "Review loop" to the role that heads the garden.
 4. That head starts a Builder with `review-loop.start`, giving it the brief and a key. A new key starts another Builder. When the Builder hands its work in, a Reviewer shows beside it.
-5. For reviews of pull requests, choose the repository under the Reviewer's settings.
+5. For reviews of pull requests, choose the garden's repository on the line at the top of its board. The Builder and the Reviewer each work in a worktree of it.
 
 **Know before you rely on it.** From the install after 0.1.2, the stock Builder holds no review: a Builder started any other way is reviewed by nothing. Approved work with no pull request tells you once, and nothing leaves draft. A key whose Builder has ended answers that ended Builder, so start its work again under a new key.
 

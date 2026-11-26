@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
-import { startedBy, type Answer, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
+import { REPOSITORY, startedBy, type Answer, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
@@ -9,6 +9,7 @@ import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/vie
 import { boardOf, HOME_NAME, homeOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
+import { spawnRepositoryOf } from "../../../packages/view/src/repository"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
 import type { Alerts } from "./asks/alerts"
@@ -42,6 +43,7 @@ import { JumpPalette, type Opens } from "./palette/palette"
 import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { daemonFactsOf } from "./settings/daemon-row"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
+import { foldersOfGarden } from "./settings/folder-picker"
 import { FirstPage } from "./first-page"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
@@ -348,7 +350,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const startingId = startingIn?.id ?? null
   const readPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : picksOf(await client.call("tendies.picks", { kind: "start", parent: startingId, role, machine }))), [client, startingId])
 
-  const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null): Promise<Spawned> => {
+  const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null): Promise<Spawned> => {
+    const unkept = repository === null ? null : noticeOf(await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository }))
+    if (unkept !== null) return { kind: "refused", why: unkept }
     const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route }))
     if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
@@ -462,11 +466,13 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           machine={startingIn.machine}
           readPicks={readPicks}
           host={{ now, viewer, recents: recentsOf(client.call) }}
+          repositoryOf={(role) => spawnRepositoryOf(data, startingIn.id, role)}
+          folders={foldersOfGarden(client.call, startingIn.id, `${nameIn(data, startingIn.id)}'s machine`)}
           onSettings={() => {
             setStarting(null)
             void onAct({ kind: "settings", garden: startingIn.id })
           }}
-          onStart={(role, name, brief, machine, route) => start(startingIn, role, name, brief, machine, route)}
+          onStart={(role, name, brief, machine, route, repository) => start(startingIn, role, name, brief, machine, route, repository)}
           onCancel={() => setStarting(null)}
         />
       )}

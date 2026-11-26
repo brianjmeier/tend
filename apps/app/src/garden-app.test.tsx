@@ -546,6 +546,33 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(dialog).getByText("no procedure tendies.start")).toBeDefined()
   })
 
+  test("a Builder spawned where no repository is chosen asks for one; the one given is kept for that garden before the start, and a refused write stays in the dialog in the daemon's words with nothing started", async () => {
+    const spawned = async (write: () => ReturnType<typeof answered>) => {
+      const data = fixture()
+      const none = { ...data, repositories: data.repositories.map((one) => ({ ...one, repository: "", from: { kind: "default" }, above: { kind: "default" } }) as const) }
+      const { client, view } = mounted({ stream: [none], script: { ...NO_TRANSCRIPT, "settings.write": write, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+      await waitFor(() => gardenLine(MOSS))
+      fromTheBoardTendy("Spawn a Tendy")
+      const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
+      await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
+      fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+      const waited = (within(dialog).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement).disabled
+      fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
+      const picker = body().getByRole("dialog", { name: "The repository Home's Tendies work in" })
+      fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
+      await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
+      await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
+      const shown = { order: client.calls.map((call) => call.name).filter((name) => name === "settings.write" || name === "tendies.start"), writes: callsTo(client, "settings.write"), starts: callsTo(client, "tendies.start").length, open: body().queryByRole("dialog", { name: "Spawn a Tendy in Home" }) !== null, words: dialog.textContent }
+      view.unmount()
+      return { waited, ...shown }
+    }
+    const why = '"git@github.com:you/shelf.git" is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from'
+    const kept = await spawned(() => answered({ kind: "done", done: { written: "repository" } }))
+    const refused = await spawned(() => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }))
+    expect([kept.waited, kept.order, kept.writes, kept.open]).toEqual([true, ["settings.write", "tendies.start"], [{ tendy: JUNIPER, id: "repository", path: [], value: "git@github.com:you/shelf.git" }], false])
+    expect([refused.starts, refused.open, refused.words?.includes(why)]).toEqual([0, true, true])
+  })
+
   test("a name typed in the spawn dialog goes with the start, and a name the daemon refuses stays in the dialog with its words", async () => {
     const why = "reed is taken by reed: type a name no other Tendy here goes by."
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
