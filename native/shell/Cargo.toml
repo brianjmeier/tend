@@ -19,6 +19,11 @@ name = "seal"
 harness = false
 test = false
 
+[[test]]
+name = "kept"
+harness = false
+test = false
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
