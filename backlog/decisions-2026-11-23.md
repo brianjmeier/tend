@@ -619,6 +619,35 @@ one pull request starts over time; and a Tendy restored after its pull
 request was taken by another is a second claimant, which nobody checked.
 G1's block takes the first.
 
+## The first run's fixes, and the three blocks behind them
+
+You said on 25 November, on my map of the first run
+(`backlog/dogfood/2026-11-25-first-run.md`): "fixes 1 to 3 first, since they
+block anyone opening the app fresh and then continue directly with the
+pending three pending lanes". Then, asleep: "then continue with the rest".
+
+What you answered:
+
+| # | Asked | You said | What I do with it |
+|---|---|---|---|
+| FQ1 | A scripted page can freeze the window, and freezes it again after a relaunch. Click to run each time, run and stop a page that froze the app, or land as it is. | "what about exploring the page running on another thread?" Then: "let's go with option 2 and ut whatever comes out of that on the backlog for late". | The page runs by itself, and one that froze the app is shown without running, with a press to run it anyway. What the exploration measured is in `backlog/pages-off-thread/`, with the hardening left from the seal's review. |
+
+What I decided on the fixes:
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| FX1 | The map's F1 was half wrong: a first page exists, and it never showed on your Mac because Home was already started. The fix is on that page, not a new card on Home's board. | A set-up card on the board. | One place asks which programs Tendies use. | `apps/app/src/first-page.tsx`. |
+| FX2 | "Add" on a found program also writes one ladder when no kept ladder has a rung: `main`, one rung on that program with the machine's own sign-in and the program's own model, serving every role, staying on a warning, going back on the reset. | Asking each rule, as the settings form did. | Home answers after one press. Every value can be changed in settings. With a ladder that has a rung already kept, only the program is added. | `laddersFor` in `packages/view/src/set-up.ts`. |
+| FX3 | A window opened on a Home with no program that is on, or no ladder with a rung, opens on the programs step until "Open Home", once each time the app is opened. The board shows while the settings are read, and stays if they cannot be read. | Holding the window on "Connecting" until the read answers. | A Home that is set up never sees the page, and a slow read keeps nobody out. | `homeNeedsSetUp` in `apps/app/src/use-set-up.ts`. |
+| FX4 | No program is offered on that page until Home's settings are read; a kept program that is off is offered again and its press turns it on. | Offering at once. | The review found a press before the read wrote one program and one ladder over everything Home kept. | The same file. |
+| FX5 | A program's name is checked as it is typed by a rule the daemon shares: a new field kind `programName`. An app older than its daemon cannot read the settings list. | Checking in the app alone. | The daemon refused with a decoder's sentence. The phone is built with every install, so the two never differ. | `packages/protocol/src/settings.ts`. |
+| FX6 | In the add-program form: Machine, Kind, Name, Path. The name follows the kind until you type one. The path is emptied when the kind or the machine changes, then filled again if one is found. | Keeping what was filled. | The browser check found an OpenCode program pointing at the Claude binary. | `chosenIn` in `packages/view/src/item-fields.ts`. |
+| FX7 | Typed fields in settings never capitalise, correct or spell-check: names, paths, addresses, time zones, JSON. | Names and paths alone. | None of them is prose. | `TYPED` in `apps/app/src/kit/primitives.tsx`. |
+| FX8 | A new ladder is saved with a name and a first rung; Warning and Return start chosen; "Every other role" starts on unless a kept ladder serves it. | Saving an empty ladder. | A ladder with no rung serves nothing. | `NewLadder` in `apps/app/src/settings/ladders.tsx`. |
+| FX9 | The map's F7 was wrong about the cause: a click on a model did pick it, and drew its effort levels below all the models, out of view. The levels are now drawn under the model's own row and brought into view whole. | Scrolling to the old place. | The next step shows where you are looking. Typing a search that hides the model hides its levels too. | `apps/app/src/kit/route-picker.tsx`. |
+| FX10 | Left on the map, not fixed: the composer on a fresh Home says "Choose a program" until its first turn, though a ladder serves it (F10: a Tendy's route is resolved only at its first turn). The rung's words "effort preview unavail…" (F9). "Every other role" beside the named roles (F8). | Fixing them with these. | You asked for three. F10 is the next one worth taking: it makes a Home that is set up look as if it is not. | `apps/daemon/src/tendies/index.ts`, `routed`. |
+| FX11 | Landed after one independent review ("land"), fixes of its findings and of two the browser check found, and a whole run. Checked in Chromium on a scratch daemon, never the installed one. Not checked: the installed app's own window, which waits for an install you ask for. | Installing to look. | AGENTS.md: only `bun run install:local` installs, and only when you ask. | — |
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when
