@@ -11,8 +11,8 @@ import type { TerminalPort, TerminalSize } from "./port"
 import { thrownWords } from "../../../../packages/world/src/index"
 
 export const PAPER: Readonly<Record<Face, { readonly paper: string; readonly ink: string; readonly accent: string }>> = {
-  light: { paper: "#fffefd", ink: "#292430", accent: "#292430" },
-  dark: { paper: "#0f0f0e", ink: "#f1efec", accent: "#f1efec" },
+  light: { paper: "#e9eee3", ink: "#16221b", accent: "#35591d" },
+  dark: { paper: "#151d18", ink: "#e6ede0", accent: "#94c468" },
 }
 
 export const FONT_SIZE = 12.5
