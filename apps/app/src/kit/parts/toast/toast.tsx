@@ -1,4 +1,5 @@
 import { useTriggerAction } from "@openuidev/react-lang"
+import { useEffect, useState } from "react"
 import type { z } from "zod/v4"
 
 import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
@@ -10,6 +11,13 @@ import { useInBox } from "../overlay/covering"
 function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props>) {
   const trigger = useTriggerAction()
   const inBox = useInBox()
+  const [before] = useState(() => document.activeElement)
+  useEffect(
+    () => () => {
+      if (document.activeElement === document.body && before instanceof HTMLElement && before.isConnected) before.focus()
+    },
+    [],
+  )
   return (
     <div
       aria-live="polite"
