@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { RoleId, type ItemField } from "../../protocol/src/index"
-import { executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, kindCalledOf, typedOf, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, pinsWith, rolePicksOf, toolPicksOf, trimmedOf, TOOLS_SCREENFUL } from "./item-fields"
+import { chosenIn, executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, kindCalledOf, typedOf, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, pinsWith, rolePicksOf, toolPicksOf, trimmedOf, TOOLS_SCREENFUL } from "./item-fields"
 
 const MACHINES = [
   { value: "local", label: "This machine" },
@@ -140,6 +140,20 @@ describe("a program's kind", () => {
 describe("a program's kind on its row", () => {
   test("is the name the machine's reading calls it, and its id while that machine has not been read", () => {
     expect([kindCalledOf(FOUND, "claude-code"), kindCalledOf({ kind: "reading" }, "claude-code"), kindCalledOf(undefined, "pi"), kindCalledOf(FOUND, "opencode")]).toEqual(["Claude Code", "claude-code", "pi", "opencode"])
+  })
+})
+
+describe("a program's name", () => {
+  const FIELDS: readonly ItemField[] = [
+    { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] }, when: null },
+    { path: ["name"], label: "Name", control: { kind: "programName", program: ["kind"] }, when: null },
+  ]
+
+  test("fills from the kind chosen while it is empty, and a name typed stays as it was typed", () => {
+    expect(chosenIn(FIELDS, { name: "", kind: "" }, ["kind"], "claude-code")).toEqual({ name: "claude-code", kind: "claude-code" })
+    expect(chosenIn(FIELDS, { name: "work", kind: "" }, ["kind"], "pi")).toEqual({ name: "work", kind: "pi" })
+    expect(chosenIn(FIELDS, { name: "", kind: "pi" }, ["name"], "mine")).toEqual({ name: "mine", kind: "pi" })
+    expect(typedOf(FIELDS[1]!.control, " pi ")).toBe("pi")
   })
 })
 

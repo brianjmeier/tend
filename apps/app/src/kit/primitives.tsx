@@ -2,6 +2,8 @@ import type { MouseEvent, ReactNode } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
 
+export const TYPED = { autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const
+
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
 
 const DISABLED = "disabled:cursor-default disabled:opacity-40"

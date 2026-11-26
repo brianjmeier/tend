@@ -91,12 +91,12 @@ describe("the entry chosen for a machine and a name", () => {
 })
 
 describe("a program's fields", () => {
-  test("say what each is: a name typed, a machine, a kind offered from that machine, a path offered from what it has, and on or off", () => {
+  test("say what each is: a machine, a kind offered from that machine, a name filled from the kind, a path offered from what it has, and on or off", () => {
     expect(fieldsRefusal(PROGRAMS_LIST)).toBeNull()
     expect(PROGRAMS_LIST.fields.map((field) => [field.path.join("."), field.control.kind])).toEqual([
-      ["name", "text"],
       ["machine", "machine"],
       ["kind", "programKind"],
+      ["name", "programName"],
       ["executable", "executable"],
       ["on", "toggle"],
     ])
@@ -105,5 +105,9 @@ describe("a program's fields", () => {
   test("take every program kept before they were declared, and refuse a path not from the root by its field before the programs' own check", () => {
     expect(kindRefusal(PROGRAMS_LIST, [claude, { ...claude, name: "far", machine: "devbox" }])).toBeNull()
     expect(kindRefusal(PROGRAMS_LIST, [claude, { ...claude, name: "two", executable: "claude" }])).toBe("item 2's Path: a program's path is named from the root, like /usr/local/bin/pi, and claude does not start at /")
+  })
+
+  test("refuse a name that is not one word by its field, in plain words, before the programs' own check", () => {
+    expect(kindRefusal(PROGRAMS_LIST, [{ ...claude, name: "Claude Code" }])).toBe(`item 1's Name: a program's name is one word of letters, digits, '.', '_', ':' or '-', like claude-code, and "Claude Code" is not one`)
   })
 })

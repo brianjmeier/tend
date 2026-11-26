@@ -5,7 +5,7 @@ import type { SecretWords } from "../../../../packages/view/src/machines"
 import { typedOf } from "../../../../packages/view/src/item-fields"
 import type { Choice } from "../../../../packages/view/src/index"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
-import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
+import { EmptyState, FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Recents } from "../kit/route-picker"
 import type { ViewerClock } from "../transcript/turn-time"
@@ -69,6 +69,7 @@ function TextField({ setting, control, value, onCommit }: { readonly setting: Se
   return (
     <input
       type="text"
+      {...TYPED}
       aria-label={setting.label}
       size={shown.length + 2}
       className={cx(FIELD, "min-w-[220px] max-w-full")}

@@ -222,14 +222,60 @@ describe("Settings › Programs", () => {
     expect([shown.writes(), said]).toEqual([[], [["machine", "Choose a machine."], ["kind", "Choose a kind."], ["executable", "Type its path, or use one found."]]])
   })
 
-  test("Add a program opens with the cursor in its name, and Escape closes it with focus back on Add a program", async () => {
+  test("Add a program opens with the cursor on its machine, and Escape closes it with focus back on Add a program", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     await adding(shown)
-    expect(document.activeElement).toBe(within(form()).getByRole("textbox", { name: "Name" }))
+    expect(document.activeElement).toBe(within(form()).getByRole("button", { name: "Machine" }))
     await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
     expect(form()).toBeNull()
     expect(document.activeElement).toBe(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
     expect(shown.writes()).toEqual([])
+  })
+
+  test("the kind is asked before the name, and an empty name fills from the kind chosen while a typed one stays", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    expect([...form().querySelectorAll("[data-field]")].map((one) => one.getAttribute("data-field"))).toEqual(["machine", "kind", "name", "executable", "on"])
+    await pick("Machine", "Home's machine")
+    await pick("Kind", "Claude Code")
+    const name = within(form()).getByRole("textbox", { name: "Name" }) as HTMLInputElement
+    await waitFor(() => expect(name.value).toBe("claude-code"))
+    fireEvent.change(name, { target: { value: "mine" } })
+    await pick("Kind", "Codex")
+    expect(name.value).toBe("mine")
+  })
+
+  test("a name that is not one word is said in plain words as it is typed, and nothing is sent", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "Claude Code" } })
+    const said = (): string => form().querySelector('[data-field="name"] [data-field-said]')?.textContent ?? ""
+    expect(said()).toBe(`A program's name is one word of letters, digits, '.', '_', ':' or '-', like claude-code, and "Claude Code" is not one.`)
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "claude-code" } })
+    expect([said(), shown.writes()]).toEqual(["", []])
+  })
+
+  test("a refusal said after Save leaves once the form is edited", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, () => "two programs are named claude: give each its own name")
+    await adding(shown)
+    await pick("Machine", "Home's machine")
+    await pick("Kind", "Claude Code")
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "claude" } })
+    await waitFor(() => expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/opt/claude"))
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    expect(within(form()).getByRole("alert").textContent).toBe("two programs are named claude: give each its own name")
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "claude-2" } })
+    expect(within(form()).queryByRole("alert")).toBeNull()
+  })
+
+  test("the typed name and path are not capitalised, corrected or spell-checked", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    expect(within(form()).getAllByRole("textbox").map((one) => [one.getAttribute("aria-label"), one.getAttribute("autocapitalize"), one.getAttribute("autocorrect"), one.getAttribute("spellcheck")])).toEqual([
+      ["Name", "off", "off", "false"],
+      ["Path", "off", "off", "false"],
+    ])
   })
 
   test("Remove writes the programs without that one", async () => {

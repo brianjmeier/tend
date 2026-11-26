@@ -143,6 +143,16 @@ describe("a setting", () => {
     expect([canWrite({ kind: "programKind", machine: ["machine"] }, "pi"), canWrite({ kind: "programKind", machine: ["machine"] }, "has space")]).toEqual([true, false])
   })
 
+  test("a program's name is one word, said in plain words when it is not, and is filled from its kind", () => {
+    const name = { kind: "programName", program: ["kind"] } as const
+    expect([canWrite(name, ""), canWrite(name, "claude-code"), canWrite(name, "work.pi_2"), canWrite(name, "Claude Code"), canWrite(name, "-pi"), canWrite(name, 7)]).toEqual([true, true, true, false, false, false])
+    expect(kindRefusal(name, "Claude Code")).toBe(`a program's name is one word of letters, digits, '.', '_', ':' or '-', like claude-code, and "Claude Code" is not one`)
+    expect(emptyWords(name)).toBe("type a name, or choose its kind")
+    const list = (program: readonly string[]): ListControl => ({ kind: "list", titledBy: "name", starts: { name: "", kind: "", machine: "" }, fields: [{ path: ["machine"], label: "Machine", control: { kind: "machine" }, when: null }, { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] }, when: null }, { path: ["name"], label: "Name", control: { kind: "programName", program }, when: null }] })
+    expect([fieldsRefusal(list(["kind"])), fieldsRefusal(list(["name"]))]).toEqual([null, "fields[2] is offered from name, which is not a programKind field"])
+    expect(decodeWith(control, { kind: "list", titledBy: "name", starts: {}, fields: [{ path: ["name"], label: "Name", control: name, when: null }] }).kind).toBe("decoded")
+  })
+
   const PROGRAMS: Control = {
     kind: "list",
     titledBy: "name",

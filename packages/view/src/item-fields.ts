@@ -19,7 +19,7 @@ export const fieldsApplyingOf = (fields: readonly ItemField[], item: Json): read
 
 const isPath = (control: Control | FieldControl): boolean => control.kind === "executable"
 
-const trims = (control: Control | FieldControl): boolean => (control.kind === "text" ? control.trims : isPath(control))
+const trims = (control: Control | FieldControl): boolean => (control.kind === "text" ? control.trims : isPath(control) || control.kind === "programName")
 
 export const typedOf = (control: Control | FieldControl, text: string): string => (trims(control) ? text.trim() : text)
 
@@ -28,6 +28,11 @@ export const trimmedOf = (fields: readonly ItemField[], item: Json): Json =>
     const typed = valueAt(whole, field.path)
     return typeof typed === "string" ? itemWith(whole, field.path, typedOf(field.control, typed)) : whole
   }, item)
+
+const filledFrom = (field: ItemField, path: readonly string[]): boolean => field.control.kind === "programName" && field.control.program.join(".") === path.join(".")
+
+export const chosenIn = (fields: readonly ItemField[], item: Json, path: readonly string[], value: Json): Json =>
+  fields.filter((field) => filledFrom(field, path) && textIn(valueAt(item, field.path)) === "").reduce((whole, field) => itemWith(whole, field.path, value), itemWith(item, path, value))
 
 export type FieldNote = { readonly kind: "empty" | "wrong"; readonly words: string }
 

@@ -3,7 +3,7 @@ import { useState } from "react"
 import { decodeWith, Effort, isRecord, ModelId, nullable, OWN_SIGN_IN, pickedCredential, ProgramName, REST, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickedCredential, type PickEntry } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
-import { FOCUS_RING, IconButton, Press, pressClass } from "../kit/primitives"
+import { FOCUS_RING, IconButton, Press, pressClass, TYPED } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { accountWords, OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { Place } from "./declared"
@@ -148,6 +148,7 @@ function NameField({ value, onCommit }: { readonly value: string; readonly onCom
   return (
     <input
       type="text"
+      {...TYPED}
       aria-label="Ladder name"
       className={cx(FIELD, "w-[200px] font-medium")}
       value={draft ?? value}
@@ -331,7 +332,7 @@ function NewLadder({ starts, onSave, onCancel }: { readonly starts: Json; readon
     <div role="group" aria-label="New ladder" className="flex flex-col gap-2 border-b border-line py-2 pl-3">
       <label className="flex items-center gap-2 text-meta text-muted">
         <span className="w-[72px]">Name</span>
-        <input type="text" aria-label="Name" autoFocus className={cx(FIELD, "flex-1")} value={name} onChange={(event) => setName(event.currentTarget.value)} />
+        <input type="text" {...TYPED} aria-label="Name" autoFocus className={cx(FIELD, "flex-1")} value={name} onChange={(event) => setName(event.currentTarget.value)} />
       </label>
       <div className="flex flex-col">
         {RULES.map((rule) => (

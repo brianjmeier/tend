@@ -1,5 +1,5 @@
 import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
-import { ComponentId, ONE_WORD, RoleId, SettingId, TendyId, ToolkitId } from "./ids"
+import { ComponentId, ONE_WORD, ProgramName, RoleId, SettingId, TendyId, ToolkitId } from "./ids"
 
 export type SelectOption = { readonly value: string; readonly words: string }
 
@@ -22,6 +22,7 @@ type Drawn =
 export type FieldControl =
   | Drawn
   | { readonly kind: "programKind"; readonly machine: readonly string[] }
+  | { readonly kind: "programName"; readonly program: readonly string[] }
   | { readonly kind: "executable"; readonly machine: readonly string[]; readonly program: readonly string[] }
   | { readonly kind: "mcpTools"; readonly server: readonly string[] }
 
@@ -53,6 +54,7 @@ const DRAWN = {
 export const fieldControl = union<FieldControl>({
   ...DRAWN,
   programKind: { machine: list(text) },
+  programName: { program: list(text) },
   executable: { machine: list(text), program: list(text) },
   mcpTools: { server: list(text) },
 })
@@ -138,6 +140,7 @@ const EMPTY_WORDS: Readonly<Record<FieldControl["kind"], string | null>> = {
   sshHost: "choose a host",
   machine: "choose a machine",
   programKind: "choose a kind",
+  programName: "type a name, or choose its kind",
   executable: "type its path, or use one found",
   role: "choose a role",
   toolkit: "choose a toolkit",
@@ -188,6 +191,7 @@ export const kindRefusal = (field: Control | FieldControl, value: Json): string 
   if (field.kind === "sshHost") return oneName(value) ? null : `an ssh host is one name from ~/.ssh/config, like devbox, and ${JSON.stringify(value)} is not one`
   if (field.kind === "machine") return oneName(value) ? null : `a machine is local or the name of a linked machine, like devbox, and ${JSON.stringify(value)} is not one`
   if (field.kind === "programKind") return oneName(value) ? null : `a program's kind is one of the programs Tend can run, like pi, and ${JSON.stringify(value)} is not one`
+  if (field.kind === "programName") return typeof value === "string" && (value === "" || ProgramName.parse(value).kind === "id") ? null : `a program's name is one word of letters, digits, '.', '_', ':' or '-', like claude-code, and ${JSON.stringify(value)} is not one`
   if (field.kind === "role") return roleRefusal(field.none, value)
   if (field.kind === "toolkit") return toolkitRefusal(value)
   if (field.kind === "component") return componentRefusal(value)
@@ -199,6 +203,7 @@ export const kindRefusal = (field: Control | FieldControl, value: Json): string 
 
 const offeredFrom = (field: FieldControl): readonly (readonly [readonly string[], FieldControl["kind"]])[] => {
   if (field.kind === "programKind") return [[field.machine, "machine"]]
+  if (field.kind === "programName") return [[field.program, "programKind"]]
   if (field.kind === "executable") return [[field.machine, "machine"], [field.program, "programKind"]]
   if (field.kind === "mcpTools") return [[field.server, "text"]]
   return []

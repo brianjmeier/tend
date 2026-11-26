@@ -6,7 +6,7 @@ import { Confirm } from "../kit/confirm"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
-import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
+import { FOCUS_RING, Press, pressClass, TYPED } from "../kit/primitives"
 import type { Place } from "./declared"
 import { shown } from "./edits"
 import { Note } from "./note"
@@ -88,6 +88,7 @@ function NameField({ naming, onLink, onCancel }: { readonly naming: Naming; read
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="text"
+          {...TYPED}
           aria-label={`Name for ${naming.host}`}
           className={cx("h-7 min-w-[180px] rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)}
           value={name}

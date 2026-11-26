@@ -6,7 +6,7 @@ import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } 
 import { phoneView, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH, RELAY_RUN, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
 import type { QrCode } from "../../../../packages/view/src/qr"
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, Press } from "../kit/primitives"
+import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
@@ -223,6 +223,7 @@ function Relay({ written, advice, opens, onSave }: { readonly written: string; r
         <input
           id="phone-relay"
           type="text"
+          {...TYPED}
           placeholder="https://relay.example"
           value={draft}
           className={INPUT}

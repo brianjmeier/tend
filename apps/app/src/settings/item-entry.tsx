@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
-import { executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, pinsWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
+import { chosenIn, executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, pinsWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { thrownWords } from "../../../../packages/world/src/index"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
-import { FOCUS_RING, Press } from "../kit/primitives"
+import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { Switch } from "../kit/switch"
 import { FIELD, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
@@ -95,7 +95,7 @@ function ExecutableField({ drawn, on, kind }: { readonly drawn: Drawn; readonly 
   })
   return (
     <>
-      <input type="text" aria-label={drawn.field.label} className={cx(FIELD, "flex-1 font-mono text-meta")} value={value} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
+      <input type="text" {...TYPED} aria-label={drawn.field.label} className={cx(FIELD, "flex-1 font-mono text-meta")} value={value} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
       {offered.offers.map((path) => (
         <Press key={path} kind="quiet" icon="program" onClick={() => drawn.onChoose(path)}>
           {`Use ${path}`}
@@ -169,12 +169,13 @@ const controlOf = (drawn: Drawn): ReactNode => {
       <textarea
         aria-label={field.label}
         rows={3}
+        {...TYPED}
         className={cx("basis-full resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 font-mono text-meta text-ink outline-none", FOCUS_RING)}
         value={drawn.text ?? JSON.stringify(value, null, 2)}
         onChange={(event) => drawn.onText(event.currentTarget.value)}
       />
     )
-  return pickedField({ label: field.label, control, value, place: offers, onChoose: drawn.onChoose }) ?? <input type="text" aria-label={field.label} className={cx(FIELD, "flex-1")} value={textIn(value)} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
+  return pickedField({ label: field.label, control, value, place: offers, onChoose: drawn.onChoose }) ?? <input type="text" {...TYPED} aria-label={field.label} className={cx(FIELD, "flex-1")} value={textIn(value)} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
 }
 
 const withTexts = (item: Json, fields: readonly ItemField[], texts: ReadonlyMap<string, string>): Parsed => {
@@ -267,8 +268,14 @@ export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCance
           programs,
           tools,
           text: texts.get(spot(field.path)) ?? null,
-          onText: (text) => setTexts((was) => new Map(was).set(spot(field.path), text)),
-          onChoose: (value) => setItem((was) => itemWith(was, field.path, value)),
+          onText: (text) => {
+            setNotice(null)
+            setTexts((was) => new Map(was).set(spot(field.path), text))
+          },
+          onChoose: (value) => {
+            setNotice(null)
+            setItem((was) => chosenIn(fields, was, field.path, value))
+          },
         }
         return (
           <div key={spot(field.path)} data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
