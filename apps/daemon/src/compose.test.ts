@@ -2548,6 +2548,17 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([kindOfBody(ended.body), kindOfBody(later.body), kindOfBody(afterList.body), lines.map((one) => one.id)]).toEqual(["done", "refused gone", "refused gone", [home, lead]])
   })
 
+  test("the person's end of a Tendy on devbox, through Home, is kept on devbox in the person's hand, the hand devbox's own ended hooks read", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "leave it alone" })
+    const archived = await until(async () => (await rpc(pair.far(), "tendies.archived", pair.far().app, {})).body as readonly { readonly id: string; readonly endedBy: unknown }[], (lines) => lines.some((one) => one.id === far))
+    await pair.stop()
+    expect(archived.filter((one) => one.id === far).map((one) => one.endedBy)).toEqual([{ kind: "person" }])
+  })
+
   test("a Tendy on devbox has its board changed through Home and kept on devbox, and once ended, refused as ended", async () => {
     const pair = await linkedPair("yolo")
     const home = await homeOf(pair.home)
