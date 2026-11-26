@@ -135,3 +135,27 @@ describe("whether a description is drawn", () => {
 test("a part the kit does not have is named in the problems", () => {
   expect(said('root = Stack("stack", [Title("Here"), Gauge("x")])').join("\n")).toContain('root Gauge: Unknown component "Gauge"')
 })
+
+describe("a list a part takes", () => {
+  const inStack = (part: string) => `root = Stack("stack", [${part}])`
+
+  test("holding plain words in their own rules has no problems", () => {
+    expect(said(inStack('Choice("Theme", "Light", ["Light", "Dark"], @Do("theme"))'))).toEqual([])
+    expect(said(inStack('Record("Merged", "2m", [])'))).toEqual([])
+    expect(said(inStack('Comment("The cap", 10, 20, [["reed", "Per plan?"]], @Do("reply"))'))).toEqual([])
+  })
+
+  test("is held to its own rules: a Choice offers two options or more, a Picker one or more", () => {
+    expect(said(inStack('Choice("Theme", "Light", ["Light"], @Do("theme"))'))).toEqual([expect.stringContaining('root Choice: "options": ')])
+    expect(said(inStack('Picker("Program", "", [], @Do("program"))'))).toEqual([expect.stringContaining('root Picker: "options": ')])
+  })
+
+  test("holds no empty word, and each pair in a Comment's thread is whole", () => {
+    expect(said(inStack('Record("Merged", "2m", ["#41", ""])'))).toEqual([expect.stringContaining('root Record: "refs/1": ')])
+    expect(said(inStack('Comment("The cap", 10, 20, [["reed"]], @Do("reply"))'))).toEqual([expect.stringContaining('root Comment: "thread/0/1": ')])
+  })
+
+  test("a part put where words are expected is said once", () => {
+    expect(said(inStack('Record("Merged", "2m", [Text("#41")])'))).toEqual([expect.stringContaining("root Record: ")])
+  })
+})

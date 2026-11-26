@@ -66,3 +66,19 @@ describe("a description drawn with the kit", () => {
     expect(problemsOf(view)).toEqual(["The description draws more than 2000 parts; a description draws at most 2000"])
   })
 })
+
+describe("a list a part takes", () => {
+  test("a part whose list breaks its own rules is not drawn, the rule is said under the drawing, and the rest draws", () => {
+    const view = drawnFrom('root = Stack("stack", [Choice("Theme", "Light", ["Light"], @Do("theme")), Text("After")])')
+    expect(view.queryByRole("radiogroup")).toBeNull()
+    expect(view.getByText("After")).toBeTruthy()
+    expect(problemsOf(view)).toEqual([expect.stringContaining('In root, Choice "options": ')])
+  })
+
+  test("a part put where a list of words is expected is said, and the part holding it is not drawn", () => {
+    const view = drawnFrom('root = Stack("stack", [Record("Merged", "2m", [Text("#41")]), Text("After")])')
+    expect([view.queryByText("Merged"), view.queryByText("#41")]).toEqual([null, null])
+    expect(view.getByText("After")).toBeTruthy()
+    expect(problemsOf(view)).toEqual([expect.stringContaining("In root, Record ")])
+  })
+})
