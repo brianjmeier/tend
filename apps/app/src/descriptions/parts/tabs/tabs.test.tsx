@@ -25,3 +25,9 @@ test("Tabs whose every Tab was refused say there is nothing here", () => {
   expect(view.queryAllByRole("tab")).toEqual([])
   expect(view.getByText("Nothing here.")).toBeTruthy()
 })
+
+test("Tabs leave out what is not a Tab, and draw no tab for it", () => {
+  const view = drawnFrom('root = Tabs("Settings", [Text("Not a tab"), Tab("Phone", [Text("Pair a phone.")])])')
+  expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Phone"])
+  expect(view.queryByText("Not a tab")).toBeNull()
+})
