@@ -73,7 +73,6 @@ stay up, not one you trust to keep secrets.
 
 ### The tests that hold this
 
-
 - `apps/daemon/src/phone/relay-reads-nothing.test.ts` records every address a
   daemon or a phone dials and every frame a relay carries, on both doors. It
   checks that none of the things above that a relay cannot read is in any of

@@ -33,7 +33,7 @@ export const RELAY_CARRIED: readonly (readonly [string, string])[] = [
   ["apps/relay/src/program.ts", 'import { core } from "./core.ts"\nimport { sleep } from "node:timers/promises"\nexport const startRelay = core\n'],
 ]
 
-export const RELAY_LEFT: readonly (readonly [string, string])[] = [
+const RELAY_LEFT: readonly (readonly [string, string])[] = [
   ["apps/relay/src/worker.ts", 'import { core } from "./core"\nexport default core\n'],
   ["apps/relay/src/core.test.ts", 'import { core } from "./core"\n'],
   ["apps/relay/README.md", "# The Tend relay\n"],
