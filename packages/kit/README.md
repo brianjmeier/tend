@@ -1,0 +1,49 @@
+# The kit
+
+The parts a description is drawn with. A description is OpenUI Lang text
+(`root = Stack("row", [Press("Open", "plus", @Do("open"))])`). This package
+reads it without React. `apps/app/src/kit` draws it.
+
+## Adding a part
+
+Say the part is `Gauge`.
+
+1. `packages/kit/src/parts/gauge/gauge.ts`: `export const Gauge = part({ name, description, props, holds, signed, sample })`.
+   - `description` is one line saying what the part is. Description writers read it.
+   - `props` is a `z.object`. Its key order is the order of the part's arguments.
+   - `holds` is `"none"`, `"any"`, or the names of the parts it takes as children.
+   - `sample` is `{ text, narrow }`. `text` is a description that uses the part. The kit page draws it, and a test requires it to have no problems. Set `narrow: true` to show it a second time in a 360px box, for a part whose layout changes with its width.
+2. `parts/gauge/gauge.signature.ts`: `export const SIGNED: Signed = [["value", 1], ...]`. Give every prop the current `KIT_VERSION`.
+3. `parts/gauge/gauge.test.ts`: what `problemsIn` says about the part.
+4. Add `Gauge` to `KIT` in `src/kit.ts`.
+5. `apps/app/src/kit/parts/gauge/gauge.tsx`: `export const DrawnGauge = drawn(Gauge, ({ props, held }) => ...)`. Write `gauge.test.tsx` beside it, using `drawnFrom` and `problemsOf` from `../seen`.
+6. Add `DrawnGauge` to `DRAWN` in `apps/app/src/kit/drawn.tsx`, in the same place it has in `KIT`.
+
+You don't need to change anything else. The kit page lists the new part by
+itself, and `index.ts` does not need it.
+
+## Rules
+
+- **Props only grow at the end.** A stored description names props by
+  position. Removing, reordering or inserting a prop changes what old
+  descriptions mean, and `kit.test.ts` fails if you do. To add a prop, put it
+  last and record it as `["prop", KIT_VERSION + 1]`. Then raise `KIT_VERSION`
+  in `src/version.ts`. The test's message says what to write. An appended
+  prop is required, so a stored description from before it no longer reads.
+  The `KIT_VERSION` the description carries says which kit wrote it.
+- **Props are required.** Do not use `.optional()` or `.default()`. A
+  description says everything it means.
+- **Container, not window.** A part's look changes with the room its container
+  gives it (`@container` plus `@min-[...]/name:`), never with the window's
+  width (`md:`, `lg:`). The same part can sit in a wide page or a narrow
+  column.
+- **A Press has a glyph and a word, always.** A new pressable part does the
+  same.
+- **Only `@Do`.** Any other action (`@OpenUrl`, `@ToAssistant`, `@Run`, `@Set`)
+  is reported and the part is not drawn. A part that takes an action uses
+  `Do.ref` for the prop.
+- **Children go through `held`.** `held(props.children)` draws only the
+  children that will draw. It returns `null` when none will, so a part that
+  lays out children writes `held(props.children) ?? <Nothing />`.
+- The drawing takes all its words from the description. It reads no clock,
+  timer or global.
