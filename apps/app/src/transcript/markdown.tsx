@@ -3,7 +3,7 @@ import { createContext, useContext, type ReactNode } from "react"
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
-import { parseMarkdownBlocks, type MarkdownBlock, type TableAlignment } from "./markdown-blocks"
+import { parseMarkdownBlocks, type CodeBlock as CodeBlockShape, type MarkdownBlock, type TableAlignment } from "./markdown-blocks"
 import type { MachineLink } from "../../../../packages/protocol/src/index"
 import { renderMarkdownInline, renderProseAutolinks, type Links, type OpenLink } from "./markdown-inline"
 import type { FileLink, Position } from "./markdown-links"
@@ -71,7 +71,7 @@ const useLinks = (): Links => {
   return { web: words.open, file: words.machine === null ? null : opening(words.machine, words), tendies: words.tendies }
 }
 
-function CodeBlock({ block }: { readonly block: Extract<MarkdownBlock, { kind: "code" }> }) {
+function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
   const { copy, notice } = useWords()
   const text = block.lines.join("\n")
   const copied = () => {
@@ -138,7 +138,7 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
         <Tag key={key} className={cx("my-2 pl-[22px]", block.ordered ? "list-decimal" : "list-disc")}>
           {block.items.map((item, index) => (
             <li key={`${key}-${index}`} className="mt-[3px] first:mt-0">
-              {renderMarkdownInline(item, `${key}-${index}`, links)}
+              {item.map((part, at) => (part.kind === "text" ? <span key={`${key}-${index}-${at}`}>{renderMarkdownInline(part.text, `${key}-${index}-${at}`, links)}</span> : <CodeBlock key={`${key}-${index}-${at}`} block={part} />))}
             </li>
           ))}
         </Tag>

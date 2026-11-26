@@ -265,6 +265,41 @@ describe("markdown block characterization", () => {
     expect([[...view.container.querySelectorAll("li")].map((item) => item.textContent), view.getByText("after the list").tagName]).toEqual([["Reached: the code, its QR code and its link", "Away"], "P"])
   })
 
+  test("an indented code fence under a numbered step is a code block in that step, each command on its own line, and the next step keeps its number", () => {
+    const { view } = md(["1. Run this:", "   ```sh", "   bun install", "   bun test", "   ```", "2. Then open it", "after the list"].join("\n"))
+    const steps = [...view.container.querySelectorAll("ol > li")]
+    expect([
+      view.container.querySelectorAll("ol").length,
+      steps.length,
+      steps[0]?.querySelector("code")?.textContent,
+      steps[0]?.firstChild?.textContent,
+      steps[1]?.textContent,
+      view.getByText("after the list").tagName,
+    ]).toEqual([1, 2, "bun install\nbun test", "Run this:", "Then open it", "P"])
+  })
+
+  test("a line indented under a step after its code block goes on with that step, below the code", () => {
+    const { view } = md(["- Build:", "  ```", "  bun run build", "  ```", "  then look in dist"].join("\n"))
+    const step = view.container.querySelector("li")!
+    expect([step.querySelector("code")?.textContent, step.lastChild?.textContent]).toEqual(["bun run build", "then look in dist"])
+  })
+
+  test("an indented quote under a list item ends the item and shows as a quote", () => {
+    const { view } = md(["- A step", "  > a note on it"].join("\n"))
+    expect([view.container.querySelector("li")?.textContent, view.container.querySelector("blockquote")?.textContent]).toEqual(["A step", "a note on it"])
+  })
+
+  test("an indented table under a list item ends the item and shows as a table", () => {
+    const { view } = md(["- The results", "  | name | ran |", "  | --- | --- |", "  | relay | yes |"].join("\n"))
+    expect([view.container.querySelector("li")?.textContent, rowsOf(view.getByRole("table"))]).toEqual([
+      "The results",
+      [
+        ["name", "ran"],
+        ["relay", "yes"],
+      ],
+    ])
+  })
+
   test("a heading of any level from one to six ends the paragraph above it", () => {
     const { view } = md(["a line", "###### Six"].join("\n"))
     expect(view.getByText("a line").tagName).toBe("P")

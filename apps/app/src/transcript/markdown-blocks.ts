@@ -1,9 +1,15 @@
 export type TableAlignment = "left" | "center" | "right" | null
 
+export type CodeBlock = { readonly kind: "code"; readonly language: string; readonly lines: readonly string[]; readonly open: boolean }
+
+export type ItemPart = { readonly kind: "text"; readonly text: string } | CodeBlock
+
+export type ListItem = readonly ItemPart[]
+
 export type MarkdownBlock =
-  | { readonly kind: "code"; readonly language: string; readonly lines: readonly string[]; readonly open: boolean }
+  | CodeBlock
   | { readonly kind: "heading"; readonly level: number; readonly text: string }
-  | { readonly kind: "list"; readonly ordered: boolean; readonly items: readonly string[] }
+  | { readonly kind: "list"; readonly ordered: boolean; readonly items: readonly ListItem[] }
   | { readonly kind: "quote"; readonly lines: readonly string[] }
   | { readonly kind: "table"; readonly alignments: readonly TableAlignment[]; readonly rows: readonly (readonly string[])[] }
   | { readonly kind: "paragraph"; readonly lines: readonly string[] }
@@ -78,49 +84,67 @@ const tableStart = (lines: readonly string[], index: number): { readonly header:
 
 type Read = { readonly block: MarkdownBlock | null; readonly next: number }
 
-const readFence = (lines: readonly string[], index: number, language: string): Read => {
+const FENCE = /^(\s*)```(\S*)\s*$/
+
+const unindented = (line: string, indent: string): string => (line.startsWith(indent) ? line.slice(indent.length) : line.trimStart())
+
+const readCode = (lines: readonly string[], index: number, indent: string, language: string): { readonly code: CodeBlock; readonly next: number } => {
   const body: string[] = []
   let at = index + 1
-  while (at < lines.length && !/^```\s*$/.test(lines[at] ?? "")) {
-    body.push(lines[at] ?? "")
+  while (at < lines.length && !/^```\s*$/.test(unindented(lines[at] ?? "", indent))) {
+    body.push(unindented(lines[at] ?? "", indent))
     at += 1
   }
   const closed = at < lines.length
-  return { block: { kind: "code", language, lines: body, open: !closed }, next: closed ? at + 1 : at }
+  return { code: { kind: "code", language, lines: body, open: !closed }, next: closed ? at + 1 : at }
 }
-
-type ListPart = { readonly kind: "item" | "on"; readonly text: string }
 
 const ITEM = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/
 
 const GOES_ON = /^\s+(\S.*)$/
 
-const listPartOf = (line: string): ListPart | null => {
-  const item = ITEM.exec(line)
-  if (item !== null) return { kind: "item", text: item[1] ?? "" }
-  const on = GOES_ON.exec(line)
-  return on === null ? null : { kind: "on", text: on[1] ?? "" }
+const ENDS_ITEM = /^\s+[|>]/
+
+const goneOn = (item: ListItem, text: string): ListItem => {
+  const last = item.at(-1)
+  if (last?.kind === "text") return [...item.slice(0, -1), { kind: "text", text: `${last.text} ${text}` }]
+  return [...item, { kind: "text", text }]
 }
 
 const readList = (lines: readonly string[], index: number): Read => {
   const ordered = /^\s*\d/.test(lines[index] ?? "")
-  const items: string[] = []
+  const items: ListItem[] = []
   let at = index
-  let part = listPartOf(lines[at] ?? "")
-  while (part !== null) {
-    if (part.kind === "item") items.push(part.text)
-    else items[items.length - 1] = `${items.at(-1) ?? ""} ${part.text}`
-    at += 1
-    part = at < lines.length ? listPartOf(lines[at] ?? "") : null
+  let reading = true
+  while (reading && at < lines.length) {
+    const line = lines[at] ?? ""
+    const item = ITEM.exec(line)
+    const fence = FENCE.exec(line)
+    const on = ENDS_ITEM.test(line) ? null : GOES_ON.exec(line)
+    if (item !== null) {
+      items.push([{ kind: "text", text: item[1] ?? "" }])
+      at += 1
+    } else if (fence !== null && (fence[1] ?? "") !== "") {
+      const read = readCode(lines, at, fence[1] ?? "", fence[2] ?? "")
+      items[items.length - 1] = [...(items.at(-1) ?? []), read.code]
+      at = read.next
+    } else if (on !== null) {
+      items[items.length - 1] = goneOn(items.at(-1) ?? [], on[1] ?? "")
+      at += 1
+    } else {
+      reading = false
+    }
   }
   return { block: { kind: "list", ordered, items }, next: at }
 }
 
+const QUOTE = /^\s*>/
+
 const readQuote = (lines: readonly string[], index: number): Read => {
   const body: string[] = []
   let at = index
-  while (at < lines.length && (lines[at] ?? "").startsWith(">")) {
-    body.push((lines[at] ?? "").replace(/^>\s?/, ""))
+  while (at < lines.length && QUOTE.test(lines[at] ?? "")) {
+    body.push((lines[at] ?? "").replace(/^\s*>\s?/, ""))
     at += 1
   }
   return { block: { kind: "quote", lines: body }, next: at }
@@ -156,11 +180,14 @@ const readParagraph = (lines: readonly string[], index: number): Read => {
 const readBlock = (lines: readonly string[], index: number): Read => {
   const line = lines[index] ?? ""
   const fence = /^```(\S*)\s*$/.exec(line)
-  if (fence !== null) return readFence(lines, index, fence[1] ?? "")
+  if (fence !== null) {
+    const read = readCode(lines, index, "", fence[1] ?? "")
+    return { block: read.code, next: read.next }
+  }
   const heading = /^(#{1,6})\s+(.*)$/.exec(line)
   if (heading !== null) return { block: { kind: "heading", level: (heading[1] ?? "#").length, text: heading[2] ?? "" }, next: index + 1 }
   if (LIST_ITEM.test(line)) return readList(lines, index)
-  if (line.startsWith(">")) return readQuote(lines, index)
+  if (QUOTE.test(line)) return readQuote(lines, index)
   const table = tableStart(lines, index)
   if (table !== null) return readTable(lines, index, table)
   if (line.trim() === "") return { block: null, next: index + 1 }

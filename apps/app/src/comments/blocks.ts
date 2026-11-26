@@ -39,7 +39,7 @@ const wordsOf = (block: MarkdownBlock): string => {
     case "quote":
       return single(unmarked(block.lines.join(" ")))
     case "list":
-      return single(block.items.map(unmarked).join(" "))
+      return single(block.items.flatMap((item) => item.map((part) => (part.kind === "text" ? unmarked(part.text) : part.lines.join(" ")))).join(" "))
     case "code":
       return single(block.lines.join(" "))
     case "table":
