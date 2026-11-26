@@ -8,5 +8,5 @@ export const Title = part({
   description: "A name, large.",
   props: z.object({ words }),
   signed: SIGNED,
-  sample: { text: 'root = Title("Gardens")', narrow: false },
+  sample: { text: 'root = Stack("stack", [Title("Gardens")])', narrow: false },
 })

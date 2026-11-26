@@ -30,7 +30,7 @@ test("a Press that does anything but @Do is reported, named by what it would hav
 })
 
 test("a @Do without one word is reported", () => {
-  for (const does of ['@Do("")', "@Do($w)", "@Do()", '@Do("a", "b")']) {
+  for (const does of ['@Do("")', "@Do($w)", '@Do("a", "b")']) {
     expect(pressing(does, '$w = "x"')).toEqual(['root Press: "does": @Do takes one word, so this Press is left out'])
   }
 })

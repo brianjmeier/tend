@@ -8,5 +8,5 @@ export const Label = part({
   description: "A small name over a run of things.",
   props: z.object({ words }),
   signed: SIGNED,
-  sample: { text: 'root = Label("Resting")', narrow: false },
+  sample: { text: 'root = Stack("stack", [Label("Resting")])', narrow: false },
 })

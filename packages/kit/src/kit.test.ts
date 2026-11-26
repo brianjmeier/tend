@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { z } from "zod/v4"
 
-import { problemsIn } from "./check"
 import { KIT } from "./kit"
 import { part } from "./part"
+import { said } from "./said"
 import { signatureProblems } from "./signature"
 import { KIT_VERSION } from "./version"
 
@@ -22,7 +22,7 @@ describe("the part list", () => {
 
   test("each part's sample is a description of that part with no problems", () => {
     expect(KIT.filter((part) => !part.sample.text.includes(`${part.name}(`)).map((part) => part.name)).toEqual([])
-    expect(KIT.flatMap((part) => problemsIn(part.sample.text).map((problem) => `${part.name}'s sample: ${problem.part} ${problem.message}`))).toEqual([])
+    expect(KIT.flatMap((part) => said(part.sample.text).map((problem) => `${part.name}'s sample: ${problem}`))).toEqual([])
   })
 })
 

@@ -11,7 +11,8 @@ export const Board = part({
   signed: SIGNED,
   sample: {
     text: lines(
-      'root = Board("The way of working", [look, ask, build])',
+      'root = Stack("stack", [work])',
+      'work = Board("The way of working", [look, ask, build])',
       'look = Column("Look", [Card([Text("Read the ticket.")])])',
       'ask = Column("Ask", [Card([Text("Which ledger does it move to?"), Badge("Waiting on you", "warn")])])',
       'build = Column("Build", [])',

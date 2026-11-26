@@ -8,5 +8,5 @@ export const Card = part({
   description: "A surface that holds whatever is put in it.",
   props: z.object({ children: holdsAny }),
   signed: SIGNED,
-  sample: { text: 'root = Card([Label("Now"), Title("The kit page"), Text("Every part, drawn from a description."), Badge("Going", "good")])', narrow: false },
+  sample: { text: 'root = Stack("stack", [Card([Label("Now"), Title("The kit page"), Text("Every part, drawn from a description."), Badge("Going", "good")])])', narrow: false },
 })

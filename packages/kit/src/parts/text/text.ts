@@ -8,5 +8,5 @@ export const Text = part({
   description: "A paragraph.",
   props: z.object({ words }),
   signed: SIGNED,
-  sample: { text: 'root = Text("A Tendy works in its garden and says what it needs.")', narrow: false },
+  sample: { text: 'root = Stack("stack", [Text("A Tendy works in its garden and says what it needs.")])', narrow: false },
 })

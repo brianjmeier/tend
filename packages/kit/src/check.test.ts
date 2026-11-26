@@ -80,8 +80,9 @@ describe("how deep and how long", () => {
   const nested = (depth: number): string => `root = Stack("stack", [${"Card([".repeat(depth)}Text("x")${"])".repeat(depth)}])`
 
   test(`brackets nested deeper than ${DEEPEST} are a problem, and nothing else is read`, () => {
-    expect(said(nested(3000))).toEqual([`the text: nests brackets 6002 deep; a description nests them at most ${DEEPEST} deep`])
-    expect(said(nested(DEEPEST / 2 - 1))).toEqual([])
+    expect(said(nested(3000))).toEqual([`the text: nests brackets 6003 deep; a description nests them at most ${DEEPEST} deep`])
+    expect(said(nested(31))).toEqual([`the text: nests brackets 65 deep; a description nests them at most ${DEEPEST} deep`])
+    expect(said(nested(30))).toEqual([])
   })
 
   test(`more than ${MOST_STATEMENTS} statements are a problem`, () => {

@@ -8,5 +8,5 @@ export const Column = part({
   description: "One column of a Board.",
   props: z.object({ name: words, children: holdsAny }),
   signed: SIGNED,
-  sample: { text: 'root = Column("Doing", [Card([Text("Draw the kit page.")])])', narrow: false },
+  sample: { text: 'root = Stack("stack", [Column("Doing", [Card([Text("Draw the kit page.")])])])', narrow: false },
 })
