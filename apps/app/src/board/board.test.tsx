@@ -349,6 +349,7 @@ describe("a garden's board", () => {
     drawn(listing(board, (rows) => rows.map((row) => ({ ...row, started: row.started.map((kid) => ({ ...kid, state: "needs" as const })) }))))
     fold("billing")
     expect(gardenLine("billing").querySelector("[data-waiting]")!.textContent).toBe("3")
+    expect([gardenLine("billing").querySelector("[data-waiting]")!.className.includes("text-waits-text"), gardenLine("billing").querySelector("[data-waiting]")!.className.includes("amber")]).toEqual([true, false])
   })
 
   test("the gardens list is one stop for the Tab key: the arrow keys walk its lines, Right unfolds then steps in, Left steps out then folds, and Enter opens the line", () => {
@@ -827,6 +828,7 @@ describe("a garden's board", () => {
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
     expect(view.queryByText("1 ask waits on you.")).toBeNull()
     expect(floating().querySelector("[data-waiting]")!.getAttribute("title")).toBe("1 ask waits on you.")
+    expect([floating().querySelector("[data-waiting]")!.className.includes("bg-waits"), floating().querySelector("[data-waiting]")!.className.includes("amber")]).toEqual([true, false])
 
     fireEvent.click(view.getByRole("button", { name: "Bring juniper back" }))
     expect(floating().getAttribute("data-board-tendy")).toBe("")

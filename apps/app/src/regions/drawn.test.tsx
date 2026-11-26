@@ -345,6 +345,7 @@ describe("a drawn view keeps its shape", () => {
     const word = (tone: string) => drawn.querySelector(`[data-tone=${tone}]`)!
     expect([word("calm").textContent, word("amber").textContent, word("red").textContent]).toEqual(["checks", "Heads up: checks", "Trouble: checks"])
     expect([word("amber").className.includes("text-amber"), word("red").className.includes("text-red"), word("amber").querySelector("[aria-hidden=true]") !== null, word("red").querySelector("[aria-hidden=true]") !== null, word("calm").querySelector("[aria-hidden=true]")]).toEqual([true, true, true, true, null])
+    expect(word("amber").innerHTML.includes("waits")).toBe(false)
   })
 
   test("a note says it is a note, who the drawer says wrote it and when, in one muted line, never in the voice a comment's author has", () => {
