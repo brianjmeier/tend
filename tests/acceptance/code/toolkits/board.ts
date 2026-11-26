@@ -5,7 +5,10 @@ export default defineToolkit({
   name: "Board",
   settings: [],
   secrets: [],
-  tools: {},
+  tools: {
+    describe: { says: "Writes your garden's description, merged by statement name.", input: { statements: "string" }, onlyReads: false, call: async (tend, input) => tend.describe(input.statements) },
+    description: { says: "Answers your garden's description as it is kept now.", input: {}, onlyReads: true, call: async (tend) => tend.description() },
+  },
   listens: [],
   publishes: {},
   base: false,
