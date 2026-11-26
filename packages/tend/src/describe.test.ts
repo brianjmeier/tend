@@ -43,7 +43,7 @@ describe("a garden's description, merged by statement name", () => {
 
   test("a part the kit does not have is refused in words that list the parts it has", () => {
     const refused = describedWith(GARDEN, 'root = Stack("stack", [title, Wiggle("hi")])')
-    expect(refused.kind === "refused" && refused.reasons.some((reason) => reason.startsWith('a Wiggle: Unknown component "Wiggle"') && reason.includes("Stack, Section, Card"))).toBe(true)
+    expect(refused.kind === "refused" && refused.reasons.some((reason) => reason.startsWith('root, a Wiggle: Unknown component "Wiggle"') && reason.includes("Stack, Section, Card"))).toBe(true)
   })
 
   test("a description with no root is refused, and so is one that would hold nothing", () => {
