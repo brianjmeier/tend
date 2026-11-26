@@ -8,6 +8,6 @@ import { drawnFrom } from "../seen"
 afterEach(cleanup)
 
 test("a Card holds what is put in it", () => {
-  const view = drawnFrom('root = Card([Text("Inside a card")])')
+  const view = drawnFrom('root = Stack("stack", [Card([Text("Inside a card")])])')
   expect(within(view.getByRole("article")).getByText("Inside a card")).toBeTruthy()
 })

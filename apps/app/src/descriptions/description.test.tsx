@@ -1,22 +1,19 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, within } from "@testing-library/react"
 
 import { Description } from "./description"
+import { drawnFrom, problemsOf } from "./parts/seen"
 
 afterEach(cleanup)
 
 const lines = (...said: readonly string[]): string => said.join("\n")
 
-const drawn = (text: string, onDo: (what: string) => void = () => {}) => render(<Description text={text} onDo={onDo} />)
-
-const problemsOf = (view: ReturnType<typeof drawn>): readonly string[] =>
-  view.queryAllByRole("listitem").filter((item) => item.closest("[data-problems]") !== null).map((item) => item.textContent ?? "")
 
 describe("a description drawn with the kit", () => {
   test("each of the ten parts draws", () => {
-    const view = drawn(
+    const view = drawnFrom(
       lines(
         'root = Stack("stack", [title, label, text, badge, press, card, section, board])',
         'title = Title("The week")',
@@ -41,9 +38,24 @@ describe("a description drawn with the kit", () => {
   })
 
   test("a part the kit does not have is reported, and the rest still draws", () => {
-    const view = drawn('root = Stack("stack", [Title("Still here"), Gauge("x"), Text("And this")])')
-    expect(problemsOf(view).join("\n")).toContain('Unknown component "Gauge"')
+    const view = drawnFrom('root = Stack("stack", [Title("Still here"), Gauge("x"), Text("And this")])')
+    expect(problemsOf(view).join("\n")).toContain('In root, Gauge Unknown component "Gauge"')
     expect(view.getByRole("heading", { name: "Still here" })).toBeTruthy()
     expect(view.getByText("And this")).toBeTruthy()
+  })
+
+  test("each problem says where it is: the statement, the part in it, or the whole description", () => {
+    const view = drawnFrom(lines('root = Stack("stack", [t, Title($x)])', "t = Title(3)", "$x = 3"))
+    expect(problemsOf(view)).toEqual(['In t, Title field "/words" expects string but got number', "$x is a $variable; a description is literal, so write its value where it is used", 'In root, Title "words" reads $x; a description is literal'])
+    cleanup()
+    expect(problemsOf(drawnFrom(""))).toEqual(["The description has no statements; a description starts with root = Stack(...)"])
+  })
+
+  test("a problem met while drawing one text is gone once the text is fixed", () => {
+    const view = drawnFrom(lines('root = Stack("stack", [Title($x)])', "$x = {a: 1}"))
+    expect(problemsOf(view).some((problem) => problem.includes("render failed"))).toBe(true)
+    view.rerender(<Description text={'root = Stack("stack", [Title("Fine")])'} onDo={() => {}} />)
+    expect(view.getByRole("heading", { name: "Fine" })).toBeTruthy()
+    expect(document.querySelector("[data-problems]")).toBeNull()
   })
 })

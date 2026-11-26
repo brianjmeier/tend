@@ -8,5 +8,5 @@ import { drawnFrom } from "../seen"
 afterEach(cleanup)
 
 test("a Label draws its words", () => {
-  expect(drawnFrom('root = Label("Now")').getByText("Now")).toBeTruthy()
+  expect(drawnFrom('root = Stack("stack", [Label("Now")])').getByText("Now")).toBeTruthy()
 })

@@ -8,5 +8,5 @@ import { drawnFrom } from "../seen"
 afterEach(cleanup)
 
 test("a Badge draws its words", () => {
-  expect(drawnFrom('root = Badge("Going", "good")').getByText("Going")).toBeTruthy()
+  expect(drawnFrom('root = Stack("stack", [Badge("Going", "good")])').getByText("Going")).toBeTruthy()
 })
