@@ -322,18 +322,58 @@ function MoveButton({ name, label, disabled, onPress }: { readonly name: "up" | 
   )
 }
 
-function NewLadder({ starts, onSave, onCancel }: { readonly starts: Json; readonly onSave: (ladder: Json) => Promise<Notice | null>; readonly onCancel: () => void }) {
+const NEW_RULES: { readonly [field: string]: Json } = { onWarning: "stay", returnOnReset: true }
+
+const servesRest = (items: readonly ListItem[]): boolean => items.some((item) => listOf(item.value, "serves").includes(REST))
+
+function NewLadder({ starts, place, picks, restServed, onSave, onCancel }: { readonly starts: Json; readonly place: Place; readonly picks: Picks; readonly restServed: boolean; readonly onSave: (ladder: Json) => Promise<Notice | null>; readonly onCancel: () => void }) {
   const [name, setName] = useState("")
-  const [rules, setRules] = useState<{ readonly [field: string]: Json }>({})
+  const [rung, setRung] = useState<Picked | null>(null)
+  const [serves, setServes] = useState<readonly string[]>(restServed ? [] : [REST])
+  const [rules, setRules] = useState(NEW_RULES)
+  const [picking, setPicking] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const complete = name.trim() !== "" && RULES.every((rule) => Object.hasOwn(rules, rule.field))
-  const save = async (): Promise<void> => setNotice(await onSave({ ...(isRecord(starts) ? starts : {}), ...rules, name: name.trim() }))
+  const complete = name.trim() !== "" && rung !== null
+  const roleChoices = [...place.roles, { value: REST, label: "Every other role" }]
+  const save = async (): Promise<void> => {
+    if (rung === null) return
+    setNotice(await onSave({ ...(isRecord(starts) ? starts : {}), ...rules, name: name.trim(), rungs: [{ program: rung.program, credential: rung.credential, model: rung.model, effort: rung.effort }], serves: roleChoices.map((role) => role.value).filter((role) => serves.includes(role)) }))
+  }
+  const chosenRoute = (choice: RouteChoice): void => {
+    setPicking(false)
+    if (choice.kind === "picked") setRung(choice.picked)
+  }
+  const said = rung === null ? null : pickedWords(rung, entriesOf(picks))
   return (
     <div role="group" aria-label="New ladder" className="flex flex-col gap-2 border-b border-line py-2 pl-3">
       <label className="flex items-center gap-2 text-meta text-muted">
         <span className="w-[72px]">Name</span>
         <input type="text" {...TYPED} aria-label="Name" autoFocus className={cx(FIELD, "flex-1")} value={name} onChange={(event) => setName(event.currentTarget.value)} />
       </label>
+      <div className="relative flex min-h-7 items-center gap-2 text-ui text-ink">
+        <span className="w-[72px] flex-none text-meta text-muted">First rung</span>
+        {said === null ? (
+          <Press kind="quiet" icon="plus" onClick={() => setPicking(true)}>
+            Choose the first rung
+          </Press>
+        ) : (
+          <button type="button" aria-label={`Change the first rung: ${said}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking(true)}>
+            <span data-rung-words="" className="truncate">
+              {said}
+            </span>
+            <Icon name="chevron_d" size={10} />
+          </button>
+        )}
+        {picking ? (
+          <RoutePicker title="First rung of the new ladder" picks={picks} chosen={rung === null ? null : { kind: "picked", picked: rung }} ladders="none" opens={OPENS_ON_ROUTE} host={{ now: place.now, viewer: place.viewer, recents: place.recents }} working={false} onChoose={chosenRoute} onSettings={() => setPicking(false)} onClose={() => setPicking(false)} />
+        ) : null}
+      </div>
+      <div role="group" aria-label="Roles the new ladder serves" className="flex flex-wrap items-center gap-1">
+        <span className="w-[72px] flex-none text-meta text-muted">Serves</span>
+        {roleChoices.map((role) => (
+          <RoleChip key={role.value} label={role.label} on={serves.includes(role.value)} onPress={() => setServes((was) => (was.includes(role.value) ? was.filter((one) => one !== role.value) : [...was, role.value]))} />
+        ))}
+      </div>
       <div className="flex flex-col">
         {RULES.map((rule) => (
           <RuleRow key={rule.field} rule={rule} ladder="the new ladder" value={rules[rule.field]} onChoose={(value) => setRules((was) => ({ ...was, [rule.field]: value }))} />
@@ -362,7 +402,7 @@ export function LadderRows({ listed, state, place, picks, words }: { readonly li
       place={place}
       addLabel="Add a ladder"
       row={({ item, at, own, save }) => <LadderRow item={item} at={at} own={own} place={place} picks={offered} held={picks} words={words(item)} save={save} />}
-      adding={({ starts, onSave, onCancel }) => <NewLadder starts={starts} onSave={onSave} onCancel={onCancel} />}
+      adding={({ starts, onSave, onCancel }) => <NewLadder starts={starts} place={place} picks={offered} restServed={servesRest(listed.items ?? [])} onSave={onSave} onCancel={onCancel} />}
     />
   )
 }

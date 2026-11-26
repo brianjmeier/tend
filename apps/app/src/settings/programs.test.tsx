@@ -366,24 +366,51 @@ describe("Settings › Models", () => {
     expect(lastLadder(shown)).toEqual({ ...AGENTS, name: "team", serves: ["rest"] })
   })
 
-  test("Add asks for a name and writes a new ladder from what one starts as; a refusal is said on the form", async () => {
+  const addLadder = async (view: Awaited<ReturnType<typeof opened>>) => {
+    await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add a ladder" }))
+    return within(view.getByRole("group", { name: "New ladder" }))
+  }
+
+  test("Add asks in one form for the name, the first rung picked with the picker and the roles it serves, with the rules already on their usual choices; Save needs a name and a rung, and a refusal is said on the form", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, (choice) => (choice.id === "models.ladders" && JSON.stringify(choice.value).includes("taken") ? "two ladders are named taken: give each its own name" : null))
     const view = await opened(shown.client)
-    const models = document.querySelector('[data-setting="models.ladders"]') as HTMLElement
-    await press(within(models).getByRole("button", { name: "Add a ladder" }))
-    const form = within(view.getByRole("group", { name: "New ladder" }))
-    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "taken" } })
+    const form = await addLadder(view)
+    const saving = () => !(form.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled
     const rules = [...view.getByRole("group", { name: "New ladder" }).querySelectorAll("[data-rule]")].map((one) => one.textContent)
-    const unchosen = (form.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled
-    await chosen(view, "On a warning, the new ladder: Choose…", "Write a handoff, then move")
-    const half = (form.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled
-    await chosen(view, "After the reset, the new ladder: Choose…", "Stay on the fallback")
-    expect([rules, unchosen, half, shown.writes()]).toEqual([["WarningChoose…", "ReturnChoose…"], true, true, []])
+    const serves = form.getAllByRole("button").filter((one) => one.hasAttribute("aria-pressed")).map((one) => [one.textContent, one.getAttribute("aria-pressed")])
+    const name = form.getByRole("textbox", { name: "Name" })
+    const typed = [name.getAttribute("autocapitalize"), name.getAttribute("autocorrect"), name.getAttribute("spellcheck")]
+    const empty = saving()
+    fireEvent.change(name, { target: { value: "taken" } })
+    const named = saving()
+    await press(form.getByRole("button", { name: "Choose the first rung" }))
+    await press(within(view.getByRole("dialog", { name: "First rung of the new ladder" })).getByRole("option", { name: "Haiku X" }))
+    expect([rules, serves, typed, empty, named, saving(), view.queryByRole("dialog"), shown.writes()]).toEqual([
+      ["WarningStay until the limit is spent", "ReturnGo back when the limit resets"],
+      [["Builder", "false"], ["Fixer", "false"], ["Every other role", "true"]],
+      ["off", "off", "false"],
+      false,
+      false,
+      true,
+      null,
+      [],
+    ])
+    expect(form.getByRole("button", { name: "Change the first rung: claude · Haiku X · no effort setting" })).toBeDefined()
+    await press(form.getByRole("button", { name: "Builder" }))
+    await chosen(view, "On a warning, the new ladder: Stay until the limit is spent", "Write a handoff, then move")
     await press(form.getByRole("button", { name: "Save" }))
     expect(form.getByRole("alert").textContent).toBe("two ladders are named taken: give each its own name")
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
     await press(form.getByRole("button", { name: "Save" }))
-    expect(shown.writes().at(-1)!.value).toEqual([{ ...NEW_LADDER, onWarning: "handOff", returnOnReset: false, name: "solo" }])
+    expect(shown.writes().at(-1)!.value).toEqual([{ ...NEW_LADDER, name: "solo", rungs: [{ program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }], serves: ["builder", "rest"], onWarning: "handOff", returnOnReset: true }])
+  })
+
+  test("a new ladder starts serving no role when a saved ladder already serves every other role", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [{ ...AGENTS, serves: ["rest"] }] }, NOBODY)
+    const view = await opened(shown.client)
+    await waitFor(() => expect(ladderRow("agents")).not.toBeNull())
+    const form = await addLadder(view)
+    expect(form.getByRole("button", { name: "Every other role" }).getAttribute("aria-pressed")).toBe("false")
   })
 
   test("each rule reads as its chosen words, and a choice writes the ladder whole with that rule changed", async () => {

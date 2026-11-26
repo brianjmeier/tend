@@ -67,7 +67,7 @@ describe("the route picker", () => {
   test("lists the programs that are on by their names, the chosen program's models by the names it gave with the program's own choice first, and the chosen model's levels with the model's own first", () => {
     const { options, dialog } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
     expect(options("Programs").map((one) => one?.split(" · ")[0])).toEqual(["work-pi", "spare"])
-    expect(options("Models of work-pi")).toEqual(["the program's own choice", "Opus X", "Haiku X"])
+    expect(options("Models of work-pi")).toEqual(["the program's own choice", "Opus X", "the model's own", "low", "high", "Haiku X"])
     expect(options("Effort of Opus X")).toEqual(["the model's own", "low", "high"])
     expect(within(dialog).queryByRole("group", { name: "Ladders" })).toBeNull()
     expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent?.split(" · ")[0])).toEqual(["work-pi", "Opus X", "high"])
@@ -80,6 +80,32 @@ describe("the route picker", () => {
     expect([chose, options("Effort of Opus X")]).toEqual([[], ["the model's own", "low", "high"]])
     fireEvent.click(within(dialog).getByRole("option", { name: "low" }))
     expect(chose).toEqual([picked("work-pi", "opus-x", "low")])
+  })
+
+  test("a model pressed draws its levels right under its own row with the cursor on the first, and the keys move over the rows in the order they are drawn", () => {
+    const { dialog } = shown(READ(PICKS), null, "none")
+    fireEvent.click(within(dialog).getByRole("option", { name: "Opus X" }))
+    const drawn = within(dialog).getAllByRole("option").map((one) => one.textContent?.split(" · ")[0])
+    expect(drawn).toEqual(["work-pi", "spare", "the program's own choice", "Opus X", "the model's own", "low", "high", "Haiku X"])
+    expect(within(dialog).getByRole("option", { selected: true }).textContent).toBe("the model's own")
+    const list = within(dialog).getByRole("listbox")
+    const walked = drawn.map(() => {
+      fireEvent.keyDown(list, { key: "ArrowDown" })
+      return within(dialog).getByRole("option", { selected: true }).textContent?.split(" · ")[0]
+    })
+    expect(walked).toEqual(["low", "high", "Haiku X", "work-pi", "spare", "the program's own choice", "Opus X", "the model's own"])
+  })
+
+  test("the row under the cursor is brought into view each time the cursor moves", () => {
+    const { dialog } = shown(READ(PICKS), null, "none")
+    const scrolled: string[] = []
+    within(dialog).getAllByRole("option").forEach((row) => {
+      row.scrollIntoView = () => void scrolled.push(row.textContent?.split(" · ")[0] ?? "")
+    })
+    const list = within(dialog).getByRole("listbox")
+    fireEvent.keyDown(list, { key: "ArrowDown" })
+    fireEvent.keyDown(list, { key: "End" })
+    expect(scrolled).toEqual(["spare", "Haiku X"])
   })
 
   test("a model with no levels shows no effort choice and is chosen at once; so is the program's own choice", () => {
