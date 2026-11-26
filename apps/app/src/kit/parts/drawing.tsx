@@ -2,7 +2,7 @@ import { defineComponent } from "@openuidev/react-lang"
 import { useId, type ComponentType, type ReactNode } from "react"
 import type { z } from "zod/v4"
 
-import { drawable, heldBy } from "../../../../../packages/kit/src/check"
+import { drawable, drawsAs, heldBy } from "../../../../../packages/kit/src/check"
 import type { Part } from "../../../../../packages/kit/src/part"
 import type { LAYOUTS } from "../../../../../packages/kit/src/parts/stack/stack"
 import { cx } from "../icons"
@@ -16,7 +16,11 @@ export const drawn = <S extends z.ZodObject>(part: Part<S>, Draw: Drawing<S>) =>
     props: part.props,
     component: ({ props, renderNode }) => {
       if (!drawable(part, props as Readonly<Record<string, unknown>>)) return null
-      return <Draw props={props} held={(children) => renderNode(children.filter((child) => heldBy(part.holds, child)))} />
+      const held = (children: readonly unknown[]): ReactNode => {
+        const kept = children.filter((child) => heldBy(part.holds, child) && drawsAs(child))
+        return kept.length > 0 ? renderNode(kept) : null
+      }
+      return <Draw props={props} held={held} />
     },
   })
 
@@ -37,4 +41,8 @@ export function Named({ name, level, children, className }: { readonly name: str
       {children}
     </section>
   )
+}
+
+export function Nothing() {
+  return <p className="m-0 text-meta text-muted">Nothing here.</p>
 }

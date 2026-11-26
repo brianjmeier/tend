@@ -20,3 +20,7 @@ describe("a description read without drawing anything", () => {
     expect(wordsOf('root = Stack("stack", [Title("Here"), Gauge("x")])').join("\n")).toContain('Unknown component "Gauge"')
   })
 })
+
+test("a bare value put among a part's children is named, since only parts are drawn", () => {
+  expect(wordsOf('root = Stack("row", ["loose words", Text("Kept")])')).toEqual(["Stack: holds only parts, so the value put in it is left out"])
+})

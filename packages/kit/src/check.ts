@@ -60,11 +60,16 @@ const onlyDo = (value: unknown): boolean => {
 
 export const drawable = (part: Part, props: Readonly<Record<string, unknown>>): boolean => wordsWrong(part, props).length === 0 && actionProps(part).every((key) => onlyDo(props[key]))
 
+export const drawsAs = (child: unknown): boolean => {
+  const part = isElement(child) ? BY_NAME.get(child.typeName) : undefined
+  return part !== undefined && isElement(child) && drawable(part, child.props)
+}
+
 const problemsOf = (part: Part, props: Readonly<Record<string, unknown>>): readonly Problem[] => {
   const children = Array.isArray(props.children) ? props.children : []
-  const misplaced = children.filter((child) => !heldBy(part.holds, child)).map((child) => ({
+  const misplaced = children.filter((child) => !isElement(child) || !heldBy(part.holds, child)).map((child) => ({
     part: part.name,
-    message: `holds only ${[part.holds].flat().join(", ")}, so the ${isElement(child) ? child.typeName : "value"} put in it is left out`,
+    message: isElement(child) ? `holds only ${[part.holds].flat().join(", ")}, so the ${child.typeName} put in it is left out` : "holds only parts, so the value put in it is left out",
   }))
   return [...wordsWrong(part, props), ...actionsWrong(part, props), ...misplaced]
 }
