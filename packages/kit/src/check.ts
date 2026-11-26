@@ -72,7 +72,7 @@ const partsDeepIn = (value: unknown, path: readonly string[]): readonly (readonl
 
 const valueAt = (value: unknown, path: readonly PropertyKey[]): unknown => path.reduce<unknown>((at, key) => (isObject(at) ? (at as Readonly<Record<PropertyKey, unknown>>)[key] : undefined), value)
 
-const saidByTheParser = (value: unknown, issue: z.core.$ZodIssue): boolean => issue.code === "invalid_type" && valueAt(value, issue.path) !== undefined
+const saidByTheParser = (value: unknown, issue: z.core.$ZodIssue): boolean => issue.code === "invalid_type" && issue.path.length === 1 && valueAt(value, issue.path) !== undefined
 
 const plainKeys = (part: Part): readonly (readonly [string, z.ZodType])[] => Object.entries(shapeOf(part)).filter(([key]) => key !== "children" && !isAction(part, key))
 
