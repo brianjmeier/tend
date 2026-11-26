@@ -93,6 +93,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
   const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
   const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/") || specifier.startsWith("@mermaid-js/")
+  const isReact = (specifier: string) => ["react", "react-dom", "@openuidev/react-lang"].some((name) => specifier === name || specifier.startsWith(`${name}/`))
   const cloudflareAdapter = ["apps/relay/src/worker.ts", "apps/relay/src/alarm.ts"]
   const theAdapter = `the relay's Cloudflare adapter (${cloudflareAdapter.join(", ")})`
   const isCloudflare = (specifier: string) => /^(cloudflare:|@cloudflare\/|wrangler(\/|$)|miniflare(\/|$))/.test(specifier)
@@ -106,6 +107,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     const edges: string[] = []
     const check = (specifier: string, typeOnly: boolean) => {
       if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
+      if (name.startsWith("packages/kit/") && isReact(specifier)) violations.push(`${name}: the kit is read without React, and this imports ${specifier}`)
       if (isMermaid(specifier) && name !== mermaidLoader) violations.push(`${name}: only ${mermaidLoader} may import ${specifier}`)
       const inAdapter = cloudflareAdapter.includes(name)
       if (isCloudflare(specifier) && !inAdapter) violations.push(`${name}: only ${theAdapter} may import ${specifier}`)
