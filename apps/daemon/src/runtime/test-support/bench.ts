@@ -157,7 +157,7 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
+type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -528,6 +528,8 @@ export const commentingDaemon: MakeCommentingBench = (toolkits, roles) => daemon
 export const pressingDaemon: MakePressingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const makersDaemon: MakeMakersBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const describingDaemon: contract.MakeDescribingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const listingDaemon: contract.MakeListingBench = (toolkits, roles) => daemon(toolkits, roles)
 

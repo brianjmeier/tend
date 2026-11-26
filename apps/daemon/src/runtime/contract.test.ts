@@ -3,7 +3,7 @@ import boardToolkit from "../../../../toolkits/board/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
 import valuesToolkit from "../../../../toolkits/values/index"
 import { HOLDING } from "../../../../toolkits/pr/fixtures"
-import { commentingDaemon, daemonBench, holdingDaemon, listingDaemon, makersDaemon, namingDaemon, owningDaemon, pressingDaemon, proposingDaemon, valuesDaemon } from "./test-support/bench"
+import { commentingDaemon, daemonBench, describingDaemon, holdingDaemon, listingDaemon, makersDaemon, namingDaemon, owningDaemon, pressingDaemon, proposingDaemon, valuesDaemon } from "./test-support/bench"
 
 contract.calls(daemonBench)
 contract.stores(daemonBench)
@@ -27,6 +27,7 @@ contract.boardReads(proposingDaemon)
 contract.comments(commentingDaemon)
 contract.pressing(pressingDaemon)
 contract.makers(makersDaemon, boardToolkit)
+contract.describing(describingDaemon, boardToolkit)
 contract.listedPresses(listingDaemon)
 contract.values(valuesDaemon, valuesToolkit)
 contract.baseReads(daemonBench, gardenToolkit)

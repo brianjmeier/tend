@@ -31,11 +31,12 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, type Described, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
+import { KIT_VERSION } from "../describe"
 import type { FakeHttp } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
 
@@ -88,6 +89,17 @@ export type PressingBench = {
 }
 
 export type DrawnOn = { readonly region: RegionId; readonly view: View; readonly made: Maker }
+
+export type DescribingBench = {
+  wear(role: string): Tend | Promise<Tend>
+  press(call: string, input: Json): Promise<Answer>
+  described(tendy: TendyId): Promise<Described>
+  pressDescribed(tendy: TendyId, what: string): Promise<Answer>
+  letters(tendy: TendyId): Promise<readonly string[]>
+  restart(): Promise<void>
+}
+
+export type MakeDescribingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<DescribingBench>
 
 export type MakePressingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<PressingBench>
 
@@ -3558,6 +3570,81 @@ export const programTools = (make: MakeOwnCallsBench): void => {
       const changed = await reader.changeRole(child, "fixer")
       const taken = await reader.takeRole("fixer")
       expect([changed, taken, await b.own(child, COMMAND)]).toEqual([keepsNone("fixer"), keepsNone("fixer"), holdsNone("the command `touch planted`")])
+    })
+  })
+}
+
+export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
+  describe("a Tendy describes its own garden, and the daemon checks and keeps it", () => {
+    const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', 'ship = Press("Ship it", "play", @Do("ship"))'].join("\n")
+    const kept = (text: string): Described => ({ kind: "described", text, kit: KIT_VERSION })
+    const writers = () => make([board], [plain("writer", ["board.describe", "board.description"])])
+
+    test("a description written is read back by the Tendy, as it was written and with the kit version, and the stream carries it; before one is written there is none", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      expect([await b.described(own), kindOf(await writer.call("board.description", {}))]).toEqual([{ kind: "none" }, "done"])
+      const none = await writer.call("board.description", {})
+      expect(none).toEqual(done("none", "your garden has no description yet: write one with board.describe"))
+      expect(await writer.call("board.describe", { statements: GARDEN })).toEqual({ kind: "done", done: { statements: ["root", "title", "ship"], dropped: [] } })
+      expect([await writer.call("board.description", {}), await b.described(own)]).toEqual([{ kind: "done", done: { description: GARDEN, kit: KIT_VERSION } }, kept(GARDEN)])
+    })
+
+    test("two statements sent change those two and leave the rest, and one root no longer reaches is dropped and named", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", { statements: GARDEN })
+      const patched = await writer.call("board.describe", { statements: 'title = Title("The pantry")\nship = Press("Ship the pantry", "check", @Do("ship-pantry"))' })
+      const text = 'root = Stack("stack", [title, ship])\ntitle = Title("The pantry")\nship = Press("Ship the pantry", "check", @Do("ship-pantry"))'
+      expect([patched, await b.described(own)]).toEqual([{ kind: "done", done: { statements: ["root", "title", "ship"], dropped: [] } }, kept(text)])
+      const narrowed = await writer.call("board.describe", { statements: 'root = Stack("stack", [title])' })
+      expect([narrowed, await b.described(own)]).toEqual([{ kind: "done", done: { statements: ["root", "title"], dropped: ["ship"] } }, kept('root = Stack("stack", [title])\ntitle = Title("The pantry")')])
+    })
+
+    test("a description with problems is refused whole in words that name each statement, and the garden keeps what it said", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", { statements: GARDEN })
+      const bad = await writer.call("board.describe", { statements: 'title = Title("The pantry")\nship = Press("Ship it", "rocket", @Do("ship"))' })
+      expect([refusedSaying(bad, 'ship, a Press: field "/glyph" expects one of'), refusedSaying(bad, "nothing was kept"), await b.described(own)]).toEqual([["invalid", true], ["invalid", true], kept(GARDEN)])
+      const long = await writer.call("board.describe", { statements: `root = Stack("stack", [note])\nnote = Text("${"a".repeat(131_072)}")` })
+      expect([refusedSaying(long, "a garden's description holds at most 131072"), await b.described(own)]).toEqual([["invalid", true], kept(GARDEN)])
+    })
+
+    test("a Tendy writes only its own garden: a second Tendy's write lands in its own, naming another garden is refused, and the person's press of the tool is refused", async () => {
+      const b = await writers()
+      const first = await b.wear("writer")
+      const second = await b.wear("writer")
+      const [one, other] = [tendyOf(first), tendyOf(second)]
+      await first.call("board.describe", { statements: GARDEN })
+      const elsewhere = await second.call("board.describe", { statements: GARDEN, tendy: one })
+      const own = 'root = Stack("stack", [Text("Mine")])'
+      expect([kindOf(elsewhere), await second.call("board.describe", { statements: own }), await b.described(one), await b.described(other)]).toEqual(["invalid", { kind: "done", done: { statements: ["root"], dropped: [] } }, kept(GARDEN), kept(own)])
+      expect([kindOf(await b.press("board.describe", { statements: own })), await b.described(one)]).toEqual(["denied", kept(GARDEN)])
+    })
+
+    test("a description is kept across a restart", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", { statements: GARDEN })
+      await b.restart()
+      expect(await b.described(own)).toEqual(kept(GARDEN))
+    })
+
+    test("a press the description holds reaches its Tendy in words; one it does not hold, or on a garden with no description, is refused and tells nothing", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const quiet = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", { statements: GARDEN })
+      expect([await b.pressDescribed(own, "ship"), await b.letters(own)]).toEqual([done("told", own), ['The person pressed "Ship it" in your garden, which does "ship".']])
+      const invented = await b.pressDescribed(own, "launch")
+      const unwritten = await b.pressDescribed(tendyOf(quiet), "ship")
+      expect([refusedSaying(invented, 'holds no press that does "launch"'), kindOf(unwritten), await b.letters(own), await b.letters(tendyOf(quiet))]).toEqual([["denied", true], "denied", ['The person pressed "Ship it" in your garden, which does "ship".'], []])
     })
   })
 }
