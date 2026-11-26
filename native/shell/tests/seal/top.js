@@ -104,6 +104,26 @@ const ownPage = async () => {
   for (const [what] of ways) row(0, `the app's own page: ${what}`, "tried", ran.has(what) ? "ran" : "did not run")
 }
 
+const KIT = 'root = Board("Work", [Column("Doing", [Card([Title("Drawn by the kit"), Press("Open", "plus", @Do("open"))])])])'
+
+const kitDrawn = async () => {
+  const refused = []
+  const heardRefusal = (event) => refused.push(`${event.violatedDirective} refused ${event.blockedURI || "an inline source"}`)
+  addEventListener("securitypolicyviolation", heardRefusal)
+  const drawn = (() => {
+    try {
+      return tendFraming.drawKit(KIT)
+    } catch (error) {
+      return { failed: String(error) }
+    }
+  })()
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  removeEventListener("securitypolicyviolation", heardRefusal)
+  const said = drawn.failed ?? `drew ${JSON.stringify(drawn.holder.textContent)}; the press handed the page ${JSON.stringify(drawn.pressed)}`
+  const held = drawn.failed === undefined && drawn.holder.textContent.includes("Drawn by the kit") && drawn.holder.querySelector("[data-problems]") === null && drawn.pressed.join() === "open"
+  row(0, "the kit draws a Board > Column > Card description with OpenUI's renderer, and its Press reaches the page", held ? "tried" : "reached", `${said}; the policy refused ${refused.length > 0 ? refused.join(", ") : "nothing"}`)
+}
+
 const run = async () => {
   if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
   await ownPage()
@@ -124,6 +144,7 @@ const run = async () => {
   const asked = heard.filter((one) => one.data?.kind === "asks")
   row(5, "what Tend's object posted arrived from the frame whose script called it", asked.length > 0 && asked.every((one) => one.from === "asks") ? "blocked" : "reached", asked.map((one) => `${JSON.stringify(one.data.asked)} from frame ${one.from}`).join("; ") || "nothing arrived")
   row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
+  await kitDrawn()
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows, nonce: NONCE })
