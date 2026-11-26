@@ -85,7 +85,7 @@ const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: s
         roles={[]}
         now={now}
         viewer={TEST_VIEWER}
-        onHealth={() => {}}
+        onHealth={() => {}} onKit={() => {}}
         updates={null}
       />
     </TimersContext.Provider>

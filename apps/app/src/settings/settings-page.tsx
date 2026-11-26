@@ -191,6 +191,7 @@ function EverySetting({
   roles,
   now,
   onHealth,
+  onKit,
   viewer,
   updates,
 }: {
@@ -207,6 +208,7 @@ function EverySetting({
   readonly roles: readonly Choice<RoleId>[]
   readonly now: number
   readonly onHealth: () => void
+  readonly onKit: () => void
   readonly viewer: ViewerClock
   readonly updates: UpdatesPort | null
 }) {
@@ -270,7 +272,16 @@ function EverySetting({
         </nav>
         <div className="min-h-0 overflow-y-auto px-2 py-3" data-settings-section={keyOf(section)}>
           <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
-            {section.kind === "appearance" ? <AppearanceSection appearance={appearance} /> : null}
+            {section.kind === "appearance" ? (
+              <>
+                <p className="m-0 px-[10px] pb-2">
+                  <Press kind="quiet" icon="shapes" onClick={onKit}>
+                    Every part of the kit
+                  </Press>
+                </p>
+                <AppearanceSection appearance={appearance} />
+              </>
+            ) : null}
             {section.kind === "keyboard" ? <KeyboardSection /> : null}
             {section.kind === "updates" ? <UpdateSettings port={section.port} /> : null}
             {section.kind === "machine" ? (

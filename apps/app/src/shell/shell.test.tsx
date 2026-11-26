@@ -25,7 +25,7 @@ const STARTER_HOME: World = { ...SAMPLE, home: homeBoard(SAMPLE_SCENE, startingB
 
 const boardFor = (world: World, tab: Subject): Board | null => {
   if (tab.kind === "home") return world.home
-  if (tab.kind === "settings" || tab.kind === "archive" || tab.kind === "health" || tab.kind === "terminal" || world.names(tab.tendy) === null) return null
+  if (tab.kind === "settings" || tab.kind === "archive" || tab.kind === "health" || tab.kind === "kit" || tab.kind === "terminal" || world.names(tab.tendy) === null) return null
   return gardenBoard(world.scene, tab.tendy, SAMPLE_GARDEN)
 }
 
@@ -48,7 +48,7 @@ function Shell({ opening, world, acts, settings }: { readonly opening: Opening; 
       settings={settings}
       archive={<p>What ended</p>}
       ended={(_tendy, gone) => gone}
-      health={<p>How each machine is</p>}
+      health={<p>How each machine is</p>} kit={<p>Every part of the kit</p>}
       terminal={(tendy) => <p>The shell of {tendy}</p>}
       onWindow={() => {}}
       onNotice={() => {}}

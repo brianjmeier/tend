@@ -74,6 +74,7 @@ const TAB_NEEDS: Readonly<Record<Subject["kind"], Offer | null>> = {
   settings: null,
   archive: "readArchive",
   health: "readHealth",
+  kit: null,
   terminal: "openTerminals",
 }
 

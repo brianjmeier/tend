@@ -73,7 +73,7 @@ function Shell({ layout, open, active, acts, talked, again, scroll, seen, scene 
         settings={<p>What can be set</p>}
         archive={<p>What ended</p>}
         ended={(_tendy, gone) => gone}
-        health={<p>How each machine is</p>}
+        health={<p>How each machine is</p>} kit={<p>Every part of the kit</p>}
         terminal={(tendy) => <p>The shell of {tendy}</p>}
         onWindow={() => {}}
         onNotice={() => {}}

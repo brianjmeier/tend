@@ -78,7 +78,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
           roles={[{ value: RoleId.spelled("fixer"), label: "Fixer" }]}
           now={0}
           viewer={TEST_VIEWER}
-          onHealth={() => {}}
+          onHealth={() => {}} onKit={() => {}}
           updates={null}
         />
       </TimersContext.Provider>,

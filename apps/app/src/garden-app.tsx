@@ -15,6 +15,7 @@ import { ArchivePage } from "./archive/archive-page"
 import type { Alerts } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { HealthPage } from "./health/health-page"
+import { KitPage } from "./kit-page/kit-page"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
@@ -423,7 +424,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                 onWindow={openWindow}
                 onNotice={setRefusal}
                 surfaces={{ conversation }}
-                settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} updates={updates} />}
+                settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} onKit={() => tabs.open({ kind: "kit" })} updates={updates} />}
                 archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
                 ended={(tendy, gone) => (
                   <EndedOr
@@ -439,6 +440,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   />
                 )}
                 health={<HealthPage client={client} machines={data.machines} nameOf={(machine) => machineWords(data, machine)} now={now} viewer={viewer} />}
+                kit={<KitPage />}
                 terminal={(tendy) => <TerminalSeat hosts={terminalHosts} tendy={tendy} />}
               />
               <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />

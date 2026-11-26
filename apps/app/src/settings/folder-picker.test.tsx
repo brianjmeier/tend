@@ -87,7 +87,7 @@ const opened = async (client: ReturnType<typeof page>["client"], first: FirstSec
           roles={[]}
           now={0}
           viewer={TEST_VIEWER}
-          onHealth={() => {}}
+          onHealth={() => {}} onKit={() => {}}
           updates={null}
         />
       </TimersContext.Provider>,

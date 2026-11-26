@@ -48,9 +48,9 @@ export type HeldTabs = {
 
 const NONE_SEEN: ReadonlyMap<TendyId, string> = new Map()
 
-export const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive", health: "Health" } as const
+export const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive", health: "Health", kit: "The kit" } as const
 
-export const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive", health: "health", terminal: "terminal" }
+export const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive", health: "health", kit: "shapes", terminal: "terminal" }
 
 type Kept = { readonly workspace: Workspace; readonly read: boolean; readonly left: TendyId | null }
 

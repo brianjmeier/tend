@@ -299,7 +299,7 @@ export const treeToggled = (workspace: Workspace): Workspace => ({ ...workspace,
 const subjectOf = (value: unknown): Subject | null => {
   if (typeof value !== "object" || value === null) return null
   const { kind, tendy } = value as { readonly kind: unknown; readonly tendy: unknown }
-  if (kind === "home" || kind === "settings" || kind === "archive" || kind === "health") return { kind }
+  if (kind === "home" || kind === "settings" || kind === "archive" || kind === "health" || kind === "kit") return { kind }
   if ((kind !== "tendy" && kind !== "terminal") || typeof tendy !== "string") return null
   const parsed = TendyId.parse(tendy)
   return parsed.kind === "id" ? { kind, tendy: parsed.id } : null

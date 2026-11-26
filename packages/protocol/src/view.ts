@@ -51,7 +51,7 @@ export type PressKept = { readonly pressed: Pressed; readonly ended: PressEnded 
 
 export const pressKept = struct<PressKept>({ pressed, ended: pressEnded })
 
-export type Subject = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "settings" } | { readonly kind: "archive" } | { readonly kind: "health" } | { readonly kind: "terminal"; readonly tendy: TendyId }
+export type Subject = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "settings" } | { readonly kind: "archive" } | { readonly kind: "health" } | { readonly kind: "kit" } | { readonly kind: "terminal"; readonly tendy: TendyId }
 
 export const subject = union<Subject>({
   home: {},
@@ -59,6 +59,7 @@ export const subject = union<Subject>({
   settings: {},
   archive: {},
   health: {},
+  kit: {},
   terminal: { tendy: TendyId },
 })
 

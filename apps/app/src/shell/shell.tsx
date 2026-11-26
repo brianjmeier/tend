@@ -66,6 +66,7 @@ export type ShellProps = {
   readonly archive: ReactNode
   readonly ended: (tendy: TendyId, gone: ReactNode) => ReactNode
   readonly health: ReactNode
+  readonly kit: ReactNode
   readonly terminal: (tendy: TendyId) => ReactNode
   readonly onWindow: (tab: Subject, from: PaneId) => void
   readonly onNotice: (words: string) => void
@@ -105,7 +106,7 @@ function Gone({ label, archived, onAct }: { readonly label: string; readonly arc
   )
 }
 
-function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, archive, ended, health, terminal, seats, onSeat }: PanelProps) {
+function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
   const { tabs } = held
   const offers = useOffered()
   const label = tabs.labelOf(shownTab)
@@ -128,6 +129,13 @@ function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, a
     return (
       <div role="tabpanel" aria-label="Health" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
         {health}
+      </div>
+    )
+  }
+  if (shownTab.kind === "kit") {
+    return (
+      <div role="tabpanel" aria-label="The kit" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
+        {kit}
       </div>
     )
   }

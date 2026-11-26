@@ -122,7 +122,7 @@ const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens,
       roles={roles}
       now={0}
       viewer={TEST_VIEWER}
-      onHealth={() => {}}
+      onHealth={() => {}} onKit={() => {}}
       updates={null}
     />
   </TimersContext.Provider>
