@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -140,11 +140,11 @@ export const UNFINISHED_AT_MOST = 256
 
 type Unfinished = { readonly tool: ToolkitId; readonly tendy: TendyId; readonly garden: TendyId; readonly by: Hand }
 
-const ENDED_BEFORE_HANDS_WERE_KEPT: Hand = { kind: "tend" }
+type KeptUnfinished = Omit<Unfinished, "by"> & { readonly by: Hand | null }
 
-const unfinishedOne = struct<Unfinished>({ tool: { decode: (value, where, refuse) => text.decode(value, where, refuse) as ToolkitId }, tendy: TendyIdCodec, garden: TendyIdCodec, by: handCodec })
+const unfinishedOne = struct<KeptUnfinished>({ tool: { decode: (value, where, refuse) => text.decode(value, where, refuse) as ToolkitId }, tendy: TendyIdCodec, garden: TendyIdCodec, by: nullable(handCodec) })
 
-const unfinishedCodec = list<Unfinished>({ decode: (value, where, refuse) => unfinishedOne.decode(isRecord(value) && !Object.hasOwn(value, "by") ? { ...value, by: ENDED_BEFORE_HANDS_WERE_KEPT } : value, where, refuse) })
+const unfinishedCodec = list<KeptUnfinished>({ decode: (value, where, refuse) => unfinishedOne.decode(isRecord(value) && !Object.hasOwn(value, "by") ? { ...value, by: null } : value, where, refuse) })
 
 const sameEnding = (one: Unfinished, other: Unfinished): boolean => one.tool === other.tool && one.tendy === other.tendy
 
@@ -539,7 +539,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const readUnfinished = (): readonly Unfinished[] => {
     const read = decodeWith(unfinishedCodec, writer.doc().part(UNFINISHED) ?? [])
-    if (read.kind === "decoded") return read.value
+    if (read.kind === "decoded") return read.value.map((one) => ({ ...one, by: one.by ?? endedBy(one.tendy) ?? TEND }))
     report(`the toolkits' ended hooks that did not finish, kept at ${UNFINISHED}, do not read, so this daemon runs none of them again`, new Error(read.why))
     return []
   }

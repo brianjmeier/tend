@@ -46,6 +46,7 @@ type Control = {
   held: Promise<void>
   bySupervisor: (tend: Tend) => Promise<void>
   byTool: (tend: Tend, ending: Ending) => Promise<void>
+  endedBy: (tendy: TendyId) => Hand | null
   root: TendyId | null
   drawn: View | null
 }
@@ -58,6 +59,7 @@ const control = (): Control => ({
   held: Promise.resolve(),
   bySupervisor: async () => {},
   byTool: async () => {},
+  endedBy: () => null,
   root: HOME,
   drawn: null,
 })
@@ -336,7 +338,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     rename: async () => refused("unreachable", "no Tendy is renamed on this bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on this bench"),
     archived: () => [],
-    endedBy: () => null,
+    endedBy: (tendy) => c.endedBy(tendy),
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
     mail: async (from, to, body) => {
@@ -1305,9 +1307,10 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     expect(b.reports).toEqual([FAILED, `shelf.ended for t-old-0 is no longer run again: ${UNFINISHED_AT_MOST} ended hooks that did not finish are kept, as many as this daemon keeps`])
   })
 
-  test("one kept before a daemon kept who ended its Tendy runs again as ended by Tend's own hand", async () => {
+  const heardAfterUpgrade = async (endedBy: (tendy: TendyId) => Hand | null): Promise<Json> => {
     const before = await bench(asIs)
     await before.writer.commit(() => new Map([[UNFINISHED, [{ tool: "shelf", tendy: BUILDER, garden: HOME }]]]))
+    before.c.endedBy = endedBy
     const b = await before.restart((toolkits) => toolkits)
     const heard: Ending[] = []
     b.c.byTool = async (_tend, ending) => {
@@ -1317,7 +1320,29 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     await flush()
     stop.abort()
     await b.calls.stop()
-    expect([heard, keptIn(b), b.reports]).toEqual([[{ tendy: BUILDER, by: { kind: "tend" } }], null, []])
+    return [heard, keptIn(b), b.reports] as unknown as Json
+  }
+
+  test("one kept before a daemon kept who ended its Tendy runs again as ended by the hand the roster keeps for it", async () => {
+    expect(await heardAfterUpgrade((tendy) => (tendy === BUILDER ? { kind: "person" } : null))).toEqual([[{ tendy: BUILDER, by: { kind: "person" } }], null, []])
+  })
+
+  test("one kept before a daemon kept who ended its Tendy, whose Tendy the roster no longer keeps, runs again as ended by Tend's own hand", async () => {
+    expect(await heardAfterUpgrade(() => null)).toEqual([[{ tendy: BUILDER, by: { kind: "tend" } }], null, []])
+  })
+
+  test("the hook hears the hand the roster keeps for the Tendy that ended, and keeps it with one that did not finish", async () => {
+    const b = await bench(asIs)
+    const heard: Ending[] = []
+    b.c.endedBy = (tendy) => (tendy === BUILDER ? { kind: "person" } : null)
+    b.c.byTool = async (_tend, ending) => {
+      heard.push(ending)
+      throw new Error("the link to local is down")
+    }
+    b.roster.remove(BUILDER)
+    await flush()
+    await b.calls.stop()
+    expect([heard, keptIn(b)]).toEqual([[{ tendy: BUILDER, by: { kind: "person" } }], [{ tool: "shelf", tendy: BUILDER, garden: HOME, by: { kind: "person" } }]])
   })
 
   test("one whose tool is no longer loaded is dropped with a report, and nothing runs", async () => {
