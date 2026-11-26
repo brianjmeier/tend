@@ -1,6 +1,7 @@
 import {
   at as atCodec,
   closest,
+  type Described,
   type Reading,
   boardShownOf,
   type BoardShown,
@@ -116,6 +117,7 @@ export type TendiesOptions = {
   readonly holds: (entry: RosterEntry) => TendyHolds
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
+  readonly described: (tendy: TendyId) => Described
   readonly report: Report
 }
 
@@ -1564,7 +1566,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const tendyOf = (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, ...boardShown(entry), holds: options.holds(rosterEntry(entry)) }
+    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, ...boardShown(entry), holds: options.holds(rosterEntry(entry)), description: options.described(entry.id) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

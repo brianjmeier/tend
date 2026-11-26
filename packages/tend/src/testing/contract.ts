@@ -6,6 +6,7 @@ import {
   defineToolkit,
   fill,
   done,
+  doneAll,
   queued,
   refused,
   type ToolInputs,
@@ -3587,8 +3588,8 @@ export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
       expect([await b.described(own), kindOf(await writer.call("board.description", {}))]).toEqual([{ kind: "none" }, "done"])
       const none = await writer.call("board.description", {})
       expect(none).toEqual(done("none", "your garden has no description yet: write one with board.describe"))
-      expect(await writer.call("board.describe", { statements: GARDEN })).toEqual({ kind: "done", done: { statements: ["root", "title", "ship"], dropped: [] } })
-      expect([await writer.call("board.description", {}), await b.described(own)]).toEqual([{ kind: "done", done: { description: GARDEN, kit: KIT_VERSION } }, kept(GARDEN)])
+      expect(await writer.call("board.describe", { statements: GARDEN })).toEqual(doneAll({ statements: ["root", "title", "ship"], dropped: [] }))
+      expect([await writer.call("board.description", {}), await b.described(own)]).toEqual([doneAll({ description: GARDEN, kit: KIT_VERSION }), kept(GARDEN)])
     })
 
     test("two statements sent change those two and leave the rest, and one root no longer reaches is dropped and named", async () => {
@@ -3598,9 +3599,9 @@ export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
       await writer.call("board.describe", { statements: GARDEN })
       const patched = await writer.call("board.describe", { statements: 'title = Title("The pantry")\nship = Press("Ship the pantry", "check", @Do("ship-pantry"))' })
       const text = 'root = Stack("stack", [title, ship])\ntitle = Title("The pantry")\nship = Press("Ship the pantry", "check", @Do("ship-pantry"))'
-      expect([patched, await b.described(own)]).toEqual([{ kind: "done", done: { statements: ["root", "title", "ship"], dropped: [] } }, kept(text)])
+      expect([patched, await b.described(own)]).toEqual([doneAll({ statements: ["root", "title", "ship"], dropped: [] }), kept(text)])
       const narrowed = await writer.call("board.describe", { statements: 'root = Stack("stack", [title])' })
-      expect([narrowed, await b.described(own)]).toEqual([{ kind: "done", done: { statements: ["root", "title"], dropped: ["ship"] } }, kept('root = Stack("stack", [title])\ntitle = Title("The pantry")')])
+      expect([narrowed, await b.described(own)]).toEqual([doneAll({ statements: ["root", "title"], dropped: ["ship"] }), kept('root = Stack("stack", [title])\ntitle = Title("The pantry")')])
     })
 
     test("a description with problems is refused whole in words that name each statement, and the garden keeps what it said", async () => {
@@ -3622,7 +3623,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
       await first.call("board.describe", { statements: GARDEN })
       const elsewhere = await second.call("board.describe", { statements: GARDEN, tendy: one })
       const own = 'root = Stack("stack", [Text("Mine")])'
-      expect([kindOf(elsewhere), await second.call("board.describe", { statements: own }), await b.described(one), await b.described(other)]).toEqual(["invalid", { kind: "done", done: { statements: ["root"], dropped: [] } }, kept(GARDEN), kept(own)])
+      expect([kindOf(elsewhere), await second.call("board.describe", { statements: own }), await b.described(one), await b.described(other)]).toEqual(["invalid", doneAll({ statements: ["root"], dropped: [] }), kept(GARDEN), kept(own)])
       expect([kindOf(await b.press("board.describe", { statements: own })), await b.described(one)]).toEqual(["denied", kept(GARDEN)])
     })
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, GARDENER, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -377,6 +377,8 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`propose ${tendy} ${edit.kind} ${edit.kind === "add" ? edit.region.id : edit.region}`)
       return done("proposed", "proposal-1")
     },
+    describe: async () => refused("unreachable", "no garden is described in this test"),
+    described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: {

@@ -110,6 +110,18 @@ export default defineToolkit({
         return read.kind === "view" ? tend.drawAsCaller(input.region, read.view) : read.answer
       },
     },
+    describe: {
+      says: "Writes your garden's description, in OpenUI Lang: one statement per line, written name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden says now: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for.",
+      input: { statements: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.describe(input.statements),
+    },
+    description: {
+      says: "Answers your garden's description as it is kept now, with the kit version it was written against, or that it has none yet.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => tend.description(),
+    },
     add: {
       says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. A component a toolkit declares is shown with board.show instead. The person locks or drops it. ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },

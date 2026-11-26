@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
+import { GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
@@ -219,6 +219,8 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     say: async () => refused("unreachable", "no words are said in this test"),
     page: async () => refused("unreachable", "no board is filled in this test"),
     propose: async () => refused("unreachable", "no board is changed in this test"),
+    describe: async () => refused("unreachable", "no garden is described in this test"),
+    described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },

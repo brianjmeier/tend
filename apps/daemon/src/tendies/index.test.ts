@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
-import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Region, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Region, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, programToolsRefusal, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -259,6 +259,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     holds: () => HOLDS_NOTHING,
     readings: () => [],
     keptPrograms: () => [setup.name, ...setup.listed].map((name) => ({ name, kind: program.kind })),
+    described: () => NOT_DESCRIBED,
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`)
       setup.reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)

@@ -21,6 +21,7 @@ import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
 import { draws } from "./draws/index"
+import { describedIn, descriptions } from "./descriptions/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
@@ -376,6 +377,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
     keptPrograms: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, kind: entry.kind })),
+    described: (tendy) => describedIn(writer.doc(), tendy),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -430,6 +432,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const told = await letters.send(TEND, tendy, words, key, ABOUT_NOTHING)
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
+  const describing = descriptions({ writer, place: placeOf, touched: changes.touch, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING) })
   const waits = openWaits({ writer, clock: world.clock, link: machines.link, tell, touched: changes.touch, report })
   const askOpening = await openAsks({
     world,
@@ -518,6 +521,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     say: async (to, words, pressed) => (roster.known(to) ? roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed) : refused("unreachable", pressElsewhereWords(to))),
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
+    describe: (tendy, statements) => describing.write(tendy, statements),
+    described: (tendy) => describing.read(tendy),
     board: (tendy) => layouts.read(tendy),
     code: async () => ({ sdk, yours: await yoursHere() }),
     comments: commenting,
@@ -741,6 +746,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),
       procedure("boards.tell", "app", (input) => running.tellOn(input.board, input.region, input.words)),
+      procedure("gardens.press", "app", (input) => describing.press(input.tendy, input.what)),
       procedure("boards.fields", "app", async (input) => running.fields(input.tool)),
       reading("boards.page", "app", async (input) => {
         const held = drawing.read(input.tendy, input.page)

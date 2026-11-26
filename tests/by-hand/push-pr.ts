@@ -132,6 +132,8 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>, toke
     draw: absent("draw"),
     page: absent("page"),
     propose: absent("propose"),
+    describe: absent("describe"),
+    described: absent("described"),
     reply: absent("reply"),
     resolve: absent("resolve"),
     threads: absent("threads"),

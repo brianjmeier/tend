@@ -8,6 +8,7 @@ import { filter, boardFilter } from "./filters"
 import { decodeEdit } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
+import { gardenPress } from "./described"
 import { daemonReport, reportAsked } from "./health"
 import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
@@ -341,6 +342,7 @@ export const PROCEDURES = {
   "boards.page": procedure(pageAsked, pageRead, itsTendy, unkept),
   "boards.press": procedure(boardPress, answer, itsBoard, unkept),
   "boards.tell": procedure(boardTell, answer, itsBoard, unkept),
+  "gardens.press": procedure(gardenPress, answer, itsTendy, unkept),
   "boards.fields": procedure(fieldsAsked, nullable(list(inputField)), itsBoard, unkept),
   "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),

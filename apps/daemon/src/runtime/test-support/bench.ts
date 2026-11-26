@@ -17,6 +17,7 @@ import { openPicksOf, programToolsFor, programToolsOf, toolOfCall, type Holding 
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
+import { describedIn, descriptions } from "../../descriptions/index"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
 import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
@@ -229,6 +230,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     holds: () => HOLDS_NOTHING,
     readings: () => [],
     keptPrograms: () => [{ name: program.name, kind: program.kind }],
+    described: (tendy) => describedIn(writer.doc(), tendy),
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
@@ -245,6 +247,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
+  const describing = descriptions({ writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null) })
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch })
   const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
@@ -325,6 +328,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     say: (to, words, pressed) => roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed),
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
+    describe: (tendy, statements) => describing.write(tendy, statements),
+    described: (tendy) => describing.read(tendy),
     board: (tendy) => layouts.read(tendy),
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: commenting,
@@ -363,7 +368,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await scopes.dispose()
     await writer.close()
   }
-  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, send, stop, program }
+  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, describing, send, stop, program }
   }
   let up = await boot()
   stops.push(() => up.stop())
@@ -459,6 +464,12 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     press: (call, input) => up.calls.press(up.home, call, input, null),
     pressOn: (tendy, sent) => up.calls.pressOn({ kind: "tendy", tendy }, sent, null),
     pressed: async (tendy) => up.roster.pressed(tendy),
+    described: async (tendy) => {
+      const shown = up.roster.data().tendies.find((one) => one.id === tendy)
+      if (shown === undefined) throw new Error(`${tendy} is not on the stream the bench reads`)
+      return shown.description
+    },
+    pressDescribed: (tendy, what) => up.describing.press(tendy, what),
     restore: async (tendy) => {
       const restored = await up.roster.restore(tendy, PERSON)
       await seated()

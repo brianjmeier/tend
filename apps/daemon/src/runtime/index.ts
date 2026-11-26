@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, NOT_DESCRIBED, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -33,6 +33,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
+import { DESCRIBED_BY_ITS_TENDY } from "../../../../packages/tend/src/describe"
 import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords, wordsOf, type BoardRead, type CodeHere, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
@@ -91,6 +92,8 @@ export type RuntimeOptions = {
   readonly say: (to: TendyId, words: string, pressed: Pressed) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody, made: Maker) => Promise<Answer>
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
+  readonly describe: (tendy: TendyId, statements: string) => Promise<Answer>
+  readonly described: (tendy: TendyId) => Described
   readonly board: (tendy: TendyId) => BoardRead
   readonly code: () => Promise<CodeHere>
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
@@ -184,7 +187,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -477,6 +480,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return drawer === null ? NOT_ITS_TENDY : page(drawer.board, region, id, body, drawer.made)
     },
     propose: async (tend, edit) => asTendy(tend.caller, refused("denied", PROPOSED_BY_ITS_TENDY), (tendy) => propose(tendy, edit)),
+    describe: async (tend, statements) => asTendy(tend.caller, refused("denied", DESCRIBED_BY_ITS_TENDY), (tendy) => describe(tendy, statements)),
+    described: (tend) => asTendy(tend.caller, NOT_DESCRIBED, (tendy) => described(tendy)),
     reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),
     resolve: (tend, thread, resolved) => comments.resolve(tend.caller.who, thread, resolved),
     threads: (tend) => asTendy(tend.caller, [], (tendy) => comments.threads(tendy)),

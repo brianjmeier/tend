@@ -7,6 +7,7 @@ import {
   closest,
   CORE_SOURCES,
   GARDENER,
+  NOT_DESCRIBED,
   kindRefusal,
   letterRefusal,
   letterWords,
@@ -25,6 +26,7 @@ import {
   TendyId,
   writeAt,
   type Answer,
+  type Described,
   type Ask,
   type AskId,
   type CheckId,
@@ -100,6 +102,7 @@ import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSo
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
+import { DESCRIBED_BY_ITS_TENDY, describedAnswer, describedWith, KIT_VERSION, pressedWords, pressFoundIn } from "../describe"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
@@ -157,6 +160,8 @@ export type Garden = RoleBook & Holding & {
   press(garden: TendyId): Tend
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   tellOn(tendy: TendyId, region: RegionId, words: string): Promise<Answer>
+  described(tendy: TendyId): Described
+  pressDescribed(tendy: TendyId, what: string): Promise<Answer>
   board(tendy: TendyId): GardenBoard
   folder(yours: YourFolder): void
   lock(tendy: TendyId): Answer
@@ -339,6 +344,7 @@ export const garden = (planted: Planted): Garden => {
   const tellers = new Map<string, PageId | null>()
   const toldAt = new Map<string, number>()
   const boards = new Map<TendyId, GardenBoard>()
+  const descriptions = new Map<TendyId, string>()
   const keyed = new Map<string, StartedOnce>()
   const sends = new Map<string, Answer>()
   const acts: Acted[] = []
@@ -819,6 +825,14 @@ export const garden = (planted: Planted): Garden => {
       tellers.set(`${drawer.board}\u0000${region}`, body.kind === "scripted" && body.tells ? page : null)
       return doneAll({ drawn: page, region })
     },
+    describe: async (tend, statements) => {
+      const who = tend.caller.who
+      if (who.kind !== "tendy") return refused("denied", DESCRIBED_BY_ITS_TENDY)
+      const merged = describedWith(descriptions.get(who.tendy) ?? "", statements)
+      if (merged.kind === "described") descriptions.set(who.tendy, merged.text)
+      return describedAnswer(merged)
+    },
+    described: (tend) => (tend.caller.who.kind === "tendy" ? describedOf(tend.caller.who.tendy) : NOT_DESCRIBED),
     propose: async (tend, edit) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", PROPOSED_BY_ITS_TENDY)
@@ -965,6 +979,18 @@ export const garden = (planted: Planted): Garden => {
     kept.presses.push({ garden: tendy, kept: made })
     words.press(tendy, made)
     return answer
+  }
+
+  const describedOf = (tendy: TendyId): Described => {
+    const text = descriptions.get(tendy)
+    return text === undefined ? NOT_DESCRIBED : { kind: "described", text, kit: KIT_VERSION }
+  }
+
+  const pressDescribed = async (tendy: TendyId, what: string): Promise<Answer> => {
+    const found = pressFoundIn(entryOf(tendy).name, describedOf(tendy), what)
+    if (found.kind === "refused") return found.answer
+    kept.mails.push({ by: { kind: "tend" }, to: tendy, body: pressedWords(found.press) })
+    return done("told", tendy)
   }
 
   const tellOn = async (tendy: TendyId, region: RegionId, words: string): Promise<Answer> => {
@@ -1195,6 +1221,8 @@ export const garden = (planted: Planted): Garden => {
     press,
     pressOn,
     tellOn,
+    described: describedOf,
+    pressDescribed,
     board: boardOf,
     folder: (yours) => {
       codeHere.now = { ...codeHere.now, yours }

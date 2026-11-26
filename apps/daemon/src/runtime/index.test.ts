@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { GARDENER, RoleId, TendyId, ToolkitId, type Answer, type Json } from "../../../../packages/protocol/src/index"
+import { GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
@@ -80,6 +80,8 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     say: async () => refused("unreachable", "no words are said in this test"),
     page: async () => refused("unreachable", "no draws in this test"),
     propose: async () => refused("unreachable", "no proposals in this test"),
+    describe: async () => refused("unreachable", "no garden is described in this test"),
+    described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },

@@ -2,6 +2,7 @@ import {
   archivedLine,
   ask,
   decodeWith,
+  described,
   PROCEDURES,
   at,
   decodeGardenBoard,
@@ -115,6 +116,7 @@ export const tendy = struct<Tendy>({
   components: list(listedComponent),
   holds: nullable(tendyHolds),
   readings: nullable(list(reading)),
+  description: described,
 })
 
 export const drawn = madeOrUnknown(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker }))

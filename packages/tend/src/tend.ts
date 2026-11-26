@@ -13,6 +13,7 @@ import {
   type AskId,
   type BoardEdit,
   type Decoder,
+  type Described,
   type IdKind,
   type Json,
   type PageBody,
@@ -31,6 +32,7 @@ import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
 import { inItsOwnNameRefusal } from "./press"
+import { DESCRIBED_BY_ITS_TENDY, descriptionAnswer } from "./describe"
 import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
@@ -107,6 +109,8 @@ export type Tend = {
   page(region: string, page: string, body: PageBody): Promise<Answer>
   pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>
   propose(edit: BoardEdit): Promise<Answer>
+  describe(statements: string): Promise<Answer>
+  description(): Answer
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(): readonly Thread[]
@@ -150,6 +154,8 @@ export type Host = {
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, toolkit: ToolkitId | null, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   propose(tend: Tend, edit: BoardEdit): Promise<Answer>
+  describe(tend: Tend, statements: string): Promise<Answer>
+  described(tend: Tend): Described
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
   resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(tend: Tend): readonly Thread[]
@@ -302,6 +308,7 @@ export const openTend = (opening: Opening): Opened => {
     if (found.length > 1) return Promise.resolve(refused("invalid", `${ref} names ${found.length} Tendies you see: name one by its full id`))
     return Promise.resolve(refused({ kind: "unknown", closest: closest(ref, seen.map((entry) => entry.name)) }, unseenWords(ref)))
   }
+  const ownGarden = caller.kind === "tendy" && madeBy.kind === "caller"
   const tend: Tend = {
     caller,
     madeBy,
@@ -349,6 +356,8 @@ export const openTend = (opening: Opening): Opened => {
       const read = decodeWith(editCodec, edit)
       return read.kind === "decoded" ? act(() => host.propose(tend, read.value)) : Promise.resolve(refused("invalid", `a board does not take this edit: ${read.why}`))
     },
+    describe: (statements) => (ownGarden ? act(() => host.describe(tend, statements)) : Promise.resolve(refused("denied", DESCRIBED_BY_ITS_TENDY))),
+    description: () => (ownGarden ? descriptionAnswer(host.described(tend)) : refused("denied", DESCRIBED_BY_ITS_TENDY)),
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),
     threads: () => host.threads(tend),

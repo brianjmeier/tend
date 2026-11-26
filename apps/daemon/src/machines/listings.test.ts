@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, HOLDS_NOTHING, PageId, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, type Ask, type GardenBoard, type Hand, type Json, type Thread } from "../../../../packages/protocol/src/index"
+import { AskId, HOLDS_NOTHING, NOT_DESCRIBED, PageId, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, type Ask, type GardenBoard, type Hand, type Json, type Thread } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
@@ -48,6 +48,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   components: [],
   holds: HOLDS_NOTHING,
   readings: [],
+  description: NOT_DESCRIBED,
 })
 
 const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()
