@@ -1,26 +1,56 @@
 # The kit
 
-The parts a description is drawn with. A description is OpenUI Lang text
-(`root = Stack("row", [Press("Open", "plus", @Do("open"))])`). This package
-reads it without React. `apps/app/src/kit` draws it.
+The parts a description is drawn with. A description is literal OpenUI Lang
+text whose root is a Stack:
+`root = Stack("row", [Press("Open", "plus", @Do("open"))])`. This package reads
+it without React (`readDescription`, `problemsIn`). `apps/app/src/descriptions`
+draws it. `apps/app/src/kit` is a different thing: the app's hand-written
+primitives.
 
 ## Adding a part
 
 Say the part is `Gauge`.
 
-1. `packages/kit/src/parts/gauge/gauge.ts`: `export const Gauge = part({ name, description, props, holds, signed, sample })`.
+1. `packages/kit/src/parts/gauge/gauge.ts`: `export const Gauge = part({ name, description, props, signed, sample })`.
    - `description` is one line saying what the part is. Description writers read it.
    - `props` is a `z.object`. Its key order is the order of the part's arguments.
-   - `holds` is `"none"`, `"any"`, or the names of the parts it takes as children.
-   - `sample` is `{ text, narrow }`. `text` is a description that uses the part. The kit page draws it, and a test requires it to have no problems. Set `narrow: true` to show it a second time in a 360px box, for a part whose layout changes with its width.
+   - A part that holds other parts has a `children` prop made with
+     `holdsAny` (any part) or `holdsOnly(Column, ...)` (only those). That one
+     prop is how the kit knows what the part holds. A part without `children`
+     holds nothing.
+   - `sample` is `{ text, narrow }`. `text` is a description that uses the
+     part, rooted in a Stack. The kit page draws it, and a test requires it to
+     have no problems. Set `narrow: true` to show it a second time in a 360px
+     box, for a part whose layout changes with its width.
 2. `parts/gauge/gauge.signature.ts`: `export const SIGNED: Signed = [["value", 1], ...]`. Give every prop the current `KIT_VERSION`.
-3. `parts/gauge/gauge.test.ts`: what `problemsIn` says about the part.
+3. `parts/gauge/gauge.test.ts`: what the kit says about the part. Use `said` and `inStack` from `../../said`.
 4. Add `Gauge` to `KIT` in `src/kit.ts`.
 5. `apps/app/src/descriptions/parts/gauge/gauge.tsx`: `export const DrawnGauge = drawn(Gauge, ({ props, held }) => ...)`. Write `gauge.test.tsx` beside it, using `drawnFrom` and `problemsOf` from `../seen`.
-6. Add `DrawnGauge` to `DRAWN` in `apps/app/src/descriptions/drawn.tsx`, in the same place it has in `KIT`.
+6. Add `Gauge: DrawnGauge` to `DRAWINGS` in `apps/app/src/descriptions/drawn.tsx`, in the same place it has in `KIT`. A part with no drawing does not compile.
 
 You don't need to change anything else. The kit page lists the new part by
 itself, and `index.ts` does not need it.
+
+## What a description may say
+
+- Parts, strings, numbers, booleans, arrays, names of other statements, and
+  `@Do("word")`. Nothing else.
+- A `$variable`, `Query`, `Mutation`, condition, operator, field read, or any
+  action but `@Do("word")` refuses the whole description. It is not drawn, and
+  every reason is listed. A missing root, a root that is not a Stack, and an
+  empty text are refused the same way.
+- The text is refused whole if it goes past any of these limits:
+  - brackets nested more than 64 deep (`DEEPEST`);
+  - more than 500 statements (`MOST_STATEMENTS`);
+  - more than 2000 parts once names are followed (`MOST_PARTS`);
+  - parts nested more than 32 deep once names are followed (`DEEPEST_PARTS`).
+- An unknown part, wrong words, a child its parent does not hold, a name used
+  but never written, and a statement nothing reaches leave only that part or
+  statement out. The rest is drawn, and each one is listed under it.
+- Each `Problem` names where it is:
+  - `{ about: "part", statement, part, message }` for a part inside a statement;
+  - `{ about: "statement", statement, message }` for a whole statement;
+  - `{ about: "text", message }` for the whole description.
 
 ## Rules
 
@@ -39,9 +69,7 @@ itself, and `index.ts` does not need it.
   column.
 - **A Press has a glyph and a word, always.** A new pressable part does the
   same.
-- **Only `@Do`.** Any other action (`@OpenUrl`, `@ToAssistant`, `@Run`, `@Set`)
-  is reported and the part is not drawn. A part that takes an action uses
-  `Do.ref` for the prop.
+- **A part that takes an action uses `Do.ref` for the prop.**
 - **Children go through `held`.** `held(props.children)` draws only the
   children that will draw. It returns `null` when none will, so a part that
   lays out children writes `held(props.children) ?? <Nothing />`.
