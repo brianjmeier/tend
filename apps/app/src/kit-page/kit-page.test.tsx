@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { KIT } from "../../../../packages/kit/src/index"
+import { KIT } from "../../../../packages/kit/src/kit"
 import { KitPage } from "./kit-page"
 
 afterEach(cleanup)
@@ -17,6 +17,14 @@ describe("the kit page", () => {
       expect(shown.querySelector("pre")?.textContent).toContain(`${part.name}(`)
     }
     expect(document.querySelector("[data-problems]")).toBeNull()
+  })
+
+  test("a part whose sample asks for a narrow box is drawn a second time in 360px, and only such a part", () => {
+    const view = render(<KitPage />)
+    for (const part of KIT) {
+      const shown = within(view.getByRole("region", { name: part.name }))
+      expect(shown.queryByText(`The same ${part.name} in 360px`) !== null).toBe(part.sample.narrow)
+    }
   })
 
   test("pressing a Press on the page says what the description named", () => {

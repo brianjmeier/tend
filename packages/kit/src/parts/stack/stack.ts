@@ -1,0 +1,13 @@
+import { z } from "zod/v4"
+
+import { anything, part } from "../../part"
+
+export const LAYOUTS = ["stack", "row", "cards"] as const
+
+export const Stack = part({
+  name: "Stack",
+  description: "Lays its children out: one under another, side by side, or as cards.",
+  props: z.object({ as: z.enum(LAYOUTS), children: anything }),
+  holds: "any",
+  sample: { text: 'root = Stack("cards", [Card([Text("First")]), Card([Text("Second")]), Card([Text("Third")])])', narrow: false },
+})

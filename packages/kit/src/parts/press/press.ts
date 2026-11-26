@@ -1,0 +1,16 @@
+import { z } from "zod/v4"
+
+import { Do } from "../../do"
+import { part, words } from "../../part"
+
+export const GLYPHS = ["plus", "check", "x", "search", "settings", "home", "leaf", "play", "pencil", "folder", "file", "external", "archive", "retry", "health", "terminal", "users", "list", "clock", "inbox"] as const
+
+export type Glyph = (typeof GLYPHS)[number]
+
+export const Press = part({
+  name: "Press",
+  description: "Something to press: a glyph beside a word, never one without the other.",
+  props: z.object({ word: words, glyph: z.enum(GLYPHS), does: Do.ref }),
+  holds: "none",
+  sample: { text: 'root = Stack("row", [Press("Open", "plus", @Do("open")), Press("Settings", "settings", @Do("settings"))])', narrow: false },
+})

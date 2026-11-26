@@ -1,0 +1,20 @@
+import { createLibrary } from "@openuidev/lang-core"
+
+import { Do } from "./do"
+import type { Part } from "./part"
+import { Badge } from "./parts/badge/badge"
+import { Board } from "./parts/board/board"
+import { Card } from "./parts/card/card"
+import { Column } from "./parts/column/column"
+import { Label } from "./parts/label/label"
+import { Press } from "./parts/press/press"
+import { Section } from "./parts/section/section"
+import { Stack } from "./parts/stack/stack"
+import { Text } from "./parts/text/text"
+import { Title } from "./parts/title/title"
+
+export const KIT: readonly Part[] = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column]
+
+export const KIT_ROOT = Stack.name
+
+export const KIT_LIBRARY = createLibrary({ root: KIT_ROOT, components: [...KIT], actions: [Do] })

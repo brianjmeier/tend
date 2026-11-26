@@ -1,31 +1,10 @@
 import { useId, useState } from "react"
 
-import { KIT, type Part } from "../../../../packages/kit/src/index"
+import { KIT } from "../../../../packages/kit/src/kit"
+import type { Part } from "../../../../packages/kit/src/part"
 import { Description } from "../kit/description"
 
-const lines = (...said: readonly string[]): string => said.join("\n")
-
-const BOARD = lines(
-  'root = Board("The way of working", [look, ask, build])',
-  'look = Column("Look", [Card([Text("Read the ticket.")])])',
-  'ask = Column("Ask", [Card([Text("Which ledger does it move to?"), Badge("Waiting on you", "warn")])])',
-  'build = Column("Build", [])',
-)
-
-const SAMPLES: Readonly<Record<string, string>> = {
-  Stack: 'root = Stack("cards", [Card([Text("First")]), Card([Text("Second")]), Card([Text("Third")])])',
-  Section: lines('root = Section("Projects", "cards", [billing, kit])', 'billing = Card([Title("Billing rewrite"), Text("Moving invoices to the new ledger.")])', 'kit = Card([Title("The kit"), Text("Drawing parts from descriptions.")])'),
-  Card: 'root = Card([Label("Now"), Title("The kit page"), Text("Every part, drawn from a description."), Badge("Going", "good")])',
-  Title: 'root = Title("Gardens")',
-  Label: 'root = Label("Resting")',
-  Text: 'root = Text("A Tendy works in its garden and says what it needs.")',
-  Press: 'root = Stack("row", [Press("Open", "plus", @Do("open")), Press("Settings", "settings", @Do("settings"))])',
-  Badge: 'root = Stack("row", [Badge("Plain", "plain"), Badge("Going", "good"), Badge("Waiting on you", "warn")])',
-  Board: BOARD,
-  Column: 'root = Column("Doing", [Card([Text("Draw the kit page.")])])',
-}
-
-function Sample({ part, text, onDo }: { readonly part: Part; readonly text: string; readonly onDo: (what: string) => void }) {
+function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: string) => void }) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 border-t border-line pt-4">
@@ -34,13 +13,13 @@ function Sample({ part, text, onDo }: { readonly part: Part; readonly text: stri
       </h2>
       <p className="m-0 text-ui text-muted">{part.description}</p>
       <div className="flex min-w-0 flex-col gap-3">
-        <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{text}</pre>
+        <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{part.sample.text}</pre>
         <div className="flex min-w-0 flex-col gap-4">
-          <Description text={text} onDo={onDo} />
-          {part.name === "Board" ? (
+          <Description text={part.sample.text} onDo={onDo} />
+          {part.sample.narrow ? (
             <div className="flex w-full max-w-[360px] flex-col gap-1.5">
-              <p className="m-0 text-meta text-muted">The same Board in 360px</p>
-              <Description text={text} onDo={onDo} />
+              <p className="m-0 text-meta text-muted">The same {part.name} in 360px</p>
+              <Description text={part.sample.text} onDo={onDo} />
             </div>
           ) : null}
         </div>
@@ -61,7 +40,7 @@ export function KitPage() {
           </p>
         </header>
         {KIT.map((part) => (
-          <Sample key={part.name} part={part} text={SAMPLES[part.name] ?? ""} onDo={setPressed} />
+          <Sample key={part.name} part={part} onDo={setPressed} />
         ))}
       </div>
     </div>
