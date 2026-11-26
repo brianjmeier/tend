@@ -96,7 +96,7 @@ const ran = async (root: string): Promise<Seen> => {
     await rpc("settings.writeHere", { id: "machines.linked", path: [], value: { devbox: ALIAS } })
     await until("devbox connected", async () => (await rpc("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === "devbox")?.link.kind === "connected")
     const start = (): Promise<unknown> => rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "devbox", route: null })
-    const unchosen = await until("the start refused for no repository chosen", start, (seen) => JSON.stringify(seen).includes("is not chosen"))
+    const unchosen = await until("the start refused for no repository chosen", start, (seen) => JSON.stringify(seen).includes("has no repository chosen"))
     await rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: `file://${bare}` })
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
     const answer = (await until("the Builder started on devbox", start, (seen) => (seen as Answer).kind === "done")) as Answer
