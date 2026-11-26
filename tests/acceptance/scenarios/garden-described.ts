@@ -1,0 +1,44 @@
+import { expect } from "bun:test"
+
+import { SayId, SettingId, type TranscriptRow } from "../../../packages/protocol/src/index"
+import type { Scenario } from "../scenario"
+import { PERSON, agentSaid, callAs, eventually, homeTendy, tendyOf, transcript, yoloAtHome } from "../steps"
+
+const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', 'ship = Press("Ship it", "play", @Do("ship"))'].join("\n")
+
+const PRESSED = 'The person pressed "Ship it" in your garden, which does "ship".'
+
+const toldOfThePress = (rows: readonly TranscriptRow[]): boolean => rows.some((row) => row.kind === "mail" && row.from.kind === "tend" && row.words.includes(PRESSED))
+
+export const gardenDescribed: Scenario = {
+  name: "garden-described",
+  proves: "Home's Tendy describes its own garden with no lock, the stream carries the description, a press the description holds reaches the Tendy in its conversation, and a press it does not hold is refused.",
+  needs: ["state/state", "state/boot", "link/serve", "runtime/runtime", "runtime/registry", "runtime/loader", "tendies/tendies", "tendies/runs", "conversations/turns", "conversations/mail", "gardens/gardens", "gardens/settings", "gardens/boards"],
+  waitsFor: [],
+  daemons: "one",
+  automations: "off",
+  run: async (daemons) => {
+    const home = daemons.daemon(0)
+    const program = daemons.program(0)
+    const garden = await homeTendy(home)
+    await yoloAtHome(home)
+    const carried = await eventually(daemons, () => home.call("settings.write", { tendy: garden, id: SettingId.spelled("roles.carry"), path: [], value: [{ role: "gardener", toolkit: "board" }] }, PERSON), (answer) => answer.kind === "done")
+    expect(carried.kind).toBe("done")
+    program.play([{ kind: "say", text: "Describing my garden." }])
+    expect(await home.call("tendies.say", { tendy: garden, words: "Describe your garden.", id: SayId.spelled("say-describe"), goes: "now", files: [] }, PERSON)).toMatchObject({ kind: "done" })
+    await eventually(daemons, () => transcript(home, garden), (rows) => agentSaid(rows, "Describing my garden."))
+
+    expect(await callAs(home, garden, "board.describe", { statements: GARDEN })).toMatchObject({ kind: "done" })
+    const shown = await eventually(daemons, () => tendyOf(home, garden), (tendy) => tendy?.description.kind === "described")
+    expect(shown?.description).toEqual({ kind: "described", text: GARDEN, kit: 1 })
+    expect(await callAs(home, garden, "board.description", {})).toEqual({ kind: "done", done: { description: GARDEN, kit: 1 } })
+
+    program.play([{ kind: "say", text: "Shipping the kitchen." }])
+    expect(await home.call("gardens.press", { tendy: garden, what: "ship" }, PERSON)).toEqual({ kind: "done", done: { told: garden } })
+    const rows = await eventually(daemons, () => transcript(home, garden), (seen) => toldOfThePress(seen) && agentSaid(seen, "Shipping the kitchen."))
+    expect([toldOfThePress(rows), agentSaid(rows, "Shipping the kitchen.")]).toEqual([true, true])
+
+    const invented = await home.call("gardens.press", { tendy: garden, what: "launch" }, PERSON)
+    expect(invented).toMatchObject({ kind: "refused", refusal: { kind: { kind: "denied" } } })
+  },
+}
