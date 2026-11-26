@@ -152,10 +152,11 @@ describe("a list a part takes", () => {
 
   test("holds no empty word, and each pair in a Comment's thread is whole", () => {
     expect(said(inStack('Record("Merged", "2m", ["#41", ""])'))).toEqual([expect.stringContaining('root Record: "refs/1": ')])
-    expect(said(inStack('Comment("The cap", 10, 20, [["reed"]], @Do("reply"))'))).toEqual([expect.stringContaining('root Comment: "thread/0/1": ')])
+    expect(said(inStack('Comment("The cap", 10, 20, [["reed"]], @Do("reply"))'))).toEqual([expect.stringContaining('root Comment: "thread/0": ')])
   })
 
   test("a part put where words are expected is said once", () => {
     expect(said(inStack('Record("Merged", "2m", [Text("#41")])'))).toEqual([expect.stringContaining("root Record: ")])
+    expect(said(inStack('Comment("The cap", 10, 20, [[Text("reed"), "Per plan?"]], @Do("reply"))'))).toEqual(['root Comment: "thread/0/0" holds words, so the Text put in it leaves this Comment out'])
   })
 })
