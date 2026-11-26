@@ -2,14 +2,20 @@ import { useTriggerAction } from "@openuidev/react-lang"
 import type { z } from "zod/v4"
 
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
-import { Icon } from "../../../kit/icons"
-import { pressClass } from "../../../kit/primitives"
+import { cx, Icon } from "../../../kit/icons"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
+
+const PRESS_LOOK = cx(
+  "inline-flex h-7.5 flex-none cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-press border border-line bg-card px-2.5 text-ui font-semibold text-ink touch:min-h-11 touch:px-3",
+  "hover:border-line-strong hover:bg-turn active:bg-paper-deep",
+  FOCUS_RING,
+)
 
 function Pressed({ word, glyph, does }: z.infer<typeof Press.props>) {
   const trigger = useTriggerAction()
   return (
-    <button type="button" className={pressClass("quiet")} onClick={() => void trigger(word, undefined, does)}>
+    <button type="button" className={PRESS_LOOK} onClick={() => void trigger(word, undefined, does)}>
       <Icon name={glyph} size={14} />
       {word}
     </button>
