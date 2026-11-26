@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
+import { z } from "zod/v4"
 
 import { problemsIn } from "./check"
 import { KIT } from "./kit"
+import { part } from "./part"
 import { signatureProblems } from "./signature"
 import { KIT_VERSION } from "./version"
 
@@ -27,5 +29,27 @@ describe("the part list", () => {
 describe("the kit's signatures", () => {
   test("every part's props match its signature record, and KIT_VERSION is the latest version recorded", () => {
     expect(signatureProblems(KIT.map((part) => ({ name: part.name, folder: part.name.toLowerCase(), signed: part.signed, now: Object.keys(part.props.shape) })), KIT_VERSION)).toEqual([])
+  })
+})
+
+describe("what a part holds", () => {
+  test("is read from its children prop, so it is written once", () => {
+    expect(Object.fromEntries(KIT.map((one) => [one.name, one.holds]))).toEqual({
+      Stack: "any",
+      Section: "any",
+      Card: "any",
+      Title: "none",
+      Label: "none",
+      Text: "none",
+      Press: "none",
+      Badge: "none",
+      Board: ["Column"],
+      Column: "any",
+    })
+  })
+
+  test("a children prop not made with holdsAny or holdsOnly is refused when the part is defined", () => {
+    const loose = () => part({ name: "Loose", description: "Holds things.", props: z.object({ children: z.array(z.any()) }), sample: { text: "", narrow: false }, signed: [["children", 1]] })
+    expect(loose).toThrow("Loose's children prop is made with holdsAny or holdsOnly")
   })
 })
