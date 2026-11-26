@@ -8,11 +8,13 @@ import { Kbd, pressClass } from "../../../kit/primitives"
 import { Nothing, drawn } from "../drawing"
 import { Cover } from "./covering"
 
+const CLOSE = "Close"
+
 export function ClosePress({ onClose }: { readonly onClose: () => void }) {
   return (
     <button type="button" className={pressClass("ghost")} onClick={onClose}>
       <Icon name="x" size={14} />
-      Close
+      {CLOSE}
       <span aria-hidden="true">
         <Kbd>Esc</Kbd>
       </span>

@@ -8,6 +8,8 @@ import { CHROME_FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { useInBox } from "../overlay/covering"
 
+const DISMISS = "Dismiss"
+
 const CHROME_PRESS = "inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-press border-0 px-2.5 text-ui font-semibold touch:min-h-11"
 
 function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props>) {
@@ -42,7 +44,7 @@ function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props
         </button>
         <button type="button" className={cx(CHROME_PRESS, CHROME_FOCUS_RING, "bg-transparent text-chrome-muted hover:bg-chrome-raised hover:text-chrome-ink")} onClick={() => void trigger(said, undefined, closes)}>
           <Icon name="x" size={14} />
-          Dismiss
+          {DISMISS}
         </button>
       </span>
     </div>

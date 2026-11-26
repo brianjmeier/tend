@@ -11,6 +11,8 @@ import { drawn } from "../drawing"
 import { pressesIn, type Pressable } from "../menu/pressed"
 import { Cover } from "../overlay/covering"
 
+const NOTHING_BY_THAT_NAME = "Nothing by that name."
+
 type Shown = { readonly press: Pressable; readonly match: SearchMatch }
 
 const narrowed = (presses: readonly Pressable[], query: string): readonly Shown[] => {
@@ -83,7 +85,7 @@ function Narrowing({ name, closes, children }: z.infer<typeof Combobox.props>) {
       </div>
       <div role="listbox" id={list} aria-label={name} className="min-h-0 flex-1 overflow-y-auto p-[6px]">
         {shown.length === 0 ? (
-          <div className="px-3 py-2 text-row-title text-muted">Nothing by that name.</div>
+          <div className="px-3 py-2 text-row-title text-muted">{NOTHING_BY_THAT_NAME}</div>
         ) : (
           shown.map((one, index) => (
             <PaletteRow

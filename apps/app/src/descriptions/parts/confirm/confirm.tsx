@@ -8,6 +8,8 @@ import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { Cover } from "../overlay/covering"
 
+const NOT_NOW = "Not now"
+
 function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Confirm.props>) {
   const trigger = useTriggerAction()
   const said = useId()
@@ -25,7 +27,7 @@ function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Conf
         </button>
         <button type="button" className={pressClass("quiet")} onClick={close}>
           <Icon name="x" size={14} />
-          Not now
+          {NOT_NOW}
         </button>
       </div>
     </Cover>

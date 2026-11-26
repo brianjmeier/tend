@@ -7,6 +7,8 @@ import type { Part } from "../../../../../packages/kit/src/part"
 import type { LAYOUTS } from "../../../../../packages/kit/src/parts/stack/stack"
 import { cx } from "../../kit/icons"
 
+const NOTHING_HERE = "Nothing here."
+
 type Drawing<S extends z.ZodObject> = ComponentType<{ readonly props: z.infer<S>; readonly held: (children: readonly unknown[]) => ReactNode }>
 
 export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: Drawing<S>) => ({
@@ -46,5 +48,5 @@ export function Named({ name, level, children, className }: { readonly name: str
 }
 
 export function Nothing() {
-  return <p className="m-0 text-meta text-muted">Nothing here.</p>
+  return <p className="m-0 text-meta text-muted">{NOTHING_HERE}</p>
 }

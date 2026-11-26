@@ -80,5 +80,7 @@ itself, and `index.ts` does not need it.
 - **Children go through `held`.** `held(props.children)` draws only the
   children that will draw. It returns `null` when none will, so a part that
   lays out children writes `held(props.children) ?? <Nothing />`.
-- The drawing takes all its words from the description. It reads no clock,
-  timer or global.
+- The drawing takes all its words from the description, except the words of
+  the part's own controls and empty states ("Close", "Not now", "Dismiss",
+  "Nothing here."), which the kit fixes in one constant in that part's drawing.
+  It reads no clock, timer or global.
