@@ -57,6 +57,13 @@ const isDo = (said: Said): boolean => {
   return args.length === 1 && isSaid(word) && word.k === "Str" && typeof word.v === "string" && word.v.length > 0
 }
 
+const wrapsOneDo = (said: Said): boolean => {
+  const [list] = said.k === "Comp" && said.name === "Action" && Array.isArray(said.args) ? (said.args as readonly unknown[]) : []
+  const steps = isSaid(list) && Array.isArray(list.els) ? (list.els as readonly unknown[]) : []
+  const [step] = steps
+  return steps.length === 1 && isSaid(step) && step.k === "Comp" && step.name === Do.name && isDo(step)
+}
+
 export const heldBy = (holds: Holds, child: unknown): boolean => holds === "any" || (holds !== "none" && isElement(child) && holds.includes(child.typeName))
 
 export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] =>
@@ -70,6 +77,7 @@ export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>)
 const actionWrong = (part: Part, key: string, value: unknown): readonly string[] => {
   if (!isSaid(value)) return []
   if (value.k === "Comp" && value.name === Do.name) return isDo(value) ? [] : [`"${key}": @${Do.name} takes one word, so this ${part.name} is left out`]
+  if (wrapsOneDo(value)) return [`"${key}": write the @${Do.name} on its own; Action(...) is not the kit's own`]
   const named = value.k === "Comp" ? `@${String(value.name)}` : whatSaid(value)
   return [`"${key}": only @${Do.name}("word") is the kit's own, so ${named} does nothing here and this ${part.name} is left out`]
 }
@@ -122,7 +130,7 @@ const whole = (message: string): Problem => ({ about: "text", message })
 
 const about = (statement: string, message: string): Problem => ({ about: "statement", statement, message })
 
-const errorOf = (error: Parsed["meta"]["errors"][number]): Problem => {
+export const problemFrom = (error: { readonly message: string; readonly statementId?: string; readonly component?: string }): Problem => {
   if (error.statementId === undefined) return whole(error.message)
   if (error.component === undefined) return about(error.statementId, error.message)
   return { about: "part", statement: error.statementId, part: error.component, message: error.message }
@@ -149,7 +157,7 @@ export const problemsIn = (text: string): readonly Problem[] => {
   if (depth > DEEPEST) return [whole(`nests brackets ${depth} deep; a description nests them at most ${DEEPEST} deep`)]
   const parsed = parser.parse(text)
   if (parsed.meta.statementCount > MOST_STATEMENTS) return [whole(`has ${parsed.meta.statementCount} statements; a description holds at most ${MOST_STATEMENTS}`)]
-  return [...rootOf(parsed), ...parsed.meta.errors.filter((error) => error.code !== "no-root").map(errorOf), ...statementsOf(parsed), ...walked(parsed.root, "root")]
+  return [...rootOf(parsed), ...parsed.meta.errors.filter((error) => error.code !== "no-root").map(problemFrom), ...statementsOf(parsed), ...walked(parsed.root, "root")]
 }
 
 const onlyDo = (value: unknown): boolean => {

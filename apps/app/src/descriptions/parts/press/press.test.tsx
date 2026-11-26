@@ -23,13 +23,13 @@ test("pressing a Press hands the page what the description named", () => {
   expect(pressed).toEqual(["health", "settings"])
 })
 
-test("a Press that does anything but @Do(\"word\") is not drawn, is reported, and pressing what is left does only @Do", () => {
+test("a Press that does anything but @Do(\"word\") is reported and, unless it wraps one @Do, not drawn", () => {
   const pressed: string[] = []
   const view = drawnPressing(
     'root = Stack("row", [Press("Site", "external", @OpenUrl("https://example.com")), Press("Ask", "users", @ToAssistant("hello")), Press("Wrapped", "x", Action([@Do("open")])), Press("Empty", "x", @Do("")), Press("Open", "plus", @Do("open"))])',
     (what) => pressed.push(what),
   )
-  expect(view.getAllByRole("button").map((button) => button.textContent)).toEqual(["Open"])
+  expect(view.getAllByRole("button").map((button) => button.textContent)).toEqual(["Wrapped", "Open"])
   expect(problemsOf(view).filter((problem) => problem.startsWith("In root, Press"))).toHaveLength(4)
   fireEvent.click(view.getByRole("button", { name: "Open" }))
   expect(pressed).toEqual(["open"])
