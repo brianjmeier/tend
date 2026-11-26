@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { MachineEntry, MachineLink } from "../../protocol/src/index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import { phoneWordsFor } from "./phone-line"
-import { ALL_LINKED, homeElsewhereShown, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen } from "./set-up"
+import { ALL_LINKED, homeElsewhereShown, homeRuns, laddersFor, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen } from "./set-up"
 
 const DOWN: MachineLink["link"] = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
 
@@ -113,5 +113,21 @@ describe("a garden read where Home cannot be started", () => {
     const unheard = { ...fixture(), tendies: [], machines: [] }
     const shown = phoneWordsFor("phone").homeElsewhere
     expect([homeElsewhereShown(noHome, shown), homeElsewhereShown(unheard, shown), homeElsewhereShown(fixture(), shown)]).toEqual([shown, shown, null])
+  })
+})
+
+describe("whether Home can answer", () => {
+  const ON = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/opt/claude", on: true }
+  const RUNG = { program: "claude-code", credential: { kind: "own" }, model: null, effort: null }
+  const LADDER = { name: "agents", rungs: [RUNG], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
+
+  test("only with a program that is on and a ladder with a rung", () => {
+    expect([homeRuns([ON], [LADDER]), homeRuns([], [LADDER]), homeRuns([{ ...ON, on: false }], [LADDER]), homeRuns([ON], []), homeRuns([ON], [{ ...LADDER, rungs: [] }]), homeRuns(null, null)]).toEqual([true, false, false, false, false, false])
+  })
+
+  test("a program added where no ladder is kept brings one ladder that serves every role on that program, as it chooses, on the machine's own sign-in", () => {
+    expect(laddersFor([], "pi")).toEqual([{ name: "main", rungs: [{ program: "pi", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }])
+    expect(laddersFor(null, "pi")).toEqual(laddersFor([], "pi"))
+    expect(laddersFor([LADDER], "pi")).toBeNull()
   })
 })

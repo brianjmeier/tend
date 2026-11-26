@@ -25,6 +25,7 @@ import { NO_ALERTS, type Alerts, type AskNote } from "./asks/alerts"
 import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
 import { startingBoard } from "../../../packages/protocol/test-support/garden-boards"
 import { fakeVisibility } from "../test-support/visibility"
+import { HOME_RUNS } from "../test-support/home-runs"
 
 afterEach(cleanup)
 
@@ -149,7 +150,7 @@ describe("the Settings tab", () => {
       live: [],
       reachable: true,
       stream: [fixture()],
-      script: { ...NO_TRANSCRIPT, "settings.list": () => answered([listed]), "settings.write": (choice) => answered({ kind: "done", done: { written: choice.id } }) },
+      script: { ...NO_TRANSCRIPT, "settings.list": () => answered([listed, ...HOME_RUNS]), "settings.write": (choice) => answered({ kind: "done", done: { written: choice.id } }) },
     })
     render(
       <GardenApp
@@ -1071,7 +1072,13 @@ describe("the garden shell on the daemon's data", () => {
 
     describe("once Home is started, the programs found", () => {
       const homeOn = (machine: string): Data => ({ ...fixture(), tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
-      const listedAre = (value: unknown): Script => ({ "settings.list": () => answered([{ setting: { id: "programs", path: [], label: "Programs", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, default: [], items: null }]) })
+      const keptAs = (id: string, value: unknown) => ({ setting: { id, path: [], label: id, value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, default: [], items: null })
+      const listedAre = (programs: unknown, ladders: unknown): Script => ({ "settings.list": () => answered([keptAs("programs", programs), keptAs("models.ladders", ladders)]) })
+      const ON = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }
+      const LADDER = { name: "agents", rungs: [{ program: "claude-code", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
+      const mainOn = (program: string) => [{ name: "main", rungs: [{ program, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+      const QUESTION = "Which programs should Tendies use?"
+      const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
       const found = (adapter: string, path: string) => ({ kind: "found", adapter, called: adapter, path })
       const missing = (adapter: string) => ({ kind: "missing", adapter, called: adapter })
       const programRows = () => [...document.querySelectorAll("[data-program]")].map((row) => [row.getAttribute("data-program"), row.textContent])
@@ -1082,7 +1089,7 @@ describe("the garden shell on the daemon's data", () => {
       }
 
       test("on the machine you sit at: each found program by name, machine and path, none chosen for the person, and the line about settings", async () => {
-        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([]), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude"), missing("pi"), missing("codex"), found("opencode", "/opt/bin/opencode")]) } })
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude"), missing("pi"), missing("codex"), found("opencode", "/opt/bin/opencode")]) } })
         await startedThen(client, homeOn("local"))
         await waitFor(() => expect(programRows()).toEqual([["local:claude-code", "claude-code on this machine/usr/local/bin/claudeAdd"], ["local:opencode", "opencode on this machine/opt/bin/opencodeAdd"]]))
         expect([inputsOf(client.calls, "machines.programs"), inputsOf(client.calls, "settings.write"), body().getByText("Programs can be added later in settings.").tagName]).toEqual([[{ machine: "local" }], [], "P"])
@@ -1091,7 +1098,7 @@ describe("the garden shell on the daemon's data", () => {
       test("on two machines when Home runs elsewhere, Home's first; one already listed says so, and a press adds another with what every entry has", async () => {
         const listed = [{ name: "claude-code", kind: "claude-code", machine: "devbox", executable: "/home/fern/.local/bin/claude", on: true }]
         const programs = (input: unknown) => answered((input as { readonly machine: string }).machine === "devbox" ? [found("claude-code", "/home/fern/.local/bin/claude")] : [found("pi", "/usr/local/bin/pi")])
-        const { client } = mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, ...listedAre(listed), "machines.programs": programs, "settings.write": DONE } })
+        const { client } = mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, ...listedAre(listed, [LADDER]), "machines.programs": programs, "settings.write": DONE } })
         await startedThen(client, { ...homeOn("devbox"), machines: TWO.machines })
         await waitFor(() => expect(programRows().map(([key]) => key)).toEqual(["devbox:claude-code", "local:pi"]))
         expect(within(document.querySelector('[data-program="devbox:claude-code"]') as HTMLElement).getByText("Added")).toBeDefined()
@@ -1102,7 +1109,7 @@ describe("the garden shell on the daemon's data", () => {
       })
 
       test("the page stays on the programs step after Home is known, until Open Home leaves it for the board", async () => {
-        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([]), "machines.programs": () => answered([missing("claude-code")]) } })
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([missing("claude-code")]) } })
         await startedThen(client, fixture())
         expect(await body().findByText("No program Tend has an adapter for was found on this machine.")).toBeDefined()
         expect(document.querySelector('[data-region="gardens"]')).toBeNull()
@@ -1113,7 +1120,60 @@ describe("the garden shell on the daemon's data", () => {
         expect(body().queryByRole("heading", { name: "Which programs should Tendies use?" })).toBeNull()
       })
 
-      test("a window opened, or reloaded, after Home is started goes to the board", async () => {
+      test("a press, where Home keeps no ladder, adds the program and then one ladder named main that serves every role on it", async () => {
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": WRITTEN } })
+        await startedThen(client, homeOn("local"))
+        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add claude-code on this machine" })))
+        await waitFor(() =>
+          expect(inputsOf(client.calls, "settings.write")).toEqual([
+            { tendy: "t-juniper", id: "programs", path: [], value: [ON] },
+            { tendy: "t-juniper", id: "models.ladders", path: [], value: mainOn("claude-code") },
+          ]),
+        )
+      })
+
+      test("a program listed while no ladder is kept is offered again, and its press adds the ladder alone", async () => {
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([ON], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": WRITTEN } })
+        await startedThen(client, homeOn("local"))
+        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add claude-code on this machine" })))
+        await waitFor(() => expect(inputsOf(client.calls, "settings.write")).toEqual([{ tendy: "t-juniper", id: "models.ladders", path: [], value: mainOn("claude-code") }]))
+      })
+
+      test("a refused ladder says the daemon's words under the press", async () => {
+        const why = "models.ladders cannot take that value: the ladder main's rung 1 names the program claude-code, which is not listed under Programs for this garden: list it there first"
+        const write = (input: unknown) => ((input as { readonly id: string }).id === "models.ladders" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) : WRITTEN(input))
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": write } })
+        await startedThen(client, homeOn("local"))
+        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add claude-code on this machine" })))
+        expect((await body().findByRole("alert")).textContent).toBe(why)
+      })
+
+      test("a window opened on a Home with no program on, or no ladder with a rung, opens on the programs step until Open Home", async () => {
+        for (const [programs, ladders] of [[[], [LADDER]], [[ON], []], [[ON], [{ ...LADDER, rungs: [] }]]] as const) {
+          mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, ...listedAre(programs, ladders), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]) } })
+          expect(await programsQuestion()).toBeDefined()
+          await act(async () => void fireEvent.click(body().getByRole("button", { name: "Open Home" })))
+          await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+          expect(body().queryByRole("heading", { name: QUESTION })).toBeNull()
+          cleanup()
+        }
+      })
+
+      test("a window opened on a Home that can answer goes to the board and never draws the programs step", async () => {
+        const drawn: string[] = []
+        const watch = new MutationObserver(() => {
+          if (document.body.textContent?.includes(QUESTION)) drawn.push(QUESTION)
+        })
+        watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+        const { client } = mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, ...listedAre([ON], [LADDER]) } })
+        await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+        await waitFor(() => expect(inputsOf(client.calls, "settings.list")).toHaveLength(1))
+        await act(async () => frame())
+        watch.disconnect()
+        expect(drawn).toEqual([])
+      })
+
+      test("a window opened, or reloaded, after Home is started, whose settings cannot be read, goes to the board", async () => {
         mounted({ stream: [fixture()] })
         await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
         expect([body().queryByRole("heading", { name: "Where should Home run?" }), body().queryByRole("heading", { name: "Which programs should Tendies use?" })]).toEqual([null, null])

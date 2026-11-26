@@ -1,4 +1,4 @@
-import { DIALING_MACHINE, isRecord, linkRuns, machineStartWords, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
+import { DIALING_MACHINE, isRecord, linkRuns, machineStartWords, OWN_SIGN_IN, REST, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
 import { homeOf, type Data, type Tendy } from "./index"
 import { heardSince } from "./machines"
 
@@ -25,6 +25,7 @@ export type SetUpReads = {
   readonly chosen: string | null
   readonly programs: ReadonlyMap<string, ProgramsRead>
   readonly listed: Json
+  readonly ladders: Json
 }
 
 export type LinkStage =
@@ -43,7 +44,7 @@ export type PlacePress =
   | { readonly kind: "connect"; readonly host: string; readonly words: string }
   | { readonly kind: "wait"; readonly machine: string; readonly words: string }
 
-export type ProgramLine = { readonly key: string; readonly name: string; readonly machine: string; readonly where: string; readonly path: string; readonly listed: boolean; readonly entry: Json }
+export type ProgramLine = { readonly key: string; readonly name: string; readonly machine: string; readonly where: string; readonly path: string; readonly added: boolean; readonly programs: Json | null; readonly ladders: Json | null }
 
 export type SetUp =
   | { readonly kind: "place"; readonly question: string; readonly rows: readonly PlaceRow[]; readonly chosen: string; readonly press: PlacePress; readonly hostsNotes: readonly string[] }
@@ -162,7 +163,10 @@ const placeOf = (data: Data, now: number, reads: SetUpReads): SetUp => {
 
 const listedEntries = (listed: Json): readonly { readonly [key: string]: Json }[] => (Array.isArray(listed) ? listed.filter(isRecord).map((one) => one as { readonly [key: string]: Json }) : [])
 
-const isListed = (listed: Json, adapter: string, machine: string, path: string): boolean => listedEntries(listed).some((one) => one["kind"] === adapter && one["machine"] === machine && one["executable"] === path)
+const listedName = (listed: Json, adapter: string, machine: string, path: string): string | null => {
+  const name = listedEntries(listed).find((one) => one["kind"] === adapter && one["machine"] === machine && one["executable"] === path)?.["name"]
+  return typeof name === "string" ? name : null
+}
 
 const nameFor = (listed: Json, adapter: string, machine: string): string => (listedEntries(listed).some((one) => one["name"] === adapter) ? `${adapter}-${machine}` : adapter)
 
@@ -171,6 +175,21 @@ export const programEntryOf = (listed: Json, adapter: string, machine: string, p
 }
 
 export const programsWith = (listed: Json, entry: Json): Json => [...(Array.isArray(listed) ? listed : []), entry]
+
+const listOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : [])
+
+export const homeRuns = (programs: Json, ladders: Json): boolean =>
+  listedEntries(programs).some((one) => one["on"] === true) && listOf(ladders).some((one) => isRecord(one) && listOf((one as { readonly [key: string]: Json })["rungs"]).length > 0)
+
+export const laddersFor = (ladders: Json, program: string): Json | null =>
+  listOf(ladders).length > 0 ? null : [{ name: "main", rungs: [{ program, credential: OWN_SIGN_IN, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }]
+
+const lineOf = (reads: SetUpReads, adapter: string, machine: string, path: string): Pick<ProgramLine, "added" | "programs" | "ladders"> => {
+  const kept = listedName(reads.listed, adapter, machine, path)
+  const entry = programEntryOf(reads.listed, adapter, machine, path)
+  const ladders = laddersFor(reads.ladders, kept ?? nameFor(reads.listed, adapter, machine))
+  return { added: kept !== null && ladders === null, programs: kept === null ? programsWith(reads.listed, entry) : null, ladders }
+}
 
 export const linkedNamed = (linked: Json, name: string, host: string): Json => ({ ...(isRecord(linked) ? (linked as { readonly [key: string]: Json }) : {}), [name]: host })
 
@@ -192,7 +211,7 @@ const programsOfStep = (data: Data, home: Tendy, reads: SetUpReads): SetUp => {
     if (read.kind !== "read") return []
     return read.found.flatMap((one): readonly ProgramLine[] =>
       one.kind === "found"
-        ? [{ key: `${machine}:${one.adapter}`, name: one.adapter, machine, where: machine === here ? "this machine" : machine, path: one.path, listed: isListed(reads.listed, one.adapter, machine, one.path), entry: programEntryOf(reads.listed, one.adapter, machine, one.path) }]
+        ? [{ key: `${machine}:${one.adapter}`, name: one.adapter, machine, where: machine === here ? "this machine" : machine, path: one.path, ...lineOf(reads, one.adapter, machine, one.path) }]
         : [],
     )
   })

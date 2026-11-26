@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, type Answer, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
@@ -6,7 +6,7 @@ import { fillBoard } from "../../../packages/view/src/fill"
 import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/view/src/offered"
-import { boardOf, HOME_NAME, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import { boardOf, HOME_NAME, homeOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
 import type { Clock, Ids } from "../../../packages/world/src/index"
@@ -41,6 +41,7 @@ import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { daemonFactsOf } from "./settings/daemon-row"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { FirstPage } from "./first-page"
+import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
 import { dataOf, useDaemon } from "./use-daemon"
@@ -526,6 +527,17 @@ export function GardenApp(props: GardenAppProps) {
   const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
   const [setUp, setSetUp] = useState<SetUpShown>("unseen")
+  const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
+  useEffect(() => {
+    if (homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
+    let live = true
+    void homeNeedsSetUp(props.client).then((needs) => {
+      if (live && needs) setSetUp((was) => (was === "unseen" ? "shown" : was))
+    })
+    return () => {
+      live = false
+    }
+  }, [homeId, setUp, props.client, props.reach.homeElsewhere])
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
     [],

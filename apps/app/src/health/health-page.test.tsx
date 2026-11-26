@@ -1,4 +1,5 @@
 import "../../test-support/dom"
+import { HOME_RUNS } from "../../test-support/home-runs"
 import { WINDOW_REACH } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -45,7 +46,7 @@ const scriptOf = (reports: Script["daemon.report"], links: readonly MachineLink[
   "boards.page": answersBodies(fixtureBodies()),
   "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
   "settings.listHere": () => answered([]),
-  "settings.list": () => answered([]),
+  "settings.list": () => answered(HOME_RUNS),
   "machines.links": () => answered(links),
   "daemon.report": reports,
 })

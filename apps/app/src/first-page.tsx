@@ -4,14 +4,14 @@ import { useState } from "react"
 
 import type { Client } from "../../../packages/client/src/index"
 import { SettingId, type Json } from "../../../packages/protocol/src/index"
-import { linkedWith, linkedWithout, programsWith, type LinkStage, type PlaceRow, type ProgramLine, type SetUp } from "../../../packages/view/src/set-up"
+import { linkedWith, linkedWithout, type LinkStage, type PlaceRow, type ProgramLine, type SetUp } from "../../../packages/view/src/set-up"
 import type { Data } from "../../../packages/view/src/index"
 import type { Every } from "./conversation/transcript"
 import { LastHeard } from "./kit/heard"
 import { cx, Icon } from "./kit/icons"
 import { FOCUS_RING, pressClass } from "./kit/primitives"
 import { noticeOf, outcomeOf } from "./outcome"
-import { PROGRAMS, useSetUp, valueIn } from "./use-set-up"
+import { LADDERS, PROGRAMS, useSetUp, valueIn } from "./use-set-up"
 
 export { LINKS_EVERY_MS } from "./use-machine-links"
 
@@ -126,7 +126,7 @@ function ProgramRow({ line, onAdd, busy }: { readonly line: ProgramLine; readonl
         </span>
         <span className="truncate font-mono text-meta text-muted">{line.path}</span>
       </span>
-      {line.listed ? (
+      {line.added ? (
         <span className="inline-flex flex-none items-center gap-[4px] text-meta text-muted">
           <Icon name="check" size={12} />
           Added
@@ -185,7 +185,7 @@ function ProgramsStep({ shown, onAdd, onOpen, pressed }: {
 export function FirstPage({ client, data, now, every, onOpen }: { readonly client: Client; readonly data: Data; readonly now: number; readonly every: Every; readonly onOpen: () => void }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [pressed, setPressed] = useState<Pressed>(READY)
-  const { shown, listed, readLinks, readListed } = useSetUp(client, data, now, every, chosen)
+  const { shown, readLinks, readListed } = useSetUp(client, data, now, every, chosen)
   const homeId = shown.kind === "programs" ? shown.home.id : null
 
   const linkedNow = async (change: (linked: Json) => Json): Promise<string | null> => {
@@ -224,9 +224,10 @@ export function FirstPage({ client, data, now, every, onOpen }: { readonly clien
   const add = (line: ProgramLine): void => {
     if (homeId === null) return
     void acted(async () => {
-      const why = noticeOf(await client.call("settings.write", { tendy: homeId, id: PROGRAMS, path: [], value: programsWith(listed, line.entry) }))
+      const why = line.programs === null ? null : noticeOf(await client.call("settings.write", { tendy: homeId, id: PROGRAMS, path: [], value: line.programs }))
+      const laddered = why !== null || line.ladders === null ? why : noticeOf(await client.call("settings.write", { tendy: homeId, id: LADDERS, path: [], value: line.ladders }))
       await readListed()
-      return why
+      return laddered
     })
   }
 

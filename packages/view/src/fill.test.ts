@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE } from "./fake"
 import { piecesOf, type Piece } from "./press"
-import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
+import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
+import { laddersFor } from "./set-up"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
 import { regionPresses } from "../../tend/src/press"
@@ -708,7 +709,7 @@ describe("what a window opens on, by whether a root is heard", () => {
 
 describe("the set-up page, step by step, from the data and the reads' answers", () => {
   const LOCAL: MachineEntry = { kind: "here", machine: "local" }
-  const READING: SetUpReads = { hosts: { kind: "reading" }, links: [], chosen: null, programs: new Map(), listed: [] }
+  const READING: SetUpReads = { hosts: { kind: "reading" }, links: [], chosen: null, programs: new Map(), listed: [], ladders: [] }
   const hostsRead = (hosts: readonly string[], notes: readonly string[] = []): SetUpReads["hosts"] => ({ kind: "read", hosts: { hosts, notes } })
   const rootless = (machines: readonly MachineEntry[]): Data => ({ ...fixture(), tendies: [], machines })
   const linkOf = (machine: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
@@ -803,8 +804,8 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       expect(setUpMachinesOf(home("local"), shown.home)).toEqual(["local"])
       expect([shown.question, shown.reading, shown.notes, shown.later]).toEqual(["Which programs should Tendies use?", false, [], "Programs can be added later in settings."])
       expect(shown.lines).toEqual([
-        { key: "local:claude-code", name: "claude-code", machine: "local", where: "this machine", path: "/usr/local/bin/claude", listed: false, entry: { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true } },
-        { key: "local:codex", name: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", listed: false, entry: { name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true } },
+        { key: "local:claude-code", name: "claude-code", machine: "local", where: "this machine", path: "/usr/local/bin/claude", added: false, programs: [{ name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }], ladders: laddersFor([], "claude-code") },
+        { key: "local:codex", name: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", added: false, programs: [{ name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true }], ladders: laddersFor([], "codex") },
       ])
     })
 
@@ -813,18 +814,18 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       const reads: SetUpReads = {
         ...READING,
         listed,
+        ladders: laddersFor([], "claude-code")!,
         programs: new Map<string, ProgramsRead>([
           ["devbox", { kind: "read", found: [found("claude-code", "/home/fern/.local/bin/claude")] }],
           ["local", { kind: "read", found: [found("claude-code", "/usr/local/bin/claude"), found("pi", "/usr/local/bin/pi")] }],
         ]),
       }
       const shown = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, reads))
-      expect(shown.lines.map((line) => [line.name, line.where, line.listed, line.entry])).toEqual([
-        ["claude-code", "devbox", true, { name: "claude-code-devbox", kind: "claude-code", machine: "devbox", executable: "/home/fern/.local/bin/claude", on: true }],
-        ["claude-code", "this machine", false, { name: "claude-code-local", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }],
-        ["pi", "this machine", false, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }],
+      expect(shown.lines.map((line) => [line.name, line.where, line.added, line.programs, line.ladders])).toEqual([
+        ["claude-code", "devbox", true, null, null],
+        ["claude-code", "this machine", false, [...(listed as readonly Json[]), { name: "claude-code-local", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }], null],
+        ["pi", "this machine", false, [...(listed as readonly Json[]), { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }], null],
       ])
-      expect(programsWith(listed, shown.lines[2]!.entry)).toEqual([...(listed as readonly Json[]), shown.lines[2]!.entry])
     })
 
     test("a machine still being read says so, one that could not be read says why, and one with none found says that", () => {
