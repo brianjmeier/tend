@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react"
 
 import { KIT } from "../../../../packages/kit/src/kit"
 import type { Part } from "../../../../packages/kit/src/part"
-import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import type { Act } from "../../../../packages/view/src/index"
 import { Description } from "../descriptions/description"
 import { LiveData } from "../descriptions/live"
@@ -42,7 +42,7 @@ const actWords = (act: Act): string => {
 
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
-  const data = useMemo(fixture, [])
+  const data = useMemo(linkDownFixture, [])
   return (
     <LiveData live={{ data, now: FIXTURE_NOW, act: (act) => setPressed(actWords(act)) }}>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

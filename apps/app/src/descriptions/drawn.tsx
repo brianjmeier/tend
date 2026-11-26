@@ -12,21 +12,26 @@ import { DrawnColumn } from "./parts/column/column"
 import { DrawnCombobox } from "./parts/combobox/combobox"
 import { DrawnComment } from "./parts/comment/comment"
 import { DrawnConfirm } from "./parts/confirm/confirm"
+import { DrawnDecision } from "./parts/decision/decision"
 import { DrawnEmpty } from "./parts/empty/empty"
 import { DrawnFile } from "./parts/file/file"
 import { DrawnFolderField } from "./parts/folderfield/folderfield"
 import { DrawnKeyField } from "./parts/keyfield/keyfield"
 import { DrawnLabel } from "./parts/label/label"
 import { DrawnListField } from "./parts/listfield/listfield"
+import { DrawnMachines } from "./parts/machines/machines"
 import { DrawnMenu } from "./parts/menu/menu"
 import { DrawnMeter } from "./parts/meter/meter"
+import { DrawnNeed } from "./parts/need/need"
 import { DrawnNumberField } from "./parts/numberfield/numberfield"
 import { DrawnOverlay } from "./parts/overlay/overlay"
 import { DrawnPicker } from "./parts/picker/picker"
+import { DrawnPlot } from "./parts/plot/plot"
 import { DrawnPress } from "./parts/press/press"
 import { DrawnReadField } from "./parts/readfield/readfield"
 import { DrawnReading } from "./parts/reading/reading"
 import { DrawnRecord } from "./parts/record/record"
+import { DrawnSays } from "./parts/says/says"
 import { DrawnSecretField } from "./parts/secretfield/secretfield"
 import { DrawnSection } from "./parts/section/section"
 import { DrawnSheet } from "./parts/sheet/sheet"
@@ -38,6 +43,7 @@ import { DrawnTabs } from "./parts/tabs/tabs"
 import { DrawnTerminal } from "./parts/terminal/terminal"
 import { DrawnText } from "./parts/text/text"
 import { DrawnTextField } from "./parts/textfield/textfield"
+import { DrawnTie } from "./parts/tie/tie"
 import { DrawnTip } from "./parts/tip/tip"
 import { DrawnTitle } from "./parts/title/title"
 import { DrawnToast } from "./parts/toast/toast"
@@ -82,6 +88,12 @@ const DRAWINGS = {
   Terminal: DrawnTerminal,
   Sketch: DrawnSketch,
   Comment: DrawnComment,
+  Says: DrawnSays,
+  Need: DrawnNeed,
+  Plot: DrawnPlot,
+  Decision: DrawnDecision,
+  Machines: DrawnMachines,
+  Tie: DrawnTie,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const DRAWN = Object.values(DRAWINGS)
