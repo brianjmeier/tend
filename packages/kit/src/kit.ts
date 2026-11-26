@@ -16,6 +16,7 @@ import { Decision } from "./parts/decision/decision"
 import { Empty } from "./parts/empty/empty"
 import { FilePart } from "./parts/file/file"
 import { FolderField } from "./parts/folderfield/folderfield"
+import { Hold } from "./parts/hold/hold"
 import { KeyField } from "./parts/keyfield/keyfield"
 import { Label } from "./parts/label/label"
 import { ListField } from "./parts/listfield/listfield"
@@ -26,6 +27,7 @@ import { Need } from "./parts/need/need"
 import { NumberField } from "./parts/numberfield/numberfield"
 import { Overlay } from "./parts/overlay/overlay"
 import { Picker } from "./parts/picker/picker"
+import { Piece } from "./parts/piece/piece"
 import { Plot } from "./parts/plot/plot"
 import { Press } from "./parts/press/press"
 import { ReadField } from "./parts/readfield/readfield"
@@ -48,7 +50,7 @@ import { Tip } from "./parts/tip/tip"
 import { Title } from "./parts/title/title"
 import { Toast } from "./parts/toast/toast"
 
-const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie] as const
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold] as const
 
 export type PartName = (typeof PARTS)[number]["name"]
 

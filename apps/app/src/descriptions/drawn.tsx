@@ -16,6 +16,7 @@ import { DrawnDecision } from "./parts/decision/decision"
 import { DrawnEmpty } from "./parts/empty/empty"
 import { DrawnFile } from "./parts/file/file"
 import { DrawnFolderField } from "./parts/folderfield/folderfield"
+import { DrawnHold } from "./parts/hold/hold"
 import { DrawnKeyField } from "./parts/keyfield/keyfield"
 import { DrawnLabel } from "./parts/label/label"
 import { DrawnListField } from "./parts/listfield/listfield"
@@ -26,6 +27,7 @@ import { DrawnNeed } from "./parts/need/need"
 import { DrawnNumberField } from "./parts/numberfield/numberfield"
 import { DrawnOverlay } from "./parts/overlay/overlay"
 import { DrawnPicker } from "./parts/picker/picker"
+import { DrawnPiece } from "./parts/piece/piece"
 import { DrawnPlot } from "./parts/plot/plot"
 import { DrawnPress } from "./parts/press/press"
 import { DrawnReadField } from "./parts/readfield/readfield"
@@ -94,6 +96,8 @@ const DRAWINGS = {
   Decision: DrawnDecision,
   Machines: DrawnMachines,
   Tie: DrawnTie,
+  Piece: DrawnPiece,
+  Hold: DrawnHold,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const DRAWN = Object.values(DRAWINGS)

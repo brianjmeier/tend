@@ -1,0 +1,17 @@
+import { z } from "zod/v4"
+
+import { Do } from "../../do"
+import { part, words } from "../../part"
+import { SIGNED } from "./hold.signature"
+
+export const Hold = part({
+  name: "Hold",
+  description: "Something a Safety reviewer is holding, named by the reviewer's Tendy: what it holds and why, with a press to let it go ahead and one to keep it held.",
+  props: z.object({ by: words, what: words, why: words, lift: Do.ref, keep: Do.ref }),
+  holds: "none",
+  signed: SIGNED,
+  sample: {
+    text: 'root = Hold("t-pale-rush", "reed\'s migration of the charges table", "It drops a column three services still read.", @Do("lift-migration"), @Do("keep-migration"))',
+    narrow: false,
+  },
+})
