@@ -1,0 +1,14 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup } from "@testing-library/react"
+
+import { drawnFrom } from "../seen"
+
+afterEach(cleanup)
+
+test("an Empty says there is nothing here under its title", () => {
+  const view = drawnFrom('root = Empty("Nothing is growing here yet", "Say the word, and I begin.")')
+  expect(view.getByRole("heading", { name: "Nothing is growing here yet" })).toBeTruthy()
+  expect(view.getByText("Say the word, and I begin.")).toBeTruthy()
+})
