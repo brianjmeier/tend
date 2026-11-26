@@ -12,6 +12,10 @@ export type Notice = { readonly words: string; readonly tone: Tone }
 
 const TONE_LOOK: Readonly<Record<Tone, string>> = { error: "text-red", info: "text-faint" }
 
+export const NOTICE_LOOK: Readonly<Record<Tone, string>> = { error: "text-red", info: "text-muted" }
+
+export const noticeRole = (tone: Tone): "alert" | "status" => (tone === "error" ? "alert" : "status")
+
 function Toast({ notice, onPress }: { readonly notice: Notice; readonly onPress: () => void }) {
   const timers = useTimers()
   const [startedAt] = useState(() => timers.now())

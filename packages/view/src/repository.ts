@@ -50,4 +50,6 @@ export const spawnRepositoryOf = (data: Data, garden: TendyId, role: RoleId): Sp
   return { kind: "asks", title: `The repository ${name}'s Tendies work in`, words: `${name} has none yet. The one you choose is kept for ${name}.`, where: `${name}'s machine` }
 }
 
+export const repositoryName = (repository: string): string => repository.replace(/\/+$/, "").split(/[/:]/).at(-1)!.replace(/\.git$/, "")
+
 export const repositoryNeeded = (repository: SpawnRepository, given: string): boolean => repository.kind === "asks" && given.trim() === ""

@@ -4,6 +4,7 @@ import { useState, type KeyboardEvent, type ReactNode } from "react"
 import type { Choice } from "../../../../packages/view/src/index"
 import { cx, Icon, type IconName } from "./icons"
 import { FOCUS_RING, Kbd, pressClass } from "./primitives"
+import { NOTICE_LOOK, noticeRole, type Notice } from "./refusal"
 
 export function Intake({
   title,
@@ -13,7 +14,7 @@ export function Intake({
   hint,
   canSubmit,
   busy,
-  refusal,
+  notice,
   onSubmit,
   foot,
 }: {
@@ -24,7 +25,7 @@ export function Intake({
   readonly hint: string
   readonly canSubmit: boolean
   readonly busy: boolean
-  readonly refusal: string | null
+  readonly notice: Notice | null
   readonly onSubmit: () => void
   readonly foot: ReactNode
 }) {
@@ -39,7 +40,11 @@ export function Intake({
       <div className="text-[14px] font-semibold text-ink">{title}</div>
       <div className="mt-[10px] flex flex-col gap-3">
         {children}
-        {refusal === null ? null : <div className="text-meta text-red">{refusal}</div>}
+        {notice === null ? null : (
+          <div role={noticeRole(notice.tone)} data-tone={notice.tone} className={cx("text-meta", NOTICE_LOOK[notice.tone])}>
+            {notice.words}
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <span className="flex flex-1 items-center gap-1 text-meta text-faint">
             <Kbd>⌘↵</Kbd> {hint}

@@ -546,7 +546,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(dialog).getByText("no procedure tendies.start")).toBeDefined()
   })
 
-  test("a Builder spawned where no repository is chosen asks for one; the one given is kept for that garden before the start, and a refused write stays in the dialog in the daemon's words with nothing started", async () => {
+  test("a Builder spawned where no repository is chosen asks for one; the one given is kept for that garden before the start, a refused write stays in the dialog in the daemon's words with nothing started, and a write that waits for a link says in the informing tone that nothing was started", async () => {
     const spawned = async (write: () => ReturnType<typeof answered>) => {
       const data = fixture()
       const none = { ...data, repositories: data.repositories.map((one) => ({ ...one, repository: "", from: { kind: "default" }, above: { kind: "default" } }) as const) }
@@ -562,7 +562,7 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
       await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
       await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
-      const shown = { order: client.calls.map((call) => call.name).filter((name) => name === "settings.write" || name === "tendies.start"), writes: callsTo(client, "settings.write"), starts: callsTo(client, "tendies.start").length, open: body().queryByRole("dialog", { name: "Spawn a Tendy in Home" }) !== null, words: dialog.textContent }
+      const shown = { order: client.calls.map((call) => call.name).filter((name) => name === "settings.write" || name === "tendies.start"), writes: callsTo(client, "settings.write"), starts: callsTo(client, "tendies.start").length, open: body().queryByRole("dialog", { name: "Spawn a Tendy in Home" }) !== null, words: dialog.textContent, told: within(dialog).queryByRole("status")?.textContent ?? null }
       view.unmount()
       return { waited, ...shown }
     }
@@ -571,6 +571,8 @@ describe("the garden shell on the daemon's data", () => {
     const refused = await spawned(() => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }))
     expect([kept.waited, kept.order, kept.writes, kept.open]).toEqual([true, ["settings.write", "tendies.start"], [{ tendy: JUNIPER, id: "repository", path: [], value: "git@github.com:you/shelf.git" }], false])
     expect([refused.starts, refused.open, refused.words?.includes(why)]).toEqual([0, true, true])
+    const held = await spawned(() => waiting("c-1", "devbox"))
+    expect([held.starts, held.open, held.told]).toEqual([0, true, "The repository waits for the link to devbox, so nothing was started: spawn it again once devbox is linked."])
   })
 
   test("a name typed in the spawn dialog goes with the start, and a name the daemon refuses stays in the dialog with its words", async () => {

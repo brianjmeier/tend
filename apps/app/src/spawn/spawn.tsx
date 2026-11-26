@@ -2,16 +2,17 @@ import { useRef, useState } from "react"
 
 import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
-import { repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
+import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
 import { cx, Icon } from "../kit/icons"
 import { Intake, IntakeChoice, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
+import type { Notice } from "../kit/refusal"
 import { FolderPicker, type FoldersOn } from "../settings/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
-export type Spawned = { readonly kind: "started" } | { readonly kind: "refused"; readonly why: string }
+export type Spawned = { readonly kind: "started" } | { readonly kind: "unstarted"; readonly notice: Notice }
 
 export type { ReadPicks } from "./use-route-picks"
 
@@ -31,8 +32,13 @@ function RepositoryAsked({ asked, given, onChoose }: { readonly asked: Extract<S
     <div data-spawn-repository="asks" className="flex flex-col gap-1">
       <div className="flex min-w-0 items-center gap-2">
         {given === "" ? null : (
-          <span title={given} className="min-w-0 truncate font-mono text-meta text-ink">
-            {given}
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span data-repository-name="" className="flex-none text-meta font-medium text-ink">
+              {repositoryName(given)}
+            </span>
+            <span title={given} className="min-w-0 truncate font-mono text-meta text-muted">
+              {given}
+            </span>
           </span>
         )}
         <Press kind="quiet" icon="folder" onClick={onChoose}>
@@ -76,7 +82,7 @@ export function SpawnTendyDialog({
   const [name, setName] = useState("")
   const [brief, setBrief] = useState("")
   const [busy, setBusy] = useState(false)
-  const [refusal, setRefusal] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const [picking, setPicking] = useState(false)
   const [given, setGiven] = useState("")
   const [choosing, setChoosing] = useState(false)
@@ -90,10 +96,10 @@ export function SpawnTendyDialog({
   const start = async () => {
     if (busy || role === null || !startable) return
     setBusy(true)
-    setRefusal(null)
+    setNotice(null)
     const spawned = await onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), repository.kind === "asks" ? given.trim() : null)
     if (spawned.kind === "started") return
-    setRefusal(spawned.why)
+    setNotice(spawned.notice)
     setBusy(false)
   }
   const cancel = () => {
@@ -123,7 +129,7 @@ export function SpawnTendyDialog({
           hint="start"
           canSubmit={startable}
           busy={busy}
-          refusal={refusal}
+          notice={notice}
           onSubmit={() => void start()}
           foot={
             <Press kind="ghost" icon="x" onClick={cancel}>

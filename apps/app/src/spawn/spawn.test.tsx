@@ -130,7 +130,7 @@ describe("the Spawn a Tendy dialog", () => {
 
   test("a refused name stays open, shows the refusal's words, and keeps the name typed", async () => {
     const why = "shelf keeper is taken by shelf keeper: type a name no other Tendy here goes by."
-    const { dialog } = dialogWith(roles("Builder"), { kind: "refused", why })
+    const { dialog } = dialogWith(roles("Builder"), { kind: "unstarted", notice: { words: why, tone: "error" } })
     fireEvent.input(nameBox(dialog()), { target: { value: "shelf keeper" } })
     await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
@@ -145,7 +145,7 @@ describe("the Spawn a Tendy dialog", () => {
   })
 
   test("a refused start stays open, says why, keeps the words, and may be tried again", async () => {
-    const { started, dialog } = dialogWith(roles("Builder"), { kind: "refused", why: "the daemon does not serve tendies.start" })
+    const { started, dialog } = dialogWith(roles("Builder"), { kind: "unstarted", notice: { words: "the daemon does not serve tendies.start", tone: "error" } })
     await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect(within(dialog()).getByText("the daemon does not serve tendies.start")).toBeDefined()
@@ -204,7 +204,7 @@ describe("where the new Tendy runs", () => {
 
   test("a start on a machine whose link is down is answered by the daemon's refusal, shown in the dialog", async () => {
     const why = "the link to devbox is down, so tendies.start got no answer"
-    const { placed, dialog } = dialogOn(roles("Builder"), { kind: "refused", why }, TWO_MACHINES, "devbox", SERVING, IN_FOLDERS)
+    const { placed, dialog } = dialogOn(roles("Builder"), { kind: "unstarted", notice: { words: why, tone: "error" } }, TWO_MACHINES, "devbox", SERVING, IN_FOLDERS)
     await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect([placed, within(dialog()).getByText(why) !== null]).toEqual([["devbox"], true])
@@ -308,5 +308,43 @@ describe("the repository the new Tendy works in", () => {
     expect(within(dialog()).getAllByRole("button").every((press) => press.querySelector("svg") !== null)).toBe(true)
     await act(async () => fireEvent.click(spawnPress(dialog())))
     expect(repositories).toEqual(["git@github.com:you/shelf.git"])
+  })
+
+  const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" })
+
+  const given = async (dialog: () => HTMLElement, view: ReturnType<typeof render>, typedIn: string) => {
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" }))
+    const picker = view.getByRole("dialog", { name: "The repository Home's Tendies work in" })
+    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: typedIn } })
+    await act(async () => fireEvent.click(within(picker).getAllByRole("button").find((press) => press.textContent?.startsWith("Choose"))!))
+  }
+
+  test("a repository given is led by its name, so however long its path is cut, which one it is stays readable", async () => {
+    const long = "/Users/you/code/clients/the-long-running-client/archive/2026/shelf"
+    const { dialog, view } = dialogOn(roles("Builder"), { kind: "started" }, ONE_MACHINE, "local", SERVING, ASKS)
+    await given(dialog, view, long)
+    const shown = dialog().querySelector("[data-spawn-repository='asks']")!
+    expect([shown.querySelector("[data-repository-name]")?.textContent, shown.querySelector(`[title='${long}']`)?.textContent]).toEqual(["shelf", long])
+    view.unmount()
+    const address = dialogOn(roles("Builder"), { kind: "started" }, ONE_MACHINE, "local", SERVING, ASKS)
+    await given(address.dialog, address.view, "git@github.com:you/shelf.git")
+    expect(address.dialog().querySelector("[data-repository-name]")?.textContent).toBe("shelf")
+  })
+
+  test("a start answered that nothing was started because the repository waits for a link says so in the informing tone, not as a refusal, and stays open to spawn again", async () => {
+    const words = "The repository waits for the link to devbox, so nothing was started: spawn it again once devbox is linked."
+    const { dialog, view } = dialogOn(roles("Builder"), { kind: "unstarted", notice: { words, tone: "info" } }, ONE_MACHINE, "local", SERVING, ASKS)
+    await typed(dialog(), "Tidy the README")
+    await given(dialog, view, "git@github.com:you/shelf.git")
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    const told = within(dialog()).getByRole("status")
+    expect([told.textContent, told.dataset.tone, within(dialog()).queryByRole("alert"), spawnPress(dialog()).disabled]).toEqual([words, "info", null, false])
+  })
+
+  test("a refused start is shown as a refusal", async () => {
+    const { dialog } = dialogOn(roles("Builder"), { kind: "unstarted", notice: { words: "no procedure tendies.start", tone: "error" } }, ONE_MACHINE, "local", SERVING, IN_FOLDERS)
+    await typed(dialog(), "Tidy the README")
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    expect([within(dialog()).getByRole("alert").textContent, within(dialog()).getByRole("alert").dataset.tone]).toEqual(["no procedure tendies.start", "error"])
   })
 })

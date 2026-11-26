@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
-import type { Client, Refused, Waits } from "../../../packages/client/src/index"
+import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
 import { REPOSITORY, startedBy, type Answer, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
-import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
+import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
 import type { Clock, Ids } from "../../../packages/world/src/index"
@@ -351,11 +351,13 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const readPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : picksOf(await client.call("tendies.picks", { kind: "start", parent: startingId, role, machine }))), [client, startingId])
 
   const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null): Promise<Spawned> => {
-    const unkept = repository === null ? null : noticeOf(await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository }))
-    if (unkept !== null) return { kind: "refused", why: unkept }
+    const kept = repository === null ? null : await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository })
+    if (kept !== null && isWaits(kept)) return { kind: "unstarted", notice: { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: spawn it again once ${kept.machine} is linked.`, tone: "info" } }
+    const unkept = kept === null ? null : noticeOf(kept)
+    if (unkept !== null) return { kind: "unstarted", notice: { words: unkept, tone: "error" } }
     const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route }))
-    if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
-    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
+    if (outcome.kind === "refused") return { kind: "unstarted", notice: { words: outcome.why, tone: "error" } }
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "unstarted", notice: { words: outcome.answer.refusal.why, tone: "error" } }
     setStarting(null)
     const waitsFor = waitsForOf(outcome)
     if (waitsFor !== null) {
