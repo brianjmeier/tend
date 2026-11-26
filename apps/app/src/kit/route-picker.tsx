@@ -316,9 +316,12 @@ function Picker({ title, picks, chosen, ladders, opens, host, working, onChoose,
   const under = rows[at] ?? null
   const optionId = (row: Row): string => `${ids}-${row.key}`
   const underId = under === null ? null : optionId(under)
+  const underLevel = under !== null && under.press.kind === "effort"
   useEffect(() => {
-    if (underId !== null) document.getElementById(underId)?.scrollIntoView?.({ block: "nearest" })
-  }, [underId])
+    const row = underId === null ? null : document.getElementById(underId)
+    const shown = underLevel ? (row?.closest('[role="group"]') ?? row) : row
+    shown?.scrollIntoView?.({ block: "nearest" })
+  }, [underId, underLevel])
   const choose = (choice: RouteChoice): void => {
     const model = recorded(choice)
     if (model !== null) host.recents.note(model)

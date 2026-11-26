@@ -156,6 +156,15 @@ describe("a program's name", () => {
     expect(typedOf(FIELDS[1]!.control, " pi ")).toBe("pi")
   })
 
+  test("a path belongs to its kind and machine: choosing another of either empties it, and choosing the same again keeps it", () => {
+    const WITH_PATH: readonly ItemField[] = [...FIELDS, { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] }, when: null }]
+    const held = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/opt/claude" }
+    expect(chosenIn(WITH_PATH, held, ["kind"], "codex")).toEqual({ name: "codex", kind: "codex", machine: "local", executable: "" })
+    expect(chosenIn(WITH_PATH, held, ["machine"], "devbox")).toEqual({ ...held, machine: "devbox", executable: "" })
+    expect(chosenIn(WITH_PATH, held, ["kind"], "claude-code")).toEqual(held)
+    expect(chosenIn(WITH_PATH, held, ["executable"], "/usr/bin/claude")).toEqual({ ...held, executable: "/usr/bin/claude" })
+  })
+
   test("a name filled from the kind follows the kind chosen next, until the person types one", () => {
     expect(chosenIn(FIELDS, { name: "claude-code", kind: "claude-code" }, ["kind"], "codex")).toEqual({ name: "codex", kind: "codex" })
     expect(chosenIn(FIELDS, { name: "claude-work", kind: "claude-code" }, ["kind"], "codex")).toEqual({ name: "claude-work", kind: "codex" })

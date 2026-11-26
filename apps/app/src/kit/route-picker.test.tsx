@@ -108,6 +108,19 @@ describe("the route picker", () => {
     expect(scrolled).toEqual(["spare", "Haiku X"])
   })
 
+  test("a level under the cursor brings all of its model's levels into view, not the one row", () => {
+    const { dialog } = shown(READ(PICKS), null, "none")
+    fireEvent.click(within(dialog).getByRole("option", { name: "Opus X" }))
+    const scrolled: string[] = []
+    const levels = within(dialog).getByRole("group", { name: "Effort of Opus X" })
+    levels.scrollIntoView = () => void scrolled.push("Effort of Opus X")
+    within(levels).getAllByRole("option").forEach((row) => {
+      row.scrollIntoView = () => void scrolled.push(row.textContent ?? "")
+    })
+    fireEvent.keyDown(within(dialog).getByRole("listbox"), { key: "ArrowDown" })
+    expect(scrolled).toEqual(["Effort of Opus X"])
+  })
+
   test("a model with no levels shows no effort choice and is chosen at once; so is the program's own choice", () => {
     const { chose, dialog } = shown(READ(PICKS), null, "none")
     fireEvent.click(within(dialog).getByRole("option", { name: "Haiku X" }))

@@ -31,9 +31,13 @@ export const trimmedOf = (fields: readonly ItemField[], item: Json): Json =>
 
 const filledFrom = (field: ItemField, path: readonly string[]): boolean => field.control.kind === "programName" && field.control.program.join(".") === path.join(".")
 
+const pathOf = (field: ItemField, path: readonly string[]): boolean => field.control.kind === "executable" && [field.control.machine, field.control.program].some((one) => one.join(".") === path.join("."))
+
 export const chosenIn = (fields: readonly ItemField[], item: Json, path: readonly string[], value: Json): Json => {
-  const untyped = ["", textIn(valueAt(item, path))]
-  return fields.filter((field) => filledFrom(field, path) && untyped.includes(textIn(valueAt(item, field.path)))).reduce((whole, field) => itemWith(whole, field.path, value), itemWith(item, path, value))
+  const was = valueAt(item, path)
+  const untyped = ["", textIn(was)]
+  const named = fields.filter((field) => filledFrom(field, path) && untyped.includes(textIn(valueAt(item, field.path)))).reduce((whole, field) => itemWith(whole, field.path, value), itemWith(item, path, value))
+  return was === value ? named : fields.filter((field) => pathOf(field, path)).reduce((whole, field) => itemWith(whole, field.path, ""), named)
 }
 
 export type FieldNote = { readonly kind: "empty" | "wrong"; readonly words: string }
