@@ -2,6 +2,7 @@ import { z } from "zod/v4"
 
 import { Do } from "../../do"
 import { part, words } from "../../part"
+import { SIGNED } from "./press.signature"
 
 export const GLYPHS = ["plus", "check", "x", "search", "settings", "home", "leaf", "play", "pencil", "folder", "file", "external", "archive", "retry", "health", "terminal", "users", "list", "clock", "inbox"] as const
 
@@ -12,5 +13,6 @@ export const Press = part({
   description: "Something to press: a glyph beside a word, never one without the other.",
   props: z.object({ word: words, glyph: z.enum(GLYPHS), does: Do.ref }),
   holds: "none",
+  signed: SIGNED,
   sample: { text: 'root = Stack("row", [Press("Open", "plus", @Do("open")), Press("Settings", "settings", @Do("settings"))])', narrow: false },
 })
