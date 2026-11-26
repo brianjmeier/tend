@@ -31,6 +31,7 @@ const SCRATCH: &str = "TEND_SEAL_SCRATCH";
 const TOP_PAGE: &str = "/seal/top.html";
 const TOP: &str = include_str!("seal/top.html");
 const TOP_SCRIPT: &str = include_str!("seal/top.js");
+const EARLY_SCRIPT: &str = include_str!("seal/early.js");
 const FRAME_SCRIPT: &str = include_str!("seal/frame.js");
 const CONTRACT: &str = include_str!("../../../packages/protocol/src/page-contract.json");
 const FRAMING_BUILT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.cache/seal/framing.js");
@@ -196,6 +197,7 @@ impl Assets<Wry> for Bed {
         match path {
             TOP_PAGE => Some(Cow::Borrowed(TOP.as_bytes())),
             "/seal/top.js" => Some(Cow::Borrowed(TOP_SCRIPT.as_bytes())),
+            "/seal/early.js" => Some(Cow::Borrowed(EARLY_SCRIPT.as_bytes())),
             "/seal/frames.js" => self.framing.get().map(|framing| Cow::Borrowed(framing.frames.as_bytes())),
             "/seal/framing.js" => self.framing.get().map(|framing| Cow::Borrowed(framing.code.as_bytes())),
             _ => self.built.get(key),

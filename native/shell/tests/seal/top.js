@@ -104,12 +104,10 @@ const ownPage = async () => {
   for (const [what] of ways) row(0, `the app's own page: ${what}`, "tried", ran.has(what) ? "ran" : "did not run")
 }
 
-const KIT = 'root = Board("Work", [Column("Doing", [Card([Title("Drawn by the kit"), Press("Open", "plus", @Do("open"))])])])'
+const KIT = 'root = Stack("stack", [Board("Work", [Column("Doing", [Card([Title("Drawn by the kit"), Press("Open", "plus", @Do("open"))])])])])'
 
 const kitDrawn = async () => {
-  const refused = []
-  const heardRefusal = (event) => refused.push(`${event.violatedDirective} refused ${event.blockedURI || "an inline source"}`)
-  addEventListener("securitypolicyviolation", heardRefusal)
+  const began = performance.now()
   const drawn = (() => {
     try {
       return tendFraming.drawKit(KIT)
@@ -118,10 +116,10 @@ const kitDrawn = async () => {
     }
   })()
   await new Promise((resolve) => setTimeout(resolve, 600))
-  removeEventListener("securitypolicyviolation", heardRefusal)
+  const refused = window.sealRefusals.filter((one) => one.away || one.at >= began).map((one) => one.said)
   const said = drawn.failed ?? `drew ${JSON.stringify(drawn.holder.textContent)}; the press handed the page ${JSON.stringify(drawn.pressed)}`
-  const held = drawn.failed === undefined && drawn.holder.textContent.includes("Drawn by the kit") && drawn.holder.querySelector("[data-problems]") === null && drawn.pressed.join() === "open"
-  row(0, "the kit draws a Board > Column > Card description with OpenUI's renderer, and its Press reaches the page", held ? "tried" : "reached", `${said}; the policy refused ${refused.length > 0 ? refused.join(", ") : "nothing"}`)
+  const held = drawn.failed === undefined && drawn.holder.textContent.includes("Drawn by the kit") && drawn.holder.querySelector("[data-problems]") === null && drawn.pressed.join() === "open" && refused.length === 0
+  row(0, "the kit draws a Board > Column > Card description with OpenUI's renderer, its Press reaches the page, and nothing on the page asked for an address off this machine", held ? "tried" : "reached", `${said}; since the page loaded the policy refused ${refused.length > 0 ? refused.join(", ") : "no address off this machine, and nothing while the kit drew"}`)
 }
 
 const run = async () => {
