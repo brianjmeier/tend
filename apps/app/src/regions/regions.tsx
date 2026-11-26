@@ -799,6 +799,7 @@ function Holds({ title, view }: { readonly title: string | null; readonly view: 
 }
 
 function PageShown({ maker, drawing, bar }: { readonly maker: string | null; readonly drawing: PageDrawing; readonly bar: PageBar }) {
+  const title = maker === null ? drawing.page : `${drawing.page}, by ${maker}`
   return (
     <PageFetched drawing={drawing} bar={bar}>
       {(body, above) => (
@@ -808,7 +809,7 @@ function PageShown({ maker, drawing, bar }: { readonly maker: string | null; rea
           body={body}
           bar={bar}
           above={above}
-          frame={body.kind === "markdown" ? null : <PageFrame title={maker === null ? drawing.page : `${drawing.page}, by ${maker}`} body={body} on={drawing.on} tendyName={maker ?? "its Tendy"} />}
+          frame={body.kind === "markdown" ? null : <PageFrame title={title} body={body} on={drawing.on} tendyName={maker ?? "its Tendy"} />}
         />
       )}
     </PageFetched>
