@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import { StateDot } from "./primitives"
+import { pressClass, StateDot } from "./primitives"
 import { Segmented } from "./segmented"
 import { Switch } from "./switch"
 
@@ -44,5 +44,16 @@ describe("the state dot", () => {
     const view = render(<StateDot state="needs" size={8} className="" />)
     const dot = view.container.querySelector("[data-state=needs]")!
     expect([dot.className.includes("bg-waits"), dot.className.includes("border-waits"), dot.className.includes("amber")]).toEqual([true, true, false])
+  })
+})
+
+describe("the primary press", () => {
+  test("it is leaf, the accent, with the accent's own word colour, and its focus ring stands off its edge so it shows on the leaf", () => {
+    const look = pressClass("primary").split(" ")
+    expect([look.includes("bg-accent"), look.includes("text-accent-foreground"), look.includes("bg-ink"), look.includes("focus-visible:outline-offset-2"), look.includes("focus-visible:outline-offset-0")]).toEqual([true, true, false, true, false])
+  })
+
+  test("a quiet press keeps its ring on its edge", () => {
+    expect(pressClass("quiet").split(" ").includes("focus-visible:outline-offset-0")).toBe(true)
   })
 })
