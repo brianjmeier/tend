@@ -161,12 +161,19 @@ const placeOf = (data: Data, now: number, reads: SetUpReads): SetUp => {
   return { kind: "place", question: PLACE_QUESTION, rows, chosen: chosen.machine, press: pressOf(chosen), hostsNotes: hostsNotesOf(reads.hosts) }
 }
 
+const listOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : [])
+
 const listedEntries = (listed: Json): readonly { readonly [key: string]: Json }[] => (Array.isArray(listed) ? listed.filter(isRecord).map((one) => one as { readonly [key: string]: Json }) : [])
 
-const listedName = (listed: Json, adapter: string, machine: string, path: string): string | null => {
-  const name = listedEntries(listed).find((one) => one["kind"] === adapter && one["machine"] === machine && one["executable"] === path)?.["name"]
-  return typeof name === "string" ? name : null
+type Kept = { readonly name: string; readonly on: boolean }
+
+const keptOf = (listed: Json, adapter: string, machine: string, path: string): Kept | null => {
+  const entry = listedEntries(listed).find((one) => one["kind"] === adapter && one["machine"] === machine && one["executable"] === path)
+  const name = entry?.["name"]
+  return entry === undefined || typeof name !== "string" ? null : { name, on: entry["on"] === true }
 }
+
+const turnedOn = (listed: Json, name: string): Json => listOf(listed).map((one) => (isRecord(one) && (one as { readonly [key: string]: Json })["name"] === name ? { ...one, on: true } : one))
 
 const nameFor = (listed: Json, adapter: string, machine: string): string => (listedEntries(listed).some((one) => one["name"] === adapter) ? `${adapter}-${machine}` : adapter)
 
@@ -176,19 +183,23 @@ export const programEntryOf = (listed: Json, adapter: string, machine: string, p
 
 export const programsWith = (listed: Json, entry: Json): Json => [...(Array.isArray(listed) ? listed : []), entry]
 
-const listOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : [])
+const hasRung = (ladder: { readonly [key: string]: Json }): boolean => listOf(ladder["rungs"]).length > 0
 
-export const homeRuns = (programs: Json, ladders: Json): boolean =>
-  listedEntries(programs).some((one) => one["on"] === true) && listOf(ladders).some((one) => isRecord(one) && listOf((one as { readonly [key: string]: Json })["rungs"]).length > 0)
+export const homeRuns = (programs: Json, ladders: Json): boolean => listedEntries(programs).some((one) => one["on"] === true) && listedEntries(ladders).some(hasRung)
 
-export const laddersFor = (ladders: Json, program: string): Json | null =>
-  listOf(ladders).length > 0 ? null : [{ name: "main", rungs: [{ program, credential: OWN_SIGN_IN, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }]
+const MAIN = "main"
+
+export const laddersFor = (ladders: Json, program: string): Json | null => {
+  if (listedEntries(ladders).some(hasRung)) return null
+  const others = listOf(ladders).filter((one) => !isRecord(one) || (one as { readonly [key: string]: Json })["name"] !== MAIN)
+  return [...others, { name: MAIN, rungs: [{ program, credential: OWN_SIGN_IN, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }]
+}
 
 const lineOf = (reads: SetUpReads, adapter: string, machine: string, path: string): Pick<ProgramLine, "added" | "programs" | "ladders"> => {
-  const kept = listedName(reads.listed, adapter, machine, path)
-  const entry = programEntryOf(reads.listed, adapter, machine, path)
-  const ladders = laddersFor(reads.ladders, kept ?? nameFor(reads.listed, adapter, machine))
-  return { added: kept !== null && ladders === null, programs: kept === null ? programsWith(reads.listed, entry) : null, ladders }
+  const kept = keptOf(reads.listed, adapter, machine, path)
+  const ladders = laddersFor(reads.ladders, kept?.name ?? nameFor(reads.listed, adapter, machine))
+  if (kept === null) return { added: false, programs: programsWith(reads.listed, programEntryOf(reads.listed, adapter, machine, path)), ladders }
+  return { added: kept.on && ladders === null, programs: kept.on ? null : turnedOn(reads.listed, kept.name), ladders }
 }
 
 export const linkedNamed = (linked: Json, name: string, host: string): Json => ({ ...(isRecord(linked) ? (linked as { readonly [key: string]: Json }) : {}), [name]: host })

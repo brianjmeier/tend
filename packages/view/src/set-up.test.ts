@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import type { MachineEntry, MachineLink } from "../../protocol/src/index"
+import type { Json, MachineEntry, MachineLink } from "../../protocol/src/index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import { phoneWordsFor } from "./phone-line"
 import { ALL_LINKED, homeElsewhereShown, homeRuns, laddersFor, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen } from "./set-up"
@@ -129,5 +129,12 @@ describe("whether Home can answer", () => {
     expect(laddersFor([], "pi")).toEqual([{ name: "main", rungs: [{ program: "pi", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }])
     expect(laddersFor(null, "pi")).toEqual(laddersFor([], "pi"))
     expect(laddersFor([LADDER], "pi")).toBeNull()
+  })
+
+  test("where no kept ladder has a rung, the ladder is added beside the ones kept, in place of an empty one of its name", () => {
+    const empty = { ...LADDER, rungs: [] }
+    const main = (laddersFor([], "pi") as readonly Json[])[0]!
+    expect(laddersFor([empty], "pi")).toEqual([empty, main])
+    expect(laddersFor([{ ...empty, name: "main" }, empty], "pi")).toEqual([empty, main])
   })
 })

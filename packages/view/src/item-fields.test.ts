@@ -155,6 +155,11 @@ describe("a program's name", () => {
     expect(chosenIn(FIELDS, { name: "", kind: "pi" }, ["name"], "mine")).toEqual({ name: "mine", kind: "pi" })
     expect(typedOf(FIELDS[1]!.control, " pi ")).toBe("pi")
   })
+
+  test("a name filled from the kind follows the kind chosen next, until the person types one", () => {
+    expect(chosenIn(FIELDS, { name: "claude-code", kind: "claude-code" }, ["kind"], "codex")).toEqual({ name: "codex", kind: "codex" })
+    expect(chosenIn(FIELDS, { name: "claude-work", kind: "claude-code" }, ["kind"], "codex")).toEqual({ name: "claude-work", kind: "codex" })
+  })
 })
 
 describe("a program's path", () => {

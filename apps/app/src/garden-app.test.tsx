@@ -1120,6 +1120,14 @@ describe("the garden shell on the daemon's data", () => {
         expect(body().queryByRole("heading", { name: "Which programs should Tendies use?" })).toBeNull()
       })
 
+      test("until Home's settings are read no program is offered, so a press never writes over what Home keeps", async () => {
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]) } })
+        await startedThen(client, homeOn("local"))
+        await waitFor(() => expect(inputsOf(client.calls, "machines.programs")).toHaveLength(1))
+        await act(async () => frame())
+        expect([programRows(), body().getByRole("status").textContent, body().getByRole("button", { name: "Open Home" }).tagName]).toEqual([[], "Looking for programs.", "BUTTON"])
+      })
+
       test("a press, where Home keeps no ladder, adds the program and then one ladder named main that serves every role on it", async () => {
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": WRITTEN } })
         await startedThen(client, homeOn("local"))

@@ -828,6 +828,17 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       ])
     })
 
+    test("a program kept but turned off is offered again, and its press turns it on", () => {
+      const off = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: false }
+      const pi = { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }
+      const reads: SetUpReads = { ...READING, listed: [off, pi], ladders: laddersFor([], "pi")!, programs: new Map<string, ProgramsRead>([["local", { kind: "read", found: [found("claude-code", "/usr/local/bin/claude"), found("pi", "/usr/local/bin/pi")] }]]) }
+      const shown = programsIn(setUpOf(home("local"), FIXTURE_NOW, reads))
+      expect(shown.lines.map((line) => [line.name, line.added, line.programs, line.ladders])).toEqual([
+        ["claude-code", false, [{ ...off, on: true }, pi], null],
+        ["pi", true, null, null],
+      ])
+    })
+
     test("a machine still being read says so, one that could not be read says why, and one with none found says that", () => {
       const reads: SetUpReads = { ...READING, programs: new Map<string, ProgramsRead>([["devbox", { kind: "refused", why: "the link to devbox gave no answer" }]]) }
       const reading = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, reads))

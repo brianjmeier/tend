@@ -29,14 +29,16 @@ export const homeNeedsSetUp = async (client: Client): Promise<boolean> => {
   return outcome.kind === "answer" && !homeRuns(valueIn(outcome.answer, PROGRAMS), valueIn(outcome.answer, LADDERS))
 }
 
+const NOTHING_READ: ReadonlyMap<string, ProgramsRead> = new Map()
+
 export type SetUpRead = { readonly shown: SetUp; readonly readLinks: () => Promise<void>; readonly readListed: () => Promise<void> }
 
 export const useSetUp = (client: Client, data: Data, now: number, every: Every, chosen: string | null): SetUpRead => {
   const [hosts, setHosts] = useState<HostsRead>({ kind: "reading" })
   const { links, read: readLinks } = useMachineLinks(client, every, data, (heard) => linksSettling(data, now, heard))
   const [programs, setPrograms] = useState<ReadonlyMap<string, ProgramsRead>>(new Map())
-  const [listed, setListed] = useState<readonly ListedSetting[]>([])
-  const shown = setUpOf(data, now, { hosts, links, chosen, programs, listed: valueIn(listed, PROGRAMS), ladders: valueIn(listed, LADDERS) })
+  const [listed, setListed] = useState<readonly ListedSetting[] | null>(null)
+  const shown = setUpOf(data, now, listed === null ? { hosts, links, chosen, programs: NOTHING_READ, listed: [], ladders: [] } : { hosts, links, chosen, programs, listed: valueIn(listed, PROGRAMS), ladders: valueIn(listed, LADDERS) })
   const home = shown.kind === "programs" ? shown.home : null
   const homeId = home?.id ?? null
   const reading = home === null ? null : setUpMachinesOf(data, home).join(" ")
