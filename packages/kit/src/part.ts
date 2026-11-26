@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { component, type Component } from "./language"
+import { component, Do, type Component } from "./language"
 import type { Signed } from "./signature"
 
 export type Holds = "none" | "any" | readonly string[]
@@ -36,6 +36,8 @@ export const part = <const N extends string, S extends z.ZodObject>(shape: { rea
   sample: shape.sample,
   signed: shape.signed,
 })
+
+export const actionsOf = (one: Part): readonly string[] => Object.entries(one.props.shape as Readonly<Record<string, z.ZodType>>).flatMap(([key, schema]) => (schema === Do.ref ? [key] : []))
 
 export const words = z.string().min(1)
 

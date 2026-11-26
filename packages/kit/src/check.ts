@@ -1,8 +1,8 @@
 import type { z } from "zod/v4"
 
-import { KIT, KIT_LANGUAGE, KIT_ROOT } from "./kit"
+import { KIT_LANGUAGE, KIT_ROOT, partNamed } from "./kit"
 import { depthOf, doesIn, Do, placedIn, saidIn, type Parsed, type Said } from "./language"
-import type { Holds, Part } from "./part"
+import { actionsOf, type Holds, type Part } from "./part"
 
 export const DEEPEST = 64
 
@@ -25,11 +25,9 @@ const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
 
 const isWord = (value: unknown): boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean"
 
-const BY_NAME: ReadonlyMap<string, Part> = new Map(KIT.map((one) => [one.name, one]))
-
 const shapeOf = (part: Part): Readonly<Record<string, z.ZodType>> => part.props.shape as Readonly<Record<string, z.ZodType>>
 
-const isAction = (part: Part, key: string): boolean => shapeOf(part)[key] === Do.ref
+const isAction = (part: Part, key: string): boolean => actionsOf(part).includes(key)
 
 const whatSaid = (said: Said): string => (said.kind === "call" ? `calls @${said.name}` : said.says)
 
@@ -100,7 +98,7 @@ const walked = (value: unknown, statement: string): readonly Found[] => {
   const placed = placedIn(value)
   if (placed === null) return []
   const here = placed.statement ?? statement
-  const part = BY_NAME.get(placed.part)
+  const part = partNamed(placed.part)
   const own = part === undefined ? [] : foundIn(part, placed.props, (message) => ({ about: "part", statement: here, part: placed.part, message }))
   return [...own, ...Object.values(placed.props).flatMap((each) => walked(each, here))]
 }
@@ -167,6 +165,6 @@ export const drawable = (part: Part, props: Readonly<Record<string, unknown>>): 
 
 export const drawsAs = (child: unknown): boolean => {
   const placed = placedIn(child)
-  const part = placed === null ? undefined : BY_NAME.get(placed.part)
+  const part = placed === null ? undefined : partNamed(placed.part)
   return placed !== null && part !== undefined && drawable(part, placed.props)
 }

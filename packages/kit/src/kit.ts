@@ -57,3 +57,7 @@ export const KIT: readonly Part[] = PARTS
 export const KIT_ROOT = Stack.name
 
 export const KIT_LANGUAGE = languageOf(KIT, KIT_ROOT)
+
+const BY_NAME: ReadonlyMap<string, Part> = new Map(KIT.map((one) => [one.name, one]))
+
+export const partNamed = (name: string): Part | undefined => BY_NAME.get(name)

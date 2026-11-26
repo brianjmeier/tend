@@ -1,6 +1,6 @@
-import { KIT_LANGUAGE } from "./kit"
+import { KIT_LANGUAGE, partNamed } from "./kit"
 import { placedIn, saidIn, type Placed } from "./language"
-import { Press } from "./parts/press/press"
+import { actionsOf } from "./part"
 
 export type Pressable = { readonly word: string; readonly what: string }
 
@@ -10,15 +10,16 @@ const placedDeepIn = (value: unknown): readonly Placed[] => {
   return placed === null ? [] : [placed, ...Object.values(placed.props).flatMap(placedDeepIn)]
 }
 
-const doesOf = (value: unknown): string | null => {
+const doesOf = (value: unknown): readonly string[] => {
   const said = saidIn(value)
-  return said !== null && said.kind === "call" ? said.does : null
+  return said !== null && said.kind === "call" && said.does !== null ? [said.does] : []
 }
 
-export const pressesIn = (text: string): readonly Pressable[] =>
-  placedDeepIn(KIT_LANGUAGE.parse(text).root).flatMap((placed): readonly Pressable[] => {
-    if (placed.part !== Press.name) return []
-    const word = placed.props.word
-    const what = doesOf(placed.props.does)
-    return typeof word === "string" && what !== null ? [{ word, what }] : []
-  })
+const pressesOf = (placed: Placed): readonly Pressable[] => {
+  const part = partNamed(placed.part)
+  const word = Object.values(placed.props).find((value) => typeof value === "string")
+  if (part === undefined || typeof word !== "string") return []
+  return actionsOf(part).flatMap((key) => doesOf(placed.props[key]).map((what) => ({ word, what })))
+}
+
+export const pressesIn = (text: string): readonly Pressable[] => placedDeepIn(KIT_LANGUAGE.parse(text).root).flatMap(pressesOf)
