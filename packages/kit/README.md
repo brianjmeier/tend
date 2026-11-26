@@ -16,8 +16,8 @@ Say the part is `Gauge`.
 2. `parts/gauge/gauge.signature.ts`: `export const SIGNED: Signed = [["value", 1], ...]`. Give every prop the current `KIT_VERSION`.
 3. `parts/gauge/gauge.test.ts`: what `problemsIn` says about the part.
 4. Add `Gauge` to `KIT` in `src/kit.ts`.
-5. `apps/app/src/kit/parts/gauge/gauge.tsx`: `export const DrawnGauge = drawn(Gauge, ({ props, held }) => ...)`. Write `gauge.test.tsx` beside it, using `drawnFrom` and `problemsOf` from `../seen`.
-6. Add `DrawnGauge` to `DRAWN` in `apps/app/src/kit/drawn.tsx`, in the same place it has in `KIT`.
+5. `apps/app/src/descriptions/parts/gauge/gauge.tsx`: `export const DrawnGauge = drawn(Gauge, ({ props, held }) => ...)`. Write `gauge.test.tsx` beside it, using `drawnFrom` and `problemsOf` from `../seen`.
+6. Add `DrawnGauge` to `DRAWN` in `apps/app/src/descriptions/drawn.tsx`, in the same place it has in `KIT`.
 
 You don't need to change anything else. The kit page lists the new part by
 itself, and `index.ts` does not need it.

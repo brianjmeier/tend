@@ -5,7 +5,7 @@ import type { z } from "zod/v4"
 import { drawable, drawsAs, heldBy } from "../../../../../packages/kit/src/check"
 import type { Part } from "../../../../../packages/kit/src/part"
 import type { LAYOUTS } from "../../../../../packages/kit/src/parts/stack/stack"
-import { cx } from "../icons"
+import { cx } from "../../kit/icons"
 
 type Drawing<S extends z.ZodObject> = ComponentType<{ readonly props: z.infer<S>; readonly held: (children: readonly unknown[]) => ReactNode }>
 

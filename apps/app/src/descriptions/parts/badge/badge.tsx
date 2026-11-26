@@ -1,5 +1,5 @@
 import { Badge, TONES } from "../../../../../../packages/kit/src/parts/badge/badge"
-import { cx } from "../../icons"
+import { cx } from "../../../kit/icons"
 import { drawn } from "../drawing"
 
 const TONE_LOOK: Readonly<Record<(typeof TONES)[number], string>> = {
