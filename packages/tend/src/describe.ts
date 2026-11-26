@@ -1,11 +1,8 @@
-import { createParser, mergeStatements, split, tokenize } from "@openuidev/lang-core"
+import { mergeStatements, split, tokenize } from "@openuidev/lang-core"
 
-import { KIT_LIBRARY, KIT_ROOT, problemsIn, type Problem } from "../../kit/src/index"
+import { KIT_VERSION, pressesIn, problemsIn, type Pressable, type Problem } from "../../kit/src/index"
 import type { Answer, Described } from "../../protocol/src/index"
 import { done, doneAll, refused } from "./answers"
-
-// replace with packages/kit's own version number once it exports one
-export const KIT_VERSION = 1
 
 export const DESCRIPTION_CHARS = 131_072
 
@@ -13,29 +10,21 @@ export type Describing =
   | { readonly kind: "described"; readonly text: string; readonly statements: readonly string[]; readonly dropped: readonly string[] }
   | { readonly kind: "refused"; readonly reasons: readonly string[] }
 
-export type DescribedPress = { readonly word: string; readonly what: string }
-
 const NO_STATEMENT = "statements holds no statement: write one per line as name = Part(...), and name = null to take one out"
-
-const parser = createParser(KIT_LIBRARY.toJSONSchema(), KIT_ROOT)
 
 type Statement = { readonly name: string; readonly removes: boolean }
 
 const statementsOf = (text: string): readonly Statement[] => split(tokenize(text)).map((one) => ({ name: one.id, removes: /=\s*null\s*$/.test(text.slice(one.start, one.end)) }))
 
-type Node = { readonly type?: unknown; readonly typeName?: unknown; readonly props?: unknown }
-
-const isNode = (value: unknown): value is Node => typeof value === "object" && value !== null
-
-const elementsIn = (value: unknown): readonly Node[] => {
-  if (Array.isArray(value)) return value.flatMap(elementsIn)
-  if (!isNode(value) || value.type !== "element") return []
-  return [value, ...Object.values(isNode(value.props) ? value.props : {}).flatMap(elementsIn)]
+const problemWords = (problem: Problem): string => {
+  if (problem.about === "text") return `the description: ${problem.message}`
+  if (problem.about === "statement") return `${problem.statement}: ${problem.message}`
+  return `${problem.statement}, a ${problem.part}: ${problem.message}`
 }
 
 const refusedFor = (text: string): readonly string[] => {
   if (text.length > DESCRIPTION_CHARS) return [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`]
-  return problemsIn(text).map((problem) => `${problem.part}: ${problem.message}`)
+  return problemsIn(text).map(problemWords)
 }
 
 export const describedWith = (kept: string, statements: string): Describing => {
@@ -50,21 +39,6 @@ export const describedWith = (kept: string, statements: string): Describing => {
   return { kind: "described", text, statements: now, dropped: [...new Set(before)].filter((name) => !now.includes(name) && !removed.has(name)) }
 }
 
-type Does = { readonly mappedProps?: { readonly what?: { readonly v?: unknown } } }
-
-const whatOf = (does: unknown): string | null => {
-  const what = isNode(does) ? (does as Does).mappedProps?.what?.v : undefined
-  return typeof what === "string" ? what : null
-}
-
-export const pressesIn = (text: string): readonly DescribedPress[] =>
-  elementsIn(parser.parse(text).root).flatMap((element): readonly DescribedPress[] => {
-    if (element.typeName !== "Press" || !isNode(element.props)) return []
-    const props = element.props as { readonly word?: unknown; readonly does?: unknown }
-    const what = whatOf(props.does)
-    return typeof props.word === "string" && what !== null ? [{ word: props.word, what }] : []
-  })
-
 export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and read by its own Tendy, in its own call: the person, a supervisor and a toolkit's own hand write none"
 
 export const NO_DESCRIPTION = "your garden has no description yet: write one with board.describe"
@@ -76,9 +50,9 @@ export const describedAnswer = (describing: Describing): Answer =>
 
 export const descriptionAnswer = (described: Described): Answer => (described.kind === "described" ? doneAll({ description: described.text, kit: described.kit }) : done("none", NO_DESCRIPTION))
 
-export const pressedWords = (press: DescribedPress): string => `The person pressed ${JSON.stringify(press.word)} in your garden, which does ${JSON.stringify(press.what)}.`
+export const pressedWords = (press: Pressable): string => `The person pressed ${JSON.stringify(press.word)} in your garden, which does ${JSON.stringify(press.what)}.`
 
-export type PressFound = { readonly kind: "press"; readonly press: DescribedPress } | { readonly kind: "refused"; readonly answer: Answer }
+export type PressFound = { readonly kind: "press"; readonly press: Pressable } | { readonly kind: "refused"; readonly answer: Answer }
 
 export const pressFoundIn = (name: string, described: Described, what: string): PressFound => {
   if (described.kind === "none") return { kind: "refused", answer: refused("denied", `${name}'s garden has no description, so it holds no press: nothing was told`) }

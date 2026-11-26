@@ -1,6 +1,7 @@
 import { decodeWith, described as describedCodec, NOT_DESCRIBED, type Answer, type Described, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { describedAnswer, describedWith, KIT_VERSION, pressedWords, pressFoundIn, type Describing } from "../../../../packages/tend/src/describe"
+import { KIT_VERSION } from "../../../../packages/kit/src/index"
+import { describedAnswer, describedWith, pressedWords, pressFoundIn, type Describing } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"

@@ -1,6 +1,7 @@
 import { expect } from "bun:test"
 
 import { SayId, SettingId, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { KIT_VERSION } from "../../../packages/kit/src/index"
 import { done, doneAll } from "../../../packages/tend/src/answers"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, callAs, eventually, homeTendy, tendyOf, transcript, yoloAtHome } from "../steps"
@@ -31,8 +32,8 @@ export const gardenDescribed: Scenario = {
 
     expect(await callAs(home, garden, "board.describe", { statements: GARDEN })).toMatchObject({ kind: "done" })
     const shown = await eventually(daemons, () => tendyOf(home, garden), (tendy) => tendy?.description.kind === "described")
-    expect(shown?.description).toEqual({ kind: "described", text: GARDEN, kit: 1 })
-    expect(await callAs(home, garden, "board.description", {})).toEqual(doneAll({ description: GARDEN, kit: 1 }))
+    expect(shown?.description).toEqual({ kind: "described", text: GARDEN, kit: KIT_VERSION })
+    expect(await callAs(home, garden, "board.description", {})).toEqual(doneAll({ description: GARDEN, kit: KIT_VERSION }))
 
     program.play([{ kind: "say", text: "Shipping the kitchen." }])
     expect(await home.call("gardens.press", { tendy: garden, what: "ship" }, PERSON)).toEqual(done("told", garden))
