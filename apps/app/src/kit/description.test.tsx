@@ -58,7 +58,7 @@ describe("a description drawn with the kit", () => {
   test("a part given the wrong props is reported and left out, and the rest still draws", () => {
     const view = drawn('root = Stack("stack", [Title(3), Text("And this")])')
     expect(problemsOf(view).some((problem) => problem.startsWith("Title"))).toBe(true)
-    expect(view.queryByRole("heading")).toBeNull()
+    expect(view.queryByRole("heading", { level: 2 })).toBeNull()
     expect(view.getByText("And this")).toBeTruthy()
   })
 

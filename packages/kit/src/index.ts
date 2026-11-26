@@ -66,20 +66,23 @@ const BY_NAME: ReadonlyMap<string, Part> = new Map(KIT.map((one) => [one.name, o
 
 export const heldBy = (holds: Holds, child: unknown): boolean => holds === "any" || (holds !== "none" && isElement(child) && holds.includes(child.typeName))
 
-export const problemsOf = (part: Part, props: Readonly<Record<string, unknown>>): readonly Problem[] => {
+export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly Problem[] => {
   const shape = part.props.shape as Readonly<Record<string, z.ZodType>>
-  const said = Object.entries(shape).flatMap(([key, schema]) => {
+  return Object.entries(shape).flatMap(([key, schema]) => {
     const value = props[key]
     if (!isWord(value)) return []
     const checked = schema.safeParse(value)
     return checked.success ? [] : checked.error.issues.map((issue) => ({ part: part.name, message: `"${key}": ${issue.message}` }))
   })
+}
+
+const problemsOf = (part: Part, props: Readonly<Record<string, unknown>>): readonly Problem[] => {
   const children = Array.isArray(props.children) ? props.children : []
   const misplaced = children.filter((child) => !heldBy(part.holds, child)).map((child) => ({
     part: part.name,
     message: `${part.name} holds only ${[part.holds].flat().join(", ")}, so the ${isElement(child) ? child.typeName : "value"} put in it is left out`,
   }))
-  return [...said, ...misplaced]
+  return [...wordsWrong(part, props), ...misplaced]
 }
 
 const walked = (value: unknown): readonly Problem[] => {
