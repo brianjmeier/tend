@@ -43,14 +43,18 @@ export function Kbd({ children }: { readonly children: ReactNode }) {
 export type PressKind = "primary" | "quiet" | "ghost" | "danger"
 
 const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
-  primary: "bg-ink text-paper border-transparent",
+  primary: "bg-accent text-accent-foreground border-transparent",
   quiet: "bg-transparent text-ink border-line-strong enabled:hover:bg-hover",
   ghost: "bg-transparent text-muted border-transparent enabled:hover:bg-hover",
   danger: "bg-transparent text-red border-line-strong enabled:hover:bg-hover",
 }
 
+const STANDING_OFF_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+
+const PRESS_FOCUS: Readonly<Record<PressKind, string>> = { primary: STANDING_OFF_RING, quiet: FOCUS_RING, ghost: FOCUS_RING, danger: FOCUS_RING }
+
 export const pressClass = (kind: PressKind): string =>
-  cx("inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui touch:min-h-11 touch:px-3", PRESS_LOOK[kind], DISABLED, FOCUS_RING)
+  cx("inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui touch:min-h-11 touch:px-3", PRESS_LOOK[kind], DISABLED, PRESS_FOCUS[kind])
 
 export const LABELLED_PRESS = pressClass("quiet").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
 
