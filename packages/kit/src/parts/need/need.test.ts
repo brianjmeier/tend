@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Need names the ask it shows, and only by name", () => {
-  expect(problemsIn('root = Need("ask-cap")')).toEqual([])
-  expect(problemsIn('root = Need("")').map((problem) => problem.part)).toEqual(["Need"])
-  expect(problemsIn("root = Need(3)").map((problem) => problem.part)).toEqual(["Need"])
+  expect(said(inStack('Need("ask-cap")'))).toEqual([])
+  expect(said(inStack('Need("")')).length).toBe(1)
+  expect(said(inStack("Need(3)")).length).toBe(1)
 })

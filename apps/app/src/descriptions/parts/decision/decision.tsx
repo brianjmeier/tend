@@ -6,10 +6,10 @@ import { chose, NOTHING_CHOSEN, repliesOf, type Chosen } from "../../../../../..
 import type { AskQuestionView, AskView } from "../../../../../../packages/view/src/index"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
-import { cx, Icon } from "../../icons"
+import { cx, Icon } from "../../../kit/icons"
 import { askIn, Reading, WAITS_ON_YOU, type Live } from "../../live"
-import { Loader } from "../../loader"
-import { FOCUS_RING, pressClass, StateDot } from "../../primitives"
+import { Loader } from "../../../kit/loader"
+import { FOCUS_RING, pressClass, StateDot } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { NeedBox, noAsk } from "../need/need"
 

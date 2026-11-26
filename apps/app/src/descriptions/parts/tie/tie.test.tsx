@@ -10,14 +10,14 @@ import { drawnLive } from "../seen-live"
 afterEach(cleanup)
 
 test("a Tie says why, ends in the live name of the garden it points at, and pressing it goes there", () => {
-  const { view, seen } = drawnLive('root = Tie("waits for the rate limiter to land", "t-reed")', fixture())
+  const { view, seen } = drawnLive('root = Stack("stack", [Tie("waits for the rate limiter to land", "t-reed")])', fixture())
   const tie = view.getByRole("button", { name: "waits for the rate limiter to land reed" })
   fireEvent.click(tie)
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-reed") } }])
 })
 
 test("a Tie to a garden that is not here draws one plain line", () => {
-  const { view } = drawnLive('root = Tie("would break it", "t-nobody")', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Tie("would break it", "t-nobody")])', fixture())
   expect(view.queryByRole("button")).toBeNull()
   expect(view.getByText('No garden called "t-nobody" is here.')).toBeTruthy()
 })

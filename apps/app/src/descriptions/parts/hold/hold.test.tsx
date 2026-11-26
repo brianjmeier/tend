@@ -8,7 +8,7 @@ import { drawnLive } from "../seen-live"
 
 afterEach(cleanup)
 
-const HOLD = 'root = Hold("t-pale-rush", "reed\'s migration of the charges table", "It drops a column three services still read.", @Do("lift-migration"), @Do("keep-migration"))'
+const HOLD = 'root = Stack("stack", [Hold("t-pale-rush", "reed\'s migration of the charges table", "It drops a column three services still read.", @Do("lift-migration"), @Do("keep-migration"))])'
 
 test("a Hold shows the reviewer who holds it, read live, with what it holds and why", () => {
   const { view } = drawnLive(HOLD, fixture())
@@ -27,7 +27,7 @@ test("a Hold's presses only report what the description named, since no daemon c
 })
 
 test("a Hold by a reviewer who is not here draws one plain line", () => {
-  const { view } = drawnLive('root = Hold("t-nobody", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Hold("t-nobody", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))])', fixture())
   expect(view.queryByRole("button")).toBeNull()
   expect(view.getByText('No Tendy called "t-nobody" is here.')).toBeTruthy()
 })

@@ -5,9 +5,9 @@ import { Hold } from "../../../../../../packages/kit/src/parts/hold/hold"
 import type { AskWho } from "../../../../../../packages/view/src/index"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
-import { Icon } from "../../icons"
+import { Icon } from "../../../kit/icons"
 import { Reading, whoIn } from "../../live"
-import { pressClass } from "../../primitives"
+import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 
 export const noTendy = (tendy: string): string => `No Tendy called "${tendy}" is here.`

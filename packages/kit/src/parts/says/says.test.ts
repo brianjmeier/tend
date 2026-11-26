@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("Says is one sentence, and says something", () => {
-  expect(problemsIn('root = Says("Two gardens growing.")')).toEqual([])
-  expect(problemsIn('root = Says("")').map((problem) => problem.part)).toEqual(["Says"])
+  expect(said(inStack('Says("Two gardens growing.")'))).toEqual([])
+  expect(said(inStack('Says("")')).length).toBe(1)
 })

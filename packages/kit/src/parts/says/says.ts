@@ -7,7 +7,6 @@ export const Says = part({
   name: "Says",
   description: "One sentence a Tendy says about its own garden, in its own voice.",
   props: z.object({ words }),
-  holds: "none",
   signed: SIGNED,
-  sample: { text: 'root = Says("Two gardens growing. One question waits on you.")', narrow: false },
+  sample: { text: 'root = Stack("stack", [Says("Two gardens growing. One question waits on you.")])', narrow: false },
 })

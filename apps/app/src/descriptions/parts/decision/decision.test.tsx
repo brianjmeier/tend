@@ -15,7 +15,7 @@ afterEach(cleanup)
 const answer = (label: string): Act => ({ kind: "answer", ask: AskId.spelled("ask-cap"), replies: [{ kind: "picked", labels: [label] }] })
 
 test("a Decision shows the question, why it is asked, and every option with what it leads to, with nothing picked", () => {
-  const { view } = drawnLive('root = Decision("ask-cap")', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
   expect(view.getByRole("heading", { name: "Cap per endpoint, or per plan?" })).toBeTruthy()
   expect(view.getByText("The rate limiter takes one cap.")).toBeTruthy()
   const options = view.getAllByRole("radio")
@@ -25,7 +25,7 @@ test("a Decision shows the question, why it is asked, and every option with what
 })
 
 test("Enter answers only once something is picked, and sends what was picked", () => {
-  const { view, seen } = drawnLive('root = Decision("ask-cap")', fixture())
+  const { view, seen } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
   const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
   fireEvent.keyDown(decision, { key: "Enter" })
   expect(seen.acts).toEqual([])
@@ -35,7 +35,7 @@ test("Enter answers only once something is picked, and sends what was picked", (
 })
 
 test("once the answer has gone, the Decision says what was answered, though the ask has left the stream", async () => {
-  const { view, seen } = drawnLive('root = Decision("ask-cap")', fixture())
+  const { view, seen } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
   fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
   expect(seen.acts).toEqual([answer("Per endpoint")])
@@ -50,7 +50,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
   }
   const view = render(
     <LiveData live={{ data: fixture(), now: FIXTURE_NOW, act: refuse }}>
-      <Description text={'root = Decision("ask-cap")'} onDo={() => {}} />
+      <Description text={'root = Stack("stack", [Decision("ask-cap")])'} onDo={() => {}} />
     </LiveData>,
   )
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
@@ -62,7 +62,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
 })
 
 test("a Decision whose ask is not waiting draws one plain line", () => {
-  const { view } = drawnLive('root = Decision("ask-gone")', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Decision("ask-gone")])', fixture())
   expect(view.queryByRole("radio")).toBeNull()
   expect(view.getByText('No question called "ask-gone" waits on you.')).toBeTruthy()
 })

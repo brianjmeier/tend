@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("Machines are shown as a line or as a list, and nothing else", () => {
-  expect(problemsIn('root = Machines("line")')).toEqual([])
-  expect(problemsIn('root = Machines("list")')).toEqual([])
-  expect(problemsIn('root = Machines("grid")').map((problem) => problem.part)).toEqual(["Machines"])
+  expect(said(inStack('Machines("line")', 'Machines("list")'))).toEqual([])
+  expect(said(inStack('Machines("grid")')).length).toBe(1)
 })

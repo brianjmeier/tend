@@ -1,8 +1,8 @@
 import { Need } from "../../../../../../packages/kit/src/parts/need/need"
 import type { AskView } from "../../../../../../packages/view/src/index"
-import { cx, Icon } from "../../icons"
+import { cx, Icon } from "../../../kit/icons"
 import { askIn, Reading, WAITS_ON_YOU, type Live } from "../../live"
-import { FOCUS_RING, StateDot } from "../../primitives"
+import { FOCUS_RING, StateDot } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 
 const firstLine = (ask: AskView): string => ask.title.split("\n")[0] ?? ""

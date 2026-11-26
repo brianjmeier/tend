@@ -2,7 +2,7 @@ import { Machines } from "../../../../../../packages/kit/src/parts/machines/mach
 import type { MachineEntry } from "../../../../../../packages/protocol/src/index"
 import { tendiesWords } from "../../../../../../packages/view/src/fill"
 import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
-import { cx, Icon } from "../../icons"
+import { cx, Icon } from "../../../kit/icons"
 import { Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
 

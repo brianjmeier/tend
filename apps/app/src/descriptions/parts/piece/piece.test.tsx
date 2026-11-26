@@ -10,7 +10,7 @@ import { drawnLive } from "../seen-live"
 afterEach(cleanup)
 
 test("a Piece shows its work, the Tendy who has it read live, its state, its reference and how many checks pass, and pressing it steps into that garden", () => {
-  const { view, seen } = drawnLive('root = Piece("Rate limiter per endpoint", "t-reed", "Carrying it to main.", "#482", 11, 12, [])', fixture())
+  const { view, seen } = drawnLive('root = Stack("stack", [Piece("Rate limiter per endpoint", "t-reed", "Carrying it to main.", "#482", 11, 12, [])])', fixture())
   const piece = within(view.getByRole("article"))
   expect(piece.getByRole("heading", { name: "Rate limiter per endpoint" })).toBeTruthy()
   expect(piece.getByText("reed")).toBeTruthy()
@@ -24,7 +24,7 @@ test("a Piece shows its work, the Tendy who has it read live, its state, its ref
 })
 
 test("a Piece with no reference and no checks draws neither, and holds its Ties and Holds", () => {
-  const { view } = drawnLive('root = Piece("Drop legacy charge columns", "t-moss", "Written.", "", 0, 0, [Tie("waits for the cap", "t-tidal-wren"), Hold("t-pale-rush", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))])', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Piece("Drop legacy charge columns", "t-moss", "Written.", "", 0, 0, [Tie("waits for the cap", "t-tidal-wren"), Hold("t-pale-rush", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))])])', fixture())
   const piece = within(view.getAllByRole("article")[0]!)
   expect(piece.queryByRole("meter")).toBeNull()
   expect(piece.getByRole("button", { name: "waits for the cap tidal wren" })).toBeTruthy()
@@ -32,7 +32,7 @@ test("a Piece with no reference and no checks draws neither, and holds its Ties 
 })
 
 test("a Piece whose Tendy is not here draws one plain line", () => {
-  const { view } = drawnLive('root = Piece("Rate limiter", "t-nobody", "Written.", "", 0, 0, [])', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Piece("Rate limiter", "t-nobody", "Written.", "", 0, 0, [])])', fixture())
   expect(view.queryByRole("article")).toBeNull()
   expect(view.getByText('No Tendy called "t-nobody" is here.')).toBeTruthy()
 })

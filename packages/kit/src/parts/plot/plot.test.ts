@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Plot names its Tendy and holds nothing but Ties", () => {
-  expect(problemsIn('root = Plot("t-moss", [])')).toEqual([])
-  expect(problemsIn('root = Plot("", [])').map((problem) => problem.part)).toEqual(["Plot"])
-  expect(problemsIn('root = Plot("t-moss", [Text("Loose")])').map((problem) => problem.message)).toEqual(["holds only Tie, so the Text put in it is left out"])
+  expect(said(inStack('Plot("t-moss", [Tie("waits for it", "t-reed")])'))).toEqual([])
+  expect(said(inStack('Plot("", [])')).length).toBe(1)
+  expect(said(inStack('Plot("t-moss", [Text("Loose")])'))).toEqual(["root Plot: holds only Tie, so the Text put in it is left out"])
 })

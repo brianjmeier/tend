@@ -74,6 +74,14 @@ describe("what a part holds", () => {
       Terminal: "none",
       Sketch: ["Comment"],
       Comment: "none",
+      Says: "none",
+      Need: "none",
+      Plot: ["Tie"],
+      Decision: "none",
+      Machines: "none",
+      Tie: "none",
+      Piece: ["Tie", "Hold"],
+      Hold: "none",
     })
   })
 

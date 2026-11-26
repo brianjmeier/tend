@@ -1,7 +1,7 @@
 import { Tie } from "../../../../../../packages/kit/src/parts/tie/tie"
-import { cx, Icon } from "../../icons"
+import { cx, Icon } from "../../../kit/icons"
 import { openGarden, Reading, tendyIn } from "../../live"
-import { FOCUS_RING } from "../../primitives"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 
 export const noGarden = (tendy: string): string => `No garden called "${tendy}" is here.`

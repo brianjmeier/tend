@@ -13,7 +13,7 @@ afterEach(cleanup)
 const open = (tendy: string): Act => ({ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled(tendy) } })
 
 test("a Plot shows its garden's Tendy, role, how long it has grown and where, and pressing its name steps in", () => {
-  const { view, seen } = drawnLive('root = Plot("t-moss", [])', fixture())
+  const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Builder")).toBeTruthy()
   expect(plot.getByText("Working. Growing for 3h on Home's machine.")).toBeTruthy()
@@ -23,7 +23,7 @@ test("a Plot shows its garden's Tendy, role, how long it has grown and where, an
 })
 
 test("a Plot has one line for each question waiting anywhere inside its garden, and pressing one opens the garden that asks", () => {
-  const { view, seen } = drawnLive('root = Plot("t-moss", [])', fixture())
+  const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
   fireEvent.click(plot.getByRole("button", { name: /calm moth asks: Let calm-moth run bun install\?/ }))
   expect(plot.getByRole("button", { name: /tidal wren asks: Cap per endpoint, or per plan\?/ })).toBeTruthy()
@@ -34,13 +34,13 @@ test("past two waiting questions a Plot says how many more wait inside", () => {
   const data = fixture()
   const [cap] = data.asks
   const more: Data = { ...data, asks: [...data.asks, { ...cap!, id: AskId.spelled("ask-more"), from: TendyId.spelled("t-dusk-otter") }] }
-  const { view } = drawnLive('root = Plot("t-moss", [])', more)
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', more)
   expect(view.getAllByRole("button", { name: /asks:/ })).toHaveLength(2)
   expect(view.getByText("and 1 more inside")).toBeTruthy()
 })
 
 test("a Plot holds its Ties, and a garden with nothing waiting has no need lines", () => {
-  const { view } = drawnLive('root = Plot("t-fern", [Tie("waits for the rate limiter to land", "t-reed")])', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-fern", [Tie("waits for the rate limiter to land", "t-reed")])])', fixture())
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Silent 18 min. Growing for 3h on Home's machine.")).toBeTruthy()
   expect(plot.queryByRole("button", { name: /asks:/ })).toBeNull()
@@ -48,7 +48,7 @@ test("a Plot holds its Ties, and a garden with nothing waiting has no need lines
 })
 
 test("a Plot of a garden that is not here draws one plain line", () => {
-  const { view } = drawnLive('root = Plot("t-nobody", [])', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-nobody", [])])', fixture())
   expect(view.queryByRole("article")).toBeNull()
   expect(view.getByText('No garden called "t-nobody" is here.')).toBeTruthy()
 })

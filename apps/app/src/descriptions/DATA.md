@@ -6,8 +6,8 @@ that shows live data **names** what it shows (`Plot("t-fern")`,
 
 ## In `packages/kit`
 
-A data part is only its name, its props and what it holds, like any other
-part. The prop that names the thing is plain `words`: a Tendy's id, an ask's
+A data part is only its name and its props (a `children` prop when it holds
+parts), like any other part. The prop that names the thing is plain `words`: a Tendy's id, an ask's
 id. Nothing there knows React or the daemon.
 
 ## Reading
@@ -52,6 +52,6 @@ description's own `@Do` and does nothing more.
 
 ## Testing
 
-`drawnLive(text, fixture())` in `parts/seen-live.tsx` draws a description with
-live data and gives back the view and what was pressed (`seen.acts` for
+`drawnLive(text, fixture())` in `parts/seen-live.tsx` draws a description
+(rooted in a Stack, like every description) with live data and gives back the view and what was pressed (`seen.acts` for
 `Act`s, `seen.said` for `@Do`).
