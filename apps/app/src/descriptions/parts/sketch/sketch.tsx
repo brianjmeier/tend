@@ -17,7 +17,7 @@ export const DrawnSketch = drawn(Sketch, ({ props, held }) => {
         {props.name}
       </figcaption>
       <div role="img" aria-label={props.name} className="relative mx-2.5 aspect-video rounded-press bg-paper-deep">
-        <p aria-hidden="true" className="absolute inset-0 m-0 grid place-items-center px-4 text-center text-meta text-muted">
+        <p aria-hidden="true" className="absolute bottom-2 left-3 m-0 text-meta text-muted">
           The drawing is not shown here yet.
         </p>
         {comments.map((comment, at) => {

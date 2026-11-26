@@ -16,7 +16,7 @@ export const Sketch = part({
       'plain = Sketch("A garden that teaches", [])',
       'marked = Sketch("One question", [box, start])',
       'box = Comment("The folder box", 62, 46, [["You", "Typing a path is where people give up."], ["Iris", "I can list the folders that hold code and let you pick one."]], @Do("folder-box"))',
-      'start = Comment("Start", 30, 78, [], @Do("start"))',
+      'start = Comment("Start", 24, 58, [], @Do("start"))',
     ),
     narrow: false,
   },
