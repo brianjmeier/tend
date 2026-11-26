@@ -1,0 +1,42 @@
+import type { z } from "zod/v4"
+
+import { ListField } from "../../../../../../packages/kit/src/parts/listfield/listfield"
+import { cx, Icon } from "../../icons"
+import { PressMenu, type MenuItem } from "../../menu"
+import { FOCUS_RING } from "../../primitives"
+import { drawn } from "../drawing"
+import { FieldRow, useHeld, useSet } from "../fields"
+
+const ALL_IN = "Every one is in already."
+
+function Listed({ name, values, offers, does }: z.infer<typeof ListField.props>) {
+  const set = useSet(name, does)
+  const [held, setHeld] = useHeld<readonly string[]>(values)
+  const write = (next: readonly string[]): void => {
+    setHeld(next)
+    set(next)
+  }
+  const rest = offers.filter((offer) => !held.includes(offer))
+  const items: readonly MenuItem[] = rest.length === 0 ? [{ kind: "note", label: ALL_IN }] : rest.map((offer) => ({ kind: "item", label: offer, onSelect: () => write([...held, offer]) }))
+  return (
+    <FieldRow name={name}>
+      {held.map((one) => (
+        <button
+          key={one}
+          type="button"
+          aria-label={`Take out ${one}`}
+          className={cx("inline-flex h-6 cursor-pointer items-center gap-1 rounded-chip border border-line bg-paper-deep pl-2 pr-1.5 text-ui text-ink hover:bg-hover", FOCUS_RING)}
+          onClick={() => write(held.filter((other) => other !== one))}
+        >
+          {one}
+          <span className="text-muted">
+            <Icon name="x" size={12} />
+          </span>
+        </button>
+      ))}
+      <PressMenu kind="ghost" label={`Add to ${name}`} menuLabel={name} word="Add one" icon="plus" width={220} items={items} />
+    </FieldRow>
+  )
+}
+
+export const DrawnListField = drawn(ListField, ({ props }) => <Listed {...props} />)

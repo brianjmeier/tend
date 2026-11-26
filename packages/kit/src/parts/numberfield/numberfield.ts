@@ -1,0 +1,16 @@
+import { z } from "zod/v4"
+
+import { Do } from "../../do"
+import { part, words } from "../../part"
+import { SIGNED } from "./numberfield.signature"
+
+const whole = z.number().int()
+
+export const NumberField = part({
+  name: "NumberField",
+  description: "A whole number to set between a least and a most, with the unit it counts.",
+  props: z.object({ name: words, value: whole, least: whole, most: whole, unit: words, does: Do.ref }),
+  holds: "none",
+  signed: SIGNED,
+  sample: { text: 'root = NumberField("Stop starting Tendies after this much a day", 40, 0, 1000, "dollars", @Do("budget"))', narrow: false },
+})

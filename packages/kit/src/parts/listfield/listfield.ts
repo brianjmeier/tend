@@ -1,0 +1,14 @@
+import { z } from "zod/v4"
+
+import { Do } from "../../do"
+import { part, words } from "../../part"
+import { SIGNED } from "./listfield.signature"
+
+export const ListField = part({
+  name: "ListField",
+  description: "Several picked from a list: the ones in it, each taken out by pressing it, and a menu of the rest to add.",
+  props: z.object({ name: words, values: z.array(words), offers: z.array(words), does: Do.ref }),
+  holds: "none",
+  signed: SIGNED,
+  sample: { text: 'root = ListField("Programs Tendies may run on", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex", "OpenCode"], @Do("programs"))', narrow: true },
+})

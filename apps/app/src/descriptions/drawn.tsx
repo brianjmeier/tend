@@ -7,23 +7,33 @@ import { DrawnBanner } from "./parts/banner/banner"
 import { DrawnBoard } from "./parts/board/board"
 import { DrawnBusy } from "./parts/busy/busy"
 import { DrawnCard } from "./parts/card/card"
+import { DrawnChoice } from "./parts/choice/choice"
 import { DrawnColumn } from "./parts/column/column"
 import { DrawnCombobox } from "./parts/combobox/combobox"
 import { DrawnConfirm } from "./parts/confirm/confirm"
 import { DrawnEmpty } from "./parts/empty/empty"
+import { DrawnFolderField } from "./parts/folderfield/folderfield"
+import { DrawnKeyField } from "./parts/keyfield/keyfield"
 import { DrawnLabel } from "./parts/label/label"
+import { DrawnListField } from "./parts/listfield/listfield"
 import { DrawnMenu } from "./parts/menu/menu"
 import { DrawnMeter } from "./parts/meter/meter"
+import { DrawnNumberField } from "./parts/numberfield/numberfield"
 import { DrawnOverlay } from "./parts/overlay/overlay"
+import { DrawnPicker } from "./parts/picker/picker"
 import { DrawnPress } from "./parts/press/press"
+import { DrawnReadField } from "./parts/readfield/readfield"
 import { DrawnReading } from "./parts/reading/reading"
 import { DrawnRecord } from "./parts/record/record"
+import { DrawnSecretField } from "./parts/secretfield/secretfield"
 import { DrawnSection } from "./parts/section/section"
 import { DrawnSheet } from "./parts/sheet/sheet"
 import { DrawnStack } from "./parts/stack/stack"
+import { DrawnSwitch } from "./parts/switch/switch"
 import { DrawnTab } from "./parts/tab/tab"
 import { DrawnTabs } from "./parts/tabs/tabs"
 import { DrawnText } from "./parts/text/text"
+import { DrawnTextField } from "./parts/textfield/textfield"
 import { DrawnTip } from "./parts/tip/tip"
 import { DrawnTitle } from "./parts/title/title"
 import { DrawnToast } from "./parts/toast/toast"
@@ -54,6 +64,16 @@ const DRAWINGS = {
   Tabs: DrawnTabs,
   Tab: DrawnTab,
   Tip: DrawnTip,
+  TextField: DrawnTextField,
+  SecretField: DrawnSecretField,
+  NumberField: DrawnNumberField,
+  Switch: DrawnSwitch,
+  Choice: DrawnChoice,
+  Picker: DrawnPicker,
+  ListField: DrawnListField,
+  FolderField: DrawnFolderField,
+  KeyField: DrawnKeyField,
+  ReadField: DrawnReadField,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const DRAWN = Object.values(DRAWINGS)
