@@ -19,3 +19,15 @@ test("a description with no Press holds none", () => {
 test("a Press that does anything but @Do is not read as a press", () => {
   expect(pressesIn(inStack('Press("Open", "plus", @OpenUrl("https://evil.example"))', 'Press("Run", "play", @Do("run"))'))).toEqual([{ word: "Run", what: "run" }])
 })
+
+test("every @Do a description carries is a press, whichever part carries it, named by that part's first words", () => {
+  const text = inStack('Hold("Iris", "the merge", "Tests are red.", @Do("lift"), @Do("keep"))', 'Toast("Answered.", "Take back", "retry", @Do("take back"), @Do("dismiss"))', 'Menu("More", @Do("close-more"), [Press("Rename", "edit", @Do("rename"))])')
+  expect(pressesIn(text)).toEqual([
+    { word: "Iris", what: "lift" },
+    { word: "Iris", what: "keep" },
+    { word: "Answered.", what: "take back" },
+    { word: "Answered.", what: "dismiss" },
+    { word: "More", what: "close-more" },
+    { word: "Rename", what: "rename" },
+  ])
+})

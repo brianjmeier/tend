@@ -3649,5 +3649,13 @@ export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
       const unwritten = await b.pressDescribed(tendyOf(quiet), "ship")
       expect([refusedSaying(invented, 'holds no press that does "launch"'), kindOf(unwritten), await b.letters(own), await b.letters(tendyOf(quiet))]).toEqual([["denied", true], "denied", ['The person pressed "Ship it" in your garden, which does "ship".'], []])
     })
+
+    test("a press carried by any part the description holds, not a Press alone, reaches its Tendy in words", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", { statements: 'root = Stack("stack", [Hold("Iris", "the merge", "Tests are red.", @Do("lift"), @Do("keep")), Confirm("Rest it?", "It stops.", "Rest it", "archive", @Do("rest"), @Do("stay"))])' })
+      expect([await b.pressDescribed(own, "keep"), await b.pressDescribed(own, "stay"), await b.letters(own)]).toEqual([done("told", own), done("told", own), ['The person pressed "Iris" in your garden, which does "keep".', 'The person pressed "Rest it?" in your garden, which does "stay".']])
+    })
   })
 }
