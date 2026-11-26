@@ -38,6 +38,9 @@
   --text-touch: 15px;
   --text-page-heading: 18px;
   --text-wordmark: 22px;
+  --text-figure: 26px;
+  --text-figure--line-height: 1.2;
+  --text-figure--letter-spacing: -0.01em;
 
   --color-paper: #e9eee3;
   --color-paper-deep: #dfe6d6;
@@ -106,6 +109,11 @@
   --color-board-presence: #b0388e;
   --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
   --color-scrim: rgb(14 22 17 / 42%);
+  --color-scrim-strong: rgb(14 22 17 / 55%);
+  --color-overlay-edge: #fbfcf8;
+  --color-terminal: #16221b;
+  --color-terminal-ink: #e1e9db;
+  --color-terminal-muted: #a5b6a8;
   --color-chrome: #16221b;
   --color-chrome-raised: #213029;
   --color-chrome-high: #2f4138;
@@ -350,6 +358,11 @@
   --color-board-selection: #3fc4e6;
   --color-board-presence: #e57fc8;
   --color-scrim: rgb(0 0 0 / 55%);
+  --color-scrim-strong: rgb(0 0 0 / 70%);
+  --color-overlay-edge: #5d7266;
+  --color-terminal: #0b120e;
+  --color-terminal-ink: #dbe4d5;
+  --color-terminal-muted: #93a597;
   --color-chrome: #0b120e;
   --color-chrome-raised: #172019;
   --color-chrome-high: #233128;
