@@ -4,6 +4,14 @@ import { useId, useMemo, useState, type ReactNode } from "react"
 import { Do, problemFrom, readDescription, type Problem } from "../../../../packages/kit/src/index"
 import { KIT_DRAWN } from "./drawn"
 
+export type Value = string | number | boolean | readonly string[]
+
+export type Done = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: Value }
+
+const PRESSED: Done = { kind: "pressed" }
+
+const doneOf = (params: Readonly<Record<string, unknown>>): Done => ("value" in params ? { kind: "set", value: params.value as Value } : PRESSED)
+
 const drawingProblems = (errors: readonly OpenUIError[]): readonly Problem[] => errors.filter((error) => error.source !== "parser").map(problemFrom)
 
 const keyOf = (problem: Problem): string => (problem.about === "text" ? `text ${problem.message}` : `${problem.statement} ${problem.message}`)
@@ -42,7 +50,7 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
   )
 }
 
-function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (what: string) => void; readonly read: readonly Problem[] }) {
+function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (what: string, done: Done) => void; readonly read: readonly Problem[] }) {
   const [met, setMet] = useState<{ readonly text: string; readonly problems: readonly Problem[] }>({ text, problems: [] })
   const problems = [...read, ...(met.text === text ? met.problems : [])]
   return (
@@ -53,7 +61,7 @@ function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (
         isStreaming={false}
         publishObservability={false}
         onAction={(event) => {
-          if (event.type === Do.name) onDo(event.params.what)
+          if (event.type === Do.name) onDo(event.params.what, doneOf(event.params))
         }}
         onError={(errors) => setMet({ text, problems: drawingProblems(errors) })}
       />
@@ -62,7 +70,7 @@ function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (
   )
 }
 
-export function Description({ text, onDo }: { readonly text: string; readonly onDo: (what: string) => void }) {
+export function Description({ text, onDo }: { readonly text: string; readonly onDo: (what: string, done: Done) => void }) {
   const reading = useMemo(() => readDescription(text), [text])
   return (
     <div className="flex min-w-0 flex-col gap-3">

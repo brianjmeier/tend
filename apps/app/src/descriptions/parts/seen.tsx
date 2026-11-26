@@ -1,8 +1,8 @@
 import { render } from "@testing-library/react"
 
-import { Description } from "../description"
+import { Description, type Done } from "../description"
 
-export const drawnPressing = (text: string, onDo: (what: string) => void) => render(<Description text={text} onDo={onDo} />)
+export const drawnPressing = (text: string, onDo: (what: string, done: Done) => void) => render(<Description text={text} onDo={onDo} />)
 
 export const drawnFrom = (text: string) => drawnPressing(text, () => {})
 
