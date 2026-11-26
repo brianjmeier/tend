@@ -15,9 +15,9 @@ const trapTabKey = (event: KeyboardEvent<HTMLElement>, container: HTMLElement): 
     return
   }
   const active = document.activeElement
-  if (!container.contains(active)) {
+  if (!items.some((item) => item === active)) {
     event.preventDefault()
-    first.focus()
+    ;(event.shiftKey ? last : first).focus()
     return
   }
   if (event.shiftKey && active === first) {
