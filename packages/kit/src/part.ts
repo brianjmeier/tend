@@ -1,13 +1,13 @@
-import { defineComponent, type DefinedComponent } from "@openuidev/lang-core"
 import { z } from "zod/v4"
 
+import { component, type Component } from "./language"
 import type { Signed } from "./signature"
 
 export type Holds = "none" | "any" | readonly string[]
 
 export type Sample = { readonly text: string; readonly narrow: boolean }
 
-export type Part<S extends z.ZodObject = z.ZodObject, N extends string = string> = DefinedComponent<S, null> & { readonly name: N; readonly holds: Holds; readonly sample: Sample; readonly signed: Signed }
+export type Part<S extends z.ZodObject = z.ZodObject, N extends string = string> = Component<S> & { readonly name: N; readonly holds: Holds; readonly sample: Sample; readonly signed: Signed }
 
 const HELD = new WeakMap<z.ZodType, Holds>()
 
@@ -30,7 +30,7 @@ const holdsOf = (name: string, props: z.ZodObject): Holds => {
 }
 
 export const part = <const N extends string, S extends z.ZodObject>(shape: { readonly name: N; readonly description: string; readonly props: S; readonly sample: Sample; readonly signed: Signed }): Part<S, N> => ({
-  ...defineComponent({ name: shape.name, description: shape.description, props: shape.props, component: null }),
+  ...component(shape.name, shape.description, shape.props),
   name: shape.name,
   holds: holdsOf(shape.name, shape.props),
   sample: shape.sample,

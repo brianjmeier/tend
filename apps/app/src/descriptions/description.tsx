@@ -1,18 +1,10 @@
-import { Renderer, type OpenUIError } from "@openuidev/react-lang"
+import { Renderer } from "@openuidev/react-lang"
 import { useId, useMemo, useState, type ReactNode } from "react"
 
-import { Do, problemFrom, readDescription, type Problem } from "../../../../packages/kit/src/index"
+import { drawnProblems, pressedIn, readDescription, type Done, type Problem } from "../../../../packages/kit/src/index"
 import { KIT_DRAWN } from "./drawn"
 
-export type Value = string | number | boolean | readonly string[]
-
-export type Done = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: Value }
-
-const PRESSED: Done = { kind: "pressed" }
-
-const doneOf = (params: Readonly<Record<string, unknown>>): Done => ("value" in params ? { kind: "set", value: params.value as Value } : PRESSED)
-
-const drawingProblems = (errors: readonly OpenUIError[]): readonly Problem[] => errors.filter((error) => error.source !== "parser").map(problemFrom)
+export type { Done, Value } from "../../../../packages/kit/src/index"
 
 const keyOf = (problem: Problem): string => (problem.about === "text" ? `text ${problem.message}` : `${problem.statement} ${problem.message}`)
 
@@ -61,9 +53,10 @@ function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (
         isStreaming={false}
         publishObservability={false}
         onAction={(event) => {
-          if (event.type === Do.name) onDo(event.params.what, doneOf(event.params))
+          const pressed = pressedIn(event)
+          if (pressed !== null) onDo(pressed.what, pressed.done)
         }}
-        onError={(errors) => setMet({ text, problems: drawingProblems(errors) })}
+        onError={(errors) => setMet({ text, problems: drawnProblems(errors) })}
       />
       {problems.length > 0 ? <Problems problems={problems} /> : null}
     </>

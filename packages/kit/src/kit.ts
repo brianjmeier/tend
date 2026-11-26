@@ -1,6 +1,4 @@
-import { createLibrary } from "@openuidev/lang-core"
-
-import { Do } from "./do"
+import { languageOf } from "./language"
 import type { Part } from "./part"
 import { Badge } from "./parts/badge/badge"
 import { Banner } from "./parts/banner/banner"
@@ -58,4 +56,4 @@ export const KIT: readonly Part[] = PARTS
 
 export const KIT_ROOT = Stack.name
 
-export const KIT_LIBRARY = createLibrary({ root: KIT_ROOT, components: [...KIT], actions: [Do] })
+export const KIT_LANGUAGE = languageOf(KIT, KIT_ROOT)

@@ -1,6 +1,5 @@
-import { mergeStatements, split, tokenize } from "@openuidev/lang-core"
-
 import { problemsIn, type Problem } from "./check"
+import { mergedText, statementsIn } from "./language"
 import { KIT_VERSION } from "./version"
 
 export const DESCRIPTION_CHARS = 131_072
@@ -10,10 +9,6 @@ export type Merged =
   | { readonly kind: "refused"; readonly reasons: readonly string[] }
 
 const NO_STATEMENT = "statements holds no statement: write one per line as name = Part(...), and name = null to take one out"
-
-type Statement = { readonly name: string; readonly removes: boolean }
-
-const statementsOf = (text: string): readonly Statement[] => split(tokenize(text)).map((one) => ({ name: one.id, removes: /=\s*null\s*$/.test(text.slice(one.start, one.end)) }))
 
 const problemWords = (problem: Problem): string => {
   if (problem.about === "text") return `the description: ${problem.message}`
@@ -27,13 +22,13 @@ const refusedFor = (text: string): readonly string[] => {
 }
 
 export const merged = (kept: string, statements: string): Merged => {
-  const sent = statementsOf(statements)
+  const sent = statementsIn(statements)
   if (sent.length === 0) return { kind: "refused", reasons: [NO_STATEMENT] }
-  const text = mergeStatements(kept.trim() === "" ? statements : kept, statements)
+  const text = mergedText(kept.trim() === "" ? statements : kept, statements)
   const reasons = refusedFor(text)
   if (reasons.length > 0) return { kind: "refused", reasons }
-  const now = statementsOf(text).map((one) => one.name)
-  const before = [...statementsOf(kept).map((one) => one.name), ...sent.filter((one) => !one.removes).map((one) => one.name)]
+  const now = statementsIn(text).map((one) => one.name)
+  const before = [...statementsIn(kept).map((one) => one.name), ...sent.filter((one) => !one.removes).map((one) => one.name)]
   const removed = new Set(sent.filter((one) => one.removes).map((one) => one.name))
   return { kind: "described", text, kit: KIT_VERSION, statements: now, dropped: [...new Set(before)].filter((name) => !now.includes(name) && !removed.has(name)) }
 }

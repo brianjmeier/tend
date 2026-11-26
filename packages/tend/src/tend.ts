@@ -29,10 +29,9 @@ import {
 import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type MachineId, type Push, type Timers, type World } from "../../world/src/index"
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
-import { refusal, refused, type Outcome } from "./answers"
+import { done, doneAll, refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
 import { inItsOwnNameRefusal } from "./press"
-import { DESCRIBED_BY_ITS_TENDY, descriptionAnswer } from "./describe"
 import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
@@ -230,6 +229,12 @@ export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools
 const notItsOwnWords = (toolkit: ToolkitId, call: CallName): string => `${toolkit} runs only its own tools on a machine, and ${call} is ${toolkitOf(call)}'s`
 
 export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, from its own call: the person, a supervisor, a toolkit's own hand and a listener give none"
+
+export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and read by its own Tendy, in its own call: the person, a supervisor and a toolkit's own hand write none"
+
+export const NO_DESCRIPTION = "your garden has no description yet: write one with board.describe"
+
+const descriptionAnswer = (described: Described): Answer => (described.kind === "described" ? doneAll({ description: described.text, kit: described.kit }) : done("none", NO_DESCRIPTION))
 
 export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a toolkit's own hand propose none"
 

@@ -1,0 +1,137 @@
+import { createLibrary, createParser, defineAction, defineComponent, mergeStatements, split, tokenize, type DefinedComponent } from "@openuidev/lang-core"
+import { z } from "zod/v4"
+
+import type { Problem } from "./check"
+
+export type Component<S extends z.ZodObject> = DefinedComponent<S, null>
+
+export const component = <S extends z.ZodObject>(name: string, description: string, props: S): Component<S> => defineComponent({ name, description, props, component: null })
+
+export const Do = defineAction({
+  name: "Do",
+  description: "What pressing does, by the name the page that shows it knows it by.",
+  params: z.object({ what: z.string().min(1) }),
+})
+
+export type Placed = { readonly part: string; readonly props: Readonly<Record<string, unknown>>; readonly statement: string | null }
+
+export type Said = { readonly kind: "call"; readonly name: string; readonly does: string | null } | { readonly kind: "expression"; readonly says: string }
+
+export type Value = string | number | boolean | readonly string[]
+
+export type Done = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: Value }
+
+export type Pressed = { readonly what: string; readonly done: Done }
+
+export type Statement = { readonly name: string; readonly removes: boolean }
+
+export type Parsed = {
+  readonly root: unknown
+  readonly rootFaulted: boolean
+  readonly statements: number
+  readonly problems: readonly Problem[]
+  readonly variables: readonly string[]
+  readonly queries: readonly string[]
+  readonly mutations: readonly string[]
+  readonly unresolved: readonly string[]
+  readonly orphaned: readonly string[]
+}
+
+export type Language = { readonly parse: (text: string) => Parsed }
+
+type Node = Readonly<Record<string, unknown>>
+
+type Fault = { readonly message: string; readonly statementId?: string; readonly component?: string }
+
+type Drawn = Fault & { readonly source: string }
+
+const isNode = (value: unknown): value is Node => typeof value === "object" && value !== null
+
+const isElement = (value: unknown): value is Node & { readonly typeName: string; readonly props: Node } => isNode(value) && value.type === "element" && typeof value.typeName === "string" && isNode(value.props)
+
+const isAst = (value: unknown): value is Node & { readonly k: string } => isNode(value) && !isElement(value) && typeof value.k === "string"
+
+export const placedIn = (value: unknown): Placed | null => (isElement(value) ? { part: value.typeName, props: value.props, statement: typeof value.statementId === "string" ? value.statementId : null } : null)
+
+const SAYING: Readonly<Record<string, (said: Node) => string>> = {
+  StateRef: (said) => `reads ${String(said.n)}`,
+  RuntimeRef: (said) => `reads ${String(said.n)}`,
+  Member: () => "reads a field of something",
+  Index: () => "reads an item of something",
+  Ternary: () => "is a condition",
+  BinOp: (said) => `uses the operator ${String(said.op)}`,
+  UnaryOp: (said) => `uses the operator ${String(said.op)}`,
+}
+
+const doesOf = (said: Node): string | null => {
+  const args = Array.isArray(said.args) ? (said.args as readonly unknown[]) : []
+  const [word] = args
+  return said.name === Do.name && args.length === 1 && isAst(word) && word.k === "Str" && typeof word.v === "string" && word.v.length > 0 ? word.v : null
+}
+
+export const saidIn = (value: unknown): Said | null => {
+  if (!isAst(value)) return null
+  if (value.k === "Comp") return { kind: "call", name: String(value.name), does: doesOf(value) }
+  return { kind: "expression", says: SAYING[value.k]?.(value) ?? `is an expression (${value.k})` }
+}
+
+type Step = { readonly type?: unknown; readonly name?: unknown; readonly params?: { readonly what?: unknown } }
+
+export const doesIn = (value: unknown): string | null => {
+  const steps = isNode(value) && Array.isArray(value.steps) ? (value.steps as readonly Step[]) : []
+  const [step] = steps
+  const what = steps.length === 1 && step !== undefined && step.type === "custom_action" && step.name === Do.name ? step.params?.what : undefined
+  return typeof what === "string" && what.length > 0 ? what : null
+}
+
+const PRESSED: Done = { kind: "pressed" }
+
+export const pressedIn = (event: { readonly type: string; readonly params: Readonly<Record<string, unknown>> }): Pressed | null => {
+  if (event.type !== Do.name || typeof event.params.what !== "string") return null
+  return { what: event.params.what, done: "value" in event.params ? { kind: "set", value: event.params.value as Value } : PRESSED }
+}
+
+export const problemFrom = (fault: Fault): Problem => {
+  if (fault.statementId === undefined) return { about: "text", message: fault.message }
+  if (fault.component === undefined) return { about: "statement", statement: fault.statementId, message: fault.message }
+  return { about: "part", statement: fault.statementId, part: fault.component, message: fault.message }
+}
+
+export const drawnProblems = (faults: readonly Drawn[]): readonly Problem[] => faults.filter((fault) => fault.source !== "parser").map(problemFrom)
+
+const OPEN: ReadonlySet<number> = new Set([1, 3, 5])
+
+const CLOSE: ReadonlySet<number> = new Set([2, 4, 6])
+
+export const depthOf = (text: string): number =>
+  tokenize(text).reduce(
+    (at, token) => {
+      const now = at.now + (OPEN.has(token.t) ? 1 : 0) - (CLOSE.has(token.t) ? 1 : 0)
+      return { now, most: Math.max(at.most, now) }
+    },
+    { now: 0, most: 0 },
+  ).most
+
+export const statementsIn = (text: string): readonly Statement[] => split(tokenize(text)).map((one) => ({ name: one.id, removes: /=\s*null\s*$/.test(text.slice(one.start, one.end)) }))
+
+export const mergedText = (kept: string, sent: string): string => mergeStatements(kept, sent)
+
+export const languageOf = (components: readonly Component<z.ZodObject>[], root: string): Language => {
+  const parser = createParser(createLibrary({ root, components: [...components], actions: [Do] }).toJSONSchema(), root)
+  return {
+    parse: (text) => {
+      const parsed = parser.parse(text)
+      return {
+        root: parsed.root,
+        rootFaulted: parsed.meta.errors.some((error) => error.statementId === "root"),
+        statements: parsed.meta.statementCount,
+        problems: parsed.meta.errors.filter((error) => error.code !== "no-root").map(problemFrom),
+        variables: Object.keys(parsed.stateDeclarations ?? {}),
+        queries: (parsed.queryStatements ?? []).map((query) => query.statementId),
+        mutations: (parsed.mutationStatements ?? []).map((mutation) => mutation.statementId),
+        unresolved: parsed.meta.unresolved,
+        orphaned: parsed.meta.orphaned,
+      }
+    },
+  }
+}

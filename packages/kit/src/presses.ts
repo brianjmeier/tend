@@ -1,36 +1,24 @@
-import { createParser } from "@openuidev/lang-core"
-
-import { Do } from "./do"
-import { KIT_LIBRARY, KIT_ROOT } from "./kit"
+import { KIT_LANGUAGE } from "./kit"
+import { placedIn, saidIn, type Placed } from "./language"
 import { Press } from "./parts/press/press"
 
 export type Pressable = { readonly word: string; readonly what: string }
 
-type Node = { readonly type?: unknown; readonly typeName?: unknown; readonly props?: unknown }
-
-type Does = { readonly k?: unknown; readonly name?: unknown; readonly mappedProps?: { readonly what?: { readonly v?: unknown } } }
-
-const isNode = (value: unknown): value is Node => typeof value === "object" && value !== null
-
-const elementsIn = (value: unknown): readonly Node[] => {
-  if (Array.isArray(value)) return value.flatMap(elementsIn)
-  if (!isNode(value) || value.type !== "element") return []
-  return [value, ...Object.values(isNode(value.props) ? value.props : {}).flatMap(elementsIn)]
+const placedDeepIn = (value: unknown): readonly Placed[] => {
+  if (Array.isArray(value)) return value.flatMap(placedDeepIn)
+  const placed = placedIn(value)
+  return placed === null ? [] : [placed, ...Object.values(placed.props).flatMap(placedDeepIn)]
 }
 
-const whatOf = (does: unknown): string | null => {
-  if (!isNode(does)) return null
-  const said = does as Does
-  const what = said.k === "Comp" && said.name === Do.name ? said.mappedProps?.what?.v : undefined
-  return typeof what === "string" ? what : null
+const doesOf = (value: unknown): string | null => {
+  const said = saidIn(value)
+  return said !== null && said.kind === "call" ? said.does : null
 }
-
-const parser = createParser(KIT_LIBRARY.toJSONSchema(), KIT_ROOT)
 
 export const pressesIn = (text: string): readonly Pressable[] =>
-  elementsIn(parser.parse(text).root).flatMap((element): readonly Pressable[] => {
-    if (element.typeName !== Press.name || !isNode(element.props)) return []
-    const props = element.props as { readonly word?: unknown; readonly does?: unknown }
-    const what = whatOf(props.does)
-    return typeof props.word === "string" && what !== null ? [{ word: props.word, what }] : []
+  placedDeepIn(KIT_LANGUAGE.parse(text).root).flatMap((placed): readonly Pressable[] => {
+    if (placed.part !== Press.name) return []
+    const word = placed.props.word
+    const what = doesOf(placed.props.does)
+    return typeof word === "string" && what !== null ? [{ word, what }] : []
   })

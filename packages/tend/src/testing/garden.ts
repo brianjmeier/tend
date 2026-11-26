@@ -96,14 +96,14 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { DESCRIBED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { KIT_VERSION } from "../../../kit/src/index"
-import { DESCRIBED_BY_ITS_TENDY, describedAnswer, describedWith, pressedWords, pressFoundIn } from "../describe"
+import { merged } from "../../../kit/src/index"
+import { describedAnswer, pressedWords, pressFoundIn } from "../describe"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
@@ -345,7 +345,7 @@ export const garden = (planted: Planted): Garden => {
   const tellers = new Map<string, PageId | null>()
   const toldAt = new Map<string, number>()
   const boards = new Map<TendyId, GardenBoard>()
-  const descriptions = new Map<TendyId, string>()
+  const descriptions = new Map<TendyId, Described>()
   const keyed = new Map<string, StartedOnce>()
   const sends = new Map<string, Answer>()
   const acts: Acted[] = []
@@ -829,9 +829,10 @@ export const garden = (planted: Planted): Garden => {
     describe: async (tend, statements) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", DESCRIBED_BY_ITS_TENDY)
-      const merged = describedWith(descriptions.get(who.tendy) ?? "", statements)
-      if (merged.kind === "described") descriptions.set(who.tendy, merged.text)
-      return describedAnswer(merged)
+      const kept = describedOf(who.tendy)
+      const written = merged(kept.kind === "described" ? kept.text : "", statements)
+      if (written.kind === "described") descriptions.set(who.tendy, { kind: "described", text: written.text, kit: written.kit })
+      return describedAnswer(written)
     },
     described: (tend) => (tend.caller.who.kind === "tendy" ? describedOf(tend.caller.who.tendy) : NOT_DESCRIBED),
     propose: async (tend, edit) => {
@@ -982,10 +983,7 @@ export const garden = (planted: Planted): Garden => {
     return answer
   }
 
-  const describedOf = (tendy: TendyId): Described => {
-    const text = descriptions.get(tendy)
-    return text === undefined ? NOT_DESCRIBED : { kind: "described", text, kit: KIT_VERSION }
-  }
+  const describedOf = (tendy: TendyId): Described => descriptions.get(tendy) ?? NOT_DESCRIBED
 
   const pressDescribed = async (tendy: TendyId, what: string): Promise<Answer> => {
     const found = pressFoundIn(entryOf(tendy).name, describedOf(tendy), what)
