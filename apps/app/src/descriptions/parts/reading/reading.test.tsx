@@ -15,3 +15,8 @@ test("a Reading shows its name, value and note, and a line of where it has been 
   expect(queue.querySelector("polyline")).not.toBeNull()
   expect(view.getByRole("group", { name: "Builders working" }).querySelector("polyline")).toBeNull()
 })
+
+test("a Reading's value is set in the figure voice, larger than the page heading", () => {
+  const view = drawnFrom('root = Stack("stack", [Reading("Orders", "412", "today", [])])')
+  expect(view.getByText("412").className).toContain("text-figure")
+})
