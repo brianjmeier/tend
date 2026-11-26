@@ -7,6 +7,11 @@ it without React (`readDescription`, `problemsIn`). `apps/app/src/kit`
 draws it: `drawn.tsx`, `description.tsx` and `parts/<name>/`, beside the app's
 hand-written primitives.
 
+## Seeing it
+
+`bun run dev:kit 5433` (any free port) shows the kit page with no daemon.
+Add `?appearance=dark` for dark. It is never part of `build:page`.
+
 ## Adding a part
 
 Say the part is `Gauge`.
