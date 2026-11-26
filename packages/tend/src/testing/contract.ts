@@ -37,7 +37,7 @@ import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } 
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
-import { KIT_VERSION } from "../describe"
+import { KIT_VERSION } from "../../../kit/src/index"
 import type { FakeHttp } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
 
@@ -3604,13 +3604,15 @@ export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
       expect([narrowed, await b.described(own)]).toEqual([doneAll({ statements: ["root", "title"], dropped: ["ship"] }), kept('root = Stack("stack", [title])\ntitle = Title("The pantry")')])
     })
 
-    test("a description with problems is refused whole in the kit's words, and the garden keeps what it said", async () => {
+    test("a description with problems is refused whole in words that name each statement, and the garden keeps what it said", async () => {
       const b = await writers()
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
       await writer.call("board.describe", { statements: GARDEN })
       const bad = await writer.call("board.describe", { statements: 'title = Title("The pantry")\nship = Press("Ship it", "rocket", @Do("ship"))' })
-      expect([refusedSaying(bad, 'Press: field "/glyph" expects one of'), refusedSaying(bad, "nothing was kept"), await b.described(own)]).toEqual([["invalid", true], ["invalid", true], kept(GARDEN)])
+      expect([refusedSaying(bad, 'ship, a Press: field "/glyph" expects one of'), refusedSaying(bad, "nothing was kept"), await b.described(own)]).toEqual([["invalid", true], ["invalid", true], kept(GARDEN)])
+      const gap = await writer.call("board.describe", { statements: "ship = null" })
+      expect([refusedSaying(gap, "ship: is used but never written"), await b.described(own)]).toEqual([["invalid", true], kept(GARDEN)])
       const long = await writer.call("board.describe", { statements: `root = Stack("stack", [note])\nnote = Text("${"a".repeat(131_072)}")` })
       expect([refusedSaying(long, "a garden's description holds at most 131072"), await b.described(own)]).toEqual([["invalid", true], kept(GARDEN)])
     })
