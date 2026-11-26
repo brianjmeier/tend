@@ -253,7 +253,7 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
 
 test("the kit is read without React: its package imports neither React nor the React renderer, while the page that draws it may", async () => {
   const root = await tree({
-    "packages/kit/src/parts.ts": `import { defineComponent } from "@openuidev/lang-core"\nexport const part = defineComponent\n`,
+    "packages/kit/src/language.ts": `import { defineComponent } from "@openuidev/lang-core"\nexport const part = defineComponent\n`,
     "packages/kit/src/drawn.tsx": `import { useState } from "react"\nexport const drawn = useState\n`,
     "packages/kit/src/mounted.ts": `import { createRoot } from "react-dom/client"\nexport const mounted = createRoot\n`,
     "packages/kit/src/rendered.ts": `import { Renderer } from "@openuidev/react-lang"\nexport const rendered = Renderer\n`,
@@ -264,6 +264,26 @@ test("the kit is read without React: its package imports neither React nor the R
     "packages/kit/src/drawn.tsx: the kit is read without React, and this imports react",
     "packages/kit/src/mounted.ts: the kit is read without React, and this imports react-dom/client",
     "packages/kit/src/rendered.ts: the kit is read without React, and this imports @openuidev/react-lang",
+  ])
+})
+
+test("OpenUI is read by the kit's language module and drawn by the app's descriptions: nothing else imports it", async () => {
+  const root = await tree({
+    "packages/kit/src/language.ts": `import { createParser } from "@openuidev/lang-core"\nexport const parser = createParser\n`,
+    "packages/kit/src/check.ts": `import { tokenize } from "@openuidev/lang-core"\nexport const tokens = tokenize\n`,
+    "packages/kit/src/part.ts": `import type { DefinedComponent } from "@openuidev/lang-core"\nexport type Part = DefinedComponent\n`,
+    "packages/tend/src/describe.ts": `import { mergeStatements } from "@openuidev/lang-core"\nexport const merge = mergeStatements\n`,
+    "apps/daemon/src/descriptions/index.ts": `import { split } from "@openuidev/lang-core"\nexport const statements = split\n`,
+    "apps/app/src/shell/shell.tsx": `import { Renderer } from "@openuidev/react-lang"\nexport const drawn = Renderer\n`,
+    "apps/app/src/descriptions/description.tsx": `import { Renderer } from "@openuidev/react-lang"\nexport const drawn = Renderer\n`,
+    "apps/app/src/descriptions/parts/press/press.tsx": `import { useTriggerAction } from "@openuidev/react-lang"\nexport const press = useTriggerAction\n`,
+  })
+  expect((await check(root)).violations).toEqual([
+    "apps/app/src/shell/shell.tsx: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/react-lang",
+    "apps/daemon/src/descriptions/index.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
+    "packages/kit/src/check.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
+    "packages/kit/src/part.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
+    "packages/tend/src/describe.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
   ])
 })
 
