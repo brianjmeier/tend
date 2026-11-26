@@ -63,12 +63,27 @@ const isDo = (said: Said): boolean => {
 
 export const heldBy = (holds: Holds, child: unknown): boolean => holds === "any" || (holds !== "none" && isElement(child) && holds.includes(child.typeName))
 
+const isPlain = (value: unknown): boolean => isWord(value) || (Array.isArray(value) && value.every(isPlain))
+
+const partsDeepIn = (value: unknown, path: readonly string[]): readonly (readonly [string, string])[] => {
+  if (Array.isArray(value)) return value.flatMap((each, at) => partsDeepIn(each, [...path, String(at)]))
+  return isElement(value) && path.length > 2 ? [[path.join("/"), value.typeName]] : []
+}
+
+const valueAt = (value: unknown, path: readonly PropertyKey[]): unknown => path.reduce<unknown>((at, key) => (isObject(at) ? (at as Readonly<Record<PropertyKey, unknown>>)[key] : undefined), value)
+
+const saidByTheParser = (value: unknown, issue: z.core.$ZodIssue): boolean => issue.code === "invalid_type" && valueAt(value, issue.path) !== undefined
+
+const plainKeys = (part: Part): readonly (readonly [string, z.ZodType])[] => Object.entries(shapeOf(part)).filter(([key]) => key !== "children" && !isAction(part, key))
+
 export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] =>
-  Object.entries(shapeOf(part)).flatMap(([key, schema]) => {
+  plainKeys(part).flatMap(([key, schema]) => {
     const value = props[key]
-    if (!isWord(value)) return []
+    if (!isPlain(value)) return partsDeepIn(value, [key]).map(([at, put]) => `"${at}" holds words, so the ${put} put in it leaves this ${part.name} out`)
     const checked = schema.safeParse(value)
-    return checked.success ? [] : checked.error.issues.map((issue) => `"${key}": ${issue.message}`)
+    if (checked.success) return []
+    const issues = Array.isArray(value) ? checked.error.issues.filter((issue) => !saidByTheParser(value, issue)) : checked.error.issues
+    return issues.map((issue) => `"${[key, ...issue.path.map(String)].join("/")}": ${issue.message}`)
   })
 
 const actionWrong = (part: Part, key: string, value: unknown): readonly string[] => {
