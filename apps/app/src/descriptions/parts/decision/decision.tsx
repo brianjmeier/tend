@@ -7,7 +7,7 @@ import type { AskQuestionView, AskView } from "../../../../../../packages/view/s
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
 import { cx, Icon } from "../../../kit/icons"
-import { askIn, Reading, WAITS_ON_YOU, type Live } from "../../live"
+import { askIn, Reading, type Live } from "../../live"
 import { Loader } from "../../../kit/loader"
 import { FOCUS_RING, pressClass, StateDot } from "../../../kit/primitives"
 import { drawn } from "../drawing"
@@ -119,7 +119,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   return (
     <section aria-labelledby={heading} className="@container/decision flex min-w-0 flex-col gap-3 rounded-card border border-line bg-card p-4 shadow-card" onKeyDown={onKeyDown}>
       <Asker view={view} />
-      <p className={cx("m-0 flex items-center gap-2 text-meta font-semibold", WAITS_ON_YOU.ink)}>
+      <p className={cx("m-0 flex items-center gap-2 text-meta font-semibold", "text-waits-text")}>
         <StateDot state="needs" size={8} className="" />
         Waits for your decision
       </p>

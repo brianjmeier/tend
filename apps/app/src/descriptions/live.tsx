@@ -29,8 +29,6 @@ export function Reading<T>({ find, missing, children }: { readonly find: (live: 
   return found === null ? <Unread words={missing} /> : children(found, live)
 }
 
-export const WAITS_ON_YOU = { ink: "text-amber", wash: "bg-amber-wash" } as const
-
 export const tendyIn = (data: Data, id: string): Tendy | null => data.tendies.find((tendy) => tendy.id === id) ?? null
 
 export const whoIn = (data: Data, id: string): AskWho | null => {
