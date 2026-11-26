@@ -2,7 +2,7 @@ import { useTriggerAction } from "@openuidev/react-lang"
 import type { z } from "zod/v4"
 
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
-import { cx, Icon } from "../../../kit/icons"
+import { cx, Icon, type IconName } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 
@@ -12,14 +12,18 @@ const PRESS_LOOK = cx(
   FOCUS_RING,
 )
 
-function Pressed({ word, glyph, does }: z.infer<typeof Press.props>) {
-  const trigger = useTriggerAction()
+export function PressButton({ word, glyph, onPress }: { readonly word: string; readonly glyph: IconName; readonly onPress: () => void }) {
   return (
-    <button type="button" className={PRESS_LOOK} onClick={() => void trigger(word, undefined, does)}>
+    <button type="button" className={PRESS_LOOK} onClick={onPress}>
       <Icon name={glyph} size={14} />
       {word}
     </button>
   )
+}
+
+function Pressed({ word, glyph, does }: z.infer<typeof Press.props>) {
+  const trigger = useTriggerAction()
+  return <PressButton word={word} glyph={glyph} onPress={() => void trigger(word, undefined, does)} />
 }
 
 export const DrawnPress = drawn(Press, ({ props }) => <Pressed {...props} />)
