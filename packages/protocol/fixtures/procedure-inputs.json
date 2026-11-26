@@ -565,5 +565,9 @@
   "terminals.close": {
     "tendy": "t-builder-1",
     "lease": "lease-1"
+  },
+  "gardens.press": {
+    "tendy": "t-quiet-heron",
+    "what": "ship"
   }
 }

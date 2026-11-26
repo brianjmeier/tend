@@ -1355,5 +1355,14 @@
   },
   "terminals.close": {
     "closed": "lease-1"
+  },
+  "gardens.press": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "denied"
+      },
+      "why": "Quiet Heron's garden holds no press that does \"ship\", so nothing was told"
+    }
   }
 }
