@@ -665,6 +665,18 @@ two together:
 | RL3 | The transcript's lists changed with it, because the relay's instructions are drawn by the same code: an indented line goes on with its item; an indented code block is a code block inside its item; a block closes only on a line of the same mark at least as long as its opener, whatever its indent; tildes open a block too. | Leaving lists as they were and writing the instructions around them. | Models write numbered steps with an indented block all the time. The review found the first two versions folded such a block into one line, then let one swallow the rest of an answer; the rule that fixed both is CommonMark's. | `apps/app/src/transcript/markdown-blocks.ts`. |
 | RL4 | Settings has no state without a clipboard. | Keeping the branch for it. | The app's root always hands one in, and the new instructions would have thrown in that state. | `apps/app/src/settings/settings-page.tsx`. |
 
+What I decided on a page's own scripts (PAGE-1 stage two), landed on
+26 November after a review by an agent that did not build it, the guard
+you chose (FQ1), a review of the guard, and a whole run:
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| PG1 | The seal landed as reviewed: in a real WKWebView under the Mac's, the phone's and an open window policy, 80 blocked ways out reached nothing. | A second review of the seal. | The review found no way out, and its one real finding was the freeze. | `bun run test:seal`. |
+| PG2 | **Yours to rule.** The guard's note is cleared 5 seconds after the page has loaded, as I described the choice to you. A page whose loop starts later than that freezes the app again at every launch; one timer is enough. | Keeping the note for as long as the page is on screen, cleared only when it leaves the board or the window closes cleanly. | That catches a late loop, and it stops a good page after any quit the app cannot tell from a kill. Whether a quit under Tauri can be told from one is not checked. If it cannot, every ordinary quit with a scripted page showing costs a "Run it anyway" the next time, which is what you chose against. | `SETTLED_MS` and `settle` in `apps/app/src/regions/starts.ts`. |
+| PG3 | Only a note left by an earlier launch stops a page: a note this window wrote itself never does, and it stays while any pane of the window is still inside its 5 seconds. | Any note found. | The review found a second pane on the same board said, falsely, that the page had stopped the app. Two windows, not panes, can still show it; the app has one. | `startNotes` in the same file. |
+| PG4 | The note is kept in the window's own storage, under the Tendy and region, and holds the page's whole text. | The daemon keeping it; or a short hash. | WebKit keeps that storage outside the frozen page: a test force-quits a frozen window 2 to 3 ms after the write and a new window reads the note. The test is Mac only. A note left by a crash on a board never shown again stays; a hash would make that small. | The same file. |
+| PG5 | Left for later, in `backlog/pages-off-thread/`: the page on its own thread, and five hardenings from the review. A sixth is added: the bed that proves the note survives a force quit builds its frame by hand, so it would pass with the guard's own wiring broken; only the DOM tests hold that. | Fixing them now. | Your word: "whatever comes out of that on the backlog for late". | — |
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when

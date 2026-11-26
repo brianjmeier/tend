@@ -88,4 +88,7 @@ None blocks; each is hardening.
 | A page's words can contain a line that reads as a mail header ("Mail from the person: …"). | A Tendy could take the page's words for the person's. Mail between Tendies has the same weakness today. | A delimiter the words cannot forge, for all mail at once. |
 | The one-letter-a-region limit is kept in memory. | A daemon restart resets it. It is bounded by the number of regions. | Keep it with the region. |
 | Tend's press card appears just under the page. | A page can ask for a press as the pointer leaves its bottom edge. Any press it can ask for is one its agent declared. | A short delay before a new card takes a press. |
+| The guard's note is cleared 5 seconds after the page loads. | A loop that starts later freezes the app again at every launch. | Keep the note while the page is on screen, once a clean quit can be told from a kill. Brian's to rule (PG2 in the decisions). |
+| The note holds the page's whole text. | A note left by a crash on a board never shown again stays in the window's storage. | A short hash of the page. |
+| The bed for the note builds its frame by hand (`native/shell/tests/kept.rs`). | It would pass with the guard's wiring in `page-frame.tsx` broken. | Mount the real frame in the bed. |
 | The seal bed never mounts the app's real message handler. | If the check of which frame sent a message were removed, only the DOM test would notice. | One bed row that mounts `page-frame.tsx`. |
