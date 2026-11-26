@@ -10,8 +10,10 @@ import { DrawnCard } from "./parts/card/card"
 import { DrawnChoice } from "./parts/choice/choice"
 import { DrawnColumn } from "./parts/column/column"
 import { DrawnCombobox } from "./parts/combobox/combobox"
+import { DrawnComment } from "./parts/comment/comment"
 import { DrawnConfirm } from "./parts/confirm/confirm"
 import { DrawnEmpty } from "./parts/empty/empty"
+import { DrawnFile } from "./parts/file/file"
 import { DrawnFolderField } from "./parts/folderfield/folderfield"
 import { DrawnKeyField } from "./parts/keyfield/keyfield"
 import { DrawnLabel } from "./parts/label/label"
@@ -28,10 +30,12 @@ import { DrawnRecord } from "./parts/record/record"
 import { DrawnSecretField } from "./parts/secretfield/secretfield"
 import { DrawnSection } from "./parts/section/section"
 import { DrawnSheet } from "./parts/sheet/sheet"
+import { DrawnSketch } from "./parts/sketch/sketch"
 import { DrawnStack } from "./parts/stack/stack"
 import { DrawnSwitch } from "./parts/switch/switch"
 import { DrawnTab } from "./parts/tab/tab"
 import { DrawnTabs } from "./parts/tabs/tabs"
+import { DrawnTerminal } from "./parts/terminal/terminal"
 import { DrawnText } from "./parts/text/text"
 import { DrawnTextField } from "./parts/textfield/textfield"
 import { DrawnTip } from "./parts/tip/tip"
@@ -74,6 +78,10 @@ const DRAWINGS = {
   FolderField: DrawnFolderField,
   KeyField: DrawnKeyField,
   ReadField: DrawnReadField,
+  File: DrawnFile,
+  Terminal: DrawnTerminal,
+  Sketch: DrawnSketch,
+  Comment: DrawnComment,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const DRAWN = Object.values(DRAWINGS)

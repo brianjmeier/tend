@@ -1,7 +1,7 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs"
 import { useState, type ReactNode } from "react"
 
-import { drawsAs } from "../../../../../../packages/kit/src/check"
+import { drawsAs, heldBy } from "../../../../../../packages/kit/src/check"
 import { Tabs } from "../../../../../../packages/kit/src/parts/tabs/tabs"
 import { cx } from "../../icons"
 import { FOCUS_RING } from "../../primitives"
@@ -33,7 +33,7 @@ function Paned({ name, tabs, held }: { readonly name: string; readonly tabs: rea
 }
 
 export const DrawnTabs = drawn(Tabs, ({ props, held }) => {
-  const tabs = props.children.filter(drawsAs)
+  const tabs = props.children.filter((child) => heldBy(Tabs.holds, child) && drawsAs(child))
   if (tabs.length === 0) return <Nothing />
   return <Paned name={props.name} tabs={tabs} held={held} />
 })

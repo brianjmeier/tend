@@ -1,0 +1,14 @@
+import { z } from "zod/v4"
+
+import { Do } from "../../do"
+import { part, words } from "../../part"
+import { SIGNED } from "./file.signature"
+
+export const FilePart = part({
+  name: "File",
+  description: "A file by its path, its size and a line about it, with Look and Keep a copy as presses.",
+  props: z.object({ path: words, size: words, says: words, look: Do.ref, keep: Do.ref }),
+  holds: "none",
+  signed: SIGNED,
+  sample: { text: 'root = File("migrations/0412_tax_lines.sql", "42 lines", "The new table. Nothing runs it yet.", @Do("look"), @Do("keep"))', narrow: true },
+})

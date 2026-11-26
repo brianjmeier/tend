@@ -10,8 +10,10 @@ import { Card } from "./parts/card/card"
 import { Choice } from "./parts/choice/choice"
 import { Column } from "./parts/column/column"
 import { Combobox } from "./parts/combobox/combobox"
+import { Comment } from "./parts/comment/comment"
 import { Confirm } from "./parts/confirm/confirm"
 import { Empty } from "./parts/empty/empty"
+import { FilePart } from "./parts/file/file"
 import { FolderField } from "./parts/folderfield/folderfield"
 import { KeyField } from "./parts/keyfield/keyfield"
 import { Label } from "./parts/label/label"
@@ -28,17 +30,19 @@ import { RecordPart } from "./parts/record/record"
 import { SecretField } from "./parts/secretfield/secretfield"
 import { Section } from "./parts/section/section"
 import { Sheet } from "./parts/sheet/sheet"
+import { Sketch } from "./parts/sketch/sketch"
 import { Stack } from "./parts/stack/stack"
 import { Switch } from "./parts/switch/switch"
 import { Tab } from "./parts/tab/tab"
 import { Tabs } from "./parts/tabs/tabs"
+import { Terminal } from "./parts/terminal/terminal"
 import { Text } from "./parts/text/text"
 import { TextField } from "./parts/textfield/textfield"
 import { Tip } from "./parts/tip/tip"
 import { Title } from "./parts/title/title"
 import { Toast } from "./parts/toast/toast"
 
-const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField] as const
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment] as const
 
 export type PartName = (typeof PARTS)[number]["name"]
 
