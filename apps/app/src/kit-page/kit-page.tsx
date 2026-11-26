@@ -3,6 +3,7 @@ import { useId, useState } from "react"
 import { KIT } from "../../../../packages/kit/src/kit"
 import type { Part } from "../../../../packages/kit/src/part"
 import { Description } from "../descriptions/description"
+import { InBox } from "../descriptions/parts/overlay/covering"
 
 function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: string) => void }) {
   const id = useId()
@@ -14,15 +15,17 @@ function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: str
       <p className="m-0 text-ui text-muted">{part.description}</p>
       <div className="flex min-w-0 flex-col gap-3">
         <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{part.sample.text}</pre>
-        <div className="flex min-w-0 flex-col gap-4">
-          <Description text={part.sample.text} onDo={onDo} />
-          {part.sample.narrow ? (
-            <div className="flex w-full max-w-[360px] flex-col gap-1.5">
-              <p className="m-0 text-meta text-muted">The same {part.name} in 360px</p>
-              <Description text={part.sample.text} onDo={onDo} />
-            </div>
-          ) : null}
-        </div>
+        <InBox value={true}>
+          <div className="flex min-w-0 flex-col gap-4">
+            <Description text={part.sample.text} onDo={onDo} />
+            {part.sample.narrow ? (
+              <div className="flex w-full max-w-[360px] flex-col gap-1.5">
+                <p className="m-0 text-meta text-muted">The same {part.name} in 360px</p>
+                <Description text={part.sample.text} onDo={onDo} />
+              </div>
+            ) : null}
+          </div>
+        </InBox>
       </div>
     </section>
   )
