@@ -7,7 +7,7 @@ import { drawnFrom, problemsOf } from "../seen"
 
 afterEach(cleanup)
 
-const MARKED = 'root = Sketch("One question", [Comment("The folder box", 62, 46, [], @Do("box")), Comment("Start", 30, 78, [], @Do("start"))])'
+const MARKED = 'root = Stack("stack", [Sketch("One question", [Comment("The folder box", 62, 46, [], @Do("box")), Comment("Start", 30, 78, [], @Do("start"))])])'
 
 test("a Sketch draws its name over the picture, with a numbered pin where each Comment points", () => {
   const view = drawnFrom(MARKED)
@@ -21,8 +21,8 @@ test("a Sketch draws its name over the picture, with a numbered pin where each C
 })
 
 test("a Sketch leaves out what is not a Comment and says so", () => {
-  const view = drawnFrom('root = Sketch("One question", [Text("A note")])')
+  const view = drawnFrom('root = Stack("stack", [Sketch("One question", [Text("A note")])])')
   expect(view.queryByText("A note")).toBeNull()
-  expect(problemsOf(view)).toEqual(["Sketch holds only Comment, so the Text put in it is left out"])
+  expect(problemsOf(view)).toEqual(["In root, Sketch holds only Comment, so the Text put in it is left out"])
   expect(within(view.getByRole("img", { name: "One question" })).queryAllByText(/^\d$/)).toEqual([])
 })

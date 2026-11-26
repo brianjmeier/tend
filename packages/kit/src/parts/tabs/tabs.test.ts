@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("Tabs hold only Tab, and a Tab holds anything", () => {
-  expect(problemsIn('root = Tabs("Settings", [Tab("One", [Text("The first pane.")]), Tab("Two", [Card([Text("The second pane.")])])])')).toEqual([])
-  expect(problemsIn('root = Tabs("Settings", [Text("Not a tab")])').map((problem) => problem.message)).toEqual(["holds only Tab, so the Text put in it is left out"])
+  expect(said(inStack('Tabs("Settings", [Tab("One", [Text("The first pane.")]), Tab("Two", [Card([Text("The second pane.")])])])'))).toEqual([])
+  expect(said(inStack('Tabs("Settings", [Text("Not a tab")])'))).toEqual(["root Tabs: holds only Tab, so the Text put in it is left out"])
 })

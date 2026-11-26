@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
 import type { Done } from "../../description"
-import { drawnFrom } from "../seen"
+import { drawnPressing } from "../seen"
 
 afterEach(cleanup)
 
@@ -15,7 +15,7 @@ const told = (): { readonly heard: [string, Done][]; readonly onDo: (what: strin
 
 test("a SecretField never shows a secret back: it says one is kept, and a new one is typed hidden and handed on when saved", () => {
   const { heard, onDo } = told()
-  const view = drawnFrom('root = SecretField("Key for Codex", true, @Do("codex-key"))', onDo)
+  const view = drawnPressing('root = Stack("stack", [SecretField("Key for Codex", true, @Do("codex-key"))])', onDo)
   expect(view.getByText("One is kept")).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Replace" }))
   const box = view.getByLabelText("New Key for Codex") as HTMLInputElement
@@ -29,7 +29,7 @@ test("a SecretField never shows a secret back: it says one is kept, and a new on
 
 test("a SecretField with none kept offers to add one, and Cancel hands on nothing", () => {
   const { heard, onDo } = told()
-  const view = drawnFrom('root = SecretField("Key for Pi", false, @Do("pi-key"))', onDo)
+  const view = drawnPressing('root = Stack("stack", [SecretField("Key for Pi", false, @Do("pi-key"))])', onDo)
   expect(view.getByText("None kept")).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Add" }))
   fireEvent.click(view.getByRole("button", { name: "Cancel" }))

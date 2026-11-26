@@ -1,5 +1,5 @@
 import { Empty } from "../../../../../../packages/kit/src/parts/empty/empty"
-import { Icon } from "../../icons"
+import { Icon } from "../../../kit/icons"
 import { drawn } from "../drawing"
 
 export const DrawnEmpty = drawn(Empty, ({ props }) => (

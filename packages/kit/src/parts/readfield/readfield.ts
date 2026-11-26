@@ -7,7 +7,6 @@ export const ReadField = part({
   name: "ReadField",
   description: "A setting to read and not change here, under its name.",
   props: z.object({ name: words, value: words }),
-  holds: "none",
   signed: SIGNED,
-  sample: { text: 'root = ReadField("Started from", "The lead template")', narrow: false },
+  sample: { text: 'root = Stack("stack", [ReadField("Started from", "The lead template")])', narrow: false },
 })

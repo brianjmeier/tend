@@ -3,8 +3,8 @@ import { useState, type ReactNode } from "react"
 
 import { drawsAs, heldBy } from "../../../../../../packages/kit/src/check"
 import { Tabs } from "../../../../../../packages/kit/src/parts/tabs/tabs"
-import { cx } from "../../icons"
-import { FOCUS_RING } from "../../primitives"
+import { cx } from "../../../kit/icons"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn, Nothing } from "../drawing"
 
 const nameOf = (tab: unknown): string => (tab as { readonly props: { readonly name: string } }).props.name

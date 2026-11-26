@@ -8,7 +8,7 @@ import { drawnFrom } from "../seen"
 afterEach(cleanup)
 
 test("a Terminal shows its name over the lines it was given, as they were written", () => {
-  const view = drawnFrom('root = Terminal("Replaying Tuesday", ["$ replay --day tue", "412 orders replayed"])')
+  const view = drawnFrom('root = Stack("stack", [Terminal("Replaying Tuesday", ["$ replay --day tue", "412 orders replayed"])])')
   const output = view.getByLabelText("Replaying Tuesday, its output")
   expect(output.tagName).toBe("PRE")
   expect(output.textContent).toBe("$ replay --day tue\n412 orders replayed")

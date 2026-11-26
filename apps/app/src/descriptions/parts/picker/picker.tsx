@@ -1,7 +1,7 @@
 import type { z } from "zod/v4"
 
 import { Picker } from "../../../../../../packages/kit/src/parts/picker/picker"
-import { PressMenu, type MenuItem } from "../../menu"
+import { PressMenu, type MenuItem } from "../../../kit/menu"
 import { drawn } from "../drawing"
 import { FieldRow, useHeld, useSet } from "../fields"
 

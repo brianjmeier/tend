@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a NumberField counts whole numbers in a unit", () => {
-  expect(problemsIn('root = NumberField("Budget", 40, 0, 1000, "dollars", @Do("budget"))')).toEqual([])
-  expect(problemsIn('root = NumberField("Budget", 40.5, 0, 1000, "dollars", @Do("budget"))').map((problem) => problem.part)).toEqual(["NumberField"])
-  expect(problemsIn('root = NumberField("Budget", 40, 0, 1000, "", @Do("budget"))').map((problem) => problem.part)).toEqual(["NumberField"])
+  expect(said(inStack('NumberField("Budget", 40, 0, 1000, "dollars", @Do("budget"))'))).toEqual([])
+  expect(said(inStack('NumberField("Budget", 40.5, 0, 1000, "dollars", @Do("budget"))'))).toEqual([expect.stringMatching(/^root NumberField: /)])
+  expect(said(inStack('NumberField("Budget", 40, 0, 1000, "", @Do("budget"))'))).toEqual([expect.stringMatching(/^root NumberField: /)])
 })

@@ -1,5 +1,5 @@
 import { Busy } from "../../../../../../packages/kit/src/parts/busy/busy"
-import { Icon } from "../../icons"
+import { Icon } from "../../../kit/icons"
 import { drawn } from "../drawing"
 
 const LINE_WIDTHS = ["92%", "74%", "55%"] as const

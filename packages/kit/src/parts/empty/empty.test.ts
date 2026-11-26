@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("an Empty has a title and a sentence", () => {
-  expect(problemsIn('root = Empty("Nothing is growing here yet", "Say the word, and I begin.")')).toEqual([])
-  expect(problemsIn('root = Empty("Nothing is growing here yet", "")').map((problem) => problem.part)).toEqual(["Empty"])
+  expect(said(inStack('Empty("Nothing is growing here yet", "Say the word, and I begin.")'))).toEqual([])
+  expect(said(inStack('Empty("Nothing is growing here yet", "")'))).toEqual([expect.stringMatching(/^root Empty: /)])
 })

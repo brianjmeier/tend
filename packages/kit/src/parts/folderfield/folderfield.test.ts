@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a FolderField may start with no folder", () => {
-  expect(problemsIn('root = FolderField("Your folder", "", @Do("own-folder"))')).toEqual([])
-  expect(problemsIn('root = FolderField("", "~/work/shop", @Do("own-folder"))').map((problem) => problem.part)).toEqual(["FolderField"])
+  expect(said(inStack('FolderField("Your folder", "", @Do("own-folder"))'))).toEqual([])
+  expect(said(inStack('FolderField("", "~/work/shop", @Do("own-folder"))'))).toEqual([expect.stringMatching(/^root FolderField: /)])
 })

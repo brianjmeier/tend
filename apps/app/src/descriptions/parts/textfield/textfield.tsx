@@ -2,7 +2,7 @@ import { useState } from "react"
 import type { z } from "zod/v4"
 
 import { TextField } from "../../../../../../packages/kit/src/parts/textfield/textfield"
-import { TYPED } from "../../primitives"
+import { TYPED } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { BOX, FieldRow, useHeld, useSet } from "../fields"
 

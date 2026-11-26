@@ -2,8 +2,8 @@ import { createContext, useContext, useState } from "react"
 import type { z } from "zod/v4"
 
 import { Comment } from "../../../../../../packages/kit/src/parts/comment/comment"
-import { cx, Icon } from "../../icons"
-import { pressClass } from "../../primitives"
+import { cx, Icon } from "../../../kit/icons"
+import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { BOX, useSet } from "../fields"
 

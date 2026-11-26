@@ -8,7 +8,7 @@ import { drawnFrom } from "../seen"
 afterEach(cleanup)
 
 test("a ReadField shows its value under its name and offers nothing to change", () => {
-  const view = drawnFrom('root = ReadField("Started from", "The lead template")')
+  const view = drawnFrom('root = Stack("stack", [ReadField("Started from", "The lead template")])')
   expect(view.getByText("Started from")).toBeTruthy()
   expect(view.getByText("The lead template")).toBeTruthy()
   expect(view.queryAllByRole("button")).toEqual([])

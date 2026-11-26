@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { frame, openMenu } from "../../../../test-support/dom"
 import type { Done } from "../../description"
-import { drawnFrom } from "../seen"
+import { drawnPressing } from "../seen"
 
 afterEach(cleanup)
 
@@ -16,7 +16,7 @@ const told = (): { readonly heard: [string, Done][]; readonly onDo: (what: strin
 
 test("a ListField shows each one in it, takes one out when it is pressed, and adds one of the rest from its menu", async () => {
   const { heard, onDo } = told()
-  const view = drawnFrom('root = ListField("Programs", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex"], @Do("programs"))', onDo)
+  const view = drawnPressing('root = Stack("stack", [ListField("Programs", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex"], @Do("programs"))])', onDo)
   fireEvent.click(view.getByRole("button", { name: "Take out Pi" }))
   const add = view.getByRole("button", { name: "Add to Programs" })
   await act(async () => {

@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import type { Done } from "../../description"
-import { drawnFrom } from "../seen"
+import { drawnPressing } from "../seen"
 
 afterEach(cleanup)
 
@@ -15,7 +15,7 @@ const told = (): { readonly heard: [string, Done][]; readonly onDo: (what: strin
 
 test("a Choice shows every option with the chosen one checked, and choosing another hands it on", () => {
   const { heard, onDo } = told()
-  const view = drawnFrom('root = Choice("Theme", "Light", ["Match the system", "Light", "Dark"], @Do("theme"))', onDo)
+  const view = drawnPressing('root = Stack("stack", [Choice("Theme", "Light", ["Match the system", "Light", "Dark"], @Do("theme"))])', onDo)
   const group = view.getByRole("radiogroup", { name: "Theme" })
   expect(within(group).getAllByRole("radio").map((radio) => [radio.textContent, radio.getAttribute("aria-checked")])).toEqual([
     ["Match the system", "false"],

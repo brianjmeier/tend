@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
 import type { Done } from "../../description"
-import { drawnFrom } from "../seen"
+import { drawnPressing } from "../seen"
 
 afterEach(cleanup)
 
@@ -15,7 +15,7 @@ const told = (): { readonly heard: [string, Done][]; readonly onDo: (what: strin
 
 test("a KeyField shows its keys, and Change hands on the next keys pressed", () => {
   const { heard, onDo } = told()
-  const view = drawnFrom('root = KeyField("Jump", "⌘K", @Do("jump"))', onDo)
+  const view = drawnPressing('root = Stack("stack", [KeyField("Jump", "⌘K", @Do("jump"))])', onDo)
   expect(view.getByText("⌘K")).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Change Jump" }))
   const listening = view.getByRole("button", { name: "Press the keys for Jump" })
@@ -27,7 +27,7 @@ test("a KeyField shows its keys, and Change hands on the next keys pressed", () 
 
 test("a KeyField that stops listening without keys keeps the ones it had", () => {
   const { heard, onDo } = told()
-  const view = drawnFrom('root = KeyField("Step out", "Esc", @Do("out"))', onDo)
+  const view = drawnPressing('root = Stack("stack", [KeyField("Step out", "Esc", @Do("out"))])', onDo)
   fireEvent.click(view.getByRole("button", { name: "Change Step out" }))
   fireEvent.blur(view.getByRole("button", { name: "Press the keys for Step out" }))
   expect(heard).toEqual([])

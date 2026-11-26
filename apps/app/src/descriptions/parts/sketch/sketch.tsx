@@ -1,6 +1,6 @@
 import { drawsAs, heldBy } from "../../../../../../packages/kit/src/check"
 import { Sketch } from "../../../../../../packages/kit/src/parts/sketch/sketch"
-import { cx, Icon } from "../../icons"
+import { cx, Icon } from "../../../kit/icons"
 import { PIN, PinNumber } from "../comment/comment"
 import { drawn } from "../drawing"
 
@@ -21,7 +21,7 @@ export const DrawnSketch = drawn(Sketch, ({ props, held }) => {
           The drawing is not shown here yet.
         </p>
         {comments.map((comment, at) => {
-          const { x, y } = (comment as Pinned).props
+          const { x, y } = (comment as unknown as Pinned).props
           return (
             <span key={at} data-pin="" aria-hidden="true" className={cx(PIN, "absolute -translate-x-1/2 -translate-y-1/2 ring-2 ring-paper")} style={{ left: `${x}%`, top: `${y}%` }}>
               {at + 1}

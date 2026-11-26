@@ -7,7 +7,6 @@ export const RecordPart = part({
   name: "Record",
   description: "Something that happened, kept as one quiet line with when, and its references if it has any.",
   props: z.object({ what: words, when: words, refs: z.array(words) }),
-  holds: "none",
   signed: SIGNED,
   sample: {
     text: lines(

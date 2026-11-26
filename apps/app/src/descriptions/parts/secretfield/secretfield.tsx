@@ -2,8 +2,8 @@ import { useState } from "react"
 import type { z } from "zod/v4"
 
 import { SecretField } from "../../../../../../packages/kit/src/parts/secretfield/secretfield"
-import { cx } from "../../icons"
-import { Press } from "../../primitives"
+import { cx } from "../../../kit/icons"
+import { Press } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { BOX, FieldRow, useHeld, useSet } from "../fields"
 

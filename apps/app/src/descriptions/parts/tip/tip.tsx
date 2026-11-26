@@ -1,6 +1,6 @@
 import { Tip } from "../../../../../../packages/kit/src/parts/tip/tip"
-import { cx, Icon } from "../../icons"
-import { FOCUS_RING } from "../../primitives"
+import { cx, Icon } from "../../../kit/icons"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 
 export const DrawnTip = drawn(Tip, ({ props }) => (

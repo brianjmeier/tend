@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Choice names what is chosen from what it offers", () => {
-  expect(problemsIn('root = Choice("Theme", "Light", ["Light", "Dark"], @Do("theme"))')).toEqual([])
+  expect(said(inStack('Choice("Theme", "Light", ["Light", "Dark"], @Do("theme"))'))).toEqual([])
 })

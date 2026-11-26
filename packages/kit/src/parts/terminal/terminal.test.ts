@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Terminal has a name over its lines, which may be none yet", () => {
-  expect(problemsIn('root = Terminal("Replaying Tuesday", ["$ replay", ""])')).toEqual([])
-  expect(problemsIn('root = Terminal("Replaying Tuesday", [])')).toEqual([])
-  expect(problemsIn('root = Terminal("", [])').map((problem) => problem.part)).toEqual(["Terminal"])
+  expect(said(inStack('Terminal("Replaying Tuesday", ["$ replay", ""])'))).toEqual([])
+  expect(said(inStack('Terminal("Replaying Tuesday", [])'))).toEqual([])
+  expect(said(inStack('Terminal("", [])'))).toEqual([expect.stringMatching(/^root Terminal: /)])
 })

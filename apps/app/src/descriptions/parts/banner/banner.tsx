@@ -1,5 +1,5 @@
 import { Banner, type BANNER_KINDS } from "../../../../../../packages/kit/src/parts/banner/banner"
-import { Icon, type IconName } from "../../icons"
+import { Icon, type IconName } from "../../../kit/icons"
 import { drawn } from "../drawing"
 
 const GLYPH: Readonly<Record<(typeof BANNER_KINDS)[number], IconName>> = { reach: "machine", limit: "clock", update: "download", refused: "x" }

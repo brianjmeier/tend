@@ -8,7 +8,6 @@ export const FolderField = part({
   name: "FolderField",
   description: "A folder, by its path, or nothing for none yet. Choosing one is the page's own: the press hands it the name the description gave.",
   props: z.object({ name: words, path: z.string(), does: Do.ref }),
-  holds: "none",
   signed: SIGNED,
   sample: { text: 'root = Stack("stack", [FolderField("Where code lives on the Mac", "~/work/shop", @Do("code-folder")), FolderField("Your folder of toolkits", "", @Do("own-folder"))])', narrow: true },
 })

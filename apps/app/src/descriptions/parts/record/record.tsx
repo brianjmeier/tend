@@ -1,5 +1,5 @@
 import { RecordPart } from "../../../../../../packages/kit/src/parts/record/record"
-import { Icon } from "../../icons"
+import { Icon } from "../../../kit/icons"
 import { drawn } from "../drawing"
 
 export const DrawnRecord = drawn(RecordPart, ({ props }) => (

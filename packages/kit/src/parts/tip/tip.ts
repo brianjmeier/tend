@@ -8,7 +8,6 @@ export const Tip = part({
   name: "Tip",
   description: "A glyph with no room for its word, which shows the word when you rest on it or reach it from the keyboard.",
   props: z.object({ words, glyph: z.enum(GLYPHS) }),
-  holds: "none",
   signed: SIGNED,
   sample: { text: 'root = Stack("row", [Tip("Billing rewrite", "leaf"), Tip("Settings", "settings"), Tip("Waiting on you", "inbox")])', narrow: false },
 })

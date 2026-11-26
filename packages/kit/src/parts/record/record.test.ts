@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Record says what happened and when, with its references or none", () => {
-  expect(problemsIn('root = Record("Currency rounding audit landed on main", "10:42", ["#479"])')).toEqual([])
-  expect(problemsIn('root = Record("Started watching", "19:00", [])')).toEqual([])
-  expect(problemsIn('root = Record("Started watching", "", [])').map((problem) => problem.part)).toEqual(["Record"])
+  expect(said(inStack('Record("Currency rounding audit landed on main", "10:42", ["#479"])'))).toEqual([])
+  expect(said(inStack('Record("Started watching", "19:00", [])'))).toEqual([])
+  expect(said(inStack('Record("Started watching", "", [])'))).toEqual([expect.stringMatching(/^root Record: /)])
 })

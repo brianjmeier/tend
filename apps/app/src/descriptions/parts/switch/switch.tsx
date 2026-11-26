@@ -1,7 +1,7 @@
 import type { z } from "zod/v4"
 
 import { Switch } from "../../../../../../packages/kit/src/parts/switch/switch"
-import { Switch as Flip } from "../../switch"
+import { Switch as Flip } from "../../../kit/switch"
 import { drawn } from "../drawing"
 import { FieldRow, useHeld, useSet } from "../fields"
 

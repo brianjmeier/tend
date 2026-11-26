@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a KeyField names its keys", () => {
-  expect(problemsIn('root = KeyField("Jump", "⌘K", @Do("jump"))')).toEqual([])
-  expect(problemsIn('root = KeyField("Jump", "", @Do("jump"))').map((problem) => problem.part)).toEqual(["KeyField"])
+  expect(said(inStack('KeyField("Jump", "⌘K", @Do("jump"))'))).toEqual([])
+  expect(said(inStack('KeyField("Jump", "", @Do("jump"))'))).toEqual([expect.stringMatching(/^root KeyField: /)])
 })

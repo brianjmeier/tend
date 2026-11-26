@@ -7,7 +7,6 @@ export const Reading = part({
   name: "Reading",
   description: "One measured thing: its name, its value, a note, and where it has been if that is known.",
   props: z.object({ name: words, value: words, note: words, trend: z.array(z.number()) }),
-  holds: "none",
   signed: SIGNED,
   sample: {
     text: lines(

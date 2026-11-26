@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { frame, openMenu } from "../../../../test-support/dom"
 import type { Done } from "../../description"
-import { drawnFrom } from "../seen"
+import { drawnFrom, drawnPressing } from "../seen"
 
 afterEach(cleanup)
 
@@ -16,7 +16,7 @@ const told = (): { readonly heard: [string, Done][]; readonly onDo: (what: strin
 
 test("a Picker shows what is picked, and picking another from its menu hands it on", async () => {
   const { heard, onDo } = told()
-  const view = drawnFrom('root = Picker("Role", "Builder", ["Builder", "Reviewer"], @Do("role"))', onDo)
+  const view = drawnPressing('root = Stack("stack", [Picker("Role", "Builder", ["Builder", "Reviewer"], @Do("role"))])', onDo)
   const press = view.getByRole("button", { name: "Role" })
   expect(press.textContent).toBe("Builder")
   await act(async () => {
@@ -28,6 +28,6 @@ test("a Picker shows what is picked, and picking another from its menu hands it 
 })
 
 test("a Picker with nothing picked says to choose one", () => {
-  const view = drawnFrom('root = Picker("Machine", "", ["This Mac", "devbox"], @Do("machine"))')
+  const view = drawnFrom('root = Stack("stack", [Picker("Machine", "", ["This Mac", "devbox"], @Do("machine"))])')
   expect(view.getByRole("button", { name: "Machine" }).textContent).toBe("Choose one")
 })

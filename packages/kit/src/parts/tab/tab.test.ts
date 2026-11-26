@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Tab has a name", () => {
-  expect(problemsIn('root = Tabs("Settings", [Tab("", [Text("Under no name")])])').map((problem) => problem.part)).toEqual(["Tab"])
+  expect(said(inStack('Tabs("Settings", [Tab("", [Text("Under no name")])])'))).toEqual([expect.stringMatching(/^root Tab: /)])
 })

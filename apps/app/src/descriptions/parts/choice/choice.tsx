@@ -1,7 +1,7 @@
 import type { z } from "zod/v4"
 
 import { Choice } from "../../../../../../packages/kit/src/parts/choice/choice"
-import { Segmented } from "../../segmented"
+import { Segmented } from "../../../kit/segmented"
 import { drawn } from "../drawing"
 import { FieldRow, useHeld, useSet } from "../fields"
 

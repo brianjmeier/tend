@@ -2,8 +2,8 @@ import { useState, type KeyboardEvent } from "react"
 import type { z } from "zod/v4"
 
 import { KeyField } from "../../../../../../packages/kit/src/parts/keyfield/keyfield"
-import { Icon } from "../../icons"
-import { Kbd, pressClass } from "../../primitives"
+import { Icon } from "../../../kit/icons"
+import { Kbd, pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { FieldRow, useHeld, useSet } from "../fields"
 

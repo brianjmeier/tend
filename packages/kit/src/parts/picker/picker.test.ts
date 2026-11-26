@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../check"
+import { inStack, said } from "../../said"
 
 test("a Picker may start with nothing picked", () => {
-  expect(problemsIn('root = Picker("Role", "", ["Builder"], @Do("role"))')).toEqual([])
+  expect(said(inStack('Picker("Role", "", ["Builder"], @Do("role"))'))).toEqual([])
 })

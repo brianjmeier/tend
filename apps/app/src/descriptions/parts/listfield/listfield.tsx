@@ -1,9 +1,9 @@
 import type { z } from "zod/v4"
 
 import { ListField } from "../../../../../../packages/kit/src/parts/listfield/listfield"
-import { cx, Icon } from "../../icons"
-import { PressMenu, type MenuItem } from "../../menu"
-import { FOCUS_RING } from "../../primitives"
+import { cx, Icon } from "../../../kit/icons"
+import { PressMenu, type MenuItem } from "../../../kit/menu"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { FieldRow, useHeld, useSet } from "../fields"
 

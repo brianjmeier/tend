@@ -1,7 +1,7 @@
 import type { z } from "zod/v4"
 
 import { NumberField } from "../../../../../../packages/kit/src/parts/numberfield/numberfield"
-import { NumberField as Counted } from "../../number-field"
+import { NumberField as Counted } from "../../../kit/number-field"
 import { drawn } from "../drawing"
 import { FieldRow, useHeld, useSet } from "../fields"
 

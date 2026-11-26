@@ -4,8 +4,8 @@ import type { z } from "zod/v4"
 
 import type { Do } from "../../../../../packages/kit/src/do"
 import type { Value } from "../description"
-import { cx } from "../icons"
-import { FOCUS_RING } from "../primitives"
+import { cx } from "../../kit/icons"
+import { FOCUS_RING } from "../../kit/primitives"
 
 type Does = z.infer<typeof Do.ref>
 

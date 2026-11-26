@@ -8,6 +8,6 @@ import { drawnFrom } from "../seen"
 afterEach(cleanup)
 
 test("a Tab with nothing that draws says so in its pane", () => {
-  const view = drawnFrom('root = Tabs("Settings", [Tab("Phone", [Badge("Late", "red")])])')
+  const view = drawnFrom('root = Stack("stack", [Tabs("Settings", [Tab("Phone", [Badge("Late", "red")])])])')
   expect(view.getByRole("tabpanel").textContent).toBe("Nothing here.")
 })

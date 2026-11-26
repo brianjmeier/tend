@@ -2,8 +2,8 @@ import { useTriggerAction } from "@openuidev/react-lang"
 import type { z } from "zod/v4"
 
 import { FilePart } from "../../../../../../packages/kit/src/parts/file/file"
-import { Icon } from "../../icons"
-import { pressClass } from "../../primitives"
+import { Icon } from "../../../kit/icons"
+import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 
 function Filed({ path, size, says, look, keep }: z.infer<typeof FilePart.props>) {

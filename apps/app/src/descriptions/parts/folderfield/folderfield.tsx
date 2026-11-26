@@ -2,8 +2,8 @@ import { useTriggerAction } from "@openuidev/react-lang"
 import type { z } from "zod/v4"
 
 import { FolderField } from "../../../../../../packages/kit/src/parts/folderfield/folderfield"
-import { Icon } from "../../icons"
-import { pressClass } from "../../primitives"
+import { Icon } from "../../../kit/icons"
+import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { FieldRow } from "../fields"
 

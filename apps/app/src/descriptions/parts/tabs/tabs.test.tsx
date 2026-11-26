@@ -7,7 +7,7 @@ import { drawnFrom } from "../seen"
 
 afterEach(cleanup)
 
-const PANES = 'root = Tabs("Settings", [Tab("Appearance", [Text("How the app looks.")]), Tab("Keyboard", [Text("Which keys do what.")])])'
+const PANES = 'root = Stack("stack", [Tabs("Settings", [Tab("Appearance", [Text("How the app looks.")]), Tab("Keyboard", [Text("Which keys do what.")])])])'
 
 test("Tabs show the first pane, and choosing a tab shows its pane instead", () => {
   const view = drawnFrom(PANES)
@@ -21,13 +21,13 @@ test("Tabs show the first pane, and choosing a tab shows its pane instead", () =
 })
 
 test("Tabs whose every Tab was refused say there is nothing here", () => {
-  const view = drawnFrom('root = Tabs("Settings", [Tab("", [Text("Under no name")])])')
+  const view = drawnFrom('root = Stack("stack", [Tabs("Settings", [Tab("", [Text("Under no name")])])])')
   expect(view.queryAllByRole("tab")).toEqual([])
   expect(view.getByText("Nothing here.")).toBeTruthy()
 })
 
 test("Tabs leave out what is not a Tab, and draw no tab for it", () => {
-  const view = drawnFrom('root = Tabs("Settings", [Text("Not a tab"), Tab("Phone", [Text("Pair a phone.")])])')
+  const view = drawnFrom('root = Stack("stack", [Tabs("Settings", [Text("Not a tab"), Tab("Phone", [Text("Pair a phone.")])])])')
   expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Phone"])
   expect(view.queryByText("Not a tab")).toBeNull()
 })
