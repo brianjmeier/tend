@@ -4,10 +4,11 @@ import type { z } from "zod/v4"
 
 import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
 import { cx, Icon } from "../../../kit/icons"
+import { CHROME_FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { useInBox } from "../overlay/covering"
 
-const CHROME_PRESS = "inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-press border-0 px-2.5 text-ui font-semibold focus-visible:outline-2 focus-visible:outline-chrome-focus focus-visible:outline-offset-0 touch:min-h-11"
+const CHROME_PRESS = "inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-press border-0 px-2.5 text-ui font-semibold touch:min-h-11"
 
 function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props>) {
   const trigger = useTriggerAction()
@@ -35,11 +36,11 @@ function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props
     >
       <span className="min-w-0 text-ui font-medium">{said}</span>
       <span className="flex items-center gap-1">
-        <button type="button" className={cx(CHROME_PRESS, "bg-chrome-raised text-chrome-ink hover:bg-chrome-high")} onClick={() => void trigger(word, undefined, does)}>
+        <button type="button" className={cx(CHROME_PRESS, CHROME_FOCUS_RING, "bg-chrome-raised text-chrome-ink hover:bg-chrome-high")} onClick={() => void trigger(word, undefined, does)}>
           <Icon name={glyph} size={14} />
           {word}
         </button>
-        <button type="button" className={cx(CHROME_PRESS, "bg-transparent text-chrome-muted hover:bg-chrome-raised hover:text-chrome-ink")} onClick={() => void trigger(said, undefined, closes)}>
+        <button type="button" className={cx(CHROME_PRESS, CHROME_FOCUS_RING, "bg-transparent text-chrome-muted hover:bg-chrome-raised hover:text-chrome-ink")} onClick={() => void trigger(said, undefined, closes)}>
           <Icon name="x" size={14} />
           Dismiss
         </button>

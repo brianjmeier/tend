@@ -6,6 +6,8 @@ export const TYPED = { autoCapitalize: "off", autoCorrect: "off", spellCheck: fa
 
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
 
+export const CHROME_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-chrome-focus focus-visible:outline-offset-0"
+
 const DISABLED = "disabled:cursor-default disabled:opacity-40"
 
 export type DotState = "working" | "needs" | "resting"
