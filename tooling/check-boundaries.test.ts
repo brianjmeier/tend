@@ -251,6 +251,22 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
   ])
 })
 
+test("the kit is read without React: its package imports neither React nor the React renderer, while the page that draws it may", async () => {
+  const root = await tree({
+    "packages/kit/src/parts.ts": `import { defineComponent } from "@openuidev/lang-core"\nexport const part = defineComponent\n`,
+    "packages/kit/src/drawn.tsx": `import { useState } from "react"\nexport const drawn = useState\n`,
+    "packages/kit/src/mounted.ts": `import { createRoot } from "react-dom/client"\nexport const mounted = createRoot\n`,
+    "packages/kit/src/rendered.ts": `import { Renderer } from "@openuidev/react-lang"\nexport const rendered = Renderer\n`,
+    "apps/app/src/kit/drawn.tsx": `import { Renderer } from "@openuidev/react-lang"\nimport { useState } from "react"\nexport const drawn = [Renderer, useState]\n`,
+  })
+  const result = await check(root)
+  expect(result.violations).toEqual([
+    "packages/kit/src/drawn.tsx: the kit is read without React, and this imports react",
+    "packages/kit/src/mounted.ts: the kit is read without React, and this imports react-dom/client",
+    "packages/kit/src/rendered.ts: the kit is read without React, and this imports @openuidev/react-lang",
+  ])
+})
+
 const anApp = { "apps/daemon/src/main.ts": `export const main = 1\n` }
 
 const roleFile = (id: string, tools: readonly string[], body: string, head = "", carries: readonly string[] = []) =>
