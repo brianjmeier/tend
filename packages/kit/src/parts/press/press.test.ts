@@ -20,6 +20,7 @@ test("a Press that does anything but @Do is reported, named by what it would hav
     ['@ToAssistant("hello")', [], "@ToAssistant"],
     ["@Run(q)", ['q = Query("tickets", {})'], "@Run"],
     ["@Set($open, true)", ["$open = false"], "@Set"],
+    ['Action([@Do("open")])', [], "@Action"],
     ['Action([@Set($w, "b"), @Do("open")])', ['$w = "a"'], "@Action"],
     ["go", ['go = @OpenUrl("https://evil.example")'], "@OpenUrl"],
   ] as const
@@ -34,6 +35,3 @@ test("a @Do without one word is reported", () => {
   }
 })
 
-test("a @Do wrapped alone in an Action draws, since it does the same, and is reported", () => {
-  expect(pressing('Action([@Do("open")])')).toEqual(['root Press: "does": write the @Do on its own; Action(...) is not the kit\'s own'])
-})

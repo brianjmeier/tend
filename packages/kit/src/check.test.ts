@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { DEEPEST, DEEPEST_PARTS, MOST_PARTS, MOST_STATEMENTS, problemsIn } from "./check"
+import { DEEPEST, DEEPEST_PARTS, MOST_PARTS, MOST_STATEMENTS, problemsIn, readDescription } from "./check"
 import { lines } from "./part"
 import { said } from "./said"
 
@@ -105,6 +105,30 @@ describe("how much a description draws once its references are followed", () => 
   test(`parts nested more than ${DEEPEST_PARTS} deep through references are a problem`, () => {
     const chain = lines('root = Stack("stack", [c0])', ...Array.from({ length: DEEPEST_PARTS }, (_, at) => `c${at} = Card([c${at + 1}])`), `c${DEEPEST_PARTS} = Text("x")`)
     expect(said(chain)).toEqual([`the text: nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`])
+  })
+})
+
+describe("whether a description is drawn", () => {
+  const drawn = (text: string): boolean => readDescription(text).drawn
+
+  test("a literal one is drawn, and so is one whose problems only leave parts out", () => {
+    expect(drawn(lines('root = Stack("stack", [t, Press("Open", "plus", @Do("open"))])', 't = Title("x")'))).toBe(true)
+    expect(drawn('root = Stack("stack", [Gauge("x"), Title(3), Board("Work", [Card([])]), "loose", missing])')).toBe(true)
+    expect(drawn(lines('root = Stack("stack", [])', 'loose = Text("x")'))).toBe(true)
+  })
+
+  test("one that is empty, has no Stack root, or holds anything that is not literal is not drawn at all", () => {
+    const refused = [
+      "",
+      'root = Title("x")',
+      lines("$x = 3", 'root = Stack("stack", [Title("x")])'),
+      lines('q = Query("people", {})', 'root = Stack("stack", [Text("x")])'),
+      'root = Stack("stack", [Title(true ? "a" : "b")])',
+      'root = Stack("stack", [Press("Open", "plus", @OpenUrl("https://evil.example"))])',
+      'root = Stack("stack", [Press("Open", "plus", Action([@Do("open")]))])',
+      'root = Stack("stack", [Press("Open", "plus", @Do(""))])',
+    ]
+    expect(refused.filter(drawn)).toEqual([])
   })
 })
 

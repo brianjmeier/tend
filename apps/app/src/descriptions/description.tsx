@@ -1,10 +1,8 @@
 import { Renderer, type OpenUIError } from "@openuidev/react-lang"
 import { useId, useMemo, useState, type ReactNode } from "react"
 
-import { Do, problemFrom, problemsIn, type Problem } from "../../../../packages/kit/src/index"
+import { Do, problemFrom, readDescription, type Problem } from "../../../../packages/kit/src/index"
 import { KIT_DRAWN } from "./drawn"
-
-type Met = { readonly text: string; readonly problems: readonly Problem[] }
 
 const drawingProblems = (errors: readonly OpenUIError[]): readonly Problem[] => errors.filter((error) => error.source !== "parser").map(problemFrom)
 
@@ -44,26 +42,31 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
   )
 }
 
+function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (what: string) => void; readonly read: readonly Problem[] }) {
+  const [met, setMet] = useState<readonly Problem[]>([])
+  const problems = [...read, ...met]
+  return (
+    <>
+      <Renderer
+        response={text}
+        library={KIT_DRAWN}
+        isStreaming={false}
+        publishObservability={false}
+        onAction={(event) => {
+          if (event.type === Do.name) onDo(event.params.what)
+        }}
+        onError={(errors) => setMet(drawingProblems(errors))}
+      />
+      {problems.length > 0 ? <Problems problems={problems} /> : null}
+    </>
+  )
+}
+
 export function Description({ text, onDo }: { readonly text: string; readonly onDo: (what: string) => void }) {
-  const read = useMemo(() => problemsIn(text), [text])
-  const [met, setMet] = useState<Met>({ text, problems: [] })
-  const problems = [...read, ...(met.text === text ? met.problems : [])]
-  const whole = read.some((problem) => problem.about === "text")
+  const reading = useMemo(() => readDescription(text), [text])
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {whole ? null : (
-        <Renderer
-          response={text}
-          library={KIT_DRAWN}
-          isStreaming={false}
-          publishObservability={false}
-          onAction={(event) => {
-            if (event.type === Do.name) onDo(event.params.what)
-          }}
-          onError={(errors) => setMet({ text, problems: drawingProblems(errors) })}
-        />
-      )}
-      {problems.length > 0 ? <Problems problems={problems} /> : null}
+      {reading.drawn ? <Drawing key={text} text={text} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}
     </div>
   )
 }

@@ -61,13 +61,6 @@ const isDo = (said: Said): boolean => {
   return args.length === 1 && isSaid(word) && word.k === "Str" && typeof word.v === "string" && word.v.length > 0
 }
 
-const wrapsOneDo = (said: Said): boolean => {
-  const [list] = said.k === "Comp" && said.name === "Action" && Array.isArray(said.args) ? (said.args as readonly unknown[]) : []
-  const steps = isSaid(list) && Array.isArray(list.els) ? (list.els as readonly unknown[]) : []
-  const [step] = steps
-  return steps.length === 1 && isSaid(step) && step.k === "Comp" && step.name === Do.name && isDo(step)
-}
-
 export const heldBy = (holds: Holds, child: unknown): boolean => holds === "any" || (holds !== "none" && isElement(child) && holds.includes(child.typeName))
 
 export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] =>
@@ -81,7 +74,6 @@ export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>)
 const actionWrong = (part: Part, key: string, value: unknown): readonly string[] => {
   if (!isSaid(value)) return []
   if (value.k === "Comp" && value.name === Do.name) return isDo(value) ? [] : [`"${key}": @${Do.name} takes one word, so this ${part.name} is left out`]
-  if (wrapsOneDo(value)) return [`"${key}": write the @${Do.name} on its own; Action(...) is not the kit's own`]
   const named = value.k === "Comp" ? `@${String(value.name)}` : whatSaid(value)
   return [`"${key}": only @${Do.name}("word") is the kit's own, so ${named} does nothing here and this ${part.name} is left out`]
 }
@@ -98,18 +90,24 @@ const childrenWrong = (part: Part, props: Readonly<Record<string, unknown>>): re
     .map((child) => (isElement(child) ? `holds only ${[part.holds].flat().join(", ")}, so the ${child.typeName} put in it is left out` : "holds only parts, so the value put in it is left out"))
 }
 
-const messagesOf = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] => [
-  ...wordsWrong(part, props),
-  ...Object.entries(props).flatMap(([key, value]) => (isAction(part, key) ? actionWrong(part, key, value) : valueWrong(key, value))),
-  ...childrenWrong(part, props),
+type Found = { readonly problem: Problem; readonly spoils: boolean }
+
+const leaves = (problem: Problem): Found => ({ problem, spoils: false })
+
+const spoils = (problem: Problem): Found => ({ problem, spoils: true })
+
+const foundIn = (part: Part, props: Readonly<Record<string, unknown>>, at: (message: string) => Problem): readonly Found[] => [
+  ...wordsWrong(part, props).map((message) => leaves(at(message))),
+  ...Object.entries(props).flatMap(([key, value]) => (isAction(part, key) ? actionWrong(part, key, value) : valueWrong(key, value))).map((message) => spoils(at(message))),
+  ...childrenWrong(part, props).map((message) => leaves(at(message))),
 ]
 
-const walked = (value: unknown, statement: string): readonly Problem[] => {
+const walked = (value: unknown, statement: string): readonly Found[] => {
   if (Array.isArray(value)) return value.flatMap((each) => walked(each, statement))
   if (!isElement(value)) return []
   const here = value.statementId ?? statement
   const part = BY_NAME.get(value.typeName)
-  const own = part === undefined ? [] : messagesOf(part, value.props).map((message): Problem => ({ about: "part", statement: here, part: value.typeName, message }))
+  const own = part === undefined ? [] : foundIn(part, value.props, (message) => ({ about: "part", statement: here, part: value.typeName, message }))
   return [...own, ...Object.values(value.props).flatMap((each) => walked(each, here))]
 }
 
@@ -158,32 +156,39 @@ export const problemFrom = (error: { readonly message: string; readonly statemen
   return { about: "part", statement: error.statementId, part: error.component, message: error.message }
 }
 
-const statementsOf = (parsed: Parsed): readonly Problem[] => [
-  ...Object.keys(parsed.stateDeclarations ?? {}).map((name) => about(name, `is a $variable; ${LITERAL}, so write its value where it is used`)),
-  ...(parsed.queryStatements ?? []).map((query) => about(query.statementId, `is a Query; ${LITERAL} and reaches no data`)),
-  ...(parsed.mutationStatements ?? []).map((mutation) => about(mutation.statementId, `is a Mutation; ${LITERAL} and reaches no data`)),
-  ...parsed.meta.unresolved.map((name) => about(name, "is used but never written")),
-  ...parsed.meta.orphaned.map((name) => about(name, "is not reached from root, so it is not drawn")),
+const statementsOf = (parsed: Parsed): readonly Found[] => [
+  ...Object.keys(parsed.stateDeclarations ?? {}).map((name) => spoils(about(name, `is a $variable; ${LITERAL}, so write its value where it is used`))),
+  ...(parsed.queryStatements ?? []).map((query) => spoils(about(query.statementId, `is a Query; ${LITERAL} and reaches no data`))),
+  ...(parsed.mutationStatements ?? []).map((mutation) => spoils(about(mutation.statementId, `is a Mutation; ${LITERAL} and reaches no data`))),
+  ...parsed.meta.unresolved.map((name) => leaves(about(name, "is used but never written"))),
+  ...parsed.meta.orphaned.map((name) => leaves(about(name, "is not reached from root, so it is not drawn"))),
 ]
 
-const rootOf = (parsed: Parsed): readonly Problem[] => {
+const rootOf = (parsed: Parsed): readonly Found[] => {
   const root = parsed.root as Element | null
   if (root === null && parsed.meta.errors.some((error) => error.statementId === "root")) return []
-  if (root === null) return [whole(parsed.meta.statementCount === 0 ? `has no statements; ${START}` : `has no root; ${START}`)]
+  if (root === null) return [spoils(whole(parsed.meta.statementCount === 0 ? `has no statements; ${START}` : `has no root; ${START}`))]
   if (root.typeName === KIT_ROOT) return []
-  return [about(root.statementId ?? "root", `is a ${root.typeName}, and a description's root is always a ${KIT_ROOT}`)]
+  return [spoils(about(root.statementId ?? "root", `is a ${root.typeName}, and a description's root is always a ${KIT_ROOT}`))]
 }
 
-export const problemsIn = (text: string): readonly Problem[] => {
+export type Reading = { readonly problems: readonly Problem[]; readonly drawn: boolean }
+
+const refused = (problem: Problem): Reading => ({ problems: [problem], drawn: false })
+
+export const readDescription = (text: string): Reading => {
   const depth = depthOf(text)
-  if (depth > DEEPEST) return [whole(`nests brackets ${depth} deep; a description nests them at most ${DEEPEST} deep`)]
+  if (depth > DEEPEST) return refused(whole(`nests brackets ${depth} deep; a description nests them at most ${DEEPEST} deep`))
   const parsed = parser.parse(text)
-  if (parsed.meta.statementCount > MOST_STATEMENTS) return [whole(`has ${parsed.meta.statementCount} statements; a description holds at most ${MOST_STATEMENTS}`)]
+  if (parsed.meta.statementCount > MOST_STATEMENTS) return refused(whole(`has ${parsed.meta.statementCount} statements; a description holds at most ${MOST_STATEMENTS}`))
   const size = sizeOf(parsed.root)
-  if (size.parts > MOST_PARTS) return [whole(`draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`)]
-  if (size.deepest > DEEPEST_PARTS) return [whole(`nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`)]
-  return [...rootOf(parsed), ...parsed.meta.errors.filter((error) => error.code !== "no-root").map(problemFrom), ...statementsOf(parsed), ...walked(parsed.root, "root")]
+  if (size.parts > MOST_PARTS) return refused(whole(`draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`))
+  if (size.deepest > DEEPEST_PARTS) return refused(whole(`nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`))
+  const found = [...rootOf(parsed), ...parsed.meta.errors.filter((error) => error.code !== "no-root").map((error) => leaves(problemFrom(error))), ...statementsOf(parsed), ...walked(parsed.root, "root")]
+  return { problems: found.map((one) => one.problem), drawn: !found.some((one) => one.spoils) }
 }
+
+export const problemsIn = (text: string): readonly Problem[] => readDescription(text).problems
 
 const onlyDo = (value: unknown): boolean => {
   const steps = isObject(value) && Array.isArray(value.steps) ? (value.steps as readonly Step[]) : []

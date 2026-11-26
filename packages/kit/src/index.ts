@@ -1,4 +1,4 @@
-export { DEEPEST, DEEPEST_PARTS, heldBy, MOST_PARTS, MOST_STATEMENTS, problemFrom, problemsIn, wordsWrong, type Problem } from "./check"
+export { DEEPEST, DEEPEST_PARTS, heldBy, MOST_PARTS, MOST_STATEMENTS, problemFrom, problemsIn, readDescription, wordsWrong, type Problem, type Reading } from "./check"
 export { Do } from "./do"
 export { KIT, KIT_LIBRARY, KIT_ROOT } from "./kit"
 export type { Holds, Part, Sample } from "./part"

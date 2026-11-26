@@ -51,9 +51,9 @@ describe("a description drawn with the kit", () => {
     expect(problemsOf(drawnFrom(""))).toEqual(["The description has no statements; a description starts with root = Stack(...)"])
   })
 
-  test("a problem met while drawing one text is gone once the text is fixed", () => {
+  test("a problem met with one text is gone once the text is fixed", () => {
     const view = drawnFrom(lines('root = Stack("stack", [Title($x)])', "$x = {a: 1}"))
-    expect(problemsOf(view).some((problem) => problem.includes("render failed"))).toBe(true)
+    expect(problemsOf(view).length).toBeGreaterThan(0)
     view.rerender(<Description text={'root = Stack("stack", [Title("Fine")])'} onDo={() => {}} />)
     expect(view.getByRole("heading", { name: "Fine" })).toBeTruthy()
     expect(document.querySelector("[data-problems]")).toBeNull()
