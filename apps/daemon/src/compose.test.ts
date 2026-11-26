@@ -4602,7 +4602,7 @@ const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
 const missing = (path: string): Promise<boolean> => stat(path).then(() => false, () => true)
 
 describe("a role whose Tendies work in a worktree, on real git through the daemon's socket", () => {
-  test("not chosen, a start is refused naming the garden's board; a value that is not a remote is refused before it is kept, and empty text is kept", async () => {
+  test("not chosen, a start is refused naming the garden's board; a value that is not a remote is refused before it is kept, and empty text clears, so Home has none chosen", async () => {
     const daemon = await keeperDaemon(null)
     const home = await homeOf(daemon)
     const start = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "keeper", parent: home, brief: "", machine: "local", route: null })
@@ -4612,11 +4612,11 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     await daemon.stop()
     expect(start.body).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home has no repository chosen, and a keeper works in a worktree of one: choose the repository on Home's board, then start it again" } })
     expect(typo.body).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: '"the shelf" is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from' } })
-    expect([kindOfBody(cleared.body), listedOf(listed.body).find(([id]) => id === "repository")]).toEqual(["done", ["repository", "", true]])
+    expect([kindOfBody(cleared.body), listedOf(listed.body).find(([id]) => id === "repository")]).toEqual(["done", ["repository", "", false]])
     expect(daemon.program.launches()).toEqual([])
   })
 
-  test("the data stream carries each garden's repository and where it was chosen: none at first, then Home's, read in the garden below, then that garden's own", async () => {
+  test("the data stream carries each garden's repository and where it was chosen: none at first, then Home's, read in the garden below, then that garden's own, and once that is written empty, Home's again", async () => {
     const daemon = await keeperDaemon(null)
     const home = await homeOf(daemon)
     const before = (await firstData(daemon)).data.repositories
@@ -4625,6 +4625,8 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     const inherited = (await firstData(daemon)).data.repositories
     const written = await rpc(daemon, "settings.write", daemon.app, { tendy: keeper, id: "repository", path: [], value: "/work/own" })
     const own = (await firstData(daemon)).data.repositories
+    const emptied = await rpc(daemon, "settings.write", daemon.app, { tendy: keeper, id: "repository", path: [], value: "" })
+    const again = (await firstData(daemon)).data.repositories
     await daemon.stop()
     const of = (seen: Data["repositories"], garden: TendyId) => seen.find((one) => one.garden === garden) ?? null
     expect([of(before, home), kindOfBody(written.body)]).toEqual([{ garden: home, repository: "", from: { kind: "default" }, above: { kind: "default" } }, "done"])
@@ -4633,6 +4635,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
       { garden: keeper, repository: daemon.remote, from: { kind: "chosen", at: home }, above: { kind: "chosen", at: home } },
     ])
     expect(of(own, keeper)).toEqual({ garden: keeper, repository: "/work/own", from: { kind: "chosen", at: keeper }, above: { kind: "chosen", at: home } })
+    expect([kindOfBody(emptied.body), of(again, keeper)]).toEqual(["done", { garden: keeper, repository: daemon.remote, from: { kind: "chosen", at: home }, above: { kind: "chosen", at: home } }])
   })
 
   test("chosen, a Tendy is launched in a worktree on a branch named for it, pushes its own branch to the remote, and ended with a commit unpushed it is archived and its folder is gone", async () => {

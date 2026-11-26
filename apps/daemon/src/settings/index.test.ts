@@ -1119,11 +1119,21 @@ describe("the garden's repository", () => {
     expect([chosen(settings, HOME, REPOSITORY), chosen(settings, OUTER, REPOSITORY), chosen(settings, INNER, REPOSITORY), listing(settings, INNER, REPOSITORY)?.from]).toEqual(["/work/shelf", "git@github.com:o/r.git", "git@github.com:o/r.git", { kind: "chosen", at: OUTER }])
   })
 
-  test("a value git cannot fetch is refused in plain words with no setting's id in them, and nothing is kept; empty is kept", async () => {
+  test("a value git cannot fetch is refused in plain words with no setting's id in them, and nothing is kept", async () => {
     const { settings, write } = await repositoryBench()
     const typo = await write(OUTER, REPOSITORY, [], "the shelf")
     expect(typo).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: '"the shelf" is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from' } })
-    expect([chosen(settings, OUTER, REPOSITORY), kindOf(await write(OUTER, REPOSITORY, [], ""))]).toEqual([null, "done"])
+    expect(chosen(settings, OUTER, REPOSITORY)).toBeNull()
+  })
+
+  test("an empty repository written on a garden clears that garden's own, so the one above it is read again, never hidden; at Home it means none chosen", async () => {
+    const { settings, write } = await repositoryBench()
+    await write(HOME, REPOSITORY, [], "/work/shelf")
+    await write(OUTER, REPOSITORY, [], "/work/own")
+    const cleared = await write(OUTER, REPOSITORY, [], "")
+    expect([cleared, chosen(settings, OUTER, REPOSITORY), listing(settings, OUTER, REPOSITORY)?.from, listing(settings, OUTER, REPOSITORY)?.chosen]).toEqual([{ kind: "done", done: { cleared: REPOSITORY } }, "/work/shelf", { kind: "chosen", at: HOME }, false])
+    expect([kindOf(await write(INNER, REPOSITORY, [], "")), chosen(settings, INNER, REPOSITORY)]).toEqual(["done", "/work/shelf"])
+    expect([kindOf(await write(HOME, REPOSITORY, [], "")), settings.read(OUTER, REPOSITORY), listing(settings, HOME, REPOSITORY)?.from]).toEqual(["done", { chosen: null, default: "" }, { kind: "default" }])
   })
 
   test("a value kept under a role's old repository id, declared by nothing now, does not stop settings opening, is not read, and stays beside what is written now", async () => {

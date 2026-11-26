@@ -204,8 +204,10 @@ export const gardenWrite =
   async (garden, id, path, value) => {
     const at: Scope = garden === root() ? { kind: "home" } : { kind: "garden", garden }
     if (id === REPOSITORY) {
-      const refusing = repositoryRefusal(writtenValue(settings.read(garden, id), path, value))
+      const whole = writtenValue(settings.read(garden, id), path, value)
+      const refusing = repositoryRefusal(whole)
       if (refusing !== null) return refused("invalid", refusing)
+      if (whole === "") return settings.write(at, id, [], null)
     }
     if (id === ROLES_CARRY) {
       const refusing = carriedWritten(registry(), settings, garden, writtenValue(settings.read(garden, id), path, value))
