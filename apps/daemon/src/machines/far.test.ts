@@ -58,6 +58,10 @@ const socket: readonly Handler[] = [
     ran.push({ name: "boards.press", as, input })
     return done("pressed", input.tool)
   }),
+  procedure("gardens.press", "app", async (input, as) => {
+    ran.push({ name: "gardens.press", as, input })
+    return done("told", input.tendy)
+  }),
   procedure("boards.tell", "app", async (input, as) => {
     ran.push({ name: "boards.tell", as, input })
     return done("sent", input.region)
@@ -139,6 +143,17 @@ describe("a procedure forwarded over the link", () => {
       { kind: "answered", value: { kind: "read", answer: done("pressed", "notes.send") } },
     ])
     expect(ran.map((one) => [one.name, one.as])).toEqual([["boards.press", { kind: "app" }]])
+  })
+
+  test("a press on a garden's description in the person's hand is believed only as the relay of a window's call, like a press on a board: from any other machine nothing is told", async () => {
+    ran.length = 0
+    const press = { tendy: "t-ash", what: "ship" }
+    const from = (sender: MachineId) => served(nobodyClaims).call("c-1", { kind: "person" }, "gardens.press", press, new AbortController().signal, sender, LISTED)
+    expect([await from(devbox), await from(home)]).toEqual([
+      { kind: "failed", why: "devbox sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was told" },
+      { kind: "answered", value: { kind: "read", answer: done("told", "t-ash") } },
+    ])
+    expect(ran.map((one) => [one.name, one.as])).toEqual([["gardens.press", { kind: "app" }]])
   })
 
   test("a page's words in the person's hand are believed only as the relay of a window's call, like a press: from any other machine nothing is sent", async () => {

@@ -222,6 +222,16 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect(b.listings.tendies().map((one) => one.readings)).toEqual([read.readings])
   })
 
+  test("a line from a daemon built before gardens were described reads as a garden with no description, and nothing is reported", async () => {
+    const b = await bench()
+    const older = (id: string): Json => Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "description"))
+    b.far.listed = liveLines([older("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.tendies().map((one) => one.description), reported.splice(0)]).toEqual([[{ kind: "none" }], []])
+  })
+
   test("a line from a daemon built before it read its gardens' sources reads as readings not known, and nothing is reported", async () => {
     const b = await bench()
     const older = (id: string): Json => Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "readings"))
