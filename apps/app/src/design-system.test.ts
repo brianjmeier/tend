@@ -31,6 +31,17 @@ const contrastRatio = (first: string, second: string): number => {
   return (high! + 0.05) / (low! + 0.05)
 }
 
+type Scrim = { readonly channels: readonly number[]; readonly alpha: number }
+
+const scrimIn = (selector: string, name: string): Scrim => {
+  const found = blockOf(selector).match(new RegExp(`--color-${name}: rgb\\((\\d+) (\\d+) (\\d+) / (\\d+)%\\);`))
+  if (found === null) throw new Error(`${selector} declares no --color-${name}`)
+  return { channels: [found[1], found[2], found[3]].map(Number), alpha: Number(found[4]) / 100 }
+}
+
+const dimmedBy = (scrim: Scrim, page: string): string =>
+  `#${[1, 3, 5].map((offset, index) => Math.round(Number.parseInt(page.slice(offset, offset + 2), 16) * (1 - scrim.alpha) + scrim.channels[index]! * scrim.alpha).toString(16).padStart(2, "0")).join("")}`
+
 const PALETTES = ["role-1", "role-2", "role-3", "role-4", "role-5", "role-6", "role-7", "home"]
 
 describe("the design system sheet", () => {
@@ -136,5 +147,29 @@ describe("the design system sheet", () => {
 
   test("a press's word reads on the accent it is drawn on in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) => expect([appearance, contrastRatio(hexIn(selector, "accent-foreground"), hexIn(selector, "accent")) >= 4.5]).toEqual([appearance, true]))
+  })
+
+  test("a terminal's words read on the terminal surface in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) =>
+      ["terminal-ink", "terminal-muted"].forEach((foreground) =>
+        expect([appearance, foreground, contrastRatio(hexIn(selector, foreground), hexIn(selector, "terminal")) >= 4.5]).toEqual([appearance, foreground, true]),
+      ),
+    )
+  })
+
+  test("a panel over the garden stands apart from the page the strong scrim dims, by its edge, in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) => {
+      const dimmed = dimmedBy(scrimIn(selector, "scrim-strong"), hexIn(selector, "paper"))
+      expect([appearance, contrastRatio(hexIn(selector, "overlay-edge"), dimmed) >= 3]).toEqual([appearance, true])
+    })
+  })
+
+  test("the strong scrim dims the page more than the scrim does in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) => expect([appearance, scrimIn(selector, "scrim-strong").alpha > scrimIn(selector, "scrim").alpha]).toEqual([appearance, true]))
+  })
+
+  test("a measured figure is set larger than a page heading", () => {
+    const px = (name: string): number => Number(blockOf("@theme").match(new RegExp(`--text-${name}: (\\d+)px;`))?.[1])
+    expect(px("figure") > px("page-heading")).toBe(true)
   })
 })
