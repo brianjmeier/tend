@@ -29,6 +29,8 @@ export const atBoundWords = `${FIXERS_IN_A_ROW} Fixers in a row were started for
 
 export const toldHolderWords = (head: string, link: string, why: string): string => `${head} left ${link} alone, which you held: ${why}. You no longer hold it, and nothing it owes is told to you.`
 
+export const leftByYouWords = (ref: PrRef, why: string): string => `${named(ref)} was left alone while you held it (${why}), so you do not take it back: the person picks it up again with "${PICK_UP}" where it is listed`
+
 export const pickedUpWords = (ref: PrRef): string => `${named(ref)} is held by nobody again: the next look that finds it owing starts a Fixer for it`
 
 export const nextFixers = (was: Fixers | null, owing: string): Fixers => (was !== null && was.owing === owing ? { owing, count: was.count + 1 } : { owing, count: 1 })

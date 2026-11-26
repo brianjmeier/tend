@@ -1,6 +1,6 @@
 import { decodeWith, getTendy, list, struct, text, whole, words, type Ending, type Tend, type TendyId } from "tend"
 
-import { byHeadWords, byHolderWords, byPersonWords, pickedUpWords, toldHolderWords, unheldLeftWords } from "./left"
+import { byHeadWords, byHolderWords, byPersonWords, leftByYouWords, pickedUpWords, toldHolderWords, unheldLeftWords } from "./left"
 import type { PrRef, Refused } from "./reads"
 import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Fixers, type Holding, type PrRecord } from "./record"
 import { blank, invalid, named, wrote, type Wrote } from "./send"
@@ -96,17 +96,20 @@ export const hold = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyI
 
 type Adopted = { readonly kind: "held" } | { readonly kind: "taken"; readonly by: TendyId } | Refused
 
+const HELD: Adopted = { kind: "held" }
+
 const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, fixersOf: FixersOf): Promise<Adopted> => {
   const byWords = [...(await holdersOf(tend, ref))].find((one) => one !== tendy) ?? null
   if (byWords !== null) return { kind: "taken", by: byWords }
-  const changed = await changeAt<TendyId | null>(tend, keyOf(ref), (record) => {
-    const holder = holderOf(tend, record.holding)
-    if (holder === tendy) return { record, value: null }
-    if (holder !== null) return { record, value: holder }
-    return { record: { ...record, holding: heldNow(ref, garden, tendy, record.holding, fixersOf) }, value: null }
+  const changed = await changeAt<Adopted>(tend, keyOf(ref), (record) => {
+    const holding = record.holding
+    const holder = holderOf(tend, holding)
+    if (holder === tendy) return { record, value: HELD }
+    if (holder !== null) return { record, value: { kind: "taken", by: holder } }
+    if (holding !== null && holding.left !== null && holding.was === tendy) return { record, value: { kind: "refused", refusing: "denied", why: leftByYouWords(ref, holding.left.why) } }
+    return { record: { ...record, holding: heldNow(ref, garden, tendy, holding, fixersOf) }, value: HELD }
   })
-  if (changed.kind === "refused") return changed
-  return changed.value === null ? { kind: "held" } : { kind: "taken", by: changed.value }
+  return changed.kind === "refused" ? changed : changed.value
 }
 
 export const letGoIfNobody = async (tend: Tend, key: string): Promise<Refused | null> => {

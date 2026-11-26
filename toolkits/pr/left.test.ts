@@ -8,7 +8,7 @@ import { answer, detailOf, pull, TEND, type Answered } from "../github/fixtures"
 import { opening, scriptOpen } from "./fixtures"
 import pr from "./index"
 import { LANDABLE } from "./bar"
-import { atBoundWords, byHeadWords, byHolderWords, byPersonWords, FIXERS_IN_A_ROW, leftLine, OWES_NOTHING, pickedUpWords, PICK_UP, toldHolderWords, unheldLeftWords } from "./left"
+import { atBoundWords, byHeadWords, byHolderWords, byPersonWords, FIXERS_IN_A_ROW, leftByYouWords, leftLine, OWES_NOTHING, pickedUpWords, PICK_UP, toldHolderWords, unheldLeftWords } from "./left"
 import { ORPHAN_LOOK_MS, owesWords } from "./orphans"
 
 const ONE = { owner: "o", repo: "r", number: 1 }
@@ -149,6 +149,28 @@ describe("pr.take picks a left pull request up again", () => {
     const taker = g.wear("fixer")
     const took = await taker.call("pr.take", ONE)
     expect([took.kind === "done" ? took.done : took, await held(g, idOf(taker)), await listed(g)]).toEqual([{ holds: LINK }, [{ ...ONE, link: LINK }], { from: "pr", items: [] }])
+  })
+
+  test("the holder that left it cannot take it back: refused in words that say why and what picks it up, and it stays left", async () => {
+    const g = planted()
+    const fixer = g.wear("fixer")
+    await fixer.call("pr.take", ONE)
+    await fixer.call("pr.leave", { ...ONE, why: "the person said to leave it" })
+    const retaken = await fixer.call("pr.take", ONE)
+    const left = byHolderWords(nameOf(g, idOf(fixer)), "the person said to leave it")
+    expect([whyOf(retaken), await held(g, idOf(fixer)), await listed(g)]).toEqual([leftByYouWords(ONE, left), [], { from: "pr", items: [leftLine(ONE, left, null)] }])
+  })
+
+  test("the head leaves one a Tendy one level down holds, and that Tendy's take is refused: it stays left", async () => {
+    const g = planted()
+    const lead = g.tendOf(g.home)
+    const started = await lead.start("builder", "Build it.", "inside")
+    const builder = (started.kind === "done" ? started.done.started : "") as TendyId
+    await openedBy(g, g.tendOf(builder))
+    await lead.call("pr.leave", { ...ONE, why: "the person said to leave it" })
+    const retaken = await g.tendOf(builder).call("pr.take", ONE)
+    const left = byHeadWords(nameOf(g, g.home), nameOf(g, builder), "the person said to leave it")
+    expect([whyOf(retaken), await held(g, builder), await listed(g)]).toEqual([leftByYouWords(ONE, left), [], { from: "pr", items: [leftLine(ONE, left, null)] }])
   })
 
   test("the person's take of one that is not left alone is refused in words, and changes nothing", async () => {
