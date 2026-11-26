@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { cdnAddressesIn } from "./check-no-cdn"
+import { cdnAddressesIn, devOnlyIn } from "./check-built"
 
 describe("a built bundle holds no CDN address", () => {
   test("a bundle with none passes", () => {
@@ -13,5 +13,12 @@ describe("a built bundle holds no CDN address", () => {
       { path: "page/index.js", text: 'a = "https://unpkg.com/x"; b = "//esm.sh/y"; c = "https://cdnjs.cloudflare.com/z"; d = "https://cdn.skypack.dev/w"' },
     ])
     expect(found).toEqual(["seal/framing.js: cdn.jsdelivr.net", "page/index.js: unpkg.com", "page/index.js: esm.sh", "page/index.js: cdnjs.cloudflare.com", "page/index.js: cdn.skypack.dev"])
+  })
+})
+
+describe("a built page holds nothing made only for development", () => {
+  test("a file marked tend-dev-only is named", () => {
+    expect(devOnlyIn([{ path: "page/index.html", text: '<meta name="viewport" />' }])).toEqual([])
+    expect(devOnlyIn([{ path: "page/kit.html", text: '<meta name="tend-dev-only" content="the kit page" />' }])).toEqual(["page/kit.html: tend-dev-only"])
   })
 })
