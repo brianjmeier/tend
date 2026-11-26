@@ -27,6 +27,15 @@ describe("the kit page", () => {
     }
   })
 
+  test("no sample covers the window or takes focus when the page opens, and one in its box still reports closing", () => {
+    const view = render(<KitPage />)
+    expect(document.querySelector('[data-dimmed="window"], [data-toast="window"]')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+    const sheet = within(view.getByRole("region", { name: "Sheet" }))
+    fireEvent.click(sheet.getAllByRole("button", { name: "Close" })[0]!)
+    expect(view.getByText(/The last press did/).textContent).toContain('"close"')
+  })
+
   test("pressing a Press on the page says what the description named", () => {
     const view = render(<KitPage />)
     const press = within(view.getByRole("region", { name: "Press" }))
