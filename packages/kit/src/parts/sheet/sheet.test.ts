@@ -7,7 +7,7 @@ test("a Sheet holds any part and says what closing it does", () => {
 })
 
 test("a Sheet has a name", () => {
-  expect(said(inStack('Sheet("", @Do("close"), [Text("Inside")])'))).toEqual(['root Sheet: "name": Too small: expected string to have >=1 characters'])
+  expect(said(inStack('Sheet("", @Do("close"), [Text("Inside")])'))).toEqual(['In root, Sheet "name": Too small: expected string to have >=1 characters'])
 })
 
 test("a Sheet that closes by anything but @Do refuses the whole description", () => {

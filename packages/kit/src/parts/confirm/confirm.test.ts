@@ -11,13 +11,13 @@ test("a Confirm names what will happen and the word that does it", () => {
 })
 
 test("a Confirm with no question, no line on what happens, or no word for yes is a problem", () => {
-  expect(asked("", "Its Tendy stops.", "Rest it", "archive")).toEqual([`root Confirm: "question": ${TOO_SMALL}`])
-  expect(asked("Rest this garden?", "", "Rest it", "archive")).toEqual([`root Confirm: "says": ${TOO_SMALL}`])
-  expect(asked("Rest this garden?", "Its Tendy stops.", "", "archive")).toEqual([`root Confirm: "yes": ${TOO_SMALL}`])
+  expect(asked("", "Its Tendy stops.", "Rest it", "archive")).toEqual([`In root, Confirm "question": ${TOO_SMALL}`])
+  expect(asked("Rest this garden?", "", "Rest it", "archive")).toEqual([`In root, Confirm "says": ${TOO_SMALL}`])
+  expect(asked("Rest this garden?", "Its Tendy stops.", "", "archive")).toEqual([`In root, Confirm "yes": ${TOO_SMALL}`])
 })
 
 test("a Confirm's yes has a glyph from the kit", () => {
-  expect(asked("Rest this garden?", "Its Tendy stops.", "Rest it", "skull").join("\n")).toContain('root Confirm: field "/glyph" expects one of')
+  expect(asked("Rest this garden?", "Its Tendy stops.", "Rest it", "skull").join("\n")).toContain('In root, Confirm field "/glyph" expects one of')
 })
 
 test("a Confirm whose yes does anything but @Do refuses the whole description", () => {

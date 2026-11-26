@@ -36,7 +36,7 @@ describe("a garden's description, merged by statement name", () => {
   })
 
   test("a statement taken out while root still names it leaves a gap, and the patch is refused naming the statement", () => {
-    expect(merged(GARDEN, "ship = null")).toEqual({ kind: "refused", reasons: ["ship: is used but never written"] })
+    expect(merged(GARDEN, "ship = null")).toEqual({ kind: "refused", reasons: ["ship is used but never written"] })
   })
 
   test("a Board holding a Card is refused", () => {
@@ -47,17 +47,17 @@ describe("a garden's description, merged by statement name", () => {
     const refused = merged(GARDEN, 'ship = Press("Ship it", "rocket", @Do("ship"))')
     expect(refused.kind).toBe("refused")
     const reasons = refused.kind === "refused" ? refused.reasons : []
-    expect([reasons.length, reasons[0]?.startsWith('ship, a Press: field "/glyph" expects one of')]).toEqual([1, true])
+    expect([reasons.length, reasons[0]?.startsWith('In ship, Press field "/glyph" expects one of')]).toEqual([1, true])
   })
 
   test("a part the kit does not have is refused in words that list the parts it has", () => {
     const refused = merged(GARDEN, 'root = Stack("stack", [title, Wiggle("hi")])')
-    expect(refused.kind === "refused" && refused.reasons.some((reason) => reason.startsWith('root, a Wiggle: Unknown component "Wiggle"') && reason.includes("Stack, Section, Card"))).toBe(true)
+    expect(refused.kind === "refused" && refused.reasons.some((reason) => reason.startsWith('In root, Wiggle Unknown component "Wiggle"') && reason.includes("Stack, Section, Card"))).toBe(true)
   })
 
   test("a description with no root is refused, whether never written or taken out, and so is one that would hold nothing", () => {
     expect(merged("", 'title = Title("The kitchen")').kind).toBe("refused")
-    expect(merged("", "gone = null")).toEqual({ kind: "refused", reasons: ["the description: has no statements; a description starts with root = Stack(...)"] })
+    expect(merged("", "gone = null")).toEqual({ kind: "refused", reasons: ["The description has no statements; a description starts with root = Stack(...)"] })
     expect(merged(GARDEN, "root = null").kind).toBe("refused")
   })
 

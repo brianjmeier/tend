@@ -1,5 +1,5 @@
-import { problemsIn, type Problem } from "./check"
 import { mergedText, statementsIn } from "./language"
+import { said } from "./said"
 import { KIT_VERSION } from "./version"
 
 export const DESCRIPTION_CHARS = 131_072
@@ -10,15 +10,9 @@ export type Merged =
 
 const NO_STATEMENT = "statements holds no statement: write one per line as name = Part(...), and name = null to take one out"
 
-const problemWords = (problem: Problem): string => {
-  if (problem.about === "text") return `the description: ${problem.message}`
-  if (problem.about === "statement") return `${problem.statement}: ${problem.message}`
-  return `${problem.statement}, a ${problem.part}: ${problem.message}`
-}
-
 const refusedFor = (text: string): readonly string[] => {
   if (text.length > DESCRIPTION_CHARS) return [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`]
-  return problemsIn(text).map(problemWords)
+  return said(text)
 }
 
 export const merged = (kept: string, statements: string): Merged => {

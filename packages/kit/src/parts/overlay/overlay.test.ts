@@ -7,7 +7,7 @@ test("an Overlay holds any part and says what closing it does", () => {
 })
 
 test("an Overlay has a name", () => {
-  expect(said(inStack('Overlay("", @Do("put away"), [Text("Inside")])'))).toEqual(['root Overlay: "name": Too small: expected string to have >=1 characters'])
+  expect(said(inStack('Overlay("", @Do("put away"), [Text("Inside")])'))).toEqual(['In root, Overlay "name": Too small: expected string to have >=1 characters'])
 })
 
 test("an Overlay that closes by anything but @Do refuses the whole description", () => {

@@ -3,11 +3,11 @@ import { expect, test } from "bun:test"
 import { lines } from "../../part"
 import { inStack, said } from "../../said"
 
-const pressing = (does: string, ...more: readonly string[]): readonly string[] => said(lines(inStack(`Press("Open", "plus", ${does})`), ...more)).filter((one) => one.startsWith("root Press"))
+const pressing = (does: string, ...more: readonly string[]): readonly string[] => said(lines(inStack(`Press("Open", "plus", ${does})`), ...more)).filter((one) => one.startsWith("In root, Press"))
 
 test("a Press without its glyph is a problem, and so is a Press without a word", () => {
-  expect(said(inStack('Press("Open")')).join("\n")).toContain("root Press")
-  expect(said(inStack('Press("", "plus", @Do("open"))'))).toEqual(['root Press: "word": Too small: expected string to have >=1 characters'])
+  expect(said(inStack('Press("Open")')).join("\n")).toContain("In root, Press")
+  expect(said(inStack('Press("", "plus", @Do("open"))'))).toEqual(['In root, Press "word": Too small: expected string to have >=1 characters'])
 })
 
 test('a Press that does @Do("word") is the kit\'s own', () => {
@@ -25,13 +25,13 @@ test("a Press that does anything but @Do is reported, named by what it would hav
     ["go", ['go = @OpenUrl("https://evil.example")'], "@OpenUrl"],
   ] as const
   for (const [does, more, named] of refused) {
-    expect(pressing(does, ...more)).toEqual([`root Press: "does": only @Do("word") is the kit's own, so ${named} does nothing here and this Press is left out`])
+    expect(pressing(does, ...more)).toEqual([`In root, Press "does": only @Do("word") is the kit's own, so ${named} does nothing here and this Press is left out`])
   }
 })
 
 test("a @Do without one word is reported", () => {
   for (const does of ['@Do("")', "@Do($w)", '@Do("a", "b")']) {
-    expect(pressing(does, '$w = "x"')).toEqual(['root Press: "does": @Do takes one word, so this Press is left out'])
+    expect(pressing(does, '$w = "x"')).toEqual(['In root, Press "does": @Do takes one word, so this Press is left out'])
   }
 })
 

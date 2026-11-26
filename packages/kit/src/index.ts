@@ -4,6 +4,7 @@ export { Do, drawnProblems, pressedIn, type Done, type Pressed, type Value } fro
 export { DESCRIPTION_CHARS, merged, type Merged } from "./merge"
 export { pressesIn, type Pressable } from "./presses"
 export type { Holds, Part, Sample } from "./part"
+export { problemPieces, problemWords, said, type Piece } from "./said"
 export { signatureProblems, type Signed } from "./signature"
 export { KIT_VERSION } from "./version"
 export { Badge, TONES } from "./parts/badge/badge"

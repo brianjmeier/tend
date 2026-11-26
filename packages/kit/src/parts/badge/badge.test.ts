@@ -5,7 +5,7 @@ import { Board } from "../board/board"
 import { Badge } from "./badge"
 
 test("a Badge takes only the tones the kit draws", () => {
-  expect(said(inStack('Badge("Late", "red")')).map((one) => one.split(":")[0])).toEqual(["root Badge"])
+  expect(said(inStack('Badge("Late", "red")')).map((one) => one.startsWith("In root, Badge "))).toEqual([true])
 })
 
 test("a Badge takes a waits tone for what waits on the person, beside warn for a caution", () => {

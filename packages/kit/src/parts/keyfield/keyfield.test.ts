@@ -4,5 +4,5 @@ import { inStack, said } from "../../said"
 
 test("a KeyField names its keys", () => {
   expect(said(inStack('KeyField("Jump", "⌘K", @Do("jump"))'))).toEqual([])
-  expect(said(inStack('KeyField("Jump", "", @Do("jump"))'))).toEqual([expect.stringMatching(/^root KeyField: /)])
+  expect(said(inStack('KeyField("Jump", "", @Do("jump"))'))).toEqual([expect.stringMatching(/^In root, KeyField /)])
 })

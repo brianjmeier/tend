@@ -4,6 +4,6 @@ import { inStack, said } from "../../said"
 
 test("a Tip names a glyph the kit has", () => {
   expect(said(inStack('Tip("Billing rewrite", "leaf")'))).toEqual([])
-  expect(said(inStack('Tip("Billing rewrite", "sprout")'))).toEqual([expect.stringMatching(/^root Tip: /)])
-  expect(said(inStack('Tip("", "leaf")'))).toEqual([expect.stringMatching(/^root Tip: /)])
+  expect(said(inStack('Tip("Billing rewrite", "sprout")'))).toEqual([expect.stringMatching(/^In root, Tip /)])
+  expect(said(inStack('Tip("", "leaf")'))).toEqual([expect.stringMatching(/^In root, Tip /)])
 })
