@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
-import { Description } from "../../../../apps/app/src/descriptions/description"
+import { Description } from "../../../../apps/app/src/kit/description"
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/regions/framing"
 
 const drawKit = (text: string) => {

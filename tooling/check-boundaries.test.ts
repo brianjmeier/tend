@@ -257,7 +257,7 @@ test("the kit is read without React: its package imports neither React nor the R
     "packages/kit/src/drawn.tsx": `import { useState } from "react"\nexport const drawn = useState\n`,
     "packages/kit/src/mounted.ts": `import { createRoot } from "react-dom/client"\nexport const mounted = createRoot\n`,
     "packages/kit/src/rendered.ts": `import { Renderer } from "@openuidev/react-lang"\nexport const rendered = Renderer\n`,
-    "apps/app/src/descriptions/drawn.tsx": `import { Renderer } from "@openuidev/react-lang"\nimport { useState } from "react"\nexport const drawn = [Renderer, useState]\n`,
+    "apps/app/src/kit/drawn.tsx": `import { Renderer } from "@openuidev/react-lang"\nimport { useState } from "react"\nexport const drawn = [Renderer, useState]\n`,
   })
   const result = await check(root)
   expect(result.violations).toEqual([

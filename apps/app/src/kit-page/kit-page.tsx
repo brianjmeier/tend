@@ -2,7 +2,7 @@ import { useId, useState } from "react"
 
 import { KIT } from "../../../../packages/kit/src/kit"
 import type { Part } from "../../../../packages/kit/src/part"
-import { Description } from "../descriptions/description"
+import { Description } from "../kit/description"
 
 function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: string) => void }) {
   const id = useId()

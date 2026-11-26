@@ -3,9 +3,9 @@
 The parts a description is drawn with. A description is literal OpenUI Lang
 text whose root is a Stack:
 `root = Stack("row", [Press("Open", "plus", @Do("open"))])`. This package reads
-it without React (`readDescription`, `problemsIn`). `apps/app/src/descriptions`
-draws it. `apps/app/src/kit` is a different thing: the app's hand-written
-primitives.
+it without React (`readDescription`, `problemsIn`). `apps/app/src/kit`
+draws it: `drawn.tsx`, `description.tsx` and `parts/<name>/`, beside the app's
+hand-written primitives.
 
 ## Adding a part
 
@@ -25,8 +25,8 @@ Say the part is `Gauge`.
 2. `parts/gauge/gauge.signature.ts`: `export const SIGNED: Signed = [["value", 1], ...]`. Give every prop the current `KIT_VERSION`.
 3. `parts/gauge/gauge.test.ts`: what the kit says about the part. Use `said` and `inStack` from `../../said`.
 4. Add `Gauge` to `KIT` in `src/kit.ts`.
-5. `apps/app/src/descriptions/parts/gauge/gauge.tsx`: `export const DrawnGauge = drawn(Gauge, ({ props, held }) => ...)`. Write `gauge.test.tsx` beside it, using `drawnFrom` and `problemsOf` from `../seen`.
-6. Add `Gauge: DrawnGauge` to `DRAWINGS` in `apps/app/src/descriptions/drawn.tsx`, in the same place it has in `KIT`. A part with no drawing does not compile.
+5. `apps/app/src/kit/parts/gauge/gauge.tsx`: `export const DrawnGauge = drawn(Gauge, ({ props, held }) => ...)`. Write `gauge.test.tsx` beside it, using `drawnFrom` and `problemsOf` from `../seen`.
+6. Add `Gauge: DrawnGauge` to `DRAWINGS` in `apps/app/src/kit/drawn.tsx`, in the same place it has in `KIT`. A part with no drawing does not compile.
 
 You don't need to change anything else. The kit page lists the new part by
 itself, and `index.ts` does not need it.
@@ -59,8 +59,10 @@ itself, and `index.ts` does not need it.
   descriptions mean, and `kit.test.ts` fails if you do. To add a prop, put it
   last and record it as `["prop", KIT_VERSION + 1]`. Then raise `KIT_VERSION`
   in `src/version.ts`. The test's message says what to write. An appended
-  prop is required, so a stored description from before it no longer reads.
-  The `KIT_VERSION` the description carries says which kit wrote it.
+  prop is required, so a stored description written by an older kit may no
+  longer read. It is not migrated: it is shown with its problems, and its
+  Tendy is told to write it again, since a description is cheap for its writer
+  to redo. A new part does not raise `KIT_VERSION`.
 - **Props are required.** Do not use `.optional()` or `.default()`. A
   description says everything it means.
 - **Container, not window.** A part's look changes with the room its container
