@@ -263,6 +263,7 @@ test("the kit is read without React: its package imports neither React nor the R
   expect(result.violations).toEqual([
     "packages/kit/src/drawn.tsx: the kit is read without React, and this imports react",
     "packages/kit/src/mounted.ts: the kit is read without React, and this imports react-dom/client",
+    "packages/kit/src/rendered.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/react-lang",
     "packages/kit/src/rendered.ts: the kit is read without React, and this imports @openuidev/react-lang",
   ])
 })

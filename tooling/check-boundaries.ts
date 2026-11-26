@@ -94,6 +94,10 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
   const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/") || specifier.startsWith("@mermaid-js/")
   const isReact = (specifier: string) => ["react", "react-dom", "@openuidev/react-lang"].some((name) => specifier === name || specifier.startsWith(`${name}/`))
+  const languageAdapter = "packages/kit/src/language.ts"
+  const drawingAdapter = "apps/app/src/descriptions"
+  const isOpenUi = (specifier: string) => specifier.startsWith("@openuidev/")
+  const readsOpenUi = (name: string) => name === languageAdapter || name.startsWith(`${drawingAdapter}/`)
   const cloudflareAdapter = ["apps/relay/src/worker.ts", "apps/relay/src/alarm.ts"]
   const theAdapter = `the relay's Cloudflare adapter (${cloudflareAdapter.join(", ")})`
   const isCloudflare = (specifier: string) => /^(cloudflare:|@cloudflare\/|wrangler(\/|$)|miniflare(\/|$))/.test(specifier)
@@ -108,6 +112,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     const check = (specifier: string, typeOnly: boolean) => {
       if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
       if (name.startsWith("packages/kit/") && isReact(specifier)) violations.push(`${name}: the kit is read without React, and this imports ${specifier}`)
+      if (isOpenUi(specifier) && !readsOpenUi(name)) violations.push(`${name}: OpenUI is read by ${languageAdapter} and drawn by ${drawingAdapter} alone, and this imports ${specifier}`)
       if (isMermaid(specifier) && name !== mermaidLoader) violations.push(`${name}: only ${mermaidLoader} may import ${specifier}`)
       const inAdapter = cloudflareAdapter.includes(name)
       if (isCloudflare(specifier) && !inAdapter) violations.push(`${name}: only ${theAdapter} may import ${specifier}`)
