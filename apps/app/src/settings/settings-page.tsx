@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import type { From, ListedSetting, RoleId, TendyId } from "../../../../packages/protocol/src/index"
@@ -23,7 +23,7 @@ import type { ReadMachinePicks } from "./machine-picks"
 import { mcpProxyCalls, type McpProxyPlace } from "./mcp-proxy"
 import { ROW } from "./row"
 import { PHONE_SETTINGS, PhoneSection, phoneCalls } from "./phone-section"
-import { WordsContext } from "../transcript/markdown"
+import { useWords } from "../transcript/markdown"
 import { HandedFolder, yourFolderOn, type YourFolderPlace } from "./your-folder"
 import { hostsOf, programsOn } from "../use-set-up"
 import { foldersOfGarden, foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "./folder-picker"
@@ -106,8 +106,8 @@ function Accounts({ client, machine, now, viewer }: { readonly client: Client; r
 }
 
 function Phone({ client, machine, now }: { readonly client: Client; readonly machine: string; readonly now: number }) {
-  const words = useContext(WordsContext)
-  const calls = useMemo(() => phoneCalls(client, machine, words === null ? { kind: "none" } : { kind: "clipboard", copy: words.copy }), [client, machine, words])
+  const { copy } = useWords()
+  const calls = useMemo(() => phoneCalls(client, machine, copy), [client, machine, copy])
   return <PhoneSection calls={calls} machine={machine} now={now} />
 }
 

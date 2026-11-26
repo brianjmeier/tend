@@ -23,7 +23,7 @@ export const PHONE_EVERY_MS = 1_000
 
 const QUIET_ZONE = 4
 
-export type Copy = { readonly kind: "clipboard"; readonly copy: (text: string) => Promise<void> } | { readonly kind: "none" }
+export type Copy = (text: string) => Promise<void>
 
 export type PhoneCalls = {
   readonly state: () => Promise<PhoneShown | Refused | Waits>
@@ -86,8 +86,7 @@ function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; r
   const [said, setSaid] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
   const copied = (): void => {
-    if (copy.kind === "none") return
-    copy.copy(pairing.link).then(
+    copy(pairing.link).then(
       () => {
         setWhy(null)
         setSaid("Copied the link.")
@@ -103,11 +102,9 @@ function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; r
         {pairing.link}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        {copy.kind === "clipboard" ? (
-          <Press kind="quiet" icon="copy" onClick={copied}>
-            Copy the link
-          </Press>
-        ) : null}
+        <Press kind="quiet" icon="copy" onClick={copied}>
+          Copy the link
+        </Press>
         <span className="text-meta text-muted">{pairing.ends}</span>
       </div>
       <Note notice={why === null ? null : { words: why, tone: "error" }} />
@@ -231,8 +228,7 @@ function RunsRelay({ runs, copy }: { readonly runs: string; readonly copy: Copy 
   const [said, setSaid] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
   const copied = (): void => {
-    if (copy.kind === "none") return
-    copy.copy(runs).then(
+    copy(runs).then(
       () => {
         setWhy(null)
         setSaid("Copied the line.")
@@ -245,11 +241,9 @@ function RunsRelay({ runs, copy }: { readonly runs: string; readonly copy: Copy 
       <code data-phone-runs="" className="block w-full select-all break-all rounded-press bg-card px-2 py-1 font-mono text-meta text-ink">
         {runs}
       </code>
-      {copy.kind === "clipboard" ? (
-        <Press kind="quiet" icon="copy" onClick={copied}>
-          Copy the line
-        </Press>
-      ) : null}
+      <Press kind="quiet" icon="copy" onClick={copied}>
+        Copy the line
+      </Press>
       <Note notice={why === null ? null : { words: why, tone: "error" }} />
       {why === null && said !== null ? <Note notice={{ words: said, tone: "info" }} /> : null}
     </>

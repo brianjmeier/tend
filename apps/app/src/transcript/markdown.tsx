@@ -60,7 +60,7 @@ const opening = (machine: FileMachine, words: Words) => (file: FileLink) =>
 
 export const WordsContext = createContext<Words | null>(null)
 
-const useWords = (): Words => {
+export const useWords = (): Words => {
   const words = useContext(WordsContext)
   if (words === null) throw new Error("Links and the clipboard are handed in at the app's root.")
   return words

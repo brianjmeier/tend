@@ -58,7 +58,7 @@ const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy,
 }
 
 const copied: string[] = []
-const CLIPBOARD: Copy = { kind: "clipboard", copy: async (text) => void copied.push(text) }
+const CLIPBOARD: Copy = async (text) => void copied.push(text)
 
 const opened: string[] = []
 
@@ -135,6 +135,29 @@ describe("the phone under a machine in settings", () => {
     expect([shown, view.queryByRole("dialog")]).toEqual([[[...RELAY_SHOWN], RELAY_ELSEWHERE, "tailscale serve --bg 8080", 0], null])
   })
 
+  test("Escape closes the instructions and stops there, so nothing around Settings hears it, and Settings stays open", async () => {
+    const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
+    const view = await shownWith(calls)
+    const heard: string[] = []
+    const hear = (event: KeyboardEvent): void => void heard.push(event.key)
+    window.addEventListener("keydown", hear)
+    await press(view.getByRole("button", { name: "How to run a relay" }))
+    await act(async () => void fireEvent.keyDown(view.getByRole("dialog", { name: "How to run a relay" }), { key: "Escape" }))
+    window.removeEventListener("keydown", hear)
+    expect([view.queryByRole("dialog"), heard, view.getByLabelText("The relay's address").tagName]).toEqual([null, [], "INPUT"])
+  })
+
+  test("a press on the backdrop closes the instructions and Settings stays open, and a press inside the sheet keeps it open", async () => {
+    const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
+    const view = await shownWith(calls)
+    await press(view.getByRole("button", { name: "How to run a relay" }))
+    const sheet = view.getByRole("dialog", { name: "How to run a relay" })
+    await press(sheet)
+    const keptOpen = view.queryByRole("dialog", { name: "How to run a relay" }) !== null
+    await press(sheet.parentElement as HTMLElement)
+    expect([keptOpen, view.queryByRole("dialog"), view.getByLabelText("The relay's address").tagName]).toEqual([true, null, "INPUT"])
+  })
+
   test("with a relay written and dialled, nothing about running one is shown: no line, no press", async () => {
     const { calls } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
     const view = await shownWith(calls)
@@ -164,12 +187,6 @@ describe("the phone under a machine in settings", () => {
     const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
     const words = `The relay's address is kept but not dialled: ${RELAY_IN_THE_CLEAR}`
     expect([relay.getByRole("alert").textContent, relay.getByText(RELAY_HTTPS).textContent, view.getAllByText(words).length]).toEqual([words, RELAY_HTTPS, 1])
-  })
-
-  test("with no clipboard handed in, the relay's line is still there to select, and no copy is offered", async () => {
-    const { calls } = keptPhone({ kind: "no-relay" }, [], { kind: "none" }, "")
-    const view = await shownWith(calls)
-    expect([view.container.querySelector("[data-phone-runs]")?.textContent, view.queryByRole("button", { name: "Copy the line" })]).toEqual([HERE, null])
   })
 
   test("pairing shows a code to scan, the code, the link, how long it works, and copies the link", async () => {
@@ -211,13 +228,6 @@ describe("the phone under a machine in settings", () => {
       null,
       "ABCD2345",
     ])
-  })
-
-  test("with no clipboard handed in, the link is still there to select, and no copy is offered", async () => {
-    const { calls } = keptPhone({ kind: "up" }, [], { kind: "none" })
-    const view = await shownWith(calls)
-    await press(view.getByRole("button", { name: "Pair a phone" }))
-    expect([view.container.querySelector("[data-phone-link]")?.textContent, view.queryByRole("button", { name: "Copy the link" })]).toEqual([LINK, null])
   })
 
   test("a device is revoked only after a confirmation, and keeping it sends nothing", async () => {
