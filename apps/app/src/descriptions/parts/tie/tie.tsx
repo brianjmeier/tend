@@ -2,6 +2,7 @@ import { Tie } from "../../../../../../packages/kit/src/parts/tie/tie"
 import { cx, Icon } from "../../../kit/icons"
 import { openGarden, Reading, tendyIn } from "../../live"
 import { FOCUS_RING } from "../../../kit/primitives"
+import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
 
 export const noGarden = (tendy: string): string => `No garden called "${tendy}" is here.`
@@ -18,7 +19,7 @@ export const DrawnTie = drawn(Tie, ({ props }) => (
           <Icon name="chevron_r" size={14} />
         </span>
         <span className="min-w-0">
-          {props.words} <span className="inline-block max-w-full truncate rounded-chip bg-paper-deep px-1.5 align-bottom font-semibold text-ink">{tendy.name}</span>
+          {props.words} <BadgeChip words={tendy.name} tone="plain" />
         </span>
       </button>
     )}

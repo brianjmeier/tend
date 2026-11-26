@@ -5,10 +5,9 @@ import { Hold } from "../../../../../../packages/kit/src/parts/hold/hold"
 import type { AskWho } from "../../../../../../packages/view/src/index"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
-import { Icon } from "../../../kit/icons"
 import { Reading, whoIn } from "../../live"
-import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
+import { PressButton } from "../press/press"
 
 export const noTendy = (tendy: string): string => `No Tendy called "${tendy}" is here.`
 
@@ -28,14 +27,8 @@ function Holding({ who, hold }: { readonly who: AskWho; readonly hold: z.infer<t
       </div>
       <p className="m-0 text-ui text-ink">{hold.why}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={pressClass("quiet")} onClick={() => void trigger("Let it go ahead", undefined, hold.lift)}>
-          <Icon name="check" size={14} />
-          Let it go ahead
-        </button>
-        <button type="button" className={pressClass("quiet")} onClick={() => void trigger("Keep it held", undefined, hold.keep)}>
-          <Icon name="x" size={14} />
-          Keep it held
-        </button>
+        <PressButton word="Let it go ahead" glyph="check" onPress={() => void trigger("Let it go ahead", undefined, hold.lift)} />
+        <PressButton word="Keep it held" glyph="x" onPress={() => void trigger("Keep it held", undefined, hold.keep)} />
       </div>
     </section>
   )

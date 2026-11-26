@@ -6,12 +6,13 @@ import { faceOf, type AskView, type AskWho, type Pose, type Tendy } from "../../
 import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
-import { cx } from "../../../kit/icons"
 import { asksUnder, openGarden, Reading, tendyIn, whoIn, type Live } from "../../live"
-import { FOCUS_RING } from "../../../kit/primitives"
+import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { NeedLine } from "../need/need"
+import { PressButton } from "../press/press"
 import { noGarden } from "../tie/tie"
+import { TitleWords } from "../title/title"
 
 const SHOWN_NEEDS = 2
 
@@ -33,25 +34,17 @@ function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Li
   const more = grown.needs.length - SHOWN_NEEDS
   const lower = grown.needs.length > 0 || ties !== null
   return (
-    <article className="relative flex min-w-0 flex-col gap-2 rounded-card border border-line bg-card p-3 shadow-card hover:border-line-strong">
-      <div className="flex min-w-0 items-center gap-2.5">
+    <CardFace>
+      <div className="flex min-w-0 items-center gap-2.5 self-stretch">
         <Sprite palette={grown.who.palette} size="mark" pose={grown.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <h4 className="m-0 min-w-0 max-w-full text-row-title font-semibold text-ink">
-            <button
-              type="button"
-              className={cx("cursor-pointer truncate border-0 bg-transparent p-0 text-left font-semibold text-ink after:absolute after:inset-0 after:rounded-card after:content-['']", FOCUS_RING)}
-              onClick={() => void openGarden(live, grown.tendy.id)}
-            >
-              {grown.who.name}
-            </button>
-          </h4>
+          <TitleWords words={grown.who.name} />
           <RoleChip role={grown.who.role} palette={grown.who.palette} />
         </div>
       </div>
       <p className="m-0 text-meta text-muted">{grown.status}</p>
       {lower ? (
-        <div className="flex min-w-0 flex-col items-start gap-0.5 border-t border-line pt-2">
+        <div className="flex min-w-0 flex-col items-start gap-0.5 self-stretch border-t border-line pt-2">
           {grown.needs.slice(0, SHOWN_NEEDS).map((ask) => (
             <NeedLine key={ask.key} ask={ask} live={live} />
           ))}
@@ -59,7 +52,8 @@ function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Li
           {ties}
         </div>
       ) : null}
-    </article>
+      <PressButton word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
+    </CardFace>
   )
 }
 

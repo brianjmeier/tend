@@ -10,6 +10,7 @@ import { cx, Icon } from "../../../kit/icons"
 import { askIn, Reading, type Live } from "../../live"
 import { Loader } from "../../../kit/loader"
 import { FOCUS_RING, pressClass, StateDot } from "../../../kit/primitives"
+import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { NeedBox, noAsk } from "../need/need"
 
@@ -117,60 +118,64 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
     send()
   }
   return (
-    <section aria-labelledby={heading} className="@container/decision flex min-w-0 flex-col gap-3 rounded-card border border-line bg-card p-4 shadow-card" onKeyDown={onKeyDown}>
-      <Asker view={view} />
-      <p className={cx("m-0 flex items-center gap-2 text-meta font-semibold", "text-waits-text")}>
-        <StateDot state="needs" size={8} className="" />
-        Waits for your decision
-      </p>
-      <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
-        {view.title}
-      </h3>
-      {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] text-ui text-muted">{asked.why}</p>}
-      {view.questions.map((question, at) => (
-        <Choices
-          key={question.key}
-          view={view}
-          question={question}
-          chosen={chosen[at] ?? NOTHING_CHOSEN}
-          held={held || sending}
-          onPick={(label) => setChosen((was) => was.map((one, index) => (index === at ? chose(question, one, label) : one)))}
-          onWords={(words) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))}
-        />
-      ))}
-      {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button type="button" aria-busy={sending || undefined} disabled={replies === null || sending || held} className={pressClass("primary")} onClick={send}>
-          {sending ? <Loader /> : <Icon name="check" size={14} />}
-          {replies === null ? "Pick one to answer" : "Answer"}
-        </button>
-        {dismiss === null ? null : (
-          <button type="button" disabled={sending || held} className={pressClass("quiet")} onClick={() => void live.act(dismiss)}>
-            <Icon name="x" size={14} />
-            Dismiss
+    <CardFace>
+      <section aria-labelledby={heading} className="@container/decision flex w-full min-w-0 flex-col gap-3" onKeyDown={onKeyDown}>
+        <Asker view={view} />
+        <p className={"m-0 flex items-center gap-2 text-meta font-semibold text-waits-text"}>
+          <StateDot state="needs" size={8} className="" />
+          Waits for your decision
+        </p>
+        <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
+          {view.title}
+        </h3>
+        {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] text-ui text-muted">{asked.why}</p>}
+        {view.questions.map((question, at) => (
+          <Choices
+            key={question.key}
+            view={view}
+            question={question}
+            chosen={chosen[at] ?? NOTHING_CHOSEN}
+            held={held || sending}
+            onPick={(label) => setChosen((was) => was.map((one, index) => (index === at ? chose(question, one, label) : one)))}
+            onWords={(words) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))}
+          />
+        ))}
+        {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button type="button" aria-busy={sending || undefined} disabled={replies === null || sending || held} className={pressClass("primary")} onClick={send}>
+            {sending ? <Loader /> : <Icon name="check" size={14} />}
+            {replies === null ? "Pick one to answer" : "Answer"}
           </button>
-        )}
-        <span className="text-meta text-muted">{replies === null ? "Nothing is picked for you." : "Enter answers with what you picked."}</span>
-      </div>
-    </section>
+          {dismiss === null ? null : (
+            <button type="button" disabled={sending || held} className={pressClass("quiet")} onClick={() => void live.act(dismiss)}>
+              <Icon name="x" size={14} />
+              Dismiss
+            </button>
+          )}
+          <span className="text-meta text-muted">{replies === null ? "Nothing is picked for you." : "Enter answers with what you picked."}</span>
+        </div>
+      </section>
+    </CardFace>
   )
 }
 
 function Done({ answered }: { readonly answered: Answered }) {
   const heading = useId()
   return (
-    <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-2 rounded-card border border-line bg-card p-4">
-      <p className="m-0 flex items-center gap-2 text-meta font-semibold text-green">
-        <Icon name="check" size={14} />
-        Answered
-      </p>
-      <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
-        {answered.question}
-      </h3>
-      <p className="m-0 text-ui text-muted">
-        {`You answered: ${answered.words}.`} <span>It has gone to {answered.to}.</span>
-      </p>
-    </section>
+    <CardFace>
+      <section aria-labelledby={heading} className="flex w-full min-w-0 flex-col gap-2">
+        <p className="m-0 flex items-center gap-2 text-meta font-semibold text-green">
+          <Icon name="check" size={14} />
+          Answered
+        </p>
+        <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
+          {answered.question}
+        </h3>
+        <p className="m-0 text-ui text-muted">
+          {`You answered: ${answered.words}.`} <span>It has gone to {answered.to}.</span>
+        </p>
+      </section>
+    </CardFace>
   )
 }
 

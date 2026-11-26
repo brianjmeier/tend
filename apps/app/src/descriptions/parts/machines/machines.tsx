@@ -4,6 +4,8 @@ import { tendiesWords } from "../../../../../../packages/view/src/fill"
 import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
 import { cx, Icon } from "../../../kit/icons"
 import { Reading, type Live } from "../../live"
+import { BadgeChip } from "../badge/badge"
+import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 
 const inReach = (entry: MachineEntry): boolean => entry.kind !== "notConnected"
@@ -32,18 +34,20 @@ function Line({ live }: { readonly live: Live }) {
 
 function List({ live }: { readonly live: Live }) {
   return (
-    <ul className="@container/machines m-0 flex min-w-0 list-none flex-col rounded-card border border-line bg-card p-0">
+    <CardFace>
+      <ul className="@container/machines m-0 flex w-full min-w-0 list-none flex-col p-0">
       {live.data.machines.map((entry) => (
-        <li key={entry.machine} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-line px-3.5 py-2 text-ui last:border-b-0">
+        <li key={entry.machine} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-line py-2 text-ui first:pt-0 last:border-b-0 last:pb-0">
           <span className="flex-none text-faint">
             <Icon name="machine" size={14} />
           </span>
           <b className={cx("min-w-[72px] font-semibold", inReach(entry) ? "text-ink" : "text-muted")}>{machineWords(live.data, entry.machine)}</b>
-          <span className={cx("inline-flex h-5 items-center whitespace-nowrap rounded-chip px-[7px] text-meta font-semibold", inReach(entry) ? "bg-green-wash text-green" : "bg-paper-deep text-muted")}>{inReach(entry) ? "In reach" : "Out of reach"}</span>
+          {inReach(entry) ? <BadgeChip words="In reach" tone="good" /> : <BadgeChip words="Out of reach" tone="plain" />}
           <span className="min-w-0 basis-full text-meta text-muted @min-[420px]/machines:ml-auto @min-[420px]/machines:basis-auto @min-[420px]/machines:text-right">{factsOf(live, entry)}</span>
         </li>
       ))}
-    </ul>
+      </ul>
+    </CardFace>
   )
 }
 
