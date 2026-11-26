@@ -1,4 +1,4 @@
-import { ComponentId, isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
+import { ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Automations, type From, type GardenRepository, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -175,16 +175,21 @@ export const writtenValue = (read: SettingValue | null, path: readonly string[],
   return writeAt(valueOf(read), path, value ?? null)
 }
 
-const repositoriesOf = (registry: Registry): readonly SettingId[] =>
-  registry.roles().flatMap((info) => {
-    const role = registry.role(info.id)
-    return role !== null && role.worksIn.kind === "worktree" ? [role.worksIn.repository] : []
-  })
+export { REPOSITORY } from "../../../../packages/protocol/src/index"
 
-export const repositoryRefusal = (id: SettingId, value: Json | null): string | null => {
+export { REPOSITORY_SETTING } from "../../../../packages/tend/src/repository"
+
+const NONE_ABOVE: From = { kind: "default" }
+
+export const repositoryOf = (garden: TendyId, listed: ListedSetting | null): GardenRepository => {
+  const value = listed?.setting.value
+  return { garden, repository: typeof value === "string" ? value : "", from: listed?.from ?? NONE_ABOVE, above: listed?.above ?? NONE_ABOVE }
+}
+
+export const repositoryRefusal = (value: Json | null): string | null => {
   if (value === null || value === "") return null
   if (typeof value === "string" && typeof parseRemote(value) === "string") return null
-  return `${id} names the repository a Tendy's worktree is checked out from, and ${JSON.stringify(value)} is not a repository git can fetch`
+  return `${JSON.stringify(value)} is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from`
 }
 
 export type GardenWriteOptions = {
@@ -198,8 +203,8 @@ export const gardenWrite =
   ({ settings, registry, programsIn, root }: GardenWriteOptions): ((garden: TendyId, id: SettingId, path: readonly string[], value: Json | null) => Promise<Answer>) =>
   async (garden, id, path, value) => {
     const at: Scope = garden === root() ? { kind: "home" } : { kind: "garden", garden }
-    if (repositoriesOf(registry()).includes(id)) {
-      const refusing = repositoryRefusal(id, writtenValue(settings.read(garden, id), path, value))
+    if (id === REPOSITORY) {
+      const refusing = repositoryRefusal(writtenValue(settings.read(garden, id), path, value))
       if (refusing !== null) return refused("invalid", refusing)
     }
     if (id === ROLES_CARRY) {

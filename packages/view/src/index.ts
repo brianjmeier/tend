@@ -7,6 +7,7 @@ import {
   type Automations,
   type AskId,
   type GardenAutomations,
+  type GardenRepository,
   type GardenBoard,
   type MachineEntry,
   type PageFormat,
@@ -31,6 +32,7 @@ import {
   type WorkState,
 } from "../../protocol/src/index"
 import type { Piece, PressedOn, PressShown } from "./press"
+import type { RepositoryLine } from "./repository"
 
 export { openFieldsOf, piecesOf, presser, sentOf, SHORT_INPUT, undrawnWords, VALUE_CHARS, type GridHead, type GridLine, type Leaf, type OpenField, type OpenFields, type Piece, type PressedOn, type Presser, type PressShown, type Runs, type Sendable, type Typed } from "./press"
 export { unseenEscaped } from "../../protocol/src/index"
@@ -60,6 +62,7 @@ export type Data = {
   readonly waiting: readonly WaitingCall[]
   readonly machines: readonly MachineEntry[]
   readonly automations: readonly GardenAutomations[]
+  readonly repositories: readonly GardenRepository[]
   readonly deletions: readonly ArchivedLine[]
 }
 
@@ -257,6 +260,7 @@ export type Board = {
   readonly layout: Layout
   readonly holdsConversation: boolean
   readonly tendy: FloatingTendy
+  readonly repository: RepositoryLine | null
 }
 
 export type Act =

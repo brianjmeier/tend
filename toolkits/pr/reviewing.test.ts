@@ -46,7 +46,7 @@ const refusal = (answered: Answer): string => (answered.kind === "refused" ? `${
 
 const onPull = async () => {
   const g = planted()
-  g.choose("reviewer.repository", "https://github.com/o/r.git")
+  g.choose("repository", "https://github.com/o/r.git")
   const lead = g.wear("lead")
   const started = await lead.call("pr.startReviewer", ONE)
   const id = startedOf(started)
@@ -61,16 +61,16 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     expect([entry().role, entry().parent, g.record().starts.map((one) => one.brief), calls.includes("review.work"), calls.includes("review.post")]).toEqual(["reviewer", idOf(lead), [REVIEW_BRIEF], true, true] as never)
   })
 
-  test("pr.startReviewer starts a Reviewer only on a pull request of this garden's repository, the one reviewer.repository names, as an address or a checkout whose origin it reads; any other, or none chosen, is refused in words and starts nothing", async () => {
+  test("pr.startReviewer starts a Reviewer only on a pull request of this garden's repository, the one chosen for the garden, as an address or a checkout whose origin it reads; any other, or none chosen, is refused in words and starts nothing", async () => {
     const unchosen = planted()
     const none = await unchosen.wear("lead").call("pr.startReviewer", ONE)
     const byAddress = planted()
-    byAddress.choose("reviewer.repository", "git@github.com:o/r.git")
+    byAddress.choose("repository", "git@github.com:o/r.git")
     const lead = byAddress.wear("lead")
     const elsewhere = await lead.call("pr.startReviewer", { owner: "x", repo: "r", number: 1 })
     const mine = await lead.call("pr.startReviewer", { owner: "O", repo: "R", number: 1 })
     const byFolder = planted()
-    byFolder.choose("reviewer.repository", "/work/shelf")
+    byFolder.choose("repository", "/work/shelf")
     byFolder.world.processes.scriptArgs("git", ["-C", "/work/shelf", "remote", "get-url", "origin"], gitRemote("https://github.com/o/shelf"))
     const folderLead = byFolder.wear("lead")
     const folderElsewhere = await folderLead.call("pr.startReviewer", ONE)

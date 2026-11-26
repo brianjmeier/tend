@@ -239,7 +239,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0, worksIn: role.worksIn.kind })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),

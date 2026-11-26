@@ -1,4 +1,4 @@
-import { markOf, type Automations, type GardenAutomations, type TendyId, type TendyLine } from "../../../../packages/protocol/src/index"
+import { markOf, type Automations, type GardenAutomations, type GardenRepository, type TendyId, type TendyLine } from "../../../../packages/protocol/src/index"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { MachineId } from "../../../../packages/world/src/index"
@@ -11,6 +11,7 @@ import type { Host } from "./route"
 
 export type Near = Pick<Data, "asks" | "drawn" | "pages" | "threads" | "waiting" | "machines"> & {
   readonly automationsOf: (garden: TendyId) => Automations
+  readonly repositoryOf: (garden: TendyId) => GardenRepository
 }
 
 export type ShownOptions = {
@@ -75,6 +76,7 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
         waiting: near.waiting,
         machines: near.machines,
         automations: held.entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: near.automationsOf(entry.id) })),
+        repositories: held.entries.map((entry) => near.repositoryOf(entry.id)),
         deletions: [...own.deletions, ...far.archived().filter((line) => line.deletion !== null)],
       }
     },

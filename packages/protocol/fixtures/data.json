@@ -5,37 +5,43 @@
         "id": "builder",
         "name": "Builder",
         "slot": 1,
-        "pickable": true
+        "pickable": true,
+        "worksIn": "worktree"
       },
       {
         "id": "fixer",
         "name": "Fixer",
         "slot": 2,
-        "pickable": true
+        "pickable": true,
+        "worksIn": "worktree"
       },
       {
         "id": "plan",
         "name": "Plan",
         "slot": 3,
-        "pickable": true
+        "pickable": true,
+        "worksIn": "folder"
       },
       {
         "id": "reviewer",
         "name": "Reviewer",
         "slot": 4,
-        "pickable": true
+        "pickable": true,
+        "worksIn": "worktree"
       },
       {
         "id": "safety-reviewer",
         "name": "Safety reviewer",
         "slot": 5,
-        "pickable": false
+        "pickable": false,
+        "worksIn": "folder"
       },
       {
         "id": "gardener",
         "name": "Gardener",
         "slot": 0,
-        "pickable": true
+        "pickable": true,
+        "worksIn": "folder"
       }
     ],
     "tendies": [
@@ -1344,6 +1350,139 @@
       {
         "garden": "t-pale-rush",
         "automations": "off"
+      }
+    ],
+    "repositories": [
+      {
+        "garden": "t-juniper",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "default"
+        }
+      },
+      {
+        "garden": "t-moss",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-tidal-wren",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-quiet-heron",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-calm-moth",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-dusk-otter",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-fern",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-ember",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-reed",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-still-sedge",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
+      },
+      {
+        "garden": "t-pale-rush",
+        "repository": "/Users/you/code/shelf",
+        "from": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        },
+        "above": {
+          "kind": "chosen",
+          "at": "t-juniper"
+        }
       }
     ],
     "deletions": []

@@ -1,4 +1,4 @@
-import type { Answer, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import { REPOSITORY, type Answer, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
@@ -15,13 +15,13 @@ export const placeOf = (
   named: (garden: TendyId) => string | null,
 ): Placing => {
   if (role.worksIn.kind === "folder") return { kind: "folder" }
-  const id = role.worksIn.repository
-  const read = setting(garden, id)
+  const read = setting(garden, REPOSITORY)
   const value = read?.chosen ?? read?.default ?? ""
-  const name = named(garden)
-  const where = name === null ? "Home" : `${name} or a garden above it`
-  if (value === "") return { kind: "refused", refusal: refusal("invalid", `${id} is not chosen, and a ${role.id} works in a worktree of the repository it names: choose it in Settings, under ${where}`) }
+  const own = named(garden)
+  const name = own ?? "Home"
+  const above = own === null ? "" : ", nor any garden above it"
+  if (value === "") return { kind: "refused", refusal: refusal("invalid", `${name} has no repository chosen${above}, and a ${role.id} works in a worktree of one: choose the repository on ${name}'s board, then start it again`) }
   const parsed = typeof value === "string" ? parseRemote(value) : null
-  if (typeof parsed !== "string") return { kind: "refused", refusal: refusal("invalid", `${id} is ${JSON.stringify(value)}, which is not a repository git can fetch: choose another in Settings, under ${where}`) }
+  if (typeof parsed !== "string") return { kind: "refused", refusal: refusal("invalid", `The repository ${name} works in is ${JSON.stringify(value)}, which is not a repository git can fetch: choose another on ${name}'s board`) }
   return { kind: "worktree", remote: parsed }
 }

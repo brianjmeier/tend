@@ -130,7 +130,7 @@ const ran = async (root: string): Promise<Seen> => {
 
     await rpc("settings.write", app, { tendy: gardener.id, id: "gate.safety", path: [], value: "yolo" })
     await rpc("settings.write", app, { tendy: gardener.id, id: "automations", path: [], value: "on" })
-    await rpc("settings.write", app, { tendy: gardener.id, id: "builder.repository", path: [], value: await madeRemote(root) })
+    await rpc("settings.write", app, { tendy: gardener.id, id: "repository", path: [], value: await madeRemote(root) })
     const builder = startedBy((await rpc("tendies.start", app, { name: null, role: "builder", parent: gardener.id, brief: "add the missing test on the shelf", machine: "local", route: null })).body as Answer)
     if (builder === null || !(await appeared(waits, `${under}/worktrees/${builder}/token`))) throw new Error("the Builder was not launched")
     const token = await readFile(`${under}/worktrees/${builder}/token`, "utf8")

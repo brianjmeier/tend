@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
-import { defineToolkit, done, refusesNothing } from "../../packages/tend/src/index"
+import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
 import { answer, detailOf, GRAPHQL, head, ok, pull, startOf, status, TEND, type Answered } from "../../toolkits/github/fixtures"
@@ -135,12 +135,8 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(fixer.listens.map((listener) => [listener.id, listener.every])).toEqual([["owed", 120_000]] as never)
   })
 
-  test("it declares fixer.repository, a folder or a repository's address left empty until the person names one, keeps no secret, and works in a worktree of it", () => {
-    expect([fixer.settings, fixer.secrets, fixer.worksIn]).toEqual([
-      [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
-      [],
-      { kind: "worktree", repository: "fixer.repository" },
-    ] as never)
+  test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {
+    expect([fixer.settings, fixer.secrets, fixer.worksIn]).toEqual([[], [], { kind: "worktree" }] as never)
   })
 
   test("it has two skills, fixing and delegating, and each names only calls the role picks or holds from the garden toolkit", () => {

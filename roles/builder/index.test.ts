@@ -12,7 +12,6 @@ import messagesToolkit from "../../toolkits/messages/index"
 import prToolkit from "../../toolkits/pr/index"
 import gardenToolkit from "../../toolkits/garden/index"
 import tendyToolkit from "../../toolkits/tendy/index"
-import { refusesNothing } from "../../packages/tend/src/index"
 import fixer from "../fixer/index"
 import gardener from "../gardener/index"
 import reviewer from "../reviewer/index"
@@ -126,12 +125,8 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(builder.skills.map((skill) => skill.body).join("\n")).toContain("Only when a question the person must answer blocks the work, ask it in one or two sentences and wait for them.")
   })
 
-  test("it declares builder.repository, a folder or a repository's address left empty until the person names one, and keeps no secret of its own", () => {
-    expect([builder.settings, builder.secrets]).toEqual([[{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }], []] as never)
-  })
-
-  test("its Tendies work in a worktree of the repository builder.repository names", () => {
-    expect(builder.worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
+  test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {
+    expect([builder.settings, builder.secrets, builder.worksIn]).toEqual([[], [], { kind: "worktree" }] as never)
   })
 
 test("its delegating skill says what each place is for, and writes no flow into them", () => {

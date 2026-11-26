@@ -11,6 +11,7 @@ import {
   list,
   machineEntry,
   gardenAutomations,
+  gardenRepository,
   nullable,
   PageId,
   pageFormat,
@@ -130,6 +131,7 @@ export const PARTS: Parts<Data> = {
   waiting: waitingCall,
   machines: machineEntry,
   automations: gardenAutomations,
+  repositories: gardenRepository,
   deletions: archivedLine,
 }
 

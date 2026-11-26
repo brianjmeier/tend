@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
@@ -65,15 +65,15 @@ const PREVIEW_HTML = [
   "</body></html>",
 ].join("")
 
-const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean): RoleInfo => ({ id, name, slot, pickable })
+const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean, worksIn: RoleWorksIn): RoleInfo => ({ id, name, slot, pickable, worksIn })
 
 const ROLES: readonly RoleInfo[] = [
-  roleOf(BUILDER, "Builder", 1, true),
-  roleOf(FIXER, "Fixer", 2, true),
-  roleOf(PLAN, "Plan", 3, true),
-  roleOf(REVIEWER, "Reviewer", 4, true),
-  roleOf(SAFETY_REVIEWER, "Safety reviewer", 5, false),
-  roleOf(GARDENER, "Gardener", 0, true),
+  roleOf(BUILDER, "Builder", 1, true, "worktree"),
+  roleOf(FIXER, "Fixer", 2, true, "worktree"),
+  roleOf(PLAN, "Plan", 3, true, "folder"),
+  roleOf(REVIEWER, "Reviewer", 4, true, "worktree"),
+  roleOf(SAFETY_REVIEWER, "Safety reviewer", 5, false, "folder"),
+  roleOf(GARDENER, "Gardener", 0, true, "folder"),
 ]
 
 const templateOf = (outcome: Parsed): Template => {
@@ -232,6 +232,7 @@ export const fixture = (): Data => ({
     { kind: "connected", machine: "devbox" },
   ],
   automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
+  repositories: tendies().map((tendy) => ({ garden: tendy.id, repository: "/Users/you/code/shelf", from: { kind: "chosen", at: JUNIPER }, above: tendy.id === JUNIPER ? { kind: "default" } : { kind: "chosen", at: JUNIPER } })),
   deletions: [],
 })
 

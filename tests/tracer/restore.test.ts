@@ -101,7 +101,7 @@ const ran = async (root: string): Promise<Seen> => {
   try {
     const listedOn = async (running: Running): Promise<readonly TendyLine[]> => (await running.rpc("tendies.list", {})).body as readonly TendyLine[]
     const home = (await listedOn(first)).find((tendy) => tendy.parent === null)!.id
-    await first.rpc("settings.write", { tendy: home, id: "builder.repository", path: [], value: `file://${bare}` })
+    await first.rpc("settings.write", { tendy: home, id: "repository", path: [], value: `file://${bare}` })
     await first.rpc("settings.write", { tendy: home, id: "gate.safety", path: [], value: "yolo" })
     const startOn = async (running: Running): Promise<string> => {
       const id = startedBy((await running.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "keep the shelf", machine: "local", route: null })).body as Answer)

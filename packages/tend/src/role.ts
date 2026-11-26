@@ -1,10 +1,10 @@
-import { ComponentId, isOneWord, RoleId, SkillName, type ProgramTools, type SettingId, type Skill } from "../../protocol/src/index"
+import { ComponentId, isOneWord, RoleId, SkillName, type ProgramTools, type Skill } from "../../protocol/src/index"
 import { declared, listed, listensOf, once, oneLine, ownedBy, spelledAs, words, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ToolkitId } from "./ids"
 
-export type WorksIn = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly repository: SettingId }
+export type WorksIn = { readonly kind: "folder" } | { readonly kind: "worktree" }
 
-export type WorksInDeclaration = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly repository: string }
+export type WorksInDeclaration = WorksIn
 
 export type UnplacedBoard = { readonly kind: "unplaced"; readonly field: "board" | "template"; readonly written: string }
 
@@ -56,13 +56,11 @@ const boardOf = (declaration: object, fault: Fault): RoleBoard => {
   return parsed.kind === "id" ? parsed.id : fault("board", `${JSON.stringify(board)} names no component: ${BOARD_WORDS}`)
 }
 
-const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fault): WorksIn => {
-  const declared = worksIn as { readonly kind?: unknown; readonly repository?: unknown } | null | undefined
-  if (declared?.kind === "folder") return { kind: "folder" }
-  if (declared?.kind !== "worktree") return fault("worksIn", 'must be { kind: "folder" } or { kind: "worktree", repository }')
-  const own = settings.find((setting) => setting.id === declared.repository && (setting.control.kind === "text" || setting.control.kind === "repository"))
-  if (own === undefined) return fault("worksIn.repository", `${String(declared.repository)} is none of the role's own repository settings: declare it in settings with a control of { kind: "repository" }`)
-  return { kind: "worktree", repository: own.id }
+const worksInOf = (worksIn: unknown, fault: Fault): WorksIn => {
+  const declared = worksIn as { readonly kind?: unknown } | null | undefined
+  if (declared?.kind !== "folder" && declared?.kind !== "worktree") return fault("worksIn", 'must be { kind: "folder" } or { kind: "worktree" }')
+  if ("repository" in declared) return fault("worksIn.repository", 'is chosen for each garden, on its board, and never named by a role: write { kind: "worktree" }')
+  return { kind: declared.kind }
 }
 
 const PROGRAM_TOOLS_WORDS = 'must say which of its program\'s own tools (reading files, a shell, the web) the role holds: "all", or "none" for a role whose Tendies call only Tend\'s tools'
@@ -104,7 +102,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
       secrets,
       board: boardOf(declaration, fault),
       helpers,
-      worksIn: worksInOf(declaration.worksIn, settings, fault),
+      worksIn: worksInOf(declaration.worksIn, fault),
       programTools: programToolsOf(declaration.programTools, fault),
     }
   })

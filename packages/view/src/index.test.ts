@@ -26,7 +26,7 @@ describe("a face", () => {
 })
 
 describe("a role's palette", () => {
-  const role = (slot: number): RoleInfo => ({ id: RoleId.spelled(`r-${slot}`), name: "Role", slot, pickable: true })
+  const role = (slot: number): RoleInfo => ({ id: RoleId.spelled(`r-${slot}`), name: "Role", slot, pickable: true, worksIn: "folder" })
 
   test("follows its slot and wraps after six", () => {
     expect([1, 2, 3, 4, 5, 6, 7].map((slot) => paletteOf(role(slot)))).toEqual(["role-1", "role-2", "role-3", "role-4", "role-5", "role-6", "role-1"])

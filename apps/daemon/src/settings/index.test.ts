@@ -13,7 +13,7 @@ import { loadRegistry, type Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { fakeSecretStore } from "./fake"
 import { startedFrom, startOf } from "../../../../packages/tend/src/starts"
-import { carriedIn, gardenWrite, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf, rolesStartedOf } from "./tend"
+import { carriedIn, gardenWrite, REPOSITORY, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf, rolesStartedOf } from "./tend"
 import { declarationsOf, settingsOn, type Declarations, type GardenValue, type SecretStore, type Settings, type SettingsOptions } from "./index"
 
 const DIR = "/bench/state"
@@ -69,7 +69,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((one) => [one.id, one]))
   return {
     role: (at) => byRole.get(at) ?? null,
-    roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: `The ${one.id}`, slot, pickable: true })),
+    roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: `The ${one.id}`, slot, pickable: true, worksIn: one.worksIn.kind })),
     toolkit: (at) => byToolkit.get(at) ?? null,
     toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
@@ -1098,5 +1098,49 @@ describe("a setting of this machine's chosen on another machine", () => {
     const cleared = await settings.write(MACHINE_SCOPE, DEFAULTS, [], null)
     const why = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
     expect([why(written), why(cleared), settings.listedHere().map((one) => one.setting.id), docText(writer) === before]).toEqual([`invalid: ${words}`, `invalid: ${words}`, [], true])
+  })
+})
+
+describe("the garden's repository", () => {
+  const repositoryBench = async () => {
+    const fake = fakeWorld(FAKE_START)
+    const registry = registryOf([hours([])], [role(GARDENER, [], []), builder()])
+    const found = declarationsOf(registry, [REPOSITORY_SETTING])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await settingsWith(await writerOn(fake), fakeSecretStore(), () => found.declarations, ALL_HERE)
+    return { settings, write: gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: () => HOME }) }
+  }
+
+  test("is one of Tend's own, listed under Tend in plain words, empty until chosen, and read down the gardens from Home", async () => {
+    const { settings, write } = await repositoryBench()
+    expect(listing(settings, INNER, REPOSITORY)).toMatchObject({ heading: "Tend", setting: { label: "The repository this garden's Tendies work in, each in a worktree of its own", control: { kind: "repository" }, value: "" }, from: { kind: "default" } })
+    expect(kindOf(await write(HOME, REPOSITORY, [], "/work/shelf"))).toBe("done")
+    expect(kindOf(await write(OUTER, REPOSITORY, [], "git@github.com:o/r.git"))).toBe("done")
+    expect([chosen(settings, HOME, REPOSITORY), chosen(settings, OUTER, REPOSITORY), chosen(settings, INNER, REPOSITORY), listing(settings, INNER, REPOSITORY)?.from]).toEqual(["/work/shelf", "git@github.com:o/r.git", "git@github.com:o/r.git", { kind: "chosen", at: OUTER }])
+  })
+
+  test("a value git cannot fetch is refused in plain words with no setting's id in them, and nothing is kept; empty is kept", async () => {
+    const { settings, write } = await repositoryBench()
+    const typo = await write(OUTER, REPOSITORY, [], "the shelf")
+    expect(typo).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: '"the shelf" is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from' } })
+    expect([chosen(settings, OUTER, REPOSITORY), kindOf(await write(OUTER, REPOSITORY, [], ""))]).toEqual([null, "done"])
+  })
+
+  test("a value kept under a role's old repository id, declared by nothing now, does not stop settings opening, is not read, and stays beside what is written now", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const OLD = id("builder.repository")
+    const old = declared(registryOf([hours([])], [role(GARDENER, [], []), role("builder", [], [{ id: "builder.repository", label: "Old", default: "", control: { kind: "repository" }, refuses: refusesNothing }])]))
+    const first = await writerOn(fake)
+    expect(kindOf(await (await settingsWith(first, fakeSecretStore(), () => old, ALL_HERE)).write(HOME_SCOPE, OLD, [], "/work/old"))).toBe("done")
+    await first.close()
+    const now = declarationsOf(registryOf([hours([])], [role(GARDENER, [], []), builder()]), [REPOSITORY_SETTING])
+    if (now.kind !== "declared") throw new Error(now.why)
+    const second = await writerOn(fake)
+    const reopened = await settingsWith(second, fakeSecretStore(), () => now.declarations, ALL_HERE)
+    expect([reopened.read(HOME, OLD), listing(reopened, HOME, OLD), chosen(reopened, HOME, REPOSITORY), chosen(reopened, HOME, ZONE)]).toEqual([null, undefined, null, null])
+    expect(kindOf(await reopened.write(HOME_SCOPE, REPOSITORY, [], "/work/shelf"))).toBe("done")
+    await second.close()
+    const back = await settingsWith(await writerOn(fake), fakeSecretStore(), () => old, ALL_HERE)
+    expect([chosen(reopened, OUTER, REPOSITORY), chosen(back, HOME, OLD)]).toEqual(["/work/shelf", "/work/old"])
   })
 })

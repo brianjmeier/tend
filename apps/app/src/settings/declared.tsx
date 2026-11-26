@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react"
 import type { Control, From, Json, ListControl, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import { typedOf } from "../../../../packages/view/src/item-fields"
+import { backWords } from "../../../../packages/view/src/repository"
 import type { Choice } from "../../../../packages/view/src/index"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { EmptyState, FOCUS_RING, Press, TYPED } from "../kit/primitives"
@@ -170,7 +171,7 @@ function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; 
         <span className={MARK}>{fromWords(now.from, place)}</span>
         {isHere(now.from, place.here) ? (
           <Press kind="ghost" icon="undo" onClick={() => state.write(setting, { kind: "default" })}>
-            {listed.above.kind === "chosen" ? "Use what is above" : "Use the default"}
+            {backWords(listed.above)}
           </Press>
         ) : null}
         <Field setting={setting} now={now} state={state} place={place} />

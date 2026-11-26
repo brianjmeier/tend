@@ -96,7 +96,7 @@ const ran = async (root: string): Promise<Seen> => {
     const listed = async (): Promise<readonly TendyLine[]> => (await running.rpc("tendies.list", {})).body as readonly TendyLine[]
     const home = (await listed()).find((tendy) => tendy.parent === null)!
     await running.rpc("settings.write", { tendy: home.id, id: "safety-rules.rules", path: [], value: { bash: { allow: [] }, tend: { tend: { allow: ["board.scripted *"] } } } })
-    await running.rpc("settings.write", { tendy: home.id, id: "builder.repository", path: [], value: remote })
+    await running.rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: remote })
     const id = startedBy((await running.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the page", machine: "local", route: null })).body as Answer)
     if (id === null) throw new Error("the Builder did not start")
     await running.waits.until("the Builder's answer to its brief", async () => agentWords(await rowsOf(running, id)), (said) => said.includes("I heard: keep the page"))

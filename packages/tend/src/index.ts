@@ -1,5 +1,6 @@
 export { refusesNothing } from "./declare"
 export { defineRole } from "./role"
+export { REPOSITORY_SETTING } from "./repository"
 export { defineTool } from "./tool"
 export { COVERS, defineToolkit, fill } from "./toolkit"
 export type { Listener, ListenerDeclaration, Refuses, SecretDecl, SecretDeclaration, SettingDecl, SettingDeclaration } from "./declare"
@@ -59,7 +60,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { BOARD_COMPONENTS, closest, ComponentId, COMPONENTS, own, onWords, decodeWith, decodedOr, dict, DRAWN_KINDS, flag, isRecord, json, kindRefusal, list, nullable, PAGE_TOLD, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, unreadIn, unseenEscaped, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
+export { BOARD_COMPONENTS, closest, ComponentId, COMPONENTS, own, onWords, decodeWith, decodedOr, dict, DRAWN_KINDS, flag, isRecord, json, kindRefusal, list, nullable, PAGE_TOLD, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, REPOSITORY, unreadIn, unseenEscaped, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,

@@ -226,7 +226,8 @@
       "id": "builder",
       "name": "Builder",
       "slot": 1,
-      "pickable": true
+      "pickable": true,
+      "worksIn": "worktree"
     }
   ],
   "roles.words": {

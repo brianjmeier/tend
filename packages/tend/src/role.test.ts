@@ -65,22 +65,14 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(Object.keys(defineRole(role({})))).not.toContain("supervises")
   })
 
-  test("a role says where its Tendies work: a folder of their own, or a worktree of the repository one of its own repository settings names, kept as text before folders were picked", () => {
-    const repository = { id: "builder.repository", label: "Repository", default: "", control: { kind: "repository" }, refuses: refusesNothing } as const
-    const typed = { ...repository, control: { kind: "text", trims: false } } as const
-    const onlyFolder = { ...repository, control: { kind: "folder" } } as const
-    const colour = { id: "builder.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }] }, refuses: refusesNothing } as const
+  test("a role says where its Tendies work: a folder of their own, or a worktree of the repository chosen for the garden each starts in, and names no setting for it", () => {
     expect(defineRole(role({})).worksIn).toEqual({ kind: "folder" })
-    expect(defineRole(role({ settings: [repository], worksIn: { kind: "worktree", repository: "builder.repository" } })).worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
-    expect(defineRole(role({ settings: [typed], worksIn: { kind: "worktree", repository: "builder.repository" } })).worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
-    expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "builder.repository" } }))).toThrow(
-      'role "builder": worksIn.repository builder.repository is none of the role\'s own repository settings: declare it in settings with a control of { kind: "repository" }',
+    expect(defineRole(role({ worksIn: { kind: "worktree" } })).worksIn).toEqual({ kind: "worktree" })
+    expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "builder.repository" } as never }))).toThrow(
+      'role "builder": worksIn.repository is chosen for each garden, on its board, and never named by a role: write { kind: "worktree" }',
     )
-    expect(() => defineRole(role({ settings: [onlyFolder], worksIn: { kind: "worktree", repository: "builder.repository" } }))).toThrow("worksIn.repository builder.repository is none of the role's own repository settings")
-    expect(() => defineRole(role({ settings: [colour], worksIn: { kind: "worktree", repository: "builder.colour" } }))).toThrow("worksIn.repository builder.colour is none of the role's own repository settings")
-    expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "github.token" } }))).toThrow("worksIn.repository github.token is none of the role's own repository settings")
-    expect(() => defineRole(role({ worksIn: { kind: "desk" } as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree", repository }')
-    expect(() => defineRole(role({ worksIn: undefined as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree", repository }')
+    expect(() => defineRole(role({ worksIn: { kind: "desk" } as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree" }')
+    expect(() => defineRole(role({ worksIn: undefined as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree" }')
   })
 
   test("a role carries whole toolkits beside the tools it picks, each named once by its id", () => {

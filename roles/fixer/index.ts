@@ -1,4 +1,4 @@
-import { decodeWith, defineRole, json, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
+import { decodeWith, defineRole, json, list, nullable, outcomeOf, refusal, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
 
 const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, a stacked base that moved, or a rebase GitHub refused. When \`pr.held\` does not list that pull request, hold it with \`pr.take\` first, so what it owes is told to you. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed. When the person tells you to leave the pull request alone, leave it with \`pr.leave\`, quoting their words as why.
 
@@ -201,11 +201,11 @@ export default defineRole({
     { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },
     { name: "delegating", description: "How you hand a piece of work to another Tendy. Read it before your first start.", body: DELEGATING },
   ],
-  settings: [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
+  settings: [],
   secrets: [],
   board: "pr.pull-request",
   helpers: [],
   carries: [],
-  worksIn: { kind: "worktree", repository: "fixer.repository" },
+  worksIn: { kind: "worktree" },
   programTools: "all",
 })

@@ -1,5 +1,5 @@
 import { hand, type Hand } from "./answer"
-import { at, flag, list, nullable, struct, text, union, whole, type At } from "./decode"
+import { at, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
 import { ResultId, RoleId, SkillName, TendyId, ToolkitId } from "./ids"
 import { workState, type WorkState } from "./state"
 
@@ -10,9 +10,12 @@ export type RoleInfo = {
   readonly name: string
   readonly slot: number
   readonly pickable: boolean
+  readonly worksIn: RoleWorksIn
 }
 
-export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, slot: whole, pickable: flag })
+export type RoleWorksIn = "folder" | "worktree"
+
+export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, slot: whole, pickable: flag, worksIn: words<RoleWorksIn>(["folder", "worktree"]) })
 
 export type Skill = { readonly name: SkillName; readonly body: string }
 

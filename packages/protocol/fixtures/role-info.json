@@ -3,18 +3,21 @@
     "id": "builder",
     "name": "Builder",
     "slot": 1,
-    "pickable": true
+    "pickable": true,
+    "worksIn": "worktree"
   },
   {
     "id": "home",
     "name": "Home",
     "slot": 0,
-    "pickable": false
+    "pickable": false,
+    "worksIn": "folder"
   },
   {
     "id": "refund-checker",
     "name": "Refund checker",
     "slot": 5,
-    "pickable": true
+    "pickable": true,
+    "worksIn": "folder"
   }
 ]

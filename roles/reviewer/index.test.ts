@@ -3,7 +3,6 @@ import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { RoleId } from "../../packages/protocol/src/index"
-import { refusesNothing } from "../../packages/tend/src/declare"
 import { CallName, toolkitOf } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import { garden } from "../../packages/tend/src/testing/index"
@@ -71,12 +70,8 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect([reviewer.board, reviewer.listens, reviewer.helpers, "supervises" in reviewer, "supervisedBy" in builder]).toEqual(["board.garden", [], [], false, false] as never)
   })
 
-  test("it declares reviewer.repository, a folder or a repository's address left empty until the person names one, keeps no secret, and works in a worktree of it", () => {
-    expect([reviewer.settings, reviewer.secrets, reviewer.worksIn]).toEqual([
-      [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
-      [],
-      { kind: "worktree", repository: "reviewer.repository" },
-    ] as never)
+  test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {
+    expect([reviewer.settings, reviewer.secrets, reviewer.worksIn]).toEqual([[], [], { kind: "worktree" }] as never)
   })
 
   test("it has one skill, reviewing, in exactly its words, naming only calls the role picks", () => {

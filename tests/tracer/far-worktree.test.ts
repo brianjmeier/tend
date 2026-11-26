@@ -97,7 +97,7 @@ const ran = async (root: string): Promise<Seen> => {
     await until("devbox connected", async () => (await rpc("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === "devbox")?.link.kind === "connected")
     const start = (): Promise<unknown> => rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "devbox", route: null })
     const unchosen = await until("the start refused for no repository chosen", start, (seen) => JSON.stringify(seen).includes("is not chosen"))
-    await rpc("settings.write", { tendy: home.id, id: "builder.repository", path: [], value: `file://${bare}` })
+    await rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: `file://${bare}` })
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
     const answer = (await until("the Builder started on devbox", start, (seen) => (seen as Answer).kind === "done")) as Answer
     const builder = startedBy(answer)
@@ -148,8 +148,8 @@ describe("the tracer: a Builder on devbox works in a worktree of the repository 
     await rm(root, { recursive: true, force: true })
   })
 
-  test("before builder.repository is chosen at Home the start is refused in Home's words", () => {
-    expect(seen.unchosen).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under Home" } })
+  test("before the repository is chosen at Home the start is refused in words that name Home's board", () => {
+    expect(seen.unchosen).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home has no repository chosen, and a builder works in a worktree of one: choose the repository on Home's board, then start it again" } })
   })
 
   test("chosen at Home only, a Builder started on devbox runs in a worktree under devbox's folder, on the branch named for it, and Home lists it on devbox", () => {

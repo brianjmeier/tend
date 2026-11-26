@@ -21,7 +21,7 @@ describe("what a call's status and body come back as", () => {
 describe("a line of the data stream", () => {
   const frame = (data: unknown): string => JSON.stringify({ kind: "whole", sequence: 3, data })
   const lineOf = (line: string) => dataReader()(line)
-  const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], waiting: [], deletions: [] }
+  const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], waiting: [], repositories: [], deletions: [] }
   const machines = [
     { kind: "here", machine: "devbox" },
     { kind: "notConnected", machine: "local", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "it has not reached this machine again", alerting: true }, redials: false },
@@ -43,6 +43,16 @@ describe("a line of the data stream", () => {
 
   test("is broken when it does not say whether a garden's automations are on", () => {
     expect([lineOf(frame({ ...empty, machines })).kind, lineOf(frame({ ...empty, machines, automations: [{ garden: "t-home", automations: "sometimes" }] })).kind]).toEqual(["broken", "broken"])
+  })
+
+  test("decodes the repository each garden's Tendies work in and where it was chosen, and is broken without the list or with one that does not say", () => {
+    const repositories = [
+      { garden: "t-home", repository: "/Users/you/code/tend", from: { kind: "chosen", at: "t-home" }, above: { kind: "default" } },
+      { garden: "t-fern", repository: "", from: { kind: "default" }, above: { kind: "default" } },
+    ]
+    const line = lineOf(frame({ ...empty, machines, automations: [], repositories }))
+    const { repositories: _left, ...without } = empty
+    expect([line.kind === "data" ? line.data.repositories : line.why, lineOf(frame({ ...without, machines, automations: [] })).kind, lineOf(frame({ ...empty, machines, automations: [], repositories: [{ garden: "t-home", repository: "/x" }] })).kind]).toEqual([repositories as never, "broken", "broken"])
   })
 
   test("decodes each deletion a Tendy proposed, with what stays of the ended Tendy, and is broken without the list", () => {

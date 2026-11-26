@@ -1,4 +1,4 @@
-import { defineRole, refusesNothing } from "tend"
+import { defineRole } from "tend"
 
 const PULL_REQUESTS = `Your work ends when the pull request is open as a draft and your checks have run. What the pull request owes after that is not yours, unless the person asks you in words. Say so by leaving your result with \`tendy.leaveResult\`: the outcome \`done\`, and in its words the pull request's link, its head commit and what the change does.
 
@@ -114,11 +114,11 @@ export default defineRole({
     { name: "delegating", description: "How you hand a piece of work to another Tendy. Read it before your first start.", body: DELEGATING },
     { name: "saving", description: "How you keep something that worked as code in the person's folder. Read it whole when the person asks you to save something.", body: SAVING },
   ],
-  settings: [{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
+  settings: [],
   secrets: [],
   board: "board.garden",
   helpers: ["builder"],
   carries: [],
-  worksIn: { kind: "worktree", repository: "builder.repository" },
+  worksIn: { kind: "worktree" },
   programTools: "all",
 })

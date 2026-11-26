@@ -523,8 +523,8 @@ describe("the garden shell on the daemon's data", () => {
 
   test("Spawn a Tendy does not offer a role that is not pickable, such as one a toolkit starts by handing it a part, and offers the same kind of role when it is", async () => {
     const data = fixture()
-    const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", slot: 6, pickable: false }
-    const free = { id: RoleId.spelled("note-taker"), name: "Note taker", slot: 7, pickable: true }
+    const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", slot: 6, pickable: false, worksIn: "folder" } as const
+    const free = { id: RoleId.spelled("note-taker"), name: "Note taker", slot: 7, pickable: true, worksIn: "folder" } as const
     mounted({ stream: [{ ...data, roles: [...data.roles, handedOnly, free] }] })
     await waitFor(() => gardenLine(MOSS))
     fromTheBoardTendy("Spawn a Tendy")

@@ -51,6 +51,7 @@ export type SettingsOptions = {
 
 export type Settings = {
   read(garden: TendyId, id: SettingId): SettingValue | null
+  one(garden: TendyId, id: SettingId): ListedSetting | null
   items(garden: TendyId, id: SettingId): readonly ListItem[]
   here(id: SettingId): SettingValue | null
   secret(id: SettingId): SettingValue | null
@@ -319,6 +320,10 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       const doc = writer.doc()
       const read = seen((key) => doc.part(key), garden, id, declared)
       return { chosen: read.from.kind === "default" ? null : read.value, default: declared.default }
+    },
+    one: (garden, id) => {
+      const declared = declarationsNow().get(id)
+      return declared === undefined ? null : listedOne(garden, id, declared)
     },
     items: (garden, id) => {
       const declared = declarationsNow().get(id)

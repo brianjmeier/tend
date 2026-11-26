@@ -289,6 +289,8 @@ export type SecretGiving = { readonly id: SettingId; readonly value: string | nu
 
 export const secretGiving = struct<SecretGiving>({ id: SettingId, value: nullable(text) })
 
+export const REPOSITORY = SettingId.spelled("repository")
+
 export const AUTOMATIONS_CHOICES = ["off", "on"] as const
 
 export type Automations = (typeof AUTOMATIONS_CHOICES)[number]
@@ -302,6 +304,10 @@ export const automations = words<Automations>(AUTOMATIONS_CHOICES)
 export type GardenAutomations = { readonly garden: TendyId; readonly automations: Automations }
 
 export const gardenAutomations = struct<GardenAutomations>({ garden: TendyId, automations })
+
+export type GardenRepository = { readonly garden: TendyId; readonly repository: string; readonly from: From; readonly above: From }
+
+export const gardenRepository = struct<GardenRepository>({ garden: TendyId, repository: text, from, above: from })
 
 export type CarriedFrom = { readonly kind: "role" } | { readonly kind: "garden"; readonly at: TendyId; readonly also: readonly TendyId[] }
 

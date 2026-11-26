@@ -62,6 +62,7 @@ import { admit } from "../admission"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
+import { REPOSITORY_SETTING } from "../repository"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
@@ -300,6 +301,7 @@ export const garden = (planted: Planted): Garden => {
   const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses }> =>
     new Map([
       [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing }] as const,
+      [REPOSITORY_SETTING.id, { default: REPOSITORY_SETTING.default, control: REPOSITORY_SETTING.control, refuses: REPOSITORY_SETTING.refuses }] as const,
       ...[...toolkits.values(), ...roles.values()].flatMap((owner) => [
         ...owner.settings.map((setting) => [setting.id, { default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
         ...owner.secrets.map((secret) => [secret.id, { default: null, control: { kind: "secret" } as Control, refuses: refusesNothing }] as const),

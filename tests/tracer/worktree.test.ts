@@ -99,7 +99,7 @@ const ran = async (root: string): Promise<Seen> => {
   try {
     const home = ((await first.rpc("tendies.list", {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     const chosen = [
-      await first.rpc("settings.write", { tendy: home.id, id: "builder.repository", path: [], value: `file://${bare}` }),
+      await first.rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: `file://${bare}` }),
       await first.rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" }),
     ]
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null })).body as Answer)
@@ -145,8 +145,8 @@ describe("the tracer: a Builder works in a worktree of the repository chosen at 
     await rm(root, { recursive: true, force: true })
   })
 
-  test("builder.repository is chosen at Home, and a Builder started from Home is listed under Home's Tendy", () => {
-    expect(seen.chosen.map((one) => one.body)).toEqual([{ kind: "done", done: { written: "builder.repository" } }, { kind: "done", done: { written: "gate.safety" } }])
+  test("the repository is chosen at Home, and a Builder started from Home is listed under Home's Tendy", () => {
+    expect(seen.chosen.map((one) => one.body)).toEqual([{ kind: "done", done: { written: "repository" } }, { kind: "done", done: { written: "gate.safety" } }])
     expect(seen.line).toMatchObject({ id: seen.builder, role: "builder" })
   })
 

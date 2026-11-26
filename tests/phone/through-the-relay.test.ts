@@ -85,7 +85,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
   const streamed: Data = {
     ...fixture(),
     tendies: fixture().tendies.map((tendy, at) => (at === 0 ? { ...tendy, name: STREAMED } : tendy)),
-    roles: [...fixture().roles, { id: RoleId.spelled("filler"), name: "f".repeat(PAST_ONE_ACK), slot: 9, pickable: true }],
+    roles: [...fixture().roles, { id: RoleId.spelled("filler"), name: "f".repeat(PAST_ONE_ACK), slot: 9, pickable: true, worksIn: "folder" }],
   }
   const front = serve({
     held: (_name, work) => work(),

@@ -1,4 +1,4 @@
-import { decodeWith, defineTool, doneAll, fill, nullable, refused, struct, succeeded, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
+import { decodeWith, defineTool, doneAll, fill, nullable, refused, REPOSITORY, struct, succeeded, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { post, work, type Verdict } from "../review/index"
@@ -12,9 +12,9 @@ export const REVIEW_BRIEF = "Review the pull request you are handed. Read it wit
 
 export const HEAD_MOVED = "the pull request's head moved since you read it, or you have not read it, so this review is not posted: read it with `review.work`, then post your review of it with `review.post`"
 
-export const UNCHOSEN = "reviewer.repository is not chosen, so this garden has no repository whose pull requests a Reviewer reviews: choose it in Settings, then start the Reviewer again"
+export const UNCHOSEN = "This garden has no repository chosen, so a Reviewer has none whose pull requests it reviews: choose the repository on the garden's board, then start the Reviewer again"
 
-export const notThisGarden = (asked: string, mine: string): string => `${asked} is not this garden's repository, ${mine}, the one reviewer.repository names: a Reviewer started here reviews only its pull requests`
+export const notThisGarden = (asked: string, mine: string): string => `${asked} is not this garden's repository, ${mine}: a Reviewer started here reviews only its pull requests`
 
 const VERDICT_LINE: { readonly [V in Verdict]: string } = { approve: "Verdict: approve", "ask for changes": "Verdict: changes asked" }
 
@@ -26,7 +26,7 @@ const repositoryIn = (address: string): string | null => {
 }
 
 const chosenRepository = (tend: Tend): string => {
-  const read = tend.setting("reviewer.repository", text)
+  const read = tend.setting(REPOSITORY, text)
   return read.kind === "value" ? read.value.trim() : ""
 }
 
@@ -39,7 +39,7 @@ const gardenRepository = async (tend: Tend): Promise<{ readonly kind: "mine"; re
   const chosen = chosenRepository(tend)
   if (chosen === "") return refused("invalid", UNCHOSEN)
   const name = repositoryIn(chosen) ?? (await originOf(tend, chosen))
-  return name === null ? refused("invalid", `reviewer.repository is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another in Settings`) : { kind: "mine", name }
+  return name === null ? refused("invalid", `The repository this garden works in is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another on the garden's board`) : { kind: "mine", name }
 }
 
 const isMine = (found: { readonly kind: "mine"; readonly name: string } | Answer): found is { readonly kind: "mine"; readonly name: string } => found.kind === "mine"

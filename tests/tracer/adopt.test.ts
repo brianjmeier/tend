@@ -71,7 +71,7 @@ const ran = async (root: string): Promise<Seen> => {
   let second: Running | null = null
   try {
     const home = ((await first.rpc("tendies.list", {})).body as readonly TendyLine[]).find((one) => one.parent === null)!.id
-    await first.rpc("settings.write", { tendy: home, id: "builder.repository", path: [], value: await madeRemote(root) })
+    await first.rpc("settings.write", { tendy: home, id: "repository", path: [], value: await madeRemote(root) })
     const lead = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "lead the shelf", machine: "local", route: null })).body as Answer)
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: lead, brief: "build the shelf", machine: "local", route: null })).body as Answer)
     const before = await parentOf(first, builder)

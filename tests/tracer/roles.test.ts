@@ -129,14 +129,13 @@ const ran = async (root: string): Promise<Seen> => {
     const builderStart = { name: null, role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local", route: null }
     const unchosen = await rpc("tendies.start", app, builderStart)
     const remote = await madeRemote(root)
-    await rpc("settings.write", app, { tendy: home.id, id: "builder.repository", path: [], value: remote })
+    await rpc("settings.write", app, { tendy: home.id, id: "repository", path: [], value: remote })
     const builderId = startedBy((await rpc("tendies.start", app, builderStart)).body as Answer)
     const builderWork = `${under}/worktrees/${builderId}`
     const launched = builderId !== null && (await appeared(waits, `${builderWork}/conversations`))
     const builderToken = launched ? await readFile(`${builderWork}/token`, "utf8") : ""
     const builderRows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: builderId, at: null })).body as TranscriptPage).rows.map((one) => one.row)
     await waits.until("the Builder's first words", builderRows, (seen) => lastWords(seen) !== "")
-    await rpc("settings.write", app, { tendy: home.id, id: "fixer.repository", path: [], value: remote })
     const fixerId = startedBy((await rpc("tendies.start", app, { name: null, role: "fixer", parent: home.id, brief: "answer the review on the shelf pull request", machine: "local", route: null })).body as Answer)
     const fixerWork = `${under}/worktrees/${fixerId}`
     const fixerLaunched = fixerId !== null && (await appeared(waits, `${fixerWork}/conversations`))
@@ -144,7 +143,7 @@ const ran = async (root: string): Promise<Seen> => {
       roles: infos.map((role) => role.id),
       wearable: infos.filter((role) => role.pickable).map((role) => role.id),
       settings: listedSettings.map((listed) => listed.setting.id),
-      repository: listedSettings.find((listed) => listed.setting.id === "builder.repository") ?? null,
+      repository: listedSettings.find((listed) => listed.setting.id === "repository") ?? null,
       home,
       unset: { made: await exists(`${work}/before-rules`), said: unsetSaid },
       written,
@@ -201,8 +200,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.wearable).toEqual(["builder", "fixer", "gardener"])
   })
 
-  test("settings list builder.repository, a folder or a repository's address left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
-    expect(seen.repository).toMatchObject({ setting: { label: "The repository each Builder works in, in a worktree of its own", control: { kind: "repository" }, value: "" }, default: "" })
+  test("settings list the garden's repository, a folder or a repository's address left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
+    expect(seen.repository).toMatchObject({ setting: { label: "The repository this garden's Tendies work in, each in a worktree of its own", control: { kind: "repository" }, value: "" }, default: "" })
     expect(["github.token", "tickets.linear.token"].filter((id) => !seen.settings.includes(id))).toEqual([])
   })
 
@@ -213,7 +212,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when the pull request is open as a draft", "Treat every finding as a hypothesis", "Start a Tendy with `garden.start`"][at]!))).toEqual([true, true, true])
   })
 
-  test("a Fixer started from Home is listed under Home's Tendy, wearing the Fixer, and is launched in its worktree of fixer.repository with its fixing skill where its program reads it", () => {
+  test("a Fixer started from Home is listed under Home's Tendy, wearing the Fixer, and is launched in its worktree of the garden's repository with its fixing skill where its program reads it", () => {
     expect(seen.fixer.line).toMatchObject({ role: "fixer", parent: seen.home.id })
     expect(seen.fixer.launched).toBe(true)
     expect(seen.fixer.worktree).toEndWith(`/u/worktrees/${seen.fixer.line?.id}`)
@@ -234,8 +233,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
 
-  test("with no repository chosen a Builder's start is refused naming builder.repository and where to choose it, and with no token given a GitHub read is refused in the GitHub tool's own words", () => {
-    expect(seen.builder.unchosen).toEqual({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under Home" } } })
+  test("with no repository chosen a Builder's start is refused naming Home's board as where to choose it, and with no token given a GitHub read is refused in the GitHub tool's own words", () => {
+    expect(seen.builder.unchosen).toEqual({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home has no repository chosen, and a builder works in a worktree of one: choose the repository on Home's board, then start it again" } } })
     expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: "github.token is not given yet: set the GitHub token in settings" } } })
   })
 

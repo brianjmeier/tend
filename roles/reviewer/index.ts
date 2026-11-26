@@ -1,4 +1,4 @@
-import { defineRole, refusesNothing } from "tend"
+import { defineRole } from "tend"
 
 const REVIEWING = `You review one piece of work and say whether it is ready. Read what you are handed with \`review.work\`: what its author says it does, and where the change is. Then read the change itself: the diff against its base, the code around it and its tests. Run the tests and typechecks of the scope it touches, in your own worktree.
 
@@ -15,11 +15,11 @@ export default defineRole({
   tools: ["review.work", "review.post", "pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.proposeName", "files.give"],
   listens: [],
   skills: [{ name: "reviewing", description: "How you review a piece of work and post your review. Read it before you start.", body: REVIEWING }],
-  settings: [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
+  settings: [],
   secrets: [],
   board: "board.garden",
   helpers: [],
   carries: [],
-  worksIn: { kind: "worktree", repository: "reviewer.repository" },
+  worksIn: { kind: "worktree" },
   programTools: "all",
 })

@@ -80,7 +80,7 @@ const ran = async (root: string): Promise<Seen> => {
     const listed = async (): Promise<readonly TendyLine[]> => (await rpc("tendies.list", app, {})).body as readonly TendyLine[]
     const archived = async (): Promise<readonly ArchivedLine[]> => (await rpc("tendies.archived", app, {})).body as readonly ArchivedLine[]
     const home = (await listed()).find((tendy) => tendy.parent === null)!
-    await rpc("settings.write", app, { tendy: home.id, id: "builder.repository", path: [], value: `file://${bare}` })
+    await rpc("settings.write", app, { tendy: home.id, id: "repository", path: [], value: `file://${bare}` })
     await rpc("settings.write", app, { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
     const builder = startedBy((await rpc("tendies.start", app, { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")

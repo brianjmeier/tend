@@ -83,6 +83,7 @@ import { askViewOf, askWhoOf } from "./asks"
 import { holdsViewOf } from "./holds"
 import { heardWords, machineWords } from "./machines"
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
+import { repositoryLineOf } from "./repository"
 
 export { heardWords, homeSettingsWords, machineChoices, machineWords, secretWords, type SecretWords } from "./machines"
 export { homeKnownOf, linkedWith, linkedWithout, programEntryOf, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./set-up"
@@ -388,5 +389,5 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     automations: data.automations.find((one) => one.garden === owner.id)?.automations ?? "off",
   }
 
-  return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), holdsConversation, tendy }
+  return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), holdsConversation, tendy, repository: repositoryLineOf(data, owner.id) }
 }

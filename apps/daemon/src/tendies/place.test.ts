@@ -1,20 +1,19 @@
 import { describe, expect, test } from "bun:test"
 
-import { RoleId, SettingId, TendyId, type Json } from "../../../../packages/protocol/src/index"
+import { REPOSITORY, RoleId, TendyId, type Json, type SettingId } from "../../../../packages/protocol/src/index"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { placeOf } from "./place"
 
 const KEEPER = RoleId.spelled("keeper")
-const REPOSITORY = SettingId.spelled("keeper.repository")
 const HOME = TendyId.spelled("t-home")
 const LEAD = TendyId.spelled("t-lead")
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 
 const keeper = (worksIn: Role["worksIn"]): Pick<Role, "id" | "worksIn"> => ({ id: KEEPER, worksIn })
 
-const IN_WORKTREE = keeper({ kind: "worktree", repository: REPOSITORY })
+const IN_WORKTREE = keeper({ kind: "worktree" })
 
 const chosen = (value: Json | null) => (_garden: TendyId, _id: SettingId): SettingValue => ({ chosen: value, default: "" })
 
@@ -39,18 +38,18 @@ describe("where a Tendy works", () => {
     expect([placed, read]).toEqual([{ kind: "worktree", remote: REMOTE }, [[LEAD, REPOSITORY]]])
   })
 
-  test("a repository not chosen is refused naming the setting and Home, or the garden and a garden above it", () => {
+  test("a repository not chosen is refused in words that name the garden and say to choose it on its board, with no setting's id in them", () => {
     expect([placeOf(IN_WORKTREE, HOME, chosen(null), named), placeOf(IN_WORKTREE, LEAD, chosen(""), named), placeOf(IN_WORKTREE, HOME, () => null, named)]).toEqual([
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "keeper.repository is not chosen, and a keeper works in a worktree of the repository it names: choose it in Settings, under Home" } },
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "keeper.repository is not chosen, and a keeper works in a worktree of the repository it names: choose it in Settings, under maple or a garden above it" } },
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "keeper.repository is not chosen, and a keeper works in a worktree of the repository it names: choose it in Settings, under Home" } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home has no repository chosen, and a keeper works in a worktree of one: choose the repository on Home's board, then start it again" } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "maple has no repository chosen, nor any garden above it, and a keeper works in a worktree of one: choose the repository on maple's board, then start it again" } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home has no repository chosen, and a keeper works in a worktree of one: choose the repository on Home's board, then start it again" } },
     ])
   })
 
-  test("a repository that is not a remote is refused, and so is one that is not words", () => {
+  test("a repository that is not a remote is refused, and so is one that is not words, naming the garden's board", () => {
     expect([placeOf(IN_WORKTREE, LEAD, chosen("the shelf repo"), named), placeOf(IN_WORKTREE, HOME, chosen(7), named)]).toEqual([
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: 'keeper.repository is "the shelf repo", which is not a repository git can fetch: choose another in Settings, under maple or a garden above it' } },
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "keeper.repository is 7, which is not a repository git can fetch: choose another in Settings, under Home" } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: 'The repository maple works in is "the shelf repo", which is not a repository git can fetch: choose another on maple\'s board' } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "The repository Home works in is 7, which is not a repository git can fetch: choose another on Home's board" } },
     ])
   })
 })

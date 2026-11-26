@@ -756,7 +756,7 @@ describe("the same Reviewer, handed its work by the loop or by a pull request", 
     const built = await start("Build the shelf.")
     await handIn(built, WORK)
     const looped = reviewerOf(0)
-    g.choose("reviewer.repository", "https://github.com/o/r")
+    g.choose("repository", "https://github.com/o/r")
     const onPull = startedOf(await lead.call("pr.startReviewer", { owner: "o", repo: "r", number: 1 }))
     const listed = (id: TendyId) => {
       const one = entry(id)!

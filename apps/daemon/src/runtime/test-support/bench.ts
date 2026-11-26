@@ -65,7 +65,7 @@ const registryOf = (given: readonly Toolkit[], roles: readonly Role[], unloaded:
   const byRole = new Map(roles.map((role) => [role.id, holdingBase(role, toolkits)]))
   return {
     role: (id) => (unloaded.has(id) ? null : (byRole.get(id) ?? null)),
-    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0 })),
+    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0, worksIn: role.worksIn.kind })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
-import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Region, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Region, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, programToolsRefusal, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -128,12 +128,11 @@ const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAN
 
 const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false }
 
-const REPOSITORY = SettingId.spelled("builder.repository")
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
 
 const inWorktrees = (registry: Registry): Registry =>
-  changed(registry, BUILDER, (role) => ({ ...role, settings: [{ id: REPOSITORY, label: "Repository", default: "", control: { kind: "text", trims: false }, refuses: refusesNothing }], worksIn: { kind: "worktree", repository: REPOSITORY }, programTools: "all" }))
+  changed(registry, BUILDER, (role) => ({ ...role, worksIn: { kind: "worktree" }, programTools: "all" }))
 
 const worktreeSetup = (): Setup => {
   const repo = fakeRepo()
@@ -1700,7 +1699,7 @@ describe("a role whose Tendies work in a worktree", () => {
     await b.stop()
   })
 
-  test("with no repository chosen the start is refused naming the setting and where to choose it, and nothing is checked out, launched or kept", async () => {
+  test("with no repository chosen the start is refused naming the garden and its board as where to choose it, and nothing is checked out, launched or kept", async () => {
     const setup = worktreeSetup()
     const b = await bench(fakeWorld(FAKE_START), setup)
     const revision = b.writer.doc().revision
@@ -1711,8 +1710,8 @@ describe("a role whose Tendies work in a worktree", () => {
     const before = b.writer.doc().revision
     const under = await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: "local", route: null }, PERSON, null, [])
     expect([atHome, under]).toEqual([
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under Home" } },
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: `builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under ${nameIn(b, lead)} or a garden above it` } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home has no repository chosen, and a builder works in a worktree of one: choose the repository on Home's board, then start it again" } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${nameIn(b, lead)} has no repository chosen, nor any garden above it, and a builder works in a worktree of one: choose the repository on ${nameIn(b, lead)}'s board, then start it again` } },
     ])
     expect([revision < before, b.writer.doc().revision, b.program.launches().length, await heldOwners(b), b.roster.lines().length]).toEqual([true, before, 1, [lead], 2])
     await b.stop()
@@ -1723,7 +1722,7 @@ describe("a role whose Tendies work in a worktree", () => {
     const b = await bench(fakeWorld(FAKE_START), setup)
     choose(setup, b.roster.root()!, "the shelf repo")
     const refused = await b.roster.start({ name: null, role: BUILDER, parent: b.roster.root()!, brief: "", machine: "local", route: null }, PERSON, null, [])
-    expect(refused).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: 'builder.repository is "the shelf repo", which is not a repository git can fetch: choose another in Settings, under Home' } })
+    expect(refused).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: 'The repository Home works in is "the shelf repo", which is not a repository git can fetch: choose another on Home\'s board' } })
     expect([b.program.launches().length, await heldOwners(b), b.roster.lines().length]).toEqual([0, [], 1])
     await b.stop()
   })
@@ -1749,7 +1748,7 @@ describe("a role whose Tendies work in a worktree", () => {
     const at = `${TREES}/${tendy}`
     expect([b.program.launches().map((plan) => plan.cwd), recordOf(b, tendy).worktree, b.asked[0]]).toEqual([[at], at, [lead.id, REPOSITORY]])
     expect(await setup.repo.checkout(at)).toMatchObject({ kind: "checkout", checkout: { remote: REMOTE, branch: branchOf(tendy) } })
-    expect(refusalOf(unchosen)).toEqual(["invalid", "builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under Home"])
+    expect(refusalOf(unchosen)).toEqual(["invalid", "Home has no repository chosen, and a builder works in a worktree of one: choose the repository on Home's board, then start it again"])
     await b.stop()
   })
 
@@ -1757,7 +1756,7 @@ describe("a role whose Tendies work in a worktree", () => {
     const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null }
     const b = await bench(fakeWorld(FAKE_START), { ...worktreeSetup(), machine: "devbox" as MachineId, elsewhere: [lead] })
     const refused = await b.roster.start({ name: null, role: BUILDER, parent: lead.id, brief: "", machine: "devbox", route: null }, PERSON, null, [])
-    expect([refusalOf(refused), b.program.launches().length]).toEqual([["invalid", "builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under Sorrel or a garden above it"], 0])
+    expect([refusalOf(refused), b.program.launches().length]).toEqual([["invalid", "Sorrel has no repository chosen, nor any garden above it, and a builder works in a worktree of one: choose the repository on Sorrel's board, then start it again"], 0])
     await b.stop()
   })
 
