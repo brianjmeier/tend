@@ -6,10 +6,10 @@ import { storageKeep } from "../phone/keep"
 
 export type Scripted = Extract<PageBody, { readonly kind: "scripted" }>
 
-export type StartNotes = (key: string) => Keep
+export type Keeps = (key: string) => Keep
 
-export const storageNotes =
-  (storage: Pick<Storage, "getItem" | "setItem" | "removeItem">): StartNotes =>
+export const storageKeeps =
+  (storage: Pick<Storage, "getItem" | "setItem" | "removeItem">): Keeps =>
   (key) =>
     storageKeep(storage, key)
 
@@ -28,19 +28,43 @@ export type PageStart = {
   readonly ended: () => void
 }
 
-export const pageStart = (notes: StartNotes, timers: Pick<Timers, "setTimeout" | "clearTimeout">, on: PressedOn, body: Scripted): PageStart => {
-  const keep = notes(startKey(on))
-  const mark = markOf(body)
-  const ended = (): void => {
-    if (keep.read() === mark) keep.clear()
+export type StartNotes = { readonly start: (timers: Pick<Timers, "setTimeout" | "clearTimeout">, on: PressedOn, body: Scripted) => PageStart }
+
+export const startNotes = (keeps: Keeps): StartNotes => {
+  const writtenHere = new Set<string>()
+  const settling = new Map<string, number>()
+  const counted = (key: string, by: number): number => {
+    const now = (settling.get(key) ?? 0) + by
+    if (now === 0) settling.delete(key)
+    else settling.set(key, now)
+    return now
   }
   return {
-    stoppedLastTime: () => keep.read() === mark,
-    starting: () => keep.write(mark),
-    settle: () => {
-      const handle = timers.setTimeout(ended, SETTLED_MS)
-      return () => timers.clearTimeout(handle)
+    start: (timers, on, body) => {
+      const key = startKey(on)
+      const keep = keeps(key)
+      const mark = markOf(body)
+      let inside = false
+      const left = (): void => {
+        if (!inside) return
+        inside = false
+        if (counted(key, -1) === 0 && keep.read() === mark) keep.clear()
+      }
+      return {
+        stoppedLastTime: () => !writtenHere.has(key) && keep.read() === mark,
+        starting: () => {
+          const written = keep.write(mark)
+          if (written.kind === "written") writtenHere.add(key)
+          if (!inside) counted(key, 1)
+          inside = true
+          return written
+        },
+        settle: () => {
+          const handle = timers.setTimeout(left, SETTLED_MS)
+          return () => timers.clearTimeout(handle)
+        },
+        ended: left,
+      }
     },
-    ended,
   }
 }

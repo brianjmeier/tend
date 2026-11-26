@@ -12,7 +12,7 @@ import type { Keep } from "../../../../packages/client/src/pairing"
 import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing"
 import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, RUN_ANYWAY, StartNotesContext, STOPPED_LAST_TIME, TELL_PENDING, unkeptWords, type FramedBody } from "./page-frame"
 import { PressCallContext } from "./press"
-import { markOf, SETTLED_MS, startKey, type Scripted, type StartNotes } from "./starts"
+import { markOf, SETTLED_MS, startKey, startNotes, type Scripted, type StartNotes } from "./starts"
 
 const NONCE = "8641975320"
 
@@ -183,7 +183,7 @@ const ELSEWHERE: PressedOn = { board: { kind: "tendy", tendy: TendyId.spelled("t
 
 const stoppedBefore = (on: PressedOn, body: Scripted): MemoryNotes => {
   const held = memoryNotes()
-  held.notes(startKey(on)).write(markOf(body))
+  held.keeps(startKey(on)).write(markOf(body))
   return held
 }
 
@@ -193,10 +193,10 @@ describe("a scripted page that may stop the app", () => {
     const held = memoryNotes()
     const framesWhenWritten: number[] = []
     const watching = (key: string): Keep => {
-      const keep = held.notes(key)
+      const keep = held.keeps(key)
       return { ...keep, write: (text) => (framesWhenWritten.push(document.querySelectorAll("iframe").length), keep.write(text)) }
     }
-    const { clock, frame } = framedWith(watching, SPINS, ON, {})
+    const { clock, frame } = framedWith(startNotes(watching), SPINS, ON, {})
     const noted = held.kept(startKey(ON))
     fireEvent.load(frame)
     clock.advance(SETTLED_MS - 1)
@@ -246,7 +246,49 @@ describe("a scripted page that may stop the app", () => {
   test("whose note cannot be kept still runs, and says that a stop would repeat when the app opens", () => {
     windowGives(NONCE)
     const refusing = (): Keep => ({ read: () => null, write: () => ({ kind: "refused", why: "The quota has been exceeded." }), clear: () => {} })
-    const { container } = framedWith(refusing, SPINS, ON, {})
+    const { container } = framedWith(startNotes(refusing), SPINS, ON, {})
     expect([container.querySelector("[data-scripted]")?.getAttribute("sandbox"), container.querySelector('[role="alert"]')?.textContent]).toEqual(["allow-scripts", unkeptWords("The quota has been exceeded.")])
+  })
+
+  test("opened again in a second pane of this window while the first is still settling runs in both, and neither says its script stopped the app", () => {
+    windowGives(NONCE)
+    const held = memoryNotes()
+    const first = framedWith(held.notes, SPINS, ON, {})
+    fireEvent.load(first.frame)
+    first.clock.advance(SETTLED_MS - 1)
+    const second = framedWith(held.notes, SPINS, ON, {})
+    expect([first.frame.getAttribute("sandbox"), second.frame.getAttribute("sandbox"), first.container.querySelector("[data-page-stopped]") !== null, second.container.querySelector("[data-page-stopped]") !== null]).toEqual(["allow-scripts", "allow-scripts", false, false])
+  })
+
+  test("with a note left by an earlier launch stops in the first pane this window opens, and in a second pane too, since this window wrote nothing", () => {
+    windowGives(NONCE)
+    const held = stoppedBefore(ON, SPINS)
+    const first = framedWith(held.notes, SPINS, ON, {})
+    const second = framedWith(held.notes, SPINS, ON, {})
+    expect([first.container.querySelector("[data-page-stopped]")?.textContent, second.container.querySelector("[data-page-stopped]")?.textContent, first.container.querySelector("[data-scripted]") !== null, second.container.querySelector("[data-scripted]") !== null]).toEqual([`${STOPPED_LAST_TIME}${RUN_ANYWAY}`, `${STOPPED_LAST_TIME}${RUN_ANYWAY}`, false, false])
+  })
+
+  test("closed in one of two panes before the other has settled keeps the note the other still relies on, so a launch after that pane freezes stops the page", () => {
+    windowGives(NONCE)
+    const held = memoryNotes()
+    const closing = framedWith(held.notes, SPINS, ON, {})
+    framedWith(held.notes, SPINS, ON, {})
+    fireEvent.load(closing.frame)
+    closing.unmount()
+    const next = framedWith(held.relaunched(), SPINS, ON, {})
+    expect([next.container.querySelector("[data-page-stopped]")?.textContent, next.container.querySelector("[data-scripted]") !== null]).toEqual([`${STOPPED_LAST_TIME}${RUN_ANYWAY}`, false])
+  })
+
+  test("settled in both of two panes leaves no note, so the next launch runs it", () => {
+    windowGives(NONCE)
+    const held = memoryNotes()
+    const first = framedWith(held.notes, SPINS, ON, {})
+    const second = framedWith(held.notes, SPINS, ON, {})
+    fireEvent.load(first.frame)
+    fireEvent.load(second.frame)
+    first.clock.advance(SETTLED_MS)
+    second.clock.advance(SETTLED_MS)
+    const next = framedWith(held.relaunched(), SPINS, ON, {})
+    expect([next.container.querySelector("[data-page-stopped]") !== null, next.frame.getAttribute("sandbox")]).toEqual([false, "allow-scripts"])
   })
 })

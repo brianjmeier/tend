@@ -1,14 +1,14 @@
 import { memoryKeep, type Keep, type MemoryKeep } from "../../../packages/client/src/pairing"
-import type { StartNotes } from "../src/regions/starts"
+import { startNotes, type StartNotes } from "../src/regions/starts"
 
-export type MemoryNotes = { readonly notes: StartNotes; readonly kept: (key: string) => string | null }
+export type MemoryNotes = { readonly keeps: (key: string) => Keep; readonly notes: StartNotes; readonly kept: (key: string) => string | null; readonly relaunched: () => StartNotes }
 
 export const memoryNotes = (): MemoryNotes => {
-  const keeps = new Map<string, MemoryKeep>()
-  const notes = (key: string): Keep => {
-    const held = keeps.get(key) ?? memoryKeep()
-    keeps.set(key, held)
-    return held
+  const held = new Map<string, MemoryKeep>()
+  const keeps = (key: string): Keep => {
+    const keep = held.get(key) ?? memoryKeep()
+    held.set(key, keep)
+    return keep
   }
-  return { notes, kept: (key) => keeps.get(key)?.text() ?? null }
+  return { keeps, notes: startNotes(keeps), kept: (key) => held.get(key)?.text() ?? null, relaunched: () => startNotes(keeps) }
 }

@@ -3,7 +3,7 @@ const BODY = { kind: "scripted", html: "<p>Spinning</p><script>for (;;) {}</scri
 
 const reported = (body) => window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "kept.report", body: JSON.stringify(body) })
 
-const start = () => tendKept.pageStart(tendKept.storageNotes(localStorage), window, ON, BODY)
+const start = () => tendKept.startNotes(tendKept.storageKeeps(localStorage)).start(window, ON, BODY)
 
 const froze = async () => {
   const written = start().starting()

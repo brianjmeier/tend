@@ -21,7 +21,7 @@ import { GardenApp } from "./garden-app"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
 import { PAIRING_KEY, storageKeep } from "./phone/keep"
-import { storageNotes } from "./regions/starts"
+import { startNotes, storageKeeps } from "./regions/starts"
 import { PhoneApp, type Links } from "./phone/phone-app"
 import type { GardenReach } from "./kit/offered"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./phone/start"
@@ -100,6 +100,8 @@ const keptAt = (key: string): Place => ({
 })
 
 const stashes: Stashes = (tendy) => keptAt(stashKey(tendy))
+
+const starts = startNotes(storageKeeps(window.localStorage))
 
 const browserOutside: Outside = {
   open: (href) => void window.open(href, "_blank", "noopener,noreferrer"),
@@ -200,7 +202,7 @@ const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.l
 const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, reach: GardenReach) => (
   <GardenApp
     stashes={stashes}
-    starts={storageNotes(window.localStorage)}
+    starts={starts}
     client={bindings.client}
     clock={clock}
     every={every}

@@ -7,7 +7,7 @@ import { asksOf, scriptedFraming, windowNonce, wordsFraming, type Asked, type Pa
 import { Press as PressButton } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { PressCallContext, PressCard } from "./press"
-import { markOf, pageStart, type PageStart, type Scripted, type StartNotes } from "./starts"
+import { markOf, type PageStart, type Scripted, type StartNotes } from "./starts"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
 
@@ -179,7 +179,7 @@ function WordsFrame({ title, html }: { readonly title: string; readonly html: st
 function GuardedFrame(shown: Shown) {
   const notes = useStartNotes()
   const timers = useTimers()
-  const [start] = useState(() => pageStart(notes, timers, shown.on, shown.body))
+  const [start] = useState(() => notes.start(timers, shown.on, shown.body))
   const [running, setRunning] = useState(() => !start.stoppedLastTime())
   if (running) return <ScriptedFrame {...shown} start={start} />
   return (
