@@ -7,9 +7,12 @@ import { PAGE_CONTRACT, RegionId, TendyId, type Press } from "../../../../packag
 import type { PressedOn } from "../../../../packages/view/src/index"
 import { answered, fakeClient, type FakeClient, type Script } from "../../../../packages/client/src/fake"
 import { drawnWith } from "../../test-support/boards"
+import { memoryNotes, type MemoryNotes } from "../../test-support/starts"
+import type { Keep } from "../../../../packages/client/src/pairing"
 import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing"
-import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, TELL_PENDING, type FramedBody } from "./page-frame"
+import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, RUN_ANYWAY, StartNotesContext, STOPPED_LAST_TIME, TELL_PENDING, unkeptWords, type FramedBody } from "./page-frame"
 import { PressCallContext } from "./press"
+import { markOf, SETTLED_MS, startKey, type Scripted, type StartNotes } from "./starts"
 
 const NONCE = "8641975320"
 
@@ -33,16 +36,20 @@ afterEach(() => {
   windowGives(null)
 })
 
-const framed = (body: FramedBody, script: Script) => {
+const framedWith = (notes: StartNotes, body: FramedBody, on: PressedOn, script: Script) => {
   const client: FakeClient = fakeClient({ live: [], reachable: true, script, stream: [] })
-  const { container } = drawnWith(
+  const { clock, view } = drawnWith(
     <PressCallContext.Provider value={client.call}>
-      <PageFrame title="Pick" body={body} on={ON} tendyName="dusk otter" />
+      <StartNotesContext.Provider value={notes}>
+        <PageFrame title="Pick" body={body} on={on} tendyName="dusk otter" />
+      </StartNotesContext.Provider>
     </PressCallContext.Provider>,
-  ).view
-  const frame = container.querySelector("iframe")!
-  return { client, container, frame }
+  )
+  const frame = view.container.querySelector("iframe")!
+  return { client, clock, container: view.container, frame, unmount: view.unmount }
 }
+
+const framed = (body: FramedBody, script: Script) => framedWith(memoryNotes().notes, body, ON, script)
 
 const answersTo = (frame: HTMLIFrameElement): PageAnswer[] => {
   const heard: PageAnswer[] = []
@@ -167,5 +174,79 @@ describe("the place for Tend's press under a page", () => {
     windowGives(NONCE)
     const { container } = framed(scripted([], false), {})
     expect(container.querySelector("[data-page-asks]")).toBeNull()
+  })
+})
+
+const SPINS: Scripted = { kind: "scripted", html: "<p>Spinning</p><script>for (;;) {}</script>", presses: [], tells: false }
+
+const ELSEWHERE: PressedOn = { board: { kind: "tendy", tendy: TendyId.spelled("t-heron") }, region: RegionId.spelled("canvas") }
+
+const stoppedBefore = (on: PressedOn, body: Scripted): MemoryNotes => {
+  const held = memoryNotes()
+  held.notes(startKey(on)).write(markOf(body))
+  return held
+}
+
+describe("a scripted page that may stop the app", () => {
+  test("keeps a note that it is starting before its frame is in the page, and clears it once the frame has loaded and the app has lived on for the settling time", () => {
+    windowGives(NONCE)
+    const held = memoryNotes()
+    const framesWhenWritten: number[] = []
+    const watching = (key: string): Keep => {
+      const keep = held.notes(key)
+      return { ...keep, write: (text) => (framesWhenWritten.push(document.querySelectorAll("iframe").length), keep.write(text)) }
+    }
+    const { clock, frame } = framedWith(watching, SPINS, ON, {})
+    const noted = held.kept(startKey(ON))
+    fireEvent.load(frame)
+    clock.advance(SETTLED_MS - 1)
+    const settling = held.kept(startKey(ON))
+    clock.advance(1)
+    expect([framesWhenWritten, noted, settling, held.kept(startKey(ON)), frame.hasAttribute("data-scripted")]).toEqual([[0], markOf(SPINS), markOf(SPINS), null, true])
+  })
+
+  test("whose note is still kept from its last start is shown with its words only, says its script stopped the app, and runs only from the person's press, which keeps the note again", () => {
+    windowGives(NONCE)
+    const held = stoppedBefore(ON, SPINS)
+    const { container, clock } = framedWith(held.notes, SPINS, ON, {})
+    const shown = [container.querySelector("iframe")?.getAttribute("sandbox"), container.querySelector("[data-scripted]") !== null, container.querySelector("[data-page-stopped]")?.textContent, container.querySelector("[data-page-stopped] button svg") !== null]
+    clock.advance(SETTLED_MS * 10)
+    const stillKept = held.kept(startKey(ON))
+    fireEvent.click(container.querySelector("[data-page-stopped] button")!)
+    const ran = container.querySelector("[data-scripted]")
+    expect([shown, stillKept, ran?.getAttribute("sandbox"), container.querySelector("[data-page-stopped]") !== null, held.kept(startKey(ON))]).toEqual([["", false, `${STOPPED_LAST_TIME}${RUN_ANYWAY}`, true], markOf(SPINS), "allow-scripts", false, markOf(SPINS)])
+  })
+
+  test("run anyway that stops the app again is held again: the note stays until the frame has loaded and the app lived on", () => {
+    windowGives(NONCE)
+    const held = stoppedBefore(ON, SPINS)
+    const { container, clock } = framedWith(held.notes, SPINS, ON, {})
+    fireEvent.click(container.querySelector("[data-page-stopped] button")!)
+    clock.advance(SETTLED_MS * 10)
+    expect(held.kept(startKey(ON))).toBe(markOf(SPINS))
+  })
+
+  test("redrawn with other content in that region, or the same content in another Tendy's region, gets a fresh chance and runs", () => {
+    windowGives(NONCE)
+    const redrawn: Scripted = { ...SPINS, html: "<p>Fixed</p><script>document.title = 'fixed'</script>" }
+    const here = framedWith(stoppedBefore(ON, SPINS).notes, redrawn, ON, {})
+    const elsewhere = framedWith(stoppedBefore(ON, SPINS).notes, SPINS, ELSEWHERE, {})
+    expect([here.frame.getAttribute("sandbox"), elsewhere.frame.getAttribute("sandbox"), here.container.querySelector("[data-page-stopped]") !== null, elsewhere.container.querySelector("[data-page-stopped]") !== null]).toEqual(["allow-scripts", "allow-scripts", false, false])
+  })
+
+  test("taken off the board before it settles leaves no note, since the app lived to take it off", () => {
+    windowGives(NONCE)
+    const held = memoryNotes()
+    const { unmount } = framedWith(held.notes, SPINS, ON, {})
+    const noted = held.kept(startKey(ON))
+    unmount()
+    expect([noted, held.kept(startKey(ON))]).toEqual([markOf(SPINS), null])
+  })
+
+  test("whose note cannot be kept still runs, and says that a stop would repeat when the app opens", () => {
+    windowGives(NONCE)
+    const refusing = (): Keep => ({ read: () => null, write: () => ({ kind: "refused", why: "The quota has been exceeded." }), clear: () => {} })
+    const { container } = framedWith(refusing, SPINS, ON, {})
+    expect([container.querySelector("[data-scripted]")?.getAttribute("sandbox"), container.querySelector('[role="alert"]')?.textContent]).toEqual(["allow-scripts", unkeptWords("The quota has been exceeded.")])
   })
 })

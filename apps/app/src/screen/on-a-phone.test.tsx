@@ -23,6 +23,7 @@ import { controlledWindow, heldScreens, PHONE, PHONE_BEFORE_LOAD } from "../../t
 import { fakeScroll } from "../../test-support/scroll"
 import { screensOf, type Layout, type ScreenKind, type Screens } from "./screen"
 import { fakeVisibility } from "../../test-support/visibility"
+import { memoryNotes } from "../../test-support/starts"
 
 afterEach(cleanup)
 
@@ -42,6 +43,7 @@ const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
+      starts={memoryNotes().notes}
       client={client}
       clock={clock}
       every={() => () => {}}

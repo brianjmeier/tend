@@ -26,6 +26,7 @@ import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packa
 import { startingBoard } from "../../../packages/protocol/test-support/garden-boards"
 import { fakeVisibility } from "../test-support/visibility"
 import { HOME_RUNS } from "../test-support/home-runs"
+import { memoryNotes } from "../test-support/starts"
 
 afterEach(cleanup)
 
@@ -98,6 +99,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
+      starts={memoryNotes().notes}
       client={client}
       clock={clock}
       every={ticks.every}
@@ -155,6 +157,7 @@ describe("the Settings tab", () => {
     render(
       <GardenApp
         stashes={() => NOWHERE}
+        starts={memoryNotes().notes}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={manualEvery().every}
@@ -238,6 +241,7 @@ describe("the Archive tab", () => {
     render(
       <GardenApp
         stashes={() => NOWHERE}
+        starts={memoryNotes().notes}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={manualEvery().every}
@@ -1417,6 +1421,7 @@ describe("a question from a Tendy you are not looking at", () => {
     render(
       <GardenApp
         stashes={() => NOWHERE}
+        starts={memoryNotes().notes}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={manualEvery().every}
@@ -1534,6 +1539,7 @@ describe("an ended Tendy's conversation", () => {
     render(
       <GardenApp
         stashes={() => NOWHERE}
+        starts={memoryNotes().notes}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={manualEvery().every}

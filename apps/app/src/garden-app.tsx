@@ -17,7 +17,9 @@ import { HealthPage } from "./health/health-page"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
+import { StartNotesContext } from "./regions/page-frame"
 import { PressCallContext } from "./regions/press"
+import type { StartNotes } from "./regions/starts"
 import { PagesContext, usePageBook } from "./pages/context"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { restoreTendy } from "./archive/restore"
@@ -93,6 +95,7 @@ const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): N
 
 export type GardenAppProps = {
   readonly stashes: Stashes
+  readonly starts: StartNotes
   readonly client: Client
   readonly clock: Clock
   readonly every: Every
@@ -587,6 +590,7 @@ export function GardenApp(props: GardenAppProps) {
   return (
     <ReachContext.Provider value={props.reach}>
     <TimersContext.Provider value={props.clock}>
+      <StartNotesContext.Provider value={props.starts}>
       <ScrollContext.Provider value={props.scroll}>
         <VisibilityContext.Provider value={props.visibility}>
         <PagesContext.Provider value={pages}>
@@ -600,6 +604,7 @@ export function GardenApp(props: GardenAppProps) {
         </PagesContext.Provider>
         </VisibilityContext.Provider>
       </ScrollContext.Provider>
+      </StartNotesContext.Provider>
     </TimersContext.Provider>
     </ReachContext.Provider>
   )

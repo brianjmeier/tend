@@ -1,14 +1,23 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { isRefused, isWaits, type Call, type Called } from "../../../../packages/client/src/index"
 import type { PageBody, Press } from "../../../../packages/protocol/src/index"
 import { presser, type PressedOn, type PressShown } from "../../../../packages/view/src/index"
 import { asksOf, scriptedFraming, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
+import { Press as PressButton } from "../kit/primitives"
+import { useTimers } from "../kit/timers"
 import { PressCallContext, PressCard } from "./press"
+import { markOf, pageStart, type PageStart, type Scripted, type StartNotes } from "./starts"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
 
-type Scripted = Extract<PageBody, { readonly kind: "scripted" }>
+export const StartNotesContext = createContext<StartNotes | null>(null)
+
+export const STOPPED_LAST_TIME = "This page's script stopped the app the last time it ran, so it is not running now."
+
+export const RUN_ANYWAY = "Run it anyway"
+
+export const unkeptWords = (why: string): string => `Tend could not keep a note that this page is starting, so if its script stops the app it runs again when the app opens: ${why}`
 
 const FRAME = "block min-h-[160px] w-full flex-1 border-0"
 
@@ -76,9 +85,31 @@ const useCall = (): Call => {
   return call
 }
 
-function ScriptedFrame({ title, body, nonce, on, tendyName }: { readonly title: string; readonly body: Scripted; readonly nonce: string; readonly on: PressedOn; readonly tendyName: string }) {
+const useStartNotes = (): StartNotes => {
+  const notes = useContext(StartNotesContext)
+  if (notes === null) throw new Error("A scripted page's start notes are kept through the store handed in at the app's root.")
+  return notes
+}
+
+type Shown = { readonly title: string; readonly body: Scripted; readonly nonce: string; readonly on: PressedOn; readonly tendyName: string }
+
+function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { readonly start: PageStart }) {
   const call = useCall()
   const frame = useRef<HTMLIFrameElement>(null)
+  const [noted, setNoted] = useState<{ readonly kind: "unwritten" } | { readonly kind: "written" } | { readonly kind: "unkept"; readonly why: string }>({ kind: "unwritten" })
+  const settling = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    const written = start.starting()
+    setNoted(written.kind === "written" ? written : { kind: "unkept", why: written.why })
+    return () => {
+      settling.current?.()
+      settling.current = null
+      start.ended()
+    }
+  }, [start])
+  const loaded = (): void => {
+    if (settling.current === null) settling.current = start.settle()
+  }
   const [asked, setAsked] = useState<readonly number[]>([])
   const [told, setTold] = useState<Told>({ kind: "none" })
   const telling = useRef(false)
@@ -124,9 +155,11 @@ function ScriptedFrame({ title, body, nonce, on, tendyName }: { readonly title: 
     const press = shown[at]
     return press === undefined ? [] : [<PressCard key={at} press={press} on={on} />]
   })
+  if (noted.kind === "unwritten") return null
   return (
     <>
-      <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} data-scripted="" className={FRAME} />
+      {noted.kind === "unkept" ? <p role="alert" className="m-0 py-1 text-meta text-amber">{unkeptWords(noted.why)}</p> : null}
+      <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} />
       {reaches ? (
         <AsksArea>
           <AskedLine declared={body.presses.length} asked={asked.length} />
@@ -138,14 +171,37 @@ function ScriptedFrame({ title, body, nonce, on, tendyName }: { readonly title: 
   )
 }
 
+function WordsFrame({ title, html }: { readonly title: string; readonly html: string }) {
+  const words = useMemo(() => wordsFraming(html), [html])
+  return <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} className={FRAME} />
+}
+
+function GuardedFrame(shown: Shown) {
+  const notes = useStartNotes()
+  const timers = useTimers()
+  const [start] = useState(() => pageStart(notes, timers, shown.on, shown.body))
+  const [running, setRunning] = useState(() => !start.stoppedLastTime())
+  if (running) return <ScriptedFrame {...shown} start={start} />
+  return (
+    <>
+      <div data-page-stopped="" className="flex flex-wrap items-center gap-2 py-1">
+        <p className="m-0 text-meta text-amber">{STOPPED_LAST_TIME}</p>
+        <PressButton kind="quiet" icon="play" onClick={() => setRunning(true)}>
+          {RUN_ANYWAY}
+        </PressButton>
+      </div>
+      <WordsFrame title={shown.title} html={shown.body.html} />
+    </>
+  )
+}
+
 export function PageFrame({ title, body, on, tendyName }: { readonly title: string; readonly body: FramedBody; readonly on: PressedOn; readonly tendyName: string }) {
   const nonce = windowNonce(document)
-  const words = useMemo(() => wordsFraming(body.html), [body.html])
-  if (body.kind === "scripted" && nonce !== null) return <ScriptedFrame title={title} body={body} nonce={nonce} on={on} tendyName={tendyName} />
+  if (body.kind === "scripted" && nonce !== null) return <GuardedFrame key={markOf(body)} title={title} body={body} nonce={nonce} on={on} tendyName={tendyName} />
   return (
     <>
       {body.kind === "scripted" ? <p className="m-0 py-1 text-meta text-amber">{NO_NONCE}</p> : null}
-      <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} className={FRAME} />
+      <WordsFrame title={title} html={body.html} />
     </>
   )
 }

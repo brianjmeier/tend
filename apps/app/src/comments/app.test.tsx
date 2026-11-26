@@ -19,6 +19,7 @@ import { NOWHERE } from "../shell/tabs"
 import { revealInBrowser } from "../files/downloads"
 import { NO_ALERTS } from "../asks/alerts"
 import { fakeVisibility } from "../../test-support/visibility"
+import { memoryNotes } from "../../test-support/starts"
 
 afterEach(cleanup)
 
@@ -38,6 +39,7 @@ const mountedWith = (live: readonly LiveLine[], data: Data) => {
   render(
     <GardenApp
       stashes={() => NOWHERE}
+      starts={memoryNotes().notes}
       client={client}
       clock={manualClock(FIXTURE_NOW)}
       every={() => () => {}}

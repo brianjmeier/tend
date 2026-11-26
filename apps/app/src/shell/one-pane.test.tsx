@@ -28,6 +28,7 @@ import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { GardenShell } from "./shell"
 import { openingOf, useTabs, type OpenTab } from "./tabs"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
+import { memoryNotes } from "../../test-support/starts"
 
 afterEach(cleanup)
 
@@ -344,6 +345,7 @@ describe("the app's edges on a touch screen", () => {
     renderOnTheMac(
       <GardenApp
         stashes={() => NOWHERE}
+        starts={memoryNotes().notes}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={() => () => {}}

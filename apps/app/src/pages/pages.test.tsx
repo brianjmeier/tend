@@ -22,6 +22,7 @@ import { NOWHERE } from "../shell/tabs"
 import { revealInBrowser } from "../files/downloads"
 import { NO_ALERTS } from "../asks/alerts"
 import { fakeVisibility } from "../../test-support/visibility"
+import { memoryNotes } from "../../test-support/starts"
 
 afterEach(cleanup)
 
@@ -329,6 +330,7 @@ describe("the words held, across the app", () => {
     render(
       <GardenApp
         stashes={() => NOWHERE}
+        starts={memoryNotes().notes}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={() => () => {}}

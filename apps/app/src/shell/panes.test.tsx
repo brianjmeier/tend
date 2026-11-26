@@ -25,6 +25,7 @@ import { pickingNothing } from "../../test-support/files"
 import { revealInBrowser } from "../files/downloads"
 import { NO_ALERTS } from "../asks/alerts"
 import { fakeVisibility } from "../../test-support/visibility"
+import { memoryNotes } from "../../test-support/starts"
 
 afterEach(cleanup)
 
@@ -57,6 +58,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
+      starts={memoryNotes().notes}
       client={client}
       clock={manualClock(FIXTURE_NOW)}
       every={() => () => {}}

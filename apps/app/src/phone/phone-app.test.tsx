@@ -38,6 +38,7 @@ import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./start"
 import { devPhoneShell } from "./dev-shell"
 import type { Shell } from "../shell-bridge"
 import { fakeVisibility } from "../../test-support/visibility"
+import { memoryNotes } from "../../test-support/starts"
 
 afterEach(cleanup)
 
@@ -81,6 +82,7 @@ const PHONE_LINKS: Links = { take: async () => null, shown: () => () => {} }
 const garden = (client: Client, reach: GardenReach) => (
   <GardenApp
     stashes={() => NOWHERE}
+    starts={memoryNotes().notes}
     client={client}
     clock={manualClock(FIXTURE_NOW)}
     every={() => () => {}}

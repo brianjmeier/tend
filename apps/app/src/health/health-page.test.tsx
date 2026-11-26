@@ -21,6 +21,7 @@ import { revealInBrowser } from "../files/downloads"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "../garden-app"
 import { NOWHERE, openingOf, type Opening } from "../shell/tabs"
 import { fakeVisibility } from "../../test-support/visibility"
+import { memoryNotes } from "../../test-support/starts"
 
 afterEach(cleanup)
 
@@ -66,6 +67,7 @@ const mountedOn = (data: Data, script: Script, opening: Opening) => {
   render(
     <GardenApp
       stashes={() => NOWHERE}
+      starts={memoryNotes().notes}
       client={client}
       clock={manualClock(FIXTURE_NOW)}
       every={every}
