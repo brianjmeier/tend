@@ -20,7 +20,7 @@ const ME = "/Users/you"
 type Kept = { readonly id: string; readonly label: string; readonly control: Control; readonly value: Json }
 
 const OWN: Kept = { id: "code.own", label: "Your folder of toolkits/ and roles/", control: { kind: "folder" }, value: "" }
-const REPOSITORY: Kept = { id: "builder.repository", label: "The repository each Builder works in", control: { kind: "repository" }, value: "" }
+const REPOSITORY: Kept = { id: "repository", label: "Repository", control: { kind: "repository" }, value: "" }
 
 type Machine = { readonly [at: string]: readonly string[] | string }
 

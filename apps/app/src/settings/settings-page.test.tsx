@@ -36,7 +36,7 @@ const GARDENS = [
 type Declared = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
 
 const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, default: "reviewing" }
-const REPOSITORY: Declared = { id: "builder.repository", heading: "Builder", label: "The repository each Builder works in", control: { kind: "text", trims: false }, default: "" }
+const REPOSITORY: Declared = { id: "builder.mirror", heading: "Builder", label: "The mirror each Builder fetches from", control: { kind: "text", trims: false }, default: "" }
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
 const ALLOWS = { path: ["grants", "kind"], is: ["allow", "refuse"] }
 const DECISION_FIELDS: readonly ItemField[] = [
@@ -221,7 +221,7 @@ describe("Home's settings, as they are declared", () => {
     const groups = [...document.querySelectorAll("[data-setting-group]")].map((group) => [group.getAttribute("aria-label"), [...group.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))])
     expect(groups).toEqual([
       ["Tend", ["gate.safety"]],
-      ["Builder", ["builder.repository"]],
+      ["Builder", ["builder.mirror"]],
       ["Agents", ["agents.sound", "agents.pace"]],
     ])
     expect(view.getAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual(["Tend", "Builder", "Agents"])

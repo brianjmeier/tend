@@ -71,13 +71,16 @@ describe("the folders Tend knows on a machine", () => {
 
   test("are the folders its settings name and the worktrees its Tendies work in, each once, never a repository's address or a setting of another kind", () => {
     const here = [listed("code.own", { kind: "folder" }, `${HOME}/tend-code`), listed("databases.folder", { kind: "folder" }, ""), listed("pr.botNudge", { kind: "text", trims: false }, "/not/a/folder")]
-    const inGarden = [listed("builder.repository", { kind: "repository" }, `${HOME}/code/tend`), listed("fixer.repository", { kind: "repository" }, "git@github.com:you/shelf.git")]
+    const gardens: Readonly<Record<string, readonly ListedSetting[]>> = {
+      "t-shelf": [listed("repository", { kind: "repository" }, `${HOME}/code/tend`)],
+      "t-quiet-heron": [listed("repository", { kind: "repository" }, "git@github.com:you/shelf.git")],
+    }
     const entries = [
       { id: "t-shelf" as TendyId, machine: mac, worktree: null },
       { id: "t-quiet-heron" as TendyId, machine: mac, worktree: `${HOME}/code/tend` },
       { id: "t-calm-otter" as TendyId, machine: mac, worktree: "/worktrees/t-calm-otter" },
     ]
-    expect(knownFoldersOf({ machine: mac, entries, here, listed: () => inGarden })).toEqual([`${HOME}/code/tend`, `${HOME}/tend-code`, "/worktrees/t-calm-otter"])
+    expect(knownFoldersOf({ machine: mac, entries, here, listed: (garden) => gardens[garden] ?? [] })).toEqual([`${HOME}/code/tend`, `${HOME}/tend-code`, "/worktrees/t-calm-otter"])
   })
 
   test("leave out the worktrees and the gardens' folders of Tendies another machine keeps", () => {
@@ -87,8 +90,8 @@ describe("the folders Tend knows on a machine", () => {
       { id: "t-far-heron" as TendyId, machine: devbox, worktree: "/home/you/wt/heron" },
     ]
     const gardens: Readonly<Record<string, readonly ListedSetting[]>> = {
-      "t-shelf": [listed("builder.repository", { kind: "repository" }, `${HOME}/code/shelf`)],
-      "t-far-garden": [listed("builder.repository", { kind: "repository" }, "/home/you/code/far")],
+      "t-shelf": [listed("repository", { kind: "repository" }, `${HOME}/code/shelf`)],
+      "t-far-garden": [listed("repository", { kind: "repository" }, "/home/you/code/far")],
       "t-far-heron": [],
     }
     expect(knownFoldersOf({ machine: mac, entries, here: [], listed: (garden) => gardens[garden] ?? [] })).toEqual([`${HOME}/code/shelf`, `${HOME}/wt/shelf`])
