@@ -11,5 +11,5 @@ export const Machines = part({
   props: z.object({ as: z.enum(SHOWN_AS) }),
   holds: "none",
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Machines("line"), Machines("list")])', narrow: false },
+  sample: { text: 'root = Stack("stack", [Machines("line"), Machines("list")])', narrow: true },
 })
