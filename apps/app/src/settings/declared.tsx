@@ -18,7 +18,7 @@ import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePick
 import { ProgramRows, PROGRAMS } from "./programs"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
-import { SecretEntry } from "./secret-entry"
+import { SecretEntry } from "../kit/secret-entry"
 import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
 import type { FolderPlace } from "./folder-picker"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "./linked-machines"

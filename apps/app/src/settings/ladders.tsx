@@ -1,6 +1,7 @@
 import { useState } from "react"
 
 import { decodeWith, Effort, isRecord, ModelId, nullable, OWN_SIGN_IN, pickedCredential, ProgramName, REST, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickedCredential, type PickEntry } from "../../../../packages/protocol/src/index"
+import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
 import { FOCUS_RING, IconButton, Press, pressClass, TYPED } from "../kit/primitives"
@@ -11,7 +12,6 @@ import type { DeclaredState } from "./use-declared"
 import { AddableRows } from "./list-items"
 import { allPicks, textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
-import { FIELD } from "./programs"
 import { kindIn, ProgramMark } from "../kit/program-mark"
 import { MARK } from "./row"
 

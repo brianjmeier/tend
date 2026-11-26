@@ -4,11 +4,11 @@ import type { FieldControl, Json, RoleId, SelectOption } from "../../../../packa
 import type { Choice } from "../../../../packages/view/src/index"
 import { machinePicksOf, momentOf, momentShownOf, rolePicksOf, type Picks } from "../../../../packages/view/src/item-fields"
 import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
-import { cx, Icon } from "../kit/icons"
+import { FIELD } from "../kit/field"
+import { Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
 import { ProgramMark } from "../kit/program-mark"
 import { NumberField } from "../kit/number-field"
-import { FOCUS_RING } from "../kit/primitives"
 import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
 import { FolderField, type FolderPlace } from "./folder-picker"
@@ -23,7 +23,6 @@ export type FieldPlace = {
   readonly hosts: ReadHosts
 }
 
-export const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
 const SEGMENTED_MOST = 4
 

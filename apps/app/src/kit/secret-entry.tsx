@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react"
 
-import { cx } from "../kit/icons"
-import { FOCUS_RING, Press } from "../kit/primitives"
+import { cx } from "./icons"
+import { FOCUS_RING, Press } from "./primitives"
 
 export function SecretEntry({ label, onSave, onCancel }: { readonly label: string; readonly onSave: (words: string) => Promise<void>; readonly onCancel: () => void }) {
   const [draft, setDraft] = useState("")

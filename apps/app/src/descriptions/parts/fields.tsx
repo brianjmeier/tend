@@ -4,14 +4,10 @@ import type { z } from "zod/v4"
 
 import type { Do } from "../../../../../packages/kit/src/do"
 import type { Value } from "../description"
-import { cx } from "../../kit/icons"
-import { FOCUS_RING } from "../../kit/primitives"
 
 type Does = z.infer<typeof Do.ref>
 
 type Step = { readonly params: Readonly<Record<string, unknown>> }
-
-export const BOX = cx("h-7 w-[220px] min-w-0 max-w-full rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
 export const useSet = (name: string, does: Does): ((value: Value) => void) => {
   const trigger = useTriggerAction()

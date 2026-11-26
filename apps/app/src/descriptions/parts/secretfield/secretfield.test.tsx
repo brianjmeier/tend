@@ -18,7 +18,7 @@ test("a SecretField never shows a secret back: it says one is kept, and a new on
   const view = drawnPressing('root = Stack("stack", [SecretField("Key for Codex", true, @Do("codex-key"))])', onDo)
   expect(view.getByText("One is kept")).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Replace" }))
-  const box = view.getByLabelText("New Key for Codex") as HTMLInputElement
+  const box = view.getByLabelText("Key for Codex value") as HTMLInputElement
   expect(box.type).toBe("password")
   fireEvent.change(box, { target: { value: "not-a-real-key" } })
   fireEvent.click(view.getByRole("button", { name: "Save" }))

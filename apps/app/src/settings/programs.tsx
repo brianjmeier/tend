@@ -4,9 +4,10 @@ import { isRecord, SettingId, type ItemField, type Json, type ListedSetting, typ
 import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
+import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
-import { FOCUS_RING, IconButton, Press, pressClass } from "../kit/primitives"
+import { IconButton, Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { failedLast, type Picks } from "../kit/route-picker"
 import { Switch } from "../kit/switch"
@@ -21,7 +22,6 @@ import { MARK } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
 
-export const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
 export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
 

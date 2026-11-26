@@ -3,8 +3,9 @@ import { useState, type KeyboardEvent } from "react"
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { isRecord, SettingId, type Answer, type Json, type ListedSetting, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
+import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, IconButton, Press, pressClass, StateDot } from "../kit/primitives"
+import { IconButton, Press, pressClass, StateDot } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
 import type { DeclaredState } from "./use-declared"
@@ -51,7 +52,6 @@ const CLOSED: Opened = { kind: "closed" }
 
 const NAMED: readonly Fixed[] = [{ path: ["name"], why: "Its sign-in is kept by this name: to rename it, remove it and add it again." }]
 
-const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
 const nameOf = (server: Json): string => (isRecord(server) && typeof server.name === "string" ? server.name : "")
 
