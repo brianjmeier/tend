@@ -2,7 +2,7 @@ import { defineComponent } from "@openuidev/react-lang"
 import { useId, type ComponentType, type ReactNode } from "react"
 import type { z } from "zod/v4"
 
-import { heldBy, wordsWrong } from "../../../../../packages/kit/src/check"
+import { drawable, heldBy } from "../../../../../packages/kit/src/check"
 import type { Part } from "../../../../../packages/kit/src/part"
 import type { LAYOUTS } from "../../../../../packages/kit/src/parts/stack/stack"
 import { cx } from "../icons"
@@ -15,7 +15,7 @@ export const drawn = <S extends z.ZodObject>(part: Part<S>, Draw: Drawing<S>) =>
     description: part.description,
     props: part.props,
     component: ({ props, renderNode }) => {
-      if (wordsWrong(part, props as Readonly<Record<string, unknown>>).length > 0) return null
+      if (!drawable(part, props as Readonly<Record<string, unknown>>)) return null
       return <Draw props={props} held={(children) => renderNode(children.filter((child) => heldBy(part.holds, child)))} />
     },
   })
