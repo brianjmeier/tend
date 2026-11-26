@@ -48,18 +48,21 @@ export function Description({ text, onDo }: { readonly text: string; readonly on
   const read = useMemo(() => problemsIn(text), [text])
   const [met, setMet] = useState<Met>({ text, problems: [] })
   const problems = [...read, ...(met.text === text ? met.problems : [])]
+  const whole = read.some((problem) => problem.about === "text")
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <Renderer
-        response={text}
-        library={KIT_DRAWN}
-        isStreaming={false}
-        publishObservability={false}
-        onAction={(event) => {
-          if (event.type === Do.name) onDo(event.params.what)
-        }}
-        onError={(errors) => setMet({ text, problems: drawingProblems(errors) })}
-      />
+      {whole ? null : (
+        <Renderer
+          response={text}
+          library={KIT_DRAWN}
+          isStreaming={false}
+          publishObservability={false}
+          onAction={(event) => {
+            if (event.type === Do.name) onDo(event.params.what)
+          }}
+          onError={(errors) => setMet({ text, problems: drawingProblems(errors) })}
+        />
+      )}
       {problems.length > 0 ? <Problems problems={problems} /> : null}
     </div>
   )

@@ -98,7 +98,7 @@ describe("how much a description draws once its references are followed", () => 
     lines('root = Stack("stack", [s0])', ...Array.from({ length: levels }, (_, at) => `s${at} = Stack("row", [s${at + 1}, s${at + 1}, s${at + 1}, s${at + 1}])`), `s${levels} = Text("x")`)
 
   test(`more than ${MOST_PARTS} parts are a problem, found without walking them all`, () => {
-    expect(said(fanned(40))).toEqual([`the text: draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`])
+    expect(said(fanned(10))).toEqual([`the text: draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`])
     expect(said(fanned(4))).toEqual([])
   })
 

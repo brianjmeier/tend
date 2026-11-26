@@ -9,6 +9,10 @@ export const DEEPEST = 64
 
 export const MOST_STATEMENTS = 500
 
+export const MOST_PARTS = 2000
+
+export const DEEPEST_PARTS = 32
+
 export type Problem =
   | { readonly about: "part"; readonly statement: string; readonly part: string; readonly message: string }
   | { readonly about: "statement"; readonly statement: string; readonly message: string }
@@ -122,6 +126,24 @@ const depthOf = (text: string): number =>
     { now: 0, most: 0 },
   ).most
 
+const sizeOf = (root: unknown): { readonly parts: number; readonly deepest: number } => {
+  let parts = 0
+  let deepest = 0
+  const visit = (value: unknown, depth: number): void => {
+    if (parts > MOST_PARTS || deepest > DEEPEST_PARTS) return
+    if (Array.isArray(value)) {
+      value.forEach((each) => visit(each, depth))
+      return
+    }
+    if (!isElement(value)) return
+    parts += 1
+    deepest = Math.max(deepest, depth)
+    Object.values(value.props).forEach((each) => visit(each, depth + 1))
+  }
+  visit(root, 0)
+  return { parts, deepest }
+}
+
 const parser = createParser(KIT_LIBRARY.toJSONSchema(), KIT_ROOT)
 
 type Parsed = ReturnType<typeof parser.parse>
@@ -157,6 +179,9 @@ export const problemsIn = (text: string): readonly Problem[] => {
   if (depth > DEEPEST) return [whole(`nests brackets ${depth} deep; a description nests them at most ${DEEPEST} deep`)]
   const parsed = parser.parse(text)
   if (parsed.meta.statementCount > MOST_STATEMENTS) return [whole(`has ${parsed.meta.statementCount} statements; a description holds at most ${MOST_STATEMENTS}`)]
+  const size = sizeOf(parsed.root)
+  if (size.parts > MOST_PARTS) return [whole(`draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`)]
+  if (size.deepest > DEEPEST_PARTS) return [whole(`nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`)]
   return [...rootOf(parsed), ...parsed.meta.errors.filter((error) => error.code !== "no-root").map(problemFrom), ...statementsOf(parsed), ...walked(parsed.root, "root")]
 }
 
