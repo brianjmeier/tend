@@ -22,3 +22,9 @@ test("pressing a Press hands the page what the description named", () => {
   fireEvent.click(view.getByRole("button", { name: "Settings" }))
   expect(pressed).toEqual(["health", "settings"])
 })
+
+test("a Press that does anything but @Do is not drawn and is reported", () => {
+  const view = drawnFrom('root = Stack("row", [Press("Site", "external", @OpenUrl("https://example.com")), Press("Ask", "users", @ToAssistant("hello")), Press("Mixed", "x", Action([@Do("open"), @OpenUrl("https://example.com")])), Press("Open", "plus", @Do("open"))])')
+  expect(view.getAllByRole("button").map((button) => button.textContent)).toEqual(["Open"])
+  expect(problemsOf(view).filter((problem) => problem.startsWith("Press"))).toHaveLength(3)
+})
