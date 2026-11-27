@@ -70,7 +70,7 @@ export function RegionHeading({
   if (title === null) return null
   return (
     <header className="mb-1 flex h-7 flex-none items-center gap-2">
-      <h3 className="m-0 truncate text-meta font-semibold text-ink">{title}</h3>
+      <h3 className="m-0 [overflow-wrap:anywhere] text-meta font-semibold text-ink">{title}</h3>
       {count === null ? null : <span className={COUNT_VOICE[voice]}>{count}</span>}
       <span className="flex-1" />
       {end}
@@ -89,13 +89,13 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   return (
     <div className="flex h-[38px] min-w-0 items-center gap-3">
       <Sprite palette={view.palette} size="small" pose="quiet" ahead={null} />
-      <h1 className="m-0 min-w-0 truncate text-row-title font-semibold" title={view.name}>
+      <h1 className="m-0 min-w-0 [overflow-wrap:anywhere] text-row-title font-semibold" title={view.name}>
         {view.name}
       </h1>
       {view.role === null ? <span className="text-meta text-muted">Tendy</span> : <RoleChip role={view.role} palette={view.palette} />}
       {view.facts.length === 0 ? null : <span className="flex-none whitespace-nowrap text-meta text-muted">{view.facts.join(" · ")}</span>}
       <LastHeard words={view.heard} className="" />
-      <span className="min-w-0 flex-1 truncate text-ui text-ink" title={line}>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-ui text-ink" title={line}>
         {line}
       </span>
       {offers.openTerminals ? <IconButton name="terminal" label="Open terminal" size={14} box={28} className="flex-none" onClick={() => void act(terminalOf(view.tendy))} /> : null}
@@ -110,7 +110,7 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
         <Icon name="wrench" size={14} />
       </span>
       <b className="ml-1 flex-none font-medium text-ink">{trouble.role}</b>
-      <span className="min-w-0 truncate text-amber">{trouble.words}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere] text-amber">{trouble.words}</span>
     </div>
   )
 }
@@ -422,10 +422,10 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
       {line.fold === "leaf" ? <span className="w-3 flex-none" /> : <FoldButton folded={folded} onFold={(next) => fold(row.id, next)} className="" />}
       <StateDot state={ROW_STATE[shown.state]} size={6} className="" />
       <Sprite palette={row.palette} size="mini" pose={POSE_OF[shown.state]} ahead={null} />
-      <span className="w-[92px] flex-none truncate font-medium text-ink @[560px]:w-[128px]">{row.name}</span>
+      <span className="w-[92px] flex-none [overflow-wrap:anywhere] font-medium text-ink @[560px]:w-[128px]">{row.name}</span>
       <span className="sr-only">{shown.stateWords}</span>
       <RoleChip role={row.role} palette={row.palette} />
-      <span className={cx("min-w-0 flex-1 truncate", shown.state === "needs" ? "text-ink" : "text-muted")}>{placed ? `in ${row.place} · ${shown.words}` : shown.words}</span>
+      <span className={cx("min-w-0 flex-1 [overflow-wrap:anywhere]", shown.state === "needs" ? "text-ink" : "text-muted")}>{placed ? `in ${row.place} · ${shown.words}` : shown.words}</span>
       {row.machine === null ? null : (
         <span className="hidden flex-none whitespace-nowrap text-meta text-muted @[560px]:inline" data-machine={row.machine}>
           on {row.machine}
@@ -620,12 +620,12 @@ function GardenLine(props: LineProps) {
           <Sprite palette={row.palette} size="small" pose={POSE_OF[pressing]} ahead={null} />
           {pressing === "idle" ? null : <StateDot state={ROW_STATE[pressing]} size={6} className="absolute -right-[2px] top-0" />}
         </span>
-        <span className="ml-[6px] min-w-0 flex-1 truncate text-ui font-medium text-ink">{row.name}</span>
+        <span className="ml-[6px] min-w-0 flex-1 [overflow-wrap:anywhere] text-ui font-medium text-ink">{row.name}</span>
         <WaitingCount row={row} />
         <NeedsCount count={waiting} />
         <LineEnd row={row} waits={state === "needs"} />
       </div>
-      <div className={cx("truncate", state === "needs" ? "text-waits-text" : "text-muted", words === "" && "hidden touch:block")} style={{ marginLeft: WORDS_INSET }}>
+      <div className={cx("[overflow-wrap:anywhere]", state === "needs" ? "text-waits-text" : "text-muted", words === "" && "hidden touch:block")} style={{ marginLeft: WORDS_INSET }}>
         <span data-state-words="" aria-hidden="true" className="hidden touch:inline">
           {words === "" ? stateWords : `${stateWords} · `}
         </span>
@@ -648,7 +648,7 @@ function InsideLine(props: LineProps) {
     <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center touch:h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
       {fold === "leaf" ? null : <FoldButton folded={fold === "folded"} onFold={(next) => folding(row.id, next)} className="absolute -ml-[15px]" />}
-      <span data-said={state} className={cx("min-w-0 flex-1 truncate", WORDS_VOICE[state])}>
+      <span data-said={state} className={cx("min-w-0 flex-1 [overflow-wrap:anywhere]", WORDS_VOICE[state])}>
         {words === "" ? row.name : words}
       </span>
       <span className="sr-only">{stateWords}</span>
@@ -665,10 +665,10 @@ function HelperLine(props: LineProps) {
   return (
     <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center gap-[6px] touch:h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
-      <span data-said={state} className={cx("min-w-0 truncate", WORDS_VOICE[state])}>
+      <span data-said={state} className={cx("min-w-0 [overflow-wrap:anywhere]", WORDS_VOICE[state])}>
         {row.name}
       </span>
-      <span className={cx(FACT, "min-w-0 flex-1 truncate")}>{row.role}</span>
+      <span className={cx(FACT, "min-w-0 flex-1 [overflow-wrap:anywhere]")}>{row.role}</span>
       <span className="sr-only">{stateWords}</span>
       <LineEnd row={row} waits={state === "needs"} />
     </div>
@@ -696,7 +696,7 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
 function BoundList({ title, view }: { readonly title: string | null; readonly view: ListView }) {
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} voice="quiet" end={<span className={cx(FACT, "truncate")}>{view.from}</span>} />
+      <RegionHeading title={title} count={view.items.length} voice="quiet" end={<span className={cx(FACT, "[overflow-wrap:anywhere]")}>{view.from}</span>} />
       {view.unpressed === null ? null : (
         <p data-unpressed className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">
           {view.unpressed}
@@ -705,7 +705,7 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
       {view.items.map((item) => (
         <div key={item.id} data-list-row={item.id} className="grid grid-cols-[70px_minmax(0,1fr)_auto] items-baseline gap-x-2 border-t border-line py-2 text-ui">
           <span className={FACT}>{item.id}</span>
-          <span className="truncate">{item.title}</span>
+          <span className="[overflow-wrap:anywhere]">{item.title}</span>
           <span className={FACT}>{item.end}</span>
           {item.word === null ? null : <span className={cx("col-start-2 text-meta", TONE_TEXT[item.tone])}>{item.word}</span>}
           {item.press === null ? null : (
@@ -727,7 +727,7 @@ function AlwaysRunning({ title, view }: { readonly title: string | null; readonl
         {view.items.map((item) => (
           <div key={item.name} className="flex h-7 min-w-0 items-center gap-2 text-ui">
             <b className="flex-none font-medium text-ink">{item.name}</b>
-            <span className={cx("truncate", item.tone === "plain" ? "text-muted" : TONE_TEXT[item.tone])}>{item.line}</span>
+            <span className={cx("[overflow-wrap:anywhere]", item.tone === "plain" ? "text-muted" : TONE_TEXT[item.tone])}>{item.line}</span>
           </div>
         ))}
       </div>
@@ -768,7 +768,7 @@ function Holding({ holding }: { readonly holding: HoldingView }) {
   return (
     <li className="flex min-w-0 flex-col gap-1 border-t border-line py-2">
       <div className="flex h-6 min-w-0 items-center gap-2">
-        <h4 className="m-0 min-w-0 truncate text-row-title font-medium text-ink">{holding.name}</h4>
+        <h4 className="m-0 min-w-0 [overflow-wrap:anywhere] text-row-title font-medium text-ink">{holding.name}</h4>
         <RoleChip role={holding.role} palette={holding.palette} />
       </div>
       <HeldRows held={holding.held} />
@@ -821,7 +821,7 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
   return <Quiet words={`The page ${drawing.page} was put here${view.maker === null ? "" : ` by ${view.maker}`}, but its words have not arrived.`} />
 }
 
-const drawnBy = (maker: string | null) => (maker === null ? null : <span className={cx(FACT, "truncate")}>drawn by {maker}</span>)
+const drawnBy = (maker: string | null) => (maker === null ? null : <span className={cx(FACT, "[overflow-wrap:anywhere]")}>drawn by {maker}</span>)
 
 const pageBar: PageBar = (end, under) => (
   <>

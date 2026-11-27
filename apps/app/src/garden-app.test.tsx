@@ -1877,7 +1877,7 @@ describe("the frame round the gardens", () => {
   })
 
   test("a Tendy part in a Tendy's description seats no talk, no Stop and no Theme, and T still opens the frame's own talk", async () => {
-    const seating = 'root = Stack("stack", [Tendy("on"), Theme()])'
+    const seating = 'root = Stack("stack", [Tendy("on", "on"), Theme()])'
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: seating, kit: 1 }] }], script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "moss" }))
     const main = within(frameOf()).getByRole("main")
