@@ -158,7 +158,7 @@ const controlOf = (drawn: Drawn): ReactNode => {
     const picks = programKindPicksOf(machineOf(drawn, control.machine), value)
     return (
       <>
-        <PressMenu kind="ghost" label={field.label} menuLabel={field.label} word={picks.word} icon="program" width={240} items={pickItems(picks, drawn.onChoose)} />
+        <PressMenu kind="ghost" label={field.label} menuLabel={field.label} word={picks.word} glyph={<Icon name="program" size={14} />} width={240} items={pickItems(picks, drawn.onChoose)} />
         <PickNotes notes={picks.notes} />
       </>
     )

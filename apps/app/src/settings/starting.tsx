@@ -80,7 +80,7 @@ function Row({ row, onPick, onRemove }: { readonly row: StartRow; readonly onPic
         </span>
         {items.length === 0 ? null : (
           <span className="min-w-0 max-w-full [&>button]:h-auto [&>button]:min-h-6 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:break-words [&>button]:py-[2px] [&>button]:text-left">
-            <PressMenu kind="ghost" label={label} menuLabel={label} word={row.word} icon="chevron_d" width={300} items={items} />
+            <PressMenu kind="ghost" label={label} menuLabel={label} word={row.word} glyph={<Icon name="chevron_d" size={14} />} width={300} items={items} />
           </span>
         )}
         {row.head === null ? null : (
@@ -141,7 +141,7 @@ export function StartRows({ listed, state, place, garden }: { readonly listed: L
     <div ref={box} data-setting={setting.id} data-starting-read={view.kind === "read" ? "" : undefined}>
       <div className={cx(ROW, "flex-wrap")}>
         <span className="min-w-0 flex-1 basis-[180px] break-words">{setting.label}</span>
-        {roleItems.length === 0 ? null : <PressMenu kind="quiet" label={CHOOSE_FOR_A_ROLE} menuLabel={CHOOSE_FOR_A_ROLE} word={CHOOSE_FOR_A_ROLE} icon="plus" width={240} items={roleItems} />}
+        {roleItems.length === 0 ? null : <PressMenu kind="quiet" label={CHOOSE_FOR_A_ROLE} menuLabel={CHOOSE_FOR_A_ROLE} word={CHOOSE_FOR_A_ROLE} glyph={<Icon name="plus" size={14} />} width={240} items={roleItems} />}
       </div>
       {view.kind === "reading" ? <p className="m-0 py-2 text-meta text-muted">{view.words}</p> : null}
       {view.kind === "refused" ? (

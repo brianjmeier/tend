@@ -4,7 +4,7 @@ import type { FieldControl, Json, RoleId, SelectOption } from "../../../../packa
 import type { Choice } from "../../../../packages/view/src/index"
 import { machinePicksOf, momentOf, momentShownOf, rolePicksOf, type Picks } from "../../../../packages/view/src/item-fields"
 import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
-import { cx } from "../kit/icons"
+import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
 import { NumberField } from "../kit/number-field"
 import { FOCUS_RING } from "../kit/primitives"
@@ -34,7 +34,7 @@ const optionWords = (options: readonly SelectOption[], value: string): string =>
 
 export function SelectField({ label, options, value, onChoose }: { readonly label: string; readonly options: readonly SelectOption[]; readonly value: string; readonly onChoose: (value: string) => void }) {
   if (options.length <= SEGMENTED_MOST) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option.value, label: option.words }))} onChange={onChoose} />
-  return <PressMenu kind="ghost" label={label} menuLabel={label} word={optionWords(options, value)} icon="chevron_d" width={200} items={options.map((option) => ({ kind: "item", label: option.words, onSelect: () => onChoose(option.value) }))} />
+  return <PressMenu kind="ghost" label={label} menuLabel={label} word={optionWords(options, value)} glyph={<Icon name="chevron_d" size={14} />} width={200} items={options.map((option) => ({ kind: "item", label: option.words, onSelect: () => onChoose(option.value) }))} />
 }
 
 function DurationField({ label, value, onCommit }: { readonly label: string; readonly value: Json; readonly onCommit: (value: number) => void }) {
@@ -53,7 +53,7 @@ function SshHostField({ label, value, read, onChoose }: { readonly label: string
     ...picks.rows.map((row): MenuItem => (row.chosen ? { kind: "glyph", label: row.host, icon: "check", onSelect: () => onChoose(row.host) } : { kind: "item", label: row.host, onSelect: () => onChoose(row.host) })),
     ...picks.notes.map((words): MenuItem => ({ kind: "note", label: words })),
   ]
-  return <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} icon="machine" width={260} items={items} />
+  return <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} glyph={<Icon name="machine" size={14} />} width={260} items={items} />
 }
 
 export const pickItems = <V,>(picks: Picks<V>, onChoose: (value: V) => void): readonly MenuItem[] => [
@@ -91,7 +91,7 @@ export const pickedField = ({ label, control, value, place, onChoose }: Drawing)
     const picks = machinePicksOf(place.machines, value)
     return (
       <>
-        <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} icon="machine" width={240} items={pickItems(picks, onChoose)} />
+        <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} glyph={<Icon name="machine" size={14} />} width={240} items={pickItems(picks, onChoose)} />
         <PickNotes notes={picks.notes} />
       </>
     )
@@ -100,7 +100,7 @@ export const pickedField = ({ label, control, value, place, onChoose }: Drawing)
     const picks = rolePicksOf(place.roles, control.none, value)
     return (
       <>
-        <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} icon="users" width={240} items={pickItems(picks, onChoose)} />
+        <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} glyph={<Icon name="users" size={14} />} width={240} items={pickItems(picks, onChoose)} />
         <PickNotes notes={picks.notes} />
       </>
     )

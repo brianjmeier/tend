@@ -1,6 +1,6 @@
 import { ContextMenu as BaseContextMenu } from "@base-ui/react/context-menu"
 import { Menu as BaseMenu } from "@base-ui/react/menu"
-import { useState, type ReactElement } from "react"
+import { useState, type ReactElement, type ReactNode } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
 import { iconButtonClass, Kbd, pressClass, type PressKind } from "./primitives"
@@ -117,12 +117,12 @@ export function MenuButton({ items, label, size, box, width, disabled }: { reado
   )
 }
 
-export function PressMenu({ kind, items, label, menuLabel, word, icon, width }: { readonly kind: PressKind; readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly word: string; readonly icon: IconName; readonly width: number }) {
+export function PressMenu({ kind, items, label, menuLabel, word, glyph, width }: { readonly kind: PressKind; readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly word: string; readonly glyph: ReactNode; readonly width: number }) {
   const [open, setOpen] = useState(false)
   return (
     <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
       <BaseMenu.Trigger type="button" aria-label={label} className={cx(pressClass(kind), open && "bg-selected")}>
-        <Icon name={icon} size={14} />
+        {glyph}
         {word}
       </BaseMenu.Trigger>
       <BaseMenu.Portal>

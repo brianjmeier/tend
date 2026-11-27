@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { frame, openMenu } from "../../test-support/dom"
+import { Icon } from "./icons"
 import { ContextMenu, MenuButton, PressMenu, type MenuEntry } from "./menu"
 
 afterEach(cleanup)
@@ -44,7 +45,7 @@ describe("a menu taller than the room it has", () => {
   })
 
   test("a pressed menu is bounded the same way", async () => {
-    const view = render(<PressMenu kind="quiet" items={ITEMS} label="Add" menuLabel="Add" word="Add" icon="plus" width={220} />)
+    const view = render(<PressMenu kind="quiet" items={ITEMS} label="Add" menuLabel="Add" word="Add" glyph={<Icon name="plus" size={14} />} width={220} />)
     await opened(view.getByRole("button", { name: "Add" }))
 
     expect(bounded(view.getByRole("menu", { name: "Add" }))).toEqual([true, true])

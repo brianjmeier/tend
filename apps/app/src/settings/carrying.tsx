@@ -51,7 +51,7 @@ function Row({ row, onAdd, onRemove }: { readonly row: CarryRow; readonly onAdd:
           <Icon name="users" size={14} />
         </span>
         <span className="min-w-0 flex-1 break-words font-medium">{row.name}</span>
-        {items.length === 0 ? null : <PressMenu kind="quiet" label={`Add a toolkit to ${row.name}`} menuLabel={`Add a toolkit to ${row.name}`} word="Add a toolkit" icon="plus" width={280} items={items} />}
+        {items.length === 0 ? null : <PressMenu kind="quiet" label={`Add a toolkit to ${row.name}`} menuLabel={`Add a toolkit to ${row.name}`} word="Add a toolkit" glyph={<Icon name="plus" size={14} />} width={280} items={items} />}
       </div>
       {row.gone === null ? null : <p className="m-0 break-words pb-1 pl-[24px] text-meta text-red">{row.gone}</p>}
       {row.lines.map((line) => (
@@ -103,7 +103,7 @@ export function CarryRows({ listed, state, place, garden }: { readonly listed: L
     <div ref={box} data-setting={setting.id} data-carrying="">
       <div className={cx(ROW, "flex-wrap")}>
         <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
-        {roleItems.length === 0 ? null : <PressMenu kind="quiet" label={ADD_TO_A_ROLE} menuLabel={ADD_TO_A_ROLE} word={ADD_TO_A_ROLE} icon="plus" width={240} items={roleItems} />}
+        {roleItems.length === 0 ? null : <PressMenu kind="quiet" label={ADD_TO_A_ROLE} menuLabel={ADD_TO_A_ROLE} word={ADD_TO_A_ROLE} glyph={<Icon name="plus" size={14} />} width={240} items={roleItems} />}
       </div>
       {view.kind === "reading" ? <p className="m-0 py-2 text-meta text-muted">{view.words}</p> : null}
       {view.kind === "refused" ? (
