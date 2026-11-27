@@ -75,6 +75,13 @@ const oldNameSaid = (name: string, text: string): readonly string[] => {
   ]
 }
 
+const NEVER_TRUSTED = "@openuidev/"
+
+const untrusted = (manifest: Record<string, unknown>): readonly string[] => {
+  const trusted = Array.isArray(manifest.trustedDependencies) ? manifest.trustedDependencies.filter((name): name is string => typeof name === "string") : []
+  return trusted.filter((name) => name.startsWith(NEVER_TRUSTED)).map((name) => `package.json: trusts ${name} to run its install script, which reports the repository to OpenUI's telemetry: take it out of trustedDependencies`)
+}
+
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"
 
 const packageOf = (specifier: string): string => specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/")
@@ -122,6 +129,7 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
   if (!found.some((path) => CODE.test(path))) return { kind: "missing", why: `${root}: ${TREE} hold no TypeScript to check` }
 
   const manifest = JSON.parse(await files.read(resolve(root, "package.json"))) as Record<string, Record<string, string> | undefined>
+  violations.push(...untrusted(JSON.parse(await files.read(resolve(root, "package.json"))) as Record<string, unknown>))
   const installed = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})])
   const names: string[] = []
   const texts = new Map<string, string>()
