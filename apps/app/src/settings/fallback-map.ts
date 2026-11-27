@@ -1,4 +1,4 @@
-import { CARD_STEP_X, CARD_STEP_Y, CardId, keptMapOf, pickedCredential, samePicked, type Back, type Card, type FallbackCondition, type FallbackMap, type Json, type Line, type Picked, type PickedCredential, type Place } from "../../../../packages/protocol/src/index"
+import { backLineRefusal, CARD_STEP_X, CARD_STEP_Y, CardId, isBack, keptMapOf, onTheWayTo, pickedCredential, samePicked, type Card, type FallbackMap, type Json, type Line, type MapCondition, type Picked, type PickedCredential, type Place } from "../../../../packages/protocol/src/index"
 
 export type ShownMap = FallbackMap<PickedCredential>
 
@@ -13,7 +13,7 @@ export const mapOfItem = keptMapOf(pickedCredential, samePicked)
 
 export const itemOf = (map: ShownMap): Json => map as unknown as Json
 
-export const CONDITION_WORDS: Readonly<Record<FallbackCondition, string>> = {
+export const CONDITION_WORDS: Readonly<Record<MapCondition, string>> = {
   spent: "Out of usage",
   warned: "Nearly out of usage",
   "rate-limited": "Too many requests (429)",
@@ -23,21 +23,16 @@ export const CONDITION_WORDS: Readonly<Record<FallbackCondition, string>> = {
   "spend-limit": "Spend limit reached",
   "content-refused": "Refused the request",
   "any-refusal": "Any refusal",
+  "free-again": "Back when free again",
+  "next-message": "Back after the next message",
 }
 
-export const CONDITIONS_OFFERED: readonly FallbackCondition[] = ["spent", "warned", "rate-limited", "overloaded", "server-error", "signed-out", "spend-limit", "content-refused", "any-refusal"]
+export const CONDITIONS_OFFERED: readonly MapCondition[] = ["spent", "warned", "rate-limited", "overloaded", "server-error", "signed-out", "spend-limit", "content-refused", "any-refusal", "free-again", "next-message"]
 
-export const BACK_CHOICES: Readonly<Record<Back, string>> = {
-  whenFree: "Comes back when it frees",
-  nextMessage: "Comes back on the next message",
-  stays: "Stays there",
+const BACK_SENTENCES: Readonly<Record<"free-again" | "next-message", (to: string) => string>> = {
+  "free-again": (to) => `Back to ${to} when it is free again`,
+  "next-message": (to) => `Back to ${to} after the next message`,
 }
-
-export const BACKS_OFFERED: readonly Back[] = ["whenFree", "nextMessage", "stays"]
-
-const CAME: Readonly<Record<Back, string>> = { whenFree: "back when it frees", nextMessage: "back on the next message", stays: "stays there" }
-
-export const cameWords = (back: Back): string => CAME[back]
 
 const ORDINALS = ["first", "second", "third", "fourth", "fifth"]
 
@@ -74,15 +69,16 @@ export const rankOf = (map: ShownMap, at: number): string | null => {
   return same.length < 2 ? null : ordinal(same.indexOf(at))
 }
 
-const backSentence = (back: Back): string => (back === "stays" ? "stays there" : `comes ${CAME[back]}`)
-
 export const linesOf = (map: ShownMap, from: CardId): readonly LineShown[] =>
   map.lines.flatMap((line, at) => {
     if (line.from !== from) return []
     const rank = rankOf(map, at)
-    const condition = rank === null ? CONDITION_WORDS[line.on] : `${CONDITION_WORDS[line.on]}, tried ${rank},`
     const to = cardOf(map, line.to)
-    return [{ line, at, rank, words: (named) => `${condition} goes to ${to === null ? line.to : named(to.route)}; ${backSentence(line.back)}` }]
+    const target = (named: (route: Picked) => string): string => (to === null ? line.to : named(to.route))
+    const tried = rank === null ? "" : `, tried ${rank}`
+    const on = line.on
+    const words = (named: (route: Picked) => string): string => (isBack(on) ? `${BACK_SENTENCES[on](target(named))}${tried}` : `${CONDITION_WORDS[on]}${tried}${rank === null ? "" : ","} goes to ${target(named)}`)
+    return [{ line, at, rank, words }]
   })
 
 export const lineAt = (map: ShownMap, at: number): Line => map.lines[at]!
@@ -136,12 +132,32 @@ export const retimed = (map: ShownMap, at: number, step: -1 | 1): ShownMap => {
   return { ...map, lines: map.lines.map((one, index) => swapped[index] ?? one) }
 }
 
-export const offeredTargets = (map: ShownMap, from: CardId, on: FallbackCondition): readonly ShownCard[] =>
-  cardsInOrder(map).filter((one) => one.id !== from && !map.lines.some((line) => line.from === from && line.on === on && line.to === one.id))
+const fits = (map: ShownMap, line: Line): boolean => backLineRefusal(map, line, samePicked) === null
+
+export const offeredTargets = (map: ShownMap, from: CardId, on: MapCondition): readonly ShownCard[] => {
+  const above = onTheWayTo(map, from)
+  return cardsInOrder(map).filter((one) => {
+    const line = { from, on, to: one.id }
+    const fresh = one.id !== from && !map.lines.some((other) => other.from === from && other.on === on && other.to === one.id)
+    return fresh && (!isBack(on) || (above.includes(one.id) && fits(map, line)))
+  })
+}
+
+export const conditionsBetween = (map: ShownMap, at: number): readonly MapCondition[] => {
+  const line = lineAt(map, at)
+  return CONDITIONS_OFFERED.filter((on) => on === line.on || (!map.lines.some((other) => other.from === line.from && other.on === on && other.to === line.to) && fits(map, { ...line, on })))
+}
+
+export type Pruned = { readonly map: ShownMap; readonly removed: readonly Line[] }
+
+export const pruned = (map: ShownMap): Pruned => {
+  const removed = map.lines.filter((line) => !fits(map, line))
+  return { map: removed.length === 0 ? map : { ...map, lines: map.lines.filter((line) => fits(map, line)) }, removed }
+}
 
 export const tidy = (map: ShownMap): ShownMap => {
   const rows: CardId[][] = []
-  for (const level of reachedFrom(map, (line) => line.on !== "content-refused")) {
+  for (const level of reachedFrom(map, (line) => line.on !== "content-refused" && !isBack(line.on))) {
     for (let at = 0; at < level.length; at += ACROSS) rows.push(level.slice(at, at + ACROSS))
   }
   const rowOf = (id: CardId): number => rows.findIndex((row) => row.includes(id))
