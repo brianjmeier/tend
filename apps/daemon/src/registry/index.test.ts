@@ -539,4 +539,18 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
     if (loaded.kind === "refused") throw new Error(loaded.why)
     expect([loaded.refused, await loaded.registry.tool(CallName.spelled("lamp.light"))?.call({} as never, {}), loaded.registry.toolkit(ToolkitId.spelled("kettle"))]).toEqual([[{ entry: "/mine/toolkits/kettle.ts", name: "toolkits/kettle.ts", why: NAMELESS }], done("lit", true), null] as never)
   })
+
+  test("a role that carries or picks a tool of a refused toolkit is refused naming the toolkit's entry, and a role that needs nothing refused still loads", async () => {
+    const { files, load } = await planted({ ...SHIPPED_CODE, "/mine/toolkits/kettle.ts": { default: { ...lit, id: ToolkitId.spelled("kettle"), name: "" } }, "/mine/roles/brewer.ts": { default: carrying("brewer", [], ["kettle"]) }, "/mine/roles/pourer.ts": { default: bare("pourer", ["kettle.light"]) }, "/mine/roles/peeker.ts": { default: bare("peeker", ["shelf.peek"]) } })
+    const loaded = await loadRegistry(files, load, ["/code", "/mine"], [])
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    expect([loaded.refused.map((one) => [one.name, one.why]), loaded.registry.roles().map((role) => role.id)]).toEqual([
+      [
+        ["roles/brewer.ts", "brewer carries kettle, and toolkits/kettle.ts, which holds it, is refused"],
+        ["roles/pourer.ts", "pourer picks kettle.light, and toolkits/kettle.ts, which holds it, is refused"],
+        ["toolkits/kettle.ts", NAMELESS],
+      ],
+      ["peeker", GARDENER],
+    ] as never)
+  })
 })
