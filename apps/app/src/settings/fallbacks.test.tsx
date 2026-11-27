@@ -249,7 +249,7 @@ describe("an account card", () => {
 
   test("a card on a program not listed, or on an account its machine lacks, says so on the card", async () => {
     await hosted({ ...DAILY, cards: [{ ...DAILY.cards[0], program: "gone" }, { ...DAILY.cards[1], credential: { kind: "home", name: "away" } }, DAILY.cards[2], DAILY.cards[3]] })
-    expect([...mapRow("accounts", "daily").querySelectorAll("[data-card-refused]")].map((one) => one.textContent)).toEqual(["gone is not listed under Programs for this garden", "This Mac has no claude account away: a start on it is refused, and a move passes it over."])
+    expect([...mapRow("accounts", "daily").querySelectorAll("[data-card-refused]")].map((one) => one.textContent)).toEqual(["gone is not listed under Programs for this garden", "Not on This Mac. Tendies pass it over."])
   })
 })
 

@@ -71,7 +71,7 @@ const missingAccounts = (program: ProgramName, credential: PickedCredential, hel
     const entry = picks.kind === "read" ? picks.pickable.entries.find((one) => one.name === program) : undefined
     if (entry === undefined || hasAccount(entry, credential)) return []
     const label = machines.find((one) => one.value === machine)?.label ?? machine
-    return [`${label} has no ${program} ${credentialWords(credential)}: a start on it is refused, and a move passes it over.`]
+    return [`Not on ${label}. Tendies pass it over.`]
   })
 }
 
@@ -107,7 +107,7 @@ function StartsHere() {
 
 function AccountFace({ card, starts, seen }: { readonly card: ShownAccount; readonly starts: boolean; readonly seen: Seen }) {
   const unlisted = seen.picks.kind === "read" && !seen.entries.some((one) => one.name === card.program) ? [`${card.program} is not listed under Programs for this garden`] : []
-  const refused = [...unlisted, ...missingAccounts(card.program, card.credential, seen.held, seen.machines)]
+  const missing = missingAccounts(card.program, card.credential, seen.held, seen.machines)
   return (
     <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
       <span className="flex w-full items-center gap-1 pr-3 text-ui font-medium text-ink">
@@ -117,8 +117,13 @@ function AccountFace({ card, starts, seen }: { readonly card: ShownAccount; read
       {starts ? <StartsHere /> : null}
       <span className="text-meta text-muted [overflow-wrap:anywhere]">{credentialWords(card.credential)}</span>
       <span className="text-meta text-ink [overflow-wrap:anywhere]">{servedWords(card, seen.entries)}</span>
-      {refused.map((words) => (
+      {unlisted.map((words) => (
         <span key={words} data-card-refused="" className="text-meta text-red [overflow-wrap:anywhere]">
+          {words}
+        </span>
+      ))}
+      {missing.map((words) => (
+        <span key={words} data-card-refused="" className="text-meta text-muted [overflow-wrap:anywhere]">
           {words}
         </span>
       ))}
