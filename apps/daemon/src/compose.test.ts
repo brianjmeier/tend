@@ -56,6 +56,16 @@ import { HIDDEN_ANSWER } from "./asks/index"
 import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 
+
+const BOARD_KIT = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
+
+const DATABASES_KIT = resolve(import.meta.dir, "../../../toolkits/databases")
+
+const boardBeside = async (code: string): Promise<void> => {
+  await cp(BOARD_KIT, `${code}/toolkits/board.ts`)
+  await cp(DATABASES_KIT, `${code}/toolkits/databases`, { recursive: true, filter: (from) => !from.endsWith(".test.ts") && !from.endsWith("/check.ts") })
+}
+
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
@@ -3935,7 +3945,7 @@ describe("with the link down, a change waits in the router's list, which the app
 
   test("a rename, a setting, an answer to an ask and a comment each wait, in order, and are each applied on devbox when the link is back", async () => {
     const code = await reachCode()
-    await cp(resolve(import.meta.dir, "../../../toolkits/board/index.ts"), `${code}/toolkits/board.ts`)
+    await boardBeside(code)
     await cp(MESSAGES, `${code}/toolkits/messages.ts`)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"reach.name"]`, `"reach.name", "board.page", "messages.ask"]`))
@@ -3987,14 +3997,13 @@ describe("with the link down, a change waits in the router's list, which the app
 })
 
 describe("a Tendy on devbox keeps its board, its pages, its asks and its comment threads on devbox, shown and reached through Home", () => {
-  const BOARD_TOOL = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
   const PLAN = PageId.spelled("plan")
   const PLAN_WORDS = "# Plan\n\nShip on Friday."
   const BUILT = (under: string): Build => realBuild(`${under}/builds`, SDK)
 
   const boardCode = async (): Promise<string> => {
     const code = await reachCode()
-    await cp(BOARD_TOOL, `${code}/toolkits/board.ts`)
+    await boardBeside(code)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"reach.name"]`, `"reach.name", "board.page", "board.threads", "board.reply", "board.resolve"]`))
     return code
@@ -4045,7 +4054,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     await pair.stop()
     expect([drawn.kind, proposed.kind, waiting, locked.body]).toEqual(["done", "done", 1, { kind: "changed" }])
     expect(shownDrawn).toEqual([{ by: far, region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "toolkit", toolkit: ToolkitId.spelled("reach") } }])
-    expect(shown).toEqual(["canvas", "conversation"])
+    expect(shown).toEqual(["canvas", "conversation", "databases"])
     expect(parts.map((held) => [partKey(["boards", far]), partKey(["draws", far])].map((key) => held.includes(key)))).toEqual([[false, false], [true, true]])
   })
 
@@ -4128,13 +4137,12 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const againData = (await firstData(reopened)).data
     const again = [regionsOn(againData, far), againData.pages.map((one) => one.page), errorOf(await pageAt(reopened, far)).kind]
     await reopened.stop()
-    expect(cut).toEqual([["canvas", "conversation"], [PLAN], "machine"])
+    expect(cut).toEqual([["canvas", "conversation", "databases"], [PLAN], "machine"])
     expect(again).toEqual(cut)
   })
 })
 
 describe("what a daemon keeps for the Tendies it hosts is shown by its peer", () => {
-  const BOARD_TOOL = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
   const PLAN = PageId.spelled("plan")
   const PLAN_WORDS = "# Plan\n\nShip on Friday."
   const PAGE_READ = { revision: 1, body: { kind: "markdown", markdown: PLAN_WORDS } }
@@ -4142,7 +4150,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
 
   const keptCode = async (): Promise<string> => {
     const code = await reachCode()
-    await cp(BOARD_TOOL, `${code}/toolkits/board.ts`)
+    await boardBeside(code)
     await cp(MESSAGES, `${code}/toolkits/messages.ts`)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"reach.name"]`, `"reach.name", "board.page", "messages.ask"]`))
@@ -4853,7 +4861,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
 
   const archiveCode = async (): Promise<string> => {
     const code = await keeperCode()
-    await cp(resolve(import.meta.dir, "../../../toolkits/board/index.ts"), `${code}/toolkits/board.ts`)
+    await boardBeside(code)
     await writeFile(`${code}/toolkits/reach.ts`, REACH_TOOL)
     await writeFile(`${code}/roles/keeper.ts`, KEEPER.replace(`tools: ["push.push", "push.squash"]`, `tools: ["push.push", "push.squash", "board.page", "reach.propose"]`))
     return code
@@ -4933,7 +4941,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const line = lines.find((one) => one.id === keeper)!
     expect([restored.body, [line.parent, line.machine, String(line.role)], kindOfBody(said.body)]).toEqual([{ kind: "done", done: { restored: keeper } }, [home, "devbox", "keeper"], "done"])
     expect([relaunched.map((plan) => plan.cwd), homeLaunches, archives]).toEqual([[`${pair.far().under}/worktrees/${keeper}`], 0, [[], []]])
-    expect(boardBefore?.template.regions.map((one) => one.id)).toEqual(["canvas", "conversation"])
+    expect(boardBefore?.template.regions.map((one) => one.id)).toEqual(["canvas", "conversation", "databases"])
     expect([data.tendies.find((one) => one.id === keeper)?.board, data.pages.map((one) => [one.tendy, one.page]), page]).toEqual([boardBefore, [[keeper, PLAN]], PAGE_READ])
   })
 
@@ -5963,12 +5971,11 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
 })
 
 describe("the composed daemon keeps what a Tendy puts on its board", () => {
-  const BOARD_TOOL = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
 
   const drawingCode = async (): Promise<string> => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
-    await cp(BOARD_TOOL, `${code}/toolkits/board.ts`)
+    await boardBeside(code)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "board.page", "board.add"]`))
     const gardener = await readFile(`${code}/roles/gardener.ts`, "utf8")
@@ -6490,7 +6497,6 @@ describe("devbox runs the listeners of the Tendies it hosts, and the machine you
 
   const MINUTE_MS = 60_000
   const STEP_MS = 1000
-  const BOARD_TOOL = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
   const BROKEN = "Your role's listener breaker.break crashed: the shelf is gone"
 
   const MARK_TOOL = `import { defineToolkit, done, type Json } from "tend"
@@ -6565,7 +6571,7 @@ export default defineRole({
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await writeFile(`${code}/toolkits/mark.ts`, MARK_TOOL)
-    await cp(BOARD_TOOL, `${code}/toolkits/board.ts`)
+    await boardBeside(code)
     await writeFile(`${code}/roles/watcher.ts`, roleOf("watcher", ["mark.here", "board.page"], WATCH))
     await writeFile(`${code}/roles/breaker.ts`, roleOf("breaker", [], BREAK))
     await writeFile(`${code}/roles/idler.ts`, roleOf("idler", [], IDLE))
@@ -7739,7 +7745,6 @@ describe("the review loop, kept in your folder and started by a head that carrie
 })
 
 describe("the composed daemon carries the person's comments to a page's Tendy", () => {
-  const BOARD_TOOL = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
   const TOLD_TOOL = `import { defineToolkit, doneAll, refused } from "tend"
 
 export default defineToolkit({
@@ -7772,7 +7777,7 @@ export default defineToolkit({
   const commentingCode = async (): Promise<string> => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
-    await cp(BOARD_TOOL, `${code}/toolkits/board.ts`)
+    await boardBeside(code)
     await writeFile(`${code}/toolkits/told.ts`, TOLD_TOOL)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "board.page", "board.threads", "board.reply", "board.resolve", "told.read"]`))

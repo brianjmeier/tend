@@ -292,19 +292,21 @@ describe("the registry", () => {
     expect(registryOf(await loadRegistry(files, load, ["/code"], [])).listing(RoleId.spelled(GARDENER)).map((listed) => listed.call)).toEqual([CallName.spelled("shelf.peek")])
   })
 
-  test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components", async () => {
+  test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components, with the Databases region below on all but a blank, an agent's and a code Tendy's", async () => {
     const shipped = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../../..")], []))
+    const held = (regions: readonly Region[], row: number): readonly Region[] => [...regions, { id: "databases", title: "Databases", area: { column: 1, row, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") }]
+    const [home, garden, pull] = [held(MAIN_REGIONS.home, 2), held(MAIN_REGIONS.garden, 4), held(MAIN_REGIONS["pull-request"], 4)]
     const before: Readonly<Record<string, readonly Region[]>> = {
-      builder: MAIN_REGIONS.garden,
-      fixer: MAIN_REGIONS["pull-request"],
-      gardener: MAIN_REGIONS.home,
-      reader: MAIN_REGIONS.garden,
-      reviewer: MAIN_REGIONS.garden,
-      "safety-reviewer": MAIN_REGIONS.garden,
+      builder: garden,
+      fixer: pull,
+      gardener: home,
+      reader: garden,
+      reviewer: garden,
+      "safety-reviewer": garden,
     }
     const after = Object.fromEntries(shipped.roles().map((info) => [info.id, componentOf(shipped, boardOfRole(shipped.role(info.id)!)!)]))
     expect(after).toEqual(before as never)
-    expect(["home", "garden", "blank", "agent", "code-tendy", "pull-request"].map((name) => componentOf(shipped, ComponentId.spelled(name === "pull-request" ? "pr.pull-request" : `board.${name}`)))).toEqual([MAIN_REGIONS.home, MAIN_REGIONS.garden, MAIN_REGIONS.blank, MAIN_REGIONS.agent, MAIN_REGIONS["code-tendy"], MAIN_REGIONS["pull-request"]] as never)
+    expect(["home", "garden", "blank", "agent", "code-tendy", "pull-request"].map((name) => componentOf(shipped, ComponentId.spelled(name === "pull-request" ? "pr.pull-request" : `board.${name}`)))).toEqual([home, garden, MAIN_REGIONS.blank, MAIN_REGIONS.agent, MAIN_REGIONS["code-tendy"], pull] as never)
   })
 
   test("refuses a component that binds a source no loaded toolkit publishes, and a role that names a component nothing declares, naming each file", async () => {
