@@ -1,7 +1,9 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import { SettingId, type From, type ListedSetting, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { SettingId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { REVIEWER_ROLE, reviewerLadders } from "../../../../packages/view/src/safety-setup"
+import type { Picks } from "../kit/route-picker"
 import { HOME_NAME, type Choice } from "../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import { picksOf, recentsOf } from "../outcome"
@@ -70,6 +72,8 @@ const SETTINGS_MEASURE_PX = 780
 const ALWAYS = (): boolean => true
 
 const RELEASE = SettingId.spelled("models.release")
+
+const NOT_HERE: Picks = { kind: "refused", why: "Whether a reviewer can start is read on the machine you sit at, and this window is not on one." }
 
 const HOMES_PROGRAMS: ReadonlySet<string> = new Set([PROGRAMS, MODELS_LADDERS, RELEASE])
 
@@ -265,7 +269,13 @@ function EverySetting({
   const every = useEvery()
   const links = useMachineLinks(client, every, JSON.stringify(entries), ALWAYS)
   const linkingHere: LinkingPlace = { kind: "here", links: links.links, entries }
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, ...asked })
+  const served = useCallback(async (garden: TendyId): Promise<Picks> => (here === null ? NOT_HERE : picksOf(await client.call("tendies.picks", { kind: "start", parent: garden, role: REVIEWER_ROLE, machine: here }))), [client, here])
+  const keepReviewer = async (picked: Picked): Promise<void> => {
+    const ladders = homeSettings.listing.kind === "read" ? homeSettings.listing.listed.find((one) => one.setting.id === MODELS_LADDERS) : undefined
+    if (ladders !== undefined) await homeSettings.save(ladders.setting, reviewerLadders(ladders.setting.value, picked))
+  }
+  const reviewer = { served, keep: keepReviewer }
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),

@@ -33,6 +33,7 @@ import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
 import { LABEL, ROW } from "./row"
 import { Group, SettingsCard } from "./group"
+import { GATE_SAFETY, SafetyRow, type ReviewerPlace } from "./safety-row"
 
 export type SecretsOn = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string }
 
@@ -61,6 +62,7 @@ export type Place = {
   readonly programsOn: (machine: string) => Promise<ProgramsRead>
   readonly readCarried: ReadCarried
   readonly readStarts: ReadStarts
+  readonly reviewer: ReviewerPlace
 }
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
@@ -145,7 +147,7 @@ function SecretPresses({ given, entering, onClear, onEnter }: { readonly given: 
   )
 }
 
-function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
+function SettingRow({ listed, state, place, below }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly below: ReactNode }) {
   const { setting } = listed
   const now = shown(listed, state.edits.get(setting.id), place.here)
   return (
@@ -155,6 +157,7 @@ function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; 
         <SourceMarkOrNone from={fromWords(now.from, place)} back={isHere(now.from, place.here) ? { word: backWords(listed.above), glyph: "undo", onPress: () => state.write(setting, { kind: "default" }) } : null} />
         <Field setting={setting} now={now} state={state} place={place} />
       </div>
+      {below}
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )
@@ -206,10 +209,11 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   if (listed.setting.id === YOUR_FOLDER && place.yourFolder.kind === "here")
     return (
       <YourFolderRows place={place.yourFolder} value={listed.setting.value}>
-        <SettingRow listed={listed} state={state} place={place} />
+        <SettingRow listed={listed} state={state} place={place} below={null} />
       </YourFolderRows>
     )
-  return <SettingRow listed={listed} state={state} place={place} />
+  if (listed.setting.id === GATE_SAFETY) return <SafetyRow listed={listed} state={state} place={place} row={(below) => <SettingRow listed={listed} state={state} place={place} below={below} />} />
+  return <SettingRow listed={listed} state={state} place={place} below={null} />
 }
 
 const programItems = (listing: Listing): readonly ListItem[] => (listing.kind === "read" ? (listing.listed.find((each) => each.setting.id === PROGRAMS)?.items ?? []) : [])
