@@ -457,6 +457,53 @@ describe("Settings › Fallbacks", () => {
     expect(written(shown)[0]!["start"]).toBe("rung-2")
   })
 
+  const grip = (card: string): HTMLElement => mapRow("drawn").querySelector(`[data-card-at="${card}"] [data-grip]`) as HTMLElement
+  const drag = async (from: HTMLElement, dx: number, dy: number): Promise<void> => {
+    await act(async () => {
+      fireEvent.pointerDown(from, { button: 0, clientX: 100, clientY: 100 })
+      fireEvent.pointerMove(window, { clientX: 100 + dx, clientY: 100 + dy })
+      fireEvent.pointerUp(window, { clientX: 100 + dx, clientY: 100 + dy })
+      await frame()
+    })
+  }
+
+  test("a card dragged by its grip is placed where it is dropped, snapped to 8; a drag of 3 is a press and moves nothing", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
+    await opened(shown.client)
+    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
+    await drag(grip("a"), 3, 0)
+    expect(shown.writes()).toEqual([])
+    await drag(grip("a"), 61, 203)
+    expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 64, y: 200 }, { x: 192, y: 0 }])
+  })
+
+  test("Move… moves a card with the arrow keys, 8 at a time or 40 with shift, says where it is, and Enter keeps it where a drag would; Escape puts it back", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
+    const view = await opened(shown.client)
+    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
+    const moved = async (keys: readonly { readonly key: string; readonly shiftKey: boolean }[]): Promise<HTMLElement> => {
+      await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: `Starts here: ${TWO}` }), "Move…")
+      const moving = within(mapRow("drawn")).getByRole("application", { name: `Moving ${TWO}` })
+      for (const key of keys) await act(async () => void fireEvent.keyDown(moving, key))
+      return moving
+    }
+    const moving = await moved([{ key: "ArrowRight", shiftKey: false }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowRight", shiftKey: true }, { key: "ArrowRight", shiftKey: false }, { key: "ArrowRight", shiftKey: false }])
+    expect(mapRow("drawn").querySelector("[aria-live]")?.textContent).toBe(`${TWO} is 64 across and 200 down`)
+    await act(async () => void fireEvent.keyDown(moving, { key: "Escape" }))
+    expect(shown.writes()).toEqual([])
+    const again = await moved([{ key: "ArrowRight", shiftKey: true }, { key: "ArrowRight", shiftKey: false }, { key: "ArrowRight", shiftKey: false }, { key: "ArrowRight", shiftKey: false }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }])
+    await act(async () => void fireEvent.keyDown(again, { key: "Enter" }))
+    expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[])[0]).toEqual({ ...DRAWN.cards[0], at: { x: 64, y: 200 } })
+  })
+
+  test("Tidy lays the map out from its start down, the way a kept ladder is laid out", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [{ ...DRAWN, cards: DRAWN.cards.map((one) => ({ ...one, at: { x: 400, y: 400 } })) }] }, NOBODY)
+    await opened(shown.client)
+    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
+    await press(within(mapRow("drawn")).getByRole("button", { name: "Tidy drawn" }))
+    expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 128 }])
+  })
+
   test("a kept item that reads as no map is drawn with why and can be removed", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [{ ...DRAWN, start: "z" }] }, NOBODY)
     await opened(shown.client)
