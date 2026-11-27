@@ -569,6 +569,7 @@
   "gardens.press": {
     "tendy": "t-quiet-heron",
     "word": "Ship it",
-    "what": "Ship the kitchen now."
+    "what": "Ship the kitchen now.",
+    "done": { "kind": "pressed" }
   }
 }
