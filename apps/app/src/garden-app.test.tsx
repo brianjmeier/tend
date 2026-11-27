@@ -1110,7 +1110,7 @@ describe("the garden shell on the daemon's data", () => {
       const listedAre = (programs: unknown, ladders: unknown): Script => ({ "settings.list": () => answered([keptAs("programs", programs), keptAs("models.ladders", ladders)]) })
       const ON = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }
       const LADDER = { name: "agents", rungs: [{ program: "claude-code", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
-      const mainOn = (program: string) => [{ name: "main", rungs: [{ program, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+      const mainOn = (program: string) => [{ name: "main", serves: ["rest"], start: "rung-1", cards: [{ id: "rung-1", route: { program, credential: { kind: "own" }, model: null, effort: null }, at: { x: 0, y: 0 } }], lines: [] }]
       const QUESTION = "Which programs should Tendies use?"
       const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
       const found = (adapter: string, path: string) => ({ kind: "found", adapter, called: adapter, path })
@@ -1171,7 +1171,7 @@ describe("the garden shell on the daemon's data", () => {
         expect([programRows(), body().getByRole("status").textContent, body().getByRole("button", { name: "Open Home" }).tagName]).toEqual([[], "Looking for programs.", "BUTTON"])
       })
 
-      test("a press, where Home keeps no ladder, adds the program and then one ladder named main that serves every role on it", async () => {
+      test("a press, where Home keeps no fallback map, adds the program and then the map main that serves every role on it", async () => {
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": WRITTEN } })
         await startedThen(client, homeOn("local"))
         await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add claude-code on this machine" })))
@@ -1183,7 +1183,7 @@ describe("the garden shell on the daemon's data", () => {
         )
       })
 
-      test("a program listed while no ladder is kept is offered again, and its press adds the ladder alone", async () => {
+      test("a program listed while no fallback map is kept is offered again, and its press adds the map alone", async () => {
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([ON], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": WRITTEN } })
         await startedThen(client, homeOn("local"))
         await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add claude-code on this machine" })))

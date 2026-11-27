@@ -10,6 +10,7 @@ export type FakeScroll = Scroll & {
   at: Anchor | null
   close: boolean
   shown: readonly number[]
+  wide: number
 }
 
 export const fakeScroll = (): FakeScroll => {
@@ -21,6 +22,8 @@ export const fakeScroll = (): FakeScroll => {
     at: null,
     close: true,
     shown: [],
+    wide: 640,
+    width: () => fake.wide,
     anchor: () => fake.at,
     hold: (_log, anchor) => {
       fake.held.push(anchor)

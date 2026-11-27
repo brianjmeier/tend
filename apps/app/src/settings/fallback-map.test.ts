@@ -1,0 +1,95 @@
+import { describe, expect, test } from "bun:test"
+
+import { CardId, LadderName, mapOfLadder, ModelId, ProgramName, REST, samePicked, type Json, type Line, type Picked } from "../../../../packages/protocol/src/index"
+import { addCard, addLine, cameWords, cardsInOrder, freeSpot, lineAt, linesOf, mapOfItem, offeredTargets, removeCard, removeLine, retimed, shownPlace, tidy, withLine, type ShownMap } from "./fallback-map"
+
+const route = (program: string, model: string | null): Picked => ({ program: ProgramName.spelled(program), credential: { kind: "own" }, model: model === null ? null : ModelId.spelled(model), effort: null })
+const id = (one: string): CardId => CardId.spelled(one)
+const line = (from: string, on: Line["on"], to: string): Line => ({ from: id(from), on, to: id(to), back: "whenFree" })
+const card = (one: string, x: number, y: number) => ({ id: id(one), route: route("pi", one), at: { x, y } })
+
+const BRANCHING: ShownMap = {
+  name: LadderName.spelled("branching"),
+  serves: [REST],
+  start: id("a"),
+  cards: [card("c", 192, 128), card("a", 0, 0), card("b", 192, 0)],
+  lines: [line("a", "rate-limited", "b"), line("a", "spent", "c")],
+}
+
+describe("a kept item drawn", () => {
+  test("is its ladder's map or the map as written, and one that reads as neither says why", () => {
+    const ladder = { name: "main", rungs: [route("pi", null)], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] } as unknown as Json
+    const read = mapOfItem(ladder)
+    expect(read.kind === "decoded" ? read.value.start : read).toBe(id("rung-1"))
+    expect(mapOfItem({ name: "x", serves: [], start: "nowhere", cards: [], lines: [] })).toEqual({ kind: "refused", why: "value: it starts on nowhere, a card this map does not have" })
+  })
+})
+
+describe("a map's cards", () => {
+  test("are read in the order a Tendy walks them from the start, a card no line reaches last", () => {
+    const loose = { ...BRANCHING, cards: [...BRANCHING.cards, card("d", 384, 0)] }
+    expect(cardsInOrder(loose).map((one) => String(one.id))).toEqual(["a", "b", "c", "d"])
+  })
+
+  test("each say their lines in words, which is tried first on one condition, and how the Tendy comes back", () => {
+    const twice = { ...BRANCHING, lines: [...BRANCHING.lines, line("a", "rate-limited", "c")] }
+    const named = (picked: Picked): string => `pi ${picked.model}`
+    expect(linesOf(twice, id("a")).map((one) => one.words(named))).toEqual([
+      "Too many requests (429), tried first, goes to pi b; comes back when it frees",
+      "Out of usage goes to pi c; comes back when it frees",
+      "Too many requests (429), tried second, goes to pi c; comes back when it frees",
+    ])
+    expect(cameWords("nextMessage")).toBe("back on the next message")
+  })
+})
+
+describe("a map changed", () => {
+  test("a new card takes the first spot no card holds, three across, and its own id", () => {
+    expect(freeSpot(BRANCHING)).toEqual({ x: 384, y: 0 })
+    const added = addCard(BRANCHING, route("claude", null))
+    expect(added.cards.at(-1)).toEqual({ id: id("card-1"), route: route("claude", null), at: { x: 384, y: 0 } })
+    expect(addCard({ ...BRANCHING, start: null, cards: [], lines: [] }, route("pi", null)).start).toBe(id("card-1"))
+  })
+
+  test("a card removed takes its lines with it, and the start goes to the card chosen", () => {
+    const removed = removeCard(BRANCHING, id("a"), id("b"))
+    expect([removed.start, removed.cards.map((one) => String(one.id)), removed.lines] as unknown).toEqual([id("b"), ["c", "b"], []])
+    expect(removeCard({ ...BRANCHING, cards: [card("a", 0, 0)], lines: [] }, id("a"), null).start).toBeNull()
+  })
+
+  test("a line is added, changed, moved earlier among its card's lines on its condition, and removed; one it already has, or back to its own card, is not offered", () => {
+    const more = addLine(BRANCHING, line("a", "rate-limited", "c"))
+    expect(more.lines.map((one) => `${one.on} ${one.to}`)).toEqual(["rate-limited b", "spent c", "rate-limited c"])
+    expect(retimed(more, 2, -1).lines.map((one) => `${one.on} ${one.to}`)).toEqual(["rate-limited c", "spent c", "rate-limited b"])
+    expect(withLine(more, 1, { ...lineAt(more, 1), back: "stays" }).lines[1]!.back).toBe("stays")
+    expect(removeLine(more, 0).lines).toHaveLength(2)
+    expect(offeredTargets(BRANCHING, id("a"), "rate-limited").map((one) => String(one.id))).toEqual(["c"])
+  })
+})
+
+describe("Tidy", () => {
+  test("lays a ladder's map out as the translation does: rungs down the first column, each refusal card beside its rung", () => {
+    const careful = { program: ProgramName.spelled("pi"), credential: null, model: ModelId.spelled("careful"), effort: null, back: "stay" } as const
+    const translated = mapOfLadder({ name: LadderName.spelled("main"), rungs: [route("pi", "a"), route("pi", "b"), route("pi", "c")], onWarning: "stay", returnOnReset: true, onRefusal: careful, serves: [REST] }, samePicked)
+    const scrambled = { ...translated, cards: translated.cards.map((one) => ({ ...one, at: { x: 8, y: 8 } })) }
+    expect(tidy(scrambled).cards.map((one) => one.at)).toEqual(translated.cards.map((one) => one.at))
+  })
+
+  test("gives each of ten cards its own place, from the start down", () => {
+    const ten = Array.from({ length: 10 }, (_, at) => card(`n${at}`, 0, 0))
+    const chain = { ...BRANCHING, start: id("n0"), cards: ten, lines: ten.slice(1).map((one, at) => line(`n${at}`, "any-refusal", String(one.id))) }
+    const places = tidy(chain).cards.map((one) => `${one.at.x},${one.at.y}`)
+    expect(new Set(places).size).toBe(10)
+    expect(places.slice(0, 2)).toEqual(["0,0", "0,128"])
+  })
+})
+
+describe("a place shown", () => {
+  test("is as kept at 560 wide and wider, and compresses across when narrower, the card keeping its size", () => {
+    expect([shownPlace({ x: 384, y: 128 }, 900), shownPlace({ x: 384, y: 128 }, 368), shownPlace({ x: 0, y: 0 }, 368)]).toEqual([
+      { x: 384, y: 128 },
+      { x: 192, y: 128 },
+      { x: 0, y: 0 },
+    ])
+  })
+})

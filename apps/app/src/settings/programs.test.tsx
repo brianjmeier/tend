@@ -13,6 +13,8 @@ import { FOUR_KINDS, markBeside, markOf, PLAIN } from "../../test-support/progra
 import { TEST_VIEWER, UNSAID } from "../../test-support/picker"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { SettingsPage } from "./settings-page"
 
 afterEach(cleanup)
@@ -21,7 +23,7 @@ const HOME = TendyId.spelled("t-home")
 const NOW = Date.parse("2026-11-18T10:00:00.000Z")
 const CHECKED = "2026-11-18T09:55:00.000Z"
 
-const NEW_LADDER = { name: "", rungs: [], onRefusal: null, serves: [] }
+const NEW_MAP = { name: "", serves: [], start: null, cards: [], lines: [] }
 
 const CLAUDE = { name: "claude", kind: "claude-code", machine: "local", executable: "/opt/claude", on: true }
 const PI = { name: "work-pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true }
@@ -61,7 +63,7 @@ type Held = { programs: Json; ladders: Json }
 const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) => {
   const listed = (): ListedSetting[] => [
     { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: PROGRAMS_LIST, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.programs) },
-    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Models", control: { kind: "list", titledBy: "name", starts: NEW_LADDER, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
+    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "list", titledBy: "name", starts: NEW_MAP, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
   ]
   const client: FakeClient = fakeClient({
     live: [],
@@ -96,17 +98,15 @@ const ROLES = [
   { value: RoleId.spelled("fixer"), label: "Fixer" },
 ]
 
-const opened = async (client: FakeClient) => {
+const opened = async (client: FakeClient, scroll: FakeScroll = fakeScroll()) => {
   const view = await act(async () =>
-    renderOnTheMac(<TimersContext.Provider value={manualClock(0)}><SettingsPage first="home" client={client} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} /></TimersContext.Provider>),
+    renderOnTheMac(<ScrollContext.Provider value={scroll}><TimersContext.Provider value={manualClock(0)}><SettingsPage first="home" client={client} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} /></TimersContext.Provider></ScrollContext.Provider>),
   )
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
   return view
 }
 
 const programRow = (name: string): HTMLElement => document.querySelector(`[data-program="${name}"]`) as HTMLElement
-
-const ladderRow = (name: string): HTMLElement => document.querySelector(`[data-ladder="${name}"]`) as HTMLElement
 
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
@@ -355,210 +355,138 @@ describe("Settings › Programs", () => {
   })
 })
 
-describe("Settings › Models", () => {
+describe("Settings › Fallbacks", () => {
   const RUNG_ONE = { program: "claude", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }
   const RUNG_TWO = { program: "work-pi", credential: { kind: "own" }, model: null, effort: null }
-  const AGENTS = { name: "agents", rungs: [RUNG_ONE, RUNG_TWO], onWarning: "stay", returnOnReset: false, onRefusal: { program: "claude", credential: null, model: null, effort: null, back: "nextMessage" }, serves: ["builder"] }
+  const AGENTS = { name: "agents", rungs: [RUNG_ONE, RUNG_TWO], onWarning: "stay", returnOnReset: false, onRefusal: { program: "claude", credential: null, model: "haiku-x", effort: null, back: "nextMessage" }, serves: ["builder"] }
+  const ONE = "claude · account work · Opus X · high"
+  const TWO = "work-pi · Model preview unavailable"
+  const CAREFUL_WORK = "claude · account work · Haiku X · no effort setting"
+  const CAREFUL_OWN = "claude · Haiku X · no effort setting"
+  const DRAWN = { name: "drawn", serves: ["rest"], start: "a", cards: [{ id: "a", route: RUNG_TWO, at: { x: 0, y: 0 } }, { id: "b", route: RUNG_ONE, at: { x: 192, y: 0 } }], lines: [{ from: "a", on: "rate-limited", to: "b", back: "whenFree" }] }
 
-  const rungs = (): readonly string[] => [...ladderRow("agents").querySelectorAll("[data-rung]")].map((one) => one.querySelector("[data-rung-words]")!.textContent!)
+  const mapRow = (name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"]`) as HTMLElement
+  const cards = (name: string): readonly string[] => within(mapRow(name)).getAllByRole("button").filter((one) => one.hasAttribute("aria-describedby")).map((one) => one.getAttribute("aria-label")!)
+  const written = (shown: ReturnType<typeof daemon>): readonly Readonly<Record<string, unknown>>[] => shown.writes().at(-1)!.value as never
+  const described = (name: string, card: string): string => document.getElementById(within(mapRow(name)).getByRole("button", { name: card }).getAttribute("aria-describedby")!)!.textContent!
 
-  const lastLadder = (shown: ReturnType<typeof daemon>): Json => (shown.writes().at(-1)!.value as Json[])[0]!
-
-  const rules = (name: string): readonly string[] => [...ladderRow(name).querySelectorAll("[data-rule]")].map((one) => one.textContent!)
-
-  const chosen = async (view: Awaited<ReturnType<typeof opened>>, menu: string, choice: string): Promise<void> => {
+  const fromMenu = async (view: Awaited<ReturnType<typeof opened>>, trigger: HTMLElement, item: string): Promise<void> => {
     await act(async () => {
-      openMenu(view.getByRole("button", { name: menu }))
+      openMenu(trigger)
       await frame()
     })
     await act(async () => {
-      fireEvent.click(view.getByRole("menuitem", { name: choice }))
+      fireEvent.click(view.getByRole("menuitem", { name: item }))
       await frame()
     })
   }
 
-  test("a ladder is its name, the roles it serves and its rungs in order, each rung named by program, model and effort", async () => {
+  test("a kept ladder draws as its fallback map: a card per rung and per refusal route in the order a Tendy walks them, the first saying it starts there", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
     await opened(shown.client)
-    await waitFor(() => expect(rungs()).toEqual(["claude · account work · Opus X · high", "work-pi · Model preview unavailable"]))
-    expect((within(ladderRow("agents")).getByRole("textbox", { name: "Ladder name" }) as HTMLInputElement).value).toBe("agents")
-    const serves = within(within(ladderRow("agents")).getByRole("group", { name: "Roles agents serves" }))
-    expect(serves.getAllByRole("button").map((one) => [one.textContent, one.getAttribute("aria-pressed")])).toEqual([
-      ["Builder", "true"],
-      ["Fixer", "false"],
-      ["Every other role", "false"],
-    ])
+    await waitFor(() => expect(cards("agents")).toEqual([`Starts here: ${ONE}`, TWO, CAREFUL_WORK, CAREFUL_OWN]))
+    expect(mapRow("agents").querySelector("[data-canvas]")).not.toBeNull()
+    expect([...mapRow("agents").querySelectorAll("[data-line-label]")].map((one) => one.textContent)).toEqual(["Any refusalstays there", "Refused the requestback on the next message", "Refused the requestback on the next message"])
+    expect(markBeside(within(mapRow("agents")).getByRole("button", { name: `Starts here: ${ONE}` }))).toBe(markOf("claude-code"))
   })
 
-  test("a rung is picked with the picker and keeps its credential; the fields the page does not draw are written back as they were", async () => {
+  test("each card says its lines in words to a screen reader, and its words wrap, never cut", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(rungs()[0]).toBe("claude · account work · Opus X · high"))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Change rung 1: claude · account work · Opus X · high" }))
-    const picker = within(view.getByRole("dialog", { name: "Rung 1 of agents" }))
-    expect(picker.getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent?.split(" · ")[0])).toEqual(["claude", "work", "Opus X", "high"])
-    await press(picker.getByRole("option", { name: "Haiku X" }))
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [{ ...RUNG_ONE, model: "haiku-x", effort: null }, RUNG_TWO] })
+    await opened(shown.client)
+    await waitFor(() => expect(cards("agents")).toHaveLength(4))
+    expect(described("agents", `Starts here: ${ONE}`)).toBe(`Any refusal goes to ${TWO}; stays there. Refused the request goes to ${CAREFUL_WORK}; comes back on the next message.`)
+    expect(described("agents", CAREFUL_OWN)).toBe("No line leaves this card.")
+    expect(mapRow("agents").querySelectorAll(".truncate")).toHaveLength(0)
   })
 
-  test("a rung moves up and down and is removed; a new rung has the program's own sign-in", async () => {
+  test("a card changed with the picker writes the map, a kept ladder written as its map", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
     const view = await opened(shown.client)
-    await waitFor(() => expect(rungs()).toHaveLength(2))
-    expect((within(ladderRow("agents")).getByRole("button", { name: "Move rung 1 up" }) as HTMLButtonElement).disabled).toBe(true)
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Move rung 1 down" }))
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [RUNG_TWO, RUNG_ONE] })
-    await waitFor(() => expect(rungs()).toEqual(["work-pi · Model preview unavailable", "claude · account work · Opus X · high"]))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Move rung 2 up" }))
-    expect(lastLadder(shown)).toEqual(AGENTS)
-    await waitFor(() => expect(rungs()[0]).toBe("claude · account work · Opus X · high"))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Remove rung 1" }))
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [RUNG_TWO] })
-    await waitFor(() => expect(rungs()).toHaveLength(1))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Add a rung" }))
-    await press(within(view.getByRole("dialog", { name: "New rung of agents" })).getByRole("option", { name: "the program's own choice" }))
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [RUNG_TWO, { program: "claude", credential: { kind: "own" }, model: null, effort: null }] })
+    await waitFor(() => expect(cards("agents")).toHaveLength(4))
+    await fromMenu(view, within(mapRow("agents")).getByRole("button", { name: `Starts here: ${ONE}` }), "Change…")
+    await press(within(view.getByRole("dialog", { name: `Change ${ONE}` })).getByRole("option", { name: "Haiku X" }))
+    const map = written(shown)[0]!
+    expect(["rungs" in map, map["start"], (map["cards"] as readonly unknown[])[0]]).toEqual([false, "rung-1", { id: "rung-1", route: { ...RUNG_ONE, model: "haiku-x", effort: null }, at: { x: 0, y: 0 } }])
+  })
+
+  test("another card made the start writes the map, and the start removed asks which card starts instead", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
+    const view = await opened(shown.client)
+    await waitFor(() => expect(cards("drawn")).toEqual([`Starts here: ${TWO}`, ONE]))
+    await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: ONE }), "Make it the start")
+    expect(written(shown)[0]).toEqual({ ...DRAWN, start: "b" })
+    await waitFor(() => expect(cards("drawn")).toEqual([`Starts here: ${ONE}`, TWO]))
+    await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: `Starts here: ${ONE}` }), "Remove")
+    const asked = within(view.getByRole("group", { name: "Which card starts instead" }))
+    await press(asked.getByRole("button", { name: TWO }))
+    expect(written(shown)[0]).toEqual({ ...DRAWN, start: "a", cards: [DRAWN.cards[0]!], lines: [] })
+  })
+
+  test("a configuration added takes the first free place, and the last card removed leaves the map starting nowhere", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
+    const view = await opened(shown.client)
+    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
+    await press(within(mapRow("drawn")).getByRole("button", { name: "Add a configuration" }))
+    await press(within(view.getByRole("dialog", { name: "New configuration of drawn" })).getByRole("option", { name: "Haiku X" }))
+    expect((written(shown)[0]!["cards"] as readonly unknown[])[2]).toEqual({ id: "card-1", route: { program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }, at: { x: 384, y: 0 } })
+    const lone = { ...DRAWN, cards: [DRAWN.cards[0]!], lines: [] }
+    const alone = daemon({ programs: [CLAUDE, PI], ladders: [lone] }, NOBODY)
+    cleanup()
+    const again = await opened(alone.client)
+    await waitFor(() => expect(cards("drawn")).toHaveLength(1))
+    await fromMenu(again, within(mapRow("drawn")).getByRole("button", { name: `Starts here: ${TWO}` }), "Remove")
+    expect(written(alone)[0]).toEqual({ ...lone, start: null, cards: [] })
+  })
+
+  test("a card on a program not listed, or on an account its machine lacks, says so on the card", async () => {
+    const away = { ...DRAWN, cards: [{ ...DRAWN.cards[0]!, route: { program: "gone", credential: { kind: "own" }, model: null, effort: null } }, { ...DRAWN.cards[1]!, route: { ...RUNG_ONE, credential: { kind: "home", name: "away" } } }] }
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [away as unknown as Json] }, NOBODY)
+    await opened(shown.client)
+    await waitFor(() => expect(mapRow("drawn").querySelectorAll("[data-card-refused]")).toHaveLength(2))
+    expect([...mapRow("drawn").querySelectorAll("[data-card-refused]")].map((one) => one.textContent)).toEqual(["gone is not listed under Programs for this garden", "Home's machine has no claude account away: a start on it is refused, and a move passes it over."])
+  })
+
+  test("under 400 wide the map is a list of its cards in order, each with its lines as sentences, and the same presses", async () => {
+    const scroll = fakeScroll()
+    scroll.wide = 380
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
+    const view = await opened(shown.client, scroll)
+    await waitFor(() => expect(cards("agents")).toHaveLength(4))
+    expect([mapRow("agents").querySelector("[data-canvas]"), [...mapRow("agents").querySelectorAll("[data-line-sentence]")].map((one) => one.textContent)]).toEqual([null, [`Any refusal goes to ${TWO}; stays there`, `Refused the request goes to ${CAREFUL_WORK}; comes back on the next message`, `Refused the request goes to ${CAREFUL_OWN}; comes back on the next message`]])
+    await fromMenu(view, within(mapRow("agents")).getByRole("button", { name: TWO }), "Make it the start")
+    expect(written(shown)[0]!["start"]).toBe("rung-2")
+  })
+
+  test("a kept item that reads as no map is drawn with why and can be removed", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [{ ...DRAWN, start: "z" }] }, NOBODY)
+    await opened(shown.client)
+    await waitFor(() => expect(document.querySelector("[data-fallback-unread]")?.textContent).toBe("This fallback map does not read: value: it starts on z, a card this map does not have"))
+    await press(within(document.querySelector("[data-fallback-unread]") as HTMLElement).getByRole("button", { name: "Remove the fallback map that does not read" }))
+    expect(shown.writes().at(-1)!.value).toEqual([])
   })
 
   test("a role pressed is served or no longer served, and the name is written on Enter", async () => {
-    const shown = daemon({ programs: [CLAUDE], ladders: [AGENTS] }, NOBODY)
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
     await opened(shown.client)
-    await waitFor(() => expect(ladderRow("agents")).not.toBeNull())
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Every other role" }))
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, serves: ["builder", "rest"] })
-    await waitFor(() => expect(within(ladderRow("agents")).getByRole("button", { name: "Every other role" }).getAttribute("aria-pressed")).toBe("true"))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Builder" }))
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, serves: ["rest"] })
-    const name = within(ladderRow("agents")).getByRole("textbox", { name: "Ladder name" })
+    await waitFor(() => expect(mapRow("drawn")).not.toBeNull())
+    await press(within(mapRow("drawn")).getByRole("button", { name: "Builder" }))
+    expect(written(shown)[0]).toEqual({ ...DRAWN, serves: ["rest", "builder"] })
+    const name = within(mapRow("drawn")).getByRole("textbox", { name: "Fallback map name" })
     fireEvent.change(name, { target: { value: "team" } })
     await act(async () => void fireEvent.keyDown(name, { key: "Enter" }))
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, name: "team", serves: ["rest"] })
+    expect(written(shown)[0]).toEqual({ ...DRAWN, name: "team", serves: ["rest", "builder"] })
   })
 
-  const addLadder = async (view: Awaited<ReturnType<typeof opened>>) => {
-    await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add a ladder" }))
-    return within(view.getByRole("group", { name: "New ladder" }))
-  }
-
-  test("each rung and the refusal fallback draw the mark of their program's kind before their words", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    await opened(shown.client)
-    await waitFor(() => expect(rungs()).toEqual(["claude · account work · Opus X · high", "work-pi · Model preview unavailable"]))
-    expect([...ladderRow("agents").querySelectorAll("[data-rung]")].map(markBeside)).toEqual([markOf("claude-code"), markOf("pi")])
-    expect(markBeside(within(ladderRow("agents")).getByRole("button", { name: /^Change the refusal fallback of agents/ }))).toBe(markOf("claude-code"))
-  })
-
-  test("the first rung of a new ladder draws the mark of its program's kind once it is picked", async () => {
+  test("Add asks for the name, where it starts and the roles it serves, and writes a map of one card", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     const view = await opened(shown.client)
-    const form = await addLadder(view)
-    await press(form.getByRole("button", { name: "Choose the first rung" }))
-    await press(within(view.getByRole("dialog", { name: "First rung of the new ladder" })).getByRole("option", { name: "Haiku X" }))
-    expect(markBeside(form.getByRole("button", { name: /^Change the first rung/ }))).toBe(markOf("claude-code"))
-  })
-
-  test("Add asks in one form for the name, the first rung picked with the picker and the roles it serves, with the rules already on their usual choices; Save needs a name and a rung, and a refusal is said on the form", async () => {
-    const shown = daemon({ programs: [CLAUDE], ladders: [] }, (choice) => (choice.id === "models.ladders" && JSON.stringify(choice.value).includes("taken") ? "two ladders are named taken: give each its own name" : null))
-    const view = await opened(shown.client)
-    const form = await addLadder(view)
-    const saving = () => !(form.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled
-    const rules = [...view.getByRole("group", { name: "New ladder" }).querySelectorAll("[data-rule]")].map((one) => one.textContent)
-    const serves = form.getAllByRole("button").filter((one) => one.hasAttribute("aria-pressed")).map((one) => [one.textContent, one.getAttribute("aria-pressed")])
-    const name = form.getByRole("textbox", { name: "Name" })
-    const typed = [name.getAttribute("autocapitalize"), name.getAttribute("autocorrect"), name.getAttribute("spellcheck")]
-    const empty = saving()
-    fireEvent.change(name, { target: { value: "taken" } })
-    const named = saving()
-    await press(form.getByRole("button", { name: "Choose the first rung" }))
-    await press(within(view.getByRole("dialog", { name: "First rung of the new ladder" })).getByRole("option", { name: "Haiku X" }))
-    expect([rules, serves, typed, empty, named, saving(), view.queryByRole("dialog"), shown.writes()]).toEqual([
-      ["WarningStay until the limit is spent", "ReturnGo back when the limit resets"],
-      [["Builder", "false"], ["Fixer", "false"], ["Every other role", "true"]],
-      ["off", "off", "false"],
-      false,
-      false,
-      true,
-      null,
-      [],
-    ])
-    expect(form.getByRole("button", { name: "Change the first rung: claude · Haiku X · no effort setting" })).toBeDefined()
-    await press(form.getByRole("button", { name: "Builder" }))
-    await chosen(view, "On a warning, the new ladder: Stay until the limit is spent", "Write a handoff, then move")
-    await press(form.getByRole("button", { name: "Save" }))
-    expect(form.getByRole("alert").textContent).toBe("two ladders are named taken: give each its own name")
+    await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add a fallback map" }))
+    const form = within(view.getByRole("group", { name: "New fallback map" }))
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
+    await press(form.getByRole("button", { name: "Choose where it starts" }))
+    await press(within(view.getByRole("dialog", { name: "Where the new fallback map starts" })).getByRole("option", { name: "Haiku X" }))
     await press(form.getByRole("button", { name: "Save" }))
-    expect(shown.writes().at(-1)!.value).toEqual([{ ...NEW_LADDER, name: "solo", rungs: [{ program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }], serves: ["builder", "rest"], onWarning: "handOff", returnOnReset: true }])
-  })
-
-  test("a new ladder starts serving no role when a saved ladder already serves every other role", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [{ ...AGENTS, serves: ["rest"] }] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(ladderRow("agents")).not.toBeNull())
-    const form = await addLadder(view)
-    expect(form.getByRole("button", { name: "Every other role" }).getAttribute("aria-pressed")).toBe("false")
-  })
-
-  test("each rule reads as its chosen words, and a choice writes the ladder whole with that rule changed", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(rules("agents")).toHaveLength(4))
-    expect(rules("agents")).toEqual(["Refusedclaude · Opus X · high", "WarningStay until the limit is spent", "ReturnStay on the fallback", "BackGo back on the next message"])
-    await chosen(view, "On a warning, agents: Stay until the limit is spent", "Write a handoff, then move")
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, onWarning: "handOff" })
-    await waitFor(() => expect(rules("agents")[1]).toBe("WarningWrite a handoff, then move"))
-    await chosen(view, "After the reset, agents: Stay on the fallback", "Go back when the limit resets")
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, onWarning: "handOff", returnOnReset: true })
-    await waitFor(() => expect(rules("agents")[2]).toBe("ReturnGo back when the limit resets"))
-    await chosen(view, "After a refusal, agents: Go back on the next message", "Stay on the refusal fallback")
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, onWarning: "handOff", returnOnReset: true, onRefusal: { ...AGENTS.onRefusal, back: "stay" } })
-  })
-
-  test("a refusal fallback is picked with the picker and written only once where it goes after is chosen; clearing it writes none", async () => {
-    const plain = { ...AGENTS, rungs: [RUNG_ONE], onRefusal: null }
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [plain] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(rules("agents")).toEqual(["RefusedNone — a refused turn stopsSet refusal fallback", "WarningStay until the limit is spent", "ReturnStay on the fallback"]))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Set refusal fallback" }))
-    await press(within(view.getByRole("dialog", { name: "Refusal fallback of agents" })).getByRole("option", { name: "Haiku X" }))
-    const pending = [rules("agents")[0], rules("agents")[3], shown.writes().length]
-    await chosen(view, "After a refusal, agents: Choose…", "Go back on the next message")
-    expect(pending).toEqual(["Refusedclaude · Haiku X · no effort setting", "BackChoose…", 0])
-    expect(lastLadder(shown)).toEqual({ ...plain, onRefusal: { program: "claude", credential: null, model: "haiku-x", effort: null, back: "nextMessage" } })
-    await waitFor(() => expect(rules("agents")).toHaveLength(4))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Clear the refusal fallback of agents" }))
-    expect(lastLadder(shown)).toEqual({ ...plain, onRefusal: null })
-  })
-
-  test("a rung that names no model or no effort reads what it would start on, from the program's kept list; a list that does not say reads so", async () => {
-    const OWN_RUNG = { program: "claude", credential: { kind: "own" }, model: null, effort: null }
-    const NO_EFFORT = { program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [{ ...AGENTS, rungs: [OWN_RUNG, NO_EFFORT, RUNG_TWO] }] }, NOBODY)
-    await opened(shown.client)
-    await waitFor(() => expect(rungs()).toEqual(["claude · Opus X · high", "claude · Haiku X · no effort setting", "work-pi · Model preview unavailable"]))
-  })
-
-  test("a rung's account is chosen in the picker from that program's accounts on its machine, the machine's own sign-in first, and written on the rung", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(rungs()[0]).toBe("claude · account work · Opus X · high"))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Change rung 1: claude · account work · Opus X · high" }))
-    const picker = within(view.getByRole("dialog", { name: "Rung 1 of agents" }))
-    expect(within(picker.getByRole("group", { name: "Accounts of claude" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["The machine's own sign-in", "work · account"])
-    await press(picker.getByRole("option", { name: "The machine's own sign-in" }))
-    await press(picker.getByRole("option", { name: "the program's own choice" }))
-    expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [{ ...RUNG_ONE, credential: { kind: "own" }, model: null, effort: null }, RUNG_TWO] })
-  })
-
-  test("a rung or a refusal fallback on an account its machine does not have says so, and that a start on it is refused; one the machine has says nothing", async () => {
-    const GONE = { program: "work-pi", credential: { kind: "tag", name: "gone" }, model: null, effort: null }
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [{ ...AGENTS, rungs: [RUNG_ONE, GONE], onRefusal: { ...GONE, credential: { kind: "home", name: "away" }, program: "claude", back: "stay" } }] }, NOBODY)
-    await opened(shown.client)
-    await waitFor(() => expect(rungs()).toEqual(["claude · account work · Opus X · high", "work-pi · key tag gone · Model preview unavailable"]))
-    expect([...ladderRow("agents").querySelectorAll("[data-missing-account]")].map((one) => one.textContent)).toEqual([
-      "Home's machine has no work-pi key tag gone: a start on it is refused, and a move passes it over.",
-      "Home's machine has no claude account away: a start on it is refused, and a move passes it over.",
-    ])
+    expect(shown.writes().at(-1)!.value).toEqual([{ name: "solo", serves: ["rest"], start: "card-1", cards: [{ id: "card-1", route: { program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }, at: { x: 0, y: 0 } }], lines: [] }])
   })
 })
 
