@@ -428,7 +428,7 @@ describe("Settings › Fallbacks", () => {
     await waitFor(() => expect(cards("drawn")).toHaveLength(2))
     await press(within(mapRow("drawn")).getByRole("button", { name: "Add a configuration" }))
     await press(within(view.getByRole("dialog", { name: "New configuration of drawn" })).getByRole("option", { name: "Haiku X" }))
-    expect((written(shown)[0]!["cards"] as readonly unknown[])[2]).toEqual({ id: "card-1", route: { program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }, at: { x: 384, y: 0 } })
+    expect((written(shown)[0]!["cards"] as readonly unknown[])[2]).toEqual({ id: "card-1", route: { program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }, at: { x: 368, y: 0 } })
     const lone = { ...DRAWN, cards: [DRAWN.cards[0]!], lines: [] }
     const alone = daemon({ programs: [CLAUDE, PI], ladders: [lone] }, NOBODY)
     cleanup()
@@ -501,7 +501,7 @@ describe("Settings › Fallbacks", () => {
     await opened(shown.client)
     await waitFor(() => expect(cards("drawn")).toHaveLength(2))
     await press(within(mapRow("drawn")).getByRole("button", { name: "Tidy drawn" }))
-    expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 128 }])
+    expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 160 }])
   })
 
   test("a line drawn from a card's connect arrow onto another card asks when, then how it comes back, and writes the line; let go elsewhere, nothing is made", async () => {

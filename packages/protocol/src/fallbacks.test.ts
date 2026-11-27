@@ -85,9 +85,9 @@ describe("a ladder read as a fallback map", () => {
     const map = mapOfLadder(ladder([one, two], { onRefusal: careful }), same)
     expect(map.cards.map((one) => one.at)).toEqual([
       { x: 0, y: 0 },
-      { x: 0, y: 128 },
-      { x: 192, y: 0 },
-      { x: 192, y: 128 },
+      { x: 0, y: 160 },
+      { x: 184, y: 0 },
+      { x: 184, y: 160 },
     ])
   })
 })

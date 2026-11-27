@@ -45,9 +45,9 @@ describe("a map's cards", () => {
 
 describe("a map changed", () => {
   test("a new card takes the first spot no card holds, three across, and its own id", () => {
-    expect(freeSpot(BRANCHING)).toEqual({ x: 384, y: 0 })
+    expect(freeSpot(BRANCHING)).toEqual({ x: 368, y: 0 })
     const added = addCard(BRANCHING, route("claude", null))
-    expect(added.cards.at(-1)).toEqual({ id: id("card-1"), route: route("claude", null), at: { x: 384, y: 0 } })
+    expect(added.cards.at(-1)).toEqual({ id: id("card-1"), route: route("claude", null), at: { x: 368, y: 0 } })
     expect(addCard({ ...BRANCHING, start: null, cards: [], lines: [] }, route("pi", null)).start).toBe(id("card-1"))
   })
 
@@ -80,15 +80,15 @@ describe("Tidy", () => {
     const chain = { ...BRANCHING, start: id("n0"), cards: ten, lines: ten.slice(1).map((one, at) => line(`n${at}`, "any-refusal", String(one.id))) }
     const places = tidy(chain).cards.map((one) => `${one.at.x},${one.at.y}`)
     expect(new Set(places).size).toBe(10)
-    expect(places.slice(0, 2)).toEqual(["0,0", "0,128"])
+    expect(places.slice(0, 2)).toEqual(["0,0", "0,160"])
   })
 })
 
 describe("a place shown", () => {
-  test("is as kept at 560 wide and wider, and compresses across when narrower, the card keeping its size", () => {
-    expect([shownPlace({ x: 384, y: 128 }, 900), shownPlace({ x: 384, y: 128 }, 368), shownPlace({ x: 0, y: 0 }, 368)]).toEqual([
-      { x: 384, y: 128 },
-      { x: 192, y: 128 },
+  test("is as kept at 528 wide and wider, and compresses across when narrower, the card keeping its size", () => {
+    expect([shownPlace({ x: 368, y: 160 }, 900), shownPlace({ x: 368, y: 160 }, 344), shownPlace({ x: 0, y: 0 }, 344)]).toEqual([
+      { x: 368, y: 160 },
+      { x: 184, y: 160 },
       { x: 0, y: 0 },
     ])
   })
