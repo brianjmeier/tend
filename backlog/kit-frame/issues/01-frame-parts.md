@@ -1,5 +1,5 @@
 ID: FRAME-01
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-11-27
 Spec: [The app drawn from the kit](../spec.md)
@@ -15,3 +15,4 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: prototype `kit.js` (Shell, Sidebar, Head, Path, Tree, Tendy, Combobox), `shots/home-1440.png`, `shots/p2-talk.png`, `shots/palette-1440.png`.
 
 ## Comments
+- 2026-11-27: Built in dcefc51020. Nine parts (generic Shell, Sidebar, Bar; Tend's own Gardens, Path, Head, Tendy, Jump, Open), each with a sample on the kit page and drawing tests. Jump opens the app's jump box (kept whole), not a new combobox. Left for slice 6: at 360 px the sidebar still stands open and squeezes the top bar.
