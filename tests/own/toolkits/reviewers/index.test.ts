@@ -102,4 +102,12 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect([starts().map((one) => one.brief), parents]).toEqual([[briefOf(LINK)], [idOf(head)]])
   })
 
+  test("one the signed-in login opened, and one a bot opened, start none", async () => {
+    const { look, starts } = planted()
+    await look([opened(7, 1, SIGNED_IN)])
+    await look([opened(7, 1, BOT)])
+    await look([opened(7, 1, { __typename: "User", login: TEND.toUpperCase() })])
+    expect(starts()).toEqual([])
+  })
+
 })
