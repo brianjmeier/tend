@@ -4,6 +4,8 @@ import { cx, Icon, type IconName } from "./icons"
 
 export const TYPED = { autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const
 
+export const CARRY_SLOP = 8
+
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
 
 export const CHROME_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-chrome-focus focus-visible:outline-offset-0"

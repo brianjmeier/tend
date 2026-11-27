@@ -7,7 +7,7 @@ import { onlyOnTheBoard } from "../../../../packages/view/src/fill"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
-import { BackPress, FOCUS_RING, Press } from "../kit/primitives"
+import { BackPress, CARRY_SLOP, FOCUS_RING, Press } from "../kit/primitives"
 import { Acting } from "../regions/acting"
 import { RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 import { useScroll } from "../transcript/scroll"
@@ -188,8 +188,6 @@ const cornerAt = (box: Box, x: number, y: number): Corner => {
   const side = x < box.left + box.width / 2 ? "left" : "right"
   return y < box.top + box.height / 2 ? `top-${side}` : `bottom-${side}`
 }
-
-const CARRY_SLOP = 8
 
 const SEAT_INSET = 16
 const TUCKED_FRAME = 8

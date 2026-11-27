@@ -1,16 +1,16 @@
 import { useEffect, useId, useState, type ReactNode } from "react"
 
-import { CardId, isRecord, REST, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickEntry } from "../../../../packages/protocol/src/index"
+import { CardId, isRecord, REST, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickEntry, type Place } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { MenuPress, type MenuEntry } from "../kit/menu"
-import { FOCUS_RING, IconButton, Press, pressClass, TYPED } from "../kit/primitives"
+import { CARRY_SLOP, FOCUS_RING, IconButton, Press, pressClass, TYPED } from "../kit/primitives"
 import { kindIn, ProgramMark } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
 import { accountWords, modelWords, OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
 import { useScroll } from "../transcript/scroll"
 import type { Place as SettingsPlace } from "./declared"
-import { addCard, CARD_HEIGHT, CARD_WIDTH, canvasHeight, cardOf, cardsInOrder, cameWords, changeCard, CONDITION_WORDS, itemOf, linesOf, mapOfItem, removeCard, shownPlace, type ShownCard, type ShownMap } from "./fallback-map"
+import { addCard, CARD_HEIGHT, CARD_WIDTH, canvasHeight, cardOf, cardsInOrder, cameWords, changeCard, CONDITION_WORDS, itemOf, keptPlace, linesOf, mapOfItem, placeCard, removeCard, shownPlace, tidy, type ShownCard, type ShownMap } from "./fallback-map"
 import { AddableRows } from "./list-items"
 import { allPicks, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
@@ -82,10 +82,17 @@ function CardFace({ map, card, seen }: { readonly map: ShownMap; readonly card: 
   )
 }
 
-type CardActs = { readonly change: (card: ShownCard) => void; readonly start: (card: ShownCard) => void; readonly remove: (card: ShownCard) => void }
+type CardActs = {
+  readonly change: (card: ShownCard) => void
+  readonly start: (card: ShownCard) => void
+  readonly remove: (card: ShownCard) => void
+  readonly place: (card: ShownCard, at: Place) => void
+  readonly move: ((card: ShownCard) => void) | null
+}
 
 const cardItems = (map: ShownMap, card: ShownCard, acts: CardActs): readonly MenuEntry[] => [
   { kind: "item", label: "Change…", onSelect: () => acts.change(card) },
+  ...(acts.move === null ? [] : [{ kind: "item", label: "Move…", onSelect: () => acts.move?.(card) } as const]),
   ...(map.start === card.id ? [] : [{ kind: "item", label: "Make it the start", onSelect: () => acts.start(card) } as const]),
   { kind: "danger", label: "Remove", icon: "trash", onSelect: () => acts.remove(card) },
 ]
@@ -164,10 +171,69 @@ function LineLabel({ map, at }: { readonly map: ShownMap; readonly at: number })
   )
 }
 
+type Moving = { readonly card: ShownCard; readonly at: Place }
+
+const STEP = 8
+const BIG_STEP = 40
+
+const ARROWS: Readonly<Record<string, Place>> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
+
+const useCarry = (width: number, onPlace: (card: ShownCard, at: Place) => void) => {
+  const [carry, setCarry] = useState<Moving | null>(null)
+  const lift = (card: ShownCard, event: { readonly button: number; readonly clientX: number; readonly clientY: number }): void => {
+    if (event.button !== 0) return
+    const from = { x: event.clientX, y: event.clientY }
+    const shown = shownPlace(card.at, width)
+    const placed = (to: { readonly clientX: number; readonly clientY: number }): Place => ({ x: shown.x + to.clientX - from.x, y: shown.y + to.clientY - from.y })
+    const far = (to: { readonly clientX: number; readonly clientY: number }): boolean => Math.hypot(to.clientX - from.x, to.clientY - from.y) >= CARRY_SLOP
+    const move = (moved: PointerEvent): void => {
+      if (far(moved)) setCarry({ card, at: placed(moved) })
+    }
+    const land = (landed: PointerEvent): void => {
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", land)
+      setCarry(null)
+      if (far(landed)) onPlace(card, keptPlace(placed(landed), width))
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", land)
+  }
+  return { carry, lift }
+}
+
+function MovingCard({ map, moving, seen, onMove, onDone }: { readonly map: ShownMap; readonly moving: Moving; readonly seen: Seen; readonly onMove: (at: Place) => void; readonly onDone: (keep: boolean) => void }) {
+  const words = named(seen)(moving.card.route)
+  return (
+    <div
+      role="application"
+      aria-label={`Moving ${words}`}
+      tabIndex={0}
+      ref={(element) => element?.focus()}
+      className={cx(CARD_BOX, "outline-2 outline-accent")}
+      onKeyDown={(event) => {
+        const arrow = ARROWS[event.key]
+        if (event.key === "Enter" || event.key === "Escape") onDone(event.key === "Enter")
+        if (arrow === undefined) return
+        event.preventDefault()
+        const step = event.shiftKey ? BIG_STEP : STEP
+        onMove({ x: Math.max(0, moving.at.x + arrow.x * step), y: Math.max(0, moving.at.y + arrow.y * step) })
+      }}
+    >
+      <CardFace map={map} card={moving.card} seen={seen} />
+      <span aria-live="polite" className="sr-only">{`${words} is ${moving.at.x} across and ${moving.at.y} down`}</span>
+    </div>
+  )
+}
+
 function MapCanvas({ map, width, seen, acts }: { readonly map: ShownMap; readonly width: number; readonly seen: Seen; readonly acts: CardActs | null }) {
   const marker = useId()
-  const height = canvasHeight(map)
-  const drawn = map.lines.map((_, at) => drawnLine(map, at, width))
+  const [moving, setMoving] = useState<Moving | null>(null)
+  const { carry, lift } = useCarry(width, (card, at) => acts?.place(card, at))
+  const held = carry ?? (moving === null ? null : { card: moving.card, at: shownPlace(moving.at, width) })
+  const shownMap = held === null ? map : placeCard(map, held.card.id, keptPlace(held.at, width))
+  const height = canvasHeight(shownMap)
+  const drawn = shownMap.lines.map((_, at) => drawnLine(shownMap, at, width))
+  const canvasActs: CardActs | null = acts === null ? null : { ...acts, move: (card) => setMoving({ card, at: card.at }) }
   return (
     <div data-canvas="" role="group" aria-label={`Fallback map ${map.name}`} className="relative" style={{ height }}>
       <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-muted" width="100%" height={height}>
@@ -179,10 +245,28 @@ function MapCanvas({ map, width, seen, acts }: { readonly map: ShownMap; readonl
         {drawn.map((one, at) => (one === null ? null : <path key={at} data-line={at} d={one.path} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker})`} />))}
       </svg>
       {cardsInOrder(map).map((card) => {
-        const at = shownPlace(card.at, width)
+        const at = held !== null && held.card.id === card.id ? held.at : shownPlace(card.at, width)
         return (
           <div key={card.id} data-card-at={card.id} className="absolute" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
-            <CardPress map={map} card={card} seen={seen} acts={acts} />
+            {moving !== null && moving.card.id === card.id ? (
+              <MovingCard
+                map={map}
+                moving={moving}
+                seen={seen}
+                onMove={(next) => setMoving({ card, at: next })}
+                onDone={(keep) => {
+                  setMoving(null)
+                  if (keep) acts?.place(card, moving.at)
+                }}
+              />
+            ) : (
+              <CardPress map={map} card={card} seen={seen} acts={canvasActs} />
+            )}
+            {canvasActs === null ? null : (
+              <span data-grip="" aria-hidden="true" className="absolute right-1 top-1 cursor-grab touch-none rounded-press p-[2px] text-faint hover:bg-hover" onPointerDown={(event) => lift(card, event)}>
+                <Icon name="list" size={12} />
+              </span>
+            )}
           </div>
         )
       })}
@@ -305,6 +389,8 @@ function MapRow({ item, at, own, place, seen, words, save }: { readonly item: Li
       : {
           change: (card) => setPicking({ kind: "card", card }),
           start: (card) => void written({ ...map, start: card.id }),
+          place: (card, place) => void written(placeCard(map, card.id, place)),
+          move: null,
           remove: (card) => {
             if (map.start === card.id && map.cards.length > 1) return setLeaving(card)
             void written(removeCard(map, card.id, null))
@@ -324,6 +410,12 @@ function MapRow({ item, at, own, place, seen, words, save }: { readonly item: Li
       <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
         {at === null ? <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{map.name}</span> : <NameField value={map.name} onCommit={(next) => void written({ ...map, name: next as never })} />}
         <span className="flex-1" />
+        {at === null || map.cards.length < 2 || width < LIST_UNDER ? null : (
+          <button type="button" aria-label={`Tidy ${map.name}`} className={pressClass("ghost")} onClick={() => void written(tidy(map))}>
+            <Icon name="shapes" size={14} />
+            Tidy
+          </button>
+        )}
         {at === null ? <span className={MARK}>{words}</span> : <IconButton name="trash" label={`Remove ${map.name}`} size={14} box={24} className="" onClick={removed} />}
       </div>
       <div role="group" aria-label={`Roles ${map.name} serves`} className="flex flex-wrap items-center gap-1 pt-1">
