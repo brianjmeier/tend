@@ -1892,6 +1892,61 @@ describe("the design's keys", () => {
     expect(selected()).toBe("fern")
   })
 
+  test("an arrow with no stop in the garden is left alone, so the page scrolls", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    await waitFor(frameOf)
+    expect(gardenOf().querySelectorAll("[data-stop]")).toHaveLength(0)
+    expect(fireEvent.keyDown(gardenOf(), { key: "ArrowDown" })).toBe(true)
+    expect(fireEvent.keyDown(document.body, { key: "ArrowUp" })).toBe(true)
+  })
+
+  test("an arrow with no stop that way is left alone, and focus stays", async () => {
+    mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
+    const { moss, fern } = await plots()
+    moss.focus()
+    expect(fireEvent.keyDown(moss, { key: "ArrowUp" })).toBe(true)
+    expect(document.activeElement).toBe(moss)
+    fern.focus()
+    expect(fireEvent.keyDown(fern, { key: "ArrowRight" })).toBe(true)
+    expect(document.activeElement).toBe(fern)
+  })
+
+  test("a control in the garden that uses arrows keeps them: a slider, a select, a radio group, a tab list and a scrolled region", async () => {
+    mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
+    const { moss } = await plots()
+    const held = document.createElement("div")
+    held.innerHTML = '<input type="range" /><select><option>a</option><option>b</option></select><div role="radiogroup"><button role="radio">a</button></div><div role="tablist"><button role="tab">a</button></div><div tabindex="0" data-scrolled style="overflow:auto">long</div>'
+    moss.append(held)
+    for (const control of [held.querySelector("input")!, held.querySelector("select")!, held.querySelector('[role="radio"]')!, held.querySelector('[role="tab"]')!, held.querySelector("[data-scrolled]")!]) {
+      ;(control as HTMLElement).focus()
+      expect([control.outerHTML.slice(0, 24), fireEvent.keyDown(control, { key: "ArrowDown" }), fireEvent.keyDown(control, { key: "ArrowRight" })]).toEqual([control.outerHTML.slice(0, 24), true, true])
+      expect(document.activeElement).toBe(control as HTMLElement)
+    }
+  })
+
+  test("Space opens a focused stop, and anywhere else it is left alone so the page scrolls", async () => {
+    mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
+    const { fern } = await plots()
+    expect(fireEvent.keyDown(gardenOf(), { key: " " })).toBe(true)
+    const scrolled = document.createElement("div")
+    scrolled.tabIndex = 0
+    gardenOf().append(scrolled)
+    scrolled.focus()
+    expect(fireEvent.keyDown(scrolled, { key: " " })).toBe(true)
+    fern.focus()
+    await pressed(" ", fern)
+    expect(selected()).toBe("fern")
+  })
+
+  test("Space or Enter on a stop with nothing to open is left alone", async () => {
+    mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
+    const { fern } = await plots()
+    fern.querySelector("[data-opens]")!.remove()
+    fern.focus()
+    expect(fireEvent.keyDown(fern, { key: " " })).toBe(true)
+    expect(fireEvent.keyDown(fern, { key: "Enter" })).toBe(true)
+  })
+
   test("N goes to the next line that needs you, and on round", async () => {
     mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
     await plots()

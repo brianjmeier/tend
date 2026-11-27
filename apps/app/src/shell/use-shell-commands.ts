@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 
 import { TendyId as TendyIdKind, type TendyId } from "../../../../packages/protocol/src/index"
-import { inGardenBody, opensOn } from "../frame/reach"
+import { inGardenBody, nextFrom, opensOn } from "../frame/reach"
 import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./keys"
 
 export const rowTendyOf = (target: EventTarget | null): TendyId | null => {
@@ -17,7 +17,7 @@ export const useShellCommands = (command: (order: ShellCommand, target: EventTar
   useEffect(() => {
     const answer = (event: KeyboardEvent) => {
       const order = shellCommandOf(event, { letters: ownsLetters(event.target), owner: ownerOf(event.target), row: rowTendyOf(event.target) !== null, garden: inGardenBody(event.target), opens: opensOn(event.target) })
-      if (order === null) return
+      if (order === null || (order.kind === "move" && nextFrom(event.target, order.direction) === null)) return
       event.preventDefault()
       event.stopPropagation()
       commands.current(order, event.target)

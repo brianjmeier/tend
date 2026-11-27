@@ -45,17 +45,24 @@ export const inGardenBody = (target: EventTarget | null): boolean => {
 }
 
 export const opensOn = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement) || !target.hasAttribute("data-stop")) return false
-  return target.tagName !== "BUTTON"
+  if (!(target instanceof HTMLElement) || !target.hasAttribute("data-stop") || target.tagName === "BUTTON") return false
+  return pressIn(target.querySelector<HTMLElement>("[data-opens]")) !== null
+}
+
+const restsOn = (target: EventTarget | null): boolean => target === document.body || target === gardenBody()
+
+export const nextFrom = (target: EventTarget | null, direction: Direction): HTMLElement | null => {
+  const from = target instanceof HTMLElement && target.hasAttribute("data-stop") ? target : null
+  if (from === null && !restsOn(target)) return null
+  const stops = stopsHere()
+  const at = from === null ? -1 : stops.indexOf(from)
+  const next = nextStop(stops.map(boxOf), at < 0 ? null : at, direction)
+  return next === null ? null : (stops[next] ?? null)
 }
 
 export const moveFrom = (target: EventTarget | null, direction: Direction): void => {
-  const stops = stopsHere()
-  const from = stopAt(target)
-  const at = from === null ? -1 : stops.indexOf(from)
-  const next = nextStop(stops.map(boxOf), at < 0 ? null : at, direction)
-  const to = next === null ? undefined : stops[next]
-  if (to !== undefined) focusOn(to)
+  const to = nextFrom(target, direction)
+  if (to !== null) focusOn(to)
 }
 
 export const openStop = (target: EventTarget | null): void => {
