@@ -487,13 +487,14 @@ describe("the registry over several folders", () => {
     expect([toolkits.tool(CallName.spelled("lamp.dim"))?.says, roles.listing(RoleId.spelled("peeker")).map((one) => one.call)]).toEqual(["Dims the lamp.", ["shelf.peek"]] as never)
   })
 
-  test("an id in two folders is refused, naming both files, for a toolkit and for a role", async () => {
+  test("an id in your folder that the shipped folder holds is refused for yours alone, naming it, for a toolkit and for a role", async () => {
     const toolkit = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/mine/toolkits/shelf/index.ts": { default: shelf } })
     const role = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/mine/roles/gardener.ts": { default: bare(GARDENER, ["shelf.peek"]) } })
-    expect([await loadRegistry(toolkit.files, toolkit.load, ["/code", "/mine"], []), await loadRegistry(role.files, role.load, ["/code", "/mine"], [])]).toEqual([
-      { kind: "refused", why: "/code/toolkits/shelf.ts and /mine/toolkits/shelf/index.ts are both the toolkit shelf" },
-      { kind: "refused", why: "/code/roles/gardener.ts and /mine/roles/gardener.ts are both the role gardener" },
-    ])
+    const refusedIn = (loaded: Loaded) => (loaded.kind === "loaded" ? loaded.refused : loaded.why)
+    expect([refusedIn(await loadRegistry(toolkit.files, toolkit.load, ["/code", "/mine"], [])), refusedIn(await loadRegistry(role.files, role.load, ["/code", "/mine"], []))]).toEqual([
+      [{ entry: "/mine/toolkits/shelf/index.ts", name: "toolkits/shelf", why: "has the id shelf, as a toolkit of Tend's own does: give it an id of its own" }],
+      [{ entry: "/mine/roles/gardener.ts", name: "roles/gardener.ts", why: "has the id gardener, as a role of Tend's own does: give it an id of its own" }],
+    ] as never)
   })
 
   test("the Gardener is looked for over every folder: one in yours alone loads, one in none is refused naming each roles folder", async () => {
