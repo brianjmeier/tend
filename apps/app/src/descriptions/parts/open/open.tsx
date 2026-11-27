@@ -17,7 +17,7 @@ export const DrawnOpen = drawn(Open, ({ props }) => {
       {(live) => {
         const command = OPENED_BY[props.page]
         return (
-          <PressButton look="ghost" glyph={props.glyph} word={props.word} onPress={() => void live.act({ kind: "open", subject })}>
+          <PressButton look="ghost" glyph={props.glyph} word={props.word} aria-current={live.inView.kind === "page" && live.inView.page === props.page ? "page" : undefined} onPress={() => void live.act({ kind: "open", subject })}>
             {command === null ? null : <KeyHint command={command} />}
           </PressButton>
         )

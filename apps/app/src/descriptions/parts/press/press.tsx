@@ -16,7 +16,7 @@ const TOAST_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-toast-fo
 const LOOKS: Readonly<Record<PressLook, string>> = {
   plain: cx("border-line bg-card text-ink enabled:hover:border-line-strong enabled:hover:bg-turn enabled:active:bg-paper-deep disabled:text-muted", FOCUS_RING),
   primary: cx("border-transparent bg-accent text-accent-foreground enabled:hover:opacity-90 disabled:border-line disabled:bg-paper-deep disabled:text-muted", STANDING_OFF_RING),
-  ghost: cx("border-transparent bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink", FOCUS_RING),
+  ghost: cx("border-transparent bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink", FOCUS_RING),
   toast: cx(TOAST_FOCUS_RING, "border-transparent bg-toast-raised text-toast-ink hover:bg-toast-high"),
   "toast-quiet": cx(TOAST_FOCUS_RING, "border-transparent bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink"),
 }

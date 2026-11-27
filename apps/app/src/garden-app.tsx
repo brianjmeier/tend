@@ -73,7 +73,7 @@ import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabKey, tabsOf, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
-import { openingOf, TAB_ICON, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
+import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel } from "./terminal/panel"
@@ -253,7 +253,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
   const board = boardFor(tabs.tabs.active)
   const onScreen = board === null ? home.id : board.of
-  const inView: InView = board === null ? { kind: "page", word: tabs.tabs.labelOf(tabs.tabs.active), glyph: TAB_ICON[tabs.tabs.active.kind] } : GARDEN_IN_VIEW
+  const inView: InView = board === null ? { kind: "page", page: tabs.tabs.active.kind } : GARDEN_IN_VIEW
   const { talk: talkInFrame } = frameState
   useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
