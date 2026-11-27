@@ -185,7 +185,9 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
   }
 
   const listedFor = (garden: TendyId, id: SettingId, declared: Declared): Seen => {
-    const found = options.far(garden)?.find((one) => one.id === id)
+    const far = options.far(garden)
+    if (far === null) return { ...fallen(declared), from: { kind: "unheard", at: garden } }
+    const found = far.find((one) => one.id === id)
     return found === undefined ? fallen(declared) : { value: found.value, from: found.from, items: found.items }
   }
 
@@ -319,7 +321,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       if (declared === undefined || declared.control.kind === "secret") return null
       const doc = writer.doc()
       const read = seen((key) => doc.part(key), garden, id, declared)
-      return { chosen: read.from.kind === "default" ? null : read.value, default: declared.default }
+      return { chosen: read.from.kind === "default" || read.from.kind === "unheard" ? null : read.value, default: declared.default }
     },
     one: (garden, id) => {
       const declared = declarationsNow().get(id)

@@ -104,6 +104,7 @@ const fromWords = (from: From, place: Place): string | null => {
   if (from.kind === "default") return null
   if (isHere(from, place.here)) return "Set here"
   if (from.kind === "machine") return "Set on this machine"
+  if (from.kind === "unheard") return `${place.nameOf(from.at)} cannot be heard from this machine, so this is the default`
   return `From ${place.nameOf(from.at)}`
 }
 
