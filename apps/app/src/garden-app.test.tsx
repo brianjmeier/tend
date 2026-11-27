@@ -2575,3 +2575,61 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     expect(field(within(head()).getByRole("heading", { level: 1 }))?.value).toBe("moss")
   })
 })
+
+describe("a press on a garden's board reaches the daemon through the page", () => {
+  const PLAN = "plan"
+  const merge = { kind: "press", label: "Merge", tool: "pr.merge", input: { pr: 42 }, open: ["method"], glyph: null } as const
+  const ping = { kind: "press", label: "Ping", tool: "pr.ping", input: {}, open: [], glyph: null } as const
+  const pressing = (): Data => {
+    const data = fixture()
+    return { ...data, drawn: data.drawn.map((one) => (one.by === MOSS && one.region === PLAN ? { ...one, view: { kind: "stack", items: [ping, merge] } } : one)) }
+  }
+  const pressScript: Script = {
+    ...NO_TRANSCRIPT,
+    "boards.fields": () => answered([{ name: "method", required: true, says: null, takes: { kind: "choice", of: ["squash", "rebase"] } }]),
+    "boards.press": () => answered({ kind: "done", done: { merged: 42 } }),
+  }
+  const planButton = (name: string): HTMLElement => within(region(PLAN)).getByRole("button", { name })
+
+  test("a region's press with no open field sends boards.press with the board, the region, its place, its label, its tool and its input, and shows that it ran", async () => {
+    const { client } = mountedIn(MOSS, { stream: [pressing()], script: pressScript })
+    await waitFor(() => planButton("Ping"))
+    await act(async () => fireEvent.click(planButton("Ping")))
+    await waitFor(() => expect(callsTo(client, "boards.press")).toEqual([{ board: { kind: "tendy", tendy: MOSS }, region: PLAN, at: 0, label: "Ping", tool: "pr.ping", input: {} }]))
+    await waitFor(() => expect(region(PLAN).querySelector('[data-press="0"] [data-ran]')?.getAttribute("aria-hidden")).toBeNull())
+  })
+
+  test("a press with an open field asks boards.fields what it takes, then sends what is chosen in it", async () => {
+    const { client } = mountedIn(MOSS, { stream: [pressing()], script: pressScript })
+    await waitFor(() => expect(region(PLAN).querySelector("select")).not.toBeNull())
+    expect(callsTo(client, "boards.fields")).toEqual([{ board: { kind: "tendy", tendy: MOSS }, tool: "pr.merge" }])
+    fireEvent.change(region(PLAN).querySelector("select")!, { target: { value: "rebase" } })
+    await act(async () => fireEvent.click(planButton("Merge")))
+    await waitFor(() => expect(callsTo(client, "boards.press")).toEqual([{ board: { kind: "tendy", tendy: MOSS }, region: PLAN, at: 1, label: "Merge", tool: "pr.merge", input: { pr: 42, method: "rebase" } }]))
+  })
+
+  test("a press the daemon refuses says why under it", async () => {
+    mountedIn(MOSS, { stream: [pressing()], script: { ...pressScript, "boards.press": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "pr 42 is closed" } }) } })
+    await waitFor(() => planButton("Ping"))
+    await act(async () => fireEvent.click(planButton("Ping")))
+    await waitFor(() => expect(region(PLAN).querySelector("[data-press-refused]")?.textContent).toBe("pr 42 is closed"))
+  })
+
+  test("the repository line's way back writes the garden's own repository as settings.write, and a refusal is told on the line", async () => {
+    const data = fixture()
+    const own = { ...data, repositories: data.repositories.map((one) => (one.garden === MOSS ? { ...one, from: { kind: "chosen", at: MOSS } as const } : one)) }
+    const { client } = mountedIn(MOSS, { stream: [own], script: { ...NO_TRANSCRIPT, "settings.write": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "the shelf is gone" } }) } })
+    const line = await waitFor(() => document.querySelector("[data-repository-line]") as HTMLElement)
+    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Use what is above" })))
+    await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: MOSS, id: "repository", path: [], value: null }]))
+    await waitFor(() => expect(within(document.querySelector("[data-repository-line]") as HTMLElement).getByRole("alert").textContent).toBe("the shelf is gone"))
+  })
+
+  test("the repository line's Change browses the garden's own machine as folders.list", async () => {
+    const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "folders.list": () => answered({ at: "/Users/you", folders: ["code"], known: [] }) } })
+    const line = await waitFor(() => document.querySelector("[data-repository-line]") as HTMLElement)
+    fireEvent.click(within(line).getByRole("button", { name: "Change" }))
+    await waitFor(() => body().getByRole("option", { name: "code" }))
+    expect(callsTo(client, "folders.list")[0]).toEqual({ on: { kind: "garden", garden: MOSS }, at: "/Users/you/code/shelf" })
+  })
+})
