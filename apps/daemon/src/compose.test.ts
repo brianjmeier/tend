@@ -1207,6 +1207,31 @@ describe("appearance is a setting of the machine whose daemon the page talks to 
   })
 })
 
+describe("Home's Tendy over other windows is a setting of the machine whose daemon the page talks to", () => {
+  type Listed = readonly { readonly setting: { readonly id: string; readonly value: Json }; readonly from: { readonly kind: string } }[]
+  const overlayIn = (body: unknown) => (body as Listed).filter((one) => one.setting.id.startsWith("overlay.")).map((one) => [one.setting.id, one.setting.value, one.from.kind])
+
+  test("it is off with Control, Option and Space until changed, takes only on or off and a combination with a modifier, and is never a garden's", async () => {
+    const daemon = await posted(POST_TOOL)
+    const home = await homeOf(daemon)
+    const before = overlayIn((await rpc(daemon, "settings.listHere", daemon.app, {})).body)
+    const written = await Promise.all([
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.on", path: [], value: "on" }),
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.keys", path: [], value: "Command+Shift+KeyK" }),
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.on", path: [], value: "yes" }),
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.keys", path: [], value: "Space" }),
+      rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "overlay.on", path: [], value: "on" }),
+    ])
+    const after = overlayIn((await rpc(daemon, "settings.listHere", daemon.app, {})).body)
+    await daemon.stop()
+    expect([before, written.map((one) => kindOfBody(one.body)), after]).toEqual([
+      [["overlay.on", "off", "default"], ["overlay.keys", "Control+Option+Space", "default"]],
+      ["done", "done", "refused invalid", "refused invalid", "refused invalid"],
+      [["overlay.on", "on", "machine"], ["overlay.keys", "Command+Shift+KeyK", "machine"]],
+    ])
+  })
+})
+
 describe("the models the person picked lately are kept by the daemon the page talks to, and by no other", () => {
   const recentsOf = async (daemon: Daemon) => (await rpc(daemon, "models.recents", daemon.app, {})).body
 
@@ -4454,7 +4479,7 @@ export default defineToolkit({
     const again = await socketOf(await composedAs(UNTOLD, under, []), under)
     const after = await linesOf(again)
     await again.stop()
-    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local" }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["mcpProxy.servers", [], false], ["code.own", "", false], ["phone.on", "off", false], ["phone.relay", "", false]], []])
+    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local" }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["mcpProxy.servers", [], false], ["code.own", "", false], ["phone.on", "off", false], ["phone.relay", "", false], ["overlay.on", "off", false], ["overlay.keys", "Control+Option+Space", false]], []])
   })
 
   test("Home started on devbox from the dialing daemon's socket runs there, and the dialing daemon's data shows the tree; asked again on either socket for either machine it is refused naming devbox", async () => {

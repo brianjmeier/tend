@@ -1,4 +1,5 @@
 import { ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Automations, type From, type GardenRepository, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
+import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -25,6 +26,15 @@ export const APPEARANCE = SettingId.spelled("appearance")
 export const MODELS_RELEASE = SettingId.spelled("models.release")
 
 export const CODE_OWN = SettingId.spelled("code.own")
+
+export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING)
+
+export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING)
+
+export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
+  { id: OVERLAY_ON, label: "Home's Tendy over your other windows", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: overlayOnRefusal },
+  { id: OVERLAY_KEYS, label: "The keys that open Home's Tendy", default: OVERLAY_KEYS_DEFAULT, control: { kind: "text", trims: true }, refuses: keysRefusal },
+]
 
 export const CODE_OWN_SETTING: SettingDecl = {
   id: CODE_OWN,
