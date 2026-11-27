@@ -435,4 +435,15 @@ describe("the route picker draws each program's mark", () => {
     const heading = within(dialog).getByText("Models of claude-code-devbox")
     expect(markBeside(heading.parentElement ?? heading)).toBe(markOf("claude-code"))
   })
+
+  test("a long program name in a heading wraps whole rather than being cut, with the mark beside its first line", () => {
+    const long = "claude-code-devbox-secondary-for-the-weekend-work"
+    const { dialog } = shown(READ({ ...MARKED, entries: [{ ...entry(long, true, listed([OPUS])), kind: "claude-code" }] }), picked(long, null, null), "none")
+    const heading = within(dialog).getByText(`Models of ${long}`)
+    const cuts = ["truncate", "text-ellipsis", "whitespace-nowrap", "overflow-hidden", "line-clamp"]
+    for (const part of [heading, heading.parentElement ?? heading]) expect(cuts.filter((cut) => part.className.includes(cut))).toEqual([])
+    expect(heading.className).toContain("[overflow-wrap:anywhere]")
+    expect(heading.textContent).toBe(`Models of ${long}`)
+    expect(markBeside(heading.parentElement ?? heading)).toBe(markOf("claude-code"))
+  })
 })
