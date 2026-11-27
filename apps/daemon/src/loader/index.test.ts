@@ -109,7 +109,7 @@ const beat = async (clock: ManualClock): Promise<void> => {
   await drain()
 }
 
-const refusalsIn = (state: CodeState): readonly string[] => state.folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))
+const refusalsIn = (state: CodeState): readonly string[] => state.folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : folder.refused.map((one) => `${folder.folder.path}/${one.name}: ${one.why}`)))
 
 const shapeOf = (state: CodeState): readonly (readonly string[])[] => state.folders.map((folder) => [folder.folder.kind, folder.folder.path, folder.kind])
 
@@ -257,14 +257,14 @@ describe("the loader over your folder beside the shipped one", () => {
   const LIGHTER = roleFile("lighter", ["lamp.on", "shelf.peek"])
   const lighterCalls = (registry: Registry): readonly string[] => registry.listing(RoleId.spelled("lighter")).map((one) => one.call)
 
-  test("your folder refused at the start, by a broken file or by an id the shipped folder holds, still loads the shipped code, and the refusal is kept in words for your folder alone", async () => {
+  test("an entry of your folder refused at the start, by a broken file or by an id the shipped folder holds, is refused by name while the shipped code loads, and the refusal is kept in words for your folder alone", async () => {
     const broken = await planted({ "/mine/toolkits/lamp.ts": "{ not code" }, [], BOTH)
     const clash = await planted({ "/mine/toolkits/shelf.ts": toolkitFile("shelf", ["peek"], null) }, [], BOTH)
     broken.stop.abort()
     clash.stop.abort()
     expect([builderCalls(broken.code.now()), builderCalls(clash.code.now())]).toEqual([["shelf.peek"], ["shelf.peek"]])
-    expect([broken.code.state().kind, shapeOf(broken.code.state())]).toEqual(["refused", [["shipped", "/code", "current"], ["yours", "/mine", "refused"]]])
-    expect([refusalsIn(broken.code.state()).map((why) => why.split(":")[0]), refusalsIn(clash.code.state())]).toEqual([["/mine/toolkits/lamp.ts"], ["/code/toolkits/shelf.ts and /mine/toolkits/shelf.ts are both the toolkit shelf"]])
+    expect([broken.code.state().kind, shapeOf(broken.code.state())]).toEqual(["current", [["shipped", "/code", "current"], ["yours", "/mine", "current"]]])
+    expect([refusalsIn(broken.code.state()).map((why) => why.split(":")[0]), refusalsIn(clash.code.state())]).toEqual([["/mine/toolkits/lamp.ts"], ["/mine/toolkits/shelf.ts: has the id shelf, as a toolkit of Tend's own does: give it an id of its own"]])
   })
 
   test("a later fix in your folder loads after the next beat, with no restart, heard once, and every folder is current", async () => {
@@ -278,14 +278,14 @@ describe("the loader over your folder beside the shipped one", () => {
     expect([lighterCalls(code.now()), builderCalls(code.now()), heard.length, code.state().kind, shapeOf(code.state())]).toEqual([["lamp.on", "shelf.peek"], ["shelf.peek"], 1, "current", [["shipped", "/code", "current"], ["yours", "/mine", "current"]]])
   })
 
-  test("a broken edit in your folder keeps the code that ran, yours in it, and says so for your folder alone", async () => {
+  test("a broken edit in your folder keeps the last good version of the entry that broke, and says so for that entry alone", async () => {
     const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER }, [], BOTH)
     const heard: Registry[] = []
     code.watch((registry) => heard.push(registry), stop.signal)
     await write(files, "/mine/roles/lighter.ts", roleFile("lighter", ["lamp.off"]))
     await beat(clock)
     stop.abort()
-    expect([lighterCalls(code.now()), heard.length, shapeOf(code.state()), refusalsIn(code.state())]).toEqual([["lamp.on", "shelf.peek"], 0, [["shipped", "/code", "current"], ["yours", "/mine", "refused"]], ["/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has"]])
+    expect([lighterCalls(code.now()), heard.length, shapeOf(code.state()), refusalsIn(code.state())]).toEqual([["lamp.on", "shelf.peek"], 1, [["shipped", "/code", "current"], ["yours", "/mine", "current"]], ["/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has; the last version that loaded runs until this one does"]])
   })
 
   test("an entry of yours that served, edited into one that does not build, is listed refused and its last good version serves on; an entry edited beside it serves its new version, and the next good edit clears the refusal", async () => {
@@ -457,7 +457,7 @@ describe("the loader asks which folders on every beat", () => {
     expect([loaded.kind, touched.length > 0, touched.filter((path) => path !== "/code" && !path.startsWith("/code/"))]).toEqual(["loaded", true, []])
   })
 
-  test("a list changed to a folder that is refused takes what joins, not the code that ran before, and names the new folder", async () => {
+  test("a list changed to a folder whose entry is refused takes what joins, not the code that ran before, and names the entry in the new folder", async () => {
     const { fake, asked } = await sown()
     asked.folders = ["/code", "/mine"]
     const stop = new AbortController()
@@ -466,7 +466,7 @@ describe("the loader asks which folders on every beat", () => {
     asked.folders = ["/code", "/other"]
     await beat(fake.clock)
     stop.abort()
-    expect([roleIds(loaded.code), shapeOf(loaded.code.state()), refusalsIn(loaded.code.state()).map((why) => why.split(":")[0])]).toEqual([["gardener"], [["shipped", "/code", "current"], ["yours", "/other", "refused"]], ["/other/roles/broken.ts"]])
+    expect([roleIds(loaded.code), shapeOf(loaded.code.state()), refusalsIn(loaded.code.state()).map((why) => why.split(":")[0])]).toEqual([["gardener"], [["shipped", "/code", "current"], ["yours", "/other", "current"]], ["/other/roles/broken.ts"]])
   })
 
   test("a folder named that is not there yet is refused, and joined on the beat after it appears", async () => {

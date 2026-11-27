@@ -492,8 +492,8 @@ describe("the registry over several folders", () => {
     const role = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/mine/roles/gardener.ts": { default: bare(GARDENER, ["shelf.peek"]) } })
     const refusedIn = (loaded: Loaded) => (loaded.kind === "loaded" ? loaded.refused : loaded.why)
     expect([refusedIn(await loadRegistry(toolkit.files, toolkit.load, ["/code", "/mine"], [])), refusedIn(await loadRegistry(role.files, role.load, ["/code", "/mine"], []))]).toEqual([
-      [{ entry: "/mine/toolkits/shelf/index.ts", name: "toolkits/shelf", why: "has the id shelf, as a toolkit of Tend's own does: give it an id of its own" }],
-      [{ entry: "/mine/roles/gardener.ts", name: "roles/gardener.ts", why: "has the id gardener, as a role of Tend's own does: give it an id of its own" }],
+      [{ entry: "/mine/toolkits/shelf/index.ts", name: "toolkits/shelf", why: "has the id shelf, as a toolkit of Tend's own does: give it an id of its own", needs: null }],
+      [{ entry: "/mine/roles/gardener.ts", name: "roles/gardener.ts", why: "has the id gardener, as a role of Tend's own does: give it an id of its own", needs: null }],
     ] as never)
   })
 
@@ -538,7 +538,7 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
     const { files, load } = await planted({ ...SHIPPED_CODE, "/mine/toolkits/lamp.ts": { default: lit }, "/mine/toolkits/kettle.ts": { default: { ...lit, id: ToolkitId.spelled("kettle"), name: "" } } })
     const loaded = await loadRegistry(files, load, ["/code", "/mine"], [])
     if (loaded.kind === "refused") throw new Error(loaded.why)
-    expect([loaded.refused, await loaded.registry.tool(CallName.spelled("lamp.light"))?.call({} as never, {}), loaded.registry.toolkit(ToolkitId.spelled("kettle"))]).toEqual([[{ entry: "/mine/toolkits/kettle.ts", name: "toolkits/kettle.ts", why: NAMELESS }], done("lit", true), null] as never)
+    expect([loaded.refused, await loaded.registry.tool(CallName.spelled("lamp.light"))?.call({} as never, {}), loaded.registry.toolkit(ToolkitId.spelled("kettle"))]).toEqual([[{ entry: "/mine/toolkits/kettle.ts", name: "toolkits/kettle.ts", why: NAMELESS, needs: null }], done("lit", true), null] as never)
   })
 
   test("a role that carries or picks a tool of a refused toolkit is refused naming the toolkit's entry, and a role that needs nothing refused still loads", async () => {

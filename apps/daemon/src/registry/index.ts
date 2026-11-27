@@ -39,7 +39,7 @@ export type FolderCame = { readonly names: FolderNames; readonly toolkits: reado
 
 export type CameFrom = (folder: string) => FolderCame
 
-export type EntryRefused = { readonly entry: string; readonly name: string; readonly why: string }
+export type EntryRefused = { readonly entry: string; readonly name: string; readonly why: string; readonly needs: string | null }
 
 export type Loaded = { readonly kind: "loaded"; readonly registry: Registry; readonly from: CameFrom; readonly refused: readonly EntryRefused[] } | { readonly kind: "refused"; readonly why: string }
 
@@ -128,13 +128,13 @@ type Held = { readonly code: string; readonly at: string | null; readonly yours:
 
 export const entryName = (code: string, path: string): string => path.slice(code.length + 1).replace(/\/index\.ts$/, "")
 
-type Refusal = { readonly entry: Entry; readonly why: string; readonly id: string | null }
+type Refusal = { readonly entry: Entry; readonly why: string; readonly id: string | null; readonly needs: string | null }
 
 type Tried<T> = { readonly kind: "found"; readonly found: Found<T> } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 const refusedAs = <T>(entry: Entry, why: string, id: string | null): Tried<T> => {
   if (!entry.yours) throw new Refused(`${entry.path} ${why}`)
-  return { kind: "refused", refusal: { entry, why, id } }
+  return { kind: "refused", refusal: { entry, why, id, needs: null } }
 }
 
 const tried = async <T extends { readonly id: string }>(load: Load, entry: Entry, shape: Shape<T>): Promise<Tried<T>> => {
@@ -166,7 +166,7 @@ const placed = <T extends { readonly id: string }>(all: readonly Found<T>[], wha
     const why = clashWords(id, what, shipped.length === 1, provided.has(id), yours)
     if (shipped.length === 1) found.set(id, shipped[0]!)
     if (shipped.length === 0 && why === null) found.set(id, yours[0]!)
-    if (why !== null) refused.push(...yours.map((entry) => ({ entry, why, id })))
+    if (why !== null) refused.push(...yours.map((entry) => ({ entry, why, id, needs: null })))
   }
   return { found, refused }
 }
@@ -225,32 +225,32 @@ const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: read
 
 type Missing = (id: string) => string | null
 
-const holderWords = (missing: Missing, id: string): string | null => {
+type Said = { readonly why: string; readonly needs: string | null }
+
+const own = (why: string): Said => ({ why, needs: null })
+
+const saidOf = (missing: Missing, id: string, says: string, otherwise: string): Said => {
   const holder = missing(id)
-  return holder === null ? null : `, and ${holder}, which holds it, is refused`
+  return holder === null ? own(`${says}${otherwise}`) : { why: `${says}, and ${holder}, which holds it, is refused`, needs: holder }
 }
 
-const carryRefusal = (toolkits: ReadonlyMap<string, Toolkit>, missing: Missing, role: RoleId, id: ToolkitId): readonly string[] => {
+const carryRefusal = (toolkits: ReadonlyMap<string, Toolkit>, missing: Missing, role: RoleId, id: ToolkitId): readonly Said[] => {
   const carried = toolkits.get(id)
-  const held = holderWords(missing, id)
-  if (carried === undefined && held !== null) return [`${role} carries ${id}${held}`]
-  if (carried === undefined) return [`${role} carries ${id}, which no toolkit is: the closest is ${closest(id, toolkits.keys()).join(", ")}`]
-  return carried.base === false ? [] : [baseCarryWords(role, carried)]
+  if (carried === undefined) return [saidOf(missing, id, `${role} carries ${id}`, `, which no toolkit is: the closest is ${closest(id, toolkits.keys()).join(", ")}`)]
+  return carried.base === false ? [] : [own(baseCarryWords(role, carried))]
 }
 
 const toolkitsIn = (toolkits: ReadonlyMap<string, Toolkit>) => ({ toolkit: (id: ToolkitId): Toolkit | null => toolkits.get(id) ?? null })
 
-const fillRefusals = (toolkits: ReadonlyMap<string, Toolkit>, missing: Missing, filler: Toolkit): readonly string[] => {
+const fillRefusals = (toolkits: ReadonlyMap<string, Toolkit>, missing: Missing, filler: Toolkit): readonly Said[] => {
   const opens = [...toolkits.values()].flatMap((toolkit) => Object.keys(toolkit.opens).map((name) => callName(toolkit.id, name as ToolName)))
   return Object.values(filler.parts).flatMap((part) =>
     Object.keys(part.fills).flatMap((key) => {
       const call = key as CallName
       const open = openOfCall(toolkitsIn(toolkits), call)
       const says = `${filler.id}'s part ${part.name} fills ${call}`
-      const held = holderWords(missing, toolkitOf(call))
-      if (open === null && held !== null) return [`${says}${held}`]
-      if (open === null) return [`${says}, which is no open tool: the closest is ${closest(call, opens).join(", ")}`]
-      return sameSchema(open.input, part.fills[key]!.input) ? [] : [`${says} taking another input than ${call}, which ${toolkitOf(call)} declares`]
+      if (open === null) return [saidOf(missing, toolkitOf(call), says, `, which is no open tool: the closest is ${closest(call, opens).join(", ")}`)]
+      return sameSchema(open.input, part.fills[key]!.input) ? [] : [own(`${says} taking another input than ${call}, which ${toolkitOf(call)} declares`)]
     }),
   )
 }
@@ -283,7 +283,7 @@ const componentRefusals = (toolkit: Toolkit, catalogue: Catalogue): readonly str
     return refusal === null ? [] : [refusal]
   })
 
-type Problem = { readonly entry: Entry; readonly why: string }
+type Problem = { readonly entry: Entry; readonly why: string; readonly needs: string | null }
 
 type Checked = { readonly toolkits: ReadonlyMap<string, Found<Toolkit>>; readonly roles: ReadonlyMap<string, Found<Role>> }
 
@@ -292,19 +292,19 @@ const problemsOf = (checked: Checked, provided: readonly Toolkit[], refused: Mis
   const missing: Missing = (id) => (toolkits.has(id) ? null : refused(id))
   const found = [...checked.toolkits.values()]
   const roles = [...checked.roles.values()]
-  const at = (entry: Entry, whys: readonly string[]): readonly Problem[] => whys.map((why) => ({ entry, why }))
+  const at = (entry: Entry, said: readonly Said[]): readonly Problem[] => said.map((one) => ({ entry, ...one }))
   const catalogue = loadedCatalogue(toolkits.values())
   const provider = (id: string): Entry => checked.toolkits.get(id) ?? { code: "", path: `the toolkit ${id} the daemon provides`, yours: false }
   const tool = (call: CallName): Tool | null => toolOfCall(toolkitsIn(toolkits), call)
-  const unknownWords = (role: Role, call: CallName): string => `${role.id} picks ${call}${holderWords(missing, toolkitOf(call)) ?? ", which no toolkit has"}`
+  const unknownWords = (role: Role, call: CallName): Said => saidOf(missing, toolkitOf(call), `${role.id} picks ${call}`, ", which no toolkit has")
   const declared = componentCatalogue(toolkits.values())
   const stages: readonly (() => readonly Problem[])[] = [
     () => found.flatMap((one) => at(one, fillRefusals(toolkits, missing, one.value))),
-    () => [...toolkits.values()].flatMap((toolkit) => at(provider(toolkit.id), componentRefusals(toolkit, catalogue))),
+    () => [...toolkits.values()].flatMap((toolkit) => at(provider(toolkit.id), componentRefusals(toolkit, catalogue).map(own))),
     () => roles.flatMap((one) => at(one, one.value.tools.filter((call) => tool(call) === null && openOfCall(toolkitsIn(toolkits), call) === null).map((call) => unknownWords(one.value, call)))),
-    () => roles.flatMap((one) => at(one, basePicks(one.value, toolkits.values()))),
+    () => roles.flatMap((one) => at(one, basePicks(one.value, toolkits.values()).map(own))),
     () => roles.flatMap((one) => at(one, one.value.carries.flatMap((id) => carryRefusal(toolkits, missing, one.value.id, id)))),
-    () => roles.flatMap((one) => at(one, [boardRefusal(one.value, declared)].filter((why) => why !== null))),
+    () => roles.flatMap((one) => at(one, [boardRefusal(one.value, declared)].filter((why) => why !== null).map(own))),
   ]
   return stages.map((stage) => stage()).find((problems) => problems.length > 0) ?? []
 }
@@ -332,7 +332,7 @@ const checkedOf = (start: Checked, earlier: readonly Refusal[], provided: readon
     if (shipped !== null) throw shipped
     const paths = new Set(problems.map((one) => one.entry.path))
     const ids = new Map([...checked.toolkits.values(), ...checked.roles.values()].map((one) => [one.path, one.value.id] as const))
-    refused = [...refused, ...problems.map((one) => ({ entry: one.entry, why: one.why, id: ids.get(one.entry.path) ?? null }))]
+    refused = [...refused, ...problems.map((one) => ({ entry: one.entry, why: one.why, id: ids.get(one.entry.path) ?? null, needs: one.needs }))]
     checked = { toolkits: without(checked.toolkits, paths), roles: without(checked.roles, paths) }
     problems = problemsOf(checked, provided, missingIn(refused))
   }
@@ -340,7 +340,7 @@ const checkedOf = (start: Checked, earlier: readonly Refusal[], provided: readon
 }
 
 const refusedOf = (refusals: readonly Refusal[]): readonly EntryRefused[] =>
-  refusals.map((one) => ({ entry: one.entry.path, name: entryName(one.entry.code, one.entry.path), why: one.why })).sort((a, b) => a.entry.localeCompare(b.entry))
+  refusals.map((one) => ({ entry: one.entry.path, name: entryName(one.entry.code, one.entry.path), why: one.why, needs: one.needs })).sort((a, b) => a.entry.localeCompare(b.entry))
 
 export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[]): Promise<Loaded> => {
   try {
