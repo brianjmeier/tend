@@ -645,7 +645,7 @@ function InsideLine(props: LineProps) {
   const { fold: folding } = useListing()
   const { words, state, stateWords, waiting, item, ground } = useItem(props)
   return (
-    <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center touch:h-11")} style={{ paddingLeft: insetOf(depth) }}>
+    <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex min-h-[26px] items-center py-[3px] touch:min-h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
       {fold === "leaf" ? null : <FoldButton folded={fold === "folded"} onFold={(next) => folding(row.id, next)} className="absolute -ml-[15px]" />}
       <span data-said={state} className={cx("min-w-0 flex-1 [overflow-wrap:anywhere]", WORDS_VOICE[state])}>
@@ -663,7 +663,7 @@ function HelperLine(props: LineProps) {
   const { row, depth } = props.line
   const { state, stateWords, item, ground } = useItem(props)
   return (
-    <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center gap-[6px] touch:h-11")} style={{ paddingLeft: insetOf(depth) }}>
+    <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex min-h-[26px] items-center gap-[6px] py-[3px] touch:min-h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
       <span data-said={state} className={cx("min-w-0 [overflow-wrap:anywhere]", WORDS_VOICE[state])}>
         {row.name}
