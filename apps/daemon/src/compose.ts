@@ -47,7 +47,7 @@ import { foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
-import { ANYTHING, LADDERS_LIST, laddersIn, laddersRefusal, models, type FallbackMap, type ModelsOptions, type Usable } from "./models/index"
+import { ANYTHING, LADDERS_LIST, laddersIn, laddersRefusal, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
 import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
@@ -297,7 +297,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
   const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
-  const laddersFor = (garden: TendyId): readonly FallbackMap[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
+  const laddersFor = (garden: TendyId): readonly FallbackItem[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy)
     return entry === null ? tendy : standsIn(entry)

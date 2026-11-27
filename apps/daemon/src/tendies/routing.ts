@@ -26,6 +26,8 @@ export type Routing = {
   forget(tendy: TendyId): void
 }
 
+type Move = Extract<Decision, { readonly kind: "move" }>
+
 const REFUSED: Readonly<Record<ModelRefusal["kind"], string>> = {
   spent: "is spent",
   "spend-limit": "reached its spend limit",
@@ -101,8 +103,9 @@ export const routing = (options: RoutingOptions): Routing => {
     ticking.clear(tendy, "retry")
   }
 
-  const landed = async (tendy: TendyId, from: Route, to: Route, why: Why): Promise<void> => {
-    await models.moved(tendy, from, to, why)
+  const landed = async (tendy: TendyId, from: Route, move: Move): Promise<void> => {
+    const { to, why } = move
+    await models.moved(tendy, from, to, why, move.wanted)
     ticking.clear(tendy, "wake")
     await conversations.of(tendy)?.switched(from, to, [movedWords(from, to, why)])
     const free = why.kind === "left" ? models.freeAt(accountOf(from)) : null
@@ -115,31 +118,32 @@ export const routing = (options: RoutingOptions): Routing => {
     await route(tendy, why.kind === "left" ? { kind: "refused", refusal: why.refusal } : IDLE)
   }
 
-  const switchTo = (tendy: TendyId, from: Route, to: Route, why: Why, handover: Handover): void => {
+  const switchTo = (tendy: TendyId, from: Route, move: Move, handover: Handover): void => {
+    const { to, why } = move
     ticking.clear(tendy, "retry")
     void ticking
       .release(accountOf(to), () => turns.switch(tendy, to, handover))
       .then((refusal) => {
-        if (refusal === null) inOrder(() => landed(tendy, from, to, why))
+        if (refusal === null) inOrder(() => landed(tendy, from, move))
         else if (refusal.kind.kind !== "gone") inOrder(() => unmoved(tendy, to, why))
       })
       .catch((error: unknown) => report(`moving ${tendy}`, error))
   }
 
-  const handedOver = async (tendy: TendyId, from: Route, to: Route, written: Written): Promise<void> => {
+  const handedOver = async (tendy: TendyId, from: Route, move: Move, written: Written): Promise<void> => {
     handingOff.delete(tendy)
     if (written.kind !== "wrote") return
     if (written.words === "") await conversations.of(tendy)?.note(NO_HANDOFF_WRITTEN, null)
-    switchTo(tendy, from, to, { kind: "warned" }, written.words === "" ? CONVERSATION_HANDED : { kind: "written", words: written.words })
+    switchTo(tendy, from, move, written.words === "" ? CONVERSATION_HANDED : { kind: "written", words: written.words })
   }
 
-  const handOff = (tendy: TendyId, from: Route, to: Route): void => {
+  const handOff = (tendy: TendyId, from: Route, move: Move): void => {
     const conversation = conversations.of(tendy)
     if (conversation === null) return
     handingOff.add(tendy)
     void conversation
       .handOffTurn(HANDOFF_ASKED)
-      .then((written) => inOrder(() => handedOver(tendy, from, to, written)))
+      .then((written) => inOrder(() => handedOver(tendy, from, move, written)))
       .catch((error: unknown) => {
         handingOff.delete(tendy)
         report(`asking ${tendy} for a handoff`, error)
@@ -154,8 +158,8 @@ export const routing = (options: RoutingOptions): Routing => {
     }
     holding(tendy, null)
     if (decision.kind === "stay") return
-    if (decision.why.kind === "warned") return handOff(tendy, from, decision.to)
-    switchTo(tendy, from, decision.to, decision.why, CONVERSATION_HANDED)
+    if (decision.why.kind === "warned") return handOff(tendy, from, decision)
+    switchTo(tendy, from, decision, CONVERSATION_HANDED)
   }
 
   const route = async (tendy: TendyId, event: RoutingEvent): Promise<Decision | null> => {

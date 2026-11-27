@@ -1,4 +1,4 @@
-import { CardId, LadderName, mapOfLadder, ranks, reachedFrom, REST, type At, type Card as KeptCard, type MapCondition, type FallbackMap as KeptMap, type Line, type ModelId, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { CardId, LadderName, limitOf, pairOfLadder, reachedFrom, REST, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "./ledger"
 
@@ -58,19 +58,45 @@ export const refusalRoute = (onRefusal: OnRefusal, current: Route): Route | null
   return { program: onRefusal.program, credential: onRefusal.credential ?? current.credential, model: onRefusal.model, effort: onRefusal.effort }
 }
 
-export type FallbackMap = KeptMap<Credential>
+export type AccountsMap = KeptAccountsMap<Credential>
 
-export type Card = KeptCard<Credential>
+export type AccountCard = KeptAccountCard<Credential>
 
-export const mapOf = (ladder: Ladder): FallbackMap => mapOfLadder(ladder, sameRoute)
+export type FallbackItem = KeptItem<Credential>
 
-export const crossingOf = (map: FallbackMap, fence: Fence): string | null => {
-  for (const card of map.cards) {
-    const why = fenceRefuses(fence, card.route)
-    if (why !== null) return `the card ${card.id} (${card.route.program}): ${why}`
-  }
-  return null
+export type Pair = { readonly accounts: AccountsMap; readonly models: ModelsMap }
+
+const noModels = (name: LadderName): ModelsMap => ({ kind: "models", name, applies: { kind: "everything" }, start: null, cards: [], lines: [] })
+
+const isAccounts = (item: FallbackItem): item is AccountsMap => item.kind === "accounts"
+
+const isModels = (item: FallbackItem): item is ModelsMap => item.kind === "models"
+
+export const pairIn = (items: readonly FallbackItem[]): Pair => {
+  const accounts = items.find(isAccounts)
+  if (accounts === undefined) throw new Error("no Accounts map among the items")
+  return { accounts, models: items.find(isModels) ?? noModels(accounts.name) }
 }
+
+export const itemsOf = (ladder: Ladder): readonly FallbackItem[] => pairOfLadder(ladder, sameRoute).maps
+
+export const pairOf = (ladder: Ladder): Pair => pairIn(itemsOf(ladder))
+
+const accountOfCard = (card: AccountCard): Account => ({ program: card.program, credential: card.credential })
+
+const servedRoute = (card: AccountCard, model: ModelId | null, effort: Effort | null): Route => ({ program: card.program, credential: card.credential, model, effort })
+
+export const crossingOfAccounts = (accounts: AccountsMap, fence: Fence): string | null => {
+  const crossings = accounts.cards.flatMap((card) =>
+    card.serves.flatMap((target) => {
+      const why = fenceRefuses(fence, servedRoute(card, target.kind === "model" ? target.model : null, null))
+      return why === null ? [] : [`the card ${card.id} (${card.program}): ${why}`]
+    }),
+  )
+  return crossings[0] ?? null
+}
+
+export const crossingOf = (pair: Pair, fence: Fence): string | null => crossingOfAccounts(pair.accounts, fence)
 
 export const malformed = (ladder: Ladder): string | null => {
   const onRefusal = ladder.onRefusal
@@ -79,37 +105,40 @@ export const malformed = (ladder: Ladder): string | null => {
   return `the ladder ${ladder.name}'s refusal route names no credential on ${onRefusal.program}, another program than its rungs'`
 }
 
-export const servingOf = (maps: readonly FallbackMap[], role: RoleId, fence: Fence): FallbackMap | null =>
-  maps.find((map) => map.serves.includes(role))
-  ?? maps.find((map) => map.serves.includes(REST) && crossingOf(map, fence) === null)
-  ?? null
+const appliesToRole = (item: FallbackItem, role: RoleId): boolean => item.applies.kind === "roles" && item.applies.roles.includes(role)
 
-export type WalkCard = { readonly id: CardId; readonly route: Route; readonly usable: boolean }
+const appliesToEverything = (item: FallbackItem): boolean => item.applies.kind === "everything"
 
-export type Walk = { readonly start: CardId | null; readonly cards: readonly WalkCard[]; readonly lines: readonly Line[]; readonly fence: Fence }
+export type Serving = { readonly accounts: AccountsMap | null; readonly models: ModelsMap | null }
 
-export const NOWHERE = (fence: Fence): Walk => ({ start: null, cards: [], lines: [], fence })
+export const servingOf = (items: readonly FallbackItem[], role: RoleId, fence: Fence): Serving => {
+  const accounts = items.filter(isAccounts)
+  const models = items.filter(isModels)
+  return {
+    accounts: accounts.find((map) => appliesToRole(map, role)) ?? accounts.find((map) => appliesToEverything(map) && crossingOfAccounts(map, fence) === null) ?? null,
+    models: models.find((map) => appliesToRole(map, role)) ?? models.find(appliesToEverything) ?? null,
+  }
+}
 
-export const walkOf = (map: FallbackMap, fence: Fence, has: (account: Account) => boolean): Walk => ({
-  start: map.start,
-  cards: map.cards.map((card) => ({ id: card.id, route: card.route, usable: fenceRefuses(fence, card.route) === null && has(accountOf(card.route)) })),
-  lines: map.lines,
+export type WalkAccount = AccountCard & { readonly usable: boolean }
+
+export type Walk = {
+  readonly accounts: { readonly start: CardId | null; readonly cards: readonly WalkAccount[]; readonly lines: readonly AccountLine[] }
+  readonly models: { readonly start: CardId | null; readonly cards: readonly ModelCard[]; readonly lines: readonly ModelLine[] }
+  readonly fence: Fence
+}
+
+export const NOWHERE = (fence: Fence): Walk => ({ accounts: { start: null, cards: [], lines: [] }, models: { start: null, cards: [], lines: [] }, fence })
+
+export const walkOf = (pair: Pair, fence: Fence, has: (account: Account) => boolean): Walk => ({
+  accounts: { start: pair.accounts.start, cards: pair.accounts.cards.map((card) => ({ ...card, usable: has(accountOfCard(card)) })), lines: pair.accounts.lines },
+  models: { start: pair.models.start, cards: pair.models.cards, lines: pair.models.lines },
   fence,
 })
 
-const cardIn = (walk: Walk, id: CardId): WalkCard | null => walk.cards.find((card) => card.id === id) ?? null
+export type Wanted = { readonly card: CardId; readonly locked: boolean }
 
-const reached = (walk: Walk, from: CardId, takes: (line: Line) => boolean): readonly WalkCard[] => reachedFrom(walk.lines, from, takes).flatMap((id) => cardIn(walk, id) ?? [])
-
-const rankedIn = (walk: Walk): readonly WalkCard[] => {
-  const start = walk.start === null ? null : cardIn(walk, walk.start)
-  if (start === null) return []
-  return [start, ...reached(walk, start.id, ranks)].filter((card) => card.usable)
-}
-
-export const orderOf = (walk: Walk): readonly Route[] => rankedIn(walk).map((card) => card.route)
-
-export type Standing = { readonly route: Route; readonly startedHere: boolean; readonly warnedOff: Account | null }
+export type Standing = { readonly route: Route; readonly wanted: Wanted | null; readonly startedHere: boolean; readonly warnedOff: Account | null }
 
 export type RoutingEvent = { readonly kind: "refused"; readonly refusal: ModelRefusal } | { readonly kind: "warned" } | { readonly kind: "wake" } | { readonly kind: "idle" } | { readonly kind: "pinned" }
 
@@ -117,69 +146,148 @@ export type Why = { readonly kind: "left"; readonly refusal: ModelRefusal } | { 
 
 export type Decision =
   | { readonly kind: "stay" }
-  | { readonly kind: "move"; readonly to: Route; readonly why: Why }
+  | { readonly kind: "move"; readonly to: Route; readonly wanted: Wanted | null; readonly why: Why }
   | { readonly kind: "hold"; readonly until: At | null }
 
 const STAY: Decision = { kind: "stay" }
 
 const earliest = (ends: readonly At[]): At | null => ends.reduce<At | null>((first, end) => (first === null || Date.parse(end) < Date.parse(first) ? end : first), null)
 
-type Placing = { readonly ranked: readonly WalkCard[]; readonly cardOf: (route: Route) => WalkCard | null }
+const every = (): boolean => true
 
-const placing = (walk: Walk): Placing => {
-  const ranked = rankedIn(walk)
-  const isRanked = (card: WalkCard): boolean => ranked.some((one) => one.id === card.id)
-  const refusedInto = (card: WalkCard): boolean => walk.lines.some((line) => line.on === "content-refused" && line.to === card.id && ranked.some((from) => from.id === line.from))
-  const refusalCards = walk.cards.filter((one) => one.usable && !isRanked(one) && refusedInto(one))
-  const cardOf = (route: Route): WalkCard | null =>
-    ranked.find((one) => sameRoute(one.route, route)) ?? refusalCards.find((one) => sameRoute(one.route, route)) ?? ranked.find((one) => sameAccount(accountOf(one.route), accountOf(route))) ?? null
-  return { ranked, cardOf }
+const walkedFrom = <L extends { readonly from: CardId; readonly to: CardId }>(start: CardId | null, lines: readonly L[]): readonly CardId[] => (start === null ? [] : [start, ...reachedFrom(lines, start, every)])
+
+const onTheWay = <L extends { readonly from: CardId; readonly to: CardId }>(start: CardId | null, lines: readonly L[], to: CardId): readonly CardId[] => {
+  if (start === null || start === to) return []
+  const before = walkedFrom(
+    start,
+    lines.filter((line) => line.from !== to && line.to !== to),
+  )
+  return walkedFrom(start, lines).filter((one) => before.includes(one) && reachedFrom(lines, one, every).includes(to))
+}
+
+const modelOfRoute = (models: Walk["models"], route: Route): ModelCard | null => {
+  const matches = (card: ModelCard): boolean => (card.target.kind === "default" ? route.model === null : card.target.model === route.model)
+  return models.cards.find((card) => matches(card) && card.effort === route.effort) ?? models.cards.find(matches) ?? null
+}
+
+const wantedOf = (models: Walk["models"], standing: Standing): Wanted | null => {
+  if (standing.wanted !== null) return standing.wanted
+  const running = modelOfRoute(models, standing.route)
+  if (running !== null) return { card: running.id, locked: false }
+  return models.start === null ? null : { card: models.start, locked: false }
+}
+
+const runner = (walk: Walk) => {
+  const models = walk.models
+  const cardOf = (id: CardId): ModelCard | null => models.cards.find((card) => card.id === id) ?? null
+  const inMapOrder = [...walkedFrom(models.start, models.lines), ...models.cards.map((card) => card.id)].filter((id, at, all) => all.indexOf(id) === at)
+  const allowed = (route: Route): boolean => fenceRefuses(walk.fence, route) === null
+  return (card: WalkAccount, wanted: Wanted | null): Route | null => {
+    if (!card.usable) return null
+    if (models.cards.length === 0 || wanted === null) {
+      const target = card.serves[0] ?? null
+      const route = target === null ? null : servedRoute(card, target.kind === "model" ? target.model : null, null)
+      return route !== null && allowed(route) ? route : null
+    }
+    const below = walkedFrom(wanted.card, models.lines)
+    const order = wanted.locked ? below : [...below, ...inMapOrder.filter((id) => !below.includes(id))]
+    const routes = order.flatMap((id) => {
+      const model = cardOf(id)
+      if (model === null || !card.serves.some((target) => target.kind === model.target.kind && (target.kind === "default" || (model.target.kind === "model" && target.model === model.target.model)))) return []
+      const route = servedRoute(card, model.target.kind === "model" ? model.target.model : null, model.effort)
+      return allowed(route) ? [route] : []
+    })
+    return routes[0] ?? null
+  }
+}
+
+type Placed = { readonly card: WalkAccount; readonly route: Route }
+
+export const orderOf = (walk: Walk, wanted: Wanted | null): readonly Route[] => {
+  const runs = runner(walk)
+  const want = wanted ?? (walk.models.start === null ? null : { card: walk.models.start, locked: false })
+  return walkedFrom(walk.accounts.start, walk.accounts.lines).flatMap((id) => {
+    const card = walk.accounts.cards.find((one) => one.id === id)
+    const route = card === undefined ? null : runs(card, want)
+    return route === null ? [] : [route]
+  })
+}
+
+const conditionsOf = (refusal: ModelRefusal): readonly AccountCondition[] => {
+  if (refusal.kind === "spent") return [limitOf(refusal.window), "usage"]
+  if (refusal.kind === "spend-limit") return ["budget", "usage"]
+  if (refusal.kind === "content-refused") return []
+  return [refusal.kind]
 }
 
 export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledger: Ledger): Decision => {
   const current = standing.route
   const here = accountOf(current)
+  const wanted = wantedOf(walk.models, standing)
+  const runs = runner(walk)
   const free = (route: Route): boolean => isFree(ledger, accountOf(route))
   const warnedOff = (route: Route): boolean => standing.warnedOff !== null && sameAccount(standing.warnedOff, accountOf(route))
-  const place = placing(walk)
-  const routes = place.ranked.map((one) => one.route)
+  const accountCard = (id: CardId): WalkAccount | null => walk.accounts.cards.find((one) => one.id === id) ?? null
+  const placedAll = (ids: readonly CardId[], want: Wanted | null): readonly Placed[] =>
+    ids.flatMap((id) => {
+      const card = accountCard(id)
+      const route = card === null ? null : runs(card, want)
+      return card === null || route === null ? [] : [{ card, route }]
+    })
+  const ranked = placedAll(walkedFrom(walk.accounts.start, walk.accounts.lines), wanted)
+  const routes = ranked.map((one) => one.route)
   const rankOf = (route: Route): number => {
     const rank = routes.findIndex((rung) => sameAccount(accountOf(rung), accountOf(route)))
     return rank < 0 ? routes.length : rank
   }
-  const card = place.cardOf(current)
-  const out = (on: MapCondition): readonly WalkCard[] => (card === null ? [] : walk.lines.filter((line) => line.from === card.id && line.on === on).flatMap((line) => cardIn(walk, line.to) ?? []))
-  const along = (takes: (line: Line) => boolean): readonly Route[] => (card === null ? routes : reached(walk, card.id, takes).filter((one) => one.usable).map((one) => one.route))
+  const card = walk.accounts.cards.find((one) => sameAccount(accountOfCard(one), here) && runs(one, wanted) !== null) ?? null
+  const along = (takes: (line: AccountLine) => boolean): readonly Route[] =>
+    card === null ? routes : placedAll(reachedFrom(walk.accounts.lines, card.id, takes), wanted).map((one) => one.route)
   const otherIn = (candidates: readonly Route[]): Route | null => candidates.find((route) => !sameAccount(accountOf(route), here) && free(route)) ?? null
   const freeIn = (candidates: readonly Route[]): Route | null => candidates.find((route) => free(route) && !warnedOff(route)) ?? null
   const spentEnds = [...routes, current].filter((route) => !free(route)).map((route) => freeAt(ledger, accountOf(route))).filter((end) => end !== null)
   const hold: Decision = { kind: "hold", until: earliest(spentEnds) }
   const best = freeIn(routes)
-  const anyRefusal = (line: Line): boolean => line.on === "any-refusal"
+  const move = (to: Route, why: Why): Decision => ({ kind: "move", to, wanted, why })
+  const anyRefusal = (line: AccountLine): boolean => line.on === "any-refusal"
   if (event.kind === "refused") {
-    const kind = event.refusal.kind
-    const target = kind === "content-refused" ? (out("content-refused")[0] ?? null) : null
-    if (target !== null && target.usable && free(target.route)) return { kind: "move", to: target.route, why: { kind: "left", refusal: event.refusal } }
-    const other = otherIn(along((line) => anyRefusal(line) || (line.on === kind && kind !== "content-refused")))
-    if (other !== null) return { kind: "move", to: other, why: { kind: "left", refusal: event.refusal } }
+    const why: Why = { kind: "left", refusal: event.refusal }
+    if (event.refusal.kind === "content-refused") {
+      const running = modelOfRoute(walk.models, current)
+      const from = running?.id ?? wanted?.card ?? null
+      const everyAccount = [...walkedFrom(walk.accounts.start, walk.accounts.lines), ...walk.accounts.cards.map((one) => one.id)].filter((id, at, all) => all.indexOf(id) === at)
+      const blocked = walk.models.lines
+        .filter((line) => line.from === from)
+        .flatMap((line) => {
+          const locked: Wanted = { card: line.to, locked: true }
+          const stays = card !== null && free(current) ? runs(card, locked) : null
+          const onward = stays ?? placedAll(everyAccount, locked).find((one) => free(one.route))?.route ?? null
+          return onward === null ? [] : [{ to: onward, wanted: locked }]
+        })[0]
+      if (blocked !== undefined) return { kind: "move", to: blocked.to, wanted: blocked.wanted, why }
+    }
+    const conditions = conditionsOf(event.refusal)
+    const other = otherIn(along((line) => anyRefusal(line) || conditions.includes(line.on)))
+    if (other !== null) return move(other, why)
     return free(current) ? STAY : hold
   }
   if (event.kind === "warned") {
-    const other = out("warned").length > 0 ? otherIn(along((line) => line.on === "warned")) : null
-    return other !== null && !warnedOff(other) ? { kind: "move", to: other, why: { kind: "warned" } } : STAY
+    const warns = card !== null && walk.accounts.lines.some((line) => line.from === card.id && line.on === "warned")
+    const other = warns ? otherIn(along((line) => line.on === "warned")) : null
+    return other !== null && !warnedOff(other) ? move(other, { kind: "warned" }) : STAY
   }
   if (event.kind === "pinned") {
     if (best === null) return hold
-    return rankOf(best) < rankOf(current) ? { kind: "move", to: best, why: { kind: "pinned" } } : STAY
+    return rankOf(best) < rankOf(current) ? move(best, { kind: "pinned" }) : STAY
   }
   if (event.kind === "wake" && !free(current)) {
     const onward = freeIn(along(anyRefusal))
-    return onward === null ? hold : { kind: "move", to: onward, why: { kind: "freed" } }
+    return onward === null ? hold : move(onward, { kind: "freed" })
   }
-  if (card === null) return best !== null && !standing.startedHere ? { kind: "move", to: best, why: { kind: "freed" } } : STAY
-  const returned = event.kind === "idle" ? out("next-message").flatMap((to) => [to, ...reached(walk, to.id, anyRefusal).filter((one) => one.id !== card.id)]) : []
-  const back = freeIn(returned.filter((one) => one.usable).map((one) => one.route))
-  if (back !== null) return { kind: "move", to: back, why: { kind: "returned" } }
-  const freed = standing.startedHere ? null : freeIn(out("free-again").filter((one) => one.usable).map((one) => one.route))
-  return freed === null ? STAY : { kind: "move", to: freed, why: { kind: "freed" } }
+  if (card === null) return best !== null && !standing.startedHere ? move(best, { kind: "freed" }) : STAY
+  if (standing.startedHere) return STAY
+  const restored = placedAll(onTheWay(walk.accounts.start, walk.accounts.lines, card.id), wanted).filter((one) => one.card.restore)
+  const freed = freeIn(restored.map((one) => one.route))
+  return freed === null ? STAY : move(freed, { kind: "freed" })
 }

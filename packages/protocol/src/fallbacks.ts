@@ -66,7 +66,7 @@ type Joined = { readonly from: CardId; readonly on: MapCondition; readonly to: C
 
 type Joins = { readonly start: CardId | null; readonly lines: readonly Joined[] }
 
-export const reachedFrom = (lines: readonly Joined[], from: CardId, takes: (line: Joined) => boolean): readonly CardId[] => {
+export const reachedFrom = <L extends { readonly from: CardId; readonly to: CardId }>(lines: readonly L[], from: CardId, takes: (line: L) => boolean): readonly CardId[] => {
   const seen = new Set<CardId>([from])
   const found: CardId[] = []
   const visit = (at: CardId): void => {

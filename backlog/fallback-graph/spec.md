@@ -273,7 +273,8 @@ today.
   refused pick fall; today's pin does not. Kept as today, and the owner's to
   decide.
 - **A ladder pin** names an Accounts map by name and walks it fully, as
-  today; the Models map resolves as usual.
+  today, with the Models map of the same name when there is one (a kept
+  ladder reads as both); otherwise the Models map resolves as usual.
 
 ### 7. Which maps a Tendy gets
 
