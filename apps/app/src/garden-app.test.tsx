@@ -2723,4 +2723,14 @@ describe("each pane says where it is, under its tabs", () => {
     await waitFor(() => expect(selected()).toBe("Home"))
     expect([headOf("Home").querySelector("h1")?.textContent, within(headOf("Home")).getAllByText("Juniper").length]).toEqual(["Home", 1])
   })
+
+  test("with a Settings tab up, the sidebar's Settings row reads as where you are, and with a garden up it does not", async () => {
+    mountedOn(described, openingOf([LINDEN_TAB, { kind: "settings" }], { kind: "settings" }), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Settings"))
+    const settingsRow = () => within(frameOf().querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })
+    expect(settingsRow().getAttribute("aria-current")).toBe("page")
+    fireEvent.click(body().getByRole("tab", { name: /^Linden/ }))
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    expect(settingsRow().getAttribute("aria-current")).toBeNull()
+  })
 })
