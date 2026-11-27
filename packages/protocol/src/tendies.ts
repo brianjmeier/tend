@@ -7,6 +7,8 @@ export const GARDENER = RoleId.spelled("gardener")
 
 export const HOME_BOARD = ComponentId.spelled("board.home")
 
+export const WORKER_BOARD = ComponentId.spelled("board.garden")
+
 export type RoleInfo = {
   readonly id: RoleId
   readonly name: string

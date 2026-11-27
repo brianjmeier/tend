@@ -3606,13 +3606,13 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       expect(await second.call("board.describe", { statements: GARDEN })).toEqual(doneAll({ statements: ["root", "title", "ship"], dropped: ["tidy"] }))
     })
 
-    test("a garden whose Tendy wrote none shows the template of the component its board starts from, Home's at Home whatever its role names; a component with no template shows nothing", async () => {
+    test("a garden whose Tendy wrote none shows the template of the component its board starts from, Home's at Home whatever its role names; a component with no template shows the worker's", async () => {
       const TEMPLATE = `root = Stack("stack", [Title("Desk"), Press("Tidy it", "check", @Do("${SHIP}"))])`
       const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: { params: [], regions: [], template: TEMPLATE }, bare: [] }, ended: async () => {} })
       const seated = (id: string, component: string): Role => defineRole({ id, tools: ["board.describe"], listens: [], skills: [], settings: [], secrets: [], board: component, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
       const b = await make([board, desks], [seated("clerk", "desks.desk"), seated("idler", "desks.bare")])
       const [clerk, idler] = [tendyOf(await b.wear("clerk")), tendyOf(await b.wear("idler"))]
-      expect([await b.described(clerk), await b.described(idler)]).toEqual([kept(TEMPLATE), { kind: "none" }])
+      expect([await b.described(clerk), await b.described(idler)]).toEqual([kept(TEMPLATE), kept(board.templates.garden!)])
       const told = `The person pressed "Tidy it" in your garden: ${SHIP}`
       expect([await b.pressDescribed({ tendy: clerk, word: "Tidy it", what: SHIP, done: PRESSED }), await b.letters(clerk)]).toEqual([done("told", clerk), [told]])
     })
