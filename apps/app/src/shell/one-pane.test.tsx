@@ -63,6 +63,7 @@ function Shell({ layout, open, active, acts, talked, again, scroll, seen, scene 
         held={held}
         home={HOME}
         boardOf={boardsIn(scene)}
+        describedOf={() => null}
         onAct={onAct}
         surfaces={{
           conversation: (tendy) => {

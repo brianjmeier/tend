@@ -445,14 +445,14 @@ describe("the palette", () => {
 })
 
 describe("the garden shell on the daemon's data", () => {
-  test("opens on Home's board, drawn from the data, with the Tendies the daemon lists, and no other shell", async () => {
+  test("opens on Home's board, drawn from the data, with the Tendies the daemon lists, and no shell but the frame", async () => {
     mounted({})
     expect(await body().findByRole("tab", { name: "Home" })).toBeDefined()
     expect(selected()).toBe("Home")
     expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
     expect(region("asks").textContent).toContain("Needs you4")
     expect(region("databases").textContent).toContain("db-2")
-    expect(document.querySelector("nav, aside")).toBeNull()
+    expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens", "Where you are"])
   })
 
   test("a garden pressed opens its tab and its board, where the conversation region talks to that Tendy", async () => {
@@ -1541,7 +1541,7 @@ describe("a question from a Tendy you are not looking at", () => {
   test("with the window away it posts to the system, and coming back to several opens Home, where Needs you lists them, a far Tendy's too", async () => {
     const { world, show } = alerted(HOME_OPENING, mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
-    await act(async () => fireEvent.click(body().getByRole("button", { name: "Settings" })))
+    await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: "Settings" })))
     world.focused = false
     await show(askFrom(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"), MOSS, "ask-moss", "Ship it?"))
     const ember = fixture().tendies.find((one) => one.id === EMBER)!.name
@@ -1762,5 +1762,57 @@ describe("a Tendy's terminal in its tab", () => {
     mountedOn({ script: TERMINAL }, { ...HOME_OPENING, place: { read: () => kept, write: () => {} } }, { runs: [] })
     await waitFor(() => expect(selected()).toBe("Terminal · Home"))
     await waitFor(() => expect(body().getAllByRole("tab").map((tab) => tab.textContent!.trim())).toEqual(["Home", "Terminal · Home"]))
+  })
+})
+
+describe("the frame round the gardens", () => {
+  const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
+  const tree = () => within(frameOf()).getByRole("list", { name: "Gardens" })
+  const DESCRIBED = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
+  const describing = (): Data => ({ ...fixture(), descriptions: [{ tendy: MOSS, text: DESCRIBED, kit: 1 }] })
+
+  test("the tree of gardens sits at its side, where you are and Jump at its top, the gardens in their tabs in its body, and the garden's Tendy at its foot", async () => {
+    mounted({})
+    expect(await body().findByRole("navigation", { name: "Gardens" })).toBeDefined()
+    expect(within(tree()).getByRole("button", { name: "Home" }).getAttribute("aria-current")).toBe("page")
+    expect(within(frameOf()).getByRole("navigation", { name: "Where you are" })).toBeDefined()
+    expect(within(frameOf().querySelector<HTMLElement>("[data-shell-top]")!).getByRole("button", { name: /^Jump/ })).toBeDefined()
+    expect(within(within(frameOf()).getByRole("main")).getByRole("tab", { name: "Home" })).toBeDefined()
+    expect(within(frameOf()).getByRole("button", { name: "Say something to juniper" })).toBeDefined()
+  })
+
+  test("a garden pressed in the tree opens its tab, and the path and the bar follow it", async () => {
+    mounted({})
+    fireEvent.click(within(await waitFor(tree)).getByRole("button", { name: "moss" }))
+    expect(selected()).toBe("moss")
+    const path = within(frameOf()).getByRole("navigation", { name: "Where you are" })
+    expect(within(path).getByRole("button", { name: "moss" }).getAttribute("aria-current")).toBe("page")
+    expect(within(frameOf()).getByRole("button", { name: "Say something to moss" })).toBeDefined()
+  })
+
+  test("the talk panel holds the garden's own conversation, and what is sent there reaches that Tendy", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
+    fireEvent.click(within(await waitFor(tree)).getByRole("button", { name: "moss" }))
+    fireEvent.click(within(frameOf()).getByRole("button", { name: "Say something to moss" }))
+    const talk = body().getByRole("dialog", { name: "Talking to moss" })
+    expect(within(talk).getByRole("region", { name: "Conversation with moss" })).toBeDefined()
+    const box = (await within(talk).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+  })
+
+  test("a garden whose Tendy wrote a description is drawn from it, and a press there reaches that Tendy", async () => {
+    const { client } = mounted({ stream: [describing()], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "done", done: { told: MOSS } }) } })
+    fireEvent.click(within(await waitFor(tree)).getByRole("button", { name: "moss" }))
+    fireEvent.click(await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" }))
+    await waitFor(() => expect(callsTo(client, "gardens.press")).toEqual([{ tendy: MOSS, word: "Ship it", what: "Ship the kitchen now.", done: { kind: "pressed" } }]))
+  })
+
+  test("a press the daemon refuses says why in the strip", async () => {
+    mounted({ stream: [describing()], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not in moss's description any more." } }) } })
+    fireEvent.click(within(await waitFor(tree)).getByRole("button", { name: "moss" }))
+    fireEvent.click(await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" }))
+    await waitFor(() => expect(strip()?.textContent).toContain("That press is not in moss's description any more."))
   })
 })

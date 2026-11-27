@@ -119,7 +119,7 @@ describe("the garden through the phone's door", () => {
       await frame()
     })
 
-    fireEvent.click(body().getByRole("button", { name: "Settings" }))
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: "Settings" }))
     await settled()
     await settled()
     expect(body().queryByRole("navigation", { name: "Settings sections" })).toBeNull()

@@ -183,3 +183,15 @@ test("the kit's check decides that an action needs a word and a sentence: a part
   const does = { type: "action", steps: [{ type: "custom_action", name: "Do", params: { what: "Light the lamp in the hall." } }] }
   expect([toldIn(Lamp, { label: "", does }), drawable(Lamp, { label: "", does }), toldIn(Lamp, { label: "Light it", does }), drawable(Lamp, { label: "Light it", does })]).toEqual([null, false, { does: { word: "Light it", sentence: "Light the lamp in the hall." } }, true])
 })
+
+describe("checking a part's props once", () => {
+  test("the same props are checked once: asking again gives back the same verdict, and other props of the same words are checked on their own", () => {
+    const Lamp = part({ name: "Lamp", description: "A lamp.", props: z.object({ label: z.string().min(1), does: Do.ref }), controls: { does: namedBy("label") }, sample: { text: "", narrow: false }, signed: [["label", 1], ["does", 1]] })
+    const props = { label: "Light", does: { type: "action", steps: [{ type: "custom_action", name: "Do", params: { what: "Light the lamp now." } }] } }
+    const first = toldIn(Lamp, props)
+    expect(first).not.toBeNull()
+    expect(toldIn(Lamp, props)).toBe(first)
+    expect(toldIn(Lamp, { ...props })).not.toBe(first)
+    expect(toldIn(Lamp, { ...props })).toEqual(first)
+  })
+})

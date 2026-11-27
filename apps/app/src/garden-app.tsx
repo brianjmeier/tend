@@ -18,6 +18,9 @@ import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
 import { LiveData } from "./descriptions/live"
 import { SeatsIn } from "./descriptions/seats"
+import { Description, type Pressed } from "./descriptions/description"
+import { IN_THE_WINDOW, OverlaysIn } from "./descriptions/place"
+import { FRAME } from "./frame/frame"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
@@ -136,6 +139,8 @@ const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
   return tab.kind === "tendy" ? [tab.tendy] : []
 }
 
+const NOTHING_TOLD = (): void => {}
+
 const BESIDE_NARROW = "This pane is too narrow to open beside."
 
 type Holding = (tendy: TendyId) => (change: (held: Held) => Held) => void
@@ -229,6 +234,19 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const why = noticeOf(called)
     setRefusal(why)
     if (why !== null) throw new Error(why)
+  }
+
+  const press = (tendy: TendyId, pressed: Pressed): void => void client.call("gardens.press", { tendy, ...pressed }).then(said)
+
+  const describedOf = (tab: Subject): ReactNode | null => {
+    const [tendy] = shownTendy(tab, home.id)
+    const found = tendy === undefined ? undefined : data.descriptions.find((one) => one.tendy === tendy)
+    if (tendy === undefined || found === undefined) return null
+    return (
+      <LiveData live={{ data, now, here: tendy, act: onAct }}>
+        <Description text={found.text} onDo={(pressed) => press(tendy, pressed)} />
+      </LiveData>
+    )
   }
 
   const changed =
@@ -412,21 +430,13 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     )
   }
 
-  return (
-    <div className={cx("relative flex h-dvh flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
-      {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
-      {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
-      <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
-        <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
-          <PressCallContext.Provider value={client.call}>
-            <DownloadsShelf.Provider value={downloads}>
-              <LiveData live={{ data, now, here: onScreen, act: onAct }}>
-                <SeatsIn seats={{ talk: (tendy) => conversation(tendy, null), stop: (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} /> }}>
+  const gardens = (): ReactNode => (
                 <GardenShell
                   layout={layout}
                   held={tabs}
                   home={home.id}
                   boardOf={boardFor}
+                  describedOf={describedOf}
                   onAct={onAct}
                   onWindow={openWindow}
                   onNotice={setRefusal}
@@ -450,6 +460,23 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   kit={<KitPage />}
                   terminal={(tendy) => <TerminalSeat hosts={terminalHosts} tendy={tendy} />}
                 />
+  )
+
+  return (
+    <div className={cx("relative flex h-dvh flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
+      {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
+      {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
+      <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
+        <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
+          <PressCallContext.Provider value={client.call}>
+            <DownloadsShelf.Provider value={downloads}>
+              <LiveData live={{ data, now, here: onScreen, act: onAct }}>
+                <SeatsIn seats={{ talk: (tendy) => conversation(tendy, null), outlet: gardens, stop: (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} /> }}>
+                  <OverlaysIn place={IN_THE_WINDOW}>
+                    <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
+                      <Description text={FRAME} onDo={NOTHING_TOLD} />
+                    </div>
+                  </OverlaysIn>
                 </SeatsIn>
               </LiveData>
               <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />

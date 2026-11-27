@@ -83,7 +83,7 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
           type="button"
           aria-expanded={talking}
           onClick={() => setTalking(true)}
-          className="flex min-h-9 min-w-[200px] flex-1 cursor-text items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
+          className="flex min-h-9 min-w-[min(200px,100%)] flex-1 cursor-text items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
         >
           <Icon name="comment" size={14} />
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">Say something to {here.tendy.name}</span>

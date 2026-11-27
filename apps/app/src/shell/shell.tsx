@@ -60,6 +60,7 @@ export type ShellProps = {
   readonly held: HeldTabs
   readonly home: TendyId
   readonly boardOf: (tab: Subject) => Board | null
+  readonly describedOf: (tab: Subject) => ReactNode | null
   readonly onAct: Acts
   readonly surfaces: Surfaces
   readonly settings: ReactNode
@@ -106,7 +107,7 @@ function Gone({ label, archived, onAct }: { readonly label: string; readonly arc
   )
 }
 
-function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
+function Panel({ shownTab, arranged, held, boardOf, describedOf, onAct, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
   const { tabs } = held
   const offers = useOffered()
   const label = tabs.labelOf(shownTab)
@@ -146,6 +147,13 @@ function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, a
       </div>
     )
   }
+  const described = describedOf(shownTab)
+  if (described !== null)
+    return (
+      <div role="tabpanel" aria-label={label} data-described="" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5">
+        {described}
+      </div>
+    )
   const drawn = boardOf(shownTab)
   if (drawn !== null) {
     const board = tabs.workspace.tree === "hidden" && arranged === "grid" ? withoutTree(drawn) : drawn

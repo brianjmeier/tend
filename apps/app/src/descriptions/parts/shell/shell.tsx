@@ -20,9 +20,10 @@ export const useShellOver = (): HTMLElement | null => useContext(ShellOver)
 function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; readonly top: ReactNode; readonly body: ReactNode; readonly foot: ReactNode; readonly over: ReactNode }) {
   const [dim, setDim] = useState<HTMLElement | null>(null)
   return (
-    <div data-shell="" className="@container/shell flex h-full min-h-[480px] min-w-0 bg-chrome text-chrome-ink">
+    <div className="@container/shell h-full min-w-0">
+    <div data-shell="" className="flex h-full min-h-[480px] min-w-0 bg-chrome text-chrome-ink @max-[480px]/shell:flex-col">
       <GroundIs.Provider value="chrome">
-        <div data-shell-side="" data-ground="chrome" className="flex min-h-0 flex-none">
+        <div data-shell-side="" data-ground="chrome" className="flex min-h-0 min-w-0 flex-none">
           {side}
         </div>
       </GroundIs.Provider>
@@ -32,7 +33,7 @@ function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; rea
             {top}
           </div>
         </GroundIs.Provider>
-        <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink">
+        <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 @max-[480px]/shell:ml-1.5 flex-col overflow-hidden rounded-pane bg-paper text-ink">
           <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
           <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[1] [&>*]:pointer-events-auto" />
           <ShellOver.Provider value={dim}>
@@ -43,6 +44,7 @@ function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; rea
         </div>
       </div>
       {over}
+    </div>
     </div>
   )
 }

@@ -43,6 +43,7 @@ function Shell({ opening, world, acts, settings }: { readonly opening: Opening; 
       held={held}
       home={HOME}
       boardOf={(tab) => boardFor(world, tab)}
+      describedOf={() => null}
       onAct={onAct}
       surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }}
       settings={settings}

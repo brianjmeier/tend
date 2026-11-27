@@ -169,7 +169,19 @@ export const problemsIn = (text: string): readonly Problem[] => readDescription(
 
 export type Told = { readonly word: string; readonly sentence: string }
 
-export const toldIn = (part: Part, props: Readonly<Record<string, unknown>>): Readonly<Record<string, Told>> | null => {
+type Verdict = Readonly<Record<string, Told>> | null
+
+const VERDICTS = new WeakMap<object, ReadonlyMap<string, Verdict>>()
+
+export const toldIn = (part: Part, props: Readonly<Record<string, unknown>>): Verdict => {
+  const kept = VERDICTS.get(props)
+  if (kept?.has(part.name)) return kept.get(part.name)!
+  const verdict = checkedIn(part, props)
+  VERDICTS.set(props, new Map([...(kept ?? []), [part.name, verdict]]))
+  return verdict
+}
+
+const checkedIn = (part: Part, props: Readonly<Record<string, unknown>>): Verdict => {
   if (wordsWrong(part, props).length > 0) return null
   const actions = actionsOf(part)
   const told = actions.flatMap((key) => {

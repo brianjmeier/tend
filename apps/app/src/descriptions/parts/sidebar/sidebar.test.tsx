@@ -27,7 +27,7 @@ test("inside a Shell a Sidebar leaves it to the Shell's width at first: open whe
   const side = view.container.querySelector<HTMLElement>("[data-shell-side] [data-side]")!
   expect(side.dataset.side).toBe("by width")
   expect(view.getByRole("navigation", { name: "Gardens" }).className).toContain("@max-[720px]/shell:hidden")
-  expect(view.getByRole("button", { name: "Gardens" }).closest("[data-side-folded]")!.className).toContain("@min-[720px]/shell:hidden")
+  expect(view.getByRole("button", { name: "Gardens" }).closest("[data-side-folded]")!.className).toContain("@max-[720px]/shell:flex")
   fireEvent.click(view.getByRole("button", { name: "Hide" }))
   expect(view.container.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("hidden")
   fireEvent.click(view.getByRole("button", { name: "Gardens" }))
