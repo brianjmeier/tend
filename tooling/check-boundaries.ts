@@ -34,6 +34,34 @@ export const importsOf = (syntax: ts.SourceFile): ImportOf[] => {
   return found
 }
 
+const bindingsOf = (node: ts.ImportDeclaration): readonly string[] => {
+  const clause = node.importClause
+  if (clause === undefined) return []
+  const own = clause.name === undefined ? [] : [clause.name.text]
+  const bindings = clause.namedBindings
+  if (bindings === undefined) return own
+  if (ts.isNamespaceImport(bindings)) return [...own, bindings.name.text]
+  return [...own, ...bindings.elements.map((element) => element.name.text)]
+}
+
+export const reexportsOf = (syntax: ts.SourceFile): readonly string[] => {
+  const importedFrom = new Map(
+    syntax.statements.flatMap((node) => (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) ? bindingsOf(node).map((binding) => [binding, (node.moduleSpecifier as ts.StringLiteral).text] as const) : [])),
+  )
+  const fromBinding = (binding: string): readonly string[] => {
+    const specifier = importedFrom.get(binding)
+    return specifier === undefined ? [] : [specifier]
+  }
+  return syntax.statements.flatMap((node): readonly string[] => {
+    if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) return [node.moduleSpecifier.text]
+    if (ts.isExportDeclaration(node) && node.exportClause !== undefined && ts.isNamedExports(node.exportClause)) return node.exportClause.elements.flatMap((element) => fromBinding((element.propertyName ?? element.name).text))
+    if (ts.isExportAssignment(node) && ts.isIdentifier(node.expression)) return fromBinding(node.expression.text)
+    return []
+  })
+}
+
+const THE_REPOSITORY = resolve(import.meta.dir, "..")
+
 export type RenderRule = "drawings" | "oldDrawing" | "host"
 export type RenderCarried = Readonly<Record<RenderRule, readonly string[]>>
 export const RENDER_CARRIED_FILE = "tooling/render-carried.json"
@@ -47,6 +75,7 @@ const RENDER_BREAKS: Readonly<Record<RenderRule, (name: string, target: string) 
   oldDrawing: (name, target) => name.startsWith(DESCRIPTIONS) && /^apps\/app\/src\/(board|regions)\//.test(target),
   host: (name, target) => HOST.includes(name) && SCREEN_FOLDERS.some((folder) => target.startsWith(`apps/app/src/${folder}/`)),
 }
+const relaysDrawing = (name: string, target: string): boolean => target.startsWith(`${DESCRIPTIONS}parts/`) && name.startsWith(DESCRIPTIONS) && !name.startsWith(`${DESCRIPTIONS}parts/`) && name !== `${DESCRIPTIONS}drawn.tsx`
 const RENDER_SAYS: Readonly<Record<RenderRule, string>> = {
   drawings: `a part's drawing is reached through ${DESCRIPTIONS}drawn.tsx alone`,
   oldDrawing: "the descriptions draw without the old drawing in apps/app/src/board/ and apps/app/src/regions/",
@@ -56,6 +85,7 @@ const RENDER_SAYS: Readonly<Record<RenderRule, string>> = {
 const renderCarriedIn = async (root: string, files: BoundaryFilesystem): Promise<RenderCarried> => {
   const path = resolve(root, RENDER_CARRIED_FILE)
   const text = await files.readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" && resolve(root) === THE_REPOSITORY) throw new Error(`${RENDER_CARRIED_FILE} is missing, and the repository carries its render layer's crossings there`)
     if (error.code === "ENOENT") return JSON.stringify({ drawings: [], oldDrawing: [], host: [] })
     throw error
   })
@@ -150,6 +180,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     const text = await files.readFile(file, "utf8")
     const syntax = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
     const edges: string[] = []
+    const reexported = new Set(reexportsOf(syntax))
     const check = (specifier: string, typeOnly: boolean) => {
       if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
       if (name.startsWith("packages/kit/") && isReact(specifier)) violations.push(`${name}: the kit is read without React, and this imports ${specifier}`)
@@ -172,6 +203,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (carriedSdk(name) && targetName.startsWith("packages/kit/")) violations.push(sdkCarries(name, targetName))
       if (isDrawing(name) && kitInside(targetName)) violations.push(drawingTakes(name, targetName))
       for (const rule of RENDER_RULES) if (RENDER_BREAKS[rule](name, targetName)) crossed[rule].add(`${name} -> ${targetName}`)
+      if (reexported.has(specifier) && relaysDrawing(name, targetName)) crossed.drawings.add(`${name} -> ${targetName}`)
       if (name.startsWith("packages/") && targetName.startsWith("apps/")) violations.push(`${name}: shared code imports application ${targetName}`)
       if (name.startsWith("packages/kit/") && targetName.startsWith("packages/renderer/")) violations.push(`${name}: public kit imports application renderer ${targetName}`)
       if (name.startsWith("apps/daemon/") && /^apps\/(desktop|mobile|relay)\//.test(targetName)) violations.push(`${name}: daemon imports another runtime ${targetName}`)
@@ -216,7 +248,7 @@ for (const file of sources) {
 }
 
 if (import.meta.main) {
-  const result = await checkBoundaries(resolve(process.argv[2] ?? resolve(import.meta.dir, "..")))
+  const result = await checkBoundaries(resolve(process.argv[2] ?? THE_REPOSITORY))
   if (result.missing !== undefined) {
     console.error(result.missing)
     process.exit(1)
