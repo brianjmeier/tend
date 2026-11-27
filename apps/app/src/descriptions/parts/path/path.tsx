@@ -3,6 +3,7 @@ import { Fragment } from "react"
 import { Path } from "../../../../../../packages/kit/src/parts/path/path"
 import type { Tendy } from "../../../../../../packages/view/src/index"
 import { Icon } from "../../../kit/icons"
+import { KeyHint } from "../../../shell/key-hint"
 import { useGround } from "../../ground"
 import { gardenNameOf, pathTo, Reading, stepInto, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -33,7 +34,9 @@ function Steps({ name, path, live }: { readonly name: string; readonly path: rea
         </Fragment>
       ))}
       <span className="ml-auto flex">
-        <PressButton look={chrome ? "chrome" : "plain"} glyph="chevron_l" word={OUT} disabled={around === null} onPress={() => (around === null ? undefined : void stepInto(live, around))} />
+        <PressButton look={chrome ? "chrome" : "plain"} glyph="chevron_l" word={OUT} disabled={around === null} onPress={() => (around === null ? undefined : void stepInto(live, around))}>
+          <KeyHint command="out" />
+        </PressButton>
       </span>
     </nav>
   )

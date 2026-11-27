@@ -1859,7 +1859,7 @@ describe("the design's keys", () => {
     mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
     await pressed("t")
-    expect(document.activeElement?.textContent).toBe("Say something to juniper")
+    expect(document.activeElement?.textContent).toBe("Say something to juniperT")
     await pressed("c", gardenOf())
     expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
     fireEvent.click(within(body().getByRole("dialog", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
@@ -2062,7 +2062,7 @@ describe("next that needs you", () => {
   test("the gardens' foot holds the machines, Settings, the kit and a press for the other theme", async () => {
     mounted({ script: NO_TRANSCRIPT })
     const foot = await waitFor(() => frameOf().querySelector<HTMLElement>("[data-side-foot]")!)
-    expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings", "The kit", "Dark"]))
+    expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings", "The kitK", "Dark"]))
   })
 
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {

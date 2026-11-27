@@ -5,7 +5,7 @@ import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
 import { faceOf, type AskWho, type Tendy as Planted } from "../../../../../../packages/view/src/index"
 import { Sprite } from "../../../face/sprite"
 import { cx, Icon } from "../../../kit/icons"
-import { Kbd } from "../../../kit/primitives"
+import { KeyHint } from "../../../shell/key-hint"
 import { closesOnEscape, NOTHING_MORE } from "../../../kit/use-overlay-focus"
 import { Reading, tendyIn, whoIn, type Live } from "../../live"
 import { useSeats } from "../../seats"
@@ -54,9 +54,7 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
           </h2>
           <span data-talk-away="" className="contents">
             <PressButton look="ghost" glyph="x" word={PUT_AWAY} onPress={onAway}>
-              <span aria-hidden="true">
-                <Kbd>Esc</Kbd>
-              </span>
+              <KeyHint command="out" />
             </PressButton>
           </span>
         </div>
@@ -93,6 +91,7 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
         >
           <Icon name="comment" size={14} />
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">Say something to {here.tendy.name}</span>
+          <KeyHint command="talk" />
         </button>
       ) : (
         <span className="flex-1" />
@@ -100,7 +99,9 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
       <span data-bar-stop="" className="contents">
         {seats.stop(here.tendy.id)}
       </span>
-      <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })} />
+      <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
+        <KeyHint command="start" />
+      </PressButton>
     </div>
   )
 }
