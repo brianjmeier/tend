@@ -29,14 +29,17 @@ test("a card that holds a question from a Tendy inside it carries it in a need b
   const heron = within(view.getAllByRole("article")[1]!)
   const need = heron.getByText("calm moth asks: Let calm-moth run bun install?").closest("[data-need]") as HTMLElement
   expect(heron.queryByRole("button", { name: "Step in" })).toBeNull()
+  fireEvent.click(heron.getByRole("button", { name: "quiet heron" }))
+  seen.acts.splice(0)
   fireEvent.click(within(need).getByRole("button", { name: "Open" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-calm-moth") } }])
 })
 
-test("a card with nothing waiting keeps its Step in", () => {
+test("a card with nothing waiting is itself the press into its garden, named by its Tendy, with no Step in row", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
   const otter = within(view.getAllByRole("article")[3]!)
-  fireEvent.click(otter.getByRole("button", { name: "Step in" }))
+  expect(otter.queryByRole("button", { name: "Step in" })).toBeNull()
+  fireEvent.click(otter.getByRole("button", { name: "dusk otter" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-dusk-otter") } }])
 })
 

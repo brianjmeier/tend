@@ -41,7 +41,7 @@ export function NeedLine({ need, live }: { readonly need: Needed; readonly live:
 export function NeedBox({ need, own, live }: { readonly need: Needed; readonly own: string | null; readonly live: Live }) {
   const onYou = need.on === "you"
   return (
-    <div data-stop="" data-need={need.on} tabIndex={0} className={cx("flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press px-2.5 py-2 text-ui text-ink", onYou ? "bg-waits-wash" : "bg-paper-deep", FOCUS_RING)}>
+    <div data-stop="" data-need={need.on} tabIndex={0} className={cx("relative z-[1] flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press px-2.5 py-2 text-ui text-ink", onYou ? "bg-waits-wash" : "bg-paper-deep", FOCUS_RING)}>
       {onYou ? (
         <StateDot state="needs" size={8} className="" />
       ) : (

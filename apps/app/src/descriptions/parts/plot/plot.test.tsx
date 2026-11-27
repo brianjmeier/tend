@@ -12,14 +12,15 @@ afterEach(cleanup)
 
 const open = (tendy: string): Act => ({ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled(tendy) } })
 
-test("a Plot shows its garden's Tendy, role, how long it has grown and where, and its Step in press steps in", () => {
+test("a Plot shows its garden's Tendy, role, how long it has grown and where, and is itself the press that steps in, named by its garden, with no Step in row", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Builder")).toBeTruthy()
   expect(plot.getByText("Working · 3h · Home's machine")).toBeTruthy()
   expect(view.container.querySelector('[data-sprite="role-1"][data-pose="working"]')).not.toBeNull()
   expect(plot.getByRole("heading", { name: "moss" })).toBeTruthy()
-  fireEvent.click(plot.getByRole("button", { name: "Step in" }))
+  expect(plot.queryByRole("button", { name: "Step in" })).toBeNull()
+  fireEvent.click(plot.getByRole("button", { name: "moss" }))
   expect(seen.acts).toEqual([open("t-moss")])
 })
 
@@ -75,7 +76,7 @@ test("a name proposed and a call that waits inside a garden are one line each on
   const data = fixture()
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [] })
   const plot = within(view.getByRole("article"))
-  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "Step in")).toEqual(["reed proposes the name “rate limiter”", "Rename reed was refused on devbox: t-reed has ended on devbox"])
+  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["reed proposes the name “rate limiter”", "Rename reed was refused on devbox: t-reed has ended on devbox"])
   expect(plot.getByText("and 1 more inside")).toBeTruthy()
   expect(view.queryByRole("button", { name: "Keep" })).toBeNull()
   fireEvent.click(plot.getByRole("button", { name: "reed proposes the name “rate limiter”" }))

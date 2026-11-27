@@ -11,7 +11,6 @@ import { needsUnder, openGarden, Reading, tendyIn, whoIn, type Live, type Needed
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { NeedBox, NeedLine } from "../need/need"
-import { PressButton } from "../press/press"
 import { noGarden } from "../tie/tie"
 
 const SHOWN_NEEDS = 2
@@ -38,7 +37,7 @@ export type GrownAs = "card" | "row"
 function Face({ as, children }: { readonly as: GrownAs; readonly children: ReactNode }) {
   if (as === "card") return <CardFace stop>{children}</CardFace>
   return (
-    <article data-stop="" tabIndex={0} className={cx("flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-card border border-line bg-card px-3.5 py-2", FOCUS_RING)}>
+    <article data-stop="" tabIndex={0} className={cx("relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-card border border-line bg-card px-3.5 py-2 hover:bg-hover", FOCUS_RING)}>
       {children}
     </article>
   )
@@ -69,11 +68,9 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
           {ties}
         </div>
       ) : null}
-      {boxed ? null : (
-        <span data-opens="" className="contents">
-          <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
-        </span>
-      )}
+      <span data-opens={boxed ? undefined : ""} className="contents">
+        <button type="button" tabIndex={-1} aria-label={grown.who.name} className="absolute inset-0 cursor-pointer rounded-card border-0 bg-transparent p-0" onClick={() => void openGarden(live, grown.tendy.id)} />
+      </span>
     </Face>
   )
 }
