@@ -1,11 +1,11 @@
 import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
 import { cx } from "../../../kit/icons"
 import { RETURNS_WHEN_LOST, useOpener, useReturnsFocus } from "../../../kit/use-overlay-focus"
-import { drawn, type Pressing, type PropsOf } from "../drawing"
+import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 import { usePlace } from "../../place"
 
-function Toasted({ said, glyph, press }: Pick<PropsOf<typeof Toast>, "said" | "glyph"> & { readonly press: Pressing<typeof Toast.props> }) {
+export const DrawnToast = drawn(Toast, ({ props: { said, glyph }, press }) => {
   const { toast } = usePlace()
   useReturnsFocus(useOpener(), RETURNS_WHEN_LOST)
   const close = press("closes")
@@ -30,6 +30,4 @@ function Toasted({ said, glyph, press }: Pick<PropsOf<typeof Toast>, "said" | "g
       </span>
     </div>
   )
-}
-
-export const DrawnToast = drawn(Toast, ({ props, press }) => <Toasted said={props.said} glyph={props.glyph} press={press} />)
+})

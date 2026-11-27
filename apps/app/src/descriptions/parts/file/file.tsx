@@ -1,9 +1,9 @@
 import { FilePart } from "../../../../../../packages/kit/src/parts/file/file"
 import { Icon } from "../../../kit/icons"
-import { drawn, type Pressing, type PropsOf } from "../drawing"
+import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 
-function Filed({ path, size, says, press }: Pick<PropsOf<typeof FilePart>, "path" | "size" | "says"> & { readonly press: Pressing<typeof FilePart.props> }) {
+export const DrawnFile = drawn(FilePart, ({ props: { path, size, says }, press }) => {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-card border border-line bg-card px-3 py-2.5">
       <span className="flex-none text-muted">
@@ -19,6 +19,4 @@ function Filed({ path, size, says, press }: Pick<PropsOf<typeof FilePart>, "path
       </div>
     </div>
   )
-}
-
-export const DrawnFile = drawn(FilePart, ({ props, press }) => <Filed path={props.path} size={props.size} says={props.says} press={press} />)
+})

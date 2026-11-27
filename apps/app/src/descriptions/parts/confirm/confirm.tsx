@@ -1,11 +1,11 @@
 import { useId } from "react"
 
 import { Confirm } from "../../../../../../packages/kit/src/parts/confirm/confirm"
-import { drawn, type Pressing, type PropsOf } from "../drawing"
+import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 import { Cover } from "../../place"
 
-function Asked({ question, says, glyph, press }: Pick<PropsOf<typeof Confirm>, "question" | "says" | "glyph"> & { readonly press: Pressing<typeof Confirm.props> }) {
+export const DrawnConfirm = drawn(Confirm, ({ props: { question, says, glyph }, press }) => {
   const said = useId()
   const close = press("closes")
   return (
@@ -20,6 +20,4 @@ function Asked({ question, says, glyph, press }: Pick<PropsOf<typeof Confirm>, "
       </div>
     </Cover>
   )
-}
-
-export const DrawnConfirm = drawn(Confirm, ({ props, press }) => <Asked question={props.question} says={props.says} glyph={props.glyph} press={press} />)
+})
