@@ -7,7 +7,7 @@ export const DrawnRecord = drawn(RecordPart, ({ props }) => (
     <span className="mt-0.5 flex-none">
       <Icon name="check" size={14} />
     </span>
-    <p className="m-0 min-w-0 max-w-[86ch] flex-1">
+    <p className="m-0 min-w-0 max-w-[86ch]">
       {props.what}
       {props.refs.map((ref) => (
         <span key={ref} className="ml-1.5 font-mono text-meta">
