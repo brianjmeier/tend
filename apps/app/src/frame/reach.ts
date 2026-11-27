@@ -1,4 +1,4 @@
-import { nextStop, type Box, type Direction } from "../shell/move"
+import { firstStop, nextStop, type Box, type Direction } from "../shell/move"
 
 const FRAME = "[data-frame-host] [data-shell]"
 
@@ -62,7 +62,9 @@ export const nextFrom = (target: EventTarget | null, direction: Direction): HTML
   if (from === null && !restsOn(target)) return null
   const stops = stopsHere()
   const at = from === null ? -1 : stops.indexOf(from)
-  const next = nextStop(stops.map(boxOf), at < 0 ? null : at, direction)
+  const body = gardenBody()
+  const boxes = stops.map(boxOf)
+  const next = at < 0 ? (body === null ? null : firstStop(boxes, boxOf(body), direction)) : nextStop(boxes, at, direction)
   return next === null ? null : (stops[next] ?? null)
 }
 

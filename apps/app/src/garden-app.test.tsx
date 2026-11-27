@@ -1937,7 +1937,11 @@ describe("the design's keys", () => {
     placed(moss!, 0, 0)
     placed(fern!, 320, 0)
     for (const line of gardenOf().querySelectorAll("button[data-stop]")) placed(line, 10, 120)
+    viewed(0)
     return { moss: moss!, fern: fern! }
+  }
+  const viewed = (top: number) => {
+    Object.assign(gardenOf(), { getBoundingClientRect: () => ({ left: 0, top, right: 1200, bottom: top + 800, width: 1200, height: 800, x: 0, y: top }) })
   }
 
   test("T opens the talk panel as pressing the field does, C opens the start, K the kit and / the jump", async () => {
@@ -1978,6 +1982,14 @@ describe("the design's keys", () => {
     expect(document.activeElement).toBe(moss)
     await pressed("l", moss)
     expect(selected()).toBe("reed")
+  })
+
+  test("with nothing focused and every stop scrolled out of view, an arrow is left to the page to scroll", async () => {
+    mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
+    await plots()
+    viewed(2000)
+    const left = await act(async () => fireEvent.keyDown(gardenOf(), { key: "ArrowDown" }))
+    expect([left, document.activeElement]).toEqual([true, document.body])
   })
 
   test("Enter steps into the focused plot", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { nextStop, type Box } from "./move"
+import { firstStop, nextStop, type Box } from "./move"
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height })
 
@@ -11,12 +11,15 @@ const LOW_RIGHT = box(220, 140, 200, 120)
 const GRID = [TOP_LEFT, TOP_RIGHT, LOW_LEFT, LOW_RIGHT]
 
 describe("moving between stops by where they sit", () => {
-  test("with nothing focused, the first stop is next", () => {
-    expect(nextStop(GRID, null, "down")).toBe(0)
+  test("with nothing focused, the nearest stop in view in that direction is next: down the highest, up the lowest, right the leftmost, left the rightmost", () => {
+    const view = box(0, 0, 420, 260)
+    expect([firstStop(GRID, view, "down"), firstStop(GRID, view, "up"), firstStop(GRID, view, "right"), firstStop(GRID, view, "left")]).toEqual([0, 2, 0, 1])
   })
 
-  test("with no stops there is nowhere to go", () => {
-    expect(nextStop([], null, "right")).toBeNull()
+  test("with nothing focused, a page scrolled past the stops above goes to the first in view, and with none in view there is nowhere to go, so the page scrolls", () => {
+    expect(firstStop(GRID, box(0, 130, 420, 200), "down")).toBe(2)
+    expect(firstStop(GRID, box(0, 400, 420, 200), "down")).toBeNull()
+    expect(firstStop([], box(0, 0, 420, 260), "right")).toBeNull()
   })
 
   test("right, left, down and up go to the neighbour on that side", () => {

@@ -39,10 +39,27 @@ const scoreOf = (from: Box, to: Box, step: Step): number | null => {
 
 type Scored = { readonly at: number; readonly score: number }
 
-export const nextStop = (stops: readonly Box[], from: number | null, direction: Direction): number | null => {
-  if (stops.length === 0) return null
-  const here = from === null ? undefined : stops[from]
-  if (here === undefined) return 0
+const inView = (view: Box, stop: Box): boolean => stop.bottom > view.top && stop.top < view.bottom && stop.right > view.left && stop.left < view.right
+
+const ENTERING: Readonly<Record<Direction, (stop: Box) => readonly [number, number]>> = {
+  down: (stop) => [stop.top, stop.left],
+  up: (stop) => [-stop.bottom, stop.left],
+  right: (stop) => [stop.left, stop.top],
+  left: (stop) => [-stop.right, stop.top],
+}
+
+const before = (one: readonly [number, number], other: readonly [number, number]): boolean => one[0] < other[0] || (one[0] === other[0] && one[1] < other[1])
+
+export const firstStop = (stops: readonly Box[], view: Box, direction: Direction): number | null => {
+  const entering = ENTERING[direction]
+  const seen = stops.flatMap((stop, at) => (inView(view, stop) ? [{ at, key: entering(stop) }] : []))
+  const first = seen.reduce<(typeof seen)[number] | null>((kept, each) => (kept === null || before(each.key, kept.key) ? each : kept), null)
+  return first === null ? null : first.at
+}
+
+export const nextStop = (stops: readonly Box[], from: number, direction: Direction): number | null => {
+  const here = stops[from]
+  if (here === undefined) return null
   const step = STEPS[direction]
   const scored = stops.flatMap((stop, at): readonly Scored[] => {
     const score = at === from ? null : scoreOf(here, stop, step)
