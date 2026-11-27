@@ -33,7 +33,7 @@ function Listed({ name, values, offers, set: setting }: Omit<PropsOf<typeof List
           </span>
         </button>
       ))}
-      <PressMenu kind="ghost" label={`Add to ${name}`} menuLabel={name} word="Add one" icon="plus" width={220} items={items} />
+      <PressMenu kind="ghost" label={`Add to ${name}`} menuLabel={name} word="Add one" glyph={<Icon name="plus" size={14} />} width={220} items={items} />
     </FieldRow>
   )
 }

@@ -87,7 +87,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
           return (
             <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "justify-start gap-2 text-ink")}>
               {item.mark}
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
               {item.chosen ? <Icon name="check" size={13} /> : null}
             </BaseMenu.Item>
           )
