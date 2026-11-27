@@ -152,8 +152,8 @@ const running = (composed: Composed): Extract<Composed, { readonly kind: "runnin
 }
 
 const chosen = async (daemon: Daemon, tendy: TendyId, safety: Safety): Promise<void> => {
-  if (safety === "reviewing") return
-  await rpc(daemon, "settings.write", daemon.app, { tendy, id: "gate.safety", path: [], value: "yolo" })
+  if (safety === "reviewing" && tendy !== (await homeOf(daemon))) return
+  await rpc(daemon, "settings.write", daemon.app, { tendy, id: "gate.safety", path: [], value: safety })
 }
 
 const yolo = async <D extends Daemon>(daemon: D, ladders: Json = STAND_IN_LADDERS): Promise<D> => {
@@ -2011,6 +2011,7 @@ describe("the composed daemon starts a supervisor's helper", () => {
     const daemon: Daemon = { under, socket: opened.socket, app, program, stop: () => runtime.dispose() }
     await programmed(daemon)
     const home = await homeOf(daemon)
+    await chosen(daemon, home, "reviewing")
     const lead = await startUnder(daemon, "noter", home)
     const token = tendyToken(daemon, 0)
     const note = async (act: string): Promise<string> => {

@@ -77,6 +77,7 @@ import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
 import { gives } from "./gives/index"
 import { worktreeActs } from "./worktrees/acts"
+import { keptReviewing } from "./settings/safety-asked"
 import { sweepEvery, worktrees } from "./worktrees/index"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
@@ -85,6 +86,7 @@ import { loginShell } from "./terminals/login-shell"
 export { refusedUnder } from "./boot/folder"
 export { START_PHASES } from "./diagnostics/start-phases"
 export { GATE_SAFETY, safetyOf } from "./settings/tend"
+export { SAFETY_ASKED_MARK } from "./settings/safety-asked"
 
 export type Composition = {
   readonly world: World
@@ -121,7 +123,7 @@ const CREDENTIAL_BYTES = 32
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
 const TEND_SETTINGS: readonly SettingDecl[] = [
-  { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing },
+  { id: GATE_SAFETY, label: "Safety", default: "yolo", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing },
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing },
   REPOSITORY_SETTING,
   { id: PROGRAMS, label: "Programs", default: [], control: PROGRAMS_LIST, refuses: programsRefusal },
@@ -410,6 +412,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   } })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
+  const unkept = await keptReviewing(world.files, under, roster.homeOn() === machine ? roster.root() : null, settings)
+  if (unkept !== null) report("keeping Safety on for a Home that ran before it was asked in first run", new Error(unkept))
   catalogued = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
   const lookingFor = (tendy: TendyId): Looking => {
     const entry = getTendy(showing.roster(), tendy)
