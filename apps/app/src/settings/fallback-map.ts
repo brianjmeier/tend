@@ -128,9 +128,13 @@ export const idsInOrder = (map: ShownItem): readonly CardId[] => {
 
 const ORDINALS = ["first", "second", "third", "fourth", "fifth"]
 
-export const rankOf = (map: ShownItem, at: number): string | null => {
+const sameTurn = (map: ShownItem, at: number): readonly number[] => {
   const line = map.lines[at]!
-  const same = map.lines.flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
+  return map.lines.flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
+}
+
+export const rankOf = (map: ShownItem, at: number): string | null => {
+  const same = sameTurn(map, at)
   return same.length < 2 ? null : (ORDINALS[same.indexOf(at)] ?? `number ${same.indexOf(at) + 1}`)
 }
 
@@ -175,7 +179,7 @@ export const removeLine = (map: ShownItem, at: number): ShownItem => withLines(m
 
 export const retimed = (map: ShownItem, at: number, step: -1 | 1): ShownItem => {
   const line = lineAt(map, at)
-  const same = map.lines.flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
+  const same = sameTurn(map, at)
   const other = same[same.indexOf(at) + step]
   if (other === undefined) return map
   const swapped: Readonly<Record<number, ShownLine>> = { [at]: map.lines[other]!, [other]: line }

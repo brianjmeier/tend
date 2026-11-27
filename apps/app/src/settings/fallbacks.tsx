@@ -146,13 +146,15 @@ function ModelFace({ card, starts, seen }: { readonly card: ShownModel; readonly
   )
 }
 
+const pressedClass = (on: boolean): string => cx(pressClass(on ? "quiet" : "ghost"), on && "bg-selected")
+
 function Choices<T extends string>({ label, choices, words, chosen, onChoose }: { readonly label: string; readonly choices: readonly T[]; readonly words: (choice: T) => string; readonly chosen: T | null; readonly onChoose: (choice: T) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
       <span className="w-28 flex-none text-meta text-muted">{label}</span>
       <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
         {choices.map((choice) => (
-          <button key={choice} type="button" aria-pressed={chosen === choice} className={cx(pressClass(chosen === choice ? "quiet" : "ghost"), chosen === choice && "bg-selected")} onClick={() => onChoose(choice)}>
+          <button key={choice} type="button" aria-pressed={chosen === choice} className={pressedClass(chosen === choice)} onClick={() => onChoose(choice)}>
             <Icon name={chosen === choice ? "check" : "down"} size={12} />
             {words(choice)}
           </button>
@@ -164,7 +166,7 @@ function Choices<T extends string>({ label, choices, words, chosen, onChoose }: 
 
 function Toggle({ label, on, disabled, onPress }: { readonly label: string; readonly on: boolean; readonly disabled: boolean; readonly onPress: () => void }) {
   return (
-    <button type="button" aria-pressed={on} disabled={disabled} className={cx(pressClass(on ? "quiet" : "ghost"), on && "bg-selected")} onClick={onPress}>
+    <button type="button" aria-pressed={on} disabled={disabled} className={pressedClass(on)} onClick={onPress}>
       <Icon name={on ? "check" : "plus"} size={12} />
       {label}
     </button>
@@ -194,7 +196,7 @@ function AccountButtons({ seen, taken, chosen, onChoose }: { readonly seen: Seen
       {accountChoices(seen.entries).filter((choice) => !taken.some((one) => sameChoice(one, choice))).map((choice) => {
         const on = chosen !== null && sameChoice(choice, chosen)
         return (
-          <button key={accountCardWords(choice)} type="button" aria-label={accountCardWords(choice)} aria-pressed={chosen === null ? undefined : on} className={cx(pressClass(on ? "quiet" : "ghost"), on && "bg-selected")} onClick={() => onChoose(choice)}>
+          <button key={accountCardWords(choice)} type="button" aria-label={accountCardWords(choice)} aria-pressed={chosen === null ? undefined : on} className={pressedClass(on)} onClick={() => onChoose(choice)}>
             <ProgramMark kind={kindIn(seen.entries, choice.program)} size={12} />
             {choice.program}
             <span className="text-muted">{credentialWords(choice.credential)}</span>
@@ -325,7 +327,6 @@ function ConnectPanel({ map, panel, drawn, onStep, onCancel }: { readonly map: S
 
 function LinePanel({ map, at, drawn, onWrite, onDone }: { readonly map: ShownItem; readonly at: number; readonly drawn: Drawn; readonly onWrite: (next: ShownItem) => void; readonly onDone: () => void }) {
   const line = lineAt(map, at)
-  const rank = rankOf(map, at)
   const earlier = retimed(map, at, -1)
   const later = retimed(map, at, 1)
   const choices = conditionsBetween(map, at, drawn.offered(line.from))
@@ -333,12 +334,12 @@ function LinePanel({ map, at, drawn, onWrite, onDone }: { readonly map: ShownIte
     <div role="group" aria-label={`The line from ${drawn.wordsOf(line.from)} on ${CONDITION_WORDS[line.on]} to ${drawn.wordsOf(line.to)}`} className={PANEL}>
       {choices.length > 1 ? <Choices label="When" choices={choices} words={(one) => CONDITION_WORDS[one]} chosen={line.on} onChoose={(on) => onWrite(withLine(map, at, { ...line, on }))} /> : null}
       <div className="flex flex-wrap items-center gap-1">
-        {rank !== null && earlier !== map ? (
+        {earlier !== map ? (
           <Press kind="ghost" icon="up" onClick={() => onWrite(earlier)}>
             Try it earlier
           </Press>
         ) : null}
-        {rank !== null && later !== map ? (
+        {later !== map ? (
           <Press kind="ghost" icon="down" onClick={() => onWrite(later)}>
             Try it later
           </Press>
