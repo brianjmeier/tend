@@ -1,0 +1,93 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, renderHook } from "@testing-library/react"
+
+import { AskId } from "../../../../packages/protocol/src/index"
+import { askViewOf } from "../../../../packages/view/src/asks"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import type { Act, AskView } from "../../../../packages/view/src/index"
+import { useAnswering } from "./answering"
+
+afterEach(cleanup)
+
+const CAP = AskId.spelled("ask-cap")
+
+const capView = (): AskView => {
+  const data = fixture()
+  const ask = data.asks.find((one) => one.id === CAP)!
+  return askViewOf(data, data.tendies.find((tendy) => tendy.id === ask.from)!, ask, FIXTURE_NOW)
+}
+
+const answer = (label: string): Act => ({ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: [label] }] })
+
+type Held = { readonly acts: Act[]; readonly settle: Array<(refused: boolean) => void> }
+
+const acting = (): Held & { readonly act: (one: Act) => Promise<void> } => {
+  const held: Held = { acts: [], settle: [] }
+  return {
+    ...held,
+    act: (one) => {
+      held.acts.push(one)
+      return new Promise<void>((resolve, reject) => void held.settle.push((refused) => (refused ? reject(new Error("refused")) : resolve())))
+    },
+  }
+}
+
+const answered = (view: AskView, act: (one: Act) => Promise<void>) => renderHook(({ ask }) => useAnswering(ask, act), { initialProps: { ask: view } })
+
+test("an ask that does not send on a pick keeps what was chosen, and sends it once however often send is pressed", async () => {
+  const held = acting()
+  const { result } = answered({ ...capView(), sendsOnPick: false }, held.act)
+  expect(result.current.replies).toBeNull()
+  act(() => result.current.pick(0, "Per plan"))
+  expect([held.acts, result.current.chosen[0]?.picked]).toEqual([[], ["Per plan"]])
+  act(() => result.current.send())
+  act(() => result.current.send())
+  expect([held.acts, result.current.pressed, result.current.sent]).toEqual([[answer("Per plan")], "send", null])
+  await act(async () => held.settle[0]!(false))
+  expect(result.current.sent).toEqual([{ kind: "picked", labels: ["Per plan"] }])
+})
+
+test("an ask that sends on a pick answers with the pick at once, while choosing only marks it", () => {
+  const held = acting()
+  const { result } = answered(capView(), held.act)
+  act(() => result.current.choose(0, "Per endpoint"))
+  expect([held.acts, result.current.chosen[0]?.picked]).toEqual([[], ["Per endpoint"]])
+  act(() => result.current.pick(0, "Per plan"))
+  expect([held.acts, result.current.pressed]).toEqual([[answer("Per plan")], "B"])
+})
+
+test("an answer the app refuses frees the ask to be answered again", async () => {
+  const held = acting()
+  const { result } = answered({ ...capView(), sendsOnPick: false }, held.act)
+  act(() => result.current.choose(0, "Per plan"))
+  act(() => result.current.send())
+  await act(async () => held.settle[0]!(true))
+  expect([result.current.pressed, result.current.sent]).toEqual([null, null])
+  act(() => result.current.send())
+  expect(held.acts).toHaveLength(2)
+})
+
+test("while the ask waits for its link nothing is sent, and when the wait ends a press that went out is freed", async () => {
+  const held = acting()
+  const view = { ...capView(), sendsOnPick: false }
+  const { result, rerender } = answered(view, held.act)
+  act(() => result.current.choose(0, "Per plan"))
+  act(() => result.current.send())
+  await act(async () => held.settle[0]!(false))
+  rerender({ ask: { ...view, waitsFor: "devbox" } })
+  act(() => result.current.send())
+  expect([result.current.held, held.acts.length, result.current.sent]).toEqual([true, 1, [{ kind: "picked", labels: ["Per plan"] }]])
+  rerender({ ask: view })
+  expect([result.current.held, result.current.pressed, result.current.sent]).toEqual([false, null, null])
+})
+
+test("a dismissal is offered only when the ask can be dismissed, and goes out once", () => {
+  const held = acting()
+  expect(answered(capView(), held.act).result.current.dismiss).toBeNull()
+  const { result } = answered({ ...capView(), dismiss: { kind: "dismiss", ask: CAP } }, held.act)
+  act(() => result.current.dismiss!())
+  act(() => result.current.dismiss!())
+  expect(held.acts).toEqual([{ kind: "dismiss", ask: CAP }])
+})

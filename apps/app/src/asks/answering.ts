@@ -1,0 +1,58 @@
+import { useRef, useState } from "react"
+
+import type { AskReply } from "../../../../packages/protocol/src/index"
+import { chose, NOTHING_CHOSEN, repliesOf, type Chosen } from "../../../../packages/view/src/asks"
+import type { Act, Acts, AskView } from "../../../../packages/view/src/index"
+import { useWaitEnds } from "../regions/wait-ends"
+
+export type Answering = {
+  readonly chosen: readonly Chosen[]
+  readonly pressed: string | null
+  readonly held: boolean
+  readonly replies: readonly AskReply[] | null
+  readonly sent: readonly AskReply[] | null
+  readonly choose: (at: number, label: string) => void
+  readonly pick: (at: number, label: string) => void
+  readonly write: (at: number, words: string) => void
+  readonly send: () => void
+  readonly dismiss: (() => void) | null
+}
+
+export const useAnswering = (ask: AskView, act: Acts): Answering => {
+  const latch = useRef<string | null>(null)
+  const [pressed, setPressed] = useState<string | null>(null)
+  const [sent, setSent] = useState<readonly AskReply[] | null>(null)
+  const [chosen, setChosen] = useState<readonly Chosen[]>(() => ask.questions.map(() => NOTHING_CHOSEN))
+  const free = () => {
+    latch.current = null
+    setPressed(null)
+    setSent(null)
+  }
+  useWaitEnds(ask.waitsFor, free)
+  const held = ask.waitsFor !== null
+  const replies = repliesOf(ask, chosen)
+  const acting = (key: string, doing: Act, done: () => void) => {
+    if (latch.current !== null || held) return
+    latch.current = key
+    setPressed(key)
+    Promise.resolve(act(doing)).then(done, free)
+  }
+  const send = () => {
+    if (replies !== null) acting("send", { kind: "answer", ask: ask.ask, replies }, () => setSent(replies))
+  }
+  const choose = (at: number, label: string) => {
+    const question = ask.questions[at]
+    if (question !== undefined) setChosen((was) => was.map((one, index) => (index === at ? chose(question, one, label) : one)))
+  }
+  const pick = (at: number, label: string) => {
+    const question = ask.questions[at]
+    if (question === undefined) return
+    if (!ask.sendsOnPick) return choose(at, label)
+    const key = question.options.find((option) => option.label === label)?.key ?? label
+    acting(key, { kind: "answer", ask: ask.ask, replies: [{ kind: "picked", labels: [label] }] }, () => {})
+  }
+  const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
+  const dismissing = ask.dismiss
+  const dismiss = dismissing === null ? null : () => acting("dismiss", dismissing, () => {})
+  return { chosen, pressed, held, replies, sent, choose, pick, write, send, dismiss }
+}
