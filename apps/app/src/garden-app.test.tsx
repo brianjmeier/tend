@@ -2826,13 +2826,13 @@ describe("the Databases region", () => {
   const releaseOf = (tendy: TendyId) => ({ label: "Release", tool: "databases.releaseFor", input: { tendy }, open: [], glyph: "trash" as const })
   const wrenRow = {
     id: WREN,
-    title: "tidal wren",
+    title: "Linden",
     end: "database only",
     word: "ready",
     tone: "ok" as const,
     address: "127.0.0.1:54322",
     opens: WREN,
-    asks: { question: "Release tidal wren's database?", says: "It is stopped and removed with all its data, and nothing of it is left. tidal wren is not told; it asks for a new one when it needs one." },
+    asks: { question: "Release Linden's database?", says: "It is stopped and removed with all its data, and nothing of it is left. Linden is not told; it asks for a new one when it needs one." },
     press: releaseOf(WREN),
   }
   const holding = (tendy: TendyId, items: readonly unknown[]) => (one: Tendy): Tendy =>
@@ -2846,19 +2846,19 @@ describe("the Databases region", () => {
   test("a garden that holds one lists it under Databases: who holds it, its state, what it needs and where it is reached, and no id", async () => {
     mountedIn(MOSS, { stream: [data()], script: NO_TRANSCRIPT })
     const row = await waitFor(() => databases().querySelector<HTMLElement>("[data-list-row]")!)
-    expect([within(row).getByRole("button", { name: "tidal wren" }) !== null, row.textContent?.includes("ready"), row.textContent?.includes("database only"), row.textContent?.includes("127.0.0.1:54322"), row.textContent?.includes(WREN)]).toEqual([true, true, true, true, false])
+    expect([within(row).getByRole("button", { name: "Linden" }) !== null, row.textContent?.includes("ready"), row.textContent?.includes("database only"), row.textContent?.includes("127.0.0.1:54322"), row.textContent?.includes(WREN)]).toEqual([true, true, true, true, false])
   })
 
   test("pressing its holder goes to that Tendy", async () => {
     mountedIn(MOSS, { stream: [data()], script: NO_TRANSCRIPT })
-    fireEvent.click(await waitFor(() => within(databases()).getByRole("button", { name: "tidal wren" })))
-    await waitFor(() => expect(selected()).toBe("tidal wren"))
+    fireEvent.click(await waitFor(() => within(databases()).getByRole("button", { name: "Linden" })))
+    await waitFor(() => expect(selected()).toBe("Linden"))
   })
 
   test("Release asks once, saying what is lost, and only its yes sends the press; Cancel sends nothing", async () => {
     const { client } = mountedIn(MOSS, { stream: [data()], script: { ...NO_TRANSCRIPT, "boards.press": () => answered({ kind: "done", done: { lease: { kind: "leaving", needs: "db" } } }) } })
     fireEvent.click(await waitFor(() => within(databases()).getByRole("button", { name: "Release" })))
-    const asked = body().getByRole("alertdialog", { name: "Release tidal wren's database?" })
+    const asked = body().getByRole("alertdialog", { name: "Release Linden's database?" })
     expect(asked.textContent).toContain("It is stopped and removed with all its data, and nothing of it is left.")
     fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }))
     expect([body().queryByRole("alertdialog") === null, callsTo(client, "boards.press")]).toEqual([true, []])
