@@ -148,6 +148,25 @@ describe("what a page's script asks", () => {
     expect([heard[1], client.calls.map((one) => (one.input as { readonly words: string }).words)]).toEqual([{ kind: "answer", id: 1, refused: null }, ["the first"]])
   })
 
+  test("to tell its Tendy something when the call fails before the daemon answers is refused in words the person sees, and the next words go through", async () => {
+    windowGives(NONCE)
+    const answers: (() => ReturnType<typeof answered>)[] = [
+      () => {
+        throw new Error("the socket closed")
+      },
+      () => answered({ kind: "done", done: { sent: "canvas" } }),
+    ]
+    const { client, container, frame } = framed(scripted([], true), { "boards.tell": () => answers.shift()!() })
+    const heard = answersTo(frame)
+    asks(frame.contentWindow!, { kind: "tell", words: "the first" }, 1)
+    const failed = "The page's words failed before the daemon answered: the socket closed"
+    await waitFor(() => expect(heard).toEqual([{ kind: "answer", id: 1, refused: failed }]))
+    expect(container.querySelector("[data-page-told-refused]")?.textContent).toBe(failed)
+    asks(frame.contentWindow!, { kind: "tell", words: "the second" }, 2)
+    await waitFor(() => expect(heard).toHaveLength(2))
+    expect([heard[1], client.calls.map((one) => (one.input as { readonly words: string }).words), container.querySelector("[data-page-told]")?.textContent]).toEqual([{ kind: "answer", id: 2, refused: null }, ["the first", "the second"], "The page sent Willow, marked as written by its script: “the second”"])
+  })
+
   test("to tell a Tendy that sleeps keeps the words for it, answers the page that they wait, and shows the person what they wait for", async () => {
     windowGives(NONCE)
     const { container, frame } = framed(scripted([], true), { "boards.tell": () => answered({ kind: "queued", condition: { waitsFor: "t-otter to have a run on devbox", on: { kind: "tendy" } } }) })

@@ -283,6 +283,32 @@ describe("a press drawn in a region", () => {
     await waitFor(() => expect(shownOn.querySelector("[role=alert]")).toBeNull())
   })
 
+  test("a press whose call fails before the daemon answers says what failed, by the press, and can be pressed again", async () => {
+    const answers: (() => ReturnType<typeof answered>)[] = [
+      () => {
+        throw new Error("the socket closed")
+      },
+      () => answered({ kind: "done", done: { merged: 42 } }),
+    ]
+    const shownOn = await pressing(press("Merge", "pr.merge", { pr: 42 }, []), { "boards.press": () => answers.shift()!() })
+    fireEvent.click(buttonNamed(shownOn, "Merge"))
+    await waitFor(() => expect(shownOn.querySelector("[data-press] [role=alert]")?.textContent).toBe("This press failed before the daemon answered: the socket closed"))
+    expect(buttonNamed(shownOn, "Merge").disabled).toBe(false)
+    fireEvent.click(buttonNamed(shownOn, "Merge"))
+    await waitFor(() => expect(shownOn.querySelector("[data-ran]")!.className).not.toContain("invisible"))
+    expect(shownOn.querySelector("[role=alert]")).toBeNull()
+  })
+
+  test("a press whose fields cannot be read because the call fails says what failed", async () => {
+    const script: Script = {
+      "boards.fields": () => {
+        throw new Error("the socket closed")
+      },
+    }
+    const shownOn = await pressing(press("Merge", "pr.merge", { pr: 42 }, ["method"]), script)
+    await waitFor(() => expect(shownOn.querySelector("[data-fields-unread]")?.textContent).toBe("The daemon that hosts this board could not say what pr.merge's fields take, so this press cannot be filled in: the call failed before the daemon answered: the socket closed"))
+  })
+
   test("a grid's row carries its own press, and its menu's presses show on asking, drawn the same way", async () => {
     const grid: View = { kind: "grid", columns: [{ label: "PR", beside: [] }], rows: [{ header: "#42", beside: [], cells: [], press: { label: "Merge", tool: "pr.merge", input: { pr: 42 }, open: [], glyph: null }, menu: [{ label: "Close", tool: "pr.close", input: { pr: 42 }, open: [], glyph: "trash" }] }] }
     const shownOn = await pressing(grid, {})
