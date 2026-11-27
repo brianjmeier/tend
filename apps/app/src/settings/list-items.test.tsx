@@ -72,6 +72,17 @@ describe("a list's item is drawn from the fields the list declares", () => {
     expect([within(document.body).getByText("Does not end") !== null, within(document.body).getByText("Ends at a set time") !== null]).toEqual([true, true])
   })
 
+  test("a row prints the time of each moment its list shows, on the viewer's clock, after the choice's words", () => {
+    const ends: readonly ItemField[] = [
+      { path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null },
+      { path: ["ends", "kind"], label: "Ends", control: { kind: "select", options: [{ value: "at", words: "Ends at a set time" }, { value: "never", words: "Does not end" }] }, when: null },
+      { path: ["ends", "at"], label: "Until", control: { kind: "moment" }, when: { path: ["ends", "kind"], is: ["at"] } },
+    ]
+    const listed: readonly ListItem[] = [{ name: "night", ends: { kind: "never" } }, { name: "day", ends: { kind: "at", at: "2027-11-27T16:51:00.000Z" } }].map((value) => ({ value, from: { kind: "chosen", at: HOME } }))
+    render(<ListRows label="Shifts" titledBy="name" shows={[["ends", "kind"], ["ends", "at"]]} starts={STARTS} fields={ends} offers={offers([])} items={listed} isOwn={() => true} words={() => "Set here"} write={() => {}} save={async () => null} />)
+    expect([within(document.body).getByText("Does not end") !== null, within(document.body).getByText("Ends at a set time · 27 Nov 2027, 17:51") !== null]).toEqual([true, true])
+  })
+
   test("a new item names its machine and its role by the names people use and its until on the viewer's clock, at the places its fields name, with only its name typed", async () => {
     const { saved } = shown([])
     await press(document.querySelector("button") as HTMLElement)

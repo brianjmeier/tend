@@ -61,7 +61,7 @@ test("a decision's fields say what they are: its words and its pattern are typed
   ])
   expect(fields.find((field) => field.path[0] === "role")?.control).toEqual({ kind: "role", none: "Every role" })
   expect(fields.find((field) => field.path.join(".") === "until.kind")?.control).toEqual({ kind: "select", options: [{ value: "at", words: "Ends at a set time" }, { value: "never", words: "Does not end, until you remove it" }] })
-  expect(control.kind === "list" ? control.shows : null).toEqual([["until", "kind"]])
+  expect(control.kind === "list" ? control.shows : null).toEqual([["until", "kind"], ["until", "at"]])
 })
 
 test("what a decision is on and its pattern apply only where it allows or refuses, for read-only git needs neither", () => {
