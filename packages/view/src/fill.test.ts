@@ -86,6 +86,7 @@ describe("the board filled for Home", () => {
           at: "41m",
           title: "Cap per endpoint, or per plan?",
           line: "Cap per endpoint, or per plan?",
+          why: "The rate limiter takes one cap.",
           questions: [
             {
               key: "ask-cap-0",

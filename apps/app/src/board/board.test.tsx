@@ -89,6 +89,7 @@ const ASK: AskView = {
   ask: AskId.spelled("ask-cap"),
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
+  why: null,
   questions: [],
   sendsOnPick: false,
   dismiss: null,

@@ -29,6 +29,7 @@ const CAP_ASK: AskView = {
   at: "41 min",
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
+  why: null,
   questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: lettered(["Per endpoint", "Per plan"]), several: false, ownWords: "none" }],
   sendsOnPick: true,
   dismiss: null,
@@ -43,6 +44,7 @@ const SPLIT_ASK: AskView = {
   at: "2 h",
   title: "Which slice goes first?",
   line: "Which slice goes first? And one more question.",
+  why: null,
   questions: [
     { key: "split-0", words: "Which slice goes first?", options: lettered(["Schema", "Pages"]), several: false, ownWords: "none" },
     { key: "split-1", words: "Who reviews it?", options: lettered(["Fern", "Moss"]), several: false, ownWords: "none" },

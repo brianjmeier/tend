@@ -44,6 +44,7 @@ describe("a program's question, seen as an ask", () => {
       at: "2m",
       title: "Claude Code asks",
       line: "Which checks? And one more question.",
+      why: null,
       questions: [
         {
           key: "ask-group-0",

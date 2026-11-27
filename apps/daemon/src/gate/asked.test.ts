@@ -78,7 +78,7 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
       [
         {
           from: tendy,
-          context: `${name} made a call, and Safety refused it.\n\nThe call: shelf.put {"item":"jam"}\n\nSafety's reason: Matched shelf.put *`,
+          context: `${name} made a call, and Safety refused it: Matched shelf.put *\n\nThe call, as made: shelf.put {"item":"jam"}`,
           questions: [["Safety refused shelf.put: let it run?", ANSWERS]],
         },
       ],

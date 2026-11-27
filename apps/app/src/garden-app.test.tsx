@@ -2875,7 +2875,7 @@ describe("the Databases region", () => {
 })
 
 describe("an ask Safety's refusal raised", () => {
-  const CONTEXT = "moss made a call, and Safety refused it.\n\nThe call: make deploy-docs\n(run in /work/moss)\n\nSafety's reason: Its reviewer did not answer within 40 s, so the call is refused."
+  const CONTEXT = 'moss made a call, and Safety refused it: Its reviewer did not answer within 40 s, so the call is refused.\n\nThe call, as made: "make deploy-docs" in "/work/moss"'
   const refusalAsk = () => ({
     ...fixture().asks[0]!,
     id: AskId.spelled("ask-refused"),
@@ -2883,7 +2883,7 @@ describe("an ask Safety's refusal raised", () => {
     context: CONTEXT,
     questions: [
       {
-        question: "Safety refused make deploy-docs: let it run?",
+        question: 'Safety refused "make deploy-docs": let it run?',
         options: [
           { label: "Allow once", consequence: "moss may make this exact call once more, and is told so.", lean: false, whole: null },
           { label: "Always allow", consequence: "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.", lean: false, whole: null },
@@ -2893,7 +2893,7 @@ describe("an ask Safety's refusal raised", () => {
         ownWords: "none" as const,
       },
     ],
-    wait: { kind: "assumption" as const, assumption: "Safety refused make deploy-docs and it did not run, so make it again exactly as made only if this answer allows it" },
+    wait: { kind: "assumption" as const, assumption: 'Safety refused "make deploy-docs" and it did not run, so make it again exactly as made only if this answer allows it' },
   })
   const shown = (): Data => ({ ...fixture(), asks: [refusalAsk()] })
   const card = () => region("asks").querySelector('[data-ask="ask-refused"]') as HTMLElement
@@ -2902,7 +2902,7 @@ describe("an ask Safety's refusal raised", () => {
     const { client } = mountedIn(MOSS, { stream: [shown()], script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) } })
     await waitFor(() => card())
     const body = card().querySelector("[data-ask-why]")
-    expect([card().querySelector("p")?.textContent, body?.textContent, body?.className.includes("whitespace-pre-line")]).toEqual(["Safety refused make deploy-docs: let it run?", CONTEXT, true])
+    expect([card().querySelector("p")?.textContent, body?.textContent, body?.className.includes("whitespace-pre-line")]).toEqual(['Safety refused "make deploy-docs": let it run?', CONTEXT, true])
     await act(async () => {
       fireEvent.click(within(card()).getByRole("button", { name: "A · Allow once" }))
       await frame()
