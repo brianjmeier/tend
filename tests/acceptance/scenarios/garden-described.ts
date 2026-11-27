@@ -4,7 +4,7 @@ import { SayId, SettingId, type TranscriptRow } from "../../../packages/protocol
 import { KIT_VERSION } from "../../../packages/kit/src/index"
 import { done, doneAll } from "../../../packages/tend/src/answers"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, eventually, homeTendy, tendyOf, transcript, yoloAtHome } from "../steps"
+import { PERSON, agentSaid, callAs, eventually, homeTendy, transcript, yoloAtHome } from "../steps"
 
 const SHIP = "Ship the kitchen now."
 
@@ -33,8 +33,8 @@ export const gardenDescribed: Scenario = {
     await eventually(daemons, () => transcript(home, garden), (rows) => agentSaid(rows, "Describing my garden."))
 
     expect(await callAs(home, garden, "board.describe", { statements: GARDEN })).toMatchObject({ kind: "done" })
-    const shown = await eventually(daemons, () => tendyOf(home, garden), (tendy) => tendy?.description.kind === "described")
-    expect(shown?.description).toEqual({ kind: "described", text: GARDEN, kit: KIT_VERSION })
+    const shown = await eventually(daemons, async () => (await home.data()).descriptions.filter((one) => one.tendy === garden), (listed) => listed.length > 0)
+    expect(shown).toEqual([{ tendy: garden, text: GARDEN, kit: KIT_VERSION }])
     expect(await callAs(home, garden, "board.description", {})).toEqual(doneAll({ description: GARDEN, kit: KIT_VERSION }))
 
     program.play([{ kind: "say", text: "Shipping the kitchen." }])
