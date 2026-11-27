@@ -1,5 +1,5 @@
 ID: PLUG-01
-Status: in-progress
+Status: done
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [Sharing toolkits as plugins](../plan.md)
 **Ref**: Branch `brian/folder-refuses-one`; `/Users/brianmeier/dev/tend-worktrees/folder-FIX.md`.
 
 ## Comments
+
+2026-11-27: joined into `brian/frame-joined`. One entry that fails is refused by its place in the folder with its reason; what depends on it is refused naming it; two of the person's with one id are both refused; an entry that served and breaks keeps its last good version and says so. A reread with five entries went from 3.1 to 3.7 ms. The folder's state on the wire gained a required list of what was refused, so the phone build and the other machine must be on the same build. Report: `/Users/brianmeier/dev/tend-worktrees/folder-FIX-REPORT.md`.

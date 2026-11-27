@@ -59,7 +59,7 @@ Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [PLUG-01 — Your folder refuses the one broken toolkit, not all of them](toolkit-plugins/issues/01-a-folder-refuses-one-toolkit.md) | task | in-progress |
+| [PLUG-01 — Your folder refuses the one broken toolkit, not all of them](toolkit-plugins/issues/01-a-folder-refuses-one-toolkit.md) | task | done |
 | [PLUG-02 — The SDK has an ordered interface number a toolkit can name](toolkit-plugins/issues/02-an-ordered-sdk-interface-number.md) | task | ready-for-agent |
 | [PLUG-03 — An id that arrives twice refuses the newcomer, naming both](toolkit-plugins/issues/03-an-id-that-arrives-twice.md) | task | ready-for-agent |
 | [PLUG-04 — `saving.where` and Settings say where each toolkit came from and whether it still matches](toolkit-plugins/issues/04-where-a-toolkit-came-from.md) | task | ready-for-agent |
