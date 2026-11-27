@@ -5,6 +5,7 @@ import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
 import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, UNTIL_OPTIONS, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { callOf, reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
+import { MINUTE, refusedList } from "./refused"
 import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
 const RULES = "safety-rules.rules"
@@ -182,7 +183,9 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: {},
+  publishes: {
+    refused: { shape: "list", every: MINUTE, params: [], read: refusedList },
+  },
   base: false,
   supervises: {
     covers: "owner",

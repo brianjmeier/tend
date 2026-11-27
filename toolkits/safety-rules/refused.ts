@@ -1,0 +1,38 @@
+import { getTendy, treeBelow, type Json, type RefusedCall, type Tend } from "tend"
+
+const SAFETY = "Safety"
+
+export const MINUTE = 60_000
+
+const HOUR = 60 * MINUTE
+
+const DAY = 24 * HOUR
+
+const agoWords = (ms: number): string => {
+  if (ms < MINUTE) return "just now"
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min ago`
+  if (ms < DAY) return `${Math.floor(ms / HOUR)} h ago`
+  const days = Math.floor(ms / DAY)
+  return days === 1 ? "1 day ago" : `${days} days ago`
+}
+
+const inTree = (tend: Tend): ((one: RefusedCall) => boolean) => {
+  const roster = tend.roster()
+  const garden = tend.caller.garden
+  if (getTendy(roster, garden)?.parent === null) return () => true
+  const tree = new Set<string>([garden, ...treeBelow(roster, garden).map((entry) => entry.id)])
+  return (one) => tree.has(one.tendy)
+}
+
+export const refusedList = async (tend: Tend): Promise<Json> => {
+  const roster = tend.roster()
+  const now = tend.world.clock.now()
+  const items = [...tend.refused().filter(inTree(tend))]
+    .reverse()
+    .flatMap((one, place) => {
+      const entry = getTendy(roster, one.tendy)
+      if (entry === null) return []
+      return [{ id: `${one.tendy}/${place}`, title: entry.name, end: agoWords(now - Date.parse(one.at)), word: one.reason, tone: "warn", address: one.call, opens: one.tendy, asks: null, press: null }]
+    })
+  return { from: SAFETY, items }
+}
