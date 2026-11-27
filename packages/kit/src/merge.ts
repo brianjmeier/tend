@@ -5,15 +5,17 @@ import { KIT_VERSION } from "./version"
 
 export const DESCRIPTION_CHARS = 131_072
 
+const FEWER = "say it in fewer or shorter statements"
 
 const NO_STATEMENT = "statements holds no statement: write one per line as name = Part(...), and name = null to take one out"
 
 const refusedFor = (text: string): readonly string[] => {
-  if (text.length > DESCRIPTION_CHARS) return [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`]
+  if (text.length > DESCRIPTION_CHARS) return [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: ${FEWER}`]
   return said(text)
 }
 
 export const merged = (kept: string, statements: string): Merged => {
+  if (statements.length > DESCRIPTION_CHARS) return { kind: "refused", reasons: [`the statements sent hold ${statements.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: ${FEWER}`] }
   const sent = statementsIn(statements)
   if (sent.length === 0) return { kind: "refused", reasons: [NO_STATEMENT] }
   const text = mergedText(kept.trim() === "" ? statements : kept, statements)
