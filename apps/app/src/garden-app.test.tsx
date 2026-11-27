@@ -2458,8 +2458,8 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
   const foot = () => frameOf().querySelector<HTMLElement>("[data-shell-foot]")!
   const sideLine = (tendy: TendyId) => frameOf().querySelector<HTMLElement>(`[data-shell-side] [role="treeitem"][data-garden="${tendy}"]`)!
   const templated = (data: Data): Data => ({ ...data, descriptions: data.tendies.map((one) => ({ tendy: one.id, kit: 1, text: one.parent === null ? HOME_TEMPLATE : GARDEN_TEMPLATE })) })
-  const TAKEN = "reed is taken by reed: type a name no other Tendy here goes by."
-  const RENAMES: Script = { ...NO_TRANSCRIPT, "tendies.rename": (input) => (input.name === "reed" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: TAKEN } }) : answered({ kind: "done", done: { name: input.name } })) }
+  const TAKEN = "Thistle is taken by Thistle: type a name no other Tendy here goes by."
+  const RENAMES: Script = { ...NO_TRANSCRIPT, "tendies.rename": (input) => (input.name === "Thistle" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: TAKEN } }) : answered({ kind: "done", done: { name: input.name } })) }
   const shownName = (place: HTMLElement, name: string) => [...place.querySelectorAll<HTMLElement>("[data-name-in-place]")].find((one) => one.textContent === name)!
   const field = (place: HTMLElement) => within(place).queryByRole("textbox", { name: "Tendy name" }) as HTMLInputElement | null
   const doubled = async (place: HTMLElement, name: string) => {
@@ -2474,10 +2474,10 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
   const hintOf = (press: HTMLElement): string | null => press.querySelector("kbd")?.textContent ?? null
 
   const PLACES: readonly { readonly where: string; readonly at: TendyId; readonly tendy: TendyId; readonly name: string; readonly place: () => HTMLElement }[] = [
-    { where: "the garden's title", at: MOSS, tendy: MOSS, name: "moss", place: () => within(head()).getByRole("heading", { level: 1 }) },
-    { where: "the Tendy line under Home's title", at: JUNIPER, tendy: JUNIPER, name: "juniper", place: head },
-    { where: "a sidebar row", at: JUNIPER, tendy: FERN_GARDEN, name: "fern", place: () => sideLine(FERN_GARDEN) },
-    { where: "the foot bar beside the Tendy", at: MOSS, tendy: MOSS, name: "moss", place: foot },
+    { where: "the garden's title", at: MOSS, tendy: MOSS, name: "Moss", place: () => within(head()).getByRole("heading", { level: 1 }) },
+    { where: "the Tendy line under Home's title", at: JUNIPER, tendy: JUNIPER, name: "Juniper", place: head },
+    { where: "a sidebar row", at: JUNIPER, tendy: FERN_GARDEN, name: "Fern", place: () => sideLine(FERN_GARDEN) },
+    { where: "the foot bar beside the Tendy", at: MOSS, tendy: MOSS, name: "Moss", place: foot },
   ]
 
   for (const { where, at, tendy, name, place } of PLACES) {
@@ -2494,17 +2494,17 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
       await left(place())
       expect([callsTo(client, "tendies.rename"), field(place())]).toEqual([[], null])
       await doubled(place(), name)
-      typed(place(), "reed")
+      typed(place(), "Thistle")
       await keyed(place(), "Enter")
       await waitFor(() => expect(within(place()).getByRole("alert").textContent).toBe(TAKEN))
-      expect(field(place())?.value).toBe("reed")
+      expect(field(place())?.value).toBe("Thistle")
       typed(place(), "brand new")
       const box2 = field(place())!
       await act(async () => {
         fireEvent.keyDown(box2, { key: "Enter" })
         fireEvent.blur(box2)
       })
-      expect(callsTo(client, "tendies.rename")).toEqual([{ tendy, name: "reed" }, { tendy, name: "brand new" }])
+      expect(callsTo(client, "tendies.rename")).toEqual([{ tendy, name: "Thistle" }, { tendy, name: "brand new" }])
       await waitFor(() => expect(field(place())).toBeNull())
       await doubled(place(), name)
       typed(place(), "brand newer")
@@ -2517,7 +2517,7 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     mounted({ script: RENAMES })
     await waitFor(() => sideLine(MOSS))
     await act(async () => void fireEvent.click(sideLine(MOSS)))
-    expect(selected()).toBe("moss")
+    expect(selected()).toBe("Moss")
     await act(async () => void fireEvent.doubleClick(within(sideLine(JUNIPER)).getByText("Home")))
     expect(field(sideLine(JUNIPER))).toBeNull()
   })
@@ -2527,17 +2527,17 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     const press = await waitFor(() => within(head()).getByRole("button", { name: "Rename" }))
     expect([press.querySelector("svg") !== null, hintOf(press)]).toEqual([true, "R"])
     await act(async () => fireEvent.click(press))
-    expect([field(within(head()).getByRole("heading", { level: 1 }))?.value, body().queryByRole("dialog")]).toEqual(["moss", null])
-    typed(head(), "moss two")
+    expect([field(within(head()).getByRole("heading", { level: 1 }))?.value, body().queryByRole("dialog")]).toEqual(["Moss", null])
+    typed(head(), "Moss two")
     await keyed(head(), "Enter")
-    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "moss two" }])
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "Moss two" }])
   })
 
   test("R in the garden opens the head's field, at Home on the Tendy line under the place", async () => {
     mounted({ stream: [templated(fixture())], script: RENAMES })
     await waitFor(() => within(head()).getByRole("button", { name: "Rename" }))
     await act(async () => void fireEvent.keyDown(frameOf().querySelector<HTMLElement>("[data-shell-body]")!, { key: "r" }))
-    expect([field(head())?.value, within(head()).getByRole("heading", { level: 1 }).textContent]).toEqual(["juniper", "Home"])
+    expect([field(head())?.value, within(head()).getByRole("heading", { level: 1 }).textContent]).toEqual(["Juniper", "Home"])
   })
 
   test("R on a focused sidebar row opens that row's field", async () => {
@@ -2545,7 +2545,7 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     const line = await waitFor(() => sideLine(MOSS))
     line.focus()
     await act(async () => void fireEvent.keyDown(line, { key: "r" }))
-    expect(field(sideLine(MOSS))?.value).toBe("moss")
+    expect(field(sideLine(MOSS))?.value).toBe("Moss")
   })
 
   test("a sidebar row's menu offers Rename with its glyph and R, and it opens that row's field", async () => {
@@ -2558,10 +2558,10 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     const item = body().getAllByRole("menuitem").find((one) => one.textContent?.startsWith("Rename"))!
     expect([item.querySelector("svg") !== null, hintOf(item)]).toEqual([true, "R"])
     await act(async () => fireEvent.click(item))
-    expect(field(sideLine(MOSS))?.value).toBe("moss")
-    typed(sideLine(MOSS), "moss two")
+    expect(field(sideLine(MOSS))?.value).toBe("Moss")
+    typed(sideLine(MOSS), "Moss two")
     await keyed(sideLine(MOSS), "Enter")
-    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "moss two" }])
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "Moss two" }])
   })
 
   test("the jump palette offers Rename with R, and it opens the head's field of the garden in view", async () => {
@@ -2572,7 +2572,7 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     const option = body().getAllByRole("option").find((one) => one.textContent?.startsWith("Rename"))!
     expect(hintOf(option)).toBe("R")
     await act(async () => fireEvent.click(option))
-    expect(field(within(head()).getByRole("heading", { level: 1 }))?.value).toBe("moss")
+    expect(field(within(head()).getByRole("heading", { level: 1 }))?.value).toBe("Moss")
   })
 })
 

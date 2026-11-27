@@ -161,7 +161,7 @@ describe("every key of the table, answered in the app", () => {
     await ready()
     gardenLine(MOSS).focus()
     await key(gardenLine(MOSS), "r")
-    expect((within(gardenLine(MOSS)).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("moss")
+    expect((within(gardenLine(MOSS)).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("Moss")
     await key(within(gardenLine(MOSS)).getByRole("textbox", { name: "Tendy name" }), "Escape")
     await press(gardenLine(FERN), cmd("e"))
     await key(gardenLine(MOSS), "Backspace")
@@ -177,7 +177,7 @@ describe("every key of the table, answered in the app", () => {
     await waitFor(() => side(MOSS))
     side(MOSS).focus()
     await key(side(MOSS), "r")
-    expect((within(side(MOSS)).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("moss")
+    expect((within(side(MOSS)).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("Moss")
     await key(within(side(MOSS)).getByRole("textbox", { name: "Tendy name" }), "Escape")
     await key(side(FERN), "Backspace")
     expect(calls(client, "tendies.end").map((input) => (input as { tendy: string }).tendy)).toEqual([FERN])
@@ -192,7 +192,7 @@ describe("every key of the table, answered in the app", () => {
     expect(calls(client, "tendies.end")).toEqual([])
     fireEvent.click(gardenLine(MOSS))
     await key(document.body, "r")
-    expect((within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("moss")
+    expect((within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("Moss")
   })
 
   test("Home is never archived, even from a tab that names its Tendy", async () => {
