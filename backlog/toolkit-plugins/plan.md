@@ -106,35 +106,31 @@ first.
   what a person saved is ready to hand to someone else. The examples
   folder gets one too.
 
-## Rulings needed before any of it is built
+## Ruled by Brian, 27 November 2026
 
-1. **What carries a plugin.** A git address at a revision (my lean: it
-   is where his toolkits already live, and a revision is an exact
-   version for free), an archive file with its sha256 (works without
-   git, and Tend already packs and checks such an archive), or an npm
-   package (most familiar, but its dependencies do not reach the other
-   machine).
-2. **Where it lands.** Into the one named folder (my lean: no new
-   loading and no new hand-off), or a second kind of folder that holds
-   only plugins (cleaner to look at, but the setting, the loader and the
-   hand-off to the other machine each take one folder today).
-3. **Trust.** Say plainly what the code can do and let the person press
-   (my lean, and the least that is honest), or also require a signature
-   from a key the person has accepted (the app's own updates already
-   check one), or run a plugin's code apart from the daemon with fewer
-   powers (the only real limit, and a large piece of work that changes
-   what a toolkit is).
-4. **Who may install.** Only the person's press (my lean: it is code
-   that runs as them, like "Always allow"), with a Tendy able to propose
-   one through an ask; or a Tendy may install where Safety allows it.
-5. **Updates.** The person asks and reads what changed (my lean), or
-   Tend looks on a clock and tells them one is there, or it updates by
-   itself.
-6. **One toolkit that others changed.** When a shared toolkit almost
-   fits, the person edits their copy and it stops matching its source.
-   Keep the edit and stop updating that one (my lean), or let a person's
-   own toolkit sit on top of a plugin's and change parts of it (no such
-   layering exists; ids do not shadow).
+Each was asked with its alternatives; his pick is quoted.
+
+1. **What carries a plugin.** "A git address at a revision". Not an
+   archive file, not an npm package.
+2. **Where it lands.** "In your one named folder", as real files beside
+   his own, with the lock file saying where each came from. No second
+   folder.
+3. **Trust.** "Say what it can do, you press": before anything is
+   written the person sees its name, every file, the ids it brings and
+   that the code runs with everything they can do. No signature, no
+   sandbox.
+4. **Who may install.** "Only your press; a Tendy may propose" through
+   an ask.
+5. **Updates.** "You ask, and read what changed". Tend never looks for
+   updates by itself.
+6. **An edited copy.** "Keep the edit, stop updating that one". An
+   update says the copy was changed by hand and asks; it never
+   overwrites silently. No layering of a person's toolkit over a
+   plugin's.
+
+Nothing is open. P0 was ruled "Now, before the install" (FD-R33) and is
+built ahead of the rest; P1 onward still waits for the install and his
+word.
 
 ## Order
 
