@@ -7,6 +7,8 @@ import { refusal } from "../../../../packages/client/src/index"
 import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts } from "../../../../packages/protocol/src/index"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
 import { AccountsSection, type AccountCalls } from "./accounts"
 
 afterEach(cleanup)
@@ -78,7 +80,13 @@ const kept = () => {
 }
 
 const shown = async (calls: AccountCalls) => {
-  const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" now={NOW} viewer={TEST_VIEWER} />))
+  const view = await act(async () =>
+    render(
+      <TimersContext.Provider value={manualClock(0)}>
+        <AccountsSection calls={calls} machine="devbox" now={NOW} viewer={TEST_VIEWER} />
+      </TimersContext.Provider>,
+    ),
+  )
   await waitFor(() => expect(document.querySelector("[data-account-program]")).not.toBeNull())
   return view
 }
@@ -145,18 +153,22 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(fake.sent).toEqual(["remove claude-code night"])
   })
 
-  test("a key tag's daily reset opens with its time and zone, Save sets it, No daily reset clears it, and the time is picked as a time of day", async () => {
+  test("a key tag's daily reset opens with its time and zone, Save sets it, No daily reset clears it, the time is picked as a time of day and the zone from the platform's zones, never typed", async () => {
     const fake = kept()
     await shown(fake.calls)
     await press(within(program("work-pi")).getByRole("button", { name: "Set daily reset" }))
     const panel = within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement)
     expect(panel.getByText("Budget resets daily at")).toBeDefined()
     const at = panel.getByLabelText("spare resets daily at") as HTMLInputElement
-    const zone = panel.getByRole("textbox", { name: "spare reset time zone" }) as HTMLInputElement
-    expect([at.value, zone.value, panel.queryByRole("button", { name: "No daily reset" })]).toEqual(["00:00", "UTC", null])
+    const zone = panel.getByRole("button", { name: "UTC" })
+    expect([at.value, zone.textContent, zone.querySelector("svg") !== null, panel.queryByRole("textbox"), panel.queryByRole("button", { name: "No daily reset" })]).toEqual(["00:00", "UTC", true, null, null])
     expect(at.getAttribute("type")).toBe("time")
     fireEvent.change(at, { target: { value: "06:30" } })
-    fireEvent.change(zone, { target: { value: "Asia/Tokyo" } })
+    await press(zone)
+    const zones = within(document.body).getByRole("dialog", { name: "The zone spare resets in" })
+    fireEvent.change(within(zones).getByRole("combobox"), { target: { value: "asia/tok" } })
+    await press(within(zones).getAllByRole("option")[0]!)
+    expect([document.querySelector('[role="dialog"]'), Intl.supportedValuesOf("timeZone").includes("Asia/Tokyo"), panel.getByRole("button", { name: "Asia/Tokyo" }).textContent]).toEqual([null, true, "Asia/Tokyo"])
     await press(panel.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(rowsOf("work-pi")[2]).toBe("spare | key tag | Resets daily 06:30 Asia/Tokyo | budget · frees at 11:00 AM · budget exceeded"))
     await press(within(program("work-pi")).getByRole("button", { name: "Resets daily 09:00 Europe/Berlin" }))

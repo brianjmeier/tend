@@ -9,7 +9,7 @@ import { drawn, type Acting, type PropsOf } from "../drawing"
 import { Sentence } from "../press/press"
 import { Cover } from "../../place"
 
-type HeldPress = { readonly glyph: PropsOf<typeof Press>["glyph"]; readonly press: Acting }
+export type HeldPress = { readonly glyph: PropsOf<typeof Press>["glyph"]; readonly press: Acting }
 
 const NOTHING_BY_THAT_NAME = "Nothing by that name."
 
@@ -61,7 +61,7 @@ function Row({ id, row, parts, selected, onHover }: { readonly id: string; reado
   )
 }
 
-function Narrowing({ name, close, presses }: Pick<PropsOf<typeof Combobox>, "name"> & { readonly close: Acting; readonly presses: readonly HeldPress[] }) {
+export function ComboboxFace({ name, close, presses }: Pick<PropsOf<typeof Combobox>, "name"> & { readonly close: Acting; readonly presses: readonly HeldPress[] }) {
   const [query, setQuery] = useState("")
   const rows = JSON.stringify(presses.map(({ press }) => [press.word, press.sentence]))
   const [moved, setMoved] = useState<{ readonly rows: string; readonly at: number | null }>({ rows, at: null })
@@ -127,5 +127,5 @@ function Narrowing({ name, close, presses }: Pick<PropsOf<typeof Combobox>, "nam
 }
 
 export const DrawnCombobox = drawn(Combobox, ({ props, kept, press }) => (
-  <Narrowing name={props.name} close={press("closes")} presses={kept(props.children, Press).map((one) => ({ glyph: one.props.glyph, press: one.press("does") }))} />
+  <ComboboxFace name={props.name} close={press("closes")} presses={kept(props.children, Press).map((one) => ({ glyph: one.props.glyph, press: one.press("does") }))} />
 ))

@@ -5,6 +5,8 @@ import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, t
 import { TimeOfDay } from "../kit/time-field"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press, TYPED } from "../kit/primitives"
+import { ComboboxFace, type HeldPress } from "../descriptions/parts/combobox/combobox"
+import { IN_THE_WINDOW, OverlaysIn } from "../descriptions/place"
 import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { Note } from "./note"
@@ -52,13 +54,34 @@ function Said({ words, className }: { readonly words: string; readonly className
   )
 }
 
+const ZONES: readonly string[] = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")]
+
+function ZonePick({ name, zone, onPick }: { readonly name: string; readonly zone: string; readonly onPick: (zone: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const close = { word: "Close", sentence: `Keep ${zone} as the zone ${name} resets in.`, act: () => setOpen(false) }
+  const pick = (one: string): HeldPress => ({ glyph: "clock", press: { word: one, sentence: `Reset ${name} daily in ${one}.`, act: () => { onPick(one); setOpen(false) } } })
+  return (
+    <>
+      <span className="text-meta text-muted">in</span>
+      <Press kind="quiet" icon="clock" onClick={() => setOpen(true)}>
+        {zone}
+      </Press>
+      {open ? (
+        <OverlaysIn place={IN_THE_WINDOW}>
+          <ComboboxFace name={`The zone ${name} resets in`} close={close} presses={ZONES.map(pick)} />
+        </OverlaysIn>
+      ) : null}
+    </>
+  )
+}
+
 function Schedule({ name, reset, onSave, onCancel }: { readonly name: string; readonly reset: DailyReset | null; readonly onSave: (reset: DailyReset | null) => void; readonly onCancel: () => void }) {
   const [draft, setDraft] = useState<Draft>({ at: reset?.at ?? "00:00", zone: reset?.zone ?? "UTC" })
   return (
     <div data-account-schedule="" className="flex flex-wrap items-center gap-2 py-1 pl-[22px]">
       <span className="text-meta text-muted">Budget resets daily at</span>
       <TimeOfDay label={`${name} resets daily at`} value={draft.at} onSet={(at) => setDraft({ ...draft, at })} />
-      <input type="text" {...TYPED} aria-label={`${name} reset time zone`} placeholder="UTC" value={draft.zone} className={cx(INPUT, "w-[180px]")} onChange={(event) => setDraft({ ...draft, zone: event.currentTarget.value })} />
+      <ZonePick name={name} zone={draft.zone} onPick={(zone) => setDraft({ ...draft, zone })} />
       <Press kind="quiet" icon="check" onClick={() => onSave({ at: draft.at.trim(), zone: draft.zone.trim() })}>
         Save
       </Press>
