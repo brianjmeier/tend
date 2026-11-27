@@ -132,8 +132,8 @@ export function LayoutChanges({ of, count, act }: { readonly of: TendyId; readon
 
 export function AutomationsOff({ of, act, overTalk }: { readonly of: TendyId; readonly act: Acts | null; readonly overTalk: boolean }) {
   return (
-    <div className={cx("mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px] touch:h-auto touch:py-1", overTalk && "phone:hidden")} data-automations="off">
-      <span className="min-w-0 flex-1 truncate text-meta text-muted touch:whitespace-normal">Automations are off. Nothing here starts by itself.</span>
+    <div className={cx("mx-2 mt-2 flex min-h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash py-1 pl-4 pr-[6px]", overTalk && "phone:hidden")} data-automations="off">
+      <span className="min-w-0 flex-1 text-meta text-muted">Automations are off. Nothing here starts by itself.</span>
       {act === null ? null : (
         <Press kind="quiet" icon="settings" onClick={() => void act({ kind: "settings", garden: of })}>
           Open settings

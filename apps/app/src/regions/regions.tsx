@@ -134,10 +134,10 @@ function ProposalCard({ marks, who, words, under, presses }: { readonly marks: R
     <article {...marks} className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1">
       <Sprite palette={who.palette} size="mini" pose="quiet" ahead={null} />
       <div className="min-w-0">
-        <div className="flex h-[18px] min-w-0 items-center gap-2 text-meta text-muted">
-          <span className="truncate font-medium text-ink">{who.name}</span>
+        <div className="flex min-h-[18px] min-w-0 flex-wrap items-center gap-x-2 text-meta text-muted">
+          <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{who.name}</span>
           <RoleChip role={who.role} palette={who.palette} />
-          <span className="min-w-0 flex-1 truncate">{who.garden}</span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{who.garden}</span>
         </div>
         <p className="m-0 mt-1 text-ui font-medium text-ink">{words}</p>
         {under.map((line) => (
