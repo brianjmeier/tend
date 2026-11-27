@@ -3,7 +3,7 @@ import { KIT_LANGUAGE, partNamed } from "./kit"
 import { placedIn, saidIn, type Placed } from "./language"
 import { actionsOf, actOf, wordOf } from "./part"
 
-const placedDeepIn = (value: unknown): readonly Placed[] => {
+export const placedDeepIn = (value: unknown): readonly Placed[] => {
   if (Array.isArray(value)) return value.flatMap(placedDeepIn)
   const placed = placedIn(value)
   return placed === null ? [] : [placed, ...Object.values(placed.props).flatMap(placedDeepIn)]

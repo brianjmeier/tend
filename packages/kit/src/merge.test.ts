@@ -77,3 +77,9 @@ describe("a garden's description, merged by statement name", () => {
     expect(merged("", sent)).toEqual({ kind: "refused", reasons: [`the statements sent hold ${sent.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`] })
   })
 })
+
+test("a description that draws the same region's Page twice is refused at write, in words that name the region", () => {
+  const twice = merged("", 'root = Stack("stack", [page, Stack("row", [page])])\npage = Page("canvas")')
+  expect(twice).toEqual({ kind: "refused", reasons: ['the region "canvas" is drawn by Page more than once: draw each region\'s Page once'] })
+  expect(merged("", 'root = Stack("stack", [Page("canvas"), Page("plan")])').kind).toBe("described")
+})

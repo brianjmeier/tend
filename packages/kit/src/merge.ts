@@ -1,5 +1,7 @@
 import type { Merged } from "../../tend/src/describe"
+import { KIT_LANGUAGE } from "./kit"
 import { mergedText, statementsIn } from "./language"
+import { placedDeepIn } from "./presses"
 import { said } from "./said"
 import { KIT_VERSION } from "./version"
 
@@ -9,9 +11,16 @@ const FEWER = "say it in fewer or shorter statements"
 
 const NO_STATEMENT = "statements holds no statement: write one per line as name = Part(...), and name = null to take one out"
 
+const pagedTwiceIn = (text: string): readonly string[] => {
+  const regions = placedDeepIn(KIT_LANGUAGE.parse(text).root).flatMap((placed) => (placed.part === "Page" && typeof placed.props.region === "string" ? [placed.props.region] : []))
+  const twice = [...new Set(regions.filter((region, at) => regions.indexOf(region) !== at))]
+  return twice.map((region) => `the region "${region}" is drawn by Page more than once: draw each region's Page once`)
+}
+
 const refusedFor = (text: string): readonly string[] => {
   if (text.length > DESCRIPTION_CHARS) return [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: ${FEWER}`]
-  return said(text)
+  const problems = said(text)
+  return problems.length > 0 ? problems : pagedTwiceIn(text)
 }
 
 export const merged = (kept: string, statements: string): Merged => {
