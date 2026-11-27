@@ -66,13 +66,14 @@ const KIND_WORDS: Readonly<Record<PickAccount["kind"], string>> = { home: "accou
 
 export const accountWords = (credential: PickedCredential): string => (credential.kind === "own" ? OWN_SIGN_IN_WORDS : `${KIND_WORDS[credential.kind]} ${credential.name}`)
 
-export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => {
+export const modelWords = (picked: Picked, entries: readonly PickEntry[]): string => {
   const offers = entries.find((entry) => entry.name === picked.program)?.models?.listed?.models ?? []
   const offer = offers.find((one) => (picked.model === null ? one.preferred : one.id === picked.model)) ?? null
-  const on = [picked.program, ...(picked.credential.kind === "own" ? [] : [accountWords(picked.credential)])]
-  if (picked.model === null && offer === null) return [...on, MODEL_PREVIEW_UNAVAILABLE].join(" · ")
-  return [...on, offer?.name ?? picked.model, picked.effort ?? effortPreview(offer)].join(" · ")
+  if (picked.model === null && offer === null) return MODEL_PREVIEW_UNAVAILABLE
+  return [offer?.name ?? picked.model, picked.effort ?? effortPreview(offer)].join(" · ")
 }
+
+export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => [picked.program, ...(picked.credential.kind === "own" ? [] : [accountWords(picked.credential)]), modelWords(picked, entries)].join(" · ")
 
 export const failedLast = (models: KeptModels): boolean => models.failed !== null && (models.listed === null || models.failed.at >= models.listed.at)
 

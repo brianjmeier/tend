@@ -163,6 +163,7 @@ const scroll: Scroll = {
     observer.observe(log)
     return () => observer.disconnect()
   },
+  width: (element) => element.getBoundingClientRect().width,
 }
 
 const visibility: Visibility = {

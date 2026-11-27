@@ -125,7 +125,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing },
   REPOSITORY_SETTING,
   { id: PROGRAMS, label: "Programs", default: [], control: PROGRAMS_LIST, refuses: programsRefusal },
-  { id: MODELS_LADDERS, label: "Models", default: [], control: LADDERS_LIST, refuses: laddersRefusal },
+  { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: LADDERS_LIST, refuses: laddersRefusal },
   { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing },
   ROLES_CARRY_SETTING,
   ROLES_BOARD_SETTING,
