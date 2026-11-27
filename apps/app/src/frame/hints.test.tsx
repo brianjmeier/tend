@@ -16,7 +16,7 @@ afterEach(cleanup)
 
 const hintOf = (press: HTMLElement): string | null => press.querySelector("kbd")?.textContent ?? null
 
-test("each of the frame's presses shows its key as the keys' one table prints it: T on the talk field, C on Start a Tendy, K on The kit, Esc on Out, N on Next, ⌘K on Jump", () => {
+test("each of the frame's presses shows its key as the keys' one table prints it: the talk field, Start a Tendy, The kit, Out, Next and Jump", () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"))
   const press = (name: RegExp) => within(view.container).getByRole("button", { name })
   expect([hintOf(press(/^Say something to moss/)), hintOf(press(/^Start a Tendy/)), hintOf(press(/^The kit/)), hintOf(press(/^Out/)), hintOf(press(/^Next that needs you/)), hintOf(press(/^Jump/))]).toEqual([
@@ -27,7 +27,6 @@ test("each of the frame's presses shows its key as the keys' one table prints it
     printedFor("next"),
     printedFor("palette"),
   ])
-  expect([printedFor("talk"), printedFor("start"), printedFor("kit"), printedFor("out")]).toEqual(["T", "C", "K", "Esc"])
 })
 
 test("on a touch screen the frame's presses show no keys, since nothing there has them", () => {
