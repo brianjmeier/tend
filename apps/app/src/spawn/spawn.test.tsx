@@ -217,7 +217,7 @@ describe("what the new Tendy runs on", () => {
 
   test("when a ladder serves the role, the garden's ladder is chosen and the start sends no route", async () => {
     const { dialog, routes, asked } = dialogWith(roles("Builder"), { kind: "started" })
-    expect(await within(dialog()).findByRole("button", { name: "Runs on: The garden's ladder" })).toBeDefined()
+    expect(await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })).toBeDefined()
     expect(asked).toEqual([{ role: RoleId.spelled("builder"), machine: "local" }])
     await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(spawnPress(dialog())))
@@ -232,7 +232,7 @@ describe("what the new Tendy runs on", () => {
     expect(spawnPress(dialog()).disabled).toBe(true)
     await act(async () => fireEvent.click(press))
     const picker = within(view.getByRole("dialog", { name: "What the new Tendy runs on" }))
-    expect(picker.queryByRole("group", { name: "Ladders" })).toBeNull()
+    expect(picker.queryByRole("group", { name: "Fallbacks" })).toBeNull()
     await act(async () => fireEvent.click(picker.getByRole("option", { name: "Opus X" })))
     await act(async () => fireEvent.click(picker.getByRole("option", { name: "high" })))
     expect(within(dialog()).getByRole("button", { name: "Runs on: work-pi · Opus X · high" })).toBeDefined()
@@ -254,7 +254,7 @@ describe("what the new Tendy runs on", () => {
 
   test("Escape in the picker closes the picker and leaves the dialog open", async () => {
     const { dialog, view, cancelled } = dialogWith(roles("Builder"), { kind: "started" })
-    const press = await within(dialog()).findByRole("button", { name: "Runs on: The garden's ladder" })
+    const press = await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     await act(async () => fireEvent.click(press))
     fireEvent.keyDown(view.getByRole("listbox", { name: "What the new Tendy runs on" }), { key: "Escape" })
     expect([view.queryByRole("dialog", { name: "What the new Tendy runs on" }), cancelled]).toEqual([null, []])
@@ -268,7 +268,7 @@ describe("what the new Tendy runs on", () => {
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Fixer" })))
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Home's machine · this machine" })))
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "devbox · last heard 5m ago" })))
-    expect(await within(dialog()).findByRole("button", { name: "Runs on: The garden's ladder" })).toBeDefined()
+    expect(await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })).toBeDefined()
     expect(asked).toEqual([
       { role: RoleId.spelled("builder"), machine: "local" },
       { role: RoleId.spelled("fixer"), machine: "local" },

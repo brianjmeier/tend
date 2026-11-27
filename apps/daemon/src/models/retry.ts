@@ -31,8 +31,8 @@ export const retryOf = (refusal: ModelRefusal, retried: number, now: At, jitterM
   if (refusal.kind === "server-error") return doubled(SERVER_ERROR_FIRST_MS)
   if (refusal.kind === "spent" && refusal.resets !== null) return afterReset(Date.parse(refusal.resets))
   if (refusal.kind === "rate-limited") return afterReset(refusal.resets === null ? nowMs + RATE_LIMIT_HOLD_MS : Date.parse(refusal.resets))
-  if (refusal.kind === "spent") return never("the provider named no reset, so its ladder decides where it goes")
+  if (refusal.kind === "spent") return never("the provider named no reset, so its fallback map decides where it goes")
   if (refusal.kind === "spend-limit") return never("a credit or spend limit never frees by itself")
   if (refusal.kind === "signed-out") return never("it needs a sign-in")
-  return never("the model refused the request, so its ladder's refusal route decides")
+  return never("the model refused the request, so its Models map decides")
 }

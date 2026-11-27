@@ -328,7 +328,7 @@ export const models = (options: ModelsOptions): Models => {
   const ladderRefusal = (tendy: TendyId, role: RoleId, name: LadderName): Answer | null => {
     const all = maps(gardenOf(tendy)).filter((one): one is AccountsMap => one.kind === "accounts")
     const found = all.find((ladder) => ladder.name === name) ?? null
-    if (found === null) return refused({ kind: "unknown", closest: closest(name, all.map((ladder) => ladder.name)) }, `There is no ladder named ${name}.`)
+    if (found === null) return refused({ kind: "unknown", closest: closest(name, all.map((ladder) => ladder.name)) }, `There is no Accounts map named ${name}.`)
     const why = crossingOfAccounts(found, fenceOf(role))
     return why === null ? null : refused("denied", crossingWords({ role, ladder: name, why }))
   }

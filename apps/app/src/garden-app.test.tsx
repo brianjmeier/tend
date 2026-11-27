@@ -510,7 +510,7 @@ describe("the garden shell on the daemon's data", () => {
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     expect(body().getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer", "Plan", "Reviewer", "Gardener"])
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
-    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
 
@@ -540,7 +540,7 @@ describe("the garden shell on the daemon's data", () => {
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     fireEvent.click(within(body().getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
     const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in moss" })
-    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
     await act(async () => fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true }))
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, name: null, brief: "Tidy the README", machine: "local", route: null }])
@@ -555,7 +555,7 @@ describe("the garden shell on the daemon's data", () => {
       await waitFor(() => gardenLine(MOSS))
       fromTheBoardTendy("Spawn a Tendy")
       const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
-      await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
+      await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
       fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
       const waited = (within(dialog).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement).disabled
       fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
@@ -584,7 +584,7 @@ describe("the garden shell on the daemon's data", () => {
     const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
     const name = within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement
     fireEvent.input(name, { target: { value: "reed" } })
-    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "reed", brief: "Add the products test", machine: "local", route: null }])
@@ -1375,7 +1375,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     return body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
   }
   const startWith = async (dialog: HTMLElement) => {
-    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
   }

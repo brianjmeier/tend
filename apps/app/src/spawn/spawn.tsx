@@ -23,7 +23,7 @@ const choiceWords = (choice: RouteChoice | null, picks: Picks): string => {
   if (picks.kind === "reading") return "Reading…"
   if (choice === null) return "Choose a program"
   if (choice.kind === "picked") return pickedWords(choice.picked, picks.kind === "read" ? picks.pickable.entries : [])
-  return choice.kind === "garden" ? "The garden's ladder" : choice.ladder
+  return choice.kind === "garden" ? "The garden's fallbacks" : choice.ladder
 }
 
 const choiceKind = (choice: RouteChoice | null, picks: Picks): string | null => (choice !== null && choice.kind === "picked" && picks.kind === "read" ? kindIn(picks.pickable.entries, choice.picked.program) : null)

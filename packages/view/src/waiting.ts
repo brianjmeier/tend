@@ -12,7 +12,7 @@ const WORDS: { readonly [N in KeptName]: (named: Named) => string } = {
   "tendies.takeRole": ({ to }) => `A new role for ${to}`,
   "tendies.rename": ({ to }) => `Rename ${to}`,
   "tendies.adopt": ({ to }) => `Move ${to} to another garden`,
-  "tendies.pin": ({ to }) => `Pin ${to} to a ladder`,
+  "tendies.pin": ({ to }) => `Pin ${to} to an Accounts map`,
   "tendies.unpin": ({ to }) => `Unpin ${to}`,
   "asks.answer": ({ to }) => `An answer to ${to}'s ask`,
   "asks.dismiss": ({ to }) => `A dismissal of ${to}'s ask`,

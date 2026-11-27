@@ -49,7 +49,7 @@ describe("the words for a call that waits", () => {
       "tendies.takeRole": "A new role for fern",
       "tendies.rename": "Rename fern",
       "tendies.adopt": "Move fern to another garden",
-      "tendies.pin": "Pin fern to a ladder",
+      "tendies.pin": "Pin fern to an Accounts map",
       "tendies.unpin": "Unpin fern",
       "asks.answer": "An answer to tidal wren's ask",
       "asks.dismiss": "A dismissal of tidal wren's ask",

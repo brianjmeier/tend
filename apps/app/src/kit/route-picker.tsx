@@ -37,9 +37,9 @@ export type RoutePickerProps = {
 
 export const MODELS_OWN = "the model's own"
 
-const FOLLOW_GARDEN = "Follow the garden's ladder"
+const FOLLOW_GARDEN = "Follow the garden's fallbacks"
 
-const GARDENS_LADDER = "The garden's ladder"
+const GARDENS_LADDER = "The garden's fallbacks"
 
 type Draft = { readonly program: ProgramName | null; readonly credential: PickedCredential; readonly model: ModelId | null }
 
@@ -213,7 +213,7 @@ const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, 
       : ladders === "garden" && pickable.ladders.length > 0
         ? [choose("garden", GARDENS_LADDER, { kind: "garden" })]
         : []
-  const laddersGroup: readonly Group[] = ladderRows.length === 0 ? [] : [{ label: "Ladders", mark: null, notes: [], rows: ladderRows }]
+  const laddersGroup: readonly Group[] = ladderRows.length === 0 ? [] : [{ label: "Fallbacks", mark: null, notes: [], rows: ladderRows }]
   return [...laddersGroup, programs, ...accounts, ...models]
 }
 

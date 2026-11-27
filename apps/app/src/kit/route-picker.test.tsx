@@ -70,7 +70,7 @@ describe("the route picker", () => {
     expect(options("Programs").map((one) => one?.split(" · ")[0])).toEqual(["work-pi", "spare"])
     expect(options("Models of work-pi")).toEqual(["the program's own choice", "Opus X", "the model's own", "low", "high", "Haiku X"])
     expect(options("Effort of Opus X")).toEqual(["the model's own", "low", "high"])
-    expect(within(dialog).queryByRole("group", { name: "Ladders" })).toBeNull()
+    expect(within(dialog).queryByRole("group", { name: "Fallbacks" })).toBeNull()
     expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent?.split(" · ")[0])).toEqual(["work-pi", "Opus X", "high"])
   })
 
@@ -161,19 +161,19 @@ describe("the route picker", () => {
 
   test("where each ladder is allowed it lists the ladders the role may take and following the garden's ladder; each is chosen at once", () => {
     const { options, dialog, chose } = shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each")
-    expect(options("Ladders")).toEqual(["Follow the garden's ladder", "agents", "solo"])
+    expect(options("Fallbacks")).toEqual(["Follow the garden's fallbacks", "agents", "solo"])
     expect(within(dialog).getByRole("option", { name: "solo" }).getAttribute("data-chosen")).toBe("")
     fireEvent.click(within(dialog).getByRole("option", { name: "agents" }))
-    fireEvent.click(within(dialog).getByRole("option", { name: "Follow the garden's ladder" }))
+    fireEvent.click(within(dialog).getByRole("option", { name: "Follow the garden's fallbacks" }))
     expect(chose).toEqual([{ kind: "ladder", ladder: LadderName.spelled("agents") }, { kind: "garden" }])
   })
 
   test("where only the garden's ladder is allowed it is offered when the role may take a ladder, and not when it may take none", () => {
     const { options } = shown(READ(PICKS), null, "garden")
-    expect(options("Ladders")).toEqual(["The garden's ladder"])
+    expect(options("Fallbacks")).toEqual(["The garden's fallbacks"])
     cleanup()
     const none = shown(READ({ ...PICKS, ladders: [] }), null, "garden")
-    expect(within(none.dialog).queryByRole("group", { name: "Ladders" })).toBeNull()
+    expect(within(none.dialog).queryByRole("group", { name: "Fallbacks" })).toBeNull()
   })
 
   test("while it is read it says so, and a refused read says why", () => {
@@ -185,12 +185,12 @@ describe("the route picker", () => {
   test("a program or a model being looked at carries no check: only what is chosen now does", () => {
     const { dialog } = shown(READ(PICKS), { kind: "garden" }, "each")
     fireEvent.click(within(dialog).getByRole("option", { name: "Opus X" }))
-    expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent)).toEqual(["Follow the garden's ladder"])
+    expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent)).toEqual(["Follow the garden's fallbacks"])
   })
 
   test("the ladders come first, and a press outside the picker closes it", () => {
     const { dialog, closed } = shown(READ(PICKS), null, "each")
-    expect(within(dialog).getAllByRole("group").map((one) => one.getAttribute("aria-label"))).toEqual(["Ladders", "Programs", "Models of work-pi"])
+    expect(within(dialog).getAllByRole("group").map((one) => one.getAttribute("aria-label"))).toEqual(["Fallbacks", "Programs", "Models of work-pi"])
     fireEvent.click(dialog)
     expect(closed).toEqual([])
     fireEvent.click(dialog.parentElement!)
@@ -202,7 +202,7 @@ describe("the route picker", () => {
     const list = within(dialog).getByRole("listbox")
     expect(document.activeElement).toBe(list)
     const cursor = () => document.getElementById(list.getAttribute("aria-activedescendant") ?? "")?.textContent?.split(" · ")[0]
-    expect(cursor()).toBe("Follow the garden's ladder")
+    expect(cursor()).toBe("Follow the garden's fallbacks")
     fireEvent.keyDown(list, { key: "ArrowDown" })
     expect(cursor()).toBe("agents")
     fireEvent.keyDown(list, { key: "ArrowUp" })
@@ -237,7 +237,7 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: "x opus" } })
     expect(options("Models of work-pi")).toEqual(["the program's own choice", "Opus X"])
     expect(options("Programs").map((one) => one?.split(" · ")[0])).toEqual(["work-pi", "spare"])
-    expect(options("Ladders")).toEqual(["Follow the garden's ladder", "agents"])
+    expect(options("Fallbacks")).toEqual(["Follow the garden's fallbacks", "agents"])
   })
 
   test("nothing found reads No matching models", () => {
@@ -271,7 +271,7 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
     fireEvent.keyDown(field, { key: "End" })
     expect(cursor()).toBe("Sonnet X")
     fireEvent.keyDown(field, { key: "Home" })
-    expect(cursor()).toBe("Follow the garden's ladder")
+    expect(cursor()).toBe("Follow the garden's fallbacks")
     fireEvent.keyDown(field, { key: "End" })
     fireEvent.keyDown(field, { key: " " })
     expect(chose).toEqual([])
