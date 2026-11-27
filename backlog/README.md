@@ -50,7 +50,7 @@ Safety and Databases gaps. What the old app had and the new lacks: [safety-datab
 | --- | --- | --- |
 | [SAFE-01 — A Safety outage shows in Health](safety-databases/issues/01-an-outage-shows-in-health.md) | task | ready-for-agent |
 | [SAFE-02 — Safety rules are rows that add up](safety-databases/issues/02-safety-rules-as-rows-that-add-up.md) | task | ready-for-agent |
-| [SAFE-03 — Home lists the calls Safety refused](safety-databases/issues/03-the-list-of-refused-calls.md) | task | ready-for-agent |
+| [SAFE-03 — Home lists the calls Safety refused](safety-databases/issues/03-the-list-of-refused-calls.md) | task | done |
 | [SAFE-04 — The list of refused calls is empty after a daemon restart, and once missed a refusal](safety-databases/issues/04-refused-calls-survive-a-restart.md) | bug | needs-triage |
 | [SAFE-05 — Keep on a held database stops its idle take-back](safety-databases/issues/05-keep-on-a-held-database.md) | task | ready-for-agent |
 | [SAFE-06 — The Databases region says how many it holds; disk and memory need new reads](safety-databases/issues/06-databases-figures.md) | task | needs-triage |

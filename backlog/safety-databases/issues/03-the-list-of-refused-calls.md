@@ -1,9 +1,9 @@
 ID: SAFE-03
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-11-27
 Project: upkeep
-Blocked by: its rebase onto the joined branch
+Blocked by: nothing
 Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 
 # Home lists the calls Safety refused
@@ -17,3 +17,5 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 **Ref**: Branch `brian/stations-seen`; `/Users/brianmeier/dev/tend-worktrees/stations-BUILD-REPORT.md`.
 
 ## Comments
+
+2026-11-27: joined into `brian/frame-joined` at `0228adfa26`, with the four commits that word a decision's missing end plainly and print the time a decision ends. Types and the import gate pass on the joined tip; the builder's suites passed after its rebase, with one `compose.test.ts` case ("with Home on devbox, a Builder starts under it on each machine") failing once in three runs alone. What is left is SAFE-04.
