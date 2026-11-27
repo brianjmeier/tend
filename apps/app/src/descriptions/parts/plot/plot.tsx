@@ -5,6 +5,8 @@ import { ageOf } from "../../../../../../packages/view/src/age"
 import { faceOf, type AskView, type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
 import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
 import { Sprite } from "../../../face/sprite"
+import { cx } from "../../../kit/icons"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { RoleChip } from "../../../regions/role-chip"
 import { asksUnder, openGarden, Reading, tendyIn, whoIn, type Live } from "../../live"
 import { CardFace } from "../card/card"
@@ -15,13 +17,13 @@ import { noGarden } from "../tie/tie"
 
 const SHOWN_NEEDS = 2
 
-type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly status: string; readonly needs: readonly AskView[] }
+export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly status: string; readonly needs: readonly AskView[] }
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
 const whereWords = (live: Live, tendy: Tendy): string => [machineWords(live.data, tendy.machine), heardWords(live.data, tendy.machine, live.now)].filter((words) => words !== null).join(", ")
 
-const grownOf = (live: Live, id: string): Grown | null => {
+export const grownOf = (live: Live, id: string): Grown | null => {
   const tendy = tendyIn(live.data, id)
   const who = whoIn(live.data, id)
   if (tendy === null || who === null) return null
@@ -29,21 +31,32 @@ const grownOf = (live: Live, id: string): Grown | null => {
   return { tendy, who, pose: face.pose, status: `${capital(face.word)}. Growing for ${ageOf(tendy.startedAt, live.now)} on ${whereWords(live, tendy)}.`, needs: asksUnder(live, tendy.id) }
 }
 
-function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode }) {
+export type GrownAs = "card" | "row"
+
+function Face({ as, children }: { readonly as: GrownAs; readonly children: ReactNode }) {
+  if (as === "card") return <CardFace stop>{children}</CardFace>
+  return (
+    <article data-stop="" tabIndex={0} className={cx("flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-card border border-line bg-card px-3.5 py-2", FOCUS_RING)}>
+      {children}
+    </article>
+  )
+}
+
+export function Grows({ grown, live, ties, as }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs }) {
   const more = grown.needs.length - SHOWN_NEEDS
   const lower = grown.needs.length > 0 || ties !== null
   return (
-    <CardFace stop>
-      <div className="flex min-w-0 items-center gap-2.5 self-stretch">
+    <Face as={as}>
+      <div className={cx("flex min-w-0 items-center gap-2.5", as === "card" ? "self-stretch" : "")}>
         <Sprite palette={grown.who.palette} size="garden" pose={grown.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
           <h3 className="m-0 min-w-0 max-w-full break-words text-pane-title font-semibold text-ink">{grown.who.name}</h3>
           <RoleChip role={grown.who.role} palette={grown.who.palette} />
         </div>
       </div>
-      <p className="m-0 text-meta text-muted">{grown.status}</p>
+      <p className={cx("m-0 text-meta text-muted", as === "row" ? "min-w-0 flex-1" : "")}>{grown.status}</p>
       {lower ? (
-        <div className="flex min-w-0 flex-col items-start gap-0.5 self-stretch border-t border-line pt-2">
+        <div className={cx("flex min-w-0 flex-col items-start gap-0.5", as === "card" ? "self-stretch border-t border-line pt-2" : "")}>
           {grown.needs.slice(0, SHOWN_NEEDS).map((ask) => (
             <NeedLine key={ask.key} ask={ask} live={live} />
           ))}
@@ -54,12 +67,12 @@ function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Li
       <span data-opens="" className="contents">
         <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
       </span>
-    </CardFace>
+    </Face>
   )
 }
 
 export const DrawnPlot = drawn(Plot, ({ props, held }) => (
   <Reading find={(live) => grownOf(live, props.tendy)} missing={noGarden(props.tendy)}>
-    {(grown, live) => <Grows grown={grown} live={live} ties={held(props.children)} />}
+    {(grown, live) => <Grows grown={grown} live={live} ties={held(props.children)} as="card" />}
   </Reading>
 ))

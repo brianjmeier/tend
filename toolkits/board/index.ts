@@ -2,9 +2,9 @@ import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, 
 
 const lines = (...statements: readonly string[]): string => statements.join("\n")
 
-export const HOME_TEMPLATE = lines('root = Stack("stack", [head])', "head = Head([])")
+export const HOME_TEMPLATE = lines('root = Stack("stack", [head, gardens])', "head = Head([])", 'gardens = Plots("Growing here", "cards")')
 
-export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, work])', "head = Head([])", 'work = Stack("row", [])')
+export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, work])', "head = Head([])", 'work = Tendies("Working here")')
 
 export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, work])', "head = Head([])", 'work = Stack("cards", [])')
 
