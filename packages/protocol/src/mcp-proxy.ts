@@ -38,6 +38,7 @@ const KEPT_FOR_TEND = ["tend", "mcp_proxy"]
 export const MCP_PROXY_SERVERS_LIST: ListControl = {
   kind: "list",
   titledBy: "name",
+  shows: [],
   starts: { name: "", url: "", pinned: [] },
   fields: [
     { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },

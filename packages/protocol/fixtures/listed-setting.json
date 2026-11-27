@@ -134,6 +134,7 @@
       "control": {
         "kind": "list",
         "titledBy": "says",
+        "shows": [],
         "starts": {
           "says": "",
           "role": null,

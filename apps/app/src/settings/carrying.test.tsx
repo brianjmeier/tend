@@ -30,6 +30,7 @@ const CARRIABLE: RolesCarried["carriable"] = [
 const CONTROL = {
   kind: "list",
   titledBy: "role",
+  shows: [],
   starts: { role: "", toolkit: "" },
   fields: [
     { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },

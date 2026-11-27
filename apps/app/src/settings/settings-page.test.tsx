@@ -48,7 +48,7 @@ const DECISION_FIELDS: readonly ItemField[] = [
   { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
   { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
 ]
-const DECISIONS: Declared = { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", starts: STARTS, fields: DECISION_FIELDS }, default: [] }
+const DECISIONS: Declared = { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", shows: [], starts: STARTS, fields: DECISION_FIELDS }, default: [] }
 const SOUND: Declared = { id: "agents.sound", heading: "Agents", label: "Sound", control: { kind: "toggle" }, default: true }
 const LAYOUT: Declared = { id: "agents.layout", heading: "Agents", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
 const PACE: Declared = { id: "agents.pace", heading: "Agents", label: "Pace", control: { kind: "select", options: [{ value: "slow", words: "Slow" }, { value: "steady", words: "Steady" }, { value: "brisk", words: "Brisk" }, { value: "fast", words: "Fast" }, { value: "racing", words: "Racing" }] }, default: "steady" }
@@ -195,7 +195,7 @@ const row = (id: string): HTMLElement => document.querySelector(`[data-setting="
 
 const mark = (id: string): string => row(id).querySelector("[data-source-mark] > span")?.textContent ?? ""
 
-const PROGRAMS_DECLARED: Declared = { id: "programs", heading: "Tend", label: "Programs", control: { kind: "list", titledBy: "name", starts: { name: "", kind: "claude", machine: "local", path: "", on: true }, fields: [] }, default: [] }
+const PROGRAMS_DECLARED: Declared = { id: "programs", heading: "Tend", label: "Programs", control: { kind: "list", titledBy: "name", shows: [], starts: { name: "", kind: "claude", machine: "local", path: "", on: true }, fields: [] }, default: [] }
 
 const NEVER = new Promise<never>(() => {})
 
@@ -360,7 +360,7 @@ describe("Home's settings, as they are declared", () => {
 })
 
 describe("Safety that reviews each call where no reviewer is chosen", () => {
-  const LADDERS_DECLARED: Declared = { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: { kind: "list", titledBy: "name", starts: {}, fields: [] }, default: [] }
+  const LADDERS_DECLARED: Declared = { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: { kind: "list", titledBy: "name", shows: [], starts: {}, fields: [] }, default: [] }
   const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
   const ENTRIES = [{ name: "pi", kind: "pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
   const NONE_STARTS = "Safety is off for Home because no reviewer is chosen, so every call runs unchecked."
@@ -886,7 +886,7 @@ describe("saving (ledger 240 #4)", () => {
 })
 
 describe("a list", () => {
-  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, default: [{ says: "Keep it short." }] }
+  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, default: [{ says: "Keep it short." }] }
   const RUN = { says: "Run the tests.", grants: { kind: "allow", on: "command", pattern: "bun test*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const READ = { says: "Read the docs.", grants: { kind: "allow", on: "read", pattern: "/docs/*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const DEPLOY = { says: "Never deploy.", grants: { kind: "refuse", on: "command", pattern: "deploy*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
@@ -1011,7 +1011,7 @@ describe("a list", () => {
   })
 
   test("a field kept as JSON that is not JSON is said under the item, which stays open with what was typed, and nothing is sent; a later good save closes it and clears the words", async () => {
-    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", starts: { name: "", shape: {} }, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }, { path: ["shape"], label: "Shape", control: { kind: "json" }, when: null }] }, default: [] }
+    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", shows: [], starts: { name: "", shape: {} }, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }, { path: ["shape"], label: "Shape", control: { kind: "json" }, when: null }] }, default: [] }
     const shown = atHome([SHAPES], ALWAYS)
     await openHome(shown.client)
     const before = shown.writes().length

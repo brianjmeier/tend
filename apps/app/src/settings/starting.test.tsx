@@ -33,6 +33,7 @@ const WITH_OWN: RolesStarted["kits"] = [...SHIPPED, { id: ToolkitId.spelled("gre
 const CONTROL = {
   kind: "list",
   titledBy: "role",
+  shows: [],
   starts: { role: "", component: "" },
   fields: [
     { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },

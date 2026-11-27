@@ -135,7 +135,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const UNDRAWN = "is the toolkit kind, which the settings page draws only in what a role carries, for now: name a toolkit as text, like control: { kind: \"text\", trims: true }"
     const kit = { id: "hours.kit", label: "Kit", default: "", control: { kind: "toolkit" }, refuses: refusesNothing } as const
     const fields = [{ path: ["kit"], label: "Kit", control: { kind: "toolkit" }, when: null }] as const
-    const kits = { id: "hours.kits", label: "Kits", default: [], control: { kind: "list", titledBy: "kit", starts: { kit: "" }, fields }, refuses: refusesNothing } as const
+    const kits = { id: "hours.kits", label: "Kits", default: [], control: { kind: "list", titledBy: "kit", shows: [], starts: { kit: "" }, fields }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [kit] }))).toThrow(`toolkit "hours": settings[0].control ${UNDRAWN}`)
     expect(() => defineToolkit(toolkit({ settings: [kits] }))).toThrow(`toolkit "hours": settings[0].control.fields[0].control ${UNDRAWN}`)
   })
@@ -144,13 +144,13 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const UNDRAWN = "is the component kind, which the settings page draws only in the board each role starts from, for now: name a component as text, like control: { kind: \"text\", trims: true }"
     const start = { id: "hours.start", label: "Start", default: "", control: { kind: "component" }, refuses: refusesNothing } as const
     const fields = [{ path: ["start"], label: "Start", control: { kind: "component" }, when: null }] as const
-    const starts = { id: "hours.starts", label: "Starts", default: [], control: { kind: "list", titledBy: "start", starts: { start: "" }, fields }, refuses: refusesNothing } as const
+    const starts = { id: "hours.starts", label: "Starts", default: [], control: { kind: "list", titledBy: "start", shows: [], starts: { start: "" }, fields }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [start] }))).toThrow(`toolkit "hours": settings[0].control ${UNDRAWN}`)
     expect(() => defineToolkit(toolkit({ settings: [starts] }))).toThrow(`toolkit "hours": settings[0].control.fields[0].control ${UNDRAWN}`)
   })
 
   test("a list written before its fields were declared is refused when declared, in words that say what to write", () => {
-    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: "" } }, refuses: refusesNothing } as const
+    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" } }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [notes as never] }))).toThrow(
       'toolkit "hours": settings[0].control.fields is missing: a list says the fields of its item, like fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }]',
     )
@@ -161,7 +161,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const zone = { id: "hours.zone", label: "Zone", default: "utc", control: { kind: "select", options: ["utc", "local"] }, refuses: refusesNothing } as const
     const blank = { ...zone, control: { kind: "select", options: [{ value: "utc", words: "UTC" }, { value: "local", words: " " }] } } as const
     const fields = [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }, { path: ["on"], label: "On", control: { kind: "select", options: [{ value: "command" }] }, when: null }] as const
-    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: "", on: "command" }, fields }, refuses: refusesNothing } as const
+    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "", on: "command" }, fields }, refuses: refusesNothing } as const
     const worded = { ...zone, control: { kind: "select", options: [{ value: "utc", words: "UTC" }, { value: "local", words: "This machine's clock" }] } } as const
     expect(() => defineToolkit(toolkit({ settings: [zone as never] }))).toThrow(`toolkit "hours": settings[0].control.options[0] ${UNWORDED}`)
     expect(() => defineToolkit(toolkit({ settings: [blank] }))).toThrow(`toolkit "hours": settings[0].control.options[1] ${UNWORDED}`)
@@ -171,7 +171,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
 
   test("a list's field written before fields said when they apply is refused when declared, in words that say what to write", () => {
     const fields = [{ path: ["says"], label: "Says", control: { kind: "text", trims: false } }] as const
-    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields }, refuses: refusesNothing } as const
+    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [notes as never] }))).toThrow(
       'toolkit "hours": settings[0].control.fields[0].when is missing: a field says when it applies, null for always, or the field and values it applies at, like when: { path: ["grants", "kind"], is: ["allow", "refuse"] }',
     )
@@ -181,14 +181,14 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const UNTRIMMED = 'is missing: a text field says whether what is typed is trimmed, true for a name, an address or a path and false for a person\'s own words, like control: { kind: "text", trims: true }'
     const zone = { id: "hours.zone", label: "Zone", default: "", control: { kind: "text" }, refuses: refusesNothing } as const
     const fields = [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] as const
-    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields }, refuses: refusesNothing } as const
+    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [zone as never] }))).toThrow(`toolkit "hours": settings[0].control.trims ${UNTRIMMED}`)
     expect(() => defineToolkit(toolkit({ settings: [notes as never] }))).toThrow(`toolkit "hours": settings[0].control.fields[0].control.trims ${UNTRIMMED}`)
   })
 
   test("a list whose fields the page cannot draw is refused when declared, naming the field", () => {
     const fields = [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] as const
-    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: 7 }, fields }, refuses: refusesNothing } as const
+    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", shows: [], starts: { says: 7 }, fields }, refuses: refusesNothing } as const
     const drawn = { ...notes, control: { ...notes.control, starts: { says: "" } } } as const
     expect(() => defineToolkit(toolkit({ settings: [notes] }))).toThrow('toolkit "hours": settings[0].control fields[0] at says starts as 7, which its text field cannot write')
     expect(defineToolkit(toolkit({ settings: [drawn] })).settings.map((one) => String(one.id))).toEqual(["hours.notes"])

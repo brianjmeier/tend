@@ -37,6 +37,7 @@ export const readLadders = (value: Json): ReadLadders => {
 export const LADDERS_LIST: ListControl = {
   kind: "list",
   titledBy: "name",
+  shows: [],
   starts: { kind: "accounts", name: "", applies: { kind: "everything" }, start: null, cards: [], lines: [] },
   fields: [
     { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },

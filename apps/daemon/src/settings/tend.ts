@@ -96,6 +96,7 @@ const CARRIED: RolePairs<Carried> = {
 const ROLES_CARRY_LIST: ListControl = {
   kind: "list",
   titledBy: "role",
+  shows: [],
   starts: { role: "", toolkit: "" },
   fields: [
     { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },
@@ -147,6 +148,7 @@ const STARTS: RolePairs<Starts> = {
 const ROLES_BOARD_LIST: ListControl = {
   kind: "list",
   titledBy: "role",
+  shows: [],
   starts: { role: "", component: "" },
   fields: [
     { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },

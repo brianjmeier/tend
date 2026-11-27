@@ -2,7 +2,7 @@ import { defineToolkit, doneAll, json, list, nowAt, refused, thrownWords, type A
 
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
-import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, type Decision, type Read } from "./decisions"
+import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, UNTIL_OPTIONS, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { callOf, reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
 import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
@@ -49,14 +49,16 @@ const ALLOWS_OR_REFUSES = { path: ["grants", "kind"], is: ["allow", "refuse"] }
 const DECISIONS_LIST: ListControl = {
   kind: "list",
   titledBy: "says",
-  starts: { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" },
+  shows: [["until", "kind"]],
+  starts: { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: { kind: "at", at: "" } },
   fields: [
     { path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null },
     { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] }, when: null },
     { path: ["grants", "on"], label: "On", control: { kind: "select", options: ON_OPTIONS }, when: ALLOWS_OR_REFUSES },
     { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: ALLOWS_OR_REFUSES },
     { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
-    { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
+    { path: ["until", "kind"], label: "Ends", control: { kind: "select", options: UNTIL_OPTIONS }, when: null },
+    { path: ["until", "at"], label: "Until", control: { kind: "moment" }, when: { path: ["until", "kind"], is: ["at"] } },
   ],
 }
 
@@ -117,7 +119,7 @@ const alwaysAllowed = async (tend: Tend, written: string): Promise<Answer> => {
   if (!DECIDED_BY_RULES.includes(rule)) return refused("invalid", noDecisionWords(`Safety refused it by its ${rule} rule, which no decision changes`))
   const read = chosenDecisions(tend)
   if (typeof read === "string") return refused("invalid", noDecisionWords(read))
-  return alwaysAnswer(call.gated, home, tend.world.clock.now(), (decision) => answered(tend, call, [...read.decisions, decision]))
+  return alwaysAnswer(call.gated, home, (decision) => answered(tend, call, [...read.decisions, decision]))
 }
 
 const standing = (settle: Settle): Ruling => (settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" })

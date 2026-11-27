@@ -10,12 +10,21 @@ export const ON_OPTIONS = ONS.map((on) => ({ value: on, words: ON_WORDS[on] }))
 
 export type Grants = { readonly kind: "allow" | "refuse"; readonly on: On; readonly pattern: string } | { readonly kind: "readOnlyGit" }
 
+export type Until = { readonly kind: "at"; readonly at: At } | { readonly kind: "never" }
+
 export type Decision = {
   readonly says: string
   readonly grants: Grants
   readonly role: RoleId | null
-  readonly until: At
+  readonly until: Until
 }
+
+export const UNTIL_OPTIONS = [
+  { value: "at", words: "Ends at a set time" },
+  { value: "never", words: "Does not end, until you remove it" },
+]
+
+const NEEDS_TIME = "until needs a date and time, like 2027-01-31T17:00:00Z"
 
 export type Read = { readonly decisions: readonly Decision[]; readonly skipped: readonly string[] }
 
@@ -36,14 +45,23 @@ const grantsOf = (value: Json | undefined): Grants | string => {
   return { kind: value.kind, on: value.on as On, pattern: value.pattern }
 }
 
+const untilOf = (value: Json | undefined): Until | string => {
+  if (isStamp(value)) return { kind: "at", at: value }
+  if (!isFields(value)) return NEEDS_TIME
+  if (value.kind === "never") return { kind: "never" }
+  if (value.kind !== "at") return "until is neither a time it ends at nor never"
+  return isStamp(value.at) ? { kind: "at", at: value.at } : NEEDS_TIME
+}
+
 const decisionOf = (value: Json): Decision | string => {
   if (!isFields(value)) return "it is not an object"
   if (!isText(value.says)) return "says needs words"
-  if (!isStamp(value.until)) return "until needs a date and time, like 2027-01-31T17:00:00Z"
+  const until = untilOf(value.until)
+  if (typeof until === "string") return until
   if (value.role !== null && !isText(value.role)) return "role is neither a role's id nor null"
   const grants = grantsOf(value.grants)
   if (typeof grants === "string") return grants
-  return { says: value.says, grants, role: value.role as RoleId | null, until: value.until }
+  return { says: value.says, grants, role: value.role as RoleId | null, until }
 }
 
 const named = (value: Json, at: number): string => (isFields(value) && isText(value.says) ? `"${value.says}" (item ${at + 1})` : `item ${at + 1}`)
@@ -68,7 +86,7 @@ export const readDecisions = (items: readonly Json[]): Read => {
   return { decisions, skipped }
 }
 
-export const inForce = (decision: Decision, at: At): boolean => Date.parse(decision.until) > Date.parse(at)
+export const inForce = (decision: Decision, at: At): boolean => decision.until.kind === "never" || Date.parse(decision.until.at) > Date.parse(at)
 
 export const covers = (decision: Decision, call: GatedCall): boolean => inForce(decision, call.at) && (decision.role === null || decision.role === call.caller.role)
 

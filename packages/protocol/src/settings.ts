@@ -30,7 +30,7 @@ export type Applies = { readonly path: readonly string[]; readonly is: readonly 
 
 export type ItemField = { readonly path: readonly string[]; readonly label: string; readonly control: FieldControl; readonly when: Applies | null }
 
-export type ListControl = { readonly kind: "list"; readonly titledBy: string; readonly starts: Json; readonly fields: readonly ItemField[] }
+export type ListControl = { readonly kind: "list"; readonly titledBy: string; readonly shows: readonly (readonly string[])[]; readonly starts: Json; readonly fields: readonly ItemField[] }
 
 export type Control = Drawn | { readonly kind: "secret" } | ListControl
 
@@ -66,7 +66,7 @@ const itemField: Decoder<ItemField> = struct<ItemField>({ path: list(text), labe
 export const control = union<Control>({
   ...DRAWN,
   secret: {},
-  list: { titledBy: text, starts: json, fields: list(itemField) },
+  list: { titledBy: text, shows: list(list(text)), starts: json, fields: list(itemField) },
 })
 
 const MINUTE_MS = 60_000

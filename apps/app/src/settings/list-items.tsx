@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react"
 
-import { isRecord, type From, type ItemField, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
+import { isRecord, valueAt, type From, type ItemField, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
@@ -18,6 +18,19 @@ export const titleOf = (item: Json, field: string): string => {
   return typeof titled === "string" && titled.trim() !== "" ? titled : JSON.stringify(item)
 }
 
+const shownWords = (item: Json, shows: readonly (readonly string[])[], fields: readonly ItemField[]): readonly string[] =>
+  shows.flatMap((path) => {
+    const control = fields.find((field) => field.path.join(".") === path.join("."))?.control
+    const value = valueAt(item, path)
+    const option = control?.kind === "select" ? control.options.find((one) => one.value === value) : undefined
+    return option === undefined ? [] : [option.words]
+  })
+
+function Shown({ words }: { readonly words: readonly string[] }) {
+  if (words.length === 0) return null
+  return <span className="text-meta text-muted">{words.join(" · ")}</span>
+}
+
 type Opened = { readonly kind: "closed" } | { readonly kind: "adding" } | { readonly kind: "editing"; readonly at: number }
 
 const CLOSED: Opened = { kind: "closed" }
@@ -27,6 +40,7 @@ const NOTHING_LISTED = "Nothing is listed yet."
 export type ListItems = {
   readonly label: string
   readonly titledBy: string
+  readonly shows: readonly (readonly string[])[]
   readonly starts: Json
   readonly fields: readonly ItemField[]
   readonly offers: ItemOffers
@@ -37,7 +51,7 @@ export type ListItems = {
   readonly save: (own: readonly Json[]) => Promise<Notice | null>
 }
 
-export function ListRows({ label, titledBy, starts, fields, offers, items, isOwn, words, write, save }: ListItems) {
+export function ListRows({ label, titledBy, shows, starts, fields, offers, items, isOwn, words, write, save }: ListItems) {
   const [opened, setOpened] = useState<Opened>(CLOSED)
   const { root, backTo } = useFocusBack()
   const own = items.filter((item) => isOwn(item.from)).map((item) => item.value)
@@ -96,7 +110,7 @@ export function ListRows({ label, titledBy, starts, fields, offers, items, isOwn
                   </Press>
                 ) : null
               }
-              under={null}
+              under={<Shown words={shownWords(item.value, shows, fields)} />}
             />
           ),
         )}

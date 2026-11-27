@@ -171,6 +171,7 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
       <ListRows
         label={setting.label}
         titledBy={control.titledBy}
+        shows={control.shows}
         starts={control.starts}
         fields={control.fields}
         offers={offersOf(place)}

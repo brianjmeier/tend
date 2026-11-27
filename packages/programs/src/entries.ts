@@ -25,6 +25,7 @@ export const KINDS = ["claude-code", "pi", "codex", "opencode"] as const
 export const PROGRAMS_LIST: ListControl = {
   kind: "list",
   titledBy: "name",
+  shows: [],
   starts: { name: "", kind: "", machine: "", executable: "", on: true },
   fields: [
     { path: ["machine"], label: "Machine", control: { kind: "machine" }, when: null },

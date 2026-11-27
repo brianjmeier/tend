@@ -21,7 +21,7 @@ const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
 const SELECT: Control = { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }
 const ON_OFF: Control = { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }
-const LIST = (titledBy: string): Control => ({ kind: "list", titledBy, starts: {}, fields: [] })
+const LIST = (titledBy: string): Control => ({ kind: "list", titledBy, shows: [], starts: {}, fields: [] })
 
 type Row = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
 

@@ -1,9 +1,7 @@
-import { doneAll, refused, stampOf, type Answer, type Gated, type Json } from "tend"
+import { doneAll, refused, type Answer, type Gated, type Json } from "tend"
 
 import type { Decision } from "./decisions"
 import { subjectOf, type Answered } from "./rules"
-
-const YEAR_MS = 365 * 24 * 60 * 60 * 1000
 
 export const PERSON_ONLY = "safety-rules.alwaysAllow is the person's Always allow on an ask about a refused call"
 
@@ -13,7 +11,7 @@ const readsAsPattern = (subject: string): boolean => subject.includes("*") || su
 
 export const noDecisionWords = (reason: string): string => `A decision cannot let this exact call through (${reason}), so nothing was kept. Allow it once instead.`
 
-export const alwaysAnswer = async (gated: Gated, home: string, now: number, judged: (decision: Decision) => Promise<Answered>): Promise<Answer> => {
+export const alwaysAnswer = async (gated: Gated, home: string, judged: (decision: Decision) => Promise<Answered>): Promise<Answer> => {
   const subject = subjectOf(gated, home)
   if (subject === null) return refused("invalid", noDecisionWords("what it touches cannot be read"))
   if (readsAsPattern(subject.subject)) return refused("invalid", READS_AS_PATTERN)
@@ -21,7 +19,7 @@ export const alwaysAnswer = async (gated: Gated, home: string, now: number, judg
     says: `Always allow ${subject.subject}, as the person answered when Safety refused it`,
     grants: { kind: "allow", on: subject.on, pattern: subject.subject },
     role: null,
-    until: stampOf(now + YEAR_MS),
+    until: { kind: "never" },
   }
   const verdict = await judged(decision)
   if (verdict.kind === "review") return refused("invalid", noDecisionWords(verdict.reason))
