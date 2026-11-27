@@ -890,6 +890,10 @@ own). The rest are the builders' choices, taken to keep moving.
 | FB-R2 | Whether going back to an earlier message clears a security lock (FB27) | "no, it does not." | Going back stays in the session, so the lock holds; Start over still clears it. |
 | FB-R3 | The editor's look | "theose look good!" | Approved as built. |
 | FB-R4 | Landing the fallback work | "you can push it and rebase-merge it to main when possible" | Pushed to main at `2807fdb9f3`. |
+| FB-R5 | The restore words for conditions you did not name: "Requests allowed again", "Signed in again", "Usage limit restored", and "Back here once free again" on a card whose lines name no limit | "they are ok" | Kept as built. |
+| FB-R6 | A kept old value read as "the old fallback list" with "steps" | "right words" | Kept as built. |
+| FB-R7 | A composer pick that stopped at its limit resumes by itself when the limit resets | "yes, keep that" | Kept as built. |
+| FB-R8 | Landing the fix for FB-R2 | "push the lock fix to main once it's reviewed" | Reviewed in isolation, pushed to main at `c8972a7f1a`. |
 
 ### Waiting on you
 
@@ -899,9 +903,6 @@ own). The rest are the builders' choices, taken to keep moving.
   install.
 - **A recorded Codex turn for a refused request**, so Codex can report one
   (FB26).
-- **The restore words for conditions you did not name**: "Requests allowed
-  again" (429), "Signed in again", "Usage limit restored", and "Back here
-  once free again" on a card whose lines name no limit.
 - Picking only a model, or only an account, locking one position: not built,
   as the picker picks all three together.
 - Whether each ladder you keep reads exactly: they are in the installed app's
