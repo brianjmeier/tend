@@ -127,14 +127,19 @@ function AccountFace({ card, starts, seen }: { readonly card: ShownAccount; read
 }
 
 function ModelFace({ card, starts, seen }: { readonly card: ShownModel; readonly starts: boolean; readonly seen: Seen }) {
+  const servedBy = seen.servedBy(card.target)
   return (
     <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
-      <span className="flex w-full items-center gap-1 pr-3 text-ui font-medium text-ink">
-        {seen.servedBy(card.target).map((kind) => (
-          <ProgramMark key={kind} kind={kind} size={14} />
-        ))}
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{modelName(card.target, seen.entries)}</span>
+      <span data-card-title="" className="w-full pr-3 text-ui font-medium text-ink [overflow-wrap:anywhere]">
+        {modelName(card.target, seen.entries)}
       </span>
+      {servedBy.length === 0 ? null : (
+        <span data-card-marks="" className="flex flex-wrap items-center gap-1">
+          {servedBy.map((kind) => (
+            <ProgramMark key={kind} kind={kind} size={14} />
+          ))}
+        </span>
+      )}
       {starts ? <StartsHere /> : null}
       <span className="text-meta text-muted [overflow-wrap:anywhere]">{card.effort ?? "default effort"}</span>
     </span>
