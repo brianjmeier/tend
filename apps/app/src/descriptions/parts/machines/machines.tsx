@@ -52,7 +52,7 @@ function List({ live }: { readonly live: Live }) {
 }
 
 export const DrawnMachines = drawn(Machines, ({ props }) => (
-  <Reading find={(live) => (live.data.machines.length > 0 ? live : null)} missing="No machine is known yet.">
+  <Reading find={(live) => (live.data.machines.length > 0 ? live : null)} missing={{ words: "No machine is known yet.", id: null }}>
     {(live) => (props.as === "line" ? <Line live={live} /> : <List live={live} />)}
   </Reading>
 ))

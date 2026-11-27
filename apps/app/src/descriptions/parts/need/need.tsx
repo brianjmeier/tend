@@ -1,7 +1,7 @@
 import { Need } from "../../../../../../packages/kit/src/parts/need/need"
 import type { AskView } from "../../../../../../packages/view/src/index"
 import { cx } from "../../../kit/icons"
-import { askIn, Reading, type Live } from "../../live"
+import { askIn, Reading, type Live, type Missing } from "../../live"
 import { FOCUS_RING, StateDot } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
@@ -17,7 +17,7 @@ export function WaitsMark({ words }: { readonly words: string }) {
   )
 }
 
-export const noAsk = (ask: string): string => `No question called "${ask}" waits on you.`
+export const noAsk = (ask: string): Missing => ({ words: "That question is not waiting on you.", id: ask })
 
 const needOf = (live: Live, ask: AskView): string => {
   const field = live.data.asks.find((one) => one.id === ask.ask)?.field

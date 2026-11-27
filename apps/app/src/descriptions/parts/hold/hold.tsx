@@ -5,12 +5,12 @@ import { Hold } from "../../../../../../packages/kit/src/parts/hold/hold"
 import type { AskWho } from "../../../../../../packages/view/src/index"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
-import { Reading, whoIn } from "../../live"
+import { Reading, whoIn, type Missing } from "../../live"
 import { drawn } from "../drawing"
 import { WaitsMark } from "../need/need"
 import { PressButton } from "../press/press"
 
-export const noTendy = (tendy: string): string => `No Tendy called "${tendy}" is here.`
+export const noTendy = (tendy: string): Missing => ({ words: "That Tendy is not here.", id: tendy })
 
 function Holding({ who, hold }: { readonly who: AskWho; readonly hold: z.infer<typeof Hold.props> }) {
   const trigger = useTriggerAction()

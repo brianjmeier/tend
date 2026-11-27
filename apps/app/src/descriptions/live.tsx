@@ -14,19 +14,27 @@ export function LiveData({ live, children }: { readonly live: Live; readonly chi
 
 export const NO_LIVE_DATA = "Nothing live reaches this part here."
 
-export function Unread({ words }: { readonly words: string }) {
+export type Missing = { readonly words: string; readonly id: string | null }
+
+export function Unread({ missing }: { readonly missing: Missing }) {
   return (
     <p data-unread="" className="m-0 text-meta text-muted">
-      {words}
+      <span>{missing.words}</span>
+      {missing.id === null ? null : (
+        <>
+          {" "}
+          <code className="rounded-chip bg-paper-deep px-1 font-mono text-fact text-muted">{missing.id}</code>
+        </>
+      )}
     </p>
   )
 }
 
-export function Reading<T>({ find, missing, children }: { readonly find: (live: Live) => T | null; readonly missing: string; readonly children: (found: T, live: Live) => ReactNode }) {
+export function Reading<T>({ find, missing, children }: { readonly find: (live: Live) => T | null; readonly missing: Missing; readonly children: (found: T, live: Live) => ReactNode }) {
   const live = useContext(LiveContext)
-  if (live === null) return <Unread words={NO_LIVE_DATA} />
+  if (live === null) return <Unread missing={{ words: NO_LIVE_DATA, id: null }} />
   const found = find(live)
-  return found === null ? <Unread words={missing} /> : children(found, live)
+  return found === null ? <Unread missing={missing} /> : children(found, live)
 }
 
 export const tendyIn = (data: Data, id: string): Tendy | null => data.tendies.find((tendy) => tendy.id === id) ?? null

@@ -20,14 +20,14 @@ id. Nothing there knows React or the daemon.
   `garden-app.tsx` from what it already holds (`data`, `now`, `onAct`). The
   kit page builds it from `fixture()` in `packages/view/src/fake.ts`.
 - `Reading` is how a drawing reads. Give it `find` (live → the thing, or
-  `null`) and the words for `missing`; it draws its children with what it
+  `null`) and, for `missing`, the words and the name it was given; it draws its children with what it
   found. A name that finds nothing draws one plain line in those words, and no
   `LiveData` above draws a line saying nothing live reaches it. It never
   throws and never draws a value it did not find.
 
 ```tsx
 export const DrawnNeed = drawn(Need, ({ props }) => (
-  <Reading find={(live) => askIn(live, props.ask)} missing={`No question called "${props.ask}" waits on you.`}>
+  <Reading find={(live) => askIn(live, props.ask)} missing={noAsk(props.ask)}>
     {(ask, live) => <NeedLine ask={ask} live={live} />}
   </Reading>
 ))
