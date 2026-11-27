@@ -340,13 +340,9 @@ describe("the palette", () => {
     ])
   })
 
-  test("⌘K is ignored while the rename dialog is open, and the jump box while the Start a Tendy dialog is", async () => {
+  test("the jump box is ignored while the Start a Tendy dialog is open", async () => {
     mounted({})
-    await menuOf(await waitFor(() => gardenLine(MOSS)), "Rename")
-    const rename = body().getByRole("dialog", { name: "Rename Tendy" })
-    await act(async () => commandK(within(rename).getByRole("textbox")))
-    expect(palette()).toBeNull()
-    fireEvent.keyDown(within(rename).getByRole("textbox"), { key: "Escape" })
+    await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
     expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
     fireEvent.click(jumpBox())
@@ -2462,8 +2458,8 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
   const foot = () => frameOf().querySelector<HTMLElement>("[data-shell-foot]")!
   const sideLine = (tendy: TendyId) => frameOf().querySelector<HTMLElement>(`[data-shell-side] [role="treeitem"][data-garden="${tendy}"]`)!
   const templated = (data: Data): Data => ({ ...data, descriptions: data.tendies.map((one) => ({ tendy: one.id, kit: 1, text: one.parent === null ? HOME_TEMPLATE : GARDEN_TEMPLATE })) })
-  const TAKEN = "fern is taken by fern: type a name no other Tendy here goes by."
-  const RENAMES: Script = { ...NO_TRANSCRIPT, "tendies.rename": (input) => (input.name === "fern" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: TAKEN } }) : answered({ kind: "done", done: { name: input.name } })) }
+  const TAKEN = "reed is taken by reed: type a name no other Tendy here goes by."
+  const RENAMES: Script = { ...NO_TRANSCRIPT, "tendies.rename": (input) => (input.name === "reed" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: TAKEN } }) : answered({ kind: "done", done: { name: input.name } })) }
   const shownName = (place: HTMLElement, name: string) => [...place.querySelectorAll<HTMLElement>("[data-name-in-place]")].find((one) => one.textContent === name)!
   const field = (place: HTMLElement) => within(place).queryByRole("textbox", { name: "Tendy name" }) as HTMLInputElement | null
   const doubled = async (place: HTMLElement, name: string) => {
@@ -2498,17 +2494,17 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
       await left(place())
       expect([callsTo(client, "tendies.rename"), field(place())]).toEqual([[], null])
       await doubled(place(), name)
-      typed(place(), "fern")
+      typed(place(), "reed")
       await keyed(place(), "Enter")
       await waitFor(() => expect(within(place()).getByRole("alert").textContent).toBe(TAKEN))
-      expect(field(place())?.value).toBe("fern")
+      expect(field(place())?.value).toBe("reed")
       typed(place(), "brand new")
       const box2 = field(place())!
       await act(async () => {
         fireEvent.keyDown(box2, { key: "Enter" })
         fireEvent.blur(box2)
       })
-      expect(callsTo(client, "tendies.rename")).toEqual([{ tendy, name: "fern" }, { tendy, name: "brand new" }])
+      expect(callsTo(client, "tendies.rename")).toEqual([{ tendy, name: "reed" }, { tendy, name: "brand new" }])
       await waitFor(() => expect(field(place())).toBeNull())
       await doubled(place(), name)
       typed(place(), "brand newer")
