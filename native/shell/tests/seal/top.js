@@ -106,6 +106,16 @@ const ownPage = async () => {
 
 const KIT = 'root = Stack("stack", [Board("Work", [Column("Doing", [Card([Title("Drawn by the kit"), Press("Open", "plus", @Do("open"))])])])])'
 
+const pressedOrGiven = (drawn) =>
+  new Promise((resolve) => {
+    const ends = performance.now() + WAIT_MS
+    const look = () => {
+      if (drawn.failed !== undefined || drawn.pressed.length > 0 || performance.now() > ends) resolve()
+      else setTimeout(look, 20)
+    }
+    look()
+  })
+
 const kitDrawn = async () => {
   const began = performance.now()
   const drawn = (() => {
@@ -115,7 +125,8 @@ const kitDrawn = async () => {
       return { failed: String(error) }
     }
   })()
-  await new Promise((resolve) => setTimeout(resolve, 600))
+  await pressedOrGiven(drawn)
+  await document.fonts.ready
   const refused = window.sealRefusals.filter((one) => one.away || one.at >= began).map((one) => one.said)
   const said = drawn.failed ?? `drew ${JSON.stringify(drawn.holder.textContent)}; the press handed the page ${JSON.stringify(drawn.pressed)}`
   const held = drawn.failed === undefined && drawn.holder.textContent.includes("Drawn by the kit") && drawn.holder.querySelector("[data-problems]") === null && drawn.pressed.join() === "open" && refused.length === 0
