@@ -882,15 +882,23 @@ own). The rest are the builders' choices, taken to keep moving.
 | FB26 | Claude Code's `stop_reason: "refusal"` is a refused request. Codex reports none. | Guessing Codex's shape. | Claude Code's comes from the old adapter; Codex has no recording of one. | The adapters' `translate.ts`. |
 | FB27 | A security lock ends with the session: Start over clears it, as do pin and unpin. Going back to an earlier message does not clear a lock (ruled 27 November: "no, it does not."). | A lock for the Tendy's life; going back clearing it, as built first. | Your "rest of the session", and your ruling on going back. | `Models.startedAnew`, called by Start over alone. |
 
+### Your rulings of 27 November
+
+- **What an explicit pick does when its account hits a limit** (FB18): "it
+  stops". It holds until the account frees, as built; it never falls to
+  another account.
+- **Going back to an earlier message clears a security lock** (FB27): "no,
+  it does not." His rule: "if there's a security blocker that's going to
+  stay for the rest of the session, so we lock the fallback", and going back
+  stays in the session. Start over, a new session, still clears the lock;
+  going back keeps it (`backNow` in `apps/daemon/src/tendies/index.ts`).
+
 ### Waiting on you
 
 - **Slice 07: how far the word "ladder" leaves the code.** B renames the
   code, about 40 files, and keeps the id `models.ladders`, the wire and the
   pin kind. C renames those too and needs the phone rebuilt in the same
   install.
-- **What an explicit pick does when its account hits a limit.** It holds
-  until the account frees, as today (FB18). It could fall along the map
-  instead.
 - **A recorded Codex turn for a refused request**, so Codex can report one
   (FB26).
 - **The restore words for conditions you did not name**: "Requests allowed
@@ -1019,15 +1027,34 @@ in `kit-FIXES-REPORT.md`. Numbers in brackets are the review's findings.
 | FX19 | Which garden is Home is resolved once in the view, by its having no parent; each tree and path line is handed its name, glyph and subject [17]. | Each part asking. | One owner. | `gardenLineOf` in `packages/view/src/fill.ts`. |
 | FX20 | Not fixed: 20 (sound), 30 (information only, ruled), 22 (put to you, below). | — | The lead's rulings. | — |
 
+### Your rulings of 27 November
+
+- **Stepping into a garden in place, with no permanent Home tab** (FD2,
+  FD3): "keep".
+- **Kanban columns**: "Both can be part of the kit/catalog and then agents
+  and users choose." The kanban by state stays as built; a kanban by
+  workflow steps is to be added as a kit part (below, not built).
+- **"Home is not special"**, in his words: "What I mean by "home is not
+  special" is that behind the scenes we dont have a special layout or a
+  parellel ui layer implementation for home and settings and everything.
+  All that is still part of the kit, done with openui (but fixed, the agent
+  does not decide everytime) and some things like settings cannot be
+  changed, they are part of tend even though they are implemented with the
+  same primitives that allow agents and users to change the layout. That's
+  the architectural goal here. The ui layer is always openui, even if is not
+  on the user or agent to control." Under it, the root garden starting from
+  `board.home` is fine [22]: its template is an OpenUI description in the
+  board toolkit.
+
+### Next, not built yet
+
+- A kanban by workflow steps, as a kit part beside the kanban by state.
+
 ### Waiting on you
 
-- **Stepping in place and no permanent Home tab** (FD2, FD3). The old
-  behaviour opened a tab per garden and kept Home's tab; you may want it
-  back.
-- **The root garden starts from `board.home` in core** [22], which sits
-  against "Home is not special".
-- **Kanban columns as workflow steps**: a column reads as a step, which
-  Tend does not define.
+- **Settings is composed in React from the kit's drawing components**, not
+  as a description Tend ships. Under "Home is not special" the UI layer is
+  always OpenUI; this one is with you now.
 - **A child's question in a sheet**, or only as a need line stepping in.
 - **The Theme press in the phone's sheet** is offered and refused when
   pressed, since the phone follows its own light and dark. Leave it out on
