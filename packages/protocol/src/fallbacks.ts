@@ -1,4 +1,4 @@
-import { list, nullable, refined, struct, whole, words, type Decoder } from "./decode"
+import { decodeWith, flag, isRecord, list, nullable, refined, struct, whole, words, type Decoded, type Decoder } from "./decode"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId } from "./ids"
 
 export type RouteOf<C> = { readonly program: ProgramName; readonly credential: C; readonly model: ModelId | null; readonly effort: Effort | null }
@@ -92,9 +92,33 @@ export const mapRefusal = <C>(map: FallbackMap<C>): string | null => {
   return repeated === null ? null : `${repeated} is there twice`
 }
 
+const routeCodec = <C>(credential: Decoder<C>): Decoder<RouteOf<C>> => struct<RouteOf<C>>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
+
 export const fallbackMapCodec = <C>(credential: Decoder<C>): Decoder<FallbackMap<C>> => {
-  const route = struct<RouteOf<C>>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
+  const route = routeCodec(credential)
   const card = struct<Card<C>>({ id: CardId, route, at: struct<Place>({ x: whole, y: whole }) })
   const line = struct<Line>({ from: CardId, on: words(CONDITIONS), to: CardId, back: words(BACKS) })
   return refined(struct<FallbackMap<C>>({ name: LadderName, serves: list(RoleId), start: nullable(CardId), cards: list(card), lines: list(line) }), mapRefusal)
 }
+
+export const KEPT_WARNINGS = ["stay", "handOff"] as const
+
+export const KEPT_REFUSAL_BACKS = ["nextMessage", "stay"] as const
+
+export const keptLadderCodec = <C>(credential: Decoder<C>): Decoder<KeptLadder<C>> => {
+  const refusal = struct<KeptRefusal<C>>({ program: ProgramName, credential: nullable(credential), model: nullable(ModelId), effort: nullable(Effort), back: words(KEPT_REFUSAL_BACKS) })
+  return struct<KeptLadder<C>>({ name: LadderName, rungs: list(routeCodec(credential)), onWarning: words(KEPT_WARNINGS), returnOnReset: flag, onRefusal: nullable(refusal), serves: list(RoleId) })
+}
+
+export const isKeptLadder = (item: unknown): boolean => isRecord(item) && "rungs" in item
+
+export const keptMapOf =
+  <C>(credential: Decoder<C>, same: (a: RouteOf<C>, b: RouteOf<C>) => boolean) =>
+  (item: unknown): Decoded<FallbackMap<C>> => {
+    if (!isKeptLadder(item)) return decodeWith(fallbackMapCodec(credential), item)
+    const read = decodeWith(keptLadderCodec(credential), item)
+    return read.kind === "refused" ? read : { kind: "decoded", value: mapOfLadder(read.value, same) }
+  }
+
+export const chainOf = <C>(name: LadderName, routes: readonly RouteOf<C>[], serves: readonly RoleId[]): FallbackMap<C> =>
+  mapOfLadder({ name, rungs: routes, onWarning: "stay", returnOnReset: true, onRefusal: null, serves }, () => false)

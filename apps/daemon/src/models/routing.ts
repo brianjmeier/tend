@@ -18,11 +18,7 @@ export const ANYTHING: Fence = { programs: null, kinds: [], denyProviders: [] }
 
 export type OnWarning = "stay" | "handOff"
 
-export const ON_WARNING: readonly OnWarning[] = ["stay", "handOff"]
-
 export type BackAfterRefusal = "nextMessage" | "stay"
-
-export const BACK_AFTER_REFUSAL: readonly BackAfterRefusal[] = ["nextMessage", "stay"]
 
 export type OnRefusal = {
   readonly program: ProgramName

@@ -1,21 +1,15 @@
-import { decodeWith, fallbackMapCodec, flag, isRecord, list, ModelId, nullable, ProgramName, RoleId, struct, union, words, type Decoded, type Decoder, type Json, type ListControl } from "../../../../packages/protocol/src/index"
-import { CredentialName, Effort, type Credential, type Route } from "../../../../packages/programs/src/index"
-import { BACK_AFTER_REFUSAL, LadderName, malformed, mapOf, ON_WARNING, type FallbackMap, type Ladder, type OnRefusal } from "./routing"
+import { decodeWith, fallbackMapCodec, isKeptLadder, keptLadderCodec, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName } from "../../../../packages/protocol/src/index"
+import { CredentialName, type Credential } from "../../../../packages/programs/src/index"
+import { malformed, mapOf, type FallbackMap, type Ladder } from "./routing"
 
 const credential = union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} })
 
-const route = struct<Route>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
-
-const onRefusal = struct<OnRefusal>({ program: ProgramName, credential: nullable(credential), model: nullable(ModelId), effort: nullable(Effort), back: words(BACK_AFTER_REFUSAL) })
-
-const ladder: Decoder<Ladder> = struct<Ladder>({ name: LadderName, rungs: list(route), onWarning: words(ON_WARNING), returnOnReset: flag, onRefusal: nullable(onRefusal), serves: list(RoleId) })
+const ladder: Decoder<Ladder> = keptLadderCodec(credential)
 
 const fallbackMap = fallbackMapCodec(credential)
 
-const isLadder = (item: Json): boolean => isRecord(item) && "rungs" in item
-
 const mapIn = (item: Json): Decoded<FallbackMap> => {
-  if (!isLadder(item)) return decodeWith(fallbackMap, item)
+  if (!isKeptLadder(item)) return decodeWith(fallbackMap, item)
   const read = decodeWith(ladder, item)
   if (read.kind === "refused") return read
   const wrong = malformed(read.value)
@@ -52,6 +46,8 @@ export const LADDERS_LIST: ListControl = {
 }
 
 export const laddersRefusal = (value: Json): string | null => {
+  const ladder = Array.isArray(value) ? value.findIndex(isKeptLadder) : -1
+  if (ladder !== -1) return `fallback map ${ladder + 1} is written as a ladder: write a map, with its start, cards and lines`
   const read = readLadders(value)
   return read.kind === "refused" ? read.why : null
 }

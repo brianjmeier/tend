@@ -9,6 +9,10 @@ export const OWN_SIGN_IN: PickedCredential = { kind: "own" }
 export type Picked = { readonly program: ProgramName; readonly credential: PickedCredential; readonly model: ModelId | null; readonly effort: Effort | null }
 export const picked = struct<Picked>({ program: ProgramName, credential: pickedCredential, model: nullable(ModelId), effort: nullable(Effort) })
 
+const sameCredential = (a: PickedCredential, b: PickedCredential): boolean => a.kind === b.kind && (a.kind === "own" || (b.kind !== "own" && a.name === b.name))
+
+export const samePicked = (a: Picked, b: Picked): boolean => a.program === b.program && a.model === b.model && a.effort === b.effort && sameCredential(a.credential, b.credential)
+
 export type PickAccount = { readonly kind: "home" | "tag"; readonly name: string }
 export const pickAccount = struct<PickAccount>({ kind: words<"home" | "tag">(["home", "tag"]), name: text })
 
