@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import { Region } from "../../../../../../packages/kit/src/parts/region/region"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
-import { Proposed, RegionBody } from "../../../board/board"
+import { Proposed, RegionBody } from "../../region-kinds/region-body"
 import { useOffered } from "../../../kit/offered"
 import { Reading, regionIn, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"

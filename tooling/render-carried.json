@@ -18,10 +18,7 @@
     "apps/app/src/settings/settings-page.tsx -> apps/app/src/descriptions/parts/head/head.tsx",
     "apps/app/src/settings/settings-page.tsx -> apps/app/src/descriptions/parts/tabs/tabs.tsx"
   ],
-  "oldDrawing": [
-    "apps/app/src/descriptions/parts/region/region.tsx -> apps/app/src/board/board.tsx",
-    "apps/app/src/descriptions/parts/strips/strips.tsx -> apps/app/src/board/repository-line.tsx"
-  ],
+  "oldDrawing": [],
   "host": [
     "apps/app/src/garden-app.tsx -> apps/app/src/archive/archive-page.tsx",
     "apps/app/src/garden-app.tsx -> apps/app/src/archive/restore.ts",

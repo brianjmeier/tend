@@ -1,12 +1,12 @@
 import { useState } from "react"
 
-import type { RepositoryLine as Line } from "../../../../packages/view/src/repository"
-import { waitsWords } from "../../../../packages/view/src/waiting"
-import type { Presses, RepositoryAnswer } from "../descriptions/acts"
-import { cx } from "../kit/icons"
-import { Press } from "../kit/primitives"
-import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal"
-import { FolderPicker } from "../kit/folder-picker"
+import type { RepositoryLine as Line } from "../../../../../packages/view/src/repository"
+import { waitsWords } from "../../../../../packages/view/src/waiting"
+import type { Presses, RepositoryAnswer } from "../acts"
+import { cx } from "../../kit/icons"
+import { Press } from "../../kit/primitives"
+import { NOTICE_LOOK, noticeRole, type Notice } from "../../kit/refusal"
+import { FolderPicker } from "../../kit/folder-picker"
 
 const noticeOf = (answer: RepositoryAnswer): Notice | null => {
   if (answer.kind === "set") return null
