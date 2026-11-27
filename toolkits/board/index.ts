@@ -221,7 +221,7 @@ export default defineToolkit({
   components: {
     ...BOARD_COMPONENTS,
     home: { params: [], regions: [...BOARD_COMPONENTS.home, databasesOn(2)], template: HOME_TEMPLATE },
-    garden: { params: [], regions: [...BOARD_COMPONENTS.garden, databasesOn(3)], template: GARDEN_TEMPLATE },
+    garden: { params: [], regions: [...BOARD_COMPONENTS.garden, databasesOn(4)], template: GARDEN_TEMPLATE },
     lead: { params: [], regions: [...BOARD_COMPONENTS.lead, databasesOn(2)], template: LEAD_TEMPLATE },
   },
   ended: async () => {},
