@@ -162,7 +162,7 @@ describe("the board filled for Home", () => {
 
   test("a region bound to a value a toolkit publishes draws what its Tendy's daemon lists it reads of that source", () => {
     const leases = LEASES_VALUE as { readonly from: string; readonly items: readonly object[] }
-    expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, items: leases.items.map((item) => ({ ...item, press: null })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null } })
+    expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, items: leases.items.map((item) => ({ ...item, press: null, address: null, opens: null, asks: null })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null } })
   })
 
   test("Home's resting pose, on its board and over other windows alike, presents while anything waits on you and is quiet otherwise", () => {
@@ -951,7 +951,7 @@ describe("a region of a source or a component that takes parameters", () => {
   const pairRegions: readonly Region[] = [{ id: "low", title: null, area: at(1, 2, 12), component: KIND, params: { kind: "low" } } as Region, { id: "top", title: null, area: at(1, 1, 12), component: KIND, params: { kind: "top" } } as Region]
   const shows = (id: string, component: ComponentId, row: number, params: Readonly<Record<string, string>>): Region => ({ id, title: null, area: at(1, row, 12), component, params }) as Region
   const rows = (from: string): Json => ({ from, items: [{ id: from, title: from, end: "", word: null, tone: "plain" }] })
-  const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, items: [{ id: from, title: from, end: "", word: null, tone: "plain", press: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) }, unpressed: null } })
+  const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, items: [{ id: from, title: from, end: "", word: null, tone: "plain", press: null, address: null, opens: null, asks: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) }, unpressed: null } })
   const readOf = (kind: string, read: { readonly kind: "read"; readonly value: Json } | { readonly kind: "kept"; readonly value: Json; readonly why: string } | { readonly kind: "failed"; readonly why: string }) => ({ source: { name: "notes.kept", params: { kind } }, read })
   const mossWith = (regions: readonly Region[], readings: Data["tendies"][number]["readings"], machine: string): Data => ({
     ...data,

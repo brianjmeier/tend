@@ -3618,7 +3618,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       expect(await second.call("board.describe", { statements: GARDEN })).toEqual(doneAll({ statements: ["root", "title", "ship"], dropped: ["tidy"] }))
     })
 
-    test("a garden whose Tendy wrote none shows the template of the component its board starts from, Home's at Home whatever its role names; a component with no template shows the worker's, without a Page over a region the component does not have", async () => {
+    test("a garden whose Tendy wrote none shows the template of the component its board starts from, Home's at Home whatever its role names; a component with no template shows the worker's, without a Page or a Listed over a region the component does not have", async () => {
       const TEMPLATE = `root = Stack("stack", [Title("Desk"), Press("Tidy it", "check", @Do("${SHIP}"))])`
       const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: { params: [], regions: [], template: TEMPLATE }, bare: [] }, ended: async () => {} })
       const seated = (id: string, component: string): Role => defineRole({ id, tools: ["board.describe"], listens: [], skills: [], settings: [], secrets: [], board: component, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
@@ -3626,12 +3626,12 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const idling = await b.wear("idler")
       const [clerk, idler] = [tendyOf(await b.wear("clerk")), tendyOf(idling)]
       const worker = board.templates.garden!
-      const paged = worker.split("\n").find((line) => /= Page\(/.test(line))!
-      const name = paged.split("=")[0]!.trim()
+      const over = worker.split("\n").filter((line) => /= (Page|Listed)\(/.test(line))
+      const names = over.map((line) => line.split("=")[0]!.trim())
       const handed = await b.described(idler)
       const text = handed.kind === "described" ? handed.text : ""
-      expect([await b.described(clerk), text.includes("Page("), text.split("\n").length, (await idling.call("board.describe", { statements: "head = Head([strips])" })).kind]).toEqual([kept(TEMPLATE), false, worker.split("\n").length - 1, "done"])
-      expect(text.split("\n")[0]!.includes(name)).toBe(false)
+      expect([await b.described(clerk), text.includes("Page("), text.includes("Listed("), text.split("\n").length, (await idling.call("board.describe", { statements: "head = Head([strips])" })).kind]).toEqual([kept(TEMPLATE), false, false, worker.split("\n").length - over.length, "done"])
+      expect(names.map((name) => text.split("\n")[0]!.includes(name))).toEqual(names.map(() => false))
       const told = `The person pressed "Tidy it" in your garden: ${SHIP}`
       expect([await b.pressDescribed({ tendy: clerk, word: "Tidy it", what: SHIP, done: PRESSED }), await b.letters(clerk)]).toEqual([done("told", clerk), [told]])
     })
