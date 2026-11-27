@@ -63,6 +63,8 @@ import { DrawnOutlet } from "./parts/outlet/outlet"
 import { DrawnSourceMark } from "./parts/sourcemark/sourcemark"
 import { DrawnQrCode } from "./parts/qrcode/qrcode"
 import { DrawnCodeLine } from "./parts/codeline/codeline"
+import { DrawnTimeField } from "./parts/timefield/timefield"
+import { DrawnMomentField } from "./parts/momentfield/momentfield"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -127,6 +129,8 @@ const DRAWINGS = {
   SourceMark: DrawnSourceMark,
   QrCode: DrawnQrCode,
   CodeLine: DrawnCodeLine,
+  TimeField: DrawnTimeField,
+  MomentField: DrawnMomentField,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })
