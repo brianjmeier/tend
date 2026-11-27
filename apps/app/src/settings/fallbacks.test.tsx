@@ -778,6 +778,18 @@ describe("no words cover a card's words or each other", () => {
     expect([label.style.width, label.style.height]).toEqual(["168px", "66px"])
   })
 
+  test("a card is as tall as its words: cards measured short draw the rows below them up, the gap between rows unchanged", async () => {
+    const topsOf = async (tallOf: (id: string) => number): Promise<readonly number[]> => {
+      hostedWith(kept(DAILY), null, sized({ ...AS_ESTIMATED, cardTall: tallOf }))
+      await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
+      await act(async () => frame())
+      const tops = ["a", "b", "c", "d"].map((id) => Number.parseFloat((mapRow("accounts", "daily").querySelector(`[data-card-at="${id}"]`) as HTMLElement).style.top))
+      cleanup()
+      return tops.slice(1).map((top, at) => top - tops[at]! - tallOf("a"))
+    }
+    expect(await topsOf(() => 64)).toEqual(await topsOf(() => CARD_HEIGHT))
+  })
+
   test("Move… draws the card where Enter writes it, even where rows stretch for their words", async () => {
     const { writes } = await hosted(TEN)
     const row = mapRow("accounts", "dense")
