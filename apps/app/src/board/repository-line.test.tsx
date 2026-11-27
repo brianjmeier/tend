@@ -123,6 +123,49 @@ describe("the repository line on a garden's board", () => {
     expect([told.textContent, told.dataset.tone, within(lineOn()).queryByRole("alert")]).toEqual(["The repository waits for the link to devbox.", "info", null])
   })
 
+  test("a write whose call fails before the daemon answers says what failed on the line, and the next write goes through", async () => {
+    const written: SettingChoice[] = []
+    const writes: (() => Frame)[] = [
+      () => {
+        throw new Error("the socket closed")
+      },
+      () => answered({ kind: "done", done: { written: "repository" } }),
+    ]
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.write": (choice: SettingChoice) => {
+          written.push(choice)
+          return writes.shift()!()
+        },
+      },
+    })
+    drawnWith(<GardenBoard board={boardWith(line({ value: `${ME}/code/tend`, shown: `${ME}/code/tend`, press: "Change", back: "Use what is above" }))} presses={recordedPresses(client.call).presses} seat={null} onSeat={() => {}} arranged="grid" />)
+    fireEvent.click(within(lineOn()).getByRole("button", { name: "Use what is above" }))
+    await waitFor(() => expect(within(lineOn()).getByRole("alert").textContent).toBe("The repository was not set: the call failed before the daemon answered: the socket closed"))
+    await act(async () => fireEvent.click(within(lineOn()).getByRole("button", { name: "Use what is above" })))
+    expect([values(written), within(lineOn()).queryByRole("alert")]).toEqual([[[MOSS, "repository", null], [MOSS, "repository", null]], null])
+  })
+
+  test("folder browsing whose call fails before the daemon answers says what failed in the picker, and the next folder is listed", async () => {
+    const lists: (() => Frame)[] = [
+      () => {
+        throw new Error("the socket closed")
+      },
+      () => answered({ at: `${ME}/code`, folders: ["shelf", "tend"], known: [] }),
+    ]
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "folders.list": () => lists.shift()!() } })
+    const { view } = drawnWith(<GardenBoard board={boardWith(line({}))} presses={recordedPresses(client.call).presses} seat={null} onSeat={() => {}} arranged="grid" />)
+    fireEvent.click(within(lineOn()).getByRole("button", { name: "Choose" }))
+    const picker = await waitFor(() => view.getByRole("dialog", { name: "The repository Moss's Tendies work in" }))
+    await waitFor(() => expect(within(picker).getByRole("alert").textContent).toBe("The folders here could not be listed: the call failed before the daemon answered: the socket closed"))
+    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: `${ME}/code/` } })
+    await waitFor(() => within(picker).getByRole("option", { name: "tend" }))
+    expect(within(picker).queryByRole("alert")).toBeNull()
+  })
+
   test("none chosen is in the ordinary face, and a real path or address in monospace", () => {
     const none = drawn(line({}), DONE)
     expect(lineOn().querySelector("[data-repository-shown]")!.className.includes("font-mono")).toBe(false)
