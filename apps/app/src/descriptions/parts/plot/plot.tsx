@@ -16,19 +16,22 @@ import { noGarden } from "../tie/tie"
 
 const SHOWN_NEEDS = 2
 
-export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly status: string; readonly needs: readonly Needed[] }
+export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[] }
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
-const whereWords = (live: Live, tendy: Tendy): string => [machineWords(live.data, tendy.machine), heardWords(live.data, tendy.machine, live.now)].filter((words) => words !== null).join(", ")
+const whereWords = (live: Live, tendy: Tendy): readonly string[] => [machineWords(live.data, tendy.machine), heardWords(live.data, tendy.machine, live.now)].flatMap((words) => (words === null ? [] : [words]))
 
 export const grownOf = (live: Live, id: string): Grown | null => {
   const tendy = tendyIn(live.data, id)
   const who = whoIn(live.data, id)
   if (tendy === null || who === null) return null
   const face = faceOf(tendy.state)
-  return { tendy, who, pose: face.pose, status: `${capital(face.word)}. Growing for ${ageOf(tendy.startedAt, live.now)} on ${whereWords(live, tendy)}.`, needs: needsUnder(live, tendy.id) }
+  const age = face.dot === "stall" ? [] : [ageOf(tendy.startedAt, live.now)]
+  return { tendy, who, pose: face.pose, word: capital(face.word), since: [...age, ...whereWords(live, tendy)], needs: needsUnder(live, tendy.id) }
 }
+
+const statusOf = (grown: Grown, column: string | null): string => [...(grown.word === column ? [] : [grown.word]), ...grown.since].join(" · ")
 
 export type GrownAs = "card" | "row"
 
@@ -43,7 +46,7 @@ function Face({ as, children }: { readonly as: GrownAs; readonly children: React
 
 export type NeedsAs = "lines" | "boxes"
 
-export function Grows({ grown, live, ties, as, needs }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs; readonly needs: NeedsAs }) {
+export function Grows({ grown, live, ties, as, needs, column }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs; readonly needs: NeedsAs; readonly column: string | null }) {
   const more = grown.needs.length - SHOWN_NEEDS
   const lower = grown.needs.length > 0 || ties !== null
   const boxed = needs === "boxes" && grown.needs.length > 0
@@ -56,7 +59,7 @@ export function Grows({ grown, live, ties, as, needs }: { readonly grown: Grown;
           <span data-plot-who="" className="min-w-0 text-meta font-medium text-muted [overflow-wrap:anywhere]">{grown.who.role}</span>
         </div>
       </div>
-      <p className={cx("m-0 text-meta text-muted", as === "row" ? "min-w-0 flex-1" : "")}>{grown.status}</p>
+      <p className={cx("m-0 text-meta text-muted", as === "row" ? "min-w-0 flex-1" : "")}>{statusOf(grown, column)}</p>
       {lower ? (
         <div className={cx("flex min-w-0 flex-col items-start gap-0.5", as === "card" ? "self-stretch border-t border-line pt-2" : "")}>
           {grown.needs.slice(0, SHOWN_NEEDS).map((need) => (
@@ -77,6 +80,6 @@ export function Grows({ grown, live, ties, as, needs }: { readonly grown: Grown;
 
 export const DrawnPlot = drawn(Plot, ({ props, held }) => (
   <Reading find={(live) => grownOf(live, props.tendy)} missing={noGarden(props.tendy)}>
-    {(grown, live) => <Grows grown={grown} live={live} ties={held(props.children)} as="card" needs="lines" />}
+    {(grown, live) => <Grows grown={grown} live={live} ties={held(props.children)} as="card" needs="lines" column={null} />}
   </Reading>
 ))

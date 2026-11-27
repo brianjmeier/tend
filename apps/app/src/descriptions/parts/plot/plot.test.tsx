@@ -16,7 +16,7 @@ test("a Plot shows its garden's Tendy, role, how long it has grown and where, an
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Builder")).toBeTruthy()
-  expect(plot.getByText("Working. Growing for 3h on Home's machine.")).toBeTruthy()
+  expect(plot.getByText("Working · 3h · Home's machine")).toBeTruthy()
   expect(view.container.querySelector('[data-sprite="role-1"][data-pose="working"]')).not.toBeNull()
   expect(plot.getByRole("heading", { name: "moss" })).toBeTruthy()
   fireEvent.click(plot.getByRole("button", { name: "Step in" }))
@@ -43,7 +43,7 @@ test("past two waiting questions a Plot says how many more wait inside", () => {
 test("a Plot holds its Ties, and a garden with nothing waiting has no need lines", () => {
   const { view } = drawnLive('root = Stack("stack", [Plot("t-fern", [Tie("waits for the rate limiter to land", "t-reed")])])', fixture())
   const plot = within(view.getByRole("article"))
-  expect(plot.getByText("Silent 18 min. Growing for 3h on Home's machine.")).toBeTruthy()
+  expect(plot.getByText("Silent 18 min · Home's machine")).toBeTruthy()
   expect(plot.queryByRole("button", { name: / asks: / })).toBeNull()
   expect(plot.getByRole("button", { name: "waits for the rate limiter to land reed" })).toBeTruthy()
 })
