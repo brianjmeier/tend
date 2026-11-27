@@ -83,7 +83,7 @@ describe("a ladder read as an Accounts map and a Models map", () => {
     const read = pairOfLadder(ladder([oak], { serves: [builder, REST] }), samePicked)
     expect([read.maps.map((one) => `${one.kind} ${one.name} ${one.applies.kind === "roles" ? one.applies.roles.join(",") : one.applies.kind}`), read.inexact]).toEqual([
       ["accounts main builder", "models main builder", "accounts main-everything everything", "models main-everything everything"],
-      "the ladder main served the role builder and every other role, so it reads as the map main for builder and the map main-everything for everything else",
+      "the old fallback list main served the role builder and every other role, so it reads as the map main for builder and the map main-everything for everything else",
     ])
   })
 
@@ -92,7 +92,7 @@ describe("a ladder read as an Accounts map and a Models map", () => {
     const read = pairOfLadder(ladder([oak, large, elm], {}), samePicked)
     expect([served(accountsOf(read.maps)), read.inexact]).toEqual([
       ["account-1 claude-code/one: oak, elm restores", "account-2 pi/own: acme/large restores"],
-      "rungs 1 and 3 of the ladder main are on one account, so one card serves both models and a usage refusal no longer changes model within it",
+      "steps 1 and 3 of the old fallback list main are on one account, so one card serves both models and a usage refusal no longer changes model within it",
     ])
   })
 
@@ -103,12 +103,12 @@ describe("a ladder read as an Accounts map and a Models map", () => {
       ["model-1 oak", "model-2 acme/large", "model-3 ash"],
       ["model-1 security-blocker model-3", "model-2 security-blocker model-3"],
     ])
-    expect(read.inexact).toBe("the ladder main falls back on a refused request, and a security blocker now locks that model for the rest of the session")
+    expect(read.inexact).toBe("the old fallback list main falls back on a refused request, and a security blocker now locks that model for the rest of the session")
   })
 
   test("a refusal fallback that came back on the next message says that it no longer comes back", () => {
     const read = pairOfLadder(ladder([oak], { onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("ash"), effort: null, back: "nextMessage" } }), samePicked)
-    expect(read.inexact).toBe("the ladder main falls back on a refused request, and a security blocker now locks that model for the rest of the session: it no longer comes back on the next message")
+    expect(read.inexact).toBe("the old fallback list main falls back on a refused request, and a security blocker now locks that model for the rest of the session: it no longer comes back on the next message")
   })
 })
 
@@ -244,8 +244,8 @@ describe("a kept item", () => {
 
   test("that is neither a ladder nor a map of a kind is refused in plain words, a map of whole routes included", () => {
     expect([read({ name: "drawn", serves: [], start: null, cards: [], lines: [] }), read(7)]).toEqual([
-      { kind: "refused", why: "it is neither a ladder nor an Accounts map or a Models map" },
-      { kind: "refused", why: "it is neither a ladder nor an Accounts map or a Models map" },
+      { kind: "refused", why: "it is neither an old fallback list nor an Accounts map or a Models map" },
+      { kind: "refused", why: "it is neither an old fallback list nor an Accounts map or a Models map" },
     ])
   })
 })

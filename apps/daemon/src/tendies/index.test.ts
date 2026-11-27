@@ -2523,7 +2523,7 @@ describe("the person changes any Tendy's role", () => {
     await b.roster.takeRole({ tendy: kept, role: FIXER }, PERSON, CALLER)
     const rows = [await b.rows(dropped), await b.rows(kept)]
     expect([b.choices.pinned(dropped), b.choices.pinned(kept)?.on]).toEqual([null, { kind: "ladder", ladder: LadderName.spelled("solo") }])
-    expect(rows).toEqual([[{ kind: "note", words: `Tend dropped ${nameIn(b, dropped)}'s pin on the ladder far: the role fixer may not take it.`, detail: null }], []])
+    expect(rows).toEqual([[{ kind: "note", words: `Tend dropped ${nameIn(b, dropped)}'s pin on the Accounts map far: the role fixer may not take it.`, detail: null }], []])
     await b.stop()
   })
 

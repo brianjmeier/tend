@@ -13,7 +13,7 @@ import { RoutesHere, type RoutesOffered } from "./routefield"
 
 afterEach(cleanup)
 
-const FIELD = 'root = Stack("stack", [RouteField("Runs on", "Follow the garden\'s ladder", @Do("Run this Tendy on what the person chose."))])'
+const FIELD = 'root = Stack("stack", [RouteField("Runs on", "Follow the garden\'s fallbacks", @Do("Run this Tendy on what the person chose."))])'
 
 const ROUTES: RoutesOffered = {
   picks: { kind: "read", pickable: { entries: [], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")] } },
@@ -35,7 +35,7 @@ const drawn = (onDo: (pressed: Pressed) => void) =>
 test("a RouteField shows what is chosen, opens the route picker on the picks the page hands in, and hands on the words of the route chosen", async () => {
   const heard: [string, Done][] = []
   const view = drawn(({ what, done }) => heard.push([what, done]))
-  expect(view.getByText("Follow the garden's ladder")).toBeTruthy()
+  expect(view.getByText("Follow the garden's fallbacks")).toBeTruthy()
   expect(view.getByRole("group", { name: "Runs on", description: "Run this Tendy on what the person chose." })).toBeTruthy()
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Choose" }))

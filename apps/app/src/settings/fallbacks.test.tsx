@@ -521,7 +521,7 @@ describe("what is kept", () => {
 
   test("a kept ladder that cannot behave the same as two maps says so under its maps", async () => {
     await hosted({ ...LADDER, rungs: [rung("claude", NORTH, "oak"), rung("claude", NORTH, "elm")] })
-    expect(within(mapRow("accounts", "old")).getByText(/rungs 1 and 2 of the ladder old are on one account/) !== null).toBe(true)
+    expect(within(mapRow("accounts", "old")).getByText(/Read from the old fallback list old: steps 1 and 2 of the old fallback list old are on one account/) !== null).toBe(true)
   })
 
   test("an item that reads as no map is drawn with why and can be removed", async () => {

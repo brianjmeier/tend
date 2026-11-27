@@ -57,7 +57,7 @@ describe("a kept ladder", () => {
 
 describe("an item that is neither a ladder nor a map of a kind", () => {
   test("does not read, and is refused on a write in the same plain words as a ladder", () => {
-    expect(named([ONE_MAP])).toBe("fallback map 1 does not read: it is neither a ladder nor an Accounts map or a Models map")
+    expect(named([ONE_MAP])).toBe("fallback map 1 does not read: it is neither an old fallback list nor an Accounts map or a Models map")
     expect(laddersRefusal([...PAIR, ONE_MAP])).toBe(NOT_A_MAP)
   })
 })

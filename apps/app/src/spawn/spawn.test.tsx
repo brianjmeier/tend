@@ -227,7 +227,7 @@ describe("what the new Tendy runs on", () => {
   test("when none does, nothing is chosen, the start is off, and the dialog says a program must be picked; a picked route is sent", async () => {
     const { dialog, routes, view } = dialogOn(roles("Builder"), { kind: "started" }, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }), IN_FOLDERS)
     const press = await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })
-    expect(within(dialog()).getByText("No ladder serves this role here: pick a program for it to run on.")).toBeDefined()
+    expect(within(dialog()).getByText("No Accounts map serves this role here: pick a program for it to run on.")).toBeDefined()
     await typed(dialog(), "Tidy the README")
     expect(spawnPress(dialog()).disabled).toBe(true)
     await act(async () => fireEvent.click(press))
@@ -236,7 +236,7 @@ describe("what the new Tendy runs on", () => {
     await act(async () => fireEvent.click(picker.getByRole("option", { name: "Opus X" })))
     await act(async () => fireEvent.click(picker.getByRole("option", { name: "high" })))
     expect(within(dialog()).getByRole("button", { name: "Runs on: work-pi · Opus X · high" })).toBeDefined()
-    expect(within(dialog()).queryByText(/No ladder serves/)).toBeNull()
+    expect(within(dialog()).queryByText(/No Accounts map serves/)).toBeNull()
     await act(async () => fireEvent.click(spawnPress(dialog())))
     expect(routes).toEqual([{ program: ProgramName.spelled("work-pi"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }])
   })

@@ -169,7 +169,7 @@ describe("ladders", () => {
 
   test("a bare refusal route on another program than its rungs' is malformed", () => {
     const bare: Ladder = { ...ladderOf([first], true), onRefusal: { program: PI, credential: null, model: null, effort: null, back: "nextMessage" } }
-    expect(malformed(bare)).toBe("the ladder main's refusal route names no credential on pi, another program than its rungs'")
+    expect(malformed(bare)).toBe("the old fallback list main's refusal route names no credential on pi, another program than its steps'")
     expect(malformed({ ...bare, onRefusal: { program: CLAUDE, credential: null, model: null, effort: null, back: "nextMessage" } })).toBeNull()
   })
 
