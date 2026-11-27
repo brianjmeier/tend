@@ -55,7 +55,7 @@ test("a Plot of a garden that is not here draws one plain line", () => {
 })
 
 const linesOf = (data: Data): readonly string[] =>
-  [...drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.container.querySelectorAll("article button")].map((line) => line.textContent ?? "").filter((words) => words.endsWith("you") || words.endsWith("sign in")).toSorted()
+  [...drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.container.querySelectorAll("article button")].map((line) => line.textContent ?? "").filter((words) => words.endsWith("you") || words.endsWith("sign in")).sort()
 
 test("a Plot's line for an ask with no options to pick says it has a question, and one for a secret or a sign-in says so", () => {
   const data = fixture()
