@@ -78,12 +78,14 @@ const shownWith = async (calls: PhoneCalls, machine = "local") =>
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
 describe("the phone under a machine in settings", () => {
-  test("off, it says so, offers no code to scan, and turning it on writes the machine's setting", async () => {
+  test("off, it says so, offers no code to scan, and its switch turned on writes the machine's setting", async () => {
     const { calls, sent } = keptPhone({ kind: "off" }, [], CLIPBOARD)
     const view = await shownWith(calls)
     expect([view.getByText("The phone is off.").textContent, view.queryByRole("img"), view.queryByRole("button", { name: "Pair a phone" })]).toEqual(["The phone is off.", null, null])
-    await press(view.getByRole("button", { name: "Turn on" }))
-    expect([sent, view.getByText("Waiting for a phone.").textContent]).toEqual([['write phone.on "on"'], "Waiting for a phone."])
+    const flip = view.getByRole("switch", { name: "The phone" })
+    const was = flip.getAttribute("aria-checked")
+    await press(flip)
+    expect([was, sent, view.getByText("Waiting for a phone.").textContent]).toEqual(["false", ['write phone.on "on"'], "Waiting for a phone."])
   })
 
   test("a relay's address typed and saved is written to the machine", async () => {
@@ -261,6 +263,6 @@ describe("the phone under a machine in settings", () => {
   test("a refused reading is said in the machine's words, with no switch", async () => {
     const calls: PhoneCalls = { ...keptPhone({ kind: "off" }, [], CLIPBOARD).calls, state: async () => refusal("unreachable", "the link to devbox is down, so phone.state got no answer") }
     const view = await shownWith(calls)
-    expect([view.getByRole("alert").textContent, view.queryByRole("button", { name: "Turn on" })]).toEqual(["the link to devbox is down, so phone.state got no answer", null])
+    expect([view.getByRole("alert").textContent, view.queryByRole("switch", { name: "The phone" })]).toEqual(["the link to devbox is down, so phone.state got no answer", null])
   })
 })

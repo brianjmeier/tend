@@ -15,7 +15,8 @@ import { noticeOf, outcomeOf } from "../outcome"
 import { Markdown } from "../transcript/markdown"
 import { Note } from "./note"
 import { PairingCode } from "./pairing-code"
-import { MARK, ROW } from "./row"
+import { LABEL, MARK, ROW } from "./row"
+import { Switch } from "../kit/switch"
 
 export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SETTING])
 
@@ -277,7 +278,7 @@ function Relay({ written, advice, copy, onSave }: { readonly written: string; re
   return (
     <div data-phone-relay="">
       <div className={cx(ROW, "flex-wrap")}>
-        <label htmlFor="phone-relay" className="w-[150px] flex-none break-words text-ink">
+        <label htmlFor="phone-relay" className="w-[150px] flex-none break-words font-semibold text-ink">
           The relay's address
         </label>
         <input
@@ -340,15 +341,12 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
     <section aria-label="The phone" data-phone={machine} className="pb-2">
-      <h3 className="m-0 mt-2 flex h-7 items-center text-meta font-medium text-muted">The phone</h3>
       {view.relay?.kind === "refused" ? null : <Said view={view} />}
       {view.setting === null ? null : (
         <>
           <div className={cx(ROW, "flex-wrap")}>
-            <span className="min-w-0 flex-1 break-words">{view.setting.on ? "The phone is on" : "The phone is off"}</span>
-            <Press kind="quiet" icon={view.setting.on ? "square" : "play"} onClick={() => void act(() => calls.write(PHONE_ON_SETTING, view.setting?.on === true ? "off" : "on"))}>
-              {view.setting.on ? "Turn off" : "Turn on"}
-            </Press>
+            <span className={LABEL}>The phone</span>
+            <Switch label="The phone" on={view.setting.on} onFlip={(on) => void act(() => calls.write(PHONE_ON_SETTING, on ? "on" : "off"))} />
           </div>
           <Relay written={view.setting.relay} advice={view.relay} copy={calls.copy} onSave={saveRelay} />
         </>
