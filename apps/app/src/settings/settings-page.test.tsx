@@ -71,7 +71,7 @@ const ABOVE: ReadonlyMap<TendyId, readonly TendyId[]> = new Map([
   [INNER, [BUILDER, HOME]],
 ])
 
-const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) => Frame | null, refuseSecret: (giving: SecretGiving) => Frame | null): Daemon => {
+const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) => Frame | null, refuseSecret: (giving: SecretGiving) => Frame | null, picks: (asked: unknown) => Frame): Daemon => {
   const chosen = new Map<TendyId, Map<string, Json>>([...ABOVE.keys()].map((at) => [at, new Map()]))
   const given = new Set<string>()
   const fromIn = (way: readonly TendyId[], id: string): From => {
@@ -107,7 +107,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
     script: {
       "settings.list": () => answered(listed(HOME)),
       "tendies.settings": ({ tendy }) => answered(listed(tendy)),
-      "tendies.picks": () => answered({ entries: [], ladders: [] }),
+      "tendies.picks": picks,
       "settings.write": (choice) => {
         const refusal = refuse(choice)
         if (refusal !== null) return refusal
@@ -136,7 +136,9 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
 
 const ALWAYS = (): null => null
 
-const atHome = (declared: readonly Declared[], refuse: (choice: SettingChoice) => Frame | null): Daemon => daemon(declared, refuse, ALWAYS)
+const NO_PICKS = (): Frame => answered({ entries: [], ladders: [] })
+
+const atHome = (declared: readonly Declared[], refuse: (choice: SettingChoice) => Frame | null): Daemon => daemon(declared, refuse, ALWAYS, NO_PICKS)
 
 const PLAIN: SecretWords = { given: "given", notGiven: "not given" }
 
@@ -354,6 +356,54 @@ describe("Home's settings, as they are declared", () => {
     const { view } = await page(client)
     await go(view, "Home")
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the app's credential is not this daemon's"))
+  })
+})
+
+describe("Safety that reviews each call where no reviewer can start", () => {
+  const LADDERS_DECLARED: Declared = { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: { kind: "list", titledBy: "name", starts: {}, fields: [] }, default: [] }
+  const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
+  const ENTRIES = [{ name: "pi", kind: "pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
+  const NONE_STARTS = "No reviewer can start for Home, so every call Safety judges is refused. Choose what the reviewer runs on, or let every call through."
+  const servedWhen = (served: () => boolean) => (asked: unknown): Frame => answered({ entries: ENTRIES, ladders: (asked as { readonly kind: string }).kind === "start" && served() ? ["safety-reviewer"] : [] })
+  const asked = (shown: Daemon) => shown.client.calls.filter((call) => call.name === "tendies.picks" && (call.input as { readonly kind: string }).kind === "start").map((call) => call.input)
+
+  test("says so beside the choice, in words, with what to do and the picker of what the reviewer runs on", async () => {
+    const shown = daemon([SAFETY, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(() => false))
+    await openHome(shown.client)
+    expect((await within(row("gate.safety")).findByText(NONE_STARTS)).tagName).toBe("P")
+    expect(within(row("gate.safety")).getByRole("button", { name: "Choose what the reviewer runs on" }).querySelector("svg")).not.toBeNull()
+    expect(asked(shown)[0]).toEqual({ kind: "start", parent: HOME, role: "safety-reviewer", machine: "local" })
+  })
+
+  test("a pick writes the reviewer's map to Home's Fallbacks, and once a reviewer can start the words leave", async () => {
+    let served = false
+    const shown = daemon(
+      [SAFETY, LADDERS_DECLARED],
+      (choice) => {
+        if (choice.id === "models.ladders") served = true
+        return null
+      },
+      ALWAYS,
+      servedWhen(() => served),
+    )
+    await openHome(shown.client)
+    await press(await within(row("gate.safety")).findByRole("button", { name: "Choose what the reviewer runs on" }))
+    const picker = await within(document.body).findByRole("dialog", { name: "What the reviewer runs on" })
+    await press(within(picker).getByRole("option", { name: /^pi/ }))
+    await press(within(picker).getByRole("option", { name: "Fern Large" }))
+    await waitFor(() => expect(within(row("gate.safety")).queryByText(NONE_STARTS)).toBeNull())
+    expect(shown.writes()).toEqual([{ tendy: HOME, id: SettingId.spelled("models.ladders"), path: [], value: ["accounts", "models"].map((kind) => expect.objectContaining({ kind, name: "safety-reviewer", applies: { kind: "roles", roles: ["safety-reviewer"] } })) }])
+  })
+
+  test("says nothing more where a reviewer can start, or where Safety lets every call through", async () => {
+    await openHome(daemon([SAFETY, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(() => true)).client)
+    await act(async () => {})
+    expect(within(row("gate.safety")).queryByText(NONE_STARTS)).toBeNull()
+    cleanup()
+    const letting = daemon([{ ...SAFETY, default: "yolo" }, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(() => false))
+    await openHome(letting.client)
+    await act(async () => {})
+    expect([within(row("gate.safety")).queryByText(NONE_STARTS), within(row("gate.safety")).queryByRole("button", { name: "Choose what the reviewer runs on" })]).toEqual([null, null])
   })
 })
 
@@ -720,7 +770,7 @@ const secretField = (): HTMLInputElement => within(row(TOKEN.id)).getByLabelText
 
 describe("a secret", () => {
   test("with more than one machine, its row says the machine it is given on, before and after it is given", async () => {
-    const shown = daemon([TOKEN], ALWAYS, ALWAYS)
+    const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS)
     const { view } = await pageSaying(shown.client, { given: "given on devbox", notGiven: "not given on devbox" })
     await go(view, "Home")
     await waitFor(() => expect(within(row(TOKEN.id)).getByText("not given on devbox")).toBeDefined())
@@ -731,7 +781,7 @@ describe("a secret", () => {
   })
 
   test("not given, it says so and offers Enter, which opens a password field with Save and Cancel; Save sends it, closes the field and the row says given", async () => {
-    const shown = daemon([TOKEN], ALWAYS, ALWAYS)
+    const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS)
     await openHome(shown.client)
     expect(mark(TOKEN.id)).toBe("not given")
     expect(within(row(TOKEN.id)).queryByRole("button", { name: "Clear" })).toBeNull()
@@ -747,7 +797,7 @@ describe("a secret", () => {
   })
 
   test("Cancel closes the field and sends nothing; Enter in the field saves, Escape cancels", async () => {
-    const shown = daemon([TOKEN], ALWAYS, ALWAYS)
+    const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS)
     await openHome(shown.client)
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
@@ -766,7 +816,7 @@ describe("a secret", () => {
   })
 
   test("a given secret offers Clear, which sends null and leaves it not given", async () => {
-    const shown = daemon([TOKEN], ALWAYS, ALWAYS)
+    const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS)
     await openHome(shown.client)
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
@@ -778,7 +828,7 @@ describe("a secret", () => {
   })
 
   test("a refused secret puts the daemon's words under its row, keeps the field open and empty, and the page holds the secret nowhere", async () => {
-    const shown = daemon([TOKEN], ALWAYS, () => refusedWrite("the secret github.token was not kept: the keychain is locked"))
+    const shown = daemon([TOKEN], ALWAYS, () => refusedWrite("the secret github.token was not kept: the keychain is locked"), NO_PICKS)
     await openHome(shown.client)
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
