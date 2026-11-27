@@ -1,0 +1,92 @@
+import "../../test-support/dom"
+import { WINDOW_REACH } from "../kit/offered"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { PageId, TendyId, ThreadId, type Thread } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { DESK_SCREENS } from "../../test-support/screens"
+import { answersBodies } from "../../test-support/pages"
+import { GardenApp, HOME_OPENING } from "../garden-app"
+import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
+import { NOWHERE } from "../shell/tabs"
+import { revealInBrowser } from "../files/downloads"
+import { NO_ALERTS } from "../asks/alerts"
+import { fakeVisibility } from "../../test-support/visibility"
+import { memoryNotes } from "../../test-support/starts"
+
+afterEach(cleanup)
+
+const OTTER = TendyId.spelled("t-dusk-otter")
+
+const SCRIPT: Script = {
+  "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
+  "comments.reply": () => answered({ replied: 1 }),
+  "comments.resolve": () => answered({ resolved: 1 }),
+  "boards.page": answersBodies(fixtureBodies()),
+}
+
+const thread = (resolved: Thread["resolved"]): Thread => ({
+  id: ThreadId.spelled("th-kept"),
+  tendy: OTTER,
+  page: PageId.spelled("handoff"),
+  on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." },
+  body: "Who asked?",
+  at: "2026-11-11T11:28:00.000Z",
+  replies: [{ from: { kind: "tendy", tendy: OTTER }, body: "Finance did.", at: "2026-11-11T11:29:00.000Z" }],
+  resolved,
+  mark: null,
+})
+
+const withThread = (resolved: Thread["resolved"]): Data => ({ ...fixture(), threads: [...fixture().threads, thread(resolved)] })
+
+const canvas = (): HTMLElement => document.querySelector('[data-region="canvas"] [data-commentable]') as HTMLElement
+
+test("a reply and a resolve on a page's comment thread reach the daemon from the page as comments.reply and comments.resolve, with the thread and the words", async () => {
+  const client = fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [withThread(null)] })
+  render(
+    <GardenApp
+      stashes={() => NOWHERE}
+      starts={memoryNotes().notes}
+      client={client}
+      clock={manualClock(FIXTURE_NOW)}
+      every={() => () => {}}
+      opening={HOME_OPENING}
+      viewer={{ timeZone: "UTC", locale: "en-US" }}
+      outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+      leaves={{ random: () => 0, still: () => false }}
+      appearance={RESTING_APPEARANCE}
+      ids={seqIds()}
+      scroll={fakeScroll()}
+      visibility={fakeVisibility()}
+      files={pickingNothing}
+      reveal={revealInBrowser}
+      alerts={NO_ALERTS}
+      updates={null}
+      overlay={null}
+      screens={DESK_SCREENS}
+      reach={WINDOW_REACH}
+    />,
+  )
+  const sent = (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
+  fireEvent.click(await waitFor(() => document.querySelector(`[data-garden="${OTTER}"]`) as HTMLElement))
+  await waitFor(() => expect(canvas()).not.toBeNull())
+  const comments = within(canvas()).getByRole("button", { name: "Comments 1" })
+  if (comments.getAttribute("aria-expanded") !== "true") fireEvent.click(comments)
+  const reply = await waitFor(() => within(canvas()).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement)
+  fireEvent.change(reply, { target: { value: "Thanks." } })
+  fireEvent.keyDown(reply, { key: "Enter", metaKey: true })
+  await waitFor(() => expect(sent("comments.reply")).toEqual([{ thread: "th-kept", body: "Thanks." }]))
+  fireEvent.click(within(canvas()).getByRole("button", { name: "Resolve" }))
+  await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-kept", resolved: true }]))
+  await act(async () => client.show(withThread({ by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" })))
+  fireEvent.click(within(canvas()).getByRole("button", { name: /Resolved/ }))
+  fireEvent.click(within(canvas()).getByRole("button", { name: "Reopen" }))
+  await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-kept", resolved: true }, { thread: "th-kept", resolved: false }]))
+})
