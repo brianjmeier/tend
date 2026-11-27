@@ -28,6 +28,8 @@ import {
   type Landing,
   type LimitShown,
   type LandingReason,
+  modelTarget,
+  Effort,
   type ModelChoice,
   type Picked,
   type PickedCredential,
@@ -109,6 +111,7 @@ export type Models = {
   limit(tendy: TendyId, on: Route): LimitShown | null
   lastRetry(tendy: TendyId): RetryRecord | null
   forget(tendy: TendyId): Promise<void>
+  startedAnew(tendy: TendyId): Promise<void>
   addAccount(program: ProgramName, credential: Added): Promise<Answer>
   removeAccount(account: Account): Promise<Answer>
   schedule(account: Account, resets: readonly Reset[]): Promise<Answer>
@@ -149,7 +152,7 @@ const warnedOff = struct<WarnedOff>({ account, at })
 
 type KeptTendy = { readonly pin: Pinned | null; readonly retry: RetryRecord | null; readonly landing: Landing | null; readonly warnedOff: WarnedOff | null; readonly wanted: Wanted | null }
 
-const wantedCodec = struct<Wanted>({ card: CardId, locked: flag })
+const wantedCodec = struct<Wanted>({ map: LadderName, target: modelTarget, effort: nullable(Effort), locked: flag })
 
 const keptBefore = struct<Omit<KeptTendy, "wanted">>({ pin: nullable(pinned), retry: nullable(retryRecord), landing: nullable(landingCodec), warnedOff: nullable(warnedOff) })
 
@@ -338,7 +341,7 @@ export const models = (options: ModelsOptions): Models => {
     const refusing = on.kind === "ladder" ? ladderRefusal(tendy, role, on.ladder) : routeRefusal(tendy, role, on.route)
     if (refusing !== null) return refusing
     const at = now()
-    await keep(tendy, (was) => ({ ...was, pin: { on, by, at } }))
+    await keep(tendy, (was) => ({ ...was, pin: { on, by, at }, wanted: null }))
     return doneAll({ pinned: pinWords(on), at })
   }
 
@@ -348,7 +351,7 @@ export const models = (options: ModelsOptions): Models => {
     if (servingOf(maps(gardenOf(tendy)), role, gardensAround(gardenOf(tendy)), fenceOf(role)).accounts === null) {
       return refused("invalid", `${tendy} stays pinned: no ladder in this garden serves the role ${role}, so unpinned it would have no route. Name the role in a ladder under Models first, or pin it on another route.`)
     }
-    await keep(tendy, (kept) => ({ ...kept, pin: null }))
+    await keep(tendy, (kept) => ({ ...kept, pin: null, wanted: null }))
     return doneAll({ unpinned: pinWords(was.on), by })
   }
 
@@ -473,6 +476,7 @@ export const models = (options: ModelsOptions): Models => {
       refusals.set(tendy, { account: refused, refusal })
     },
     limit,
+    startedAnew: (tendy) => keep(tendy, (was) => ({ ...was, wanted: null })),
     forget: async (tendy) => {
       refusals.delete(tendy)
       await writer.commit(() => new Map<PartKey, Json | null>([[tendyKey(tendy), null]]))

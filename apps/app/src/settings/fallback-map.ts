@@ -8,6 +8,7 @@ import {
   limitsReportedBy,
   pickedCredential,
   samePicked,
+  sameTarget,
   type AccountCard,
   type AccountCondition,
   type AccountsMap,
@@ -89,7 +90,7 @@ const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly stri
 
 export const accountConditions = (kind: string): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => !isLimit(on) || (limitsReportedBy(kind) as readonly string[]).includes(on))
 
-export const sameTarget = (a: ModelTarget, b: ModelTarget): boolean => a.kind === b.kind && (a.kind === "default" || (b.kind === "model" && a.model === b.model))
+export { sameTarget }
 
 type Placed = { readonly id: CardId; readonly at: Place }
 

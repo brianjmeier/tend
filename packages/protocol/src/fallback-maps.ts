@@ -125,7 +125,7 @@ export type Read<C> = { readonly maps: readonly FallbackItem<C>[]; readonly inex
 
 const KIND_WORDS: Readonly<Record<FallbackItem<unknown>["kind"], string>> = { accounts: "Accounts", models: "Models" }
 
-const sameTarget = (a: ModelTarget, b: ModelTarget): boolean => a.kind === b.kind && (a.kind === "default" || (b.kind === "model" && a.model === b.model))
+export const sameTarget = (a: ModelTarget, b: ModelTarget): boolean => a.kind === b.kind && (a.kind === "default" || (b.kind === "model" && a.model === b.model))
 
 const targetOf = (model: ModelId | null): ModelTarget => (model === null ? { kind: "default" } : { kind: "model", model })
 

@@ -99,7 +99,7 @@ export type TendiesOptions = {
   readonly machine: MachineId
   readonly writer: Writer
   readonly registry: () => Registry
-  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit">
+  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all">
   readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "goBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
@@ -1156,6 +1156,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return refused("unreachable", `${entry.name} was not started over: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
     }
     await conversations.startedOver(entry.id)
+    await models.startedAnew(entry.id)
     return done("startedOver", entry.id)
   }
 
@@ -1178,6 +1179,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await runs.end(entry.id, by)
       try {
         await keep(entry.id, (was) => ({ ...was, conversation: null, interrupted: false }))
+        await models.startedAnew(entry.id)
         return null
       } catch (error) {
         return refusal("unreachable", `${entry.name} did not go back to an earlier message: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
