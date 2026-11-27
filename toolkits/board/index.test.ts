@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, doneAll, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
+import { problemsIn } from "../../packages/kit/src/check"
 
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
@@ -276,7 +277,7 @@ describe("board.add, board.show, board.move and board.remove", () => {
     const bare = await drawer.call("board.show", { region: "bare", title: "Bare", component: "home", ...AREA })
     const declared = Object.keys(board.components).length + 14
     expect([whyOf(unknown), whyOf(bare)]).toEqual([
-      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, many.c00, many.c01, many.c02, many.c03, many.c04, many.c05, many.c06, and ${declared - 12} more.`,
+      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, board.lead, many.c00, many.c01, many.c02, many.c03, many.c04, many.c05, and ${declared - 12} more.`,
       'component "home" names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden',
     ])
     expect(g.board(tendyOf(drawer.caller.who)).proposals).toEqual([])
@@ -435,10 +436,16 @@ describe("admission", () => {
 })
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, each region for region the board main started it from", () => {
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from, and a lead's, whose regions are Home's", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
-    expect(Object.keys(board.components)).toEqual([...names])
+    expect(Object.keys(board.components)).toEqual([...names, "lead"])
     names.forEach((name) => expect([name, board.components[name]?.regions]).toEqual([name, MAIN_REGIONS[name]] as never))
+    expect(board.components.lead?.regions).toEqual(MAIN_REGIONS.home as never)
+  })
+
+  test("ships a template for Home, a lead and a garden, each a description the kit draws with no problems", () => {
+    expect(Object.keys(board.templates)).toEqual(["home", "garden", "lead"])
+    Object.values(board.templates).forEach((text) => expect(problemsIn(text)).toEqual([]))
   })
 })
 

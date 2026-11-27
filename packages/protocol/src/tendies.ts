@@ -1,9 +1,11 @@
 import { hand, type Hand } from "./answer"
 import { at, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
-import { ResultId, RoleId, SkillName, TendyId, ToolkitId } from "./ids"
+import { ComponentId, ResultId, RoleId, SkillName, TendyId, ToolkitId } from "./ids"
 import { workState, type WorkState } from "./state"
 
 export const GARDENER = RoleId.spelled("gardener")
+
+export const HOME_BOARD = ComponentId.spelled("board.home")
 
 export type RoleInfo = {
   readonly id: RoleId

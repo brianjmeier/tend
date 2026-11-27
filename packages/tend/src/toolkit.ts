@@ -89,7 +89,12 @@ export type Components = { readonly [name: string]: DeclaredComponent }
 
 export type WrittenRegion = BoundRegion | { readonly id: string; readonly title: string | null; readonly area: DeclaredRegion["area"]; readonly component: string } | { readonly id: string; readonly title: string | null; readonly area: DeclaredRegion["area"]; readonly component: string; readonly params: Params }
 
-export type ComponentDeclaration = readonly WrittenRegion[] | { readonly params: readonly string[]; readonly regions: readonly WrittenRegion[] }
+export type ComponentDeclaration =
+  | readonly WrittenRegion[]
+  | { readonly params: readonly string[]; readonly regions: readonly WrittenRegion[] }
+  | { readonly params: readonly string[]; readonly regions: readonly WrittenRegion[]; readonly template: string }
+
+export type Templates = { readonly [name: string]: string }
 
 export type ComponentsDeclaration = { readonly [name: string]: ComponentDeclaration }
 
@@ -110,6 +115,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly supervises: Supervising | null
   readonly parts: { readonly [name: string]: Part }
   readonly components: Components
+  readonly templates: Templates
   ended(tend: Tend, ending: Ending): Promise<void>
 }
 
@@ -158,11 +164,12 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const supervises = supervisingOf(declaration.supervises, fault)
     const parts = partsOf(declaration.parts, { toolkit: id, opens }, fault)
     const components = componentsOf(declaration.components, id, fault)
+    const templates = templatesOf(declaration.components, fault)
     const name = namedOf(declaration.name, fault)
     once([...names, ...parts.flatMap((part) => Object.keys(part.tools))], "tools and parts", fault)
     once([...listens, ...parts.flatMap((part) => part.listens)].map((listener) => listener.id), "listens and parts", fault)
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && parts.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), components, ended: fn(declaration.ended, "ended", fault) }
+    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), components, templates, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
@@ -207,6 +214,18 @@ const componentsOf = (declared: unknown, toolkit: ToolkitId, fault: Fault): Comp
     }),
   )
 }
+
+export const TEMPLATE_WORDS = "must be the description a garden started from this component shows until its Tendy writes one, written in OpenUI Lang and rooted in a Stack"
+
+const templatesOf = (declared: ComponentsDeclaration, fault: Fault): Templates =>
+  Object.fromEntries(
+    Object.keys(declared).flatMap((name) => {
+      const component = declared[name]
+      if (!isRecord(component) || !Object.hasOwn(component, "template")) return []
+      const template = (component as { readonly template: unknown }).template
+      return typeof template === "string" && template.trim() !== "" ? [[name, template]] : fault(`components.${name}.template`, TEMPLATE_WORDS)
+    }),
+  )
 
 const PARTS_WORDS = "must be a record of parts, each { tools, fills, listens, skills, owes }: {} when the toolkit hands none"
 

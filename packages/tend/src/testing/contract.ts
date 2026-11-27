@@ -3585,15 +3585,37 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
     const kept = (text: string): Described => ({ kind: "described", text, kit })
     const writers = () => make([board], [plain("writer", ["board.describe", "board.description"])])
 
-    test("a description written is read back by the Tendy, as it was written and with the kit version, and the stream carries it; before one is written there is none", async () => {
+    test("a description written is read back by the Tendy, as it was written and with the kit version, and the stream carries it; before one is written the garden shows its template and the Tendy has none of its own", async () => {
       const b = await writers()
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
-      expect([await b.described(own), kindOf(await writer.call("board.description", {}))]).toEqual([{ kind: "none" }, "done"])
+      expect([await b.described(own), kindOf(await writer.call("board.description", {}))]).toEqual([kept(board.templates.garden!), "done"])
       const none = await writer.call("board.description", {})
       expect(none).toEqual(done("none", "your garden has no description yet: write one with board.describe"))
       expect(await writer.call("board.describe", { statements: GARDEN })).toEqual(doneAll({ statements: ["root", "title", "ship"], dropped: [] }))
       expect([await writer.call("board.description", {}), await b.described(own)]).toEqual([doneAll({ description: GARDEN, kit }), kept(GARDEN)])
+    })
+
+    test("a garden whose Tendy wrote none shows the template of the component its board starts from, Home's at Home whatever its role names; a component with no template shows nothing", async () => {
+      const TEMPLATE = `root = Stack("stack", [Title("Desk"), Press("Tidy it", "check", @Do("${SHIP}"))])`
+      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: { params: [], regions: [], template: TEMPLATE }, bare: [] }, ended: async () => {} })
+      const seated = (id: string, component: string): Role => defineRole({ id, tools: ["board.describe"], listens: [], skills: [], settings: [], secrets: [], board: component, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+      const b = await make([board, desks], [seated("clerk", "desks.desk"), seated("idler", "desks.bare")])
+      const [clerk, idler] = [tendyOf(await b.wear("clerk")), tendyOf(await b.wear("idler"))]
+      expect([await b.described(clerk), await b.described(idler)]).toEqual([kept(TEMPLATE), { kind: "none" }])
+      const told = `The person pressed "Tidy it" in your garden: ${SHIP}`
+      expect([await b.pressDescribed({ tendy: clerk, word: "Tidy it", what: SHIP, done: PRESSED }), await b.letters(clerk)]).toEqual([done("told", clerk), [told]])
+    })
+
+    test("a description written replaces the template the garden showed, and the template's presses no longer reach the Tendy", async () => {
+      const TEMPLATE = `root = Stack("stack", [Press("Tidy it", "check", @Do("${SHIP}"))])`
+      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: { params: [], regions: [], template: TEMPLATE } }, ended: async () => {} })
+      const b = await make([board, desks], [defineRole({ id: "clerk", tools: ["board.describe"], listens: [], skills: [], settings: [], secrets: [], board: "desks.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })])
+      const clerk = await b.wear("clerk")
+      const own = tendyOf(clerk)
+      await clerk.call("board.describe", { statements: GARDEN })
+      const stale = await b.pressDescribed({ tendy: own, word: "Tidy it", what: SHIP, done: PRESSED })
+      expect([await b.described(own), kindOf(stale), await b.letters(own)]).toEqual([kept(GARDEN), "denied", []])
     })
 
     test("two statements sent change those two and leave the rest, and one root no longer reaches is dropped and named", async () => {

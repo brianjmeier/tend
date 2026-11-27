@@ -945,7 +945,7 @@ describe("the board each role starts from, as the page picks it", () => {
       ["role", "role"],
       ["component", "component"],
     ])
-    const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy"]]
+    const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "board.lead"]]
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request"]]
     expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, pr])
     const kits = kitsOf(rolesStartedOf(both, yours, []))

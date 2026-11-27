@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { done, refusesNothing, type ListenerDeclaration, type RoleDeclaration, type SupervisorDeclaration, type ToolkitDeclaration } from "tend"
 import { defineRole } from "./role"
 import { type ToolInputs } from "./tool"
-import { defineToolkit, fill } from "./toolkit"
+import { defineToolkit, fill, TEMPLATE_WORDS } from "./toolkit"
 
 const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclaration<ToolInputs> => ({
   id: "hours",
@@ -231,6 +231,14 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ components: { kind: { params: Array.from({ length: 9 }, (_, index) => `p${index}`), regions: [listed] } } }))).toThrow('toolkit "hours": components.kind.params takes at most 8 parameters, not 9: remove some')
     expect(() => defineToolkit(toolkit({ components: { kind: { params: ["kind", "kind"], regions: [listed] } } }))).toThrow('toolkit "hours": components.kind.params names the parameter "kind" twice')
     expect(() => defineToolkit(toolkit({ components: { kind: { params: "kind" as never, regions: [listed] } } }))).toThrow('toolkit "hours": components.kind.params must be a list of the parameters the component takes, each a word')
+  })
+
+  test("a component may ship a template beside its regions, the description a garden started from it shows until its Tendy writes one; a component without one ships none, and a template that is no words is refused", () => {
+    const canvas = { id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
+    const template = 'root = Stack("stack", [Head([])])'
+    const loaded = defineToolkit(toolkit({ components: { desk: { params: [], regions: [canvas], template }, plain: [canvas] } }))
+    expect([loaded.components.desk, loaded.components.plain, loaded.templates]).toEqual([{ params: [], regions: [canvas] }, { params: [], regions: [canvas] }, { desk: template }] as never)
+    expect(() => defineToolkit(toolkit({ components: { desk: { params: [], regions: [canvas], template: "  " } } }))).toThrow(`toolkit "hours": components.desk.template ${TEMPLATE_WORDS}`)
   })
 
   test("a region whose parameters are written as anything but a record of words is refused where the component is written, naming the component and the region, for a component it shows and a source it binds", () => {

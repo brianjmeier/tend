@@ -99,7 +99,7 @@ import {
 } from "../ports"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
-import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSources, type KeptStart, type Starts } from "../starts"
+import { boardRefusal, componentCatalogue, startedBoard, startedFrom, startRefusal, startsOf, templateOf, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -291,7 +291,7 @@ const AUTOMATIONS = SettingId.spelled("automations")
 
 export const KEEPS_NO_DESCRIPTION = "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description"
 
-const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [], valueChars: 0 }
+const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [], valueChars: 0, kit: 0 }
 
 export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, NO_KIT)
 
@@ -716,7 +716,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values())
   const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
-  const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOver(tendy))
+  const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOf(entryOf(tendy), startsOver(tendy)))
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
     roles: () => [...roles.keys()].sort(),
@@ -989,8 +989,16 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const describedOf = (tendy: TendyId): Described => descriptions.get(tendy) ?? NOT_DESCRIBED
 
+  const gardenShows = (tendy: TendyId): Described => {
+    const kept = describedOf(tendy)
+    if (kept.kind === "described") return kept
+    const entry = entryOf(tendy)
+    const template = templateOf(code, startedFrom(code, entry.role, startsOf(entry, startsOver(tendy))))
+    return template === null ? NOT_DESCRIBED : { kind: "described", text: template, kit: describer.kit }
+  }
+
   const pressDescribed = async ({ tendy, ...pressing }: GardenPress): Promise<Answer> => {
-    const found = pressFoundIn(describer, entryOf(tendy).name, describedOf(tendy), pressing)
+    const found = pressFoundIn(describer, entryOf(tendy).name, gardenShows(tendy), pressing)
     if (found.kind === "refused") return found.answer
     kept.mails.push({ by: { kind: "tend" }, to: tendy, body: found.words })
     return done("told", tendy)
@@ -1224,7 +1232,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     press,
     pressOn,
     tellOn,
-    described: describedOf,
+    described: gardenShows,
     pressDescribed,
     board: boardOf,
     folder: (yours) => {

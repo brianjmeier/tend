@@ -207,7 +207,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
-  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null) })
+  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null), template: (tendy) => roster.template(tendy) })
   const tending = await openTendies({
     world,
     machine,
@@ -551,3 +551,5 @@ export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role
 export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const templatesDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<contract.DescribingBench & ProposingBench> => daemon(toolkits, roles)

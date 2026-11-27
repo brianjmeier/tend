@@ -19,7 +19,7 @@ export default defineRole({
   skills: [{ name: "gardening", description: "How the Tendy at the head of a garden works. Read it before your first action.", body: GARDENING }],
   settings: [],
   secrets: [],
-  board: "board.home",
+  board: "board.lead",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },

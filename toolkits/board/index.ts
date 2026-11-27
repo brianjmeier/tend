@@ -1,5 +1,13 @@
 import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
 
+const lines = (...statements: readonly string[]): string => statements.join("\n")
+
+export const HOME_TEMPLATE = lines('root = Stack("stack", [head])', "head = Head([])")
+
+export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, work])', "head = Head([])", 'work = Stack("row", [])')
+
+export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, work])', "head = Head([])", 'work = Stack("cards", [])')
+
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
   if (markdown !== undefined && html === undefined) return { kind: "markdown", markdown }
@@ -210,6 +218,11 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
-  components: BOARD_COMPONENTS,
+  components: {
+    ...BOARD_COMPONENTS,
+    home: { params: [], regions: BOARD_COMPONENTS.home, template: HOME_TEMPLATE },
+    garden: { params: [], regions: BOARD_COMPONENTS.garden, template: GARDEN_TEMPLATE },
+    lead: { params: [], regions: BOARD_COMPONENTS.lead, template: LEAD_TEMPLATE },
+  },
   ended: async () => {},
 })

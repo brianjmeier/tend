@@ -12,6 +12,7 @@ export type DescriptionsOptions = {
   readonly place: (tendy: TendyId) => Place
   readonly touched: () => void
   readonly tell: (tendy: TendyId, words: string) => Promise<Answer>
+  readonly template: (tendy: TendyId) => string | null
 }
 
 export type Descriptions = {
@@ -38,7 +39,14 @@ const placedOf = (place: Place, tendy: TendyId, doing: string): Placed => {
   return { kind: "refused", answer: refused("unreachable", `no Tendy ${tendy} is kept on this machine, so its garden is not ${doing} here`) }
 }
 
-export const descriptions = ({ describer, writer, place, touched, tell }: DescriptionsOptions): Descriptions => ({
+const shownOf = (doc: Doc, tendy: TendyId, describer: Describer, template: (tendy: TendyId) => string | null): Described => {
+  const kept = describedIn(doc, tendy)
+  if (kept.kind === "described") return kept
+  const handed = template(tendy)
+  return handed === null ? NOT_DESCRIBED : { kind: "described", text: handed, kit: describer.kit }
+}
+
+export const descriptions = ({ describer, writer, place, touched, tell, template }: DescriptionsOptions): Descriptions => ({
   write: async (tendy, statements) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
@@ -59,14 +67,14 @@ export const descriptions = ({ describer, writer, place, touched, tell }: Descri
   shown: (live) => {
     const doc = writer.doc()
     return live.flatMap((tendy) => {
-      const kept = describedIn(doc, tendy)
-      return kept.kind === "described" ? [{ tendy, text: kept.text, kit: kept.kit }] : []
+      const shown = shownOf(doc, tendy, describer, template)
+      return shown.kind === "described" ? [{ tendy, text: shown.text, kit: shown.kit }] : []
     })
   },
   press: async ({ tendy, ...pressing }) => {
     const placed = placedOf(place(tendy), tendy, "pressed")
     if (placed.kind === "refused") return placed.answer
-    const found = pressFoundIn(describer, placed.name, describedIn(writer.doc(), tendy), pressing)
+    const found = pressFoundIn(describer, placed.name, shownOf(writer.doc(), tendy, describer, template), pressing)
     if (found.kind === "refused") return found.answer
     const told = await tell(tendy, found.words)
     return told.kind === "done" ? done("told", tendy) : told

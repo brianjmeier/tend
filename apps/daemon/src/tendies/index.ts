@@ -72,7 +72,7 @@ import { openPickWords, openPicksOf, owedByHanded, programToolsOf, skillsHanded,
 import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
-import { startedBoard, type KeptStart } from "../../../../packages/tend/src/starts"
+import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
 import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
@@ -158,6 +158,7 @@ export type Tendies = {
   unpin(tendy: TendyId, by: Hand): Promise<Answer>
   hosting(tendy: TendyId): Hosted
   boardPlace(tendy: TendyId): BoardPlace
+  template(tendy: TendyId): string | null
   stop(tendy: TendyId, by: Hand): Promise<Stopping>
   withdraw(saying: SayOf): Promise<TakenBack>
   steer(saying: SayOf): Promise<Answer>
@@ -1555,7 +1556,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const boardShown = (entry: Live): BoardShown => {
     try {
       const code = registry()
-      const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, starts(entry.id)))
+      const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, startsOf(entry, starts(entry.id))))
       const catalogue = loadedCatalogue(code.toolkits())
       return boardShownOf(board, catalogue, (sources) => options.readings(entry.id, sources))
     } catch (error) {
@@ -1590,7 +1591,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const record = find(tendy)
     if (record === null) return { kind: "unknown" }
     if (record.kind === "ended") return { kind: "ended", name: record.name }
-    return { kind: "here", name: record.name, starter: startedBoard(registry(), record.role, starts(record.id)) }
+    return { kind: "here", name: record.name, starter: startedBoard(registry(), record.role, startsOf(record, starts(record.id))) }
+  }
+
+  const template = (tendy: TendyId): string | null => {
+    const record = find(tendy)
+    if (record === null || record.kind === "ended") return null
+    const code = registry()
+    return templateOf(code, startedFrom(code, record.role, startsOf(record, starts(record.id))))
   }
 
   return {
@@ -1632,6 +1640,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     unpin,
     hosting,
     boardPlace,
+    template,
     stop,
     withdraw,
     steer,

@@ -17,6 +17,7 @@ export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged
   readonly pressesIn: (text: string) => readonly Pressable[]
   readonly valueChars: number
+  readonly kit: number
 }
 
 export type Pressing = { readonly word: string; readonly what: string; readonly done: PressDone }

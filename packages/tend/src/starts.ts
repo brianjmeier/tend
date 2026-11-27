@@ -1,4 +1,4 @@
-import { componentId, declaredIn, goneWords, lockedBoard, nameOfComponent, toolkitOfComponent, undeclaredWords, closest, type ComponentCatalogue, type ComponentId, type GardenBoard, type Region, type RoleId, type SourceCatalogue, type TendyId } from "../../protocol/src/index"
+import { componentId, declaredIn, HOME_BOARD, goneWords, lockedBoard, nameOfComponent, toolkitOfComponent, undeclaredWords, closest, type ComponentCatalogue, type ComponentId, type GardenBoard, type Region, type RoleId, type SourceCatalogue, type TendyId } from "../../protocol/src/index"
 import type { Code } from "./holding"
 import { sourceName } from "./ids"
 import type { Role, UnplacedBoard } from "./role"
@@ -74,6 +74,15 @@ export const startOf = (code: Code, role: RoleId, kept: readonly KeptStart[]): S
   if (picked !== -1) return { component: mine[picked]!.component, from: { kind: "garden", at: mine[picked]!.at }, skipped }
   const own = code.role(role)
   return { component: own === null ? null : boardOfRole(own), from: { kind: "role" }, skipped }
+}
+
+export const startsOf = (tendy: { readonly id: TendyId; readonly parent: TendyId | null; readonly role: RoleId }, kept: readonly KeptStart[]): readonly KeptStart[] =>
+  tendy.parent === null ? [...kept, { role: tendy.role, component: HOME_BOARD, at: tendy.id }] : kept
+
+export const templateOf = (code: Pick<Code, "toolkit">, id: ComponentId | null): string | null => {
+  if (id === null) return null
+  const toolkit = code.toolkit(toolkitOfComponent(id))
+  return toolkit === null ? null : declaredIn(toolkit.templates, nameOfComponent(id))
 }
 
 export const startedFrom = (code: Code, role: RoleId, kept: readonly KeptStart[]): ComponentId | null => startOf(code, role, kept).component
