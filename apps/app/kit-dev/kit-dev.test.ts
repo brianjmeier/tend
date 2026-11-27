@@ -28,4 +28,10 @@ describe("the kit page with no daemon", () => {
     expect(asked.map((one) => one.status)).toEqual([404, 404])
     expect(await asked[0]!.text()).toBe("The kit page has no daemon.")
   })
+
+  test("serves the app's own fonts, so the page draws in its typefaces", async () => {
+    const fonts = await Promise.all([fetch(at("/fonts/geist-latin.woff2")), fetch(at("/fonts/caveat-latin.woff2"))])
+    const heads = await Promise.all(fonts.map(async (one) => new TextDecoder().decode(new Uint8Array(await one.arrayBuffer()).slice(0, 4))))
+    expect([fonts.map((one) => one.status), heads]).toEqual([[200, 200], ["wOF2", "wOF2"]])
+  })
 })
