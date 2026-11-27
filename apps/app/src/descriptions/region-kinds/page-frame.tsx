@@ -1,14 +1,14 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
-import type { PageBody, Press } from "../../../../packages/protocol/src/index"
-import { presser, type PressedOn, type PressShown } from "../../../../packages/view/src/index"
+import type { PageBody, Press } from "../../../../../packages/protocol/src/index"
+import { presser, type PressedOn, type PressShown } from "../../../../../packages/view/src/index"
 import { asksOf, scriptedFraming, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
-import { Press as PressButton } from "../kit/primitives"
-import { useTimers } from "../kit/timers"
-import type { TellAnswer } from "../descriptions/acts"
-import { usePresses } from "../descriptions/presses"
-import { PressCard } from "../kit/press-card"
-import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../descriptions/starts"
+import { Press as PressButton } from "../../kit/primitives"
+import { useTimers } from "../../kit/timers"
+import type { TellAnswer } from "../acts"
+import { usePresses } from "../presses"
+import { PressCard } from "../../kit/press-card"
+import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../starts"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
 

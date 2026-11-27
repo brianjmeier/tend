@@ -1,4 +1,4 @@
-import { decodeWith, PAGE_CONTRACT, struct, text, union, whole, words, type Decoder, type PageFraming } from "../../../../packages/protocol/src/index"
+import { decodeWith, PAGE_CONTRACT, struct, text, union, whole, words, type Decoder, type PageFraming } from "../../../../../packages/protocol/src/index"
 
 export const NONCE_NAME = "tend-page-nonce"
 

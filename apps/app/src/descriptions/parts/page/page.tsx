@@ -1,7 +1,7 @@
 import { Page } from "../../../../../../packages/kit/src/parts/page/page"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { createPortal } from "react-dom"
-import { CanvasShown, RENDERS } from "../../../regions/regions"
+import { CanvasShown, RENDERS } from "../../region-kinds/regions"
 import type { PageBar } from "../../../pages/shown"
 import { useCorner } from "../../corner"
 import { Reading, regionIn, Unread, type Live, type Missing } from "../../live"

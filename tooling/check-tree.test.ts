@@ -183,21 +183,24 @@ test("this repository's own tree passes", async () => {
   expect(result).toMatchObject({ kind: "checked", violations: [] })
 })
 
-test("the app's own page and the view hold no HTML sink outside the framing files: each one planted fails, by file and line, and the framing files and tests pass", async () => {
+test("the app's own page and the view hold no HTML sink outside the framing files: each one planted fails, by file and line, the framing files' old place in regions/ among them, and the framing files and tests pass", async () => {
   const sinks = ["el.innerHTML = html", "el.outerHTML = html", 'el.insertAdjacentHTML("beforeend", html)', "<div dangerouslySetInnerHTML={{ __html: html }} />", "document.write(html)", 'frame.setAttribute("srcdoc", html)', "<iframe srcDoc={html} />", 'new DOMParser().parseFromString(html, "text/html")', "range.createContextualFragment(html)"]
   const planted = Object.fromEntries(sinks.flatMap((sink, at) => [[`apps/app/src/sink-${at}.tsx`, `export const a = 1\n${sink}\n`], [`packages/view/src/sink-${at}.ts`, `${sink}\n`]]))
   const found = await violations({
     ...planted,
-    "apps/app/src/regions/framing.ts": `export const parse = () => new DOMParser()\n`,
+    "apps/app/src/descriptions/region-kinds/framing.ts": `export const parse = () => new DOMParser()\n`,
+    "apps/app/src/descriptions/region-kinds/page-frame.tsx": `export const f = <iframe srcDoc={html} />\n`,
+    "apps/app/src/descriptions/region-kinds/page-frame.test.tsx": `el.innerHTML = html\n`,
     "apps/app/src/regions/page-frame.tsx": `export const f = <iframe srcDoc={html} />\n`,
-    "apps/app/src/regions/page-frame.test.tsx": `el.innerHTML = html\n`,
     "apps/app/test-support/dom.ts": `el.innerHTML = html\n`,
     "packages/client/src/any.ts": `el.innerHTML = html\n`,
   })
+  const ONLY_FRAMING = "only apps/app/src/descriptions/region-kinds/framing.ts and apps/app/src/descriptions/region-kinds/page-frame.tsx hold an HTML sink"
   const named = ["innerHTML", "outerHTML", "insertAdjacentHTML", "dangerouslySetInnerHTML", "document.write", "srcdoc", "srcDoc", "DOMParser", "createContextualFragment"]
   expect(found).toEqual(
     named
-      .flatMap((sink, at) => [`apps/app/src/sink-${at}.tsx:2: writes HTML through ${sink}: only apps/app/src/regions/framing.ts and apps/app/src/regions/page-frame.tsx hold an HTML sink`, `packages/view/src/sink-${at}.ts:1: writes HTML through ${sink}: only apps/app/src/regions/framing.ts and apps/app/src/regions/page-frame.tsx hold an HTML sink`])
+      .flatMap((sink, at) => [`apps/app/src/sink-${at}.tsx:2: writes HTML through ${sink}: ${ONLY_FRAMING}`, `packages/view/src/sink-${at}.ts:1: writes HTML through ${sink}: ${ONLY_FRAMING}`])
+      .concat([`apps/app/src/regions/page-frame.tsx:1: writes HTML through srcDoc: ${ONLY_FRAMING}`])
       .sort(),
   )
 })

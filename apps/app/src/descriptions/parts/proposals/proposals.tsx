@@ -1,6 +1,6 @@
 import { Proposals } from "../../../../../../packages/kit/src/parts/proposals/proposals"
 import type { AsksView } from "../../../../../../packages/view/src/index"
-import { DeletionCard, NameCard, WaitingCallLine } from "../../../regions/regions"
+import { DeletionCard, NameCard, WaitingCallLine } from "../../region-kinds/regions"
 import { Reading, regionIn, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"
 

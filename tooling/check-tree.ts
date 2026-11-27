@@ -44,7 +44,7 @@ const PROGRAMS = "packages/programs/src"
 const ADAPTER_FOLDERS = ["claude-code", "pi", "codex", "opencode"]
 const ADAPTERS = `${PROGRAMS}/adapters.ts`
 const PAGE_CODE = ["apps/app", "packages/view"]
-const FRAMING = ["apps/app/src/regions/framing.ts", "apps/app/src/regions/page-frame.tsx"]
+const FRAMING = ["apps/app/src/descriptions/region-kinds/framing.ts", "apps/app/src/descriptions/region-kinds/page-frame.tsx"]
 const HTML_SINK = /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|srcdoc|srcDoc|DOMParser|createContextualFragment)\b/
 const TESTING = /(\.test\.[a-z]+$)|(^|\/)test-support\//
 

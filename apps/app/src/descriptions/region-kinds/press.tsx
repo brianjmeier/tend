@@ -1,9 +1,9 @@
 import { useState } from "react"
 
-import type { GridLine, Piece, PressedOn } from "../../../../packages/view/src/index"
-import { cx } from "../kit/icons"
-import { PressCard } from "../kit/press-card"
-import { IconButton } from "../kit/primitives"
+import type { GridLine, Piece, PressedOn } from "../../../../../packages/view/src/index"
+import { cx } from "../../kit/icons"
+import { PressCard } from "../../kit/press-card"
+import { IconButton } from "../../kit/primitives"
 import { DrawnLeaf } from "./drawn"
 
 function Line({ line, on, depth }: { readonly line: GridLine; readonly on: PressedOn; readonly depth: number }) {

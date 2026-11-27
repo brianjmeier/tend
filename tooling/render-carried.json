@@ -19,10 +19,6 @@
     "apps/app/src/settings/settings-page.tsx -> apps/app/src/descriptions/parts/tabs/tabs.tsx"
   ],
   "oldDrawing": [
-    "apps/app/src/descriptions/parts/gardens/gardens.tsx -> apps/app/src/regions/lines.ts",
-    "apps/app/src/descriptions/parts/gardens/gardens.tsx -> apps/app/src/regions/regions.tsx",
-    "apps/app/src/descriptions/parts/page/page.tsx -> apps/app/src/regions/regions.tsx",
-    "apps/app/src/descriptions/parts/proposals/proposals.tsx -> apps/app/src/regions/regions.tsx",
     "apps/app/src/descriptions/parts/region/region.tsx -> apps/app/src/board/board.tsx",
     "apps/app/src/descriptions/parts/strips/strips.tsx -> apps/app/src/board/repository-line.tsx"
   ],
