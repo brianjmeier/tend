@@ -155,10 +155,22 @@ and panes stay; the Tendy seated; the sidebar open at 720). Also standing:
 no second action (`@Go`), no rail, the kit page kept from the sidebar's foot,
 a Tendy's description is the garden's body and the frame is Tend's.
 
-## Still open
+## Ruled by the lead, 27 November
 
-1. **"Starts work by itself"** from the prototype's Configuration. Today it
-   is a garden's automations, in Settings and the banner "Automations are
-   off"; lean: it stays there.
-2. **"Started from"** (which template a garden began from). Today's app has
-   no place for it; lean: a line in the Tendy's ⋯ menu header, or nowhere.
+- "Starts work by itself" stays what it is today: a garden's automations
+  setting and its banner "Automations are off".
+- The start sheet with nothing offered is exactly today's fields: no empty
+  "ready jobs" heading, no placeholder, no unused part.
+
+## Later
+
+Built only on the lead's word.
+
+1. **"Started from"** (which template a garden began from): not built. The
+   tree already shows what a Tendy grows inside.
+2. **A Tendy offers ready jobs on the start sheet**: a tool for a Tendy to
+   offer them, drawn on top of the sheet. With it goes a flow the owner
+   named: the Tendy he plans with starts one builder per ticket, each a fork
+   of its own session, so each begins with the whole plan in its context.
+   The programs layer already launches a fork (`LaunchPlan.resume = { kind:
+   "fork" }`, `can.fork`); nothing starts a Tendy that way yet.
