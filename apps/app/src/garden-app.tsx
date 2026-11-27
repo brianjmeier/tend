@@ -570,8 +570,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (renaming === null || renaming.tendy !== tendy || sendingName.current) return
     if (data.tendies.some((one) => one.id === tendy && one.name === name)) return setRenaming(null)
     sendingName.current = true
-    const called = await client.call("tendies.rename", { tendy, name })
+    const called = await client.call("tendies.rename", { tendy, name }).catch((error: unknown) => (error instanceof Error ? error : new Error(String(error))))
     sendingName.current = false
+    if (called instanceof Error) return setRenaming({ ...renaming, refusal: `The name was not sent: the call failed before the daemon answered: ${called.message}` })
     const refusal = refusalOf(called)
     if (refusal !== null) return setRenaming({ ...renaming, refusal })
     setNotice(toldOf(called, wordsOf("tendies.rename", renaming.tendy)))
