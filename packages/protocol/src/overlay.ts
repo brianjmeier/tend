@@ -1,12 +1,41 @@
 export const OVERLAY_ON_SETTING = "overlay.on"
 export const OVERLAY_KEYS_SETTING = "overlay.keys"
-export const OVERLAY_KEYS_DEFAULT = "Control+Option+Space"
 
 export const MODIFIERS = ["Control", "Option", "Shift", "Command"] as const
 
 export type Modifier = (typeof MODIFIERS)[number]
 
 export type Keys = { readonly modifiers: readonly Modifier[]; readonly key: string }
+
+export const OVERLAY_KEYS_DEFAULT: Keys = { modifiers: ["Control", "Option"], key: "Space" }
+
+const command = (key: string, ...more: readonly Modifier[]): Keys => ({ modifiers: [...more, "Command"], key })
+
+const THE_MACS_OWN: readonly Keys[] = [
+  command("KeyQ"),
+  command("KeyW"),
+  command("KeyH"),
+  command("KeyM"),
+  command("Tab"),
+  command("Tab", "Shift"),
+  command("Space"),
+  command("Space", "Option"),
+  command("Space", "Control"),
+  command("Backquote"),
+  command("KeyH", "Option"),
+  command("KeyD", "Option"),
+  command("KeyQ", "Control"),
+  command("KeyQ", "Shift"),
+  command("KeyF", "Control"),
+  command("Digit3", "Shift"),
+  command("Digit4", "Shift"),
+  command("Digit5", "Shift"),
+  { modifiers: ["Control"], key: "Space" },
+  { modifiers: ["Control"], key: "ArrowLeft" },
+  { modifiers: ["Control"], key: "ArrowRight" },
+  { modifiers: ["Control"], key: "ArrowUp" },
+  { modifiers: ["Control"], key: "ArrowDown" },
+]
 
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((letter) => `Key${letter}`)
 const DIGITS = [..."0123456789"].map((digit) => `Digit${digit}`)
@@ -31,8 +60,14 @@ export const keysOf = (spelled: string): Keys | null => {
   return { modifiers: ordered(known), key }
 }
 
-export const keysRefusal = (value: unknown): string | null =>
-  typeof value === "string" && keysOf(value) !== null ? null : "the overlay's keys are one or more of Control, Option, Shift and Command, then one letter, digit, F1 to F12, Space, an arrow or a punctuation key, joined by +"
+const SPELLED_OWN: ReadonlySet<string> = new Set(THE_MACS_OWN.map(spelledKeys))
+
+export const keysRefusal = (value: unknown): string | null => {
+  const keys = typeof value === "string" ? keysOf(value) : null
+  if (keys === null) return "the overlay's keys are one or more of Control, Option, Shift and Command, then one letter, digit, F1 to F12, Space, an arrow or a punctuation key, joined by +"
+  const spelled = spelledKeys(keys)
+  return SPELLED_OWN.has(spelled) ? `${spelled} is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key` : null
+}
 
 export const overlayOnRefusal = (value: unknown): string | null => (value === "on" || value === "off" ? null : "the overlay is on or off")
 
