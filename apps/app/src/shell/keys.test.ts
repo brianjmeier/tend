@@ -114,9 +114,10 @@ describe("the shell's keys", () => {
     expect(shellCommandOf(cmd("Enter"), ROW)).toEqual({ kind: "beside" })
   })
 
-  test("in the garden's body the design's single keys act: talk, start, the kit, the sidebar, the jump, along a tie, what needs you, out, and the arrows", () => {
+  test("in the garden's body the design's single keys act: talk on S, start, the kit, the sidebar, the jump, along a tie, Tend on T, out, and the arrows; N does nothing", () => {
     const GARDEN: Where = { letters: false, owner: "page", row: false, garden: true, opens: false }
-    expect(["t", "c", "k", "[", "/", "l", "n", "Escape"].map((key) => shellCommandOf(press(key), GARDEN))).toEqual([
+    expect(shellCommandOf(press("n"), GARDEN)).toBeNull()
+    expect(["s", "c", "k", "[", "/", "l", "t", "Escape"].map((key) => shellCommandOf(press(key), GARDEN))).toEqual([
       { kind: "talk" },
       { kind: "start" },
       { kind: "kit" },
@@ -140,7 +141,7 @@ describe("the shell's keys", () => {
     const TYPING: Where = { letters: true, owner: "page", row: false, garden: true, opens: false }
     const HELD: Where = { letters: false, owner: "dialog", row: false, garden: true, opens: false }
     for (const where of [PAGE, TEXT, ROW, DIALOG, PALETTE, TYPING, HELD]) {
-      expect(["t", "c", "k", "[", "/", "l", "n", "Escape", "ArrowDown"].map((key) => shellCommandOf(press(key), where))).toEqual([null, null, null, null, null, null, null, null, null])
+      expect(["s", "c", "k", "[", "/", "l", "t", "Escape", "ArrowDown"].map((key) => shellCommandOf(press(key), where))).toEqual([null, null, null, null, null, null, null, null, null])
     }
   })
 
@@ -155,13 +156,13 @@ describe("the shell's keys", () => {
     const garden = KEY_ROWS.filter((row) => row.group === "Garden").map((row) => `${row.keys.printed} ${row.words}`)
     expect(garden).toEqual([
       "R Rename",
-      "T Talk to this garden's Tendy",
+      "S Say something to this garden's Tendy",
       "C Start a Tendy",
       "K The kit",
       "[ Hide or show the sidebar",
       "/ Jump to…",
       "L Along a tie",
-      "N Next that needs you",
+      "T Tend",
       "Esc Stop the run, put talk away, or step out",
       "← ↑ → ↓ Move between what is here",
       "↵ · Space Open what is focused",

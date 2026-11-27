@@ -3,7 +3,7 @@ import { KeyHint } from "../shell/key-hint"
 import { useCover } from "../kit/use-overlay-focus"
 import type { Waiting } from "./next"
 
-const TITLE = "Next that needs you"
+const TITLE = "Tend"
 
 const whereWords = (waiting: Waiting): string => (waiting.top.id === waiting.asker.id ? `The nearest other one is ${waiting.asker.name}'s.` : `The nearest other one is ${waiting.asker.name}'s, in ${waiting.top.name}.`)
 

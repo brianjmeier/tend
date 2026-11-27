@@ -1931,7 +1931,7 @@ describe("the frame round the gardens", () => {
     expect(await body().findByRole("dialog", { name: "Second" })).toBeDefined()
   })
 
-  test("a Tendy part in a Tendy's description seats no talk, no Stop and no Theme, and T still opens the frame's own talk", async () => {
+  test("a Tendy part in a Tendy's description seats no talk, no Stop and no Theme, and S still opens the frame's own talk", async () => {
     const seating = 'root = Stack("stack", [Tendy("on", "on"), Theme()])'
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: seating, kit: 1 }] }], script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "moss" }))
@@ -1940,7 +1940,7 @@ describe("the frame round the gardens", () => {
     expect(within(main).queryByRole("button", { name: "Say something to moss" })).toBeNull()
     expect(within(main).queryByRole("button", { name: /^(Dark|Light)$/ })).toBeNull()
     act(() => {
-      fireEvent.keyDown(document.body, { key: "t" })
+      fireEvent.keyDown(document.body, { key: "s" })
     })
     const talk = body().getAllByRole("dialog", { name: "Talking to moss" })
     expect(talk).toHaveLength(1)
@@ -2013,10 +2013,10 @@ describe("the design's keys", () => {
     Object.assign(gardenOf(), { getBoundingClientRect: () => ({ left: 0, top, right: 1200, bottom: top + 800, width: 1200, height: 800, x: 0, y: top }) })
   }
 
-  test("T opens the talk panel as pressing the field does, C opens the start, K the kit and / the jump", async () => {
+  test("S opens the talk panel as pressing the field does, C opens the start, K the kit and / the jump", async () => {
     mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
-    await pressed("t")
+    await pressed("s")
     const talk = body().getByRole("dialog", { name: "Talking to juniper" })
     fireEvent.click(within(talk).getByRole("button", { name: /^Put away/ }))
     expect(body().queryByRole("dialog", { name: "Talking to juniper" })).toBeNull()
@@ -2033,7 +2033,7 @@ describe("the design's keys", () => {
   test("in the talk panel a Tendy's questions above the composer scroll and give way, so the composer is never pushed out of a short panel", async () => {
     mountedIn(TendyId.spelled("t-tidal-wren"), { script: NO_TRANSCRIPT })
     await waitFor(frameOf)
-    await pressed("t")
+    await pressed("s")
     const talk = body().getByRole("dialog", { name: "Talking to tidal wren" })
     const asks = await waitFor(() => talk.querySelector<HTMLElement>("[data-conversation-asks]")!)
     const fixed: string[] = []
@@ -2044,7 +2044,7 @@ describe("the design's keys", () => {
   test("in the talk panel only the transcript scrolls: the composer stays at the panel's foot however little room the keyboard leaves", async () => {
     mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
-    await pressed("t")
+    await pressed("s")
     const talk = body().getByRole("dialog", { name: "Talking to juniper" })
     const composer = await waitFor(() => talk.querySelector<HTMLElement>("[data-composer-column]")!)
     const scrollers: string[] = []
@@ -2162,14 +2162,16 @@ describe("the design's keys", () => {
     expect(fireEvent.keyDown(fern, { key: "Enter" })).toBe(true)
   })
 
-  test("N goes to the next line that needs you, and on round", async () => {
+  test("T goes to the next line that needs you, and on round; N does nothing", async () => {
     mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
     await plots()
     const needs = [...gardenOf().querySelectorAll<HTMLElement>("[data-need]")]
     expect(needs.length).toBeGreaterThan(1)
     await pressed("n", gardenOf())
+    expect(document.activeElement).not.toBe(needs[0]!)
+    await pressed("t", gardenOf())
     expect(document.activeElement).toBe(needs[0]!)
-    await pressed("n", needs[0]!)
+    await pressed("t", needs[0]!)
     expect(document.activeElement).toBe(needs[1]!)
   })
 
@@ -2266,7 +2268,7 @@ describe("the design's keys", () => {
   test("with nothing running, Esc in the garden puts talk away first and steps out to the garden around after", async () => {
     mounted({ script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "fern" }))
-    await pressed("t", gardenOf())
+    await pressed("s", gardenOf())
     expect(body().getByRole("dialog", { name: "Talking to fern" })).toBeDefined()
     await pressed("Escape", gardenOf())
     expect(body().queryByRole("dialog", { name: "Talking to fern" })).toBeNull()
@@ -2296,12 +2298,12 @@ describe("the design's keys", () => {
   })
 })
 
-describe("next that needs you", () => {
+describe("Tend goes to the next thing that needs you", () => {
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const gardenOf = () => frameOf().querySelector("[data-shell-body]") as HTMLElement
   const tree = () => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
-  const next = () => within(frameOf().querySelector("[data-shell-top]") as HTMLElement).getByRole("button", { name: /^Next that needs you/ })
-  const dialog = () => body().queryByRole("dialog", { name: "Next that needs you" })
+  const next = () => within(frameOf().querySelector("[data-shell-top]") as HTMLElement).getByRole("button", { name: "Tend" })
+  const dialog = () => body().queryByRole("dialog", { name: "Tend" })
   const PLOTS = lines('root = Stack("stack", [moss])', 'moss = Plot("t-moss", [])')
   const stepped = async (name: string) => fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name }))
 
@@ -2327,10 +2329,10 @@ describe("next that needs you", () => {
   test("Stay here, or Esc, leaves you where you are", async () => {
     mounted({ script: NO_TRANSCRIPT })
     await stepped("fern")
-    await act(async () => void fireEvent.keyDown(gardenOf(), { key: "n" }))
+    await act(async () => void fireEvent.keyDown(gardenOf(), { key: "t" }))
     fireEvent.click(within(dialog()!).getByRole("button", { name: /^Stay here/ }))
     expect(dialog()).toBeNull()
-    await act(async () => void fireEvent.keyDown(gardenOf(), { key: "n" }))
+    await act(async () => void fireEvent.keyDown(gardenOf(), { key: "t" }))
     fireEvent.keyDown(within(dialog()!).getByRole("button", { name: /^Stay here/ }), { key: "Escape" })
     expect(dialog()).toBeNull()
     expect(selected()).toBe("fern")
@@ -2351,13 +2353,13 @@ describe("next that needs you", () => {
     expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings⌘,", "The kitK", "Dark"]))
   })
 
-  test("N in a garden whose own question has no options goes to that question", async () => {
+  test("T in a garden whose own question has no options goes to that question", async () => {
     const WREN = TendyId.spelled("t-tidal-wren")
     const written = { ...fixture(), asks: fixture().asks.map((ask) => (ask.from === WREN ? { ...ask, questions: ask.questions.map((question) => ({ ...question, options: [], ownWords: "shown" as const })) } : ask)), descriptions: [{ tendy: WREN, text: GARDEN_TEMPLATE, kit: 1 }] }
     mountedIn(WREN, { stream: [written], script: NO_TRANSCRIPT })
     const garden = await waitFor(() => document.querySelector<HTMLElement>("[data-shell] [data-shell-body]")!)
     await within(garden).findByRole("heading", { name: "Cap per endpoint, or per plan?" })
-    await act(async () => void fireEvent.keyDown(garden, { key: "n" }))
+    await act(async () => void fireEvent.keyDown(garden, { key: "t" }))
     expect(document.activeElement?.closest("[data-need]")).not.toBeNull()
     expect(dialog()).toBeNull()
   })

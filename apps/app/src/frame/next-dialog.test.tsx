@@ -7,7 +7,7 @@ import { NextDialog } from "./next-dialog"
 
 afterEach(cleanup)
 
-test("on a touch screen Next that needs you shows its presses without their keys", () => {
+test("on a touch screen Tend's dialog shows its presses without their keys", () => {
   const view = render(<NextDialog waiting={null} onGo={() => {}} onStay={() => {}} />)
   const keys = [...view.getByRole("dialog").querySelectorAll("kbd")].map((kbd) => kbd.parentElement!.className.split(" "))
   expect(keys.length).toBe(1)
