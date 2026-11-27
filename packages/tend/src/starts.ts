@@ -84,9 +84,31 @@ const declaredTemplate = (code: Pick<Code, "toolkit">, id: ComponentId): string 
   return toolkit === null ? null : declaredIn(toolkit.templates, nameOfComponent(id))
 }
 
+const PAGED = /^\s*(\w+)\s*=\s*Page\("([^"]*)"\)\s*$/
+
+const LIST = /\[([^[\]]*)\]/g
+
+const withoutName = (text: string, name: string): string =>
+  text.replace(LIST, (list: string, held: string) => {
+    const names = held.split(",").map((one) => one.trim())
+    return names.includes(name) ? `[${names.filter((one) => one !== name).join(", ")}]` : list
+  })
+
+const pagedOver = (template: string, regions: readonly Region[]): string => {
+  const missing = template.split("\n").flatMap((line) => {
+    const paged = PAGED.exec(line)
+    return paged === null || regions.some((region) => region.id === paged[2]) ? [] : [{ line, name: paged[1]! }]
+  })
+  const kept = template.split("\n").filter((line) => !missing.some((one) => one.line === line))
+  return missing.reduce((text, one) => withoutName(text, one.name), kept.join("\n"))
+}
+
 export const templateOf = (code: Pick<Code, "toolkit">, id: ComponentId | null): string | null => {
   if (id === null) return null
-  return declaredTemplate(code, id) ?? declaredTemplate(code, WORKER_BOARD)
+  const own = declaredTemplate(code, id)
+  if (own !== null) return own
+  const worker = declaredTemplate(code, WORKER_BOARD)
+  return worker === null ? null : pagedOver(worker, componentOf(code, id) ?? [])
 }
 
 export const startedFrom = (code: Code, role: RoleId, kept: readonly KeptStart[]): ComponentId | null => startOf(code, role, kept).component
