@@ -62,7 +62,7 @@ export const pickItems = <V,>(picks: Picks<V>, onChoose: (value: V) => void): re
 ]
 
 export const kindItems = (picks: Picks<string>, onChoose: (value: string) => void): readonly MenuItem[] => [
-  ...picks.rows.map((row): MenuItem => ({ kind: "program", label: row.label, program: row.value, chosen: row.chosen, onSelect: () => onChoose(row.value) })),
+  ...picks.rows.map((row): MenuItem => ({ kind: "program", label: row.label, programKind: row.value, chosen: row.chosen, onSelect: () => onChoose(row.value) })),
   ...(picks.rows.length === 0 ? picks.notes.map((words): MenuItem => ({ kind: "note", label: words })) : []),
 ]
 

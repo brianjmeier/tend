@@ -13,7 +13,7 @@ export type MenuItem =
   | { readonly kind: "glyph"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
   | { readonly kind: "danger"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
   | { readonly kind: "note"; readonly label: string }
-  | { readonly kind: "program"; readonly label: string; readonly program: string; readonly chosen: boolean; readonly onSelect: () => void }
+  | { readonly kind: "program"; readonly label: string; readonly programKind: string; readonly chosen: boolean; readonly onSelect: () => void }
   | { readonly kind: "verb"; readonly label: string; readonly icon: IconName; readonly keys: string | null; readonly enabled: boolean; readonly onSelect: () => void }
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
 
@@ -87,7 +87,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.kind === "program")
           return (
             <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "justify-start gap-2 text-ink")}>
-              <ProgramMark kind={item.program} size={14} />
+              <ProgramMark kind={item.programKind} size={14} />
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.chosen ? <Icon name="check" size={13} /> : null}
             </BaseMenu.Item>
