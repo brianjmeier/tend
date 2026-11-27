@@ -1025,7 +1025,7 @@ describe("the garden shell on the daemon's data", () => {
       expect(await question()).toBeDefined()
       const choices = body().getAllByRole("radio")
       expect(choices.map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-checked")])).toEqual([["This machine", "true"]])
-      expect([mainPress().textContent, mainPress().querySelector("svg") !== null]).toEqual(["Start Home here", true])
+      expect([mainPress().textContent, mainPress().querySelector("svg")?.dataset.glyph]).toEqual(["Start Home here", "sprout"])
       expect(body().queryByText("This machine has not heard from Home yet.")).toBeNull()
     })
 

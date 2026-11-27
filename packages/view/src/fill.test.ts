@@ -1081,9 +1081,17 @@ describe("which garden is Home, said once for every line that names a garden", (
     const deep = data.tendies.find((one) => one.parent !== null && data.tendies.find((up) => up.id === one.parent)?.parent !== null)!
     const lines = gardenPathOf(data, deep.id)
     const root = data.tendies.find((one) => one.parent === null)!
-    expect(lines[0]).toEqual({ id: root.id, name: "Home", glyph: "home", subject: { kind: "home" } })
+    expect(lines[0]).toEqual({ id: root.id, name: "Home", glyph: "home", palette: "home", subject: { kind: "home" } })
     expect(lines.slice(1).every((line) => line.glyph === "sprout" && line.subject.kind === "tendy" && line.name === data.tendies.find((one) => one.id === line.id)?.name)).toBe(true)
     expect(lines.at(-1)?.id).toBe(deep.id)
+  })
+
+  test("each garden on the path carries its role's colour, the one its sidebar row is marked with", () => {
+    const data = fixture()
+    const tree = gardenTreeOf(data, FIXTURE_NOW)!
+    const rows = [tree.home, ...tree.gardens]
+    expect(rows.map((row) => gardenPathOf(data, row.id).at(-1)!.palette)).toEqual(rows.map((row) => row.palette))
+    expect(new Set(rows.map((row) => row.palette)).size > 1).toBe(true)
   })
 
   test("the tree hands its Home row and every other row the same line the path does", () => {
