@@ -10,6 +10,8 @@ import { CommentsContext, type Aim } from "../src/comments/context"
 import { WordsContext } from "../src/transcript/markdown"
 import { NO_TENDY_REFS } from "../src/transcript/tendy-refs"
 import { PagesGiven } from "./pages"
+import { PressesIn } from "../src/descriptions/presses"
+import { pressPort } from "./descriptions/ports"
 
 export const VIEWER = { timeZone: "UTC", locale: "en-US" } as const
 
@@ -25,10 +27,12 @@ export function CommentsGiven({ call, ids, threads, waiting, named, now, childre
   const [aim, setAim] = useState<Aim | null>(null)
   return (
     <WordsContext.Provider value={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }}>
-      <CommentsContext.Provider value={{ drafting, threads, waiting, whoOf, call, now, viewer: VIEWER, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
-        <PagesGiven call={call} named={named}>
-          {children}
-        </PagesGiven>
+      <CommentsContext.Provider value={{ drafting, threads, waiting, whoOf, now, viewer: VIEWER, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
+        <PressesIn presses={pressPort({ sent: () => {}, answers: call })}>
+          <PagesGiven call={call} named={named}>
+            {children}
+          </PagesGiven>
+        </PressesIn>
       </CommentsContext.Provider>
     </WordsContext.Provider>
   )

@@ -3,15 +3,16 @@ import { render } from "@testing-library/react"
 import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Call } from "../../../../packages/client/src/index"
-import { fakeClient } from "../../../../packages/client/src/fake"
-import { homeOf, type Data } from "../../../../packages/view/src/index"
-import { actsOf, type Act, type Acts } from "../../src/descriptions/acts"
+import { homeOf, type Act, type Data } from "../../../../packages/view/src/index"
+import { pressesOf, type Answering, type AnyQuestion, type Presses } from "../../src/descriptions/acts"
 import { answersOn } from "../../src/answers"
 import { Surface } from "../../src/descriptions/description"
 import { GARDEN_IN_VIEW } from "../../src/descriptions/live"
-import { portsFor } from "./ports"
+import { portsFor, UNSCRIPTED } from "./ports"
 
-export type Seen = { readonly acts: Act[]; readonly said: string[] }
+export type Pressed = Act | AnyQuestion
+
+export type Seen = { readonly acts: Pressed[]; readonly said: string[] }
 
 const HOMELESS = "the fixture has a Home"
 
@@ -21,24 +22,25 @@ const homeIn = (data: Data): TendyId => {
   return home.id
 }
 
-export const recordedActs = (call: Call): { readonly acts: Acts; readonly seen: Act[] } => {
-  const seen: Act[] = []
-  const answered = actsOf(() => undefined, answersOn(call))
-  return {
-    seen,
-    acts: (act) => {
-      seen.push(act)
-      return answered(act)
-    },
-  }
+const noted = (answering: Answering, seen: Pressed[]): Answering => ({
+  pressBoard: (question) => (seen.push(question), answering.pressBoard(question)),
+  readFields: (question) => (seen.push(question), answering.readFields(question)),
+  tellBoard: (question) => (seen.push(question), answering.tellBoard(question)),
+  setRepository: (question) => (seen.push(question), answering.setRepository(question)),
+  browseFolders: (question) => (seen.push(question), answering.browseFolders(question)),
+  replyComment: (question) => (seen.push(question), answering.replyComment(question)),
+  resolveComment: (question) => (seen.push(question), answering.resolveComment(question)),
+})
+
+export const recordedPresses = (call: Call): { readonly presses: Presses; readonly seen: Pressed[] } => {
+  const seen: Pressed[] = []
+  return { seen, presses: pressesOf((act) => void seen.push(act), noted(answersOn(call), seen)) }
 }
 
-const UNSCRIPTED = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
-
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
-  const recorded = recordedActs(UNSCRIPTED)
+  const recorded = recordedPresses(UNSCRIPTED)
   const seen: Seen = { acts: recorded.seen, said: [] }
-  const view = render(<Surface text={text} ports={portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: recorded.acts }, ({ what }) => void seen.said.push(what))} />)
+  const view = render(<Surface text={text} ports={portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what))} />)
   return { view, seen }
 }
 

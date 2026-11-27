@@ -3,7 +3,7 @@ import { useOffered } from "../kit/offered"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Board } from "../../../../packages/view/src/index"
-import type { Acts } from "../descriptions/acts"
+import type { Presses, Send as Acts } from "../descriptions/acts"
 import type { Layout } from "../screen/screen"
 import { GardenBoard, type Arranged, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -61,7 +61,7 @@ export type ShellProps = {
   readonly home: TendyId
   readonly boardOf: (tab: Subject) => Board | null
   readonly describedOf: (tab: Subject) => ReactNode | null
-  readonly onAct: Acts
+  readonly presses: Presses
   readonly surfaces: Surfaces
   readonly settings: ReactNode
   readonly archive: ReactNode
@@ -106,7 +106,7 @@ function Gone({ label, archived, onAct }: { readonly label: string; readonly arc
   )
 }
 
-function Panel({ shownTab, arranged, held, boardOf, describedOf, onAct, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
+function Panel({ shownTab, arranged, held, boardOf, describedOf, presses, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
   const { tabs } = held
   const offers = useOffered()
   const label = tabs.labelOf(shownTab)
@@ -159,14 +159,14 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, onAct, surfaces
     return (
       <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
         <Surfacing.Provider value={surfaces}>
-          <GardenBoard key={key} board={board} onAct={onAct} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} arranged={arranged} />
+          <GardenBoard key={key} board={board} presses={presses} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} arranged={arranged} />
         </Surfacing.Provider>
       </div>
     )
   }
   const gone =
     shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy) ? (
-      <Gone label={label} archived={offers.readArchive} onAct={onAct} />
+      <Gone label={label} archived={offers.readArchive} onAct={presses.send} />
     ) : (
       <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
         <EmptyState icon="sprout">{label} has no board yet.</EmptyState>

@@ -4,7 +4,6 @@ import { Region } from "../../../../../../packages/kit/src/parts/region/region"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../../board/board"
 import { useOffered } from "../../../kit/offered"
-import { Acting } from "../../../regions/acting"
 import { Reading, regionIn, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"
 
@@ -32,12 +31,12 @@ export function Changes({ shown, live, named }: { readonly shown: BoardRegion; r
 
 export function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   return (
-    <Acting.Provider value={live.act}>
+    <>
       <section data-region-part={shown.region.id} data-component={shown.region.component} className="flex min-w-0 flex-col gap-2">
         <Changes shown={shown} live={live} named={false} />
         <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />
       </section>
-    </Acting.Provider>
+    </>
   )
 }
 

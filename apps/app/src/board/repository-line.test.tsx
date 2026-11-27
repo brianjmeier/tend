@@ -8,7 +8,7 @@ import { TendyId, type FoldersAsked, type Json, type SettingChoice } from "../..
 import type { Board } from "../../../../packages/view/src/index"
 import type { RepositoryLine } from "../../../../packages/view/src/repository"
 import { drawnWith, homeBoard, SAMPLE_HOME, SAMPLE_SCENE } from "../../test-support/boards"
-import { recordedActs } from "../../test-support/descriptions/seen-live"
+import { recordedPresses } from "../../test-support/descriptions/seen-live"
 import { GardenBoard } from "./board"
 
 afterEach(cleanup)
@@ -45,7 +45,7 @@ const drawn = (repository: RepositoryLine | null, writes: Writes) => {
   }
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "folders.list": folders, "settings.write": write } })
   const { view } = drawnWith(
-    <GardenBoard board={boardWith(repository)} onAct={recordedActs(client.call).acts} seat={null} onSeat={() => {}} arranged="grid" />,
+    <GardenBoard board={boardWith(repository)} presses={recordedPresses(client.call).presses} seat={null} onSeat={() => {}} arranged="grid" />,
   )
   return { view, written, asked }
 }

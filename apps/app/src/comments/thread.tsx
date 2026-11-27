@@ -5,7 +5,7 @@ import { isAboutKept, isWaiting, procedureWords, waitsWords } from "../../../../
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { pressClass, Press } from "../kit/primitives"
-import { outcomeOf } from "../outcome"
+import { usePresses } from "../descriptions/presses"
 import { instantWords } from "../transcript/turn-time"
 import { useCommenting, type Commenting } from "./context"
 
@@ -18,14 +18,13 @@ const IDLE: Trying = { kind: "idle" }
 type Tried = { readonly trying: Trying; readonly run: (attempt: Attempt) => void; readonly retry: () => void; readonly going: boolean }
 
 const useAttempt = (thread: ThreadId, done: () => void): Tried => {
-  const { call } = useCommenting()
+  const { ask } = usePresses()
   const [trying, setTrying] = useState<Trying>(IDLE)
   const run = (attempt: Attempt): void => {
     setTrying({ kind: "going", attempt })
-    const answer = attempt.kind === "reply" ? call("comments.reply", { thread, body: attempt.body }) : call("comments.resolve", { thread, resolved: attempt.resolved })
-    void answer.then((called) => {
-      const outcome = outcomeOf(called)
-      if (outcome.kind === "refused") return setTrying({ kind: "refused", attempt, why: outcome.why })
+    const answer = attempt.kind === "reply" ? ask({ kind: "replyComment", thread, body: attempt.body }) : ask({ kind: "resolveComment", thread, resolved: attempt.resolved })
+    void answer.then((answered) => {
+      if (answered.kind === "refused") return setTrying({ kind: "refused", attempt, why: answered.why })
       setTrying(IDLE)
       done()
     })

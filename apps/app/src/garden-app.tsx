@@ -17,7 +17,7 @@ import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
 import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
-import { GARDEN_IN_VIEW, type InView, type Live } from "./descriptions/live"
+import { GARDEN_IN_VIEW, type InView, type Moment } from "./descriptions/live"
 import type { Seats } from "./descriptions/seats"
 import { Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
@@ -29,7 +29,7 @@ import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
 import { StartNotesContext } from "./regions/page-frame"
 import type { StartNotes } from "./regions/starts"
-import { actsOf, type Acts } from "./descriptions/acts"
+import { pressesOf, type Send } from "./descriptions/acts"
 import { answersOn } from "./answers"
 import { PagesContext, usePageBook } from "./pages/context"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
@@ -301,8 +301,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     ),
   }
 
-  const portsOf = (live: Live, told: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld): Ports => ({
+  const portsOf = (live: Moment, told: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld): Ports => ({
     live,
+    presses,
     told,
     seats: seated,
     place,
@@ -322,7 +323,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const found = tendy === undefined ? undefined : data.descriptions.find((one) => one.tendy === tendy)
     if (tendy === undefined || found === undefined) return null
     const after = standardAfter(found.text, boardFor(tab)?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
-    const live: Live = { data, now, here: tendy, inView: GARDEN_IN_VIEW, act: onAct }
+    const live: Moment = { data, now, here: tendy, inView: GARDEN_IN_VIEW }
     const covered = coveredBy(found.text)
     const inside: FrameHeld = { kind: "inside", acts: frameActs }
     return (
@@ -370,7 +371,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return client.call("boards.lock", { board }).then(changed(act.tendy))
   }
 
-  const onAct: Acts = actsOf(doing, answersOn(client.call))
+  const presses = pressesOf(doing, answersOn(client.call))
+
+  const onAct: Send = presses.send
 
   const settingsOn = (first: FirstSection): void => {
     setSettingsAt((was) => ({ first, times: was.times + 1 }))
@@ -605,7 +608,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   home={home.id}
                   boardOf={boardFor}
                   describedOf={describedOf}
-                  onAct={onAct}
+                  presses={presses}
                   onWindow={openWindow}
                   onNotice={setRefusal}
                   surfaces={{ conversation }}
@@ -635,10 +638,10 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
       {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
-        <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
+        <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <DownloadsShelf.Provider value={downloads}>
             <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-              <Surface text={frame} ports={portsOf({ data, now, here: onScreen, inView, act: onAct }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState })} />
+              <Surface text={frame} ports={portsOf({ data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState })} />
             </div>
             <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
           </DownloadsShelf.Provider>

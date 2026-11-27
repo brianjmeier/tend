@@ -5,8 +5,8 @@ import { presser, type PressedOn, type PressShown } from "../../../../packages/v
 import { asksOf, scriptedFraming, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
 import { Press as PressButton } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
-import { asking, failedWhy, type TellAnswer } from "../descriptions/acts"
-import { useActs } from "./acting"
+import { failedWhy, type TellAnswer } from "../descriptions/acts"
+import { usePresses } from "../descriptions/presses"
 import { PressCard } from "./press"
 import { markOf, type PageStart, type Scripted, type StartNotes } from "./starts"
 
@@ -81,9 +81,9 @@ const useStartNotes = (): StartNotes => {
 type Shown = { readonly title: string; readonly body: Scripted; readonly nonce: string; readonly on: PressedOn; readonly tendyName: string }
 
 function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { readonly start: PageStart }) {
-  const act = useActs()
-  const acting = useRef(act)
-  acting.current = act
+  const { ask } = usePresses()
+  const asking = useRef(ask)
+  asking.current = ask
   const frame = useRef<HTMLIFrameElement>(null)
   const [noted, setNoted] = useState<{ readonly kind: "unwritten" } | { readonly kind: "written" } | { readonly kind: "unkept"; readonly why: string }>({ kind: "unwritten" })
   const settling = useRef<(() => void) | null>(null)
@@ -123,7 +123,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
       if (!body.tells) return NO_TELLS
       if (telling.current) return TELL_PENDING
       telling.current = true
-      const outcome = await asking(acting.current, { kind: "tellBoard", on, words })
+      const outcome = await asking.current({ kind: "tellBoard", on, words })
         .catch((error: unknown): TellAnswer => ({ kind: "refused", why: `The page's words failed before the daemon answered: ${failedWhy(error)}` }))
         .finally(() => (telling.current = false))
       setTold(outcome)

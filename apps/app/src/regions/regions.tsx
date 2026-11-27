@@ -43,7 +43,7 @@ import type { Offered } from "../../../../packages/view/src/offered"
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
-import { useActs } from "./acting"
+import { usePresses } from "../descriptions/presses"
 import { DrawnPieces, PressCard } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 import { PageFrame } from "./page-frame"
@@ -85,7 +85,7 @@ const Quiet = ({ words }: { readonly words: string }) => <p className="m-0 py-1 
 const terminalOf = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "terminal", tendy } })
 
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
-  const act = useActs()
+  const act = usePresses().send
   const offers = useOffered()
   const line = view.said
   return (
@@ -120,7 +120,7 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
 type ProposalPress = { readonly label: string; readonly icon: "check" | "x" | "trash"; readonly act: Act }
 
 function ProposalCard({ marks, who, words, under, presses }: { readonly marks: Readonly<Record<string, string>>; readonly who: AskView["who"]; readonly words: string; readonly under: readonly string[]; readonly presses: readonly ProposalPress[] }) {
-  const act = useActs()
+  const act = usePresses().send
   const latch = useRef<number | null>(null)
   const [pressed, setPressed] = useState<number | null>(null)
   const press = (which: number, chosen: Act) => {
@@ -201,7 +201,7 @@ export function DeletionCard({ deletion }: { readonly deletion: DeletionView }) 
 }
 
 export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
-  const act = useActs()
+  const act = usePresses().send
   const offers = useOffered()
   const latch = useRef(false)
   const [going, setGoing] = useState(false)
@@ -248,7 +248,7 @@ export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
 }
 
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
-  const act = useActs()
+  const act = usePresses().send
   const refused = view.waiting.filter((line) => line.refused !== null).length
   const waiting = view.asks.length + view.troubles.length + view.names.length + view.deletions.length + refused
   const shown = waiting + view.waiting.length - refused
@@ -312,7 +312,7 @@ const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], o
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
 
 export function RowMenu({ row, box, spot }: { readonly row: TendyRowView; readonly box: number; readonly spot: string }) {
-  const act = useActs()
+  const act = usePresses().send
   const shelf = useDownloads()
   const [showing, setShowing] = useState(false)
   const count = downloadsOf(shelf, row.id).length
@@ -363,7 +363,7 @@ const useListing = (): Listing => {
 type Stop = { readonly stop: boolean; readonly onStop: (tendy: TendyId) => void }
 
 function LineTree({ label, lines, children }: { readonly label: string; readonly lines: readonly ListedLine[]; readonly children: (stopOf: (line: ListedLine) => Stop) => ReactNode }) {
-  const act = useActs()
+  const act = usePresses().send
   const { current, fold } = useListing()
   const [cursor, setCursor] = useState<TendyId | null>(null)
   const stop = [cursor, current].find((id) => lines.some((line) => line.row.id === id)) ?? lines[0]?.row.id ?? null
@@ -402,7 +402,7 @@ function FoldButton({ folded, onFold, className }: { readonly folded: boolean; r
 }
 
 function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; readonly placed: boolean } & Stop) {
-  const act = useActs()
+  const act = usePresses().send
   const { current, fold } = useListing()
   const { row, depth } = line
   const shown = shownOf(line, current)
@@ -474,7 +474,7 @@ const startedWords = (count: number): string => (count === 0 ? "" : ` · started
 const saidOf = (row: TendyRowView): string => `${row.role} · ${row.line === "" ? stateWordsOf(row.state) : row.line}${startedWords(countTendies(row.started))}`
 
 function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
-  const act = useActs()
+  const act = usePresses().send
   const state = pressingAmong([row, ...row.helpers])
   return (
     <Tip text={saidOf(row)}>
@@ -581,7 +581,7 @@ const tipOf = (row: TendyRowView): string => tipWords(row, [saidOf(row), row.mac
 type LineProps = { readonly line: ListedLine; readonly current: TendyId | null } & Stop
 
 const useItem = ({ line, stop, current, onStop }: LineProps) => {
-  const act = useActs()
+  const act = usePresses().send
   const shown = shownOf(line, current)
   const item = {
     role: "treeitem",

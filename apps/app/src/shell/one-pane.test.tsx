@@ -30,6 +30,7 @@ import { GardenShell } from "./shell"
 import { openingOf, useTabs, type OpenTab } from "./tabs"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 import { memoryNotes } from "../../test-support/starts"
+import { pressPort, UNSCRIPTED } from "../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
@@ -65,7 +66,7 @@ function Shell({ layout, open, active, acts, talked, again, scroll, seen, scene 
         home={HOME}
         boardOf={boardsIn(scene)}
         describedOf={() => null}
-        onAct={onAct}
+        presses={pressPort({ sent: onAct, answers: UNSCRIPTED })}
         surfaces={{
           conversation: (tendy) => {
             talked.push(tendy)

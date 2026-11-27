@@ -18,21 +18,16 @@
   ],
   "oldDrawing": [
     "apps/app/src/descriptions/parts/decision/decision.tsx -> apps/app/src/regions/role-chip.tsx",
-    "apps/app/src/descriptions/parts/gardens/gardens.tsx -> apps/app/src/regions/acting.ts",
     "apps/app/src/descriptions/parts/gardens/gardens.tsx -> apps/app/src/regions/lines.ts",
     "apps/app/src/descriptions/parts/gardens/gardens.tsx -> apps/app/src/regions/regions.tsx",
     "apps/app/src/descriptions/parts/head/head.tsx -> apps/app/src/regions/role-chip.tsx",
     "apps/app/src/descriptions/parts/hold/hold.tsx -> apps/app/src/regions/role-chip.tsx",
     "apps/app/src/descriptions/parts/holds/holds.tsx -> apps/app/src/regions/role-chip.tsx",
-    "apps/app/src/descriptions/parts/listed/listed.tsx -> apps/app/src/regions/acting.ts",
     "apps/app/src/descriptions/parts/listed/listed.tsx -> apps/app/src/regions/press.tsx",
-    "apps/app/src/descriptions/parts/page/page.tsx -> apps/app/src/regions/acting.ts",
     "apps/app/src/descriptions/parts/page/page.tsx -> apps/app/src/regions/regions.tsx",
     "apps/app/src/descriptions/parts/piece/piece.tsx -> apps/app/src/regions/role-chip.tsx",
-    "apps/app/src/descriptions/parts/proposals/proposals.tsx -> apps/app/src/regions/acting.ts",
     "apps/app/src/descriptions/parts/proposals/proposals.tsx -> apps/app/src/regions/regions.tsx",
     "apps/app/src/descriptions/parts/region/region.tsx -> apps/app/src/board/board.tsx",
-    "apps/app/src/descriptions/parts/region/region.tsx -> apps/app/src/regions/acting.ts",
     "apps/app/src/descriptions/parts/strips/strips.tsx -> apps/app/src/board/repository-line.tsx"
   ],
   "host": [

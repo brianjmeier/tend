@@ -24,7 +24,7 @@ type Repositories = (role: RoleId) => SpawnRepository
 
 const IN_FOLDERS: Repositories = () => ({ kind: "folder" })
 
-const NO_FOLDERS: FoldersOn = { kind: "on", where: "Home's machine", browse: async (at) => ({ at: at ?? "/Users/you", folders: [], known: [] }) }
+const NO_FOLDERS: FoldersOn = { kind: "on", where: "Home's machine", browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/you", folders: [], known: [] } }) }
 
 const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 

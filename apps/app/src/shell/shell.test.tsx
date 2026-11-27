@@ -13,6 +13,7 @@ import { BILLING, drawnWith, DUSK_OTTER, gardenBoard, HOME, homeBoard, nameIn, S
 import { GardenShell } from "./shell"
 import { openingOf, useTabs, type OpenTab, type Opening } from "./tabs"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
+import { pressPort, UNSCRIPTED } from "../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
@@ -45,7 +46,7 @@ function Shell({ opening, world, acts, settings }: { readonly opening: Opening; 
       home={HOME}
       boardOf={(tab) => boardFor(world, tab)}
       describedOf={() => null}
-      onAct={onAct}
+      presses={pressPort({ sent: onAct, answers: UNSCRIPTED })}
       surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }}
       settings={settings}
       archive={<p>What ended</p>}

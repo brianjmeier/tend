@@ -14,7 +14,7 @@ const PICK = 'root = Stack("stack", [FolderPick("Your folder", "/work/shop", "fo
 
 const LISTED: FolderListing = { at: "/work/shop", folders: ["api", "web"], known: [] }
 
-const folders = (asked: (string | null)[]): FoldersOn => ({ kind: "on", where: "the Mac", browse: async (at) => (asked.push(at), { ...LISTED, at: at ?? LISTED.at }) })
+const folders = (asked: (string | null)[]): FoldersOn => ({ kind: "on", where: "the Mac", browse: async (at) => (asked.push(at), { kind: "read", listing: { ...LISTED, at: at ?? LISTED.at } }) })
 
 const drawn = (on: FoldersOn, onDo: (pressed: Pressed) => void) =>
   render(

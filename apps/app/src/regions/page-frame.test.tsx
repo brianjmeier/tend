@@ -11,8 +11,8 @@ import { memoryNotes, type MemoryNotes } from "../../test-support/starts"
 import type { Keep } from "../../../../packages/client/src/pairing"
 import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing"
 import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, RUN_ANYWAY, StartNotesContext, STOPPED_LAST_TIME, TELL_PENDING, unkeptWords, type FramedBody } from "./page-frame"
-import { Acting } from "./acting"
-import { recordedActs } from "../../test-support/descriptions/seen-live"
+import { PressesIn } from "../descriptions/presses"
+import { recordedPresses } from "../../test-support/descriptions/seen-live"
 import { markOf, SETTLED_MS, startKey, startNotes, type Scripted, type StartNotes } from "./starts"
 
 const NONCE = "8641975320"
@@ -40,11 +40,11 @@ afterEach(() => {
 const framedWith = (notes: StartNotes, body: FramedBody, on: PressedOn, script: Script) => {
   const client: FakeClient = fakeClient({ live: [], reachable: true, script, stream: [] })
   const { clock, view } = drawnWith(
-    <Acting.Provider value={recordedActs(client.call).acts}>
+    <PressesIn presses={recordedPresses(client.call).presses}>
       <StartNotesContext.Provider value={notes}>
         <PageFrame title="Pick" body={body} on={on} tendyName="Willow" />
       </StartNotesContext.Provider>
-    </Acting.Provider>,
+    </PressesIn>,
   )
   const frame = view.container.querySelector("iframe")!
   return { client, clock, container: view.container, frame, unmount: view.unmount }

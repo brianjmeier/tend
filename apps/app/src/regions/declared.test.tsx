@@ -11,6 +11,8 @@ import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { VisibilityContext } from "../transcript/visibility"
 import { fakeVisibility } from "../../test-support/visibility"
+import { pressPort } from "../../test-support/descriptions/ports"
+import { UNSCRIPTED } from "../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
@@ -40,7 +42,7 @@ const boardWith = (...added: readonly BoardRegion[]): Board => {
   return { ...board, regions: [...board.regions.map((each) => ({ ...each, region: { ...each.region, area: { ...each.region.area, row: each.region.area.row + 2 } } })), ...added] }
 }
 
-const drawn = (board: Board, arranged: Arranged) => drawnWith(<GardenBoard board={board} onAct={() => {}} seat={null} onSeat={() => {}} arranged={arranged} />).view
+const drawn = (board: Board, arranged: Arranged) => drawnWith(<GardenBoard board={board} presses={pressPort({ sent: () => {}, answers: UNSCRIPTED })} seat={null} onSeat={() => {}} arranged={arranged} />).view
 
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
 
@@ -107,7 +109,7 @@ describe("a region that shows a component a toolkit declared", () => {
     const board: Board = { ...boardWith(), regions: [showing("talk", 1, { shape: "component", view: { id: ComponentId.spelled("greeting.talk"), regions: [talk] } }, null)], holdsConversation: true, tendy: { ...boardWith().tendy, talk: null } }
     drawnWith(
       <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
-        <GardenBoard board={board} onAct={() => {}} seat={null} onSeat={() => {}} arranged="list" />
+        <GardenBoard board={board} presses={pressPort({ sent: () => {}, answers: UNSCRIPTED })} seat={null} onSeat={() => {}} arranged="list" />
       </VisibilityContext.Provider></ScrollContext.Provider>,
     )
     expect(scroll.bottomed.map((one) => one.hasAttribute("data-board-scroller"))).toEqual([true])

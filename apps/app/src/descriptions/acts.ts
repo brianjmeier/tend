@@ -1,18 +1,23 @@
-import type { Refused, Waits } from "../../../../packages/client/src/index"
-import type { FolderListing, Json, TendyId } from "../../../../packages/protocol/src/index"
-import type { Act as GardenAct, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
-import type { Notice } from "../kit/refusal"
+import type { Json, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
+import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
+import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
 
 export type PressAnswer = { readonly kind: "ran" } | { readonly kind: "waits"; readonly waitsFor: string } | { readonly kind: "refused"; readonly words: string }
 
 export type TellAnswer = { readonly kind: "sent"; readonly words: string } | { readonly kind: "waiting"; readonly words: string; readonly waitsFor: string } | { readonly kind: "refused"; readonly why: string }
 
+export type RepositoryAnswer = { readonly kind: "set" } | { readonly kind: "waits"; readonly machine: string } | { readonly kind: "queued"; readonly waitsFor: string } | { readonly kind: "refused"; readonly why: string }
+
+export type CommentAnswer = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
+
 export type Answers = {
   readonly pressBoard: PressAnswer
   readonly readFields: OpenFields
   readonly tellBoard: TellAnswer
-  readonly setRepository: Notice | null
-  readonly browseFolders: FolderListing | Refused | Waits
+  readonly setRepository: RepositoryAnswer
+  readonly browseFolders: FolderAnswer
+  readonly replyComment: CommentAnswer
+  readonly resolveComment: CommentAnswer
 }
 
 type Asks = {
@@ -21,36 +26,25 @@ type Asks = {
   readonly tellBoard: { readonly on: PressedOn; readonly words: string }
   readonly setRepository: { readonly garden: TendyId; readonly value: string | null }
   readonly browseFolders: { readonly garden: TendyId; readonly at: string | null }
+  readonly replyComment: { readonly thread: ThreadId; readonly body: string }
+  readonly resolveComment: { readonly thread: ThreadId; readonly resolved: boolean }
 }
 
-export type AskOf<K extends keyof Answers> = { readonly kind: K } & Asks[K]
+export type Question<K extends keyof Answers> = { readonly kind: K } & Asks[K]
 
-export type Asked = { readonly [K in keyof Answers]: AskOf<K> & { readonly answer: (answer: Answers[K]) => void } }[keyof Answers]
+export type AnyQuestion = { readonly [K in keyof Answers]: Question<K> }[keyof Answers]
 
-export type Act = GardenAct | Asked
+export type Send = (act: Act) => Promise<void> | void
 
-export type Acts = (act: Act) => Promise<void> | void
+export type Ask = <K extends keyof Answers>(question: Question<K>) => Promise<Answers[K]>
 
-export type Answering = { readonly [K in keyof Answers]: (asked: AskOf<K>) => Promise<Answers[K]> }
+export type Presses = { readonly send: Send; readonly ask: Ask }
 
-const ASKED: Readonly<Record<keyof Answers, true>> = { pressBoard: true, readFields: true, tellBoard: true, setRepository: true, browseFolders: true }
+export type Answering = { readonly [K in keyof Answers]: (question: Question<K>) => Promise<Answers[K]> }
 
-export const isAsked = (act: Act): act is Asked => Object.hasOwn(ASKED, act.kind)
-
-export const asking = <K extends keyof Answers>(act: Acts, asked: AskOf<K>): Promise<Answers[K]> =>
-  new Promise((answer, fail) => {
-    const one: AskOf<K> & { readonly answer: (answer: Answers[K]) => void } = { ...asked, answer }
-    Promise.resolve((act as (one: unknown) => Promise<void> | void)(one)).catch(fail)
-  })
+export const pressesOf = (send: Send, answering: Answering): Presses => ({ send, ask: <K extends keyof Answers>(question: Question<K>) => answering[question.kind](question) })
 
 export const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
 
 export const failedWhy = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-export const answeredBy = (answering: Answering, asked: Asked): Promise<void> =>
-  (answering[asked.kind] as (one: Asked) => Promise<Answers[keyof Answers]>)(asked).then(asked.answer as (answer: Answers[keyof Answers]) => void)
-
-export const actsOf =
-  (doing: (act: GardenAct) => Promise<void> | void, answering: Answering): Acts =>
-  (act) =>
-    isAsked(act) ? answeredBy(answering, act) : doing(act)
+export type { Act } from "../../../../packages/view/src/index"

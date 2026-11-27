@@ -9,7 +9,7 @@ import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
 import { IN_THE_BOX } from "../../../kit-page/box"
-import { portsFor } from "../../../../test-support/descriptions/ports"
+import { portsFor, pressPort, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
@@ -21,7 +21,7 @@ const NOT_PRESSES = '[role="radio"], [role="checkbox"], [role="tab"], [role="men
 const pressesOf = (name: string): readonly { readonly part: string; readonly word: string; readonly look: string }[] => {
   const part = KIT.find((one) => one.name === name)!
   const { container } = render(
-    <Surface text={part.sample.text} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: () => {} }, () => {}), place: IN_THE_BOX }} />,
+    <Surface text={part.sample.text} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}), place: IN_THE_BOX }} />,
     { wrapper: Timed },
   )
   const presses = [...container.querySelectorAll("button")].filter((button) => button.querySelector("svg") !== null && !button.matches(NOT_PRESSES))

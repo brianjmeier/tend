@@ -6,13 +6,15 @@ import { fillBoard, gardenLineOf, gardenPathOf, type GardenLine } from "../../..
 import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { IconName } from "../kit/icons"
-import type { Acts } from "./acts"
+import type { Send } from "./acts"
 
 export type InView = { readonly kind: "garden" } | { readonly kind: "page"; readonly word: string; readonly glyph: IconName }
 
 export const GARDEN_IN_VIEW: InView = { kind: "garden" }
 
-export type Live = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly inView: InView; readonly act: Acts }
+export type Moment = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly inView: InView }
+
+export type Live = Moment & { readonly act: Send }
 
 export const gardenInView = (live: Live): TendyId | null => (live.inView.kind === "garden" ? live.here : null)
 

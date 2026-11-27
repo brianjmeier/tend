@@ -7,7 +7,8 @@ import { AskId, TendyId } from "../../../../packages/protocol/src/index"
 import type { Act as Acted } from "../descriptions/acts"
 import type { Act, AskQuestionView, AsksView, AskView, DeletionView, NameView, WaitingLine } from "../../../../packages/view/src/index"
 import { drawnWith } from "../../test-support/boards"
-import { Acting } from "./acting"
+import { PressesIn } from "../descriptions/presses"
+import { pressPort, UNSCRIPTED } from "../../test-support/descriptions/ports"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)
@@ -66,11 +67,11 @@ const drawn = (view: AsksView) => {
     return new Promise<void>((resolve, reject) => pending.push({ settle: resolve, refuse: () => reject(new Error("refused")) }))
   }
   const { view: rendered } = drawnWith(
-    <Acting.Provider value={onAct}>
+    <PressesIn presses={pressPort({ sent: onAct, answers: UNSCRIPTED })}>
       <section data-region="asks">
         <NeedsYouOf view={view} />
       </section>
-    </Acting.Provider>,
+    </PressesIn>,
   )
   return { acts, pending, rendered }
 }
@@ -331,11 +332,11 @@ describe("Needs you, an ask whose answer waits", () => {
     })
     expect(acts).toEqual([])
     rendered.rerender(
-      <Acting.Provider value={() => {}}>
+      <PressesIn presses={pressPort({ sent: () => {}, answers: UNSCRIPTED })}>
         <section data-region="asks">
           <NeedsYouOf view={{ asks: [CAP_ASK], troubles: [], names: [], deletions: [], waiting: [] }} />
         </section>
-      </Acting.Provider>,
+      </PressesIn>,
     )
     expect(within(card(CAP)).queryByRole("status")).toBeNull()
     expect((within(card(CAP)).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
@@ -351,11 +352,11 @@ describe("Needs you, an ask whose answer waits", () => {
     })
     const redraw = (ask: AskView) =>
       rendered.rerender(
-        <Acting.Provider value={(each: Acted) => void acts.push(each)}>
+        <PressesIn presses={pressPort({ sent: (each: Acted) => void acts.push(each), answers: UNSCRIPTED })}>
           <section data-region="asks">
             <NeedsYouOf view={{ asks: [ask], troubles: [], names: [], deletions: [], waiting: [] }} />
           </section>
-        </Acting.Provider>,
+        </PressesIn>,
       )
     redraw({ ...CAP_ASK, waitsFor: "devbox" })
     expect((within(card(CAP)).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(true)

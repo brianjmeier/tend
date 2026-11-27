@@ -2,23 +2,28 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Call, Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { folderPathOf, type FolderListing, type Json, type TendyId } from "../../../../packages/protocol/src/index"
-import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
+import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "./icons"
 import { IconButton, Kbd, Press } from "./primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { outcomeOf } from "../outcome"
 
-export type Browse = (at: string | null) => Promise<FolderListing | Refused | Waits>
+export type Browse = (at: string | null) => Promise<FolderAnswer>
+
+export const folderAnswerOf = (at: string | null, called: FolderListing | Refused | Waits): FolderAnswer => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" ? { kind: "read", listing: outcome.answer } : { kind: "refused", at, why: outcome.why }
+}
 
 export type FolderPlace = { readonly kind: "none" } | { readonly kind: "on"; readonly where: string; readonly browse: Browse }
 
 export const FOLDERS_NOWHERE: FolderPlace = { kind: "none" }
 
-export const foldersOnMachine = (client: Client, machine: string, where: string): FolderPlace => ({ kind: "on", where, browse: (at) => client.call("folders.list", { on: { kind: "machine", machine }, at }) })
+export const foldersOnMachine = (client: Client, machine: string, where: string): FolderPlace => ({ kind: "on", where, browse: (at) => client.call("folders.list", { on: { kind: "machine", machine }, at }).then((called) => folderAnswerOf(at, called)) })
 
 export type FoldersOn = Extract<FolderPlace, { readonly kind: "on" }>
 
-export const foldersOfGarden = (call: Call, garden: TendyId, where: string): FoldersOn => ({ kind: "on", where, browse: (at) => call("folders.list", { on: { kind: "garden", garden }, at }) })
+export const foldersOfGarden = (call: Call, garden: TendyId, where: string): FoldersOn => ({ kind: "on", where, browse: (at) => call("folders.list", { on: { kind: "garden", garden }, at }).then((called) => folderAnswerOf(at, called)) })
 
 const useFolderRead = (browse: Browse, at: string | null): FolderRead => {
   const [read, setRead] = useState<FolderRead>({ kind: "reading", at })
@@ -28,9 +33,7 @@ const useFolderRead = (browse: Browse, at: string | null): FolderRead => {
     let live = true
     setRead({ kind: "reading", at })
     void browsing.current(at).then((answer) => {
-      if (!live) return
-      const outcome = outcomeOf(answer)
-      setRead(outcome.kind === "answer" ? { kind: "read", listing: outcome.answer } : { kind: "refused", at, why: outcome.why })
+      if (live) setRead(answer)
     })
     return () => {
       live = false

@@ -2,6 +2,8 @@ import { folderPathOf, parentFolderOf, type FolderListing } from "../../protocol
 
 export type FolderRead = { readonly kind: "reading"; readonly at: string | null } | { readonly kind: "read"; readonly listing: FolderListing } | { readonly kind: "refused"; readonly at: string | null; readonly why: string }
 
+export type FolderAnswer = Exclude<FolderRead, { readonly kind: "reading" }>
+
 export type FolderAim = { readonly at: string | null; readonly filter: string }
 
 export type FolderRowKind = "known" | "up" | "folder"

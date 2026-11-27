@@ -5,7 +5,6 @@ import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/garden
 import { gardenTreeOf, type GardenTree } from "../../../../../../packages/view/src/fill"
 import type { Palette, TendyRowView } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
-import { Acting } from "../../../regions/acting"
 import { stepOf, treeLines, type ListedLine } from "../../../regions/lines"
 import { RowMenu, WaitingCount } from "../../../regions/regions"
 import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live"
@@ -125,13 +124,13 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
     if (step.kind === "open") opened(seen, lines[at]!.row)
   }
   return (
-    <Acting.Provider value={live.act}>
+    <>
       <div role="tree" aria-label={name} className="@container flex flex-col gap-px" onKeyDown={onKeyDown}>
         {lines.map((line) => (
           <Line key={line.row.id} seen={seen} line={line} stop={line.row.id === stop} onStop={setCursor} onFold={fold} />
         ))}
       </div>
-    </Acting.Provider>
+    </>
   )
 }
 

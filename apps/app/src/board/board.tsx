@@ -8,8 +8,8 @@ import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { BackPress, CARRY_SLOP, FOCUS_RING, Press } from "../kit/primitives"
-import { Acting } from "../regions/acting"
-import type { Acts } from "../descriptions/acts"
+import type { Presses, Send as Acts } from "../descriptions/acts"
+import { PressesIn } from "../descriptions/presses"
 import { RegionHeading, RENDERS, RoleChip } from "../regions/regions"
 import { Arranging, FootRoom, useArranged, useSurfaces, type Arranged } from "../descriptions/room"
 import { following } from "../kit/follow"
@@ -491,7 +491,7 @@ function KeptAtBottom({ scroller, content }: { readonly scroller: HTMLElement; r
   return null
 }
 
-export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly board: Board; readonly onAct: Acts; readonly seat: Seat | null; readonly onSeat: (seat: Seat) => void; readonly arranged: Arranged }) {
+export function GardenBoard({ board, presses, seat, onSeat, arranged }: { readonly board: Board; readonly presses: Presses; readonly seat: Seat | null; readonly onSeat: (seat: Seat) => void; readonly arranged: Arranged }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const [talking, setTalking] = useState(false)
@@ -503,13 +503,14 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const talksHere = arranged === "list" && board.holdsConversation
   const offers = useOffered()
+  const onAct = presses.send
   return (
-    <Acting.Provider value={onAct}>
+    <PressesIn presses={presses}>
       <Arranging.Provider value={arranged}>
         <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", GROUND_UNDER_HOME_BAR, arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
           {board.layout.kind === "changes" && offers.arrangeBoards ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
           {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={offers.readSettings ? onAct : null} overTalk={talksHere} />}
-          {board.repository !== null && offers.readSettings ? <RepositoryLine line={board.repository} act={onAct} /> : null}
+          {board.repository !== null && offers.readSettings ? <RepositoryLine line={board.repository} presses={presses} /> : null}
           <div ref={setScroller} className={placing.scroller} data-board-scroller="">
             <div ref={setContent} className={cx(placing.content, "min-h-full")} style={placing.contentStyle}>
               {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}
@@ -539,6 +540,6 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
           {arranged === "list" && talk !== null && talking ? <TalkSheet tendy={board.tendy} talk={talk} act={onAct} onBack={() => setTalking(false)} /> : null}
         </div>
       </Arranging.Provider>
-    </Acting.Provider>
+    </PressesIn>
   )
 }

@@ -4,10 +4,11 @@ import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
-import { actsOf, isAsked, type Act, type Acts, type Answering, type Asked } from "../descriptions/acts"
+import type { Act } from "../../../../packages/view/src/index"
+import { pressesOf, type Answering, type Presses } from "../descriptions/acts"
 import { NOTHING_COVERED } from "../descriptions/covered"
 import { Surface, type Ports, type Pressed } from "../descriptions/description"
-import { GARDEN_IN_VIEW, type Live } from "../descriptions/live"
+import { GARDEN_IN_VIEW, type Moment } from "../descriptions/live"
 import type { Seats } from "../descriptions/seats"
 import { useReach } from "../kit/offered"
 import { useTimers } from "../kit/timers"
@@ -41,15 +42,7 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
   )
 }
 
-const askedWords = (asked: Asked): string | null => {
-  if (asked.kind === "setRepository") return asked.value === null ? `use the default repository for ${asked.garden}` : `set the repository for ${asked.garden} to ${asked.value}`
-  if (asked.kind === "pressBoard") return `press "${asked.press.label}"`
-  if (asked.kind === "tellBoard") return `tell its Tendy: ${asked.words}`
-  return null
-}
-
-const actWords = (act: Act): string | null => {
-  if (isAsked(act)) return askedWords(act)
+const actWords = (act: Act): string => {
   if (act.kind === "open" && act.subject.kind === "tendy") return `open ${act.subject.tendy}`
   if (act.kind === "answer") return `answer ${act.ask}: ${act.replies.map((reply) => (reply.kind === "picked" ? reply.labels.join(", ") : reply.words)).join("; ")}`
   return act.kind
@@ -78,7 +71,7 @@ export const KIT_SEATS: Seats = {
 const KIT_FOLDERS: FoldersOn = {
   kind: "on",
   where: "the kit page",
-  browse: async (at) => ({ at: at ?? "/Users/reed", folders: ["notes", "shop", "work"], known: ["/Users/reed/work/shop"] }),
+  browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/reed", folders: ["notes", "shop", "work"], known: ["/Users/reed/work/shop"] } }),
 }
 
 const KIT_ROUTES: RoutesOffered = {
@@ -97,35 +90,28 @@ const holdingMore = (data: Data): Data => ({
 
 const kitData = (): Data => holdingMore(linkDownFixture())
 
-const KIT_ANSWERS: Answering = {
-  pressBoard: async () => ({ kind: "ran" }),
+const kitAnswers = (did: (words: string) => void): Answering => ({
+  pressBoard: async ({ press }) => (did(`press "${press.label}"`), { kind: "ran" }),
   readFields: async () => ({ kind: "fields", fields: [] }),
-  tellBoard: async ({ words }) => ({ kind: "sent", words }),
-  setRepository: async () => null,
+  tellBoard: async ({ words }) => (did(`tell its Tendy: ${words}`), { kind: "sent", words }),
+  setRepository: async ({ garden, value }) => (did(value === null ? `use the default repository for ${garden}` : `set the repository for ${garden} to ${value}`), { kind: "set" }),
   browseFolders: ({ at }) => KIT_FOLDERS.browse(at),
-}
+  replyComment: async () => (did("reply to a comment"), { kind: "done" }),
+  resolveComment: async ({ resolved }) => (did(resolved ? "resolve a comment" : "reopen a comment"), { kind: "done" }),
+})
 
-const KIT_ANSWERED = actsOf(() => undefined, KIT_ANSWERS)
-
-const kitActs =
-  (said: (act: Act) => void): Acts =>
-  (act) => {
-    said(act)
-    return KIT_ANSWERED(act)
-  }
+const kitPresses = (did: (words: string) => void): Presses => pressesOf((act) => did(actWords(act)), kitAnswers(did))
 
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
-  const acts = kitActs((act) => {
-    const words = actWords(act)
-    if (words !== null) setPressed(`The last press did ${JSON.stringify(words)}.`)
-  })
+  const presses = kitPresses((words) => setPressed(`The last press did ${JSON.stringify(words)}.`))
   const reach = useReach()
   const timers = useTimers()
-  const live: Live = { data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: acts }
+  const live: Moment = { data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }
   const portsOf = (part: Part): Ports => ({
     live,
+    presses,
     told: (one) => setPressed(toldWords(part, one)),
     seats: KIT_SEATS,
     place: IN_THE_BOX,

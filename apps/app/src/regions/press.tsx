@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react"
 
 import type { InputField, PressGlyph } from "../../../../packages/protocol/src/index"
 import { sentOf, type GridLine, type OpenFields, type Piece, type PressedOn, type PressShown, type Typed } from "../../../../packages/view/src/index"
-import { asking, failedWhy, unreadWords, type PressAnswer } from "../descriptions/acts"
+import { failedWhy, unreadWords, type PressAnswer } from "../descriptions/acts"
+import { usePresses } from "../descriptions/presses"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, IconButton, LABELLED_PRESS, pressClass } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
-import { useActs } from "./acting"
 import { DrawnLeaf } from "./drawn"
 
 export const RAN_MS = 2_500
@@ -22,9 +22,9 @@ type Outcome = { readonly kind: "idle" } | { readonly kind: "pressing" } | Press
 type Fields = { readonly kind: "none" } | { readonly kind: "reading" } | { readonly kind: "read"; readonly fields: OpenFields }
 
 const useFields = (press: PressShown, on: PressedOn): Fields => {
-  const act = useActs()
-  const acting = useRef(act)
-  acting.current = act
+  const { ask } = usePresses()
+  const asking = useRef(ask)
+  asking.current = ask
   const asked = press.open.length > 0
   const [fields, setFields] = useState<Fields>(asked ? { kind: "reading" } : { kind: "none" })
   const board = JSON.stringify(on.board)
@@ -32,7 +32,7 @@ const useFields = (press: PressShown, on: PressedOn): Fields => {
   useEffect(() => {
     if (!asked) return
     let live = true
-    void asking(acting.current, { kind: "readFields", on, press })
+    void asking.current({ kind: "readFields", on, press })
       .catch((error: unknown): OpenFields => ({ kind: "unread", words: unreadWords(press.tool, `the call failed before the daemon answered: ${failedWhy(error)}`) }))
       .then((read) => {
         if (live) setFields({ kind: "read", fields: read })
@@ -99,7 +99,7 @@ function OpenInputs({ fields, typed, onType }: { readonly fields: Fields; readon
 }
 
 export function PressCard({ press, on }: { readonly press: PressShown; readonly on: PressedOn }) {
-  const act = useActs()
+  const { ask } = usePresses()
   const timers = useTimers()
   const fields = useFields(press, on)
   const [typed, setTyped] = useState<Typed>({})
@@ -113,7 +113,7 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
     const sendable = sentOf(press, fields.kind === "read" ? fields.fields : { kind: "fields", fields: [] }, typed)
     if (sendable.kind === "unready") return setOutcome({ kind: "refused", words: sendable.words })
     setOutcome({ kind: "pressing" })
-    setOutcome(await asking(act, { kind: "pressBoard", on, press, input: sendable.input }).catch((error: unknown): PressAnswer => ({ kind: "refused", words: `This press failed before the daemon answered: ${failedWhy(error)}` })))
+    setOutcome(await ask({ kind: "pressBoard", on, press, input: sendable.input }).catch((error: unknown): PressAnswer => ({ kind: "refused", words: `This press failed before the daemon answered: ${failedWhy(error)}` })))
   }
   const ran = outcome.kind === "ran"
   return (

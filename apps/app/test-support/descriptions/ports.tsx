@@ -5,7 +5,11 @@ import type { TendyId } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { NOTHING_COVERED } from "../../src/descriptions/covered"
 import { Surface, type Ports, type Pressed } from "../../src/descriptions/description"
-import type { Live } from "../../src/descriptions/live"
+import type { Call } from "../../../../packages/client/src/index"
+import { fakeClient } from "../../../../packages/client/src/fake"
+import { answersOn } from "../../src/answers"
+import { pressesOf, type Presses, type Send } from "../../src/descriptions/acts"
+import type { Moment } from "../../src/descriptions/live"
 import { IN_THE_WINDOW } from "../../src/descriptions/place"
 import type { Seats } from "../../src/descriptions/seats"
 import { WINDOW_REACH } from "../../src/kit/offered"
@@ -16,8 +20,13 @@ export const stopShownFor = (tendy: TendyId): ReactNode => <p data-stop-seat={te
 
 export const SEEN_SEATS: Seats = { talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, toast: () => null }
 
-export const portsFor = (live: Live, told: (pressed: Pressed) => void): Ports => ({
+export const UNSCRIPTED: Call = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
+
+export const pressPort = ({ sent, answers }: { readonly sent: Send; readonly answers: Call }): Presses => pressesOf(sent, answersOn(answers))
+
+export const portsFor = (live: Moment, presses: Presses, told: (pressed: Pressed) => void): Ports => ({
   live,
+  presses,
   told,
   seats: SEEN_SEATS,
   place: IN_THE_WINDOW,

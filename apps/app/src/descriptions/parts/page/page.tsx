@@ -1,6 +1,5 @@
 import { Page } from "../../../../../../packages/kit/src/parts/page/page"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
-import { Acting } from "../../../regions/acting"
 import { createPortal } from "react-dom"
 import { CanvasShown, RENDERS } from "../../../regions/regions"
 import type { PageBar } from "../../../pages/shown"
@@ -29,11 +28,11 @@ function Drawing({ shown }: { readonly shown: BoardRegion }) {
 
 function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   return (
-    <Acting.Provider value={live.act}>
+    <>
       <section data-page-part={shown.region.id} className="flex min-w-0 flex-col">
         <Drawing shown={shown} />
       </section>
-    </Acting.Provider>
+    </>
   )
 }
 

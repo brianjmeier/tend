@@ -17,8 +17,9 @@ import { answersBodies, namedBy } from "../../test-support/pages"
 import { Reached } from "../../test-support/reach"
 import { voicesOf } from "../../test-support/voices"
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered"
-import { recordedActs } from "../../test-support/descriptions/seen-live"
-import { Acting } from "./acting"
+import { recordedPresses } from "../../test-support/descriptions/seen-live"
+import { PressesIn } from "../descriptions/presses"
+import { pressPort, UNSCRIPTED } from "../../test-support/descriptions/ports"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)
@@ -188,9 +189,9 @@ const pressedWith = (view: View, script: Script) => {
   const Drawn = RENDERS.drawn
   const shown = (drawn: View) => (
     <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-      <Acting.Provider value={recordedActs(call).acts}>
+      <PressesIn presses={recordedPresses(call).presses}>
         <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", drawing: viewed(drawn) }} />
-      </Acting.Provider>
+      </PressesIn>
     </CommentsGiven>
   )
   const { container, rerender } = drawnWith(shown(view)).view
@@ -326,9 +327,9 @@ const drawnOnTheBoard = (view: View, acts: Act[], reach: GardenReach) => {
   return drawnWith(
     <Reached reach={reach}>
       <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-        <Acting.Provider value={(act) => void acts.push(act)}>
+        <PressesIn presses={pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED })}>
           <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", drawing: viewed(view) }} />
-        </Acting.Provider>
+        </PressesIn>
       </CommentsGiven>
     </Reached>,
   ).view.container.querySelector("[data-drawn]")!

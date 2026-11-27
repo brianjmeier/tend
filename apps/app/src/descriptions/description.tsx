@@ -11,7 +11,9 @@ import { ReachContext, type GardenReach } from "../kit/offered"
 import { TimersContext, type Timers } from "../kit/timers"
 import { CoveredIn, type Covered } from "./covered"
 import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameState } from "./frame-state"
-import { LiveData, type Live } from "./live"
+import type { Presses } from "./acts"
+import { LiveData, type Moment } from "./live"
+import { PressesIn } from "./presses"
 import { FoldersHere } from "./parts/folderpick/folderpick"
 import { Hides } from "./parts/overlay/covering"
 import { RoutesHere, type RoutesOffered } from "./parts/routefield/routefield"
@@ -89,7 +91,8 @@ export type FrameHeld = { readonly kind: "own" } | { readonly kind: "inside"; re
 export type Offers = { readonly folders: FoldersOn | null; readonly routes: RoutesOffered | null }
 
 export type Ports = {
-  readonly live: Live
+  readonly live: Moment
+  readonly presses: Presses
   readonly told: (pressed: Pressed) => void
   readonly seats: Seats
   readonly place: Place
@@ -132,7 +135,8 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
   return (
     <ReachContext.Provider value={ports.reach}>
       <TimersContext.Provider value={ports.timers}>
-        <LiveData live={ports.live}>
+        <LiveData live={{ ...ports.live, act: ports.presses.send }}>
+        <PressesIn presses={ports.presses}>
           <SeatsIn seats={ports.seats}>
             <OverlaysIn place={ports.place}>
               <Hides.Provider value={{ hidden: hiddenAt === text, hide: () => setHiddenAt(text) }}>
@@ -154,6 +158,7 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
               </Hides.Provider>
             </OverlaysIn>
           </SeatsIn>
+        </PressesIn>
         </LiveData>
       </TimersContext.Provider>
     </ReachContext.Provider>

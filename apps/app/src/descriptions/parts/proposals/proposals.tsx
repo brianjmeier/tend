@@ -1,6 +1,5 @@
 import { Proposals } from "../../../../../../packages/kit/src/parts/proposals/proposals"
 import type { AsksView } from "../../../../../../packages/view/src/index"
-import { Acting } from "../../../regions/acting"
 import { DeletionCard, NameCard, WaitingCallLine } from "../../../regions/regions"
 import { Reading, regionIn, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"
@@ -15,7 +14,7 @@ const asksIn = (live: Live, region: string): AsksView | null => {
 function Proposed({ asks, live }: { readonly asks: AsksView; readonly live: Live }) {
   if (asks.names.length + asks.deletions.length + asks.waiting.length === 0) return null
   return (
-    <Acting.Provider value={live.act}>
+    <>
       <section data-proposals-part="" className="flex min-w-0 flex-col divide-y divide-line">
         {asks.names.map((name) => (
           <NameCard key={name.key} name={name} />
@@ -27,7 +26,7 @@ function Proposed({ asks, live }: { readonly asks: AsksView; readonly live: Live
           <WaitingCallLine key={line.key} line={line} />
         ))}
       </section>
-    </Acting.Provider>
+    </>
   )
 }
 

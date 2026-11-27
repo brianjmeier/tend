@@ -1,7 +1,6 @@
 import { Listed } from "../../../../../../packages/kit/src/parts/listed/listed"
 import type { BoardRegion, ListView, LineTone } from "../../../../../../packages/view/src/index"
 import { cx } from "../../../kit/icons"
-import { Acting } from "../../../regions/acting"
 import { PressCard } from "../../../regions/press"
 import { Reading, regionIn, Unread, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"
@@ -44,9 +43,9 @@ function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Li
   const view = shown.view
   if (view === null || view.shape !== "list") return <Unread missing={{ words: shown.trouble ?? WORDS.nothing, id: null }} />
   return (
-    <Acting.Provider value={live.act}>
+    <>
       <Rows title={shown.region.title ?? shown.region.id} view={view.view} />
-    </Acting.Provider>
+    </>
   )
 }
 

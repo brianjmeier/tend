@@ -7,8 +7,8 @@ import { RegionId, TendyId, type Press } from "../../../../packages/protocol/src
 import { presser, type ListView } from "../../../../packages/view/src/index"
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { drawnWith } from "../../test-support/boards"
-import { Acting } from "./acting"
-import { recordedActs } from "../../test-support/descriptions/seen-live"
+import { PressesIn } from "../descriptions/presses"
+import { recordedPresses } from "../../test-support/descriptions/seen-live"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)
@@ -31,9 +31,9 @@ const listed = (view: ListView, script: Script) => {
   const call = fakeClient({ live: [], reachable: true, script, stream: [] }).call
   const List = RENDERS["bound-list"]
   return drawnWith(
-    <Acting.Provider value={recordedActs(call).acts}>
+    <PressesIn presses={recordedPresses(call).presses}>
       <List title="Waiting on a review" view={view} />
-    </Acting.Provider>,
+    </PressesIn>,
   ).view.container
 }
 
