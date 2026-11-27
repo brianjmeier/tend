@@ -30,16 +30,22 @@ const generic = () => {
 const pressLooks = (root: HTMLElement, words: readonly string[]): readonly string[] =>
   words.map((word) => [...root.querySelectorAll("button")].find((button) => button.textContent === word)?.getAttribute("class") ?? `no press ${word}`)
 
-test("a Plot is the kit's Card holding its Title and a Press that steps in", () => {
+test("a Plot is the kit's Card holding a Press that steps in", () => {
   const look = generic()
   const { container } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture()).view
-  expect([classOf(container, "article"), classOf(container, "article h2"), ...pressLooks(container, ["Step in"])]).toEqual([look.card, look.title, look.press])
+  expect([classOf(container, "article"), ...pressLooks(container, ["Step in"])]).toEqual([look.card, look.press])
 })
 
-test("a Piece is the kit's Card holding its Title, a Meter for its checks and a Press that steps in", () => {
+test("a garden's name in a Plot is one step above the UI size and a Piece's name is the UI size, each clamped, and both below a Title", () => {
+  const { container } = drawnLive('root = Stack("stack", [Plot("t-moss", []), Piece("Rate limiter per endpoint", "t-reed", "Written.", "", 0, 0, [])])', fixture()).view
+  const [plot, piece] = [...container.querySelectorAll("article h3")].map((heading) => heading.className)
+  expect([plot?.includes("text-pane-title"), plot?.includes("line-clamp-2"), piece?.includes("text-ui"), piece?.includes("line-clamp-3")]).toEqual([true, true, true, true])
+})
+
+test("a Piece is the kit's Card holding a Meter for its checks and a Press that steps in", () => {
   const look = generic()
   const { container } = drawnLive('root = Stack("stack", [Piece("Rate limiter", "t-reed", "Carrying it to main.", "#482", 11, 12, [])])', fixture()).view
-  expect([classOf(container, "article"), classOf(container, "article h2"), classOf(container, '[role="progressbar"]'), ...pressLooks(container, ["Step in"])]).toEqual([look.card, look.title, look.meter, look.press])
+  expect([classOf(container, "article"), classOf(container, '[role="progressbar"]'), ...pressLooks(container, ["Step in"])]).toEqual([look.card, look.meter, look.press])
 })
 
 test("a Hold's two presses and a Need's Open are the kit's Press", () => {
