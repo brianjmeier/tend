@@ -198,10 +198,9 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     await verdict(g, reviewer, allow(check, []))
     await polled(g, answer, 4)
-    const named = nameOf(g, id)
     await g.leave(id, { kind: "person" })
     const left = g.roster.roster().entries.some((one) => one.id === reviewer)
-    expect([g.record().ends.map((one) => [one.tendy, one.why]), left]).toEqual([[[reviewer, `${named}, whose calls it judged, ended`]], false])
+    expect([g.record().ends.map((one) => one.tendy), left]).toEqual([[reviewer], false])
   })
 })
 

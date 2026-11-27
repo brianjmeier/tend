@@ -176,17 +176,22 @@ const counted = (tend: Tend, tendy: TendyId): Promise<unknown> =>
     return { reviewer: kept.reviewer, round: kept.round, checks: kept.checks + 1 }
   })
 
-const waited = async (tend: Tend, check: string, reviewer: TendyId, until: number): Promise<Answer> => {
+const reviewerWords = (tend: Tend, reviewer: TendyId): string => {
+  const name = getTendy(tend.roster(), reviewer)?.name
+  return name === undefined ? "Its reviewer" : `Its reviewer ${name}`
+}
+
+const waited = async (tend: Tend, check: string, reviewer: TendyId, said: string, until: number): Promise<Answer> => {
   const clock = tend.world.clock
   while (clock.now() < until) {
     const held = heldOf(await tend.store.get(`${CHECK}${reviewer}`))
     const own = held !== null && held.check === check
     if (own && held.verdict !== null) return settled(held.verdict)
-    if (getTendy(tend.roster(), reviewer) === null) return refusing(`Its reviewer ${reviewer} left before it answered, so the call is refused; the next check starts a new reviewer.`)
-    if (!own) return refusing(`Its reviewer ${reviewer} was handed a newer check before it answered this one, so the call is refused.`)
+    if (getTendy(tend.roster(), reviewer) === null) return refusing(`${said} left before it answered, so the call is refused; the next check starts a new reviewer.`)
+    if (!own) return refusing(`${said} was handed a newer check before it answered this one, so the call is refused.`)
     await sleep(clock, POLL_MS, tend.signal)
   }
-  return refusing(`Its reviewer ${reviewer} did not answer within ${WAIT_MS / 1000} s, so the call is refused.`)
+  return refusing(`${said} did not answer within ${WAIT_MS / 1000} s, so the call is refused.`)
 }
 
 export const reviewCall = async (tend: Tend, input: { readonly call: string; readonly reason: string; readonly helper: string; readonly needsWords: boolean }): Promise<Answer> => {
@@ -199,12 +204,13 @@ export const reviewCall = async (tend: Tend, input: { readonly call: string; rea
   const picked = await reviewerFor(tend, who.tendy, input.helper)
   if (picked.kind === "refused") return refusing(`No reviewer could be started, so the call is refused: ${picked.why}`)
   const key = `${CHECK}${picked.reviewer}`
+  const said = reviewerWords(tend, picked.reviewer)
   await tend.store.put(key, heldJson({ check: call.check, tendy: who.tendy, needsWords: input.needsWords, pressable: pressableOf(call.gated), verdict: null }))
   try {
     await counted(tend, who.tendy)
     const mailed = await tend.mail(picked.reviewer, checkWords(call, input, await toldChain(tend, who.tendy)))
-    if (mailed.kind === "refused") return refusing(`The check did not reach its reviewer ${picked.reviewer}, so the call is refused: ${mailed.refusal.why}`)
-    return await waited(tend, call.check, picked.reviewer, until)
+    if (mailed.kind === "refused") return refusing(`${said} was not reached by the check, so the call is refused: ${mailed.refusal.why}`)
+    return await waited(tend, call.check, picked.reviewer, said, until)
   } finally {
     await tend.store.update(key, (now) => (heldOf(now)?.check === call.check ? null : now))
   }
@@ -299,7 +305,7 @@ export const verdictCall = async (
 export const reviewerEnded = async (tend: Tend, tendy: TendyId): Promise<void> => {
   const key = `${REVIEWER}${tendy}`
   const kept = reviewingOf(await tend.store.get(key))
-  if (kept.reviewer !== null && getTendy(tend.roster(), kept.reviewer) !== null) await tend.end(kept.reviewer, `${tendy}, whose calls it judged, ended`)
+  if (kept.reviewer !== null && getTendy(tend.roster(), kept.reviewer) !== null) await tend.end(kept.reviewer, "The Tendy whose calls it judged ended")
   await tend.store.remove(key)
 }
 
