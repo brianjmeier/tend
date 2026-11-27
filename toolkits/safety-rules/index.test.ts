@@ -24,7 +24,9 @@ const ready = (g: Garden, tend: Tend, rules: Json): void => {
   homed(g, HOME)
 }
 
-const READ_ONLY_GIT = { says: "Read-only git is fine for everyone this month.", grants: { kind: "readOnlyGit" }, role: null, until: "2026-02-01T00:00:00.000Z" }
+const READ_ONLY_GIT = { says: "Read-only git is fine for everyone this month.", grants: { kind: "readOnlyGit" }, role: null, until: { kind: "at", at: "2026-02-01T00:00:00.000Z" } }
+
+const LAST_YEAR = { kind: "at", at: "2025-01-01T00:00:00.000Z" }
 
 const fieldOf = (answer: Answer | null, field: string): Json => {
   if (answer === null || answer.kind !== "done") throw new Error(`no done answer: ${JSON.stringify(answer)}`)
@@ -32,7 +34,7 @@ const fieldOf = (answer: Answer | null, field: string): Json => {
 }
 
 
-const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
+const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: { kind: "at", at: "" } }
 
 const declaredAs = (id: string) => {
   const declared = safetyRulesToolkit.settings.find((setting) => String(setting.id) === id)
@@ -45,7 +47,7 @@ test("the decisions are a list setting the person chooses on a garden, titled by
   expect([declared.default, declared.control.kind === "list" ? [declared.control.titledBy, declared.control.starts] : null]).toEqual([[], ["says", STARTS]])
 })
 
-test("a decision's fields say what they are: its words and its pattern are typed, what it grants and on what are chosen, its role is a role or every role, and until is a moment", () => {
+test("a decision's fields say what they are: its words and its pattern are typed, what it grants and on what are chosen, its role is a role or every role, it ends at a moment or never, and a row names which", () => {
   const { control } = declaredAs("safety-rules.decisions")
   const fields = control.kind === "list" ? control.fields : []
   expect(fields.map((field) => [field.path.join("."), field.label, field.control.kind])).toEqual([
@@ -54,9 +56,12 @@ test("a decision's fields say what they are: its words and its pattern are typed
     ["grants.on", "On", "select"],
     ["grants.pattern", "Pattern", "text"],
     ["role", "Role", "role"],
-    ["until", "Until", "moment"],
+    ["until.kind", "Ends", "select"],
+    ["until.at", "Until", "moment"],
   ])
   expect(fields.find((field) => field.path[0] === "role")?.control).toEqual({ kind: "role", none: "Every role" })
+  expect(fields.find((field) => field.path.join(".") === "until.kind")?.control).toEqual({ kind: "select", options: [{ value: "at", words: "Ends at a set time" }, { value: "never", words: "Does not end, until you remove it" }] })
+  expect(control.kind === "list" ? control.shows : null).toEqual([["until", "kind"]])
 })
 
 test("what a decision is on and its pattern apply only where it allows or refuses, for read-only git needs neither", () => {
@@ -68,7 +73,8 @@ test("what a decision is on and its pattern apply only where it allows or refuse
     ["grants.on", { path: ["grants", "kind"], is: ["allow", "refuse"] }],
     ["grants.pattern", { path: ["grants", "kind"], is: ["allow", "refuse"] }],
     ["role", null],
-    ["until", null],
+    ["until.kind", null],
+    ["until.at", { path: ["until", "kind"], is: ["at"] }],
   ])
 })
 
@@ -83,14 +89,14 @@ test("a new decision whose until names no zone is refused when written, in the w
   const { g } = planted()
   const declared = declaredAs("safety-rules.decisions")
   const whole = { id: declared.id, path: [], label: declared.label, value: [], control: declared.control }
-  const unzoned = { ...READ_ONLY_GIT, says: "Zoneless.", until: "2099-01-31T17:00:00" }
+  const unzoned = { ...READ_ONLY_GIT, says: "Zoneless.", until: { kind: "at", at: "2099-01-31T17:00:00" } }
   expect(() => g.write(whole, [READ_ONLY_GIT, unzoned])).toThrow(`item 2's Until: a moment is a date and a time with its zone, like 2027-01-31T17:00:00Z, and "2099-01-31T17:00:00" is not one`)
-  g.write(whole, [READ_ONLY_GIT, { ...unzoned, until: "2099-01-31T17:00:00+01:00" }])
+  g.write(whole, [READ_ONLY_GIT, { ...unzoned, until: { kind: "at", at: "2099-01-31T17:00:00+01:00" } }, { ...unzoned, says: "Endless.", until: { kind: "never" } }])
 })
 
 test("the decisions accept a list in which every item is a decision, one whose time has passed too", () => {
   const { refuses } = declaredAs("safety-rules.decisions")
-  const passed = { ...READ_ONLY_GIT, says: "Git was fine last year.", until: "2025-01-01T00:00:00.000Z" }
+  const passed = { ...READ_ONLY_GIT, says: "Git was fine last year.", until: LAST_YEAR }
   expect([refuses([]), refuses([READ_ONLY_GIT, passed, { ...READ_ONLY_GIT, role: "fixer" }])]).toEqual([null, null])
 })
 
@@ -108,7 +114,7 @@ test("the decisions call lists those in force for the caller's garden, and names
   const { g } = planted()
   const reader = g.wear("builder")
   expect(await reader.call("safety-rules.decisions", {})).toEqual(doneAll({ decisions: [], skipped: [] }))
-  const ended = { ...READ_ONLY_GIT, says: "Git was fine last year.", until: "2025-01-01T00:00:00.000Z" }
+  const ended = { ...READ_ONLY_GIT, says: "Git was fine last year.", until: LAST_YEAR }
   const forFixers = { ...READ_ONLY_GIT, says: "Fixers may read git.", role: "fixer" }
   g.choose("safety-rules.decisions", [READ_ONLY_GIT, ended, forFixers, { says: "No grants." }])
   expect(await reader.call("safety-rules.decisions", {})).toEqual(doneAll({ decisions: [READ_ONLY_GIT, forFixers], skipped: ['"No grants." (item 4) is skipped: until needs a date and time, like 2027-01-31T17:00:00Z'] }))
@@ -126,7 +132,7 @@ test("classify judges a command by the shared rules, the repository's own, and t
   expect(await classify("make deploy", "/garbled")).toEqual(doneAll({ answer: "allow", reason: "Matched make *" }))
   expect(await classify(`${HOME}/.config/tend/x.sh`, "/repo")).toEqual(doneAll({ answer: "refuse", reason: "Matched absolute deny ~/.config/tend/*" }))
   expect(await classify("git log -1", "/repo")).toEqual(doneAll({ answer: "review", reason: "No allow, deny or check rule matched." }))
-  g.choose("safety-rules.decisions", [{ ...READ_ONLY_GIT, until: "2025-01-01T00:00:00.000Z" }, { ...READ_ONLY_GIT, role: "fixer" }, "not a decision"])
+  g.choose("safety-rules.decisions", [{ ...READ_ONLY_GIT, until: LAST_YEAR }, { ...READ_ONLY_GIT, role: "fixer" }, "not a decision"])
   expect(await classify("git log -1", "/repo")).toEqual(doneAll({ answer: "review", reason: "No allow, deny or check rule matched." }))
   g.choose("safety-rules.decisions", [READ_ONLY_GIT])
   expect(await classify("git log -1", "/repo")).toEqual(doneAll({ answer: "allow", reason: `Decision "${READ_ONLY_GIT.says}": read-only git` }))

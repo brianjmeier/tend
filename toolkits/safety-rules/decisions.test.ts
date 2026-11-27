@@ -8,7 +8,7 @@ import { ruleOn, UNVOUCHED, type Answered } from "./rules"
 
 const UNTIL = "2026-02-01T00:00:00.000Z"
 
-const decision = (says: string, grants: Grants, role: string | null, until: string = UNTIL): Decision => ({ says, grants, role: role as RoleId | null, until })
+const decision = (says: string, grants: Grants, role: string | null, until: string = UNTIL): Decision => ({ says, grants, role: role as RoleId | null, until: { kind: "at", at: until } })
 
 const allowMake = (role: string | null): Decision => decision("make is fine", { kind: "allow", on: "command", pattern: "make *" }, role)
 
@@ -79,9 +79,18 @@ test("an item that is not a decision is skipped and named, and the others still 
   expect(readDecisions([])).toEqual({ decisions: [], skipped: [] })
 })
 
+test("a decision that does not end stands at any call's time; one kept with a bare time ends then, and one whose until is neither is skipped saying so", () => {
+  const never: Decision = { ...allowMake(null), until: { kind: "never" } }
+  const bare = { ...allowMake(null), says: "make was fine", until: "2026-01-05T10:00:00.000Z" }
+  const neither = { ...allowMake(null), says: "make is fine for a while", until: { kind: "soon" } }
+  const read = readDecisions([never, bare, neither])
+  expect(read).toEqual({ decisions: [never, { ...bare, until: { kind: "at", at: "2026-01-05T10:00:00.000Z" } }], skipped: ['"make is fine for a while" (item 3) is skipped: until is neither a time it ends at nor never'] })
+  expect([rule("make test", [never], undefined, "2999-01-01T00:00:00.000Z").kind, rule("make test", read.decisions.slice(1), undefined, "2026-01-05T10:00:00.000Z").kind]).toEqual(["ruled", "review"])
+})
+
 test("a decision kept with an until that names no zone is still read and in force", () => {
   const unzoned = { ...allowMake(null), until: "2099-01-31T17:00:00" }
-  expect(readDecisions([unzoned])).toEqual({ decisions: [unzoned], skipped: [] })
+  expect(readDecisions([unzoned])).toEqual({ decisions: [{ ...unzoned, until: { kind: "at", at: "2099-01-31T17:00:00" } }], skipped: [] })
   expect(rule("make test", readDecisions([unzoned]).decisions).kind).toBe("ruled")
 })
 

@@ -6,7 +6,7 @@ import { callerIn, command, commands, HOME, programCall } from "./calls"
 import type { Decision, Grants } from "./decisions"
 import { DELEGATE, GIT_FILES, PLANTED, ruleOn, type Answered, type Rules } from "./rules"
 
-const decision = (says: string, grants: Grants, role: string | null): Decision => ({ says, grants, role: role as RoleId | null, until: "2026-02-01T00:00:00.000Z" })
+const decision = (says: string, grants: Grants, role: string | null): Decision => ({ says, grants, role: role as RoleId | null, until: { kind: "at", at: "2026-02-01T00:00:00.000Z" } })
 
 const NO_RULES = commands([], [], [], [])
 

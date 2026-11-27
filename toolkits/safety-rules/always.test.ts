@@ -1,14 +1,12 @@
 import { expect, test } from "bun:test"
 
-import { defineRole, doneAll, stampOf, type Answer, type CheckId, type Gated, type GatedCall, type Json, type Tend } from "tend"
+import { defineRole, doneAll, type Answer, type CheckId, type Gated, type GatedCall, type Json, type Tend } from "tend"
 import { garden } from "tend/testing"
 
 import { PERSON_ONLY, READS_AS_PATTERN } from "./always"
 import safetyRulesToolkit from "./index"
 
 const HOME = "/Users/person"
-
-const YEAR_MS = 365 * 24 * 60 * 60 * 1000
 
 const planted = () => {
   const builder = defineRole({ id: "builder", tools: ["safety-rules.alwaysAllow"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
@@ -50,14 +48,14 @@ test("a call a deny rule covers is refused, since a decision does not outweigh a
   expect(refusedWith(await always(person, builderTend, command("rm -r build")))).toEqual(["invalid", "A decision cannot let this exact call through (Matched rm -r *), so nothing was kept. Allow it once instead."])
 })
 
-test("a plain call answers the decision that allows exactly it, for every role, until a year from the clock's now", async () => {
-  const { g, builderTend, person } = planted()
+test("a plain call answers the decision that allows exactly it, for every role, and does not end", async () => {
+  const { builderTend, person } = planted()
   const answer = await always(person, builderTend, command("make deploy-docs"))
   const decision: Json = {
     says: "Always allow make deploy-docs, as the person answered when Safety refused it",
     grants: { kind: "allow", on: "command", pattern: "make deploy-docs" },
     role: null,
-    until: stampOf(g.clock.now() + YEAR_MS),
+    until: { kind: "never" },
   }
   expect(answer).toEqual(doneAll({ decision }))
 })
