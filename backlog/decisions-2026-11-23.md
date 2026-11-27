@@ -1042,6 +1042,9 @@ in `kit-FIXES-REPORT.md`. Numbers in brackets are the review's findings.
 | FD-R10 | Whether Moss, Bracken and Lichen stay among the names a Tendy can be given, though none is a tree, a flower or a herb | "all 4 decisions are fine as your lean" | They stay; Moss is one of the design's names. |
 | FD-R11 | What a person is told when Safety refuses a call | "all 4 decisions are fine as your lean" | A refusal raises an ask on the Tendy it blocked, answered with allow once, always allow or refuse, so it shows under Needs you and Next. Not built yet. |
 | FD-R12 | Where the databases Tendies hold are shown | "all 4 decisions are fine as your lean" | A Databases region on Home and on any garden that holds one: each database, who holds it and its state. Not built yet. |
+| FD-R13 | Safety on a Home with no reviewer set up, where every shell call was refused | "make setting up safety as part of the home onboarding. If the user skips, safety is off. Allows everything." | Setting up Safety is a step of Home's first run. Skipped, Safety lets every call through. A Home that already runs keeps what it has. Not built yet. |
+| FD-R14 | The "Always running" section of a lead's garden, a count by role of the Tendies its cards already show | "drop it." | Gone from the garden Tend ships; the Running part stays in the kit. |
+| FD-R15 | The tab strip standing inside the pane under a path that describes only one tab | "option 1" | The path moves into the pane, under the tabs and above the garden's title; each split pane has its own; the top bar keeps what belongs to the window. Not built yet. |
 
 From the render layer plan (`render-PLAN.md`, "The owner's rulings"):
 
