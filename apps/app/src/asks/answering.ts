@@ -3,7 +3,7 @@ import { useRef, useState } from "react"
 import type { AskReply } from "../../../../packages/protocol/src/index"
 import { chose, NOTHING_CHOSEN, repliesOf, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, Acts, AskQuestionView, AskView } from "../../../../packages/view/src/index"
-import { useWaitEnds } from "../regions/wait-ends"
+import { useWaitEnds } from "./wait-ends"
 
 export const tagOf = (target: EventTarget): string => (target instanceof HTMLElement ? target.tagName : "")
 
