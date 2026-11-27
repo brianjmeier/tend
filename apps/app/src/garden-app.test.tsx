@@ -1981,6 +1981,13 @@ describe("the design's keys", () => {
     expect(callsTo(client, "tendies.stop")).toHaveLength(1)
   })
 
+  test("the talk panel opens with the focus in its composer", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    fireEvent.click(await waitFor(() => within(frameOf()).getByRole("button", { name: "Say something to juniper" })))
+    const box = await within(body().getByRole("dialog", { name: "Talking to juniper" })).findByRole("textbox", { name: "Message" })
+    await waitFor(() => expect(document.activeElement).toBe(box))
+  })
+
   test("in the talk panel Esc stops the live run and the panel stays; with nothing running Esc puts talk away", async () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "moss" }))

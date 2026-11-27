@@ -37,6 +37,14 @@ test("pressing the talk field opens the talk with that Tendy over a dimmed garde
   expect(view.queryByRole("dialog")).toBeNull()
 })
 
+test("while talk is open the bar holds no second field, Start a Tendy and Stop stay, and putting talk away puts the field back with the focus in it", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on")])])])', fixture(), at("t-moss"))
+  fireEvent.click(view.getByRole("button", { name: "Say something to moss" }))
+  expect([view.queryByRole("button", { name: "Say something to moss" }), view.getByRole("button", { name: "Start a Tendy" }) !== null, view.container.querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([null, true, true])
+  fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "Put away" }))
+  expect(document.activeElement).toBe(view.getByRole("button", { name: "Say something to moss" }))
+})
+
 test("with talk off a Tendy has no talk field", () => {
   const { view } = drawnLive('root = Stack("stack", [Tendy("off")])', fixture())
   expect(view.queryByRole("button", { name: /^Say something/ })).toBeNull()

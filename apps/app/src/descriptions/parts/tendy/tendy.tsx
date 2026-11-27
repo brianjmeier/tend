@@ -32,7 +32,7 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
   const over = useShellOver()
   const name = useId()
   const panel = useRef<HTMLDivElement | null>(null)
-  useEffect(() => panel.current?.focus(), [])
+  useEffect(() => (panel.current?.querySelector<HTMLElement>("textarea, input") ?? panel.current)?.focus(), [])
   const awayOnEscape = closesOnEscape(onAway, NOTHING_MORE)
   return (
     <>
@@ -46,7 +46,7 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
         onKeyDown={(event) => {
           if (!event.defaultPrevented) awayOnEscape(event)
         }}
-        className={cx("flex h-[min(70vh,640px)] min-h-0 w-full max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "" : "absolute bottom-full left-2 mb-2")}
+        className={cx("flex max-h-[min(70vh,640px)] min-h-0 w-full max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "" : "absolute bottom-full left-2 mb-2")}
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h2 id={name} className="m-0 text-row-title font-semibold text-ink">
@@ -68,9 +68,15 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
   const seats = useSeats()
   const [talking, setTalking] = useState(false)
   const field = useRef<HTMLButtonElement | null>(null)
-  const away = () => {
-    setTalking(false)
+  const returning = useRef(false)
+  useEffect(() => {
+    if (talking || !returning.current) return
+    returning.current = false
     field.current?.focus()
+  }, [talking])
+  const away = () => {
+    returning.current = true
+    setTalking(false)
   }
   return (
     <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
@@ -80,7 +86,7 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
         <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{here.tendy.name}</b>
         <span className="text-meta text-muted">{here.who.role}</span>
       </div>
-      {talk ? (
+      {talk && !talking ? (
         <button
           ref={field}
           type="button"
