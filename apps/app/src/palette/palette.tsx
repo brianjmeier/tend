@@ -207,8 +207,6 @@ export function JumpPalette({
               <span className="inline-flex items-center gap-1">
                 <Kbd>{printedFor("beside")}</Kbd> open beside
               </span>
-              <span className="flex-1" />
-              <span>{view.title}</span>
             </>
           }
         />

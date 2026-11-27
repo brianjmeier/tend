@@ -55,7 +55,7 @@ const options = (): string[] => [...document.querySelectorAll('[role="option"]')
 const selectedText = (): string | null => document.querySelector('[role="option"][aria-selected="true"]')?.textContent ?? null
 
 describe("the palette dialog", () => {
-  test("opens on its title, with the field focused, its rows grouped under their section, and its foot repeating the title", async () => {
+  test("opens on its title, with the field focused, its rows grouped under their section, and its foot naming its keys without the title again", async () => {
     const { view, field } = shown()
     const dialog = view.getByRole("dialog", { name: "Jump to a garden or a Tendy" })
     expect(dialog.getAttribute("aria-modal")).toBe("true")
@@ -63,7 +63,8 @@ describe("the palette dialog", () => {
     expect(within(view.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Start a Tendyin Home", "ArchiveRestore or delete what was archived", "HealthEach machine's build, start and what went wrong", "Split rightHome in a second pane", "Open in its own windowHome in a window of its own"])
     expect(within(view.getByRole("group", { name: "Tendies" })).getAllByRole("option")[1]!.textContent).toBe("mossBuilder · in Home")
     expect((field() as HTMLInputElement).placeholder).toBe("A Tendy's name, or Start a Tendy")
-    expect(dialog.textContent!.endsWith("↑↓ move↵ run⌘↵ open besideJump to a garden or a Tendy")).toBe(true)
+    expect(dialog.textContent!.endsWith("↑↓ move↵ run⌘↵ open beside")).toBe(true)
+    expect(dialog.textContent!.split("Jump to a garden or a Tendy").length).toBe(2)
   })
 
   test("typing narrows the rows, and bolds the letters that matched", () => {
