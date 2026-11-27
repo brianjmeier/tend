@@ -18,7 +18,6 @@ import { FoldersHere } from "./parts/folderpick/folderpick"
 import { Hides } from "./parts/overlay/covering"
 import { RoutesHere, type RoutesOffered } from "./parts/routefield/routefield"
 import { OverlaysIn, type Place } from "./place"
-import { Arranging, FootRoom, Surfacing, type Arranged, type Surfaces } from "./room"
 import { SeatsIn, type Seats } from "./seats"
 import { Naming, type Renaming } from "./name-in-place"
 
@@ -99,9 +98,6 @@ export type Drawn = {
   readonly covered: Covered
   readonly frame: FrameHeld
   readonly offers: Offers
-  readonly surfaces: Surfaces
-  readonly arranged: Arranged
-  readonly footRoom: number
   readonly listing: Listing
   readonly renaming: Renaming | null
 }
@@ -144,19 +140,13 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
             <OverlaysIn place={ports.place}>
               <Hides.Provider value={{ hidden: hiddenAt === text, hide: () => setHiddenAt(text) }}>
                 <CoveredIn covered={ports.covered}>
-                  <Surfacing.Provider value={ports.surfaces}>
-                    <Arranging.Provider value={ports.arranged}>
-                      <FootRoom.Provider value={ports.footRoom}>
-                        <Offered offers={ports.offers}>
-                          <Naming.Provider value={{ renaming: ports.renaming }}>
-                            <Framed frame={ports.frame}>
-                              <Description text={text} onDo={ports.toTendy} />
-                            </Framed>
-                          </Naming.Provider>
-                        </Offered>
-                      </FootRoom.Provider>
-                    </Arranging.Provider>
-                  </Surfacing.Provider>
+                  <Offered offers={ports.offers}>
+                    <Naming.Provider value={{ renaming: ports.renaming }}>
+                      <Framed frame={ports.frame}>
+                        <Description text={text} onDo={ports.toTendy} />
+                      </Framed>
+                    </Naming.Provider>
+                  </Offered>
                 </CoveredIn>
               </Hides.Provider>
             </OverlaysIn>

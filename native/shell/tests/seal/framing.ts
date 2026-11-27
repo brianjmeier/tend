@@ -82,9 +82,6 @@ const portsIn = (place: Place, toTendy: (pressed: Pressed) => void): Ports =>
     covered: NOTHING_COVERED,
     frame: { kind: "own" },
     offers: { folders: FOLDERS, routes: ROUTES },
-    surfaces: { conversation: () => null },
-    arranged: "grid",
-    footRoom: 0,
     listing: NO_FOLDS,
     renaming: null,
   })
@@ -208,7 +205,7 @@ const measureKit = async () => {
               seats: KIT_SEATS,
               children: createElement(OverlaysIn, {
                 place: IN_THE_BOX,
-                children: createElement(ListingKept, { current: null, children: createElement(Surfacing.Provider, { value: boxed.surfaces }, createElement(GardenBoard, { board, presses: PRESSES, seat: null, onSeat: () => {}, arranged })) }),
+                children: createElement(ListingKept, { current: null, children: createElement(Surfacing.Provider, { value: { conversation: () => null } }, createElement(GardenBoard, { board, presses: PRESSES, seat: null, onSeat: () => {}, arranged })) }),
               }),
             }),
           }),

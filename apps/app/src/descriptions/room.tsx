@@ -22,3 +22,15 @@ export const useArranged = (): Arranged => held(useContext(Arranging), "How a bo
 export const useFootRoom = (): number => held(useContext(FootRoom), "The room a region's foot takes is handed in where it is drawn.")
 
 export const useSurfaces = (): Surfaces => held(useContext(Surfacing), "What a conversation draws is handed in where it is drawn.")
+
+const NO_CONVERSATION: Surfaces = { conversation: () => null }
+
+export function InADescription({ children }: { readonly children: ReactNode }) {
+  return (
+    <Surfacing.Provider value={NO_CONVERSATION}>
+      <Arranging.Provider value="grid">
+        <FootRoom.Provider value={0}>{children}</FootRoom.Provider>
+      </Arranging.Provider>
+    </Surfacing.Provider>
+  )
+}

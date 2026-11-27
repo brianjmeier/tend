@@ -64,9 +64,6 @@ export const portsFor = (live: Moment, presses: Presses, toTendy: (pressed: Pres
     covered: NOTHING_COVERED,
     frame: { kind: "own" },
     offers: { folders: null, routes: null },
-    surfaces: { conversation: () => null },
-    arranged: "grid",
-    footRoom: 0,
     listing: NO_FOLDS,
     renaming: null,
   })

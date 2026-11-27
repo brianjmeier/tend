@@ -62,7 +62,6 @@ import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
 import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach"
 import { useFrameActs, useFrameState } from "./descriptions/frame-state"
-import type { Surfaces } from "./descriptions/room"
 import { nearestWaiting, type Waiting } from "./frame/next"
 import { NextDialog } from "./frame/next-dialog"
 import { ThemePress } from "./frame/theme-press"
@@ -153,8 +152,6 @@ const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
 const NOTHING_TOLD = (): void => {}
 
 const NOTHING_OFFERED: Offers = { folders: null, routes: null }
-
-const NO_CONVERSATION: Surfaces = { conversation: () => null }
 
 type Nexting = { readonly kind: "closed" } | { readonly kind: "open"; readonly waiting: Waiting | null }
 
@@ -315,9 +312,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     covered,
     frame: held,
     offers: NOTHING_OFFERED,
-    surfaces: NO_CONVERSATION,
-    arranged: "grid",
-    footRoom: 0,
     listing,
     renaming,
   })

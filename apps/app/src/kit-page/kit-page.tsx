@@ -119,9 +119,6 @@ export function KitPage() {
     covered: NOTHING_COVERED,
     frame: { kind: "own" },
     offers: { folders: KIT_FOLDERS, routes: KIT_ROUTES },
-    surfaces: { conversation: () => null },
-    arranged: "grid",
-    footRoom: 0,
     listing,
     renaming: null,
   })
