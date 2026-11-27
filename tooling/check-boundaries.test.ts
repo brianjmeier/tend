@@ -285,6 +285,7 @@ test("OpenUI is read by the kit's language module and drawn by the app's descrip
     "packages/kit/src/check.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
     "packages/kit/src/part.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
     "packages/tend/src/describe.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
+    "packages/tend/src/describe.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports @openuidev/lang-core",
   ])
 })
 

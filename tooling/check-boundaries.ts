@@ -98,6 +98,9 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const drawingAdapter = "apps/app/src/descriptions"
   const isOpenUi = (specifier: string) => specifier.startsWith("@openuidev/")
   const readsOpenUi = (name: string) => name === languageAdapter || name.startsWith(`${drawingAdapter}/`)
+  const carriedSdk = (name: string) => ["packages/tend/src/", "packages/protocol/src/", "packages/world/src/"].some((folder) => name.startsWith(folder))
+  const leftBehind = (specifier: string) => isOpenUi(specifier) || specifier === "zod" || specifier.startsWith("zod/")
+  const sdkCarries = (name: string, imported: string) => `${name}: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports ${imported}`
   const cloudflareAdapter = ["apps/relay/src/worker.ts", "apps/relay/src/alarm.ts"]
   const theAdapter = `the relay's Cloudflare adapter (${cloudflareAdapter.join(", ")})`
   const isCloudflare = (specifier: string) => /^(cloudflare:|@cloudflare\/|wrangler(\/|$)|miniflare(\/|$))/.test(specifier)
@@ -113,6 +116,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
       if (name.startsWith("packages/kit/") && isReact(specifier)) violations.push(`${name}: the kit is read without React, and this imports ${specifier}`)
       if (isOpenUi(specifier) && !readsOpenUi(name)) violations.push(`${name}: OpenUI is read by ${languageAdapter} and drawn by ${drawingAdapter} alone, and this imports ${specifier}`)
+      if (carriedSdk(name) && leftBehind(specifier)) violations.push(sdkCarries(name, specifier))
       if (isMermaid(specifier) && name !== mermaidLoader) violations.push(`${name}: only ${mermaidLoader} may import ${specifier}`)
       const inAdapter = cloudflareAdapter.includes(name)
       if (isCloudflare(specifier) && !inAdapter) violations.push(`${name}: only ${theAdapter} may import ${specifier}`)
@@ -126,6 +130,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       const targetName = relative(root, target)
       if (!typeOnly) edges.push(target)
       if (cloudflareAdapter.includes(targetName) && !cloudflareAdapter.includes(name)) violations.push(`${name}: imports ${targetName}, which only Cloudflare runs`)
+      if (carriedSdk(name) && targetName.startsWith("packages/kit/")) violations.push(sdkCarries(name, targetName))
       if (name.startsWith("packages/") && targetName.startsWith("apps/")) violations.push(`${name}: shared code imports application ${targetName}`)
       if (name.startsWith("packages/kit/") && targetName.startsWith("packages/renderer/")) violations.push(`${name}: public kit imports application renderer ${targetName}`)
       if (name.startsWith("apps/daemon/") && /^apps\/(desktop|mobile|relay)\//.test(targetName)) violations.push(`${name}: daemon imports another runtime ${targetName}`)
