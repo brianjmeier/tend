@@ -9,23 +9,9 @@ import { RoleChip } from "../../../regions/role-chip"
 import { Reading, tendyIn, whoIn } from "../../live"
 import { gardenLineOf } from "../../../../../../packages/view/src/fill"
 import { drawn } from "../drawing"
-import { PressButton } from "../press/press"
 import { HEAD_SPOT, NameInPlace } from "../../name-in-place"
-import { KeyHint } from "../../../shell/key-hint"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
-
-const RENAME = "Rename"
-
-function Rename({ onPress }: { readonly onPress: () => void }) {
-  const offers = useOffered()
-  if (!offers.tendTendies) return null
-  return (
-    <PressButton look="plain" glyph="pencil" word={RENAME} onPress={onPress}>
-      <KeyHint command="rename" />
-    </PressButton>
-  )
-}
 
 export function PageHead({ title, under, ends }: { readonly title: ReactNode; readonly under: ReactNode; readonly ends: ReactNode }) {
   const corner = useCorner()
@@ -77,12 +63,7 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
               <Folder data={live.data} garden={tendy.id} />
             </p>
           }
-          ends={
-            <>
-              <Rename onPress={() => void live.act({ kind: "rename", tendy: tendy.id, spot: HEAD_SPOT })} />
-              {held(props.children)}
-            </>
-          }
+          ends={held(props.children)}
         />
       )
     }}
