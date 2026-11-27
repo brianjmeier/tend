@@ -2227,11 +2227,11 @@ describe("a security blocker's lock on a Tendy's model lasts its program session
     await b.stop()
   })
 
-  test("going back to an earlier message clears it, and the Tendy wants its map's start again", async () => {
+  test("going back to an earlier message keeps it, and the Tendy still wants the careful model after it relaunches", async () => {
     const b = await bench(fakeWorld(FAKE_START), GUARDED)
     const { tendy, second, locked } = await blocked(b)
     const back = await b.roster.goBack(tendy, second, PERSON)
-    expect([back.kind, locked, onSecond(b, tendy)]).toEqual(["done", expect.objectContaining({ kind: "move", to: { ...FIRST, model: CAREFUL } }), expect.objectContaining({ kind: "move", to: FIRST })])
+    expect([back.kind, b.program.launches().length, locked, onSecond(b, tendy)]).toEqual(["done", 2, expect.objectContaining({ kind: "move", to: { ...FIRST, model: CAREFUL } }), locked])
     await b.stop()
   })
 })
