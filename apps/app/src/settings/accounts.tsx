@@ -9,6 +9,7 @@ import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
+import { ProgramMark } from "../kit/program-mark"
 import { useAccounts } from "./use-accounts"
 
 export type AccountCalls = {
@@ -168,9 +169,7 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
   return (
     <section aria-label={`${program} accounts`} data-account-program={program}>
       <div className={ROW}>
-        <span className="text-faint">
-          <Icon name="users" size={13} />
-        </span>
+        <ProgramMark kind={adapter} size={14} />
         <span className="min-w-0 flex-1 truncate font-medium">{program}</span>
         {adapter === program ? null : <span className={MARK}>{adapter}</span>}
       </div>
