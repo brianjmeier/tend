@@ -77,9 +77,9 @@ export type Placed = Omit<Standing, "warnedOff" | "wanted">
 export type Crossing = { readonly role: RoleId; readonly ladder: LadderName; readonly why: string }
 
 export const crossingWords = (crossing: Crossing): string =>
-  `The ladder ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the ladder or change the rung.`
+  `The Accounts map ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the map or change the card.`
 
-export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and name it in a ladder under Models, in the garden's settings."
+export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and put it on an Accounts map under Fallbacks, in the garden's settings."
 
 const pickedCredential = (credential: PickedCredential): Credential => (credential.kind === "own" ? credential : { kind: credential.kind, name: CredentialName.spelled(credential.name) })
 
@@ -267,19 +267,20 @@ export const models = (options: ModelsOptions): Models => {
     const pair = ladderOf(garden, gardensAround(garden), role, fence, pin)
     const ladder = pair?.accounts ?? null
     if (pair === null || ladder === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
+    if (ladder.cards.length === 0) return hold(garden, role, `The Accounts map ${ladder.name} has no card yet: add an account to it under Fallbacks.`)
     const fenced = orderOf(walkOf(pair, fence, () => true), null)
     const walked = fenced.filter((rung) => toolsRefusal(garden, role, rung.program) === null)
     const unfit = fenced[0] === undefined ? null : toolsRefusal(garden, role, fenced[0].program)
-    if (walked.length === 0 && unfit !== null) return hold(garden, role, `No rung of the ladder ${ladder.name} can run the role ${role}: ${unfit}.`)
+    if (walked.length === 0 && unfit !== null) return hold(garden, role, `No card of the Accounts map ${ladder.name} can run the role ${role}: ${unfit}.`)
     const first = walked.find((rung) => usable(garden, rung.program).kind !== "elsewhere") ?? walked[0] ?? null
     if (first === null) {
-      return hold(garden, role, `Every rung of the ladder ${ladder.name} is refused on this machine for the role ${role}: the role's fence refuses them. Change the ladder or the fence in Settings › Models.`)
+      return hold(garden, role, `Every card of the Accounts map ${ladder.name} is refused on this machine for the role ${role}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`)
     }
     const use = usable(garden, first.program)
-    if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The ladder ${ladder.name} starts the role ${role} on ${first.program}, and ${use.why}.`) }
+    if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${ladder.name} starts the role ${role} on ${first.program}, and ${use.why}.`) }
     const credential = first.credential
     if (credential.kind !== "own" && !has(accountOf(first))) {
-      return { kind: "refused", refusal: refusal("invalid", `The ladder ${ladder.name} starts the role ${role} on ${first.program} with the ${KIND_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(first.program, credential)}, or change the rung.`) }
+      return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${ladder.name} starts the role ${role} on ${first.program} with the ${KIND_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(first.program, credential)}, or change the card.`) }
     }
     return { kind: "route", route: first }
   }
@@ -351,7 +352,7 @@ export const models = (options: ModelsOptions): Models => {
     const was = kept(tendy).pin
     if (was === null) return refused("invalid", `${tendy} is not pinned.`)
     if (servingOf(maps(gardenOf(tendy)), role, aroundOf(tendy), fenceOf(role)).accounts === null) {
-      return refused("invalid", `${tendy} stays pinned: no ladder in this garden serves the role ${role}, so unpinned it would have no route. Name the role in a ladder under Models first, or pin it on another route.`)
+      return refused("invalid", `${tendy} stays pinned: no Accounts map in this garden serves the role ${role}, so unpinned it would have no route. Apply an Accounts map to the role under Fallbacks first, or pin it on another route.`)
     }
     await keep(tendy, (kept) => ({ ...kept, pin: null, wanted: null }))
     return doneAll({ unpinned: pinWords(was.on), by })

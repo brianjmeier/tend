@@ -1,4 +1,4 @@
-import { CardId, LadderName, LIMIT_KINDS, limitOf, modelOfTarget, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, CardId, LadderName, LIMIT_KINDS, limitOf, modelOfTarget, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 
@@ -66,7 +66,7 @@ export const crossingOfAccounts = (accounts: AccountsMap, fence: Fence): string 
   const crossings = accounts.cards.flatMap((card) =>
     card.serves.flatMap((target) => {
       const why = fenceRefuses(fence, servedRoute(card, modelOfTarget(target), null))
-      return why === null ? [] : [`the card ${card.id} (${card.program}): ${why}`]
+      return why === null ? [] : [`the card ${accountCardWords(card)}: ${why}`]
     }),
   )
   return crossings[0] ?? null

@@ -504,7 +504,7 @@ describe("pins", () => {
     const setup = standard()
     setup.fences.set(BUILDER, { ...ANYTHING, programs: [CLAUDE] })
     const { models } = await bench(setup)
-    expect(models().crossings(GARDEN)).toEqual([{ role: BUILDER, ladder: LadderName.spelled("main"), why: "the card account-2 (pi): the program pi is outside its fence" }])
+    expect(models().crossings(GARDEN)).toEqual([{ role: BUILDER, ladder: LadderName.spelled("main"), why: "the card pi · key tag two: the program pi is outside its fence" }])
   })
 })
 
