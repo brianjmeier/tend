@@ -110,4 +110,16 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect(starts()).toEqual([])
   })
 
+  test("a moved head tells the living Reviewer the work changed and starts none; once that Reviewer has ended, the next moved head starts a new one, and the same head again starts no third", async () => {
+    const { g, look, starts, living, reviewer } = await reviewerOn()
+    await look([opened(7, 2, KIM)])
+    const toldOnce = g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
+    await g.leave(reviewer, { kind: "tendy", tendy: g.home })
+    await look([opened(7, 2, KIM)])
+    const afterEnded = starts().length
+    await look([opened(7, 3, KIM)])
+    await look([opened(7, 3, KIM)])
+    expect([toldOnce, afterEnded, starts().length, living().length]).toEqual([[changedLetter], 1, 2, 1] as never)
+  })
+
 })
