@@ -9,10 +9,9 @@ import { browserClock } from "../src/browser-clock"
 import { browserScroll, browserVisibility } from "../src/browser-window"
 import { useDrafting } from "../src/comments/book"
 import { startNotes, storageKeeps } from "../src/descriptions/starts"
-import { WindowGiven } from "../src/descriptions/window"
+import { windowOf, WindowGiven } from "../src/descriptions/window"
 import { WINDOW_REACH } from "../src/kit/offered"
 import { usePageBook } from "../src/pages/context"
-import { NO_TENDY_REFS } from "../src/transcript/tendy-refs"
 
 const timers = browserClock
 
@@ -27,17 +26,19 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
   const pages = usePageBook(call, [])
   return (
     <WindowGiven
-      window={{
+      window={windowOf({
         granted: WINDOW_REACH,
         timers,
-        words: { open: () => {}, copy: () => Promise.reject(new Error(NOTHING_HANDED_IN)), file: async () => ({ kind: "refused", why: NOTHING_HANDED_IN }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null },
-        comments: { drafting, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: timers.now(), viewer: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language }, aim: null, aimAt: () => {}, spend: () => {} },
+        outside: { open: () => {}, copy: () => Promise.reject(new Error(NOTHING_HANDED_IN)), file: async () => ({ kind: "refused", why: NOTHING_HANDED_IN }) },
+        notice: () => {},
+        comments: { drafting, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: timers.now(), viewer: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language } },
+        aims: { kind: "none" },
         downloads: null,
         scroll: browserScroll,
         visibility: browserVisibility,
         pages,
         startNotes: starts,
-      }}
+      })}
     >
       {children}
     </WindowGiven>

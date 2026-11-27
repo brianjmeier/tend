@@ -7,7 +7,7 @@ import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
 import { pressesOf, type Answering, type Presses } from "../descriptions/acts"
 import { NOTHING_COVERED } from "../descriptions/covered"
-import { portsOf, Surface, type Ports, type Pressed } from "../descriptions/description"
+import { Surface, type Ports, type Pressed } from "../descriptions/description"
 import { useFolds } from "../descriptions/listing"
 import { useWindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW, type Moment } from "../descriptions/live"
@@ -110,7 +110,8 @@ export function KitPage() {
   const listing = useFolds(null)
   const live: Moment = { data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }
   const kitPortsOf = (part: Part): Ports =>
-    portsOf(window, {
+    ({
+    window,
     live,
     presses,
     toTendy: (one) => setPressed(toldWords(part, one)),

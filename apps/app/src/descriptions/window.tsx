@@ -1,12 +1,14 @@
-import { createContext, useContext, type ReactNode } from "react"
+import { createContext, useContext, type Dispatch, type ReactNode, type SetStateAction } from "react"
 
-import { CommentsContext, type Commenting } from "../comments/context"
+import { CommentsContext, type Aim, type Commenting } from "../comments/context"
 import { DownloadsShelf, type DownloadsView } from "../files/downloads"
 import { ReachContext, type GardenReach } from "../kit/offered"
 import { TimersContext, type Timers } from "../kit/timers"
 import { PagesContext } from "../pages/context"
 import type { PageBook } from "../pages/book"
-import { WordsContext, type Words } from "../transcript/markdown"
+import type { Notice } from "../kit/refusal"
+import { WordsContext, type Outside, type Words } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { ScrollContext, type Scroll } from "../transcript/scroll"
 import { VisibilityContext, type Visibility } from "../transcript/visibility"
 import { StartNotesContext, type StartNotes } from "./starts"
@@ -22,6 +24,39 @@ export type WindowPorts = {
   readonly pages: PageBook
   readonly startNotes: StartNotes
 }
+
+export type Aims = { readonly kind: "kept"; readonly aim: Aim | null; readonly keep: Dispatch<SetStateAction<Aim | null>> } | { readonly kind: "none" }
+
+export type WindowFacts = {
+  readonly granted: GardenReach
+  readonly timers: Timers
+  readonly outside: Outside
+  readonly notice: (notice: Notice) => void
+  readonly comments: Omit<Commenting, "aim" | "aimAt" | "spend">
+  readonly aims: Aims
+  readonly downloads: DownloadsView | null
+  readonly scroll: Scroll
+  readonly visibility: Visibility
+  readonly pages: PageBook
+  readonly startNotes: StartNotes
+}
+
+const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
+  if (aims.kind === "none") return { aim: null, aimAt: () => {}, spend: () => {} }
+  return { aim: aims.aim, aimAt: aims.keep, spend: (spent) => aims.keep((held) => (held === spent ? null : held)) }
+}
+
+export const windowOf = (facts: WindowFacts): WindowPorts => ({
+  granted: facts.granted,
+  timers: facts.timers,
+  words: { ...facts.outside, notice: facts.notice, tendies: NO_TENDY_REFS, machine: null },
+  comments: { ...facts.comments, ...aimsOf(facts.aims) },
+  downloads: facts.downloads,
+  scroll: facts.scroll,
+  visibility: facts.visibility,
+  pages: facts.pages,
+  startNotes: facts.startNotes,
+})
 
 const Windowed = createContext<WindowPorts | null>(null)
 

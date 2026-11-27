@@ -89,7 +89,8 @@ export type FrameHeld = { readonly kind: "own" } | { readonly kind: "inside"; re
 
 export type Offers = { readonly folders: FoldersOn | null; readonly routes: RoutesOffered | null }
 
-export type Drawn = {
+export type Ports = {
+  readonly window: WindowPorts
   readonly live: Moment
   readonly presses: Presses
   readonly toTendy: (pressed: Pressed) => void
@@ -102,9 +103,6 @@ export type Drawn = {
   readonly renaming: Renaming | null
 }
 
-export type Ports = Drawn & { readonly window: WindowPorts }
-
-export const portsOf = (window: WindowPorts, drawn: Drawn): Ports => ({ ...drawn, window })
 
 function Framed({ frame, children }: { readonly frame: FrameHeld; readonly children: ReactNode }) {
   if (frame.kind === "own") return <OwnFrame>{children}</OwnFrame>

@@ -10,14 +10,14 @@ import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake
 import { answersOn } from "../../../../apps/app/src/answers"
 import { pressesOf } from "../../../../apps/app/src/descriptions/acts"
 import { NOTHING_COVERED } from "../../../../apps/app/src/descriptions/covered"
-import { portsOf, Surface, type Ports, type Pressed } from "../../../../apps/app/src/descriptions/description"
+import { Surface, type Ports, type Pressed } from "../../../../apps/app/src/descriptions/description"
 import { boardIn, GARDEN_IN_VIEW, LiveData, type Moment } from "../../../../apps/app/src/descriptions/live"
 import { ListingKept, type Listing } from "../../../../apps/app/src/descriptions/listing"
 import { IN_THE_WINDOW, OverlaysIn, type Place } from "../../../../apps/app/src/descriptions/place"
 import { Surfacing } from "../../../../apps/app/src/descriptions/room"
 import { SeatsIn } from "../../../../apps/app/src/descriptions/seats"
 import { startNotes } from "../../../../apps/app/src/descriptions/starts"
-import { WindowGiven, type WindowPorts } from "../../../../apps/app/src/descriptions/window"
+import { windowOf, WindowGiven } from "../../../../apps/app/src/descriptions/window"
 import type { RoutesOffered } from "../../../../apps/app/src/descriptions/parts/routefield/routefield"
 import { GardenBoard } from "../../../../apps/app/src/board/board"
 import type { Drafting } from "../../../../apps/app/src/comments/book"
@@ -29,7 +29,6 @@ import { pageBook } from "../../../../apps/app/src/pages/book"
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/descriptions/region-kinds/framing"
 import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
-import { NO_TENDY_REFS } from "../../../../apps/app/src/transcript/tendy-refs"
 
 const timers = browserClock
 
@@ -41,17 +40,19 @@ const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new 
 
 const kept = new Map<string, string>()
 
-const WINDOW: WindowPorts = {
+const WINDOW = windowOf({
   granted: WINDOW_REACH,
   timers,
-  words: { open: () => {}, copy: () => Promise.reject(new Error(NO_DAEMON)), file: async () => ({ kind: "refused", why: NO_DAEMON }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null },
-  comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, aim: null, aimAt: () => {}, spend: () => {} },
+  outside: { open: () => {}, copy: () => Promise.reject(new Error(NO_DAEMON)), file: async () => ({ kind: "refused", why: NO_DAEMON }) },
+  notice: () => {},
+  comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" } },
+  aims: { kind: "none" },
   downloads: null,
   scroll: browserScroll,
   visibility: browserVisibility,
   pages: pageBook(noDaemon),
   startNotes: startNotes((key) => ({ read: () => kept.get(key) ?? null, write: (text) => (kept.set(key, text), { kind: "written" }), clear: () => void kept.delete(key) })),
-}
+})
 
 const FOLDERS: FoldersOn = {
   kind: "on",
@@ -72,19 +73,19 @@ const HOME: Moment = { data: linkDownFixture(), now: FIXTURE_NOW, here: KIT_HERE
 
 const PRESSES = pressesOf(() => {}, answersOn(noDaemon))
 
-const portsIn = (place: Place, toTendy: (pressed: Pressed) => void): Ports =>
-  portsOf(WINDOW, {
-    live: HOME,
-    presses: PRESSES,
-    toTendy,
-    seats: KIT_SEATS,
-    place,
-    covered: NOTHING_COVERED,
-    frame: { kind: "own" },
-    offers: { folders: FOLDERS, routes: ROUTES },
-    listing: NO_FOLDS,
-    renaming: null,
-  })
+const portsIn = (place: Place, toTendy: (pressed: Pressed) => void): Ports => ({
+  window: WINDOW,
+  live: HOME,
+  presses: PRESSES,
+  toTendy,
+  seats: KIT_SEATS,
+  place,
+  covered: NOTHING_COVERED,
+  frame: { kind: "own" },
+  offers: { folders: FOLDERS, routes: ROUTES },
+  listing: NO_FOLDS,
+  renaming: null,
+})
 
 const drawKit = (text: string) => {
   const holder = document.createElement("div")

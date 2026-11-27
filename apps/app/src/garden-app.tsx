@@ -19,7 +19,7 @@ import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
 import { GARDEN_IN_VIEW, type InView, type Moment } from "./descriptions/live"
 import type { Seats } from "./descriptions/seats"
-import { portsOf, Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
+import { Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor, WHERE_IN_A_PANE } from "./frame/frame"
@@ -33,7 +33,7 @@ import { answersOn } from "./answers"
 import { usePageBook } from "./pages/context"
 import type { PageBook } from "./pages/book"
 import { useFolds, type Listing } from "./descriptions/listing"
-import type { WindowPorts } from "./descriptions/window"
+import { windowOf } from "./descriptions/window"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { restoreTendy } from "./archive/restore"
 import { useArchive } from "./archive/use-archive"
@@ -78,7 +78,6 @@ import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel } from "./terminal/panel"
 import { terminalPort } from "./terminal/port"
 import type { Outside } from "./transcript/markdown"
-import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 import type { Scroll } from "./transcript/scroll"
@@ -303,7 +302,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
 
   const drawnOf = (live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing): Ports =>
-    portsOf(windowPorts, {
+    ({
+    window: windowPorts,
     live,
     presses,
     toTendy,
@@ -638,17 +638,19 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                 />
   )
 
-  const windowPorts: WindowPorts = {
+  const windowPorts = windowOf({
     granted: reach,
     timers: clock,
-    words: { ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null },
-    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) },
+    outside,
+    notice: setNotice,
+    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), now, viewer },
+    aims: { kind: "kept", aim, keep: setAim },
     downloads,
     scroll,
     visibility,
     pages,
     startNotes: starts,
-  }
+  })
 
   return (
     <div className={cx("relative flex h-dvh flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">

@@ -4,14 +4,13 @@ import type { ReactNode } from "react"
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { NOTHING_COVERED } from "../../src/descriptions/covered"
-import { portsOf, Surface, type Ports, type Pressed } from "../../src/descriptions/description"
+import { Surface, type Ports, type Pressed } from "../../src/descriptions/description"
 import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Drafting } from "../../src/comments/book"
 import type { Listing } from "../../src/descriptions/listing"
-import type { WindowPorts } from "../../src/descriptions/window"
+import { windowOf, type WindowFacts, type WindowPorts } from "../../src/descriptions/window"
 import { pageBook } from "../../src/pages/book"
-import { NO_TENDY_REFS } from "../../src/transcript/tendy-refs"
 import { fakeScroll } from "../scroll"
 import { fakeVisibility } from "../visibility"
 import { memoryNotes } from "../starts"
@@ -38,14 +37,16 @@ const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new 
 
 export const NO_FOLDS: Listing = { current: null, folds: new Map(), fold: () => {} }
 
-export const windowOn = (call: Call, named: readonly DrawnPage[]): WindowPorts => {
+export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFacts => {
   const pages = pageBook(call)
   pages.keep(named)
   return {
     granted: WINDOW_REACH,
     timers: manualClock(0),
-    words: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null },
-    comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, aim: null, aimAt: () => {}, spend: () => {} },
+    outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) },
+    notice: () => {},
+    comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" } },
+    aims: { kind: "none" },
     downloads: null,
     scroll: fakeScroll(),
     visibility: fakeVisibility(),
@@ -54,8 +55,10 @@ export const windowOn = (call: Call, named: readonly DrawnPage[]): WindowPorts =
   }
 }
 
-export const portsFor = (live: Moment, presses: Presses, toTendy: (pressed: Pressed) => void): Ports =>
-  portsOf(windowOn(UNSCRIPTED, []), {
+export const windowOn = (call: Call, named: readonly DrawnPage[]): WindowPorts => windowOf(windowFactsOn(call, named))
+
+export const portsFor = (live: Moment, presses: Presses, toTendy: (pressed: Pressed) => void): Ports => ({
+    window: windowOn(UNSCRIPTED, []),
     live,
     presses,
     toTendy,

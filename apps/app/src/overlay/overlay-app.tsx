@@ -12,7 +12,7 @@ import { Sprite } from "../face/sprite"
 import { WINDOW_REACH } from "../kit/offered"
 import { useDrafting } from "../comments/book"
 import type { StartNotes } from "../descriptions/starts"
-import { WindowGiven, type WindowPorts } from "../descriptions/window"
+import { windowOf, WindowGiven } from "../descriptions/window"
 import { usePageBook } from "../pages/context"
 import type { Notice } from "../kit/refusal"
 import { everyOf } from "../kit/timers"
@@ -23,7 +23,6 @@ import type { Stashes } from "../composer/stash"
 import type { Outside } from "../transcript/markdown"
 import type { Scroll } from "../transcript/scroll"
 import type { Leaves } from "../transcript/tail-loader"
-import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import type { ViewerClock } from "../transcript/turn-time"
 import type { Visibility } from "../transcript/visibility"
 import { dataOf, useDaemon } from "../use-daemon"
@@ -118,17 +117,19 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), [])
   const drafting = useDrafting(client.call, ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(client.call, data === null ? NO_PAGES : data.pages)
-  const windowPorts: WindowPorts = {
+  const windowPorts = windowOf({
     granted: WINDOW_REACH,
     timers: clock,
-    words: { ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null },
-    comments: { drafting, threads: data === null ? NO_THREADS : data.threads, waiting: data === null ? NO_WAITING : data.waiting, whoOf: (hand) => hand.kind, now, viewer, aim: null, aimAt: () => {}, spend: () => {} },
+    outside,
+    notice: setNotice,
+    comments: { drafting, threads: data === null ? NO_THREADS : data.threads, waiting: data === null ? NO_WAITING : data.waiting, whoOf: (hand) => hand.kind, now, viewer },
+    aims: { kind: "none" },
     downloads: null,
     scroll,
     visibility,
     pages,
     startNotes: starts,
-  }
+  })
 
   useEffect(() => tray.holds(holds), [tray, holds])
 

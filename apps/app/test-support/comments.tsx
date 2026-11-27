@@ -11,9 +11,9 @@ import { WordsContext } from "../src/transcript/markdown"
 import { NO_TENDY_REFS } from "../src/transcript/tendy-refs"
 import { PagesGiven } from "./pages"
 import { PressesIn } from "../src/descriptions/presses"
-import { pressPort, windowOn } from "./descriptions/ports"
+import { pressPort, windowFactsOn } from "./descriptions/ports"
 import { usePageBook } from "../src/pages/context"
-import type { WindowPorts } from "../src/descriptions/window"
+import { windowOf, type WindowPorts } from "../src/descriptions/window"
 
 export const VIEWER = { timeZone: "UTC", locale: "en-US" } as const
 
@@ -44,5 +44,5 @@ export function WindowOf({ call, ids, threads, waiting, named, now, children }: 
   const drafting = useDrafting(call, ids, waiting)
   const [aim, setAim] = useState<Aim | null>(null)
   const pages = usePageBook(call, named)
-  return children({ ...windowOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, now, viewer: VIEWER, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) } })
+  return children(windowOf({ ...windowFactsOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, now, viewer: VIEWER }, aims: { kind: "kept", aim, keep: setAim } }))
 }
