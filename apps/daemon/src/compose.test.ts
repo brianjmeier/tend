@@ -138,6 +138,13 @@ const asMaps = (ladder: Json): readonly Json[] => {
 
 const STAND_IN_LADDERS: Json = [...asMaps({ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
 
+const NO_REVIEWER_LADDERS: Json = [...asMaps({ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["builder", "gardener"] })]
+
+const UNLAUNCHABLE_REVIEWER_LADDERS: Json = [
+  ...asMaps({ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["builder", "gardener"] }),
+  ...asMaps({ name: "unlaunchable", rungs: [ownRung("not-installed")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["safety-reviewer"] }),
+]
+
 const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.release", "never", false], ["roles.carry", [], false], ["roles.board", [], false]] as const
 
 const homeStarted = async (daemon: Pick<Daemon, "socket" | "app">, machine: string): Promise<void> => {
@@ -468,6 +475,28 @@ describe("the composed daemon, over its socket", () => {
     expect(JSON.stringify(reviewed.body)).toContain("safety-review refused shelf.put: Safety keeps poison off the shelf.")
     expect(unjudged.body).toEqual({ kind: "done", done: { items: ["poison"] } })
   })
+
+  test("with reviewing chosen and nothing serving the reviewer, Safety is off: a Builder's writes run as under yolo, even one its rules refuse and one they leave to review, no reviewer starts and nothing is asked", async () => {
+    const daemon = await started("reviewing")
+    await writtenAtHome(daemon, "models.ladders", NO_REVIEWER_LADDERS)
+    await startBuilder(daemon)
+    const puts = [await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "poison" } }), await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "jam" } })]
+    const roles = (await linesOf(daemon)).map((one) => String(one.role))
+    const asks = await listedAsks(daemon)
+    await daemon.stop()
+    expect([puts.map((one) => one.body), roles.includes("safety-reviewer"), asks]).toEqual([[{ kind: "done", done: { items: ["poison"] } }, { kind: "done", done: { items: ["poison", "jam"] } }], false, []])
+  })
+
+  test("with reviewing chosen and a reviewer set whose program cannot launch, a Builder's write left to review is still refused and raises the ask on the Builder", async () => {
+    const daemon = await started("reviewing")
+    await writtenAtHome(daemon, "programs", [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "not-installed", kind: "claude-code", machine: "local", executable: "/programs/not-installed", on: false }])
+    await writtenAtHome(daemon, "models.ladders", UNLAUNCHABLE_REVIEWER_LADDERS)
+    const builder = await startBuilder(daemon)
+    const put = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "jam" } })
+    const asks = await until(() => listedAsks(daemon), (seen) => seen.length > 0)
+    await daemon.stop()
+    expect([JSON.stringify(put.body).includes("refused"), asks.map((one) => one.from)]).toEqual([true, [builder]])
+  }, 90_000)
 
   test("tendies.end ends a Tendy the person started: its run stops, its credential opens nothing and it leaves the list; Home's Tendy is not ended", async () => {
     const daemon = await started("yolo")
