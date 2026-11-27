@@ -1,5 +1,5 @@
 ID: FRAME-02
-Status: needs-triage
+Status: done
 Type: task
 Created: 2026-11-27
 Spec: [The app drawn from the kit](../spec.md)
@@ -16,3 +16,4 @@ Blocked by: FRAME-01
 **Ref**: `apps/app/src/conversation/conversation.tsx`.
 
 ## Comments
+- 2026-11-27: Built in 582f294f83 (and the seat in dcefc51020). The app seats its `Talk` whole in the panel and a Stop beside the bar's Tendy that is the conversation's own (queued words come back to that Tendy's box). The Tendy is 66 px. Inside a Shell narrower than 720 px the Sidebar starts folded. The test of the frame drawing the real `Talk` against the fake client comes with FRAME-03, where the frame first reaches the app.
