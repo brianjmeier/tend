@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
-import { drawnFrom, drawnPressing } from "../../../../test-support/descriptions/seen"
+import { drawnFrom, drawnPressing, redrawnPressing } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -60,4 +60,18 @@ test("pressing a row reports it; Esc and pressing the dimmed page report closing
 test("each row of a Combobox is described by the whole sentence its Tendy is told", () => {
   const view = drawnFrom('root = Stack("stack", [Combobox("Jump", @Do("Close the jump box."), [Press("Billing rewrite", "leaf", @Do("Open the Billing rewrite garden."))])])')
   expect(view.getByRole("option", { name: "Billing rewrite", description: "Open the Billing rewrite garden." })).toBeTruthy()
+})
+
+test("the row the person moved to is forgotten when the Tendy replaces the presses, so Enter presses nothing they did not see", () => {
+  const pressed: string[] = []
+  const rows = (first: string, sentence: string) => `root = Stack("stack", [Combobox("Run something", @Do("close"), [Press("${first}", "play", @Do("${sentence}")), Press("Settings", "settings", @Do("settings"))])])`
+  const view = redrawnPressing(rows("Run migration", "Run the migration now."), ({ what }) => pressed.push(what))
+  fireEvent.keyDown(view.getByRole("combobox"), { key: "ArrowDown" })
+  expect(view.getByRole("option", { selected: true }).textContent).toBe("Run migration")
+  view.redraw(rows("Run migration", "Run the migration now."))
+  expect(view.getByRole("option", { selected: true }).textContent).toBe("Run migration")
+  view.redraw(rows("Roll back migration", "Roll the migration back now."))
+  expect(view.queryByRole("option", { selected: true })).toBeNull()
+  fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
+  expect(pressed).toEqual([])
 })

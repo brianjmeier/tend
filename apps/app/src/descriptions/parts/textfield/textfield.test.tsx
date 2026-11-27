@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react"
 
 import { Description, type Done, type Pressed } from "../../description"
 import { IN_THE_WINDOW, OverlaysIn } from "../../place"
-import { drawnPressing, Timed } from "../../../../test-support/descriptions/seen"
+import { drawnPressing, redrawnPressing, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -47,4 +47,24 @@ test("a value the Tendy took and then put back can be typed and handed on again"
     ["account", { kind: "set", value: "shop-two" }],
     ["account", { kind: "set", value: "shop-two" }],
   ])
+})
+
+test("what is typed and not yet handed on stays while the field is the same, and goes when its value, name or sentence changes", () => {
+  const { heard, onDo } = told()
+  const at = (name: string, value: string, sentence: string, note: string) => `root = Stack("stack", [TextField("${name}", "${value}", @Do("${sentence}")), Text("${note}")])`
+  const view = redrawnPressing(at("Account name", "shop-team", "Name the account.", "Before"), onDo)
+  const box = (name: string) => view.getByRole("textbox", { name }) as HTMLInputElement
+  fireEvent.change(box("Account name"), { target: { value: "shop-t" } })
+  view.redraw(at("Account name", "shop-team", "Name the account.", "After"))
+  expect(box("Account name").value).toBe("shop-t")
+  view.redraw(at("Account name", "shop-crew", "Name the account.", "After"))
+  expect(box("Account name").value).toBe("shop-crew")
+  fireEvent.change(box("Account name"), { target: { value: "shop-c" } })
+  view.redraw(at("Account name", "shop-crew", "Name the account for billing.", "After"))
+  expect(box("Account name").value).toBe("shop-crew")
+  fireEvent.change(box("Account name"), { target: { value: "shop-c" } })
+  view.redraw(at("Team name", "shop-crew", "Name the account for billing.", "After"))
+  expect(box("Team name").value).toBe("shop-crew")
+  fireEvent.blur(box("Team name"))
+  expect(heard).toEqual([])
 })

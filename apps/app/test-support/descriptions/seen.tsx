@@ -10,13 +10,18 @@ export function Timed({ children }: { readonly children: ReactNode }) {
   return <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
 }
 
-export const drawnPressing = (text: string, onDo: (pressed: Pressed) => void) =>
-  render(
-    <OverlaysIn place={IN_THE_WINDOW}>
-      <Description text={text} onDo={onDo} />
-    </OverlaysIn>,
-    { wrapper: Timed },
-  )
+const placed = (text: string, onDo: (pressed: Pressed) => void) => (
+  <OverlaysIn place={IN_THE_WINDOW}>
+    <Description text={text} onDo={onDo} />
+  </OverlaysIn>
+)
+
+export const drawnPressing = (text: string, onDo: (pressed: Pressed) => void) => render(placed(text, onDo), { wrapper: Timed })
+
+export const redrawnPressing = (text: string, onDo: (pressed: Pressed) => void) => {
+  const view = drawnPressing(text, onDo)
+  return { ...view, redraw: (next: string) => view.rerender(placed(next, onDo)) }
+}
 
 export const drawnFrom = (text: string) => drawnPressing(text, () => {})
 

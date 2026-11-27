@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
-import { drawnFrom } from "../../../../test-support/descriptions/seen"
+import { drawnFrom, redrawnPressing } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -30,4 +30,14 @@ test("Tabs leave out what is not a Tab, and draw no tab for it", () => {
   const view = drawnFrom('root = Stack("stack", [Tabs("Settings", [Text("Not a tab"), Tab("Phone", [Text("Pair a phone.")])])])')
   expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Phone"])
   expect(view.queryByText("Not a tab")).toBeNull()
+})
+
+test("the open tab stays open by its name when the Tendy reorders the tabs, and the first opens when it is gone", () => {
+  const panes = (names: readonly string[]) => `root = Stack("stack", [Tabs("Run", [${names.map((name) => `Tab("${name}", [Text("The ${name} pane.")])`).join(", ")}])])`
+  const view = redrawnPressing(panes(["Plan", "Diff", "Logs"]), () => {})
+  fireEvent.click(view.getByRole("tab", { name: "Logs" }))
+  view.redraw(panes(["Logs", "Plan", "Diff"]))
+  expect([view.getByRole("tab", { selected: true }).textContent, view.getByRole("tabpanel").textContent]).toEqual(["Logs", "The Logs pane."])
+  view.redraw(panes(["Plan", "Diff"]))
+  expect([view.getByRole("tab", { selected: true }).textContent, view.getByRole("tabpanel").textContent]).toEqual(["Plan", "The Plan pane."])
 })

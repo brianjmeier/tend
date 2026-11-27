@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
 import type { Done, Pressed } from "../../description"
-import { drawnPressing } from "../../../../test-support/descriptions/seen"
+import { drawnPressing, redrawnPressing } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -43,4 +43,21 @@ test("a SecretField with none kept offers to add one, and Cancel hands on nothin
   fireEvent.click(view.getByRole("button", { name: "Cancel" }))
   expect(heard).toEqual([])
   expect(view.getByRole("button", { name: "Add" })).toBeTruthy()
+})
+
+test("a secret typed for one field is never saved under another: when the place holds another field, its entry is closed and the words are gone", () => {
+  const { heard, whole, onDo } = told()
+  const at = (name: string, sentence: string, note: string) => `root = Stack("stack", [SecretField("${name}", false, @Do("${sentence}")), Text("${note}")])`
+  const view = redrawnPressing(at("GitHub token", "Use this token for the repo.", "Before"), onDo)
+  fireEvent.click(view.getByRole("button", { name: "Add" }))
+  fireEvent.change(view.getByLabelText("GitHub token value"), { target: { value: "ghp-not-a-real-token" } })
+  view.redraw(at("GitHub token", "Use this token for the repo.", "After"))
+  expect((view.getByLabelText("GitHub token value") as HTMLInputElement).value).toBe("ghp-not-a-real-token")
+  view.redraw(at("Slack webhook", "Post here.", "After"))
+  expect(view.container.querySelector("input")).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Add" }))
+  expect((view.getByLabelText("Slack webhook value") as HTMLInputElement).value).toBe("")
+  fireEvent.change(view.getByLabelText("Slack webhook value"), { target: { value: "hook-not-real" } })
+  fireEvent.click(view.getByRole("button", { name: "Save" }))
+  expect([heard, whole.some((one) => one.includes("ghp-not-a-real-token"))]).toEqual([[["Post here.", { kind: "set secret" }]], false])
 })
