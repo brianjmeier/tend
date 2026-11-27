@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
-import { AskId } from "../../../../../../packages/protocol/src/index"
+import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { Description } from "../../description"
@@ -46,7 +46,7 @@ test("once the answer has gone, the Decision says what was answered, though the 
 test("a Decision whose description names a new ask starts afresh: what was answered or picked for the old ask is not carried to the new one", async () => {
   const acts: Act[] = []
   const tree = (text: string, data: Data) => (
-    <LiveData live={{ data, now: FIXTURE_NOW, act: (one) => void acts.push(one) }}>
+    <LiveData live={{ data, now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: (one) => void acts.push(one) }}>
       <Description text={text} onDo={() => {}} />
     </LiveData>
   )
@@ -70,7 +70,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
     return Promise.reject(new Error("refused"))
   }
   const view = render(
-    <LiveData live={{ data: fixture(), now: FIXTURE_NOW, act: refuse }}>
+    <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: refuse }}>
       <Description text={'root = Stack("stack", [Decision("ask-cap")])'} onDo={() => {}} />
     </LiveData>,
     { wrapper: Timed },
@@ -100,7 +100,7 @@ test("an answer that waits for its link is not told as gone: the Decision stays 
   const text = 'root = Stack("stack", [Decision("ask-cap")])'
   const waiting = (data: Data): Data => ({ ...data, waiting: [...data.waiting, { id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: "ask-cap" }, machine: "devbox", at: "2026-11-11T11:30:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] })
   const drawnWith = (data: Data) => (
-    <LiveData live={{ data, now: FIXTURE_NOW, act: () => Promise.resolve() }}>
+    <LiveData live={{ data, now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: () => Promise.resolve() }}>
       <Description text={text} onDo={() => {}} />
     </LiveData>
   )

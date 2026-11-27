@@ -1,0 +1,102 @@
+import { useEffect, useId, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+
+import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
+import { faceOf, type AskWho, type Tendy as Planted } from "../../../../../../packages/view/src/index"
+import { Sprite } from "../../../face/sprite"
+import { cx, Icon } from "../../../kit/icons"
+import { Kbd } from "../../../kit/primitives"
+import { closesOnEscape, NOTHING_MORE } from "../../../kit/use-overlay-focus"
+import { Reading, tendyIn, whoIn, type Live } from "../../live"
+import { useSeats } from "../../seats"
+import { drawn } from "../drawing"
+import { PressButton } from "../press/press"
+import { useShellOver } from "../shell/shell"
+
+const NOT_HERE = { words: "The garden in view is not here.", id: null }
+
+const START = "Start a Tendy"
+
+const PUT_AWAY = "Put away"
+
+type Here = { readonly tendy: Planted; readonly who: AskWho }
+
+const hereIn = (live: Live): Here | null => {
+  const tendy = tendyIn(live.data, live.here)
+  const who = tendy === null ? null : whoIn(live.data, tendy.id)
+  return tendy === null || who === null ? null : { tendy, who }
+}
+
+function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => void }) {
+  const seats = useSeats()
+  const over = useShellOver()
+  const name = useId()
+  const panel = useRef<HTMLDivElement | null>(null)
+  useEffect(() => panel.current?.focus(), [])
+  return (
+    <>
+      {over === null ? null : createPortal(<div data-talk-dim="" className="absolute inset-0 bg-scrim" onClick={onAway} />, over)}
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={name}
+        tabIndex={-1}
+        onKeyDown={closesOnEscape(onAway, NOTHING_MORE)}
+        className={cx("flex max-h-[min(70vh,640px)] min-h-0 w-full max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "" : "absolute bottom-full left-2 mb-2")}
+      >
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h2 id={name} className="m-0 text-row-title font-semibold text-ink">
+            Talking to {here.tendy.name}
+          </h2>
+          <PressButton look="ghost" glyph="x" word={PUT_AWAY} onPress={onAway}>
+            <span aria-hidden="true">
+              <Kbd>Esc</Kbd>
+            </span>
+          </PressButton>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{seats.talk(here.tendy.id)}</div>
+      </div>
+    </>
+  )
+}
+
+function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live; readonly talk: boolean }) {
+  const [talking, setTalking] = useState(false)
+  const field = useRef<HTMLButtonElement | null>(null)
+  const away = () => {
+    setTalking(false)
+    field.current?.focus()
+  }
+  return (
+    <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
+      {talking ? <Talk here={here} onAway={away} /> : null}
+      <Sprite palette={here.who.palette} size="asker" pose={faceOf(here.tendy.state).pose} ahead={null} />
+      <div className="flex min-w-0 flex-col">
+        <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{here.tendy.name}</b>
+        <span className="text-meta text-muted">{here.who.role}</span>
+      </div>
+      {talk ? (
+        <button
+          ref={field}
+          type="button"
+          aria-expanded={talking}
+          onClick={() => setTalking(true)}
+          className="flex min-h-9 min-w-[200px] flex-1 cursor-text items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <Icon name="comment" size={14} />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">Say something to {here.tendy.name}</span>
+        </button>
+      ) : (
+        <span className="flex-1" />
+      )}
+      <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })} />
+    </div>
+  )
+}
+
+export const DrawnTendy = drawn(Tendy, ({ props }) => (
+  <Reading find={hereIn} missing={NOT_HERE}>
+    {(here, live) => <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} />}
+  </Reading>
+))

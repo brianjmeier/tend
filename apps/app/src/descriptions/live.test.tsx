@@ -11,7 +11,7 @@ import { drawnLive } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
-const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, act: (act) => void acts.push(act) })
+const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: (act) => void acts.push(act) })
 
 const named = (id: string) => (
   <Reading find={({ data }) => tendyIn(data, id)} missing={{ words: "That Tendy is not here.", id }}>

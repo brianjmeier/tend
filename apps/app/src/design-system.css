@@ -455,6 +455,13 @@
       --animate-working: none;
     }
   }
+  [data-ground="chrome"] {
+    --color-ink: var(--color-chrome-ink);
+    --color-muted: var(--color-chrome-muted);
+    --color-faint: var(--color-chrome-muted);
+    --color-line: var(--color-chrome-high);
+    --color-hover: var(--color-chrome-raised);
+  }
   * {
     box-sizing: border-box;
   }

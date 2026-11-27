@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, render } from "@testing-library/react"
 
 import { KIT } from "../../../../../../packages/kit/src/kit"
+import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { Description } from "../../description"
 import { LiveData } from "../../live"
@@ -20,7 +21,7 @@ const NOT_PRESSES = '[role="radio"], [role="checkbox"], [role="tab"], [role="men
 const pressesOf = (name: string): readonly { readonly part: string; readonly word: string; readonly look: string }[] => {
   const part = KIT.find((one) => one.name === name)!
   const { container } = render(
-    <LiveData live={{ data: fixture(), now: FIXTURE_NOW, act: () => {} }}>
+    <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: () => {} }}>
       <OverlaysIn place={IN_THE_BOX}>
         <Description text={part.sample.text} onDo={() => {}} />
       </OverlaysIn>

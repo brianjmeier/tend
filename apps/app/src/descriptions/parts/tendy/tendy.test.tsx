@@ -1,0 +1,43 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { fixture } from "../../../../../../packages/view/src/fake"
+import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+const at = (id: string) => TendyId.spelled(id)
+
+test("a Tendy shows the garden in view's Tendy and starts one in its garden", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendy("on")])', fixture(), at("t-moss"))
+  expect(view.getByText("moss")).toBeTruthy()
+  expect(view.getByText("Builder")).toBeTruthy()
+  fireEvent.click(view.getByRole("button", { name: "Start a Tendy" }))
+  expect(seen.acts).toEqual([{ kind: "spawn", parent: at("t-moss") }])
+})
+
+test("pressing the talk field opens the talk with that Tendy over a dimmed garden, and Put away or Esc closes it", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on")])])])', fixture(), at("t-moss"))
+  expect(view.queryByRole("dialog")).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Say something to moss" }))
+  const talk = view.getByRole("dialog", { name: "Talking to moss" })
+  expect(talk.querySelector('[data-talk-seat="t-moss"]')).not.toBeNull()
+  expect(view.container.querySelector("[data-talk-dim]")).not.toBeNull()
+  fireEvent.click(within(talk).getByRole("button", { name: "Put away" }))
+  expect(view.queryByRole("dialog")).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Say something to moss" }))
+  fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" })
+  expect(view.queryByRole("dialog")).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Say something to moss" }))
+  fireEvent.click(view.container.querySelector("[data-talk-dim]")!)
+  expect(view.queryByRole("dialog")).toBeNull()
+})
+
+test("with talk off a Tendy has no talk field", () => {
+  const { view } = drawnLive('root = Stack("stack", [Tendy("off")])', fixture())
+  expect(view.queryByRole("button", { name: /^Say something/ })).toBeNull()
+  expect(view.getByRole("button", { name: "Start a Tendy" })).toBeTruthy()
+})

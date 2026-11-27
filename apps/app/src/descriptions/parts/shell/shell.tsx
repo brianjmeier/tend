@@ -1,0 +1,62 @@
+import { createContext, useContext, useState, type ReactNode } from "react"
+
+import { placedIn } from "../../../../../../packages/kit/src/index"
+import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar"
+import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
+import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell"
+import { GroundIs } from "../../ground"
+import { drawn, Nothing } from "../drawing"
+
+const COVERING: ReadonlySet<string> = new Set(["Overlay", "Sheet", "Confirm", "Menu", "Combobox", "Toast"])
+
+const PLACED: ReadonlySet<string> = new Set([Sidebar.name, Bar.name])
+
+const partOf = (child: unknown): string => placedIn(child)?.part ?? ""
+
+const ShellOver = createContext<HTMLElement | null>(null)
+
+export const useShellOver = (): HTMLElement | null => useContext(ShellOver)
+
+function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; readonly top: ReactNode; readonly body: ReactNode; readonly foot: ReactNode; readonly over: ReactNode }) {
+  const [dim, setDim] = useState<HTMLElement | null>(null)
+  return (
+    <div data-shell="" className="@container/shell flex h-full min-h-[480px] min-w-0 bg-chrome text-chrome-ink">
+      <GroundIs.Provider value="chrome">
+        <div data-shell-side="" data-ground="chrome" className="flex min-h-0 flex-none">
+          {side}
+        </div>
+      </GroundIs.Provider>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <GroundIs.Provider value="chrome">
+          <div data-shell-top="" data-ground="chrome" className="flex min-w-0 flex-col gap-1 px-3 py-2">
+            {top}
+          </div>
+        </GroundIs.Provider>
+        <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink">
+          <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
+          <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[1] [&>*]:pointer-events-auto" />
+          <ShellOver.Provider value={dim}>
+            <div data-shell-foot="" className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5">
+              {foot}
+            </div>
+          </ShellOver.Provider>
+        </div>
+      </div>
+      {over}
+    </div>
+  )
+}
+
+export const DrawnShell = drawn(Shell, ({ props, held, kept }) => {
+  const bars = kept(props.children, Bar)
+  const at = (place: "top" | "foot"): ReactNode => bars.filter((bar) => bar.props.at === place).map((bar) => bar.drawn)
+  return (
+    <Framed
+      side={kept(props.children, Sidebar).map((side) => side.drawn)}
+      top={at("top")}
+      body={held(props.children.filter((child) => !PLACED.has(partOf(child)) && !COVERING.has(partOf(child)))) ?? <Nothing />}
+      foot={at("foot")}
+      over={held(props.children.filter((child) => COVERING.has(partOf(child))))}
+    />
+  )
+})

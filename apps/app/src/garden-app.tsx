@@ -17,6 +17,7 @@ import { AskNotices } from "./asks/notices"
 import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
 import { LiveData } from "./descriptions/live"
+import { SeatsIn } from "./descriptions/seats"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
@@ -418,7 +419,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <PressCallContext.Provider value={client.call}>
             <DownloadsShelf.Provider value={downloads}>
-              <LiveData live={{ data, now, act: onAct }}>
+              <LiveData live={{ data, now, here: onScreen, act: onAct }}>
+                <SeatsIn seats={{ talk: (tendy) => conversation(tendy, null) }}>
                 <GardenShell
                   layout={layout}
                   held={tabs}
@@ -447,6 +449,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   kit={<KitPage />}
                   terminal={(tendy) => <TerminalSeat hosts={terminalHosts} tendy={tendy} />}
                 />
+                </SeatsIn>
               </LiveData>
               <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
             </DownloadsShelf.Provider>

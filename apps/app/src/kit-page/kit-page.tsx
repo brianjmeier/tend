@@ -7,6 +7,8 @@ import type { Act } from "../../../../packages/view/src/index"
 import { Description, type Pressed } from "../descriptions/description"
 import { LiveData } from "../descriptions/live"
 import { OverlaysIn } from "../descriptions/place"
+import { SeatsIn, type Seats } from "../descriptions/seats"
+import { TendyId } from "../../../../packages/protocol/src/index"
 import { IN_THE_BOX } from "./box"
 
 function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (pressed: Pressed) => void }) {
@@ -47,11 +49,22 @@ const toldWords = (part: Part, pressed: Pressed): string => {
   return found.answer.kind === "refused" ? `Its Tendy is told nothing: ${found.answer.refusal.why}` : "Its Tendy is told nothing."
 }
 
+const HOME_HERE = TendyId.spelled("t-juniper")
+
+const STAND_IN: Seats = {
+  talk: (tendy) => (
+    <p className="m-0 text-meta text-muted">
+      In the app, what was said with <code className="font-mono">{tendy}</code> and the field to say more sit here.
+    </p>
+  ),
+}
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(linkDownFixture, [])
   return (
-    <LiveData live={{ data, now: FIXTURE_NOW, act: (act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`) }}>
+    <LiveData live={{ data, now: FIXTURE_NOW, here: HOME_HERE, act: (act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`) }}>
+      <SeatsIn seats={STAND_IN}>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-4 py-6">
           <header className="flex flex-col gap-1">
@@ -65,6 +78,7 @@ export function KitPage() {
           ))}
         </div>
       </div>
+      </SeatsIn>
     </LiveData>
   )
 }

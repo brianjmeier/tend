@@ -1,23 +1,40 @@
 import { render } from "@testing-library/react"
+import type { ReactNode } from "react"
 
+import type { TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
-import type { Act, Data } from "../../../../packages/view/src/index"
+import { homeOf, type Act, type Data } from "../../../../packages/view/src/index"
 import { Description } from "../../src/descriptions/description"
 import { LiveData } from "../../src/descriptions/live"
 import { IN_THE_WINDOW, OverlaysIn } from "../../src/descriptions/place"
+import { SeatsIn } from "../../src/descriptions/seats"
 import { Timed } from "./seen"
 
 export type Seen = { readonly acts: Act[]; readonly said: string[] }
 
-export const drawnLive = (text: string, data: Data) => {
+const HOMELESS = "the fixture has a Home"
+
+const homeIn = (data: Data): TendyId => {
+  const home = homeOf(data)
+  if (home === null) throw new Error(HOMELESS)
+  return home.id
+}
+
+export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
+
+export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
   const seen: Seen = { acts: [], said: [] }
   const view = render(
-    <LiveData live={{ data, now: FIXTURE_NOW, act: (act) => void seen.acts.push(act) }}>
-      <OverlaysIn place={IN_THE_WINDOW}>
-        <Description text={text} onDo={({ what }) => void seen.said.push(what)} />
-      </OverlaysIn>
+    <LiveData live={{ data, now: FIXTURE_NOW, here, act: (act) => void seen.acts.push(act) }}>
+      <SeatsIn seats={{ talk: talkShownFor }}>
+        <OverlaysIn place={IN_THE_WINDOW}>
+          <Description text={text} onDo={({ what }) => void seen.said.push(what)} />
+        </OverlaysIn>
+      </SeatsIn>
     </LiveData>,
     { wrapper: Timed },
   )
   return { view, seen }
 }
+
+export const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, homeIn(data))

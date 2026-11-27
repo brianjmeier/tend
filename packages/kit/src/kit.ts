@@ -1,5 +1,14 @@
 import { languageOf } from "./language"
 import type { Part } from "./part"
+import { Bar } from "./parts/bar/bar"
+import { Gardens } from "./parts/gardens/gardens"
+import { Head } from "./parts/head/head"
+import { Jump } from "./parts/jump/jump"
+import { Open } from "./parts/open/open"
+import { Path } from "./parts/path/path"
+import { Shell } from "./parts/shell/shell"
+import { Sidebar } from "./parts/sidebar/sidebar"
+import { Tendy } from "./parts/tendy/tendy"
 import { Badge } from "./parts/badge/badge"
 import { Banner } from "./parts/banner/banner"
 import { Board } from "./parts/board/board"
@@ -48,7 +57,7 @@ import { Tip } from "./parts/tip/tip"
 import { Title } from "./parts/title/title"
 import { Toast } from "./parts/toast/toast"
 
-const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold] as const
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open] as const
 
 export type PartName = (typeof PARTS)[number]["name"]
 

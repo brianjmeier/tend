@@ -2,9 +2,9 @@ import { createContext, useContext, type ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
-import type { Acts, AskView, AskWho, Data, Tendy } from "../../../../packages/view/src/index"
+import { HOME_NAME, type Acts, type AskView, type AskWho, type Data, type Tendy } from "../../../../packages/view/src/index"
 
-export type Live = { readonly data: Data; readonly now: number; readonly act: Acts }
+export type Live = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly act: Acts }
 
 const LiveContext = createContext<Live | null>(null)
 
@@ -58,3 +58,13 @@ export const asksUnder = (live: Live, id: TendyId): readonly AskView[] => {
 }
 
 export const openGarden = (live: Live, tendy: TendyId) => live.act({ kind: "open", subject: { kind: "tendy", tendy } })
+
+export const pathTo = (data: Data, id: TendyId): readonly Tendy[] => {
+  const tendy = tendyIn(data, id)
+  if (tendy === null) return []
+  return tendy.parent === null ? [tendy] : [...pathTo(data, tendy.parent), tendy]
+}
+
+export const gardenNameOf = (tendy: Tendy): string => (tendy.parent === null ? HOME_NAME : tendy.name)
+
+export const stepInto = (live: Live, tendy: Tendy) => live.act({ kind: "open", subject: tendy.parent === null ? { kind: "home" } : { kind: "tendy", tendy: tendy.id } })

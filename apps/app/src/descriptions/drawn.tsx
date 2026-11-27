@@ -48,6 +48,15 @@ import { DrawnTie } from "./parts/tie/tie"
 import { DrawnTip } from "./parts/tip/tip"
 import { DrawnTitle } from "./parts/title/title"
 import { DrawnToast } from "./parts/toast/toast"
+import { DrawnShell } from "./parts/shell/shell"
+import { DrawnSidebar } from "./parts/sidebar/sidebar"
+import { DrawnBar } from "./parts/bar/bar"
+import { DrawnGardens } from "./parts/gardens/gardens"
+import { DrawnPath } from "./parts/path/path"
+import { DrawnHead } from "./parts/head/head"
+import { DrawnTendy } from "./parts/tendy/tendy"
+import { DrawnJump } from "./parts/jump/jump"
+import { DrawnOpen } from "./parts/open/open"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -97,6 +106,15 @@ const DRAWINGS = {
   Tie: DrawnTie,
   Piece: DrawnPiece,
   Hold: DrawnHold,
+  Shell: DrawnShell,
+  Sidebar: DrawnSidebar,
+  Bar: DrawnBar,
+  Gardens: DrawnGardens,
+  Path: DrawnPath,
+  Head: DrawnHead,
+  Tendy: DrawnTendy,
+  Jump: DrawnJump,
+  Open: DrawnOpen,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })
