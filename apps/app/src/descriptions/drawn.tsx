@@ -60,6 +60,7 @@ import { DrawnNext } from "./parts/next/next"
 import { DrawnTheme } from "./parts/theme/theme"
 import { DrawnOpen } from "./parts/open/open"
 import { DrawnOutlet } from "./parts/outlet/outlet"
+import { DrawnSourceMark } from "./parts/sourcemark/sourcemark"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -121,6 +122,7 @@ const DRAWINGS = {
   Theme: DrawnTheme,
   Open: DrawnOpen,
   Outlet: DrawnOutlet,
+  SourceMark: DrawnSourceMark,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })
