@@ -122,4 +122,11 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect([toldOnce, afterEnded, starts().length, living().length]).toEqual([[changedLetter], 1, 2, 1] as never)
   })
 
+  test("a merged or closed pull request starts none, and its living Reviewer is ended", async () => {
+    const { g, look, starts, living, reviewer } = await reviewerOn()
+    await look([opened(8, 1, KIM), { ...opened(9, 1, KIM), state: "MERGED" }, { ...opened(10, 1, KIM), state: "CLOSED" }].slice(1))
+    const ends = g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why)
+    expect([starts().length, living(), ends]).toEqual([1, [], [CLOSED_ENDS]] as never)
+  })
+
 })
