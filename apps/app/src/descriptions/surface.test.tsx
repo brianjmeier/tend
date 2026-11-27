@@ -1,0 +1,29 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, render } from "@testing-library/react"
+
+import { KIT } from "../../../../packages/kit/src/index"
+import { pressingPorts, problemsOf } from "../../test-support/descriptions/seen"
+import { Surface } from "./description"
+
+afterEach(cleanup)
+
+const drawnAlone = (text: string): readonly string[] => {
+  const said = console.error
+  const errors: string[] = []
+  console.error = (...args: unknown[]) => void errors.push(args.map((arg) => (arg instanceof Error ? arg.message : String(arg))).join(" ").slice(0, 160))
+  try {
+    const view = render(<Surface text={text} ports={pressingPorts(() => {})} />)
+    return [...problemsOf(view), ...errors]
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)]
+  } finally {
+    console.error = said
+    cleanup()
+  }
+}
+
+test("every kit part's sample is drawn through Surface with nothing around it but its ports", () => {
+  expect(KIT.map((part) => [part.name, drawnAlone(part.sample.text)]).filter(([, thrown]) => thrown!.length > 0)).toEqual([])
+})
