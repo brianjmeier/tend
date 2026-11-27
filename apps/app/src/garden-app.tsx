@@ -58,6 +58,7 @@ import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
 import { alongFrom, focusTalk, moveFrom, nextNeedFrom, openStop, putTalkAway, stopTheRun, toggleSidebar } from "./frame/reach"
 import { nearestWaiting, type Waiting } from "./frame/next"
 import { NextDialog } from "./frame/next-dialog"
+import { ThemePress } from "./frame/theme-press"
 import { dataOf, useDaemon } from "./use-daemon"
 import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
@@ -251,6 +252,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     talk: (tendy) => conversation(tendy, null),
     stop: (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
+    theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
   }
 
   const describedOf = (tab: Subject): ReactNode | null => {

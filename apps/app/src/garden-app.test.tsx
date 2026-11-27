@@ -1995,6 +1995,12 @@ describe("next that needs you", () => {
     expect(selected()).toBe("calm moth")
   })
 
+  test("the gardens' foot holds the machines, Settings, the kit and a press for the other theme", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    const foot = await waitFor(() => frameOf().querySelector<HTMLElement>("[data-side-foot]")!)
+    expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings", "The kit", "Dark"]))
+  })
+
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
     mounted({ stream: [{ ...fixture(), asks: [] }], script: NO_TRANSCRIPT })
     await stepped("fern")
