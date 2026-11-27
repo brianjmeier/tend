@@ -22,6 +22,7 @@ import { pickingNothing } from "../../test-support/files"
 import { UNSAID } from "../../test-support/picker"
 import { VisibilityContext } from "../transcript/visibility"
 import { fakeVisibility } from "../../test-support/visibility"
+import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 
 afterEach(cleanup)
 
@@ -1253,5 +1254,44 @@ describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted t
     talking(hostingScript(HOSTING), REED, fixture(), [])
     await box()
     expect([said, document.querySelector("[data-stopped-by-daemon]")]).toEqual(["Tend stopped during this turn. The agent picks it up when it is back, or answers you first if you write.", null])
+  })
+})
+
+describe("the conversation draws the program its Tendy runs on with that program's mark", () => {
+  const ON_DEVBOX: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code-devbox"), model: null, effort: null } }
+  const KINDS: Pickable = {
+    entries: [
+      { name: ProgramName.spelled("claude-code-devbox"), kind: "claude-code", on: true, models: null, accounts: [] },
+      { name: ProgramName.spelled("codex"), kind: "codex", on: true, models: null, accounts: [] },
+      { name: ProgramName.spelled("pi"), kind: "pi", on: true, models: null, accounts: [] },
+      { name: ProgramName.spelled("opencode"), kind: "opencode", on: true, models: null, accounts: [] },
+    ],
+    ladders: [],
+  }
+  const on = (program: string) => ({ program: ProgramName.spelled(program), model: null, effort: null })
+  const SWITCHES: readonly TranscriptRow[] = [
+    { kind: "switched", from: on("claude-code-devbox"), to: on("codex"), caveats: [] },
+    { kind: "switched", from: on("pi"), to: on("opencode"), caveats: [] },
+    { kind: "switched", from: on("opencode"), to: on("gone-away"), caveats: [] },
+  ]
+
+  test("the route press shows the mark of the kind its program is, and is still read by the program's name", async () => {
+    talking({ ...hostingScript(ON_DEVBOX), "tendies.picks": () => answered(KINDS) }, REED, fixture(), [])
+    const press = await body().findByRole("button", { name: /^Runs on: claude-code-devbox/ })
+    await waitFor(() => expect(markBeside(press)).toBe(markOf("claude-code")))
+  })
+
+  test("each switch in the transcript draws the mark beside each program it names, and the plain glyph for one no longer kept", async () => {
+    talking({ ...hostingScript(ON_DEVBOX), "tendies.picks": () => answered(KINDS) }, REED, fixture(), SWITCHES)
+    await waitFor(() => expect(document.querySelectorAll("[data-switch-routes]").length).toBe(3))
+    await waitFor(() => {
+      const drawn = [...document.querySelectorAll("[data-switch-routes]")].map((line) => [...line.querySelectorAll("[data-route-said]")].map(markBeside))
+      expect(drawn).toEqual([
+        [markOf("claude-code"), markOf("codex")],
+        [markOf("pi"), markOf("opencode")],
+        [markOf("opencode"), PLAIN],
+      ])
+    })
+    expect(document.querySelector("[data-switch-routes]")?.textContent).toContain("claude-code-devbox")
   })
 })
