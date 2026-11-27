@@ -600,7 +600,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
       {editable ? <AppliesPicker label={`Where ${map.name} applies`} applies={map.applies} offers={offers} onChange={(applies) => void written({ ...map, applies })} /> : <p className="m-0 pt-1 text-meta text-muted">{appliedWords(map.applies, offers)}</p>}
       {map.start === null && map.cards.length > 0 ? <p className="m-0 pt-1 text-meta text-red">No card starts this map</p> : null}
       {row.clash === null ? null : <Note notice={{ tone: "error", words: row.clash }} />}
-      {row.inexact === null ? null : <Note notice={{ tone: "info", words: `Read from the ladder ${map.name}: ${row.inexact}. Check it.` }} />}
+      {row.inexact === null ? null : <Note notice={{ tone: "info", words: `Read from the old fallback list ${map.name}: ${row.inexact}. Check it.` }} />}
       <MapDrawing drawing={drawing} acts={acts} measure={measure} onGutters={setGutters} />
       {panel?.kind === "connect" ? (
         <ConnectPanel

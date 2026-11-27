@@ -1314,7 +1314,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
     on.kind === "ladder" ? models.pinnable(gardenOf(entry), role).includes(on.ladder) : models.pickRefusal(gardenOf(entry), role, on.route) === null
 
-  const pinWords = (on: PinnedOn): string => (on.kind === "ladder" ? `the ladder ${on.ladder}` : on.route.program)
+  const pinWords = (on: PinnedOn): string => (on.kind === "ladder" ? `the Accounts map ${on.ladder}` : on.route.program)
 
   const placeRefusal = (entry: Live, parent: TendyId): Refused | null => {
     const where = `give ${entry.name} Home or a Tendy outside its own garden`

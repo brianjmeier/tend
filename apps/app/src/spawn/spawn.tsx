@@ -186,7 +186,7 @@ export function SpawnTendyDialog({
                 ) : null}
               </div>
               {picks.kind === "refused" ? <span className="text-meta text-red">{picks.why}</span> : null}
-              {picks.kind === "read" && choice === null ? <span className="text-meta text-muted">No ladder serves this role here: pick a program for it to run on.</span> : null}
+              {picks.kind === "read" && choice === null ? <span className="text-meta text-muted">No Accounts map serves this role here: pick a program for it to run on.</span> : null}
             </IntakeLine>
           )}
           {repository.kind === "folder" ? null : (

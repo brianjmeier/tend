@@ -223,8 +223,8 @@ export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read
   const accounts: AccountsMap<C> = { kind: "accounts", name: ladder.name, applies, start: ranked[0] ?? null, cards: accountCards(gathered.accounts), lines }
   const models: ModelsMap = { kind: "models", name: ladder.name, applies, start: gathered.models.length === 0 ? null : modelId(0), cards: modelCards(gathered.models), lines: unique(security, sameLine) }
   const pair = gathered.shared
-  const sharedWords = pair === null ? null : `rungs ${pair[0] + 1} and ${pair[1] + 1} of the ladder ${ladder.name} are on one account, so one card serves both models and a usage refusal no longer changes model within it`
-  const blocked = `the ladder ${ladder.name} falls back on a refused request, and a security blocker now locks that model for the rest of the session`
+  const sharedWords = pair === null ? null : `steps ${pair[0] + 1} and ${pair[1] + 1} of the old fallback list ${ladder.name} are on one account, so one card serves both models and a usage refusal no longer changes model within it`
+  const blocked = `the old fallback list ${ladder.name} falls back on a refused request, and a security blocker now locks that model for the rest of the session`
   const comesBack = refusal?.back === "nextMessage" ? ": it no longer comes back on the next message" : ""
   const refusalWords = refusal === null ? null : `${blocked}${comesBack}`
   const roles = ladder.serves.filter((one) => one !== REST)
@@ -235,7 +235,7 @@ export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read
   const forRoles: MapApplies = { kind: "roles", roles }
   const forEverything: MapApplies = { kind: "everything" }
   const named = roles.join(", ")
-  const splitWords = `the ladder ${ladder.name} served the role${roles.length > 1 ? "s" : ""} ${named} and every other role, so it reads as the map ${ladder.name} for ${named} and the map ${everything} for everything else`
+  const splitWords = `the old fallback list ${ladder.name} served the role${roles.length > 1 ? "s" : ""} ${named} and every other role, so it reads as the map ${ladder.name} for ${named} and the map ${everything} for everything else`
   return {
     maps: [{ ...accounts, applies: forRoles }, { ...models, applies: forRoles }, { ...accounts, name: everything, applies: forEverything }, { ...models, name: everything, applies: forEverything }],
     inexact: inexact([splitWords, sharedWords, refusalWords]),
@@ -339,7 +339,7 @@ export const appliesClash = <C>(maps: readonly FallbackItem<C>[]): string | null
 
 export const isMapOfAKind = (item: unknown): boolean => isRecord(item) && "kind" in item
 
-const NEITHER = "it is neither a ladder nor an Accounts map or a Models map"
+const NEITHER = "it is neither an old fallback list nor an Accounts map or a Models map"
 
 export const keptFallbacksOf =
   <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>) =>

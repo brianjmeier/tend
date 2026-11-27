@@ -76,7 +76,7 @@ export const malformed = (ladder: Ladder): string | null => {
   const onRefusal = ladder.onRefusal
   if (onRefusal === null || onRefusal.credential !== null) return null
   if (ladder.rungs.every((rung) => rung.program === onRefusal.program)) return null
-  return `the ladder ${ladder.name}'s refusal route names no credential on ${onRefusal.program}, another program than its rungs'`
+  return `the old fallback list ${ladder.name}'s refusal route names no credential on ${onRefusal.program}, another program than its steps'`
 }
 
 const appliesToRole = (item: FallbackItem, role: RoleId): boolean => item.applies.kind === "roles" && item.applies.roles.includes(role)
