@@ -113,7 +113,7 @@ export function KitPage() {
     portsOf(window, {
     live,
     presses,
-    told: (one) => setPressed(toldWords(part, one)),
+    toTendy: (one) => setPressed(toldWords(part, one)),
     seats: KIT_SEATS,
     place: IN_THE_BOX,
     covered: NOTHING_COVERED,

@@ -93,7 +93,7 @@ export type Offers = { readonly folders: FoldersOn | null; readonly routes: Rout
 export type Drawn = {
   readonly live: Moment
   readonly presses: Presses
-  readonly told: (pressed: Pressed) => void
+  readonly toTendy: (pressed: Pressed) => void
   readonly seats: Seats
   readonly place: Place
   readonly covered: Covered
@@ -150,7 +150,7 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
                         <Offered offers={ports.offers}>
                           <Naming.Provider value={{ renaming: ports.renaming }}>
                             <Framed frame={ports.frame}>
-                              <Description text={text} onDo={ports.told} />
+                              <Description text={text} onDo={ports.toTendy} />
                             </Framed>
                           </Naming.Provider>
                         </Offered>

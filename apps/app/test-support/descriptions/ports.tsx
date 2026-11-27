@@ -54,11 +54,11 @@ export const windowOn = (call: Call, named: readonly DrawnPage[]): WindowPorts =
   }
 }
 
-export const portsFor = (live: Moment, presses: Presses, told: (pressed: Pressed) => void): Ports =>
+export const portsFor = (live: Moment, presses: Presses, toTendy: (pressed: Pressed) => void): Ports =>
   portsOf(windowOn(UNSCRIPTED, []), {
     live,
     presses,
-    told,
+    toTendy,
     seats: SEEN_SEATS,
     place: IN_THE_WINDOW,
     covered: NOTHING_COVERED,

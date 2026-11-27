@@ -305,11 +305,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     ),
   }
 
-  const drawnOf = (live: Moment, told: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing): Ports =>
+  const drawnOf = (live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing): Ports =>
     portsOf(windowPorts, {
     live,
     presses,
-    told,
+    toTendy,
     seats: seated,
     place,
     covered,
