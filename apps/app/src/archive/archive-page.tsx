@@ -118,7 +118,7 @@ export function ArchivePage({ archive, data, now, onRead }: { readonly archive: 
                   className={cx("group flex min-h-[54px] items-center gap-3 rounded-press border-b border-line py-2 pl-3 pr-2 hover:bg-hover", isSelected ? "bg-hover" : "", FOCUS_RING)}
                 >
                   <span className="text-muted">
-                    <Icon name="leaf" size={13} />
+                    <Icon name="sprout" size={13} />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink" title={row.id}>
                     {row.name}

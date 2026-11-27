@@ -102,7 +102,7 @@ export function BuildsGate({ builds, clock, children }: { readonly builds: () =>
         {buildsWords(standing.window, standing.daemon)}
       </StandingBanner>
       <div className="flex flex-1 items-center justify-center">
-        <EmptyState icon="leaf">The garden opens once this app and the daemon run the same build.</EmptyState>
+        <EmptyState icon="sprout">The garden opens once this app and the daemon run the same build.</EmptyState>
       </div>
     </div>
   )

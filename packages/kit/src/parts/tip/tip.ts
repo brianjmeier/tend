@@ -10,5 +10,5 @@ export const Tip = part({
   props: z.object({ words, glyph: z.enum(GLYPHS) }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("row", [Tip("Billing rewrite", "leaf"), Tip("Settings", "settings"), Tip("Waiting on you", "inbox")])', narrow: false },
+  sample: { text: 'root = Stack("row", [Tip("Billing rewrite", "sprout"), Tip("Settings", "settings"), Tip("Waiting on you", "inbox")])', narrow: false },
 })

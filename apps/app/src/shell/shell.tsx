@@ -91,12 +91,12 @@ function Gone({ label, archived, onAct }: { readonly label: string; readonly arc
   if (!archived)
     return (
       <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
-        <EmptyState icon="leaf">{label} has ended.</EmptyState>
+        <EmptyState icon="sprout">{label} has ended.</EmptyState>
       </div>
     )
   return (
     <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
-      <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
+      <EmptyState icon="sprout">{label} is no longer here. It may have been archived.</EmptyState>
       <Press kind="quiet" icon="archive" onClick={() => void onAct({ kind: "open", subject: ARCHIVE })}>
         Open the Archive
       </Press>
@@ -167,7 +167,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, onAct, surfaces
       <Gone label={label} archived={offers.readArchive} onAct={onAct} />
     ) : (
       <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
-        <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
+        <EmptyState icon="sprout">{label} has no board yet.</EmptyState>
       </div>
     )
   return shownTab.kind === "tendy" && offers.readArchive ? ended(shownTab.tendy, gone) : gone
@@ -378,7 +378,7 @@ function Beside(props: ShellProps & Seated & { readonly shown: Subject | null })
       <div className="flex min-w-0 flex-1 flex-col">
         {shown === null ? (
           <div className="flex min-h-0 flex-1 items-center justify-center">
-            <EmptyState icon="leaf">Open a Tendy from the list.</EmptyState>
+            <EmptyState icon="sprout">Open a Tendy from the list.</EmptyState>
           </div>
         ) : (
           <Panel {...props} shownTab={shown} arranged="list" />

@@ -114,6 +114,11 @@ describe("the palette's rows", () => {
     expect(drawn("juniper")).toEqual([["Tendies", ["Home"]]])
   })
 
+  test("Start a Tendy and every Tendy's row show the sprout that stands for a Tendy, and Home's row keeps its house", () => {
+    const [actions, tendies] = sectionsOf("")
+    expect([actions!.rows[0]!.icon, ...tendies!.rows.slice(0, 2).map((row) => row.icon)]).toEqual(["sprout", "home", "sprout"])
+  })
+
   test("a Tendy's row opens its tab, Home's opens Home", () => {
     const [, tendies] = sectionsOf("")
     expect(tendies!.rows.slice(0, 2).map((row) => row.run)).toEqual([

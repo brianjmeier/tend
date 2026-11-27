@@ -15,7 +15,11 @@ const at = (id: string) => TendyId.spelled(id)
 test("a Path steps from Home to the garden in view, each step pressed to go there", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Path("Where you are")])', fixture(), at("t-quiet-heron"))
   const path = within(view.getByRole("navigation", { name: "Where you are" }))
-  expect(path.getAllByRole("button").map((step) => step.textContent)).toEqual(["Home", "moss", "quiet heron"])
+  expect(path.getAllByRole("button").map((step) => [step.textContent, step.querySelector("svg")!.dataset.glyph])).toEqual([
+    ["Home", "home"],
+    ["moss", "sprout"],
+    ["quiet heron", "sprout"],
+  ])
   expect(path.getByRole("button", { name: "quiet heron" }).getAttribute("aria-current")).toBe("page")
   fireEvent.click(path.getByRole("button", { name: "moss" }))
   fireEvent.click(path.getByRole("button", { name: "Home" }))

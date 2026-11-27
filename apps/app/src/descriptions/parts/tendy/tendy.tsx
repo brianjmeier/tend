@@ -105,7 +105,7 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
       ) : null}
       <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
         {start ? (
-          <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
+          <PressButton look="primary" glyph="sprout" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
             <KeyHint command="start" />
           </PressButton>
         ) : null}

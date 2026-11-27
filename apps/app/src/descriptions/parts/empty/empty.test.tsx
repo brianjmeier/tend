@@ -11,4 +11,5 @@ test("an Empty says there is nothing here under its title", () => {
   const view = drawnFrom('root = Stack("stack", [Empty("Nothing is growing here yet", "Say the word, and I begin.")])')
   expect(view.getByRole("heading", { name: "Nothing is growing here yet" })).toBeTruthy()
   expect(view.getByText("Say the word, and I begin.")).toBeTruthy()
+  expect(view.container.querySelector("svg")!.dataset.glyph).toBe("sprout")
 })

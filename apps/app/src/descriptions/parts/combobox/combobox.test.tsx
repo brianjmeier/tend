@@ -7,7 +7,7 @@ import { drawnFrom, drawnPressing, redrawnPressing } from "../../../../test-supp
 
 afterEach(cleanup)
 
-const JUMP = 'root = Stack("stack", [Combobox("Jump to a garden", @Do("close"), [Press("Home", "home", @Do("home")), Press("Billing rewrite", "leaf", @Do("billing")), Press("Settings", "settings", @Do("settings"))])])'
+const JUMP = 'root = Stack("stack", [Combobox("Jump to a garden", @Do("close"), [Press("Home", "home", @Do("home")), Press("Billing rewrite", "sprout", @Do("billing")), Press("Settings", "settings", @Do("settings"))])])'
 
 const options = (view: ReturnType<typeof drawnFrom>): readonly string[] => view.queryAllByRole("option").map((option) => option.textContent ?? "")
 
@@ -58,7 +58,7 @@ test("pressing a row reports it; Esc and pressing the dimmed page report closing
 })
 
 test("each row of a Combobox is described by the whole sentence its Tendy is told", () => {
-  const view = drawnFrom('root = Stack("stack", [Combobox("Jump", @Do("Close the jump box."), [Press("Billing rewrite", "leaf", @Do("Open the Billing rewrite garden."))])])')
+  const view = drawnFrom('root = Stack("stack", [Combobox("Jump", @Do("Close the jump box."), [Press("Billing rewrite", "sprout", @Do("Open the Billing rewrite garden."))])])')
   expect(view.getByRole("option", { name: "Billing rewrite", description: "Open the Billing rewrite garden." })).toBeTruthy()
 })
 

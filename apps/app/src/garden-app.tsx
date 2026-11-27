@@ -741,7 +741,7 @@ export function GardenApp(props: GardenAppProps) {
     if (data === null || screen === null)
       return (
         <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
-          <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
+          <EmptyState icon="sprout">Connecting to Tend.</EmptyState>
         </div>
       )
     const elsewhere = props.reach.homeElsewhere === null ? null : homeElsewhereShown(data, props.reach.homeElsewhere)
@@ -752,7 +752,7 @@ export function GardenApp(props: GardenAppProps) {
     if (known.kind === "unheard")
       return (
         <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
-          <EmptyState icon="leaf">This machine has not heard from Home yet.</EmptyState>
+          <EmptyState icon="sprout">This machine has not heard from Home yet.</EmptyState>
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null

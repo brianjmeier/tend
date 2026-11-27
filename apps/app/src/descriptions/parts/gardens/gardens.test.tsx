@@ -39,6 +39,12 @@ test("Gardens is a tree: Home first, each garden directly under Home a heading w
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: at("t-fern") } }])
 })
 
+test("Home's row keeps its house, and a garden row with nothing to fold shows the sprout that stands for a Tendy", () => {
+  const { view } = drawnLive(GARDENS, fixture())
+  const glyph = (name: RegExp | string) => tree(view).getByRole("treeitem", { name }).querySelector("svg")!.dataset.glyph
+  expect([glyph("Home"), glyph(/^tidal wren/), glyph(/^calm moth/)]).toEqual(["home", "sprout", "sprout"])
+})
+
 test("Home is opened with Home's own act, and the garden in view is marked", () => {
   const { view, seen } = drawnLiveAt(GARDENS, fixture(), at("t-quiet-heron"))
   expect(tree(view).getByRole("treeitem", { name: /^quiet heron/ }).getAttribute("aria-current")).toBe("page")

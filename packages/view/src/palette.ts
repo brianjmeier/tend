@@ -16,7 +16,7 @@ export type PaletteRun =
   | { readonly kind: "split" }
   | { readonly kind: "window" }
 
-export type PaletteIcon = "home" | "leaf" | "plus" | "archive" | "health" | "terminal" | "split_right" | "window"
+export type PaletteIcon = "home" | "sprout" | "archive" | "health" | "terminal" | "split_right" | "window"
 
 export type PaletteRow = {
   readonly id: string
@@ -91,7 +91,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
   const shown = onScreen === home.id ? undefined : byId.get(onScreen)
   const here = shown === undefined ? { id: home.id, name: HOME_NAME } : { id: shown.id, name: shown.name }
   const actions: readonly Candidate[] = ([
-    { id: "spawn", icon: "plus", label: "Start a Tendy", sub: `in ${here.name}`, keywords: ["new", "spawn"], identity: [], run: { kind: "spawn", parent: here.id } },
+    { id: "spawn", icon: "sprout", label: "Start a Tendy", sub: `in ${here.name}`, keywords: ["new", "spawn"], identity: [], run: { kind: "spawn", parent: here.id } },
     { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", keywords: [], identity: [], run: { kind: "open", subject: { kind: "archive" } } },
     { id: "health", icon: "health", label: "Health", sub: "Each machine's build, start and what went wrong", keywords: ["daemon", "log"], identity: [], run: { kind: "open", subject: { kind: "health" } } },
   ] as const satisfies readonly (Candidate & { readonly id: keyof typeof ACTION_OFFERS })[]).filter((action) => offered[ACTION_OFFERS[action.id]])
@@ -104,7 +104,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
     .filter((tendy) => tendy.id !== home.id)
     .map((tendy) => ({
       id: `tendy-${tendy.id}`,
-      icon: "leaf",
+      icon: "sprout",
       label: tendy.name,
       sub: `${roleName(tendy.role)} · in ${placeOf(tendy)}`,
       keywords: [tendy.id],

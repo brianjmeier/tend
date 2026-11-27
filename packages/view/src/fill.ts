@@ -219,12 +219,12 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, lineOf, rowOf, pickable }
 }
 
-export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "leaf"; readonly subject: Subject }
+export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly subject: Subject }
 
 type Named = { readonly id: TendyId; readonly name: string }
 
 const lineIn = (home: TendyId | null, garden: Named): GardenLine =>
-  garden.id === home ? { id: garden.id, name: HOME_NAME, glyph: "home", subject: { kind: "home" } } : { id: garden.id, name: garden.name, glyph: "leaf", subject: { kind: "tendy", tendy: garden.id } }
+  garden.id === home ? { id: garden.id, name: HOME_NAME, glyph: "home", subject: { kind: "home" } } : { id: garden.id, name: garden.name, glyph: "sprout", subject: { kind: "tendy", tendy: garden.id } }
 
 export const gardenLineOf = (data: Data, garden: Named): GardenLine => lineIn(homeOf(data)?.id ?? null, garden)
 

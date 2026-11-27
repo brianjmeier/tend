@@ -1067,13 +1067,13 @@ describe("a region of a source or a component that takes parameters", () => {
 })
 
 describe("which garden is Home, said once for every line that names a garden", () => {
-  test("the path from Home to a garden two deep names Home as Home with its glyph and opens Home, and each garden under it by name with a leaf, opening that Tendy", () => {
+  test("the path from Home to a garden two deep names Home as Home with its glyph and opens Home, and each garden under it by name with the sprout that stands for a Tendy, opening that Tendy", () => {
     const data = fixture()
     const deep = data.tendies.find((one) => one.parent !== null && data.tendies.find((up) => up.id === one.parent)?.parent !== null)!
     const lines = gardenPathOf(data, deep.id)
     const root = data.tendies.find((one) => one.parent === null)!
     expect(lines[0]).toEqual({ id: root.id, name: "Home", glyph: "home", subject: { kind: "home" } })
-    expect(lines.slice(1).every((line) => line.glyph === "leaf" && line.subject.kind === "tendy" && line.name === data.tendies.find((one) => one.id === line.id)?.name)).toBe(true)
+    expect(lines.slice(1).every((line) => line.glyph === "sprout" && line.subject.kind === "tendy" && line.name === data.tendies.find((one) => one.id === line.id)?.name)).toBe(true)
     expect(lines.at(-1)?.id).toBe(deep.id)
   })
 

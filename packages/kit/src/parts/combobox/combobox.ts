@@ -16,7 +16,7 @@ export const Combobox = part({
       'root = Stack("stack", [jump])',
       'jump = Combobox("Jump to a garden, or do something", @Do("Close the jump box and leave the page as it was."), [home, billing, kit, settings])',
       'home = Press("Home", "home", @Do("Open Home."))',
-      'billing = Press("Billing rewrite", "leaf", @Do("Open the Billing rewrite garden."))',
+      'billing = Press("Billing rewrite", "sprout", @Do("Open the Billing rewrite garden."))',
       'kit = Press("The kit", "list", @Do("Open the page that shows every part of the kit."))',
       'settings = Press("Settings", "settings", @Do("Open Settings."))',
     ),

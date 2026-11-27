@@ -11,7 +11,7 @@ import { drawnFrom } from "../../../../test-support/descriptions/seen"
 afterEach(cleanup)
 
 test("a Tip is a glyph named by its words, which is reached from the keyboard", () => {
-  const view = drawnFrom('root = Stack("stack", [Tip("Billing rewrite", "leaf")])')
+  const view = drawnFrom('root = Stack("stack", [Tip("Billing rewrite", "sprout")])')
   const tip = view.getByRole("img", { name: "Billing rewrite" })
   expect(tip.getAttribute("tabindex")).toBe("0")
   expect(tip.querySelector("svg")).not.toBeNull()
@@ -21,7 +21,7 @@ test("hovering a Tip shows its words once the app's tip delay has passed, and re
   const clock = manualClock(0)
   const view = render(
     <TimersContext.Provider value={clock}>
-      <Description text={'root = Stack("stack", [Tip("Billing rewrite", "leaf")])'} onDo={() => {}} />
+      <Description text={'root = Stack("stack", [Tip("Billing rewrite", "sprout")])'} onDo={() => {}} />
     </TimersContext.Provider>,
   )
   const tip = view.getByRole("img", { name: "Billing rewrite" })

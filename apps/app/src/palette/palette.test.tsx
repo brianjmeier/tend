@@ -171,7 +171,7 @@ describe("the keyboard owns the selection until the mouse moves", () => {
 })
 
 describe("the highlight stays on its row and the order holds while open", () => {
-  const row = (id: string): PaletteRow => ({ id, icon: "leaf", label: id, parts: [{ text: id, matched: false }], sub: "", run: { kind: "open", subject: { kind: "home" } } })
+  const row = (id: string): PaletteRow => ({ id, icon: "sprout", label: id, parts: [{ text: id, matched: false }], sub: "", run: { kind: "open", subject: { kind: "home" } } })
   const sectioned = (...ids: readonly string[]): PaletteView => ({ title: "Jump", placeholder: "", sections: [{ label: "Tendies", rows: ids.map(row) }] satisfies readonly PaletteSection[] })
   const order = () => [...document.querySelectorAll('[role="option"]')].map((each) => each.id.replace("palette-", ""))
   const palette = (view: PaletteView, ran: string[], query = "") => <JumpPalette view={view} query={query} onQuery={() => {}} onRun={(chosen) => ran.push(chosen.id)} onCommand={() => {}} onClose={() => {}} />
@@ -228,7 +228,7 @@ describe("the list scrolls only when the selection moves", () => {
   })
 
   test("a wheel scroll stays where it was put when the data updates, even when the selected row leaves the list", () => {
-    const row = (id: string): PaletteRow => ({ id, icon: "leaf", label: id, parts: [{ text: id, matched: false }], sub: "", run: { kind: "open", subject: { kind: "home" } } })
+    const row = (id: string): PaletteRow => ({ id, icon: "sprout", label: id, parts: [{ text: id, matched: false }], sub: "", run: { kind: "open", subject: { kind: "home" } } })
     const sectioned = (...ids: readonly string[]): PaletteView => ({ title: "Jump", placeholder: "", sections: [{ label: "Tendies", rows: ids.map(row) }] })
     const palette = (view: PaletteView) => <JumpPalette view={view} query="" onQuery={() => {}} onRun={() => {}} onCommand={() => {}} onClose={() => {}} />
     const view = render(palette(sectioned("a", "b", "c", "d")))
