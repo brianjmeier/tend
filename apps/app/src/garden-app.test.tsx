@@ -2712,4 +2712,15 @@ describe("each pane says where it is, under its tabs", () => {
     await act(async () => {})
     expect(document.querySelector('nav[aria-label="Where you are"]') === null ? "no line" : "a line").toBe("no line")
   })
+
+  test("a garden's head prints its name once, and Home's head keeps the place as its title and its Tendy under it", async () => {
+    mountedIn(LINDEN, described)
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    await act(async () => {})
+    const headOf = (name: string) => panelOf(name).querySelector<HTMLElement>("header")!
+    expect([headOf("Linden").querySelector("h1")?.textContent, within(headOf("Linden")).getAllByText("Linden").length]).toEqual(["Linden", 1])
+    fireEvent.click(body().getByRole("tab", { name: /^Home/ }))
+    await waitFor(() => expect(selected()).toBe("Home"))
+    expect([headOf("Home").querySelector("h1")?.textContent, within(headOf("Home")).getAllByText("Juniper").length]).toEqual(["Home", 1])
+  })
 })
