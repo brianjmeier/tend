@@ -9,7 +9,7 @@ use std::{
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Builder, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
+use tauri::{AppHandle, Builder, LogicalSize, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
 
@@ -261,6 +261,13 @@ pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
         })
 }
 
+pub fn ended(app: &AppHandle, event: &RunEvent) {
+    #[cfg(target_os = "macos")]
+    if let RunEvent::Exit = event {
+        overlay::gone(app).unwrap_or_else(|why| eprintln!("{why}"));
+    }
+}
+
 pub fn run() -> ExitCode {
     let shell = match shell() {
         Ok(shell) => Arc::new(shell),
@@ -275,11 +282,15 @@ pub fn run() -> ExitCode {
             updates::install_updates(app.handle(), opening.door.clone(), &opening.data);
             let main = windowed(app.handle(), &opening, MAIN, PAGE, TITLE, MAIN_SIZE)?;
             main.set_min_size(Some(LogicalSize::new(SMALLEST.0, SMALLEST.1)))?;
+            main.show().and_then(|()| main.set_focus())?;
             Ok(())
         })
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
     match ran {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(app) => {
+            app.run(|app, event| ended(app, &event));
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             eprintln!("Tend stopped: {error}");
             ExitCode::FAILURE

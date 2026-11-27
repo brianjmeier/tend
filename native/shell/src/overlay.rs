@@ -142,13 +142,15 @@ pub fn read_seat(file: &Path) -> Option<Point> {
 
 pub fn write_seat(file: &Path, seat: Point) -> Result<(), String> {
     let bytes = serde_json::to_vec(&seat).map_err(|error| format!("the overlay's place could not be written: {error}"))?;
-    std::fs::write(file, bytes).map_err(|error| format!("the overlay's place could not be kept in {}: {error}", file.display()))
+    let beside = file.with_extension("json.part");
+    std::fs::write(&beside, bytes).and_then(|()| std::fs::rename(&beside, file)).map_err(|error| format!("the overlay's place could not be kept in {}: {error}", file.display()))
 }
 
 struct Held {
     keys: Option<Shortcut>,
     shown: Shown,
     seat: Point,
+    carried: bool,
     watchers: Vec<Channel<Shown>>,
 }
 
@@ -159,7 +161,7 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn kept_in(data: &Path) -> Overlay {
-        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: Shown::Away, seat: Point { x: 0.0, y: 0.0 }, watchers: Vec::new() }) }
+        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: Shown::Away, seat: Point { x: 0.0, y: 0.0 }, carried: false, watchers: Vec::new() }) }
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut Held) -> T) -> Result<T, String> {
@@ -195,6 +197,7 @@ pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, 
     let seat = seat_of(read_seat(&overlay.seat_file), primary, &screens);
     overlay.with(|held| {
         held.seat = seat;
+        held.carried = false;
         held.shown = Shown::Away;
     })?;
     Ok(window::window_of(app, shell, OVERLAY, page)
@@ -232,24 +235,33 @@ fn make(app: &AppHandle, shell: &Shell, overlay: &Overlay) -> Result<(), String>
     floated(&window)
 }
 
-pub fn off(app: &AppHandle) -> Result<(), String> {
+fn keep_seat(overlay: &Overlay) -> Result<(), String> {
+    let carried = overlay.with(|held| std::mem::replace(&mut held.carried, false).then_some(held.seat))?;
+    if let Some(seat) = carried {
+        let file = overlay.seat_file.clone();
+        drop(tauri::async_runtime::spawn_blocking(move || drop(write_seat(&file, seat))));
+    }
+    Ok(())
+}
+
+pub fn gone(app: &AppHandle) -> Result<(), String> {
     let overlay = app.state::<Overlay>();
     let keys = overlay.with(|held| {
         held.shown = Shown::Away;
         held.watchers.clear();
-        held.keys.take()
+        held.keys
     })?;
-    if let Some(keys) = keys {
-        app.global_shortcut().unregister(keys).map_err(|error| format!("the keys for Home's Tendy could not be let go: {error}"))?;
-    }
+    let kept = keep_seat(&overlay);
+    let let_go = keys.map_or(Ok(()), |keys| {
+        app.global_shortcut().unregister(keys).map_err(|error| format!("the keys for Home's Tendy could not be let go: {error}")).and_then(|()| overlay.with(|held| held.keys = None))
+    });
     let window = match app.get_webview_panel(OVERLAY) {
         Ok(panel) => panel.to_window(),
         Err(_) => app.get_webview_window(OVERLAY),
     };
-    match window {
-        Some(window) => window.destroy().map_err(|error| format!("Home's Tendy's window could not be closed: {error}")),
-        None => Ok(()),
-    }
+    let closed = window.map_or(Ok(()), |window| window.destroy().map_err(|error| format!("Home's Tendy's window could not be closed: {error}")));
+    let failures: Vec<String> = [kept, let_go, closed].into_iter().filter_map(Result::err).collect();
+    if failures.is_empty() { Ok(()) } else { Err(failures.join("; ")) }
 }
 
 fn hold_keys(app: &AppHandle, overlay: &Overlay, keys: Shortcut) -> Result<(), String> {
@@ -257,12 +269,12 @@ fn hold_keys(app: &AppHandle, overlay: &Overlay, keys: Shortcut) -> Result<(), S
     if held == Some(keys) {
         return Ok(());
     }
-    if let Some(was) = held {
-        app.global_shortcut().unregister(was).map_err(|error| format!("the keys for Home's Tendy could not be let go: {error}"))?;
-        overlay.with(|held| held.keys = None)?;
-    }
     app.global_shortcut().register(keys).map_err(|error| format!("Tend could not take those keys: {error}"))?;
-    overlay.with(|held| held.keys = Some(keys))
+    overlay.with(|held| held.keys = Some(keys))?;
+    match held {
+        Some(was) => app.global_shortcut().unregister(was).map_err(|error| format!("Tend took the new keys, but the old ones could not be let go: {error}")),
+        None => Ok(()),
+    }
 }
 
 fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str) -> Result<(), String> {
@@ -281,6 +293,7 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
     match tray {
         Tray::Open => {
             let (_, screens) = screens_of(app)?;
+            keep_seat(&overlay)?;
             let opened = shown_of(seat, &screens);
             overlay.with(|held| held.shown = opened.toward)?;
             placed(&window, opened.frame)?;
@@ -318,6 +331,7 @@ pub fn closed(app: &AppHandle, label: &str) {
     let windows = app.webview_windows();
     let left: Vec<&str> = windows.keys().map(String::as_str).filter(|open| *open != label).collect();
     if ends_app(&left) {
+        drop(gone(app));
         app.exit(0);
     }
 }
@@ -331,14 +345,15 @@ pub fn moved(window: &Window) {
         return;
     };
     let seat = Point { x: f64::from(at.x) / scale, y: f64::from(at.y) / scale };
-    if overlay.with(|held| held.seat = seat).is_ok() {
-        drop(write_seat(&overlay.seat_file, seat));
-    }
+    drop(overlay.with(|held| {
+        held.seat = seat;
+        held.carried = true;
+    }));
 }
 
 #[tauri::command]
 pub fn overlay_set(app: AppHandle, shell: State<'_, std::sync::Arc<Shell>>, overlay: State<'_, Overlay>, on: bool, keys: String) -> Result<(), String> {
-    if on { self::on(&app, &shell, &overlay, &keys) } else { off(&app) }
+    if on { self::on(&app, &shell, &overlay, &keys) } else { gone(&app) }
 }
 
 #[tauri::command]
