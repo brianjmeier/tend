@@ -151,13 +151,13 @@ describe("fences", () => {
   })
 
   test("a ladder crossing a role's fence is named with its rung and why", () => {
-    expect(crossingOf(ladderOf([first, third], true), fence)).toBe("the card account-2 (pi): the provider acme is outside its fence")
+    expect(crossingOf(ladderOf([first, third], true), fence)).toBe("the card pi · key tag three: the provider acme is outside its fence")
     expect(crossingOf(ladderOf([first], true), fence)).toBeNull()
   })
 
   test("a refusal route outside the fence is a crossing too", () => {
     const ladder: Ladder = { ...ladderOf([first], true), onRefusal: { program: PI, credential: tag("x"), model: ModelId.spelled("acme/small"), effort: null, back: "nextMessage" } }
-    expect(crossingOf(ladder, fence)).toBe("the card account-2 (pi): the provider acme is outside its fence")
+    expect(crossingOf(ladder, fence)).toBe("the card pi · key tag x: the provider acme is outside its fence")
   })
 })
 

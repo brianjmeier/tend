@@ -547,7 +547,7 @@ describe("the roster", () => {
     expect([plans, refused.kind, why, loose.program.launches().length, loose.roster.lines().length, loose.writer.doc().revision]).toEqual([
       ["none"],
       "refused",
-      `No rung of the ladder solo can run the role builder: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out.`,
+      `No card of the Accounts map solo can run the role builder: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out.`,
       0,
       1,
       revision,
@@ -1347,7 +1347,7 @@ describe("a route is picked from what the programs offer", () => {
     const tendy = startedTendy(await startOn(b, PICKED))
     const refused = await b.roster.unpin(tendy, PERSON)
     expect([refusalOf(refused), b.choices.pinned(tendy)?.on, b.repinned]).toEqual([
-      ["invalid", `${tendy} stays pinned: no ladder in this garden serves the role builder, so unpinned it would have no route. Name the role in a ladder under Models first, or pin it on another route.`],
+      ["invalid", `${tendy} stays pinned: no Accounts map in this garden serves the role builder, so unpinned it would have no route. Apply an Accounts map to the role under Fallbacks first, or pin it on another route.`],
       { kind: "route", route: PICKED },
       [],
     ])
@@ -2334,7 +2334,7 @@ describe("the person changes any Tendy's role", () => {
     const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     const after = [b.roster.lines().find((one) => one.id === tendy)?.role, b.ran.live(tendy) !== null, b.program.launches().length]
     await b.stop()
-    expect([taken.kind === "refused" && taken.refusal.why, after]).toEqual([`No rung of the ladder solo can run the role fixer: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out.`, [BUILDER, true, 1]])
+    expect([taken.kind === "refused" && taken.refusal.why, after]).toEqual([`No card of the Accounts map solo can run the role fixer: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out.`, [BUILDER, true, 1]])
   })
 
   test("a reload that takes a Tendy's program tools away from its role stops its live run now, in the middle of its turn, and its next words launch it with a plan that says so", async () => {

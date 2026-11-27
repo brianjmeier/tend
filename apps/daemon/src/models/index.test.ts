@@ -75,7 +75,7 @@ describe("spawn resolution", () => {
   test("a start with no ladder serving the role, or no ladder at all, is refused saying what to choose and where", async () => {
     const { models } = await bench({ ...standard(), ladders: [ladder("reviewing", [third], [REVIEWER])] })
     expect(models().resolveSpawn(GARDEN, BUILDER, null)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_PROGRAM_CHOSEN } })
-    expect(NO_PROGRAM_CHOSEN).toBe("No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and name it in a ladder under Models, in the garden's settings.")
+    expect(NO_PROGRAM_CHOSEN).toBe("No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and put it on an Accounts map under Fallbacks, in the garden's settings.")
   })
 
   test("serving names the ladder a role would start on, and nothing when the garden's ladders serve other roles only", async () => {
@@ -88,7 +88,7 @@ describe("spawn resolution", () => {
     setup.refusing.set(CLAUDE, { kind: "refused", why: "the program claude-code is turned off: turn it on under Programs in the garden's settings" })
     const { models } = await bench(setup)
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
-    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The ladder main starts the role builder on claude-code, and the program claude-code is turned off: turn it on under Programs in the garden's settings.")
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The Accounts map main starts the role builder on claude-code, and the program claude-code is turned off: turn it on under Programs in the garden's settings.")
   })
 
   test("a rung on another machine's program is passed over, neither used nor an error; when every rung is, the start is refused naming the first", async () => {
@@ -99,7 +99,7 @@ describe("spawn resolution", () => {
     expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(second)
     setup.ladders = [ladder("main", [first], [BUILDER])]
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
-    expect(spawn.kind === "refused" && spawn.refusal.why).toBe(`The ladder main starts the role builder on claude-code, and ${elsewhere.why}.`)
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe(`The Accounts map main starts the role builder on claude-code, and ${elsewhere.why}.`)
   })
 
   test("a start passes over a rung whose program cannot run the role, and is refused naming the ladder and why when no rung can; a picked route on such a program is refused", async () => {
@@ -111,7 +111,7 @@ describe("spawn resolution", () => {
     const picked = models().resolveSpawn(GARDEN, BUILDER, { kind: "route", route: { program: CLAUDE, credential: { kind: "own" }, model: null, effort: null } })
     setup.ladders = [ladder("main", [first], [BUILDER])]
     const none = models().resolveSpawn(GARDEN, BUILDER, null)
-    expect([skipped, picked.kind === "refused" && picked.refusal.why, none.kind === "refused" && none.refusal.why]).toEqual([second, `Picking claude-code was refused: ${why}.`, `No rung of the ladder main can run the role builder: ${why}.`])
+    expect([skipped, picked.kind === "refused" && picked.refusal.why, none.kind === "refused" && none.refusal.why]).toEqual([second, `Picking claude-code was refused: ${why}.`, `No card of the Accounts map main can run the role builder: ${why}.`])
   })
 
   test("a start's route is the first rung of the ladder that serves the role in the garden it stands in, read for that garden", async () => {
@@ -148,17 +148,24 @@ describe("spawn resolution", () => {
     const own = route(CLAUDE, { kind: "own" }, "big")
     const { models } = await bench({ ...standard(), ladders: [ladder("main", [first, own], [BUILDER])], credentials: setupOf(tag("two")) })
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
-    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The ladder main starts the role builder on claude-code with the account one, and this machine has no claude-code account named one: add it under Accounts in this machine's settings, or change the rung.")
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The Accounts map main starts the role builder on claude-code with the account one, and this machine has no claude-code account named one: add it under Accounts in this machine's settings, or change the card.")
     const { models: tagged } = await bench({ ...standard(), ladders: [ladder("main", [second], [BUILDER])], credentials: setupOf() })
     const onTag = tagged().resolveSpawn(GARDEN, BUILDER, null)
-    expect(onTag.kind === "refused" && onTag.refusal.why).toBe("The ladder main starts the role builder on pi with the key tag two, and this machine has no pi key tag named two: add it under Accounts in this machine's settings, or change the rung.")
+    expect(onTag.kind === "refused" && onTag.refusal.why).toBe("The Accounts map main starts the role builder on pi with the key tag two, and this machine has no pi key tag named two: add it under Accounts in this machine's settings, or change the card.")
+  })
+
+  test("a start on an Accounts map with no card yet is held saying so, not that a fence refuses it", async () => {
+    const empty = { kind: "accounts", name: LadderName.spelled("main"), applies: { kind: "everything" }, start: null, cards: [], lines: [] } as const
+    const { models } = await bench({ ...standard(), ladders: [empty] })
+    const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The Accounts map main has no card yet: add an account to it under Fallbacks.")
   })
 
   test("a start every rung refuses is held, naming the setting that refuses it, until the settings change", async () => {
     const setup = { ...standard(), fences: new Map([[BUILDER, { programs: [], kinds: [], denyProviders: [] }]]) }
     const { models } = await bench(setup)
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
-    const why = "Every rung of the ladder main is refused on this machine for the role builder: the role's fence refuses them. Change the ladder or the fence in Settings › Models."
+    const why = "Every card of the Accounts map main is refused on this machine for the role builder: the role's fence refuses them. Change the map under Fallbacks, or the fence."
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(why)
     expect(models().held(GARDEN, BUILDER)).toBe(why)
     expect(models().held(GARDEN, REVIEWER)).toBeNull()
@@ -392,7 +399,7 @@ describe("pins", () => {
     const { models } = await bench(setup)
     const crossing = await models().pin(tendy("builder-1"), BUILDER, onLadder("us-only"), PERSON)
     expect(crossing.kind === "refused" && crossing.refusal.why).toBe(
-      "The ladder us-only crosses the fence of the role builder: the card account-1 (pi): the program pi is outside its fence. Take the role off the ladder or change the rung.",
+      "The Accounts map us-only crosses the fence of the role builder: the card pi · key tag three: the program pi is outside its fence. Take the role off the map or change the card.",
     )
     const unknown = await models().pin(tendy("builder-1"), BUILDER, onLadder("nowhere"), PERSON)
     expect(unknown.kind === "refused" && unknown.refusal.kind).toEqual({ kind: "unknown", closest: ["main", "us-only"] })
@@ -454,7 +461,7 @@ describe("pins", () => {
     const refused = await models().unpin(builder, BUILDER, PERSON)
     expect(refused.kind === "refused" && [refused.refusal.kind, refused.refusal.why]).toEqual([
       { kind: "invalid" },
-      "builder-1 stays pinned: no ladder in this garden serves the role builder, so unpinned it would have no route. Name the role in a ladder under Models first, or pin it on another route.",
+      "builder-1 stays pinned: no Accounts map in this garden serves the role builder, so unpinned it would have no route. Apply an Accounts map to the role under Fallbacks first, or pin it on another route.",
     ])
     expect(models().pinned(builder)?.on).toEqual(picked(PI, null))
   })
