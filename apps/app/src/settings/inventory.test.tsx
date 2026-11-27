@@ -30,7 +30,7 @@ const INHERITED: readonly Row[] = [
   { id: "automations", heading: "Tend", label: "Automations", control: ON_OFF, default: "off" },
   { id: "repository", heading: "Tend", label: "The repository this garden's Tendies work in", control: { kind: "text", trims: true }, default: "" },
   { id: "programs", heading: "Tend", label: "Programs", control: LIST("name"), default: [] },
-  { id: "models.ladders", heading: "Tend", label: "Models", control: LIST("name"), default: [] },
+  { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: LIST("name"), default: [] },
   { id: "models.release", heading: "Tend", label: "Stop a rested Tendy's program", control: { kind: "select", options: [{ value: "never", words: "Never" }, { value: "15", words: "After 15 minutes idle" }] }, default: "never" },
   { id: "roles.carry", heading: "Tend", label: "Toolkits each role carries here", control: LIST("role"), default: [] },
   { id: "roles.board", heading: "Tend", label: "The board each role starts from here", control: LIST("role"), default: [] },
@@ -136,7 +136,7 @@ describe("every row of the inventory can be read and set through the tabs", () =
     expect({ appearance, keys, programs, machines, health, phone, home }).toEqual({
       appearance: [true, true],
       keys: KEY_ROWS.length,
-      programs: ["programs", "models.ladders", "models.release"],
+      programs: ["programs", "models.release", "models.ladders"],
       machines: ["machines.linked", "mcpProxy.servers", "code.own"],
       health: true,
       phone: true,
@@ -175,7 +175,7 @@ describe("every row of the inventory can be read and set through the tabs", () =
     await press(view.getByRole("tab", { name: "Programs and accounts" }))
     await waitFor(() => expect(document.querySelector('[data-setting="models.release"]')).not.toBeNull())
     expect([inGarden, shown.writes().map((write) => [write.tendy, write.id, write.value])]).toEqual([
-      INHERITED.map((row) => row.id),
+      [...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), INHERITED.find((row) => row.id === "models.ladders")!, ...INHERITED.filter((row) => row.heading !== "Tend")].map((row) => row.id),
       [
         [HOME, "gate.safety", "yolo"],
         [BUILDER, "automations", "on"],

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { Fragment, useMemo, useState, type ReactNode } from "react"
 
 import type { Control, From, Json, ListControl, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
@@ -32,7 +32,7 @@ import type { ReadHosts } from "./use-hosts"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
 import { LABEL, ROW } from "./row"
-import { SettingsCard } from "./group"
+import { Group, SettingsCard } from "./group"
 
 export type SecretsOn = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string }
 
@@ -188,9 +188,6 @@ function FallbackSetting({ listed, state, place, picks }: { readonly listed: Lis
   const measure = useMemo((): Measure => ({ size: scroll.size, resized: scroll.resized }), [scroll])
   return (
     <div data-setting={setting.id}>
-      <div className={ROW}>
-        <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
-      </div>
       <FallbackMaps maps={maps} offers={{ picks, machines: place.machines, roles: place.roles, gardens: place.gardens }} picker={{ now: place.now, viewer: place.viewer, recents: place.recents }} measure={measure} write={(own) => state.save(setting, own)} />
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
@@ -200,7 +197,6 @@ function FallbackSetting({ listed, state, place, picks }: { readonly listed: Lis
 function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
   const control = listed.setting.control
   if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => fromWords(item.from, place)} />
-  if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <FallbackSetting listed={listed} state={state} place={place} picks={picks} />
   if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} place={place} />
   if (listed.setting.id === MACHINES_LINKED && place.linking.kind !== "none") return <LinkedMachineRows listed={listed} state={state} place={place} linking={place.linking} />
   if (listed.setting.id === ROLES_CARRY && place.here.kind === "chosen") return <CarryRows listed={listed} state={state} place={place} garden={place.here.at} />
@@ -237,14 +233,21 @@ export function DeclaredSettings({ settings, place, tendIs }: { readonly setting
   return (
     <>
       {tendFirst(groupsOf(listing.listed)).map((group) => (
-        <section key={group.name} aria-label={group.name} data-setting-group={group.name} className="flex min-w-0 flex-col gap-2">
-          <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
-          <SettingsCard>
-            {group.listed.map((listed) => (
-              <SettingAt key={listed.setting.id} listed={listed} state={settings} place={place} picks={picks} />
-            ))}
-          </SettingsCard>
-        </section>
+        <Fragment key={group.name}>
+          <section aria-label={group.name} data-setting-group={group.name} className="flex min-w-0 flex-col gap-2">
+            <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
+            <SettingsCard>
+              {group.listed.filter((listed) => listed.setting.id !== MODELS_LADDERS).map((listed) => (
+                <SettingAt key={listed.setting.id} listed={listed} state={settings} place={place} picks={picks} />
+              ))}
+            </SettingsCard>
+          </section>
+          {group.listed.filter((listed) => listed.setting.id === MODELS_LADDERS).map((listed) => (
+            <Group key={listed.setting.id} name={listed.setting.label}>
+              <FallbackSetting listed={listed} state={settings} place={place} picks={picks} />
+            </Group>
+          ))}
+        </Fragment>
       ))}
     </>
   )
