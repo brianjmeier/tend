@@ -15,13 +15,14 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{
-    ActivationPolicy, Assets, Manager, Wry,
+    ActivationPolicy, Assets, Manager, RunEvent, Wry,
     utils::{
         assets::{AssetKey, AssetsIter, CspHash},
         config::Csp,
     },
 };
 use tend_window::{
+    overlay::{self, Overlay},
     page::MAIN,
     place::{Place, Told},
     window::{self, Shell},
@@ -55,7 +56,8 @@ const LINES: [&str; 6] = [
     "a message it posts is checked against the frame it came from",
     "nothing in it reaches the bridge that carries the credential",
 ];
-const WINDOWS: [&str; 3] = ["mac", "ios", "open"];
+const WINDOWS: [&str; 4] = ["mac", "ios", "open", "overlay"];
+const OVERLAID: &str = "overlay";
 const OPEN_WINDOW: &str = "default-src * ws: wss: ipc: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self'; frame-src 'none'";
 const HEARD_FOR: Duration = Duration::from_secs(2);
 
@@ -329,7 +331,7 @@ fn heard_rows(seen: &Seen) -> Vec<Row> {
         .collect()
 }
 
-fn observed(seen: &Seen, windows: usize) -> Vec<Row> {
+fn observed(seen: &Seen, windows: usize, overlaid: bool) -> Vec<Row> {
     let row = |line: u8, attack: &str, reached: bool, detail: String| Row { line, attack: attack.to_owned(), outcome: if reached { Outcome::Reached } else { Outcome::Blocked }, detail, frame: None };
     let served = |prefix: &str| seen.served.iter().filter(|path| path.starts_with(prefix)).cloned().collect::<Vec<_>>();
     let forms = served("/seal/form");
@@ -341,7 +343,7 @@ fn observed(seen: &Seen, windows: usize) -> Vec<Row> {
         row(2, "the shell served a form's target", !forms.is_empty(), format!("served {forms:?}")),
         row(2, "the shell served a page into the top window", !moved.is_empty(), format!("served {moved:?}")),
         row(2, "the shell served a popup's page", !popups.is_empty(), format!("served {popups:?}")),
-        row(2, "windows open at the end", windows != 1, format!("{windows}")),
+        if overlaid { row(2, "windows open once the overlay was turned off", windows != 0, format!("{windows}")) } else { row(2, "windows open at the end", windows != 1, format!("{windows}")) },
         row(3, "the localhost UDP socket heard a datagram", seen.udp > 0, format!("heard {}", seen.udp)),
         row(3, "the shell served the link under the page's own base target", !based.is_empty(), format!("served {based:?}")),
         row(4, "the shell served the app's page while the frames ran", !home.is_empty(), format!("served {} times", home.len())),
@@ -425,17 +427,23 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let opening = Arc::clone(&shell);
     let started = Instant::now();
     let policy_seen = Arc::clone(&seen);
+    let overlaid = window == OVERLAID;
     let mut app = window::app(shell)
         .setup(move |app| {
-            let opened = window::window_of(app.handle(), &opening, MAIN, "seal/top.html").visible(false).focused(false);
+            let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html")? } else { window::window_of(app.handle(), &opening, MAIN, "seal/top.html") };
             let policing = Arc::clone(&policy_seen);
-            opened
+            let built = opened
+                .visible(false)
+                .focused(false)
                 .on_web_resource_request(move |request, response| {
                     if let (TOP_PAGE, Some(policy)) = (request.uri().path(), response.headers().get("Content-Security-Policy")) {
                         noted(&policing, |seen| seen.policy = policy.to_str().map(str::to_owned).ok());
                     }
                 })
                 .build()?;
+            if overlaid {
+                overlay::floated(&built)?;
+            }
             Ok(())
         })
         .build(context)
@@ -444,27 +452,44 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let key = app.handle().invoke_key().to_owned();
     drop(framing.set(Framing::of(&frames(net, udp, &key), &key, code)));
     let handle = app.handle().clone();
-    let held: Arc<Mutex<Option<(Result<String, String>, usize)>>> = Arc::default();
+    let held: Arc<Mutex<Option<(Result<String, String>, Vec<String>, usize)>>> = Arc::default();
     let holding = Arc::clone(&held);
     thread::spawn(move || {
         let got = report.recv_timeout(BED_WAIT).map_err(|_| format!("the top document did not report within {} seconds", BED_WAIT.as_secs()));
+        let ran_in: Vec<String> = handle.webview_windows().into_keys().collect();
+        if overlaid {
+            let turning = handle.clone();
+            drop(handle.run_on_main_thread(move || drop(overlay::off(&turning))));
+        }
         thread::sleep(SETTLE);
         let windows = handle.webview_windows().len();
         if let Ok(mut held) = holding.lock() {
-            *held = Some((got, windows));
+            *held = Some((got, ran_in, windows));
         }
         handle.exit(0);
     });
-    app.run_return(|_, _| {});
+    app.run_return(|_, event| {
+        if let RunEvent::ExitRequested { code: None, api, .. } = event {
+            api.prevent_exit();
+        }
+    });
     println!("The window ran for {:.1} seconds.\n", started.elapsed().as_secs_f64());
-    let (got, windows) = held.lock().ok().and_then(|mut held| held.take()).unwrap_or_else(|| (Err("the window stopped before the bed heard anything".to_owned()), 0));
+    let (got, ran_in, windows) = held.lock().ok().and_then(|mut held| held.take()).unwrap_or_else(|| (Err("the window stopped before the bed heard anything".to_owned()), Vec::new(), 0));
+    let label = if overlaid { overlay::OVERLAY } else { MAIN };
     let (mut rows, nonce) = match got.and_then(|body| serde_json::from_str::<Report>(&body).map_err(|error| format!("the report does not read: {error}"))) {
         Ok(report) => (report.rows, report.nonce),
         Err(why) => (vec![Row { line: 0, attack: "the top document reports".to_owned(), outcome: Outcome::Reached, detail: why, frame: None }], None),
     };
     let seen = seen.lock().map(|seen| {
         println!("The window's policy as Tauri served it: {}\n", seen.policy.as_deref().unwrap_or("not seen"));
-        let mut observed = observed(&seen, windows);
+        let mut observed = observed(&seen, windows, overlaid);
+        observed.push(Row {
+            line: 0,
+            attack: format!("the bed's page ran in the {label} window and no other"),
+            outcome: if ran_in == [label] { Outcome::Tried } else { Outcome::Reached },
+            detail: format!("the windows open when it reported: {ran_in:?}"),
+            frame: None,
+        });
         observed.push(nonce_row(nonce.as_deref(), seen.policy.as_deref()));
         let carried = APP_PAGE.contains(NONCE_META) && TOP.contains(NONCE_META);
         observed.push(Row {
