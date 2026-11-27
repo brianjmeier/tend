@@ -19,7 +19,7 @@ function Initial({ glyph }: { readonly glyph: Glyph }) {
     )
   }
   return (
-    <svg viewBox="0 0 50 76" fill="none" stroke="currentColor" strokeWidth={7.5} strokeLinecap="round" strokeLinejoin="round" className="inline-block h-[0.76em] w-[0.5em] overflow-visible align-[-0.04em]">
+    <svg viewBox="0 0 50 76" fill="none" stroke="currentColor" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" className="inline-block h-[0.76em] w-[0.5em] overflow-visible align-[-0.04em]">
       <path d={lettered} />
     </svg>
   )
