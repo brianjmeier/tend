@@ -1,7 +1,7 @@
 import { isRefused, isWaits, type Call, type Called } from "../../../packages/client/src/index"
 import { REPOSITORY } from "../../../packages/protocol/src/index"
 import { openFieldsOf, type OpenFields, type PressShown } from "../../../packages/view/src/index"
-import type { Answering, PressAnswer, TellAnswer } from "./descriptions/acts"
+import { unreadWords, type Answering, type PressAnswer, type TellAnswer } from "./descriptions/acts"
 import { toldOf } from "./outcome"
 
 const pressAnswerOf = (called: Called<"boards.press">): PressAnswer => {
@@ -11,8 +11,6 @@ const pressAnswerOf = (called: Called<"boards.press">): PressAnswer => {
   if (called.kind === "queued") return { kind: "waits", waitsFor: called.condition.waitsFor }
   return { kind: "ran" }
 }
-
-const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
 
 const fieldsOf = (press: PressShown, read: Called<"boards.fields">): OpenFields => {
   if (isRefused(read)) return { kind: "unread", words: unreadWords(press.tool, read.why) }

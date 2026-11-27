@@ -38,10 +38,14 @@ const ASKED: Readonly<Record<keyof Answers, true>> = { pressBoard: true, readFie
 export const isAsked = (act: Act): act is Asked => Object.hasOwn(ASKED, act.kind)
 
 export const asking = <K extends keyof Answers>(act: Acts, asked: AskOf<K>): Promise<Answers[K]> =>
-  new Promise((answer) => {
+  new Promise((answer, fail) => {
     const one: AskOf<K> & { readonly answer: (answer: Answers[K]) => void } = { ...asked, answer }
-    void (act as (one: unknown) => Promise<void> | void)(one)
+    Promise.resolve((act as (one: unknown) => Promise<void> | void)(one)).catch(fail)
   })
+
+export const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
+
+export const failedWhy = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export const answeredBy = (answering: Answering, asked: Asked): Promise<void> =>
   (answering[asked.kind] as (one: Asked) => Promise<Answers[keyof Answers]>)(asked).then(asked.answer as (answer: Answers[keyof Answers]) => void)
