@@ -166,9 +166,9 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     })
     await b.advance(POLL_MS)
     const [reviewer] = b.helpers()
-    const own = await b.tendOf(reviewer!).call("garden.peers", {})
+    const own = await (await b.tendOf(reviewer!)).call("garden.peers", {})
     for (let waited = 0; waited <= WAIT_MS + POLL_MS && !taken.done; waited += POLL_MS) await b.advance(POLL_MS)
-    expect([whyOf(own).split("\n")[0], (await asksOn(b)).map((ask) => ask.from)]).toEqual([`safety-rules refused garden.peers: ${REVIEWER_RUNS_NOTHING}`, [tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null]])
+    expect([whyOf(own).split("\n")[0], (await asksOn(b)).map((ask) => ask.from)]).toEqual([`safety-rules refused garden.peers: ${REVIEWER_RUNS_NOTHING}`, [(tend.caller.who as { readonly tendy: TendyId }).tendy]])
   })
 
   test("Refuse answers the ask and leaves the refusal as it was", async () => {

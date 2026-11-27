@@ -364,7 +364,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   })
   const refusals = refusalAsks({
     world,
-    name: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null,
+    entry: (tendy) => getTendy(roster.roster(), tendy),
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
     open: () => asks.open(),
     allowOnce: (check, by) => calls.allowOnce(check, by),

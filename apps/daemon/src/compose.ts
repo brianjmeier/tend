@@ -570,7 +570,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const refusals = refusalAsks({
     world,
-    name: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null,
+    entry: (tendy) => getTendy(roster.roster(), tendy),
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
     open: () => asks.open(),
     allowOnce: (check, by) => running.allowOnce(check, by),
