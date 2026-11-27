@@ -310,7 +310,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const chosen = chosenEntry(programsIn(garden), machine, program)
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry)) : null
   }
-  const choices = models({ world, writer, ladders: laddersFor, gardenOf: standing, usable, toolsRefusal, ...modelSettings })
+  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, ...modelSettings })
   const listedHere = (): readonly ProgramEntry[] => {
     const all = showing.roster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
     return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)

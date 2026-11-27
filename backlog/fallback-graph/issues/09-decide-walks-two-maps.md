@@ -1,5 +1,5 @@
 ID: FG-09
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-11-27
 Blocked by: FG-08

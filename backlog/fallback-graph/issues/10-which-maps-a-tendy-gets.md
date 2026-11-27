@@ -1,5 +1,5 @@
 ID: FG-10
-Status: ready-for-agent
+Status: done (resolution by role, nearest garden, everything; daemon wiring through gardensAround)
 Type: task
 Created: 2026-11-27
 Blocked by: FG-09

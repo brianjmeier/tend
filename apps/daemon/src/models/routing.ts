@@ -1,4 +1,4 @@
-import { CardId, LadderName, limitOf, pairOfLadder, reachedFrom, REST, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { CardId, LadderName, limitOf, type TendyId, pairOfLadder, reachedFrom, REST, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "./ledger"
 
@@ -109,14 +109,18 @@ const appliesToRole = (item: FallbackItem, role: RoleId): boolean => item.applie
 
 const appliesToEverything = (item: FallbackItem): boolean => item.applies.kind === "everything"
 
+const appliesToGarden = (item: FallbackItem, garden: TendyId): boolean => item.applies.kind === "gardens" && item.applies.gardens.includes(garden)
+
+const nearest = <M extends FallbackItem>(maps: readonly M[], around: readonly TendyId[]): M | null => around.flatMap((garden) => maps.filter((map) => appliesToGarden(map, garden)))[0] ?? null
+
 export type Serving = { readonly accounts: AccountsMap | null; readonly models: ModelsMap | null }
 
-export const servingOf = (items: readonly FallbackItem[], role: RoleId, fence: Fence): Serving => {
+export const servingOf = (items: readonly FallbackItem[], role: RoleId, around: readonly TendyId[], fence: Fence): Serving => {
   const accounts = items.filter(isAccounts)
   const models = items.filter(isModels)
   return {
-    accounts: accounts.find((map) => appliesToRole(map, role)) ?? accounts.find((map) => appliesToEverything(map) && crossingOfAccounts(map, fence) === null) ?? null,
-    models: models.find((map) => appliesToRole(map, role)) ?? models.find(appliesToEverything) ?? null,
+    accounts: accounts.find((map) => appliesToRole(map, role)) ?? nearest(accounts, around) ?? accounts.find((map) => appliesToEverything(map) && crossingOfAccounts(map, fence) === null) ?? null,
+    models: models.find((map) => appliesToRole(map, role)) ?? nearest(models, around) ?? models.find(appliesToEverything) ?? null,
   }
 }
 

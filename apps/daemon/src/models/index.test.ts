@@ -40,7 +40,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials })
+    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials })
   let current = make()
   return {
     fake,
@@ -127,7 +127,7 @@ describe("spawn resolution", () => {
         asked.push(garden)
         return (garden === other ? [ladder("main", [second], [BUILDER])] : [ladder("main", [first], [BUILDER])]).flatMap(itemsOf)
       },
-      gardenOf: () => GARDEN,
+      gardensAround: (garden) => [garden], gardenOf: () => GARDEN,
       usable: () => ({ kind: "here" }),
       toolsRefusal: () => null,
       fenceOf: () => ANYTHING,
