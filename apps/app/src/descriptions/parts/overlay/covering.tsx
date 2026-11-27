@@ -1,11 +1,7 @@
-import { createContext, useContext, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react"
 
 import { cx } from "../../../kit/icons"
 import { useCover } from "../../../kit/use-overlay-focus"
-
-export const InBox = createContext(false)
-
-export const useInBox = (): boolean => useContext(InBox)
 
 export type Covering = {
   readonly name: string
@@ -18,7 +14,7 @@ export type Covering = {
 
 export const SURFACE = "flex min-w-0 flex-col rounded-palette bg-card shadow-pop outline-none ring-1 ring-overlay-edge"
 
-const closesOnEscape = (onClose: () => void, more: (event: KeyboardEvent<HTMLElement>) => void) => (event: KeyboardEvent<HTMLElement>) => {
+export const closesOnEscape = (onClose: () => void, more: (event: KeyboardEvent<HTMLElement>) => void) => (event: KeyboardEvent<HTMLElement>) => {
   if (event.key === "Escape") {
     event.preventDefault()
     event.stopPropagation()
@@ -28,11 +24,11 @@ const closesOnEscape = (onClose: () => void, more: (event: KeyboardEvent<HTMLEle
   more(event)
 }
 
-const closesOnDim = (onClose: () => void) => (event: MouseEvent<HTMLElement>) => {
+export const closesOnDim = (onClose: () => void) => (event: MouseEvent<HTMLElement>) => {
   if (event.target === event.currentTarget) onClose()
 }
 
-function WindowCover({ name, role, into, surface, onClose, children }: Covering) {
+export function WindowCover({ name, role, into, surface, onClose, children }: Covering) {
   const cover = useCover(into, onClose)
   return (
     <div {...cover} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] flex overflow-y-auto bg-scrim-strong p-4">
@@ -41,18 +37,4 @@ function WindowCover({ name, role, into, surface, onClose, children }: Covering)
       </div>
     </div>
   )
-}
-
-function BoxCover({ name, role, surface, onClose, children }: Covering) {
-  return (
-    <div data-dimmed="box" className="relative flex min-h-[220px] min-w-0 overflow-hidden rounded-card bg-scrim-strong p-4" onClick={closesOnDim(onClose)} onKeyDown={closesOnEscape(onClose, () => {})}>
-      <div role={role} aria-modal="false" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-export function Cover(covering: Covering) {
-  return useInBox() ? <BoxCover {...covering} /> : <WindowCover {...covering} />
 }

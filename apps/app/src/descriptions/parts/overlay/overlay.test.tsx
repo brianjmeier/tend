@@ -89,3 +89,9 @@ test("an Overlay shows its name in its top row, beside its Close press", () => {
   const name = within(talk).getByRole("heading", { name: "Talking to Fern" })
   expect(name.parentElement?.contains(within(talk).getByRole("button", { name: /Close/ }))).toBe(true)
 })
+
+test("an Overlay drawn where nobody said where overlays mount is not drawn, and says so under the description", () => {
+  const view = render(<Description text={TALK} onDo={() => {}} />)
+  expect(view.queryByRole("dialog")).toBeNull()
+  expect(problemsOf(view).some((problem) => problem.includes("Overlay"))).toBe(true)
+})

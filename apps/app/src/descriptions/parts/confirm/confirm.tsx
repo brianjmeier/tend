@@ -3,7 +3,7 @@ import { useId } from "react"
 import { Confirm } from "../../../../../../packages/kit/src/parts/confirm/confirm"
 import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { PressButton } from "../press/press"
-import { Cover } from "../overlay/covering"
+import { Cover } from "../../place"
 
 const KEEP_IT = "Keep it"
 

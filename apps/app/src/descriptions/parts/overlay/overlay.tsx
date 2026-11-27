@@ -4,7 +4,7 @@ import { Overlay } from "../../../../../../packages/kit/src/parts/overlay/overla
 import { Kbd } from "../../../kit/primitives"
 import { Nothing, drawn, type PropsOf } from "../drawing"
 import { PressButton } from "../press/press"
-import { Cover } from "./covering"
+import { Cover } from "../../place"
 
 const CLOSE = "Close"
 

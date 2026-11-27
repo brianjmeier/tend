@@ -7,7 +7,7 @@ import { Icon } from "../../../kit/icons"
 import { PaletteRow } from "../../../kit/palette"
 import { Kbd } from "../../../kit/primitives"
 import { drawn, type Pressing, type PropsOf } from "../drawing"
-import { Cover } from "../overlay/covering"
+import { Cover } from "../../place"
 
 type HeldPress = PropsOf<typeof Press>
 

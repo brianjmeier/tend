@@ -4,20 +4,20 @@ import { cx } from "../../../kit/icons"
 import { RETURNS_WHEN_LOST, useOpener, useReturnsFocus } from "../../../kit/use-overlay-focus"
 import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { PressButton } from "../press/press"
-import { useInBox } from "../overlay/covering"
+import { usePlace } from "../../place"
 
 const DISMISS = "Dismiss"
 
 function Toasted({ said, word, glyph, does, closes, press }: PropsOf<typeof Toast> & { readonly press: Pressing }) {
-  const inBox = useInBox()
+  const { toast } = usePlace()
   useReturnsFocus(useOpener(), RETURNS_WHEN_LOST)
   return (
     <div
       aria-live="polite"
-      data-toast={inBox ? "box" : "window"}
+      data-toast={toast.at}
       className={cx(
         "flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-menu bg-toast py-1.5 pl-3.5 pr-1.5 text-toast-ink shadow-pop",
-        inBox ? "self-start" : "fixed left-1/2 top-14 z-[var(--z-dialog)] w-max max-w-[calc(100%-24px)] -translate-x-1/2",
+        toast.placed,
       )}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return

@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { Sheet } from "../../../../../../packages/kit/src/parts/sheet/sheet"
 import { Nothing, drawn, type PropsOf } from "../drawing"
-import { Cover } from "../overlay/covering"
+import { Cover } from "../../place"
 import { ClosePress } from "../overlay/overlay"
 
 function Sheeted({ name, close, held }: Pick<PropsOf<typeof Sheet>, "name"> & { readonly close: () => void; readonly held: ReactNode }) {
