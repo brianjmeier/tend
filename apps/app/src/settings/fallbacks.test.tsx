@@ -333,10 +333,21 @@ describe("a card's place", () => {
     expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[])[3]!.at).toEqual({ x: 120, y: 456 })
   })
 
-  test("Tidy lays a map out from its start down, centred, two cards no line reaches side by side at the top", async () => {
+  test("Tidy lays a map out in layers from its start, the start and any card nothing leads to on the top row, each layer centred", async () => {
     const { writes } = await hosted({ ...CAREFUL, cards: CAREFUL.cards.map((one) => ({ ...one, at: { x: 400, y: 400 } })) })
     await press(within(mapRow("models", "careful")).getByRole("button", { name: "Tidy careful" }))
-    expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 92, y: 0 }, { x: 276, y: 0 }, { x: 184, y: 160 }, { x: 184, y: 320 }])
+    expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 0, y: 0 }, { x: 208, y: 0 }, { x: 104, y: 160 }, { x: 104, y: 320 }])
+  })
+
+  test("Tidy keeps room on each card's left for its restore words: a chain stays in one column, and a layer's cards are spaced by card width and the next one's words", async () => {
+    const { writes } = await hosted({ ...DAILY, cards: DAILY.cards.map((one) => ({ ...one, at: { x: 0, y: 0 } })) })
+    await press(within(mapRow("accounts", "daily")).getByRole("button", { name: "Tidy daily" }))
+    expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 184, y: 0 }, { x: 184, y: 160 }, { x: 184, y: 320 }, { x: 184, y: 480 }])
+    cleanup()
+    const fork = { ...DAILY, name: "fork", cards: [{ ...DAILY.cards[0]!, restore: false }, DAILY.cards[1]!, DAILY.cards[2]!], lines: [{ from: "a", on: "weekly", to: "b" }, { from: "a", on: "usage", to: "c" }] }
+    const forked = await hosted(fork)
+    await press(within(mapRow("accounts", "fork")).getByRole("button", { name: "Tidy fork" }))
+    expect((last(forked.writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 272, y: 0 }, { x: 112, y: 160 }, { x: 432, y: 160 }])
   })
 })
 
@@ -466,6 +477,68 @@ type Box = { readonly left: number; readonly top: number; readonly width: number
 const boxOf = (element: HTMLElement, height: number): Box => ({ left: Number.parseFloat(element.style.left), top: Number.parseFloat(element.style.top), width: Number.parseFloat(element.style.width), height })
 const crosses = (a: Box, b: Box): boolean => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height
 
+describe("a card's restore mark", () => {
+  test("comes in from the card's left as one arrow for each of its words, the words on one line at the arrow's tail", async () => {
+    await hosted(DAILY)
+    const row = mapRow("accounts", "daily")
+    const left = Number.parseFloat((row.querySelector('[data-card-at="a"]') as HTMLElement).style.left)
+    const arrows = [...row.querySelectorAll('[data-restore="a"]')].map((one) => one.getAttribute("d")!.match(/-?[0-9.]+/g)!.map(Number))
+    const labels = [...row.querySelectorAll<HTMLElement>('[data-restore-label="a"]')].map((one) => boxOf(one, Number.parseFloat(one.style.height)))
+    expect(arrows.length).toBe(2)
+    expect(arrows.map(([tailX, tailY, edgeX, edgeY], at) => {
+      const label = labels[at]!
+      return [edgeX === left, tailX! < edgeX!, tailY === edgeY, label.left + label.width <= tailX! && label.left + label.width >= tailX! - 8, label.top < tailY! && tailY! < label.top + label.height, label.height <= 22]
+    })).toEqual([[true, true, true, true, true, true], [true, true, true, true, true, true]])
+  })
+})
+
+describe("the grip a card is dragged by", () => {
+  test("is a grip, not the list glyph", async () => {
+    await hosted(DAILY)
+    const glyph = mapRow("accounts", "daily").querySelector('[data-card-at="a"] [data-grip] svg') as SVGElement
+    expect([glyph.classList.contains("lucide-grip-vertical"), glyph.classList.contains("lucide-list")]).toEqual([true, false])
+  })
+})
+
+type Point = { readonly x: number; readonly y: number }
+
+const pointsOf = (path: string): readonly Point[] => {
+  const numbers = path.match(/-?[0-9.]+/g)!.map(Number)
+  const points: Point[] = []
+  let read = 0
+  let at: Point = { x: 0, y: 0 }
+  const take = (): Point => {
+    const point = { x: numbers[read]!, y: numbers[read + 1]! }
+    read += 2
+    return point
+  }
+  for (const command of path.match(/[MLQ]/g)!) {
+    if (command === "M") {
+      at = take()
+      points.push(at)
+    }
+    if (command === "L") {
+      const to = take()
+      const from = at
+      points.push(...Array.from({ length: 40 }, (_, step) => ({ x: from.x + ((to.x - from.x) * (step + 1)) / 40, y: from.y + ((to.y - from.y) * (step + 1)) / 40 })))
+      at = to
+    }
+    if (command === "Q") {
+      const control = take()
+      const to = take()
+      const from = at
+      points.push(
+        ...Array.from({ length: 40 }, (_, step) => {
+          const t = (step + 1) / 40
+          return { x: (1 - t) * (1 - t) * from.x + 2 * (1 - t) * t * control.x + t * t * to.x, y: (1 - t) * (1 - t) * from.y + 2 * (1 - t) * t * control.y + t * t * to.y }
+        }),
+      )
+      at = to
+    }
+  }
+  return points
+}
+
 describe("no words cover a card's words or each other", () => {
   const grid = (at: number) => ({ x: (at % 3) * 184, y: Math.floor(at / 3) * 160 })
   const TEN = {
@@ -493,17 +566,46 @@ describe("no words cover a card's words or each other", () => {
     ],
   }
 
-  test("on a ten-card map as kept, every line's words and every restore mark's words sit inside the canvas, off every card and off each other", async () => {
-    await hosted(TEN)
-    const canvas = mapRow("accounts", "dense").querySelector("[data-canvas]") as HTMLElement
+  const drawnClear = (map: typeof TEN) => {
+    const canvas = mapRow("accounts", map.name).querySelector("[data-canvas]") as HTMLElement
     const cardBoxes = [...canvas.querySelectorAll<HTMLElement>("[data-card-at]")].map((one) => boxOf(one, CARD_HEIGHT))
     const labels = [...canvas.querySelectorAll<HTMLElement>("[data-label-at]")].map((one) => boxOf(one, Number.parseFloat(one.style.height)))
-    const wide = 640
+    const wide = Number.parseFloat(canvas.style.width)
     const tall = Number.parseFloat(canvas.style.height)
-    expect(labels.length).toBe(15 + 9)
-    expect(labels.filter((one) => one.left < 0 || one.top < 0 || one.left + one.width > wide || one.top + one.height > tall)).toEqual([])
-    expect(labels.filter((one) => cardBoxes.some((box) => crosses(one, box)))).toEqual([])
-    expect(labels.filter((one, at) => labels.some((other, index) => index !== at && crosses(one, other)))).toEqual([])
+    const boxAt = (id: string): Box => boxOf(canvas.querySelector(`[data-card-at="${id}"]`) as HTMLElement, CARD_HEIGHT)
+    const under = [...canvas.querySelectorAll<SVGPathElement>("[data-line]")].flatMap((path) => {
+      const line = map.lines[Number(path.getAttribute("data-line"))]!
+      const others = map.cards.filter((one) => one.id !== line.from && one.id !== line.to).map((one) => ({ id: one.id, box: boxAt(one.id) }))
+      const points = pointsOf(path.getAttribute("d")!)
+      return others.filter(({ box }) => points.some((point) => point.x > box.left + 1 && point.x < box.left + box.width - 1 && point.y > box.top + 1 && point.y < box.top + box.height - 1)).map(({ id }) => `${line.from} to ${line.to} under ${id}`)
+    })
+    return {
+      count: labels.length,
+      outside: labels.filter((one) => one.left < 0 || one.top < 0 || one.left + one.width > wide || one.top + one.height > tall),
+      onCards: labels.filter((one) => cardBoxes.some((box) => crosses(one, box))),
+      onLabels: labels.filter((one, at) => labels.some((other, index) => index !== at && crosses(one, other))),
+      under,
+    }
+  }
+  const CLEAR = { count: 15 + 9, outside: [], onCards: [], onLabels: [], under: [] }
+
+  test("on a ten-card map as kept, every line's words and every restore mark's words sit inside the canvas, off every card and off each other, and no line passes under a card it does not join", async () => {
+    await hosted(TEN)
+    expect(drawnClear(TEN)).toEqual(CLEAR)
+  })
+
+  test("the same holds with a card dragged right beside another, and on the map tidied, which scrolls sideways inside its own canvas when wider than the pane", async () => {
+    const beside = { ...TEN, cards: TEN.cards.map((one) => (one.id === "c5" ? { ...one, at: { x: 168, y: 160 } } : one)) }
+    await hosted(beside)
+    expect(drawnClear(beside)).toEqual(CLEAR)
+    cleanup()
+    const { writes } = await hosted(TEN)
+    await press(within(mapRow("accounts", "dense")).getByRole("button", { name: "Tidy dense" }))
+    cleanup()
+    const tidied = last(writes)[0] as unknown as typeof TEN
+    await hosted(tidied)
+    const canvas = mapRow("accounts", "dense").querySelector("[data-canvas]") as HTMLElement
+    expect([drawnClear(tidied), Number.parseFloat(canvas.style.width) > 640, canvas.parentElement!.hasAttribute("data-canvas-scroll")]).toEqual([CLEAR, true, true])
   })
 
   test("at 380 the same map is sentences under each card, none drawn over another", async () => {
