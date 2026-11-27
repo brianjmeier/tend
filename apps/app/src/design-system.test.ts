@@ -157,6 +157,18 @@ describe("the design system sheet", () => {
     )
   })
 
+  test("a toast's words read on it and on its raised press, and the toast stands apart from the page, in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) =>
+      expect([
+        appearance,
+        contrastRatio(hexIn(selector, "toast-ink"), hexIn(selector, "toast")) >= 4.5,
+        contrastRatio(hexIn(selector, "toast-muted"), hexIn(selector, "toast")) >= 4.5,
+        contrastRatio(hexIn(selector, "toast-ink"), hexIn(selector, "toast-raised")) >= 4.5,
+        contrastRatio(hexIn(selector, "toast"), hexIn(selector, "paper")) >= 3,
+      ]).toEqual([appearance, true, true, true, true]),
+    )
+  })
+
   test("a panel over the garden stands apart from the page the strong scrim dims, by its edge, in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) => {
       const dimmed = dimmedBy(scrimIn(selector, "scrim-strong"), hexIn(selector, "paper"))

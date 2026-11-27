@@ -45,9 +45,9 @@ test("in the kit page's box they dim and stand apart the same way", () => {
   expect(seen).toEqual(PANELS.map(() => ({ dim: true, edge: true })))
 })
 
-test("a Toast is a dark chrome pill, and its presses are drawn for the chrome", () => {
+test("a Toast is drawn in the toast colours, which are the chrome in light and inverted in dark, and its presses are drawn for it", () => {
   const { container } = drawnFrom('root = Stack("stack", [Toast("Answered.", "Take back", "retry", @Do("take back"), @Do("dismiss"))])')
   const pill = container.querySelector("[data-toast]")
   const presses = [...(pill?.querySelectorAll("button") ?? [])].map((press) => press.className)
-  expect([pill?.className.includes("bg-chrome") ?? false, pill?.className.includes("bg-surface") ?? true, presses.map((press) => press.includes("chrome"))]).toEqual([true, false, [true, true]])
+  expect([pill?.className.includes("bg-toast") ?? false, pill?.className.includes("bg-chrome") ?? true, presses.map((press) => press.includes("toast"))]).toEqual([true, false, [true, true]])
 })
