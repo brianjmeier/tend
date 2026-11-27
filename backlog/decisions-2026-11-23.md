@@ -783,6 +783,37 @@ the Tendy bar), and Home and a lead's garden drawn from a description in the
 running app: the app does not yet read a garden's description or send a
 press. Then the old way of drawing a garden is retired.
 
+## Home's Tendy over your other windows (26 and 27 November)
+
+Yours: Home's Tendy as an overlay that follows you to other apps, a hotkey,
+dictation through Handy or a local model, and voice mode kept for the
+backlog. You allowed two crates (`tauri-nspanel` 2.1.1,
+`tauri-plugin-global-shortcut` 2.4.1) and Tauri moved to 2.12 first. The
+rest are choices I took to keep moving.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| OV1 | The overlay is off until you turn it on in Settings, Keyboard. | On from the first run. | A new window above every app should be asked for. | The default in `apps/daemon/src/settings/tend.ts`. |
+| OV2 | The keys are Control+Option+Space, changed in Settings by pressing the new ones. Tend refuses the Mac's own combinations (⌘Q, ⌘Tab, ⌘Space, the screenshot keys and the like). New keys are kept only once the system took them; a refusal leaves the old ones working and says why. | Option+Space, which Handy holds; a typed key name. | macOS does not say when another app already holds a combination, so Settings says only: "If nothing happens when you press them, another app may hold them: change them here." | `packages/protocol/src/overlay.ts`. |
+| OV3 | At rest it shows Home's sprite alone, posed as the corner Tendy on Home's board: presenting while anything waits on you, quiet otherwise. | Home's own state (working, needs you); a count. | It matches the Tendy you already read on Home's board, and it is one shared rule. | `restingPose` in `packages/view`. |
+| OV4 | The tray is Home's own conversation and composer, the same ones the corner Tendy opens. A press that would open a tab, a link or Settings says "This opens from Tend's own window." | Opening links and tabs from the overlay. | The overlay's window is given only what it needs: the daemon and its own commands. | Its capability file, `native/shell/capabilities/overlay.json`. |
+| OV5 | Closing Tend's last window still quits Tend. The overlay does not keep the app alive. | The overlay living on as a menu-bar style app. | It changes what quitting means; yours to ask for. | `native/shell/src/window.rs`. |
+| OV6 | Mac only. The phone gains no window, keys, capability or page. | | | |
+| OV7 | Dictation is Handy's: it pastes into the tray's field like any other field, so Tend asks for no microphone permission. | A speech model inside Tend. | Tend is signed without a stable identity, and macOS forgets such grants at every install. | OVR-04 in the backlog. |
+| OV8 | Escape closes what is open inside the tray first, and puts the tray away only when nothing inside took it. With no Home or no daemon the open tray is one plain line in a small window. | | A reviewer found Escape closing the whole tray under an open picker, and an invisible tray swallowing clicks over other apps. | |
+| OV9 | Where you dragged it is written when the tray next opens, when it is turned off and as Tend ends. | On every move. | A drag sent dozens of writes a second on the main thread. | `native/shell/src/overlay.rs`. |
+| OV10 | Tend brings its main window forward at start. | Leaving Tauri 2.12's new behaviour, which relaunches after an in-app update in the background. | You would press "Refresh to install" and see nothing come back. | One call in `native/shell/src/window.rs`. |
+
+This changes three earlier rulings, and their documents say so now: the
+shell's scope in `AGENTS.md`, "no UI outside a garden's board" (11 November),
+and voice left out of the composer (18 November).
+
+Not seen by anyone yet, because the builder's screen was locked: the tray
+opening in the real window, the app you were in keeping the keyboard, the
+keys from another app, a drag kept across a restart. Known and left: a drag
+while the tray is open is not remembered; where it sits can be judged
+wrongly across two screens of different scale.
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when
