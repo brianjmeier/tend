@@ -153,9 +153,8 @@ const tendyOf = (data: Data, subject: Subject): Tendy => {
   return tendy
 }
 
-export const fillBoard: FillBoard = (subject, board, data, now) => {
+const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const home = homeOf(data)
-  const owner = tendyOf(data, subject)
   const homeId = home === null ? null : home.id
   const byId = new Map<string, Tendy>(data.tendies.map((tendy) => [tendy.id, tendy]))
   const children = new Map<string, Tendy[]>()
@@ -215,6 +214,21 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     started: startedOf(tendy.id).map(rowOf),
     helpers: helpersOf(tendy.id).map(rowOf),
   })
+  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, lineOf, rowOf, pickable }
+}
+
+export type GardenTree = { readonly home: TendyRowView; readonly gardens: readonly TendyRowView[] }
+
+export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
+  const home = homeOf(data)
+  if (home === null) return null
+  const { startedOf, rowOf } = lookupsOf(data, now, home)
+  return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf) }
+}
+
+export const fillBoard: FillBoard = (subject, board, data, now) => {
+  const owner = tendyOf(data, subject)
+  const { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, lineOf, rowOf, pickable } = lookupsOf(data, now, owner)
 
   const whoOf = (tendy: Tendy): AskView["who"] => askWhoOf(data, tendy)
 
