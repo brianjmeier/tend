@@ -66,3 +66,9 @@ test("a card's need box carries the alert glyph, not a small dot", () => {
   const box = view.getAllByRole("article")[0]!.querySelector("[data-need]")!
   expect([box.querySelector("[data-alert-mark]") !== null, box.querySelector("[data-state]")]).toEqual([true, null])
 })
+
+test("the columns are laid on the plots' own grid, so each is a plot wide and they sit at the left, not stretched across the paper", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const grid = view.container.querySelector("[data-column]")!.parentElement!.className.split(" ")
+  expect([grid.includes("grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))]"), grid.some((name) => name.includes("auto-cols-fr"))]).toEqual([true, false])
+})

@@ -24,7 +24,7 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
       {columns.length === 0 ? (
         <p className="m-0 text-meta text-muted">{WORDS.none}</p>
       ) : (
-        <div className="grid items-start gap-2.5 @min-[720px]/tendies:auto-cols-fr @min-[720px]/tendies:grid-flow-col">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))] items-start gap-3">
           {columns.map((column) => (
             <section key={column.state} data-column={column.state} aria-label={column.name} className="flex min-w-0 flex-col gap-2 rounded-card bg-paper-deep p-2.5">
               <h4 className="m-0 flex items-center gap-2 text-row-title font-semibold text-ink">
