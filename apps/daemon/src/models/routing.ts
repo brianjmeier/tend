@@ -1,4 +1,4 @@
-import { CardId, LadderName, LIMIT_KINDS, limitOf, modelOfTarget, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { CardId, LadderName, LIMIT_KINDS, limitOf, modelOfTarget, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 
@@ -16,26 +16,7 @@ export type Fence = {
 
 export const ANYTHING: Fence = { programs: null, kinds: [], denyProviders: [] }
 
-export type OnWarning = "stay" | "handOff"
-
-export type BackAfterRefusal = "nextMessage" | "stay"
-
-export type OnRefusal = {
-  readonly program: ProgramName
-  readonly credential: Credential | null
-  readonly model: ModelId | null
-  readonly effort: Effort | null
-  readonly back: BackAfterRefusal
-}
-
-export type Ladder = {
-  readonly name: LadderName
-  readonly rungs: readonly Route[]
-  readonly onWarning: OnWarning
-  readonly returnOnReset: boolean
-  readonly onRefusal: OnRefusal | null
-  readonly serves: readonly RoleId[]
-}
+export type Ladder = KeptLadder<Credential>
 
 const KIND_WORDS: Readonly<Record<CredentialKind, string>> = { home: "an account home", tag: "a key tag", own: "its own sign-in" }
 
@@ -51,11 +32,6 @@ export const fenceRefuses = (fence: Fence, route: Route): string | null => {
   const provider = route.model === null ? null : providerOf(route.model)
   if (provider !== null && fence.denyProviders.includes(provider)) return `the provider ${provider} is outside its fence`
   return null
-}
-
-export const refusalRoute = (onRefusal: OnRefusal, current: Route): Route | null => {
-  if (onRefusal.credential === null && onRefusal.program !== current.program) return null
-  return { program: onRefusal.program, credential: onRefusal.credential ?? current.credential, model: onRefusal.model, effort: onRefusal.effort }
 }
 
 export type AccountsMap = KeptAccountsMap<Credential>
@@ -95,8 +71,6 @@ export const crossingOfAccounts = (accounts: AccountsMap, fence: Fence): string 
   )
   return crossings[0] ?? null
 }
-
-export const crossingOf = (pair: Pair, fence: Fence): string | null => crossingOfAccounts(pair.accounts, fence)
 
 export const malformed = (ladder: Ladder): string | null => {
   const onRefusal = ladder.onRefusal

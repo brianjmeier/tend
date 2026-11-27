@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { CardId, ModelId, ProgramName, RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
-import { ANYTHING, crossingOf as crossingOfPair, decide as decideOn, fenceRefuses, LadderName, malformed, orderOf, pairOf, REST, servingOf as servingOfPairs, walkOf as walkOfPair, type Decision, type Fence, type Ladder, type Pair, type Standing, type Walk } from "./routing"
+import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, LadderName, malformed, orderOf, pairOf, REST, servingOf as servingOfPairs, walkOf as walkOfPair, type Decision, type Fence, type Ladder, type Pair, type Standing, type Walk } from "./routing"
 
 const NOW = "2026-01-05T09:00:00.000Z"
 const CLAUDE = ProgramName.spelled("claude-code")
@@ -17,7 +17,7 @@ const third = route(PI, tag("three"), "acme/large")
 const offLadder = route(CLAUDE, home("elsewhere"), null)
 
 const walkOf = (ladder: Ladder, fence: Fence, has: (account: Account) => boolean): Walk => walkOfPair(pairOf(ladder), fence, has)
-const crossingOf = (ladder: Ladder, fence: Fence): string | null => crossingOfPair(pairOf(ladder), fence)
+const crossingOf = (ladder: Ladder, fence: Fence): string | null => crossingOfAccounts(pairOf(ladder).accounts, fence)
 const itemsOf = (ladders: readonly Ladder[]) => ladders.flatMap((one) => { const pair = pairOf(one); return [pair.accounts, pair.models] })
 const servingOf = (ladders: readonly Ladder[], role: RoleId, fence: Fence): Ladder | null => ladders.find((one) => one.name === servingOfPairs(itemsOf(ladders), role, [], fence).accounts?.name) ?? null
 const routed = (decision: Decision): unknown => (decision.kind === "move" ? { kind: "move", to: decision.to, why: decision.why } : decision)

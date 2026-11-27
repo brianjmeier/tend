@@ -4,7 +4,7 @@ import { CredentialName, sameRoute, WindowName, type Credential, type ModelRefus
 import { seededRandom } from "../../../../packages/world/src/fake"
 import type { Random } from "../../../../packages/world/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
-import { ANYTHING, decide, pairOf, pairIn, walkOf, type Decision, type Fence, type Ladder, type OnRefusal, type Pair, type RoutingEvent, type Standing } from "./routing"
+import { ANYTHING, decide, pairOf, pairIn, walkOf, type Decision, type Fence, type Ladder, type Pair, type RoutingEvent, type Standing } from "./routing"
 import { credential as credentialCodec } from "./ladders"
 import { decideOnLadder, ladderWalkOf } from "./test-support/ladder-oracle"
 
@@ -40,7 +40,7 @@ const routeOf = (draw: Draw): Route => {
   return { program, credential, model: draw.pick(MODELS), effort: null }
 }
 
-const refusalOf = (draw: Draw, rungs: readonly Route[]): OnRefusal | null => {
+const refusalOf = (draw: Draw, rungs: readonly Route[]): Ladder["onRefusal"] => {
   if (draw.below(3) === 0) return null
   const program = draw.pick([CLAUDE, PI])
   const bare = rungs.every((rung) => rung.program === program) && draw.coin()

@@ -9,7 +9,7 @@ import { CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
 import { CARD_HEIGHT, CARD_WIDTH, keptPlace, restoreSentence } from "./fallback-map"
 import { guttersOf, layout, stretchOf, type Measured } from "./map-layout"
 
-export const LIST_UNDER = 400
+const LIST_UNDER = 400
 
 export type CanvasCard = {
   readonly id: CardId

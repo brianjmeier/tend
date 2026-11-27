@@ -22,9 +22,9 @@ export type KeptLadder<C> = {
   readonly serves: readonly RoleId[]
 }
 
-export const KEPT_WARNINGS = ["stay", "handOff"] as const
+const KEPT_WARNINGS = ["stay", "handOff"] as const
 
-export const KEPT_REFUSAL_BACKS = ["nextMessage", "stay"] as const
+const KEPT_REFUSAL_BACKS = ["nextMessage", "stay"] as const
 
 const routeCodec = <C>(credential: Decoder<C>): Decoder<RouteOf<C>> => struct<RouteOf<C>>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
 

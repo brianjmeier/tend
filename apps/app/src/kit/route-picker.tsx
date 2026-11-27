@@ -60,7 +60,7 @@ const effortPreview = (offer: ModelOffer | null): string => {
   return offer !== null && offer.efforts.length === 0 ? "no effort setting" : "effort preview unavailable"
 }
 
-export const modelWords = (picked: Picked, entries: readonly PickEntry[]): string => {
+const modelWords = (picked: Picked, entries: readonly PickEntry[]): string => {
   const offers = entries.find((entry) => entry.name === picked.program)?.models?.listed?.models ?? []
   const offer = offers.find((one) => (picked.model === null ? one.preferred : one.id === picked.model)) ?? null
   if (picked.model === null && offer === null) return MODEL_PREVIEW_UNAVAILABLE

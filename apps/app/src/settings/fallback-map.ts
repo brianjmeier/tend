@@ -34,11 +34,11 @@ export type ShownModel = ModelsMap["cards"][number]
 
 export type Condition = AccountCondition | ModelCondition
 
-export type ShownLine = LineOn<Condition>
+type ShownLine = LineOn<Condition>
 
 export const CARD_WIDTH = 160
 export const CARD_HEIGHT = 104
-export const LANE = 48
+const LANE = 48
 
 export const readKept = keptFallbacksOf(pickedCredential, samePicked)
 
@@ -59,7 +59,7 @@ const RESTORED_WORDS: Readonly<Record<AccountCondition, string | null>> = {
 
 const FREE_AGAIN = "Free again"
 
-export const restoredWords = (map: ShownAccounts, id: CardId): readonly string[] => {
+const restoredWords = (map: ShownAccounts, id: CardId): readonly string[] => {
   const said = map.lines.flatMap((line) => {
     const words = line.from === id ? RESTORED_WORDS[line.on] : null
     return words === null ? [] : [words]
@@ -84,7 +84,7 @@ const placedOf = (map: ShownItem): readonly Placed[] => map.cards
 
 const linesIn = (map: ShownItem): readonly ShownLine[] => map.lines
 
-export const cardAt = (map: ShownItem, id: CardId): Placed | null => placedOf(map).find((one) => one.id === id) ?? null
+const cardAt = (map: ShownItem, id: CardId): Placed | null => placedOf(map).find((one) => one.id === id) ?? null
 
 const withCards = <M extends ShownItem>(map: M, cards: readonly Placed[]): M => ({ ...map, cards }) as M
 
@@ -130,9 +130,7 @@ export const rankOf = (map: ShownItem, at: number): string | null => {
 
 export const lineAt = (map: ShownItem, at: number): ShownLine => linesIn(map)[at]!
 
-export const linesFrom = (map: ShownItem, from: CardId): readonly number[] => linesIn(map).flatMap((line, at) => (line.from === from ? [at] : []))
-
-export const freeSpot = (map: ShownItem): Place => ({ x: CARD_STEP_X, y: placedOf(map).length === 0 ? 0 : Math.max(...placedOf(map).map((one) => one.at.y)) + CARD_STEP_Y })
+const freeSpot = (map: ShownItem): Place => ({ x: CARD_STEP_X, y: placedOf(map).length === 0 ? 0 : Math.max(...placedOf(map).map((one) => one.at.y)) + CARD_STEP_Y })
 
 const freshId = (map: ShownItem, prefix: string): CardId => {
   for (let n = 1; ; n += 1) {

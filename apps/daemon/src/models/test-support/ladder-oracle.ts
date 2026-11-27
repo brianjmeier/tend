@@ -1,13 +1,22 @@
-import { sameRoute, type Route } from "../../../../../packages/programs/src/index"
+import { sameRoute, type Credential, type Route } from "../../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "../ledger"
-import { fenceRefuses, refusalRoute, type Fence, type Ladder, type OnRefusal, type OnWarning, type RoutingEvent, type Standing as WalkStanding, type Why } from "../routing"
+import { fenceRefuses, type Fence, type Ladder, type RoutingEvent, type Standing as WalkStanding, type Why } from "../routing"
 
 type Standing = Omit<WalkStanding, "wanted">
 
 export type LadderDecision = { readonly kind: "stay" } | { readonly kind: "move"; readonly to: Route; readonly why: Why } | { readonly kind: "hold"; readonly until: At | null }
 
 type Decision = LadderDecision
-import type { At } from "../../../../../packages/protocol/src/index"
+import type { At, KeptRefusal } from "../../../../../packages/protocol/src/index"
+
+type OnRefusal = KeptRefusal<Credential>
+
+type OnWarning = Ladder["onWarning"]
+
+const refusalRoute = (onRefusal: OnRefusal, current: Route): Route | null => {
+  if (onRefusal.credential === null && onRefusal.program !== current.program) return null
+  return { program: onRefusal.program, credential: onRefusal.credential ?? current.credential, model: onRefusal.model, effort: onRefusal.effort }
+}
 
 export type LadderWalk = {
   readonly rungs: readonly Route[]

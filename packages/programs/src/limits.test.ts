@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { limitOf } from "../../protocol/src/index"
-import { LIMITS_REPORTED } from "./limits"
+import { limitOf, LIMITS_REPORTED as REPORTED, type LimitKind } from "../../protocol/src/index"
+import type { AdapterKind } from "./index"
+
+const LIMITS_REPORTED: Readonly<Record<AdapterKind, readonly LimitKind[]>> = REPORTED
 
 const SAID: Readonly<Record<keyof typeof LIMITS_REPORTED, readonly string[]>> = {
   "claude-code": ["five_hour", "seven_day", "seven_day_opus", "usage"],
