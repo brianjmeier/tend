@@ -48,6 +48,8 @@ import {
 } from "../../protocol/src/index"
 import {
   faceOf,
+  restingPose,
+  type Pose,
   HOME_NAME,
   homeOf,
   paletteOf,
@@ -109,6 +111,10 @@ const isWords = (said: string): boolean => said !== ""
 
 export const tendiesWords = (count: number): string => (count === 1 ? "1 Tendy" : `${count} Tendies`)
 
+
+const asking = (tendies: readonly Tendy[]): number => tendies.filter((tendy) => tendy.state.kind === "waitingOnYou").length
+
+export const homePoseOf = (data: Data): Pose => restingPose(bubbleOf(asking(data.tendies)))
 
 const bubbleOf = (asking: number): string | null => {
   if (asking === 0) return null
@@ -182,7 +188,6 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return waits === null ? undefined : data.asks.find((each) => each.id === waits)
   }
   const lineOf = (tendy: Tendy): string => [askOf(tendy)?.questions[0]?.question ?? "", tendy.state.kind === "held" ? faceOf(tendy.state).word : "", tendy.line].find(isWords) ?? ""
-  const asking = (tendies: readonly Tendy[]): number => tendies.filter((tendy) => tendy.state.kind === "waitingOnYou").length
   const pickable: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>

@@ -2,7 +2,7 @@ import { Popover } from "@base-ui/react/popover"
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { bindsSource, COMPONENTS, declaredIn, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
-import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
+import { restingPose, type Acts, type Board, type BoardRegion, type FloatingTendy, type ProposalView, type SourceView, type Talk } from "../../../../packages/view/src/index"
 import { onlyOnTheBoard } from "../../../../packages/view/src/fill"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
@@ -290,7 +290,7 @@ function Floating({
           className={cx("pointer-events-auto cursor-pointer touch-none rounded-card border-0 bg-transparent p-0", FOCUS_RING)}
           onPointerDown={lift}
         >
-          <Sprite palette={tendy.palette} size="big" pose={tendy.bubble === null ? "quiet" : "presenting"} ahead={0} />
+          <Sprite palette={tendy.palette} size="big" pose={restingPose(tendy.bubble)} ahead={0} />
         </Popover.Trigger>
       </div>
       <Popover.Portal container={within}>
@@ -445,7 +445,7 @@ function OwnLine({ tendy, onTalk }: { readonly tendy: FloatingTendy; readonly on
       className={cx("flex min-h-12 w-full flex-none cursor-pointer items-center gap-3 rounded-pane border border-line bg-card px-4 py-2 text-left", FOCUS_RING)}
       onClick={onTalk}
     >
-      <Sprite palette={tendy.palette} size="small" pose={tendy.bubble === null ? "quiet" : "presenting"} ahead={null} />
+      <Sprite palette={tendy.palette} size="small" pose={restingPose(tendy.bubble)} ahead={null} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-ui font-semibold text-ink">{tendy.name}</span>
         {tendy.bubble === null ? <span className="truncate text-meta text-muted">{tendy.facts.join(" · ")}</span> : <span className="truncate text-meta text-waits-text">{tendy.bubble}</span>}

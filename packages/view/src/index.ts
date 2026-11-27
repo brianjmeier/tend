@@ -116,6 +116,8 @@ export const faceOf = (state: WorkState): Face => {
   }
 }
 
+export const restingPose = (bubble: string | null): Pose => (bubble === null ? "quiet" : "presenting")
+
 export type Palette = "role-1" | "role-2" | "role-3" | "role-4" | "role-5" | "role-6" | "home"
 
 const ROLE_PALETTES: readonly Palette[] = ["role-1", "role-2", "role-3", "role-4", "role-5", "role-6"]

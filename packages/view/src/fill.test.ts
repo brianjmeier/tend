@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test"
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE } from "./fake"
 import { piecesOf, type Piece } from "./press"
-import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
+import { fillBoard, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
-import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
+import { boardOf, restingPose, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
 import { regionPresses } from "../../tend/src/press"
 
@@ -170,6 +170,11 @@ describe("the board filled for Home", () => {
   test("a region bound to a value a toolkit publishes draws what its Tendy's daemon lists it reads of that source", () => {
     const leases = LEASES_VALUE as { readonly from: string; readonly items: readonly object[] }
     expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, items: leases.items.map((item) => ({ ...item, press: null })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null } })
+  })
+
+  test("Home's resting pose, on its board and over other windows alike, presents while anything waits on you and is quiet otherwise", () => {
+    const calm: Data = { ...data, tendies: data.tendies.map((tendy) => (tendy.state.kind === "waitingOnYou" ? { ...tendy, state: { kind: "idle" } } : tendy)) }
+    expect([homePoseOf(data), restingPose(home.tendy.bubble), homePoseOf(calm), restingPose(filled(calm, HOME).tendy.bubble)]).toEqual(["presenting", "presenting", "quiet", "quiet"])
   })
 
   test("its Tendy is named Home on the board and by its own name when it floats, counts every Tendy, and offers to talk where the board draws no conversation", () => {
