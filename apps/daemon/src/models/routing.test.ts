@@ -66,6 +66,11 @@ describe("decide on a reason", () => {
 describe("decide on a wake or an idle", () => {
   const firstFreed = ledger(spentUntil(first, "2026-01-05T08:00:00.000Z"))
 
+  test("a wake after the reset leaves a Tendy on the fallback when its ladder stays there, and climbs when it goes back", () => {
+    expect(decide({ route: second, ...moved }, { kind: "wake" }, walk([first, second], false), firstFreed)).toEqual({ kind: "stay" })
+    expect(decide({ route: second, ...moved }, { kind: "wake" }, walk([first, second], true), firstFreed)).toEqual({ kind: "move", to: first, why: { kind: "freed" } })
+  })
+
   test("a wake moves to the best free rung ranked above the current", () => {
     expect(decide({ route: third, ...moved }, { kind: "wake" }, walk([first, second, third], true), firstFreed)).toEqual({ kind: "move", to: first, why: { kind: "freed" } })
   })
