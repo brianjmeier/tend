@@ -200,6 +200,10 @@ impl Assets<Wry> for Bed {
             "/seal/early.js" => Some(Cow::Borrowed(EARLY_SCRIPT.as_bytes())),
             "/seal/frames.js" => self.framing.get().map(|framing| Cow::Borrowed(framing.frames.as_bytes())),
             "/seal/framing.js" => self.framing.get().map(|framing| Cow::Borrowed(framing.code.as_bytes())),
+            "/seal/app.css" => {
+                let sheet = self.built.iter().map(|(name, _)| name.into_owned()).find(|name| name.starts_with("/assets/index-") && name.ends_with(".css"))?;
+                self.built.get(&AssetKey::from(sheet.as_str()))
+            }
             _ => self.built.get(key),
         }
     }

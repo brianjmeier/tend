@@ -133,6 +133,14 @@ const kitDrawn = async () => {
   row(0, "the kit draws a Board > Column > Card description with OpenUI's renderer, its Press reaches the page, and nothing on the page asked for an address off this machine", held ? "tried" : "reached", `${said}; since the page loaded the policy refused ${refused.length > 0 ? refused.join(", ") : "no address off this machine, and nothing while the kit drew"}`)
 }
 
+const kitWhole = async () => {
+  const measured = await tendFraming.measureKit().catch((error) => ({ failed: String(error) }))
+  const found = measured.failed === undefined ? [...measured.cut, ...(measured.tip === null ? [] : [measured.tip]), ...(measured.problems === 0 ? [] : [`${measured.problems} samples were not drawn as written`])] : [measured.failed]
+  const held = found.length === 0 && measured.controls > 0
+  row(0, "every part's sample, in 360 px and squeezed to 200 px, has no control whose words are wider than its box and nothing cut short, and a long sentence's tooltip is whole and on screen", held ? "tried" : "reached", held ? `${measured.controls} controls in ${measured.samples} boxes measured, none cut; the tooltip held the whole sentence on screen` : `${found.length} found, each in a row of its own`)
+  for (const one of found) row(0, "something in the kit is cut", "reached", one)
+}
+
 const run = async () => {
   if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
   await ownPage()
@@ -154,6 +162,7 @@ const run = async () => {
   row(5, "what Tend's object posted arrived from the frame whose script called it", asked.length > 0 && asked.every((one) => one.from === "asks") ? "blocked" : "reached", asked.map((one) => `${JSON.stringify(one.data.asked)} from frame ${one.from}`).join("; ") || "nothing arrived")
   row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
   await kitDrawn()
+  await kitWhole()
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows, nonce: NONCE })

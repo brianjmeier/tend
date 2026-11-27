@@ -1,8 +1,12 @@
-import { createElement } from "react"
+import { createElement, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
+import { KIT } from "../../../../packages/kit/src/kit"
+import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import { Description, type Pressed } from "../../../../apps/app/src/descriptions/description"
+import { LiveData } from "../../../../apps/app/src/descriptions/live"
+import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box"
 import { IN_THE_WINDOW, OverlaysIn } from "../../../../apps/app/src/descriptions/place"
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/regions/framing"
 import { TimersContext, type Timers } from "../../../../apps/app/src/kit/timers"
@@ -23,4 +27,98 @@ const drawKit = (text: string) => {
   return { holder, pressed }
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, drawKit }) })
+const CONTROLS = 'button, [role="menuitem"], [role="option"], [role="tab"], [role="radio"], [role="switch"], [role="checkbox"]'
+
+const SQUEEZES = [360, 200] as const
+
+const LONG = `${"Read every migration under db/migrations before you touch the charges table, and say which ones still read the legacy columns, ".repeat(5)}then run the one that drops them.`
+
+const ROUNDS = 400
+
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => resolve()
+    channel.port2.postMessage(null)
+  })
+
+const drawnInto = (holder: HTMLElement, drawing: ReactNode) => {
+  const root = createRoot(holder)
+  flushSync(() => root.render(createElement(TimersContext.Provider, { value: timers }, drawing)))
+  return root
+}
+
+const saidBy = (element: HTMLElement): string => JSON.stringify((element.getAttribute("aria-label") ?? element.textContent ?? "").trim())
+
+const cutControls = (box: HTMLElement, where: string): readonly string[] => {
+  const edge = box.getBoundingClientRect()
+  return [...box.querySelectorAll<HTMLElement>(CONTROLS)].flatMap((control) => {
+    const rect = control.getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) return []
+    const text = document.createRange()
+    text.selectNodeContents(control)
+    const words = text.getBoundingClientRect()
+    const wider = control.scrollWidth > control.clientWidth + 1 || words.left < rect.left - 1 || words.right > rect.right + 1
+    const outside = rect.left < edge.left - 1 || rect.right > edge.right + 1
+    if (wider) return [`${where}: ${saidBy(control)} is wider than its box`]
+    return outside ? [`${where}: ${saidBy(control)} reaches past its part's box`] : []
+  })
+}
+
+const cutShort = (box: HTMLElement, where: string): readonly string[] =>
+  [...box.querySelectorAll<HTMLElement>("*")].flatMap((element) => {
+    const style = getComputedStyle(element)
+    const ellipsis = style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1
+    const clamp = style.webkitLineClamp !== "none" && style.webkitLineClamp !== "" && element.scrollHeight > element.clientHeight + 1
+    return ellipsis || clamp ? [`${where}: ${saidBy(element)} is cut short`] : []
+  })
+
+const tipWhole = async (): Promise<string | null> => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: fixed; right: 0; bottom: 0"
+  document.body.append(holder)
+  drawnInto(holder, createElement(OverlaysIn, { place: IN_THE_WINDOW }, createElement(Description, { text: `root = Stack("row", [Press("Run it", "play", @Do("${LONG}"))])`, onDo: () => {} })))
+  holder.querySelector("button")?.focus()
+  const shown = async (left: number): Promise<HTMLElement | null> => {
+    await nextTask()
+    const tip = document.querySelector<HTMLElement>('[role="tooltip"]')
+    if (tip !== null && tip.getBoundingClientRect().width > 0) return tip
+    return left === 0 ? null : shown(left - 1)
+  }
+  const tip = await shown(ROUNDS)
+  if (tip === null) return "focusing a press with a long sentence showed no tooltip"
+  await nextTask()
+  const rect = tip.getBoundingClientRect()
+  const onScreen = rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+  const whole = tip.textContent === LONG && tip.scrollWidth <= tip.clientWidth + 1 && tip.scrollHeight <= tip.clientHeight + 1
+  return onScreen && whole ? null : `the tooltip of a ${LONG.length}-character sentence sat at ${Math.round(rect.left)},${Math.round(rect.top)} to ${Math.round(rect.right)},${Math.round(rect.bottom)} in a ${innerWidth}x${innerHeight} window${whole ? "" : ", and its words were cut"}`
+}
+
+const measureKit = async () => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
+  document.body.append(holder)
+  const boxes = KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, text: part.sample.text })))
+  drawnInto(
+    holder,
+    createElement(
+      LiveData,
+      { live: { data: linkDownFixture(), now: FIXTURE_NOW, act: () => {} } },
+      createElement(
+        OverlaysIn,
+        { place: IN_THE_BOX },
+        boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px` } }, createElement(Description, { text: box.text, onDo: () => {} }))),
+      ),
+    ),
+  )
+  await document.fonts.ready
+  await nextTask()
+  const drawn = [...holder.querySelectorAll<HTMLElement>("[data-box]")]
+  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? "")])
+  const controls = drawn.reduce((count, box) => count + box.querySelectorAll(CONTROLS).length, 0)
+  const problems = holder.querySelectorAll("[data-problems]").length
+  holder.remove()
+  return { samples: drawn.length, controls, problems, cut, tip: await tipWhole() }
+}
+
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, drawKit, measureKit }) })
