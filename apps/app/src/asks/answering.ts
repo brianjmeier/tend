@@ -58,7 +58,8 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     if (question === undefined) return
     if (!ask.sendsOnPick) return choose(at, label)
     const key = question.options.find((option) => option.label === label)?.key ?? label
-    acting(key, { kind: "answer", ask: ask.ask, replies: [{ kind: "picked", labels: [label] }] }, () => {})
+    const picked: readonly AskReply[] = [{ kind: "picked", labels: [label] }]
+    acting(key, { kind: "answer", ask: ask.ask, replies: picked }, () => setSent(picked))
   }
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
   const dismissing = ask.dismiss

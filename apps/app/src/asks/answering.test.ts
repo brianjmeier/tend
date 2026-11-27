@@ -49,13 +49,15 @@ test("an ask that does not send on a pick keeps what was chosen, and sends it on
   expect(result.current.sent).toEqual([{ kind: "picked", labels: ["Per plan"] }])
 })
 
-test("an ask that sends on a pick answers with the pick at once, while choosing only marks it", () => {
+test("an ask that sends on a pick answers with the pick at once, while choosing only marks it, and keeps what it sent", async () => {
   const held = acting()
   const { result } = answered(capView(), held.act)
   act(() => result.current.choose(0, "Per endpoint"))
   expect([held.acts, result.current.chosen[0]?.picked]).toEqual([[], ["Per endpoint"]])
   act(() => result.current.pick(0, "Per plan"))
   expect([held.acts, result.current.pressed]).toEqual([[answer("Per plan")], "B"])
+  await act(async () => held.settle[0]?.(false))
+  expect(result.current.sent).toEqual([{ kind: "picked", labels: ["Per plan"] }])
 })
 
 test("an answer the app refuses frees the ask to be answered again", async () => {

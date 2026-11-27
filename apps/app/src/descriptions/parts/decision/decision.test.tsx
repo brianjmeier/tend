@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
+import type { Ask, Question } from "../../../../../../packages/protocol/src/index"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { Description } from "../../description"
 import { LiveData } from "../../live"
@@ -13,7 +14,15 @@ import { Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
-const answer = (label: string): Act => ({ kind: "answer", ask: AskId.spelled("ask-cap"), replies: [{ kind: "picked", labels: [label] }] })
+const CAP = AskId.spelled("ask-cap")
+const answer = (label: string): Act => ({ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: [label] }] })
+const DECIDES = 'root = Stack("stack", [Decision("ask-cap")])'
+
+const asking = (change: (ask: Ask) => Ask, data: Data = fixture()): Data => ({ ...data, asks: data.asks.map((one) => (one.id === CAP ? change(one) : one)) })
+const capQuestion = (ask: Ask): Question => ask.questions[0]!
+const reshaped = (change: Partial<Question>) => (ask: Ask): Ask => ({ ...ask, questions: [{ ...capQuestion(ask), ...change }] })
+const withOwnWords = reshaped({ ownWords: "shown" })
+const typed = (field: HTMLElement, words: string) => fireEvent.change(field, { target: { value: words } })
 
 test("a Decision shows the question, why it is asked, and every option with what it leads to, with nothing picked", () => {
   const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
@@ -22,11 +31,11 @@ test("a Decision shows the question, why it is asked, and every option with what
   const options = view.getAllByRole("radio")
   expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "false"])
   expect(options[1]!.textContent).toContain("One limit covers every call a plan makes.")
-  expect(view.getByRole("button", { name: "Pick one to answer" }).hasAttribute("disabled")).toBe(true)
+  expect(view.queryByRole("button", { name: "Pick one to answer" })).toBeNull()
 })
 
 test("Enter answers only once something is picked, and sends what was picked", () => {
-  const { view, seen } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
+  const { view, seen } = drawnLive(DECIDES, asking(withOwnWords))
   const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
   fireEvent.keyDown(decision, { key: "Enter" })
   expect(seen.acts).toEqual([])
@@ -36,9 +45,8 @@ test("Enter answers only once something is picked, and sends what was picked", (
 })
 
 test("once the answer has gone, the Decision says what was answered, though the ask has left the stream", async () => {
-  const { view, seen } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
+  const { view, seen } = drawnLive(DECIDES, fixture())
   fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
   expect(seen.acts).toEqual([answer("Per endpoint")])
   expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
 })
@@ -50,16 +58,16 @@ test("a Decision whose description names a new ask starts afresh: what was answe
       <Description text={text} onDo={() => {}} />
     </LiveData>
   )
-  const view = render(tree('root = Stack("stack", [Decision("ask-cap")])', fixture()), { wrapper: Timed })
+  const view = render(tree(DECIDES, asking(withOwnWords)), { wrapper: Timed })
   fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
   expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
-  const planted = fixture()
+  const planted = asking(withOwnWords)
   view.rerender(tree('root = Stack("stack", [Decision("ask-later")])', { ...planted, asks: planted.asks.filter((one) => one.id !== "ask-cap") }))
   expect([view.queryByText("You answered: Per endpoint."), view.getByText("That question is not waiting on you.") !== null]).toEqual([null, true])
-  view.rerender(tree('root = Stack("stack", [Decision("ask-cap")])', fixture()))
+  view.rerender(tree(DECIDES, asking(withOwnWords)))
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  view.rerender(tree('root = Stack("stack", [Decision("ask-cap")])', fixture()))
+  view.rerender(tree(DECIDES, asking(withOwnWords)))
   expect(view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked"))).toEqual(["false", "true"])
 })
 
@@ -70,7 +78,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
     return Promise.reject(new Error("refused"))
   }
   const view = render(
-    <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: refuse }}>
+    <LiveData live={{ data: asking(withOwnWords), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: refuse }}>
       <Description text={'root = Stack("stack", [Decision("ask-cap")])'} onDo={() => {}} />
     </LiveData>,
     { wrapper: Timed },
@@ -90,7 +98,7 @@ test("a Decision whose ask is not waiting draws one plain line", () => {
 })
 
 test("a picked option takes the leaf wash and a leaf ring, the colour of the press that answers, not an ink outline", () => {
-  const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
+  const { view } = drawnLive(DECIDES, asking(withOwnWords))
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   const picked = view.getByRole("radio", { name: /Per plan/ }).className.split(" ")
   expect([picked.includes("bg-accent-wash"), picked.includes("ring-accent"), picked.includes("border-ink")]).toEqual([true, true, false])
@@ -104,13 +112,90 @@ test("an answer that waits for its link is not told as gone: the Decision stays 
       <Description text={text} onDo={() => {}} />
     </LiveData>
   )
-  const view = render(drawnWith(fixture()), { wrapper: Timed })
+  const view = render(drawnWith(asking(withOwnWords)), { wrapper: Timed })
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  view.rerender(drawnWith(waiting(fixture())))
+  view.rerender(drawnWith(waiting(asking(withOwnWords))))
   await act(async () => {})
   expect([view.queryByText(/You answered/), view.getByText("Your answer waits for the link to devbox.") !== null, view.getByRole("button", { name: "Answer" }).hasAttribute("disabled")]).toEqual([null, true, true])
-  view.rerender(drawnWith(fixture()))
+  view.rerender(drawnWith(asking(withOwnWords)))
   await act(async () => {})
   expect([view.queryByText(/You answered/), view.getByRole("button", { name: "Answer" }).hasAttribute("disabled")]).toEqual([null, false])
+})
+
+test("a single choice answers on the pick itself, through the asks call, with no Answer press to reach", () => {
+  const { view, seen } = drawnLive(DECIDES, fixture())
+  expect(view.queryByRole("button", { name: /Answer/ })).toBeNull()
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  expect(seen.acts).toEqual([answer("Per plan")])
+})
+
+test("each option carries its letter, and the letter picks it", () => {
+  const { view, seen } = drawnLive(DECIDES, fixture())
+  expect(view.getAllByRole("radio").map((one) => one.getAttribute("aria-keyshortcuts"))).toEqual(["A", "B"])
+  fireEvent.keyDown(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }), { key: "b" })
+  expect(seen.acts).toEqual([answer("Per plan")])
+})
+
+test("several choices are ticked one by one and go together on Answer", () => {
+  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ several: true })))
+  fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }))
+  fireEvent.click(view.getByRole("checkbox", { name: /Per plan/ }))
+  expect(seen.acts).toEqual([])
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }] }])
+})
+
+test("a choice that also takes own words sends the words when some are written", () => {
+  const { view, seen } = drawnLive(DECIDES, asking(withOwnWords))
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  typed(view.getByRole("textbox"), "Per plan, but double for the free tier")
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "words", words: "Per plan, but double for the free tier" }] }])
+})
+
+test("free text is written and sent, with no option to pick", () => {
+  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ options: [], ownWords: "shown" })))
+  expect([view.queryByRole("radio"), view.getByText("Waits for your answer") !== null]).toEqual([null, true])
+  const press = view.getByRole("button", { name: "Write your answer to send it" })
+  expect(press.hasAttribute("disabled")).toBe(true)
+  typed(view.getByRole("textbox"), "Ten a minute")
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "words", words: "Ten a minute" }] }])
+})
+
+test("a secret is typed into a masked field, and where to sign in is shown in full", () => {
+  const secret = (ask: Ask): Ask => ({ ...reshaped({ options: [], ownWords: "masked" })(ask), field: { kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter" } })
+  const { view, seen } = drawnLive(DECIDES, asking(secret))
+  const field = view.getByLabelText("Your answer, hidden as you type: Cap per endpoint, or per plan?")
+  expect(field.getAttribute("type")).toBe("password")
+  expect(view.getByText("https://accounts.example.test/keys/new?scope=rate-limiter")).toBeTruthy()
+  typed(field, "sk-test-1234")
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "words", words: "sk-test-1234" }] }])
+})
+
+test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {
+  const signIn = (ask: Ask): Ask => ({ ...reshaped({ options: [] })(ask), field: { kind: "signIn", url: "https://login.example.test/device?code=WREN-42" } })
+  const { view } = drawnLive(DECIDES, asking(signIn))
+  expect([view.getByText("https://login.example.test/device?code=WREN-42") !== null, view.queryByRole("radio"), view.queryByRole("textbox"), view.queryByRole("button", { name: /Answer|Write/ })]).toEqual([true, null, null, null])
+})
+
+test("a program's ask can be dismissed, through the asks call", () => {
+  const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...ask, askedBy: "program" })))
+  fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
+  expect(seen.acts).toEqual([{ kind: "dismiss", ask: CAP }])
+})
+
+test("a Tendy's own ask has no Dismiss", () => {
+  const { view } = drawnLive(DECIDES, fixture())
+  expect(view.queryByRole("button", { name: "Dismiss" })).toBeNull()
+})
+
+test("what each option leads to is shown beside it", () => {
+  const { view } = drawnLive(DECIDES, fixture())
+  expect([view.getByRole("radio", { name: /Per endpoint/ }).textContent, view.getByRole("radio", { name: /Per plan/ }).textContent]).toEqual([
+    expect.stringContaining("Each endpoint gets its own limit."),
+    expect.stringContaining("One limit covers every call a plan makes."),
+  ])
 })
