@@ -164,30 +164,32 @@ type Account<C> = { readonly route: RouteOf<C>; serves: ModelTarget[]; readonly 
 type Gathered<C> = {
   readonly accounts: Account<C>[]
   readonly models: Model[]
-  readonly accountOf: (route: RouteOf<C>) => number
   readonly modelOf: (route: RouteOf<C>) => number
-  readonly shared: readonly (readonly [number, number])[]
+  readonly add: (route: RouteOf<C>, ranked: boolean, restore: boolean) => number
+  readonly shared: readonly [number, number] | null
 }
 
-const gather = <C>(routes: readonly RouteOf<C>[], same: SameRoute<C>, restore: (at: number) => boolean): Gathered<C> => {
+const gather = <C>(rungs: readonly RouteOf<C>[], same: SameRoute<C>, restore: boolean): Gathered<C> => {
   const accounts: Account<C>[] = []
   const models: Model[] = []
-  const shared: (readonly [number, number])[] = []
-  const firstOn = new Map<number, number>()
+  const firstOn: number[] = []
   const accountOf = (route: RouteOf<C>): number => accounts.findIndex((one) => same(accountOnly(one.route), accountOnly(route)))
   const modelOf = (route: RouteOf<C>): number => models.findIndex((one) => sameModel(one, { target: targetOf(route.model), effort: route.effort }))
-  routes.forEach((route, at) => {
+  const add = (route: RouteOf<C>, ranked: boolean, restoreHere: boolean): number => {
     const target = targetOf(route.model)
     const known = accountOf(route)
-    if (known < 0) {
-      firstOn.set(accounts.length, at)
-      accounts.push({ route, serves: [target], ranked: true, restore: restore(at) })
-    }
+    if (known < 0) accounts.push({ route, serves: [target], ranked, restore: restoreHere })
     if (known >= 0 && !accounts[known]!.serves.some((one) => sameTarget(one, target))) accounts[known]!.serves.push(target)
-    if (known >= 0) shared.push([firstOn.get(known)!, at])
     if (modelOf(route) < 0) models.push({ target, effort: route.effort })
-  })
-  return { accounts, models, accountOf, modelOf, shared }
+    return known
+  }
+  const shared = rungs.reduce<readonly [number, number] | null>((found, route, at) => {
+    const known = add(route, true, restore)
+    if (known < 0) firstOn.push(at)
+    if (found === null && known >= 0) return [firstOn[known]!, at]
+    return found
+  }, null)
+  return { accounts, models, modelOf, add, shared }
 }
 
 const chained = (ids: readonly CardId[], on: AccountCondition): readonly AccountLine[] =>
@@ -203,18 +205,14 @@ const unique = <T>(items: readonly T[], same: (a: T, b: T) => boolean): readonly
 export const sameLine = <On>(a: LineOn<On>, b: LineOn<On>): boolean => a.from === b.from && a.on === b.on && a.to === b.to
 
 export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read<C> => {
-  const gathered = gather(ladder.rungs, same, () => ladder.returnOnReset)
+  const gathered = gather(ladder.rungs, same, ladder.returnOnReset)
   const ranked = gathered.accounts.map((_, at) => accountId(at))
   const refusal = ladder.onRefusal
   const security: ModelLine[] = []
   if (refusal !== null) {
     for (const rung of ladder.rungs) {
       const fallback: RouteOf<C> = { program: refusal.program, credential: refusal.credential ?? rung.credential, model: refusal.model, effort: refusal.effort }
-      const target = targetOf(fallback.model)
-      const known = gathered.accountOf(fallback)
-      if (known < 0) gathered.accounts.push({ route: fallback, serves: [target], ranked: false, restore: false })
-      if (known >= 0 && !gathered.accounts[known]!.serves.some((one) => sameTarget(one, target))) gathered.accounts[known]!.serves.push(target)
-      if (gathered.modelOf(fallback) < 0) gathered.models.push({ target, effort: fallback.effort })
+      gathered.add(fallback, false, false)
       const from = gathered.modelOf(rung)
       const to = gathered.modelOf(fallback)
       if (from !== to) security.push({ from: modelId(from), on: "security-blocker", to: modelId(to) })
@@ -224,11 +222,11 @@ export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read
   const applies = appliesOf(ladder.serves)
   const accounts: AccountsMap<C> = { kind: "accounts", name: ladder.name, applies, start: ranked[0] ?? null, cards: accountCards(gathered.accounts), lines }
   const models: ModelsMap = { kind: "models", name: ladder.name, applies, start: gathered.models.length === 0 ? null : modelId(0), cards: modelCards(gathered.models), lines: unique(security, sameLine) }
-  const pair = gathered.shared[0]
-  const sharedWords = pair === undefined ? null : `rungs ${pair[0] + 1} and ${pair[1] + 1} of the ladder ${ladder.name} are on one account, so one card serves both models and a usage refusal no longer changes model within it`
+  const pair = gathered.shared
+  const sharedWords = pair === null ? null : `rungs ${pair[0] + 1} and ${pair[1] + 1} of the ladder ${ladder.name} are on one account, so one card serves both models and a usage refusal no longer changes model within it`
   const blocked = `the ladder ${ladder.name} falls back on a refused request, and a security blocker now locks that model for the rest of the session`
-  const blockedWords = refusal !== null && refusal.back === "nextMessage" ? `${blocked}: it no longer comes back on the next message` : blocked
-  const refusalWords = refusal === null ? null : blockedWords
+  const comesBack = refusal?.back === "nextMessage" ? ": it no longer comes back on the next message" : ""
+  const refusalWords = refusal === null ? null : `${blocked}${comesBack}`
   const roles = ladder.serves.filter((one) => one !== REST)
   const split = roles.length > 0 && roles.length < ladder.serves.length
   const inexact = (words: readonly (string | null)[]): string | null => words.filter((one) => one !== null).join("; ") || null
