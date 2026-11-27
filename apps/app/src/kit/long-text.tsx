@@ -13,6 +13,19 @@ const brokenJson = (text: string): string | null => {
   }
 }
 
+export function LongTextField({ label, text, json, onText }: { readonly label: string; readonly text: string; readonly json: boolean; readonly onText: (text: string) => void }) {
+  return (
+    <textarea
+      aria-label={label}
+      {...TYPED}
+      rows={4}
+      className={cx("w-full min-w-0 resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 text-meta text-ink outline-none [overflow-wrap:anywhere]", json ? "font-mono" : "font-sans", FOCUS_RING)}
+      value={text}
+      onChange={(event) => onText(event.currentTarget.value)}
+    />
+  )
+}
+
 export function LongText({ label, value, json, onSave, onCancel }: { readonly label: string; readonly value: string; readonly json: boolean; readonly onSave: (text: string) => void; readonly onCancel: () => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
@@ -31,15 +44,13 @@ export function LongText({ label, value, json, onSave, onCancel }: { readonly la
   }
   return (
     <div data-long-text="" className="flex w-full min-w-0 flex-col items-start gap-2">
-      <textarea
-        aria-label={label}
-        {...TYPED}
-        rows={4}
-        className={cx("w-full min-w-0 resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 text-meta text-ink outline-none [overflow-wrap:anywhere]", json ? "font-mono" : "font-sans", FOCUS_RING)}
-        value={text}
-        onChange={(event) => {
+      <LongTextField
+        label={label}
+        text={text}
+        json={json}
+        onText={(typed) => {
           setWhy(null)
-          setDraft(event.currentTarget.value)
+          setDraft(typed)
         }}
       />
       {why === null ? null : (

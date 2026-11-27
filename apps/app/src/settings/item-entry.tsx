@@ -5,6 +5,7 @@ import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../
 import { chosenIn, executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, pinsWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { thrownWords } from "../../../../packages/world/src/index"
+import { LongTextField } from "../kit/long-text"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
@@ -170,14 +171,9 @@ const controlOf = (drawn: Drawn): ReactNode => {
   if (control.kind === "mcpTools") return <ToolsField drawn={drawn} server={textIn(valueAt(item, control.server))} />
   if (control.kind === "json")
     return (
-      <textarea
-        aria-label={field.label}
-        rows={3}
-        {...TYPED}
-        className={cx("basis-full resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 font-mono text-meta text-ink outline-none", FOCUS_RING)}
-        value={drawn.text ?? JSON.stringify(value, null, 2)}
-        onChange={(event) => drawn.onText(event.currentTarget.value)}
-      />
+      <div className="basis-full">
+        <LongTextField label={field.label} text={drawn.text ?? JSON.stringify(value, null, 2)} json={true} onText={drawn.onText} />
+      </div>
     )
   return pickedField({ label: field.label, control, value, place: offers, onChoose: drawn.onChoose }) ?? <input type="text" {...TYPED} aria-label={field.label} className={cx(FIELD, "flex-1")} value={textIn(value)} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
 }
