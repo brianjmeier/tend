@@ -2642,10 +2642,28 @@ describe("each pane says where it is, under its tabs", () => {
   const templated = (data: Data): Data => ({ ...data, descriptions: data.tendies.map((one) => ({ tendy: one.id, kit: 1, text: one.parent === null ? HOME_TEMPLATE : GARDEN_TEMPLATE })) })
   const described = { stream: [templated(fixture())], script: NO_TRANSCRIPT }
 
+  const panelOf = (name: string) => document.querySelector<HTMLElement>(`[role="tabpanel"][aria-label="${name}"]`)!
+  const lineIn = (place: HTMLElement) => place.querySelector<HTMLElement>('nav[aria-label="Where you are"]')
+  const stepsIn = (place: HTMLElement) => [...(lineIn(place)?.querySelectorAll("button") ?? [])].map((step) => step.textContent)
+
   test("the top bar holds what belongs to the window: no path and no Out", async () => {
     mountedIn(LINDEN, described)
     await waitFor(() => expect(selected()).toBe("Linden"))
     await waitFor(() => within(topOf()).getByRole("button", { name: /^Jump/ }))
     expect({ path: within(topOf()).queryByRole("navigation", { name: "Where you are" }) !== null, out: within(topOf()).queryByRole("button", { name: "Out" }) !== null }).toEqual({ path: false, out: false })
+  })
+
+  test("a garden two levels down shows the gardens around it in its pane, in order, each going there, and not its own name; Home shows no line", async () => {
+    mountedIn(LINDEN, described)
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    await act(async () => {})
+    const panel = panelOf("Linden")
+    expect(stepsIn(panel)).toEqual(["Home", "Moss"])
+    fireEvent.click(within(lineIn(panel)!).getByRole("button", { name: "Moss" }))
+    await waitFor(() => expect(selected()).toBe("Moss"))
+    expect(stepsIn(panelOf("Moss"))).toEqual(["Home"])
+    fireEvent.click(within(lineIn(panelOf("Moss"))!).getByRole("button", { name: "Home" }))
+    await waitFor(() => expect(selected()).toBe("Home"))
+    expect(document.querySelector('nav[aria-label="Where you are"]')).toBeNull()
   })
 })
