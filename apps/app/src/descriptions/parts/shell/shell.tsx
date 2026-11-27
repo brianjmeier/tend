@@ -5,6 +5,7 @@ import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell"
 import { drawn, Nothing } from "../drawing"
+import { useSeats } from "../../seats"
 
 const COVERING: ReadonlySet<string> = new Set(["Overlay", "Sheet", "Confirm", "Menu", "Combobox", "Toast"])
 
@@ -20,7 +21,7 @@ export const useShellOver = (): HTMLElement | null => useContext(ShellOver)
 
 export const useShellUnfold = (): HTMLElement | null => useContext(ShellUnfold)
 
-function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; readonly top: ReactNode; readonly body: ReactNode; readonly foot: ReactNode; readonly over: ReactNode }) {
+function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNode; readonly top: ReactNode; readonly body: ReactNode; readonly foot: ReactNode; readonly over: ReactNode; readonly toast: ReactNode }) {
   const [dim, setDim] = useState<HTMLElement | null>(null)
   const [unfold, setUnfold] = useState<HTMLElement | null>(null)
   return (
@@ -40,6 +41,9 @@ function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; rea
             <div className="relative flex min-h-0 flex-1 flex-col">
               <main data-shell-body="" className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
               <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[3] [&>*]:pointer-events-auto" />
+              <div data-shell-toast="" className="pointer-events-none absolute inset-x-0 bottom-3 z-[4] flex justify-center">
+                {toast}
+              </div>
             </div>
             <ShellOver.Provider value={dim}>
               <div data-shell-foot="" className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5 @max-[560px]/shell:px-3">
@@ -64,6 +68,7 @@ export const DrawnShell = drawn(Shell, ({ props, held, kept }) => {
       body={held(props.children.filter((child) => !PLACED.has(partOf(child)) && !COVERING.has(partOf(child)))) ?? <Nothing />}
       foot={at("foot")}
       over={held(props.children.filter((child) => COVERING.has(partOf(child))))}
+      toast={useSeats().toast()}
     />
   )
 })

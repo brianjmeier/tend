@@ -32,7 +32,7 @@ export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
   const view = render(
     <Reached reach={WINDOW_REACH}>
       <LiveData live={{ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: (act) => void seen.acts.push(act) }}>
-        <SeatsIn seats={{ talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p> }}>
+        <SeatsIn seats={{ talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, toast: () => null }}>
           <OverlaysIn place={IN_THE_WINDOW}>
             <OwnFrame>
               <Description text={text} onDo={({ what }) => void seen.said.push(what)} />

@@ -74,7 +74,7 @@ export function RefusalStrip({ notice, press, onGone }: { readonly notice: Notic
   }, [notice, timers])
   if (notice === null) return null
   return (
-    <div data-board-refusal="" className="pointer-events-none absolute inset-x-0 bottom-3 z-[var(--z-dialog)] flex justify-center">
+    <div data-board-refusal="" className="pointer-events-none flex w-full justify-center">
       <Toast key={notice.words} notice={notice} press={press} onPress={onGone} />
     </div>
   )

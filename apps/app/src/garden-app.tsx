@@ -158,7 +158,7 @@ const SEATS_NOTHING = (): ReactNode => null
 
 const ASKS_REGION = "asks"
 
-const INERT_SEATS: Seats = { talk: null, stop: null, outlet: SEATS_NOTHING, theme: SEATS_NOTHING }
+const INERT_SEATS: Seats = { talk: null, stop: null, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, toast: SEATS_NOTHING }
 
 const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
 
@@ -273,6 +273,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     stop: board === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
+    toast: () => <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />,
   }
 
   const describedOf = (tab: Subject): ReactNode | null => {
@@ -657,7 +658,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           onOpenAll={() => tabs.open({ kind: "home" })}
         />
       )}
-      <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
     </div>
   )
 }
