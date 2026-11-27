@@ -2,7 +2,7 @@ import { mkdir, readdir, realpath, rm, stat } from "node:fs/promises"
 import { join, relative } from "node:path"
 
 import { thrownWords } from "../../../../packages/world/src/index"
-import type { Build } from "./index"
+import type { Build, BuiltEntry } from "./index"
 import type { Point } from "./sdk"
 
 export type Sdk = { readonly modules: Readonly<Record<string, Readonly<Record<string, unknown>>>>; readonly point: Point }
@@ -51,6 +51,12 @@ const pruned = async (outdir: string, roots: Map<string, string>): Promise<void>
   )
 }
 
+const imported = (output: string): Promise<BuiltEntry> =>
+  import(output).then(
+    (module: unknown): BuiltEntry => ({ kind: "built", module, needs: [] }),
+    (error: unknown): BuiltEntry => ({ kind: "refused", why: thrownWords(error), needs: [] }),
+  )
+
 export const realBuild = (outdir: string, sdk: Sdk): Build => {
   const roots = new Map<string, string>()
   const sources = new Map(Object.entries(sdk.modules).map(([specifier, module]) => [specifier, sourceOf(specifier, module)]))
@@ -66,7 +72,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
   }
   return async (folder, entries, signal) => {
     const notes = folder.kind === "yours" ? await sdk.point(folder.path) : []
-    if (entries.length === 0) return { kind: "built", modules: new Map(), notes }
+    if (entries.length === 0) return { kind: "built", entries: new Map(), notes }
     const root = folder.path
     Reflect.set(globalThis, Symbol.for(HELD), sdk.modules)
     const name = Bun.hash(root).toString(36)
@@ -79,16 +85,12 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     if (!built.success) return { kind: "refused", why: built.logs.map(messageOf).join("; ") }
     if (signal.aborted) return { kind: "refused", why: "the build was cancelled" }
     const outputs = built.outputs.filter((output) => output.kind === "entry-point")
-    const modules = new Map<string, unknown>()
+    const found = new Map<string, BuiltEntry>()
     for (const output of outputs) {
       const entry = join(root, relative(into, output.path).replace(HASHED, ".ts"))
-      try {
-        modules.set(entry, await import(output.path))
-      } catch (error) {
-        return { kind: "refused", why: `${entry}: ${thrownWords(error)}` }
-      }
+      found.set(entry, await imported(output.path))
     }
     await sweep(into, new Set(built.outputs.map((output) => output.path)))
-    return { kind: "built", modules, notes }
+    return { kind: "built", entries: found, notes }
   }
 }

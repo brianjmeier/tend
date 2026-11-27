@@ -55,7 +55,9 @@ type Shelf = { readonly default: { readonly id: string; readonly tools: { readon
 const built = async (build: ReturnType<typeof realBuild>, entry: string): Promise<Shelf> => {
   const answer = await build({ kind: "shipped", path: entry.slice(0, entry.indexOf("/toolkits/")) }, [entry], never)
   if (answer.kind === "refused") throw new Error(answer.why)
-  return answer.modules.get(entry) as Shelf
+  const found = answer.entries.get(entry)
+  if (found?.kind !== "built") throw new Error(`${entry} was not built`)
+  return found.module as Shelf
 }
 
 const filesIn = async (folder: string): Promise<readonly string[]> =>
@@ -143,7 +145,8 @@ describe("the real build", () => {
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await writeFile(join(root, "code/tsconfig.json"), yours)
     const answer = await realBuild(join(root, "builds"), SDK)({ kind: "yours", path: join(root, "code") }, [entry], never)
-    const shelf = answer.kind === "built" ? (answer.modules.get(entry) as Shelf) : null
+    const found = answer.kind === "built" ? answer.entries.get(entry) : undefined
+    const shelf = found?.kind === "built" ? (found.module as Shelf) : null
     expect([shelf?.marker === sdk.defineToolkit, await readFile(join(root, "code/tsconfig.json"), "utf8")]).toEqual([true, yours])
   })
 
@@ -156,7 +159,7 @@ describe("the real build", () => {
     await writeFile(join(root, "app/code/tsconfig.json"), "{}\n")
     const carried: HeldSdk = { kind: "carried", root: join(root, "app/code"), digest: "another" }
     const answer = await realBuild(join(root, "builds"), { ...SDK, point: pointsAt(realWorld().files, carried) })({ kind: "yours", path: join(root, "code") }, [entry], never)
-    expect(answer.kind === "built" ? [answer.modules.has(entry), answer.notes] : answer).toEqual([true, [expect.stringContaining(`the SDK carried in ${join(root, "app/code")} is not the one this daemon was built with`)]])
+    expect(answer.kind === "built" ? [answer.entries.get(entry)?.kind === "built", answer.notes] : answer).toEqual([true, [expect.stringContaining(`the SDK carried in ${join(root, "app/code")} is not the one this daemon was built with`)]])
   })
 
   test("a folder of yours Tend may not write in loads as it did, and the build says it could not be readied for tests", async () => {
@@ -167,7 +170,7 @@ describe("the real build", () => {
     await chmod(join(root, "code"), 0o555)
     try {
       const answer = await realBuild(join(root, "builds"), SDK)({ kind: "yours", path: join(root, "code") }, [entry], never)
-      expect(answer.kind === "built" ? [answer.modules.has(entry), answer.notes] : answer).toEqual([true, [expect.stringMatching(/^your folder could not be readied for tests: /)]])
+      expect(answer.kind === "built" ? [answer.entries.get(entry)?.kind === "built", answer.notes] : answer).toEqual([true, [expect.stringMatching(/^your folder could not be readied for tests: /)]])
     } finally {
       await chmod(join(root, "code"), 0o755)
     }

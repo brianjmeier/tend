@@ -11,5 +11,5 @@ export const yoursOf = (asked: readonly string[], state: CodeState, from: YourFo
   if (line === undefined || state.kind === "building") return { kind: "loading", from, folder }
   const shipped = state.folders.find((one) => one.folder.kind === "shipped")?.holds ?? NOTHING
   if (line.kind === "refused") return { kind: "refused", from, folder, why: line.why, ...line.holds, shipped }
-  return { kind: "current", from, notes: line.notes, folder, ...line.holds }
+  return { kind: "current", from, notes: line.notes, refused: line.refused, folder, ...line.holds }
 }

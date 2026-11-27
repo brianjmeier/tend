@@ -39,7 +39,9 @@ export type FolderCame = { readonly names: FolderNames; readonly toolkits: reado
 
 export type CameFrom = (folder: string) => FolderCame
 
-export type Loaded = { readonly kind: "loaded"; readonly registry: Registry; readonly from: CameFrom } | { readonly kind: "refused"; readonly why: string }
+export type EntryRefused = { readonly entry: string; readonly name: string; readonly why: string }
+
+export type Loaded = { readonly kind: "loaded"; readonly registry: Registry; readonly from: CameFrom; readonly refused: readonly EntryRefused[] } | { readonly kind: "refused"; readonly why: string }
 
 export const mcpName = (call: CallName): string => call.replaceAll(".", "_")
 
@@ -255,7 +257,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
       listing: (id) => listedOf(roleHeld(registry, id)),
       supervising: () => supervising,
     }
-    return { kind: "loaded", registry, from: (code) => ({ names: { roles: idsFrom(found, code), toolkits: namesFrom(foundToolkits, code) }, toolkits: idsFrom(foundToolkits, code) }) }
+    return { kind: "loaded", registry, refused: [], from: (code) => ({ names: { roles: idsFrom(found, code), toolkits: namesFrom(foundToolkits, code) }, toolkits: idsFrom(foundToolkits, code) }) }
   } catch (error) {
     if (error instanceof Refused) return { kind: "refused", why: error.message }
     throw error

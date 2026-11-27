@@ -1,10 +1,10 @@
-import type { At, FolderNames } from "../../../../packages/protocol/src/index"
+import type { At, FolderNames, FolderRefusal } from "../../../../packages/protocol/src/index"
 import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packages/world/src/index"
 import type { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { entries, foldersOf, holdsCode, loadRegistry, type CameFrom, type Folder, type Registry } from "../registry/index"
 
-export type FolderState = { readonly folder: Folder; readonly kind: "current"; readonly notes: readonly string[] } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
+export type FolderState = { readonly folder: Folder; readonly kind: "current"; readonly notes: readonly string[]; readonly refused: readonly FolderRefusal[] } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
 
 export type FolderLine = FolderState & { readonly holds: FolderNames; readonly toolkits: readonly ToolkitId[] }
 
@@ -20,7 +20,9 @@ export type Code = {
   watch(heard: (registry: Registry) => void, signal: AbortSignal): void
 }
 
-type Built = { readonly kind: "built"; readonly modules: ReadonlyMap<string, unknown>; readonly notes: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+export type BuiltEntry = { readonly kind: "built"; readonly module: unknown; readonly needs: readonly string[] } | { readonly kind: "refused"; readonly why: string; readonly needs: readonly string[] }
+
+type Built = { readonly kind: "built"; readonly entries: ReadonlyMap<string, BuiltEntry>; readonly notes: readonly string[] } | { readonly kind: "refused"; readonly why: string }
 
 export type Build = (folder: Folder, entries: readonly string[], signal: AbortSignal) => Promise<Built>
 
@@ -107,7 +109,9 @@ type Joining = { readonly kind: "loaded"; readonly served: Served; readonly modu
 
 const joinedWith = async (files: World["files"], before: ReadonlyMap<string, unknown>, built: Built, folders: readonly string[], provided: readonly Toolkit[]): Promise<Joining> => {
   if (built.kind === "refused") return built
-  const modules = new Map([...before, ...built.modules])
+  const broken = [...built.entries].find(([, entry]) => entry.kind === "refused")
+  if (broken !== undefined && broken[1].kind === "refused") return { kind: "refused", why: `${broken[0]}: ${broken[1].why}` }
+  const modules = new Map([...before, ...[...built.entries].flatMap(([path, entry]) => (entry.kind === "built" ? [[path, entry.module] as const] : []))])
   try {
     const loaded = await loadRegistry(files, async (path) => modules.get(path) ?? null, folders, provided)
     return loaded.kind === "refused" ? loaded : { kind: "loaded", served: { registry: loaded.registry, from: loaded.from }, modules }
@@ -130,14 +134,14 @@ const attempt = async (files: World["files"], build: Build, paths: readonly stri
   if (joined.kind === "refused") return joined
   const alone = joined.served
   const joinedPaths = [shipped.folder.path]
-  const folders: FolderState[] = [{ folder: shipped.folder, kind: "current", notes: notesOf(shipped.built) }]
+  const folders: FolderState[] = [{ folder: shipped.folder, kind: "current", notes: notesOf(shipped.built), refused: [] }]
   for (const { folder, built } of yours) {
     const tried = await joinedWith(files, joined.modules, built, [...joinedPaths, folder.path], provided)
     if (tried.kind === "refused") folders.push({ folder, kind: "refused", why: tried.why })
     if (tried.kind === "loaded") {
       joined = tried
       joinedPaths.push(folder.path)
-      folders.push({ folder, kind: "current", notes: notesOf(built) })
+      folders.push({ folder, kind: "current", notes: notesOf(built), refused: [] })
     }
   }
   return { kind: "joined", joined: { served: joined.served, alone, folders } }

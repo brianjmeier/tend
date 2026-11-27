@@ -90,7 +90,7 @@ const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
 const ROOT = resolve(import.meta.dir, "../../..")
 const SDK = { modules: { tend: tendSdk }, point: pointsAt(realWorld().files, { kind: "tree", root: ROOT }) }
-const imported: Build = async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))), notes: [] })
+const imported: Build = async (_code, entries) => ({ kind: "built", entries: new Map(await Promise.all(entries.map(async (entry) => [entry, { kind: "built", module: await import(entry), needs: [] }] as const))), notes: [] })
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "tend-daemon.ts"), ISOLATE_FLAG] }
 const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" }, tendy_takeRole: { role: "fixer" }, tendy_leaveResult: { outcome: "approved", words: "The shelf holds; the jam lid is tight." } }

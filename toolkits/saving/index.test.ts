@@ -28,7 +28,7 @@ const EXAMPLES = {
 
 describe("saving.where answers where what is saved goes on this machine, and the lines that check it", () => {
   test("a loaded folder is answered with Settings' notes, what it holds, the two lines with this machine's program and SDK, and the examples the app carries", async () => {
-    const answer = await asked({ kind: "current", from: "here", folder: FOLDER, notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], roles: ["lighter" as RoleId], toolkits: ["Lamp"] })
+    const answer = await asked({ kind: "current", from: "here", refused: [], folder: FOLDER, notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], roles: ["lighter" as RoleId], toolkits: ["Lamp"] })
     expect(answer).toEqual(
       done("here", {
         folder: FOLDER,
@@ -52,12 +52,12 @@ describe("saving.where answers where what is saved goes on this machine, and the
   })
 
   test("no folder named here, and a folder handed from the machine the person sits at, are refused in words that say what to tell the person", async () => {
-    expect([await asked({ kind: "unnamed", from: "here" }), await asked({ kind: "current", from: "handed", folder: "/home/you/.local/lib/dev.tend/b1/own/Hx7Qa2Lm9P", notes: [], roles: [], toolkits: [] })]).toEqual([refused("invalid", NO_FOLDER), refused("denied", HANDED)])
+    expect([await asked({ kind: "unnamed", from: "here" }), await asked({ kind: "current", from: "handed", refused: [], folder: "/home/you/.local/lib/dev.tend/b1/own/Hx7Qa2Lm9P", notes: [], roles: [], toolkits: [] })]).toEqual([refused("invalid", NO_FOLDER), refused("denied", HANDED)])
   })
 
   test("a file under the folder's toolkits or roles that still names a Tendy of this garden, its folder, the SDK or the home folder is answered with the words it names; prose that only holds a name inside a word is not", async () => {
     const g = garden({ toolkits: [saving], roles: [saver] })
-    g.folder({ kind: "current", from: "here", folder: FOLDER, notes: [], roles: [], toolkits: [] })
+    g.folder({ kind: "current", from: "here", refused: [], folder: FOLDER, notes: [], roles: [], toolkits: [] })
     const tend = g.wear("saver")
     const name = g.roster.roster().entries.find((entry) => entry.parent !== null)!.name
     const write = (path: string, text: string) => g.world.files.writeAtomic(`${FOLDER}/${path}`, new TextEncoder().encode(text))

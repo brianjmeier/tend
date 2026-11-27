@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path"
 
-import type { Build } from "../../apps/daemon/src/loader/index"
+import type { Build, BuiltEntry } from "../../apps/daemon/src/loader/index"
 import type { Files } from "../../packages/world/src/index"
 
 const SDK = new URL("../../packages/tend/src/index.ts", import.meta.url).pathname
@@ -23,13 +23,13 @@ const urlOf = async (files: Files, path: string): Promise<string> => {
 }
 
 export const filesBuild = (files: Files): Build => async (_code, entries) => {
-  const modules = new Map<string, unknown>()
+  const found = new Map<string, BuiltEntry>()
   for (const entry of entries) {
     try {
-      modules.set(entry, await import(await urlOf(files, entry)))
+      found.set(entry, { kind: "built", module: await import(await urlOf(files, entry)), needs: [] })
     } catch (error) {
-      return { kind: "refused", why: `${entry}: ${error instanceof Error ? error.message : String(error)}` }
+      found.set(entry, { kind: "refused", why: error instanceof Error ? error.message : String(error), needs: [] })
     }
   }
-  return { kind: "built", modules, notes: [] }
+  return { kind: "built", entries: found, notes: [] }
 }

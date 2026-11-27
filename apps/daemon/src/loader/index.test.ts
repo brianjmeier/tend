@@ -10,7 +10,7 @@ import { fakeWorld, FAKE_START, type ManualClock } from "../../../../packages/wo
 import { nameOf, type Files } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry, type Registry } from "../registry/index"
-import { BEAT_MS, loadCode, type Build, type Code, type CodeState } from "./index"
+import { BEAT_MS, loadCode, type Build, type BuiltEntry, type Code, type CodeState } from "./index"
 import { pointsAt } from "./sdk"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
@@ -51,15 +51,15 @@ const fakeBuild = (files: Files): Builds => {
       const texts = await Promise.all(entries.map(async (entry) => new TextDecoder().decode(await files.read(entry))))
       seen.push(texts)
       if (held !== null) await Promise.race([held, new Promise((done) => signal.addEventListener("abort", done, { once: true }))])
-      const modules = new Map<string, unknown>()
+      const found = new Map<string, BuiltEntry>()
       for (const [at, entry] of entries.entries()) {
         try {
-          modules.set(entry, await moduleOf(files, texts[at]!))
+          found.set(entry, { kind: "built", module: await moduleOf(files, texts[at]!), needs: [] })
         } catch (error) {
-          return { kind: "refused", why: `${entry}: ${(error as Error).message}` }
+          found.set(entry, { kind: "refused", why: (error as Error).message, needs: [] })
         }
       }
-      return { kind: "built", modules, notes: [] }
+      return { kind: "built", entries: found, notes: [] }
     } finally {
       running -= 1
     }
@@ -119,7 +119,7 @@ describe("the loader", () => {
   test("starts with the registry loadRegistry answers for the same code", async () => {
     const stop = new AbortController()
     const world = realWorld()
-    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))), notes: [] }), async () => [ACCEPTANCE], [], stop.signal)
+    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", entries: new Map(await Promise.all(entries.map(async (entry) => [entry, { kind: "built", module: await import(entry), needs: [] }] as const))), notes: [] }), async () => [ACCEPTANCE], [], stop.signal)
     stop.abort()
     const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [])
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")

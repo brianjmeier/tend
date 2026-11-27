@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { fakeWorld, FAKE_START, type ManualClock } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
-import { BEAT_MS, loadCode, type Build, type Code } from "../loader/index"
+import { BEAT_MS, loadCode, type Build, type BuiltEntry, type Code } from "../loader/index"
 import type { Registry } from "../registry/index"
 import { handedAt, handedFolders } from "./handed"
 
@@ -42,13 +42,13 @@ type Gate = { readonly build: Build; hold(): () => void }
 const gated = (files: Files): Gate => {
   const gate: { held: Promise<void> | null } = { held: null }
   const build: Build = async (_code, entries) => {
-    const modules = new Map<string, unknown>()
+    const found = new Map<string, BuiltEntry>()
     for (const [at, entry] of entries.entries()) {
       if (at === 1 && gate.held !== null) await gate.held
       const spec = JSON.parse(new TextDecoder().decode(await files.read(entry))) as { readonly role: string }
-      modules.set(entry, { default: defineRole({ id: spec.role, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) })
+      found.set(entry, { kind: "built", module: { default: defineRole({ id: spec.role, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) }, needs: [] })
     }
-    return { kind: "built", modules, notes: [] }
+    return { kind: "built", entries: found, notes: [] }
   }
   return {
     build,
