@@ -1,0 +1,125 @@
+import { describe, expect, test } from "bun:test"
+import { LadderName, ModelId, ProgramName, type At } from "../../../../packages/protocol/src/index"
+import { CredentialName, sameRoute, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
+import { seededRandom } from "../../../../packages/world/src/fake"
+import type { Random } from "../../../../packages/world/src/index"
+import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
+import { ANYTHING, decide, mapOf, walkOf, type Fence, type Ladder, type OnRefusal, type RoutingEvent, type Standing } from "./routing"
+import { decideOnLadder, ladderWalkOf } from "./test-support/ladder-oracle"
+
+const NOW_MS = Date.parse("2026-01-05T09:00:00.000Z")
+const CASES = 20_000
+const SEED = 20261127n
+
+const CLAUDE = ProgramName.spelled("claude-code")
+const PI = ProgramName.spelled("pi")
+const CREDENTIALS: readonly (readonly [ProgramName, Credential])[] = [
+  [CLAUDE, { kind: "home", name: CredentialName.spelled("one") }],
+  [CLAUDE, { kind: "home", name: CredentialName.spelled("two") }],
+  [CLAUDE, { kind: "own" }],
+  [PI, { kind: "tag", name: CredentialName.spelled("three") }],
+  [PI, { kind: "own" }],
+]
+const MODELS: readonly (ModelId | null)[] = [null, ModelId.spelled("big"), ModelId.spelled("acme/large")]
+const CAREFUL = ModelId.spelled("careful")
+
+type Draw = { readonly below: (n: number) => number; readonly pick: <T>(from: readonly T[]) => T; readonly coin: () => boolean }
+
+const drawing = (random: Random): Draw => {
+  const below = (n: number): number => {
+    const bytes = new Uint8Array(4)
+    random.fill(bytes)
+    return new DataView(bytes.buffer).getUint32(0, true) % n
+  }
+  return { below, pick: (from) => from[below(from.length)]!, coin: () => below(2) === 0 }
+}
+
+const routeOf = (draw: Draw): Route => {
+  const [program, credential] = draw.pick(CREDENTIALS)
+  return { program, credential, model: draw.pick(MODELS), effort: null }
+}
+
+const refusalOf = (draw: Draw, rungs: readonly Route[]): OnRefusal | null => {
+  if (draw.below(3) === 0) return null
+  const program = draw.pick([CLAUDE, PI])
+  const bare = rungs.every((rung) => rung.program === program) && draw.coin()
+  const credential = bare ? null : draw.pick(CREDENTIALS.filter(([owner]) => owner === program))[1]
+  return { program, credential, model: draw.pick([CAREFUL, null]), effort: null, back: draw.pick(["nextMessage", "stay"] as const) }
+}
+
+const ladderOf = (draw: Draw): Ladder => {
+  const rungs = Array.from({ length: 1 + draw.below(5) }, () => routeOf(draw))
+  return { name: LadderName.spelled("main"), rungs, onWarning: draw.pick(["stay", "handOff"] as const), returnOnReset: draw.coin(), onRefusal: refusalOf(draw, rungs), serves: [] }
+}
+
+const stamp = (offsetMinutes: number): At => new Date(NOW_MS + offsetMinutes * 60_000).toISOString() as At
+
+const ledgerOf = (draw: Draw): Ledger => {
+  const marks: Mark[] = CREDENTIALS.flatMap(([program, credential]) => {
+    const roll = draw.below(4)
+    if (roll === 0) return []
+    const until = roll === 1 ? null : stamp(draw.pick([-30, 20, 90, 600]))
+    return [{ account: { program, credential }, window: WindowName.spelled("five_hour"), until, reason: null }]
+  })
+  return { at: stamp(0), marks }
+}
+
+const REFUSALS: readonly ModelRefusal[] = [
+  { kind: "spent", window: WindowName.spelled("five_hour"), resets: null, reason: null },
+  { kind: "spend-limit" },
+  { kind: "rate-limited", resets: null },
+  { kind: "overloaded" },
+  { kind: "server-error" },
+  { kind: "signed-out" },
+  { kind: "content-refused" },
+]
+
+const eventOf = (draw: Draw): RoutingEvent => {
+  const roll = draw.below(REFUSALS.length + 4)
+  if (roll < REFUSALS.length) return { kind: "refused", refusal: REFUSALS[roll]! }
+  return draw.pick<RoutingEvent>([{ kind: "warned" }, { kind: "wake" }, { kind: "idle" }, { kind: "pinned" }])
+}
+
+const standingOf = (draw: Draw, ladder: Ladder): Standing => {
+  const rung = draw.pick(ladder.rungs)
+  const refusal = ladder.onRefusal
+  const choices: readonly Route[] = [
+    rung,
+    { ...rung, model: draw.pick(MODELS) },
+    routeOf(draw),
+    ...(refusal === null ? [] : [{ program: refusal.program, credential: refusal.credential ?? rung.credential, model: refusal.model, effort: refusal.effort }]),
+  ]
+  const warnedOff = draw.coin() ? null : accountOf(routeOf(draw))
+  return { route: draw.pick(choices), startedHere: draw.coin(), warnedOff }
+}
+
+const fenceOf = (draw: Draw): Fence => draw.pick<Fence>([ANYTHING, ANYTHING, { ...ANYTHING, denyProviders: ["acme"] }, { ...ANYTHING, kinds: [{ program: PI, kinds: ["tag"] }] }])
+
+const hasOf = (draw: Draw): ((account: Account) => boolean) => {
+  const missing = CREDENTIALS.filter(([, credential]) => credential.kind !== "own" && draw.below(4) === 0).map(([program, credential]) => ({ program, credential }))
+  return (account) => !missing.some((one) => sameAccount(one, account))
+}
+
+describe("a ladder walked as a fallback map", () => {
+  test(`decides as the ladder did, on ${CASES} seeded cases (a Tendy on no rung's account warned or refused for its request aside: today it invents a route there; and one standing on a route its fence or machine no longer allows)`, () => {
+    const draw = drawing(seededRandom(SEED))
+    const differ: unknown[] = []
+    for (let at = 0; at < CASES && differ.length === 0; at += 1) {
+      const ladder = ladderOf(draw)
+      const fence = fenceOf(draw)
+      const has = hasOf(draw)
+      const standing = standingOf(draw, ladder)
+      const event = eventOf(draw)
+      const ledger = ledgerOf(draw)
+      const old = ladderWalkOf(ladder, fence, has)
+      const offLadder = !old.rungs.some((rung) => sameAccount(accountOf(rung), accountOf(standing.route)))
+      const walk = walkOf(mapOf(ladder), fence, has)
+      const unusable = walk.cards.some((card) => !card.usable && sameRoute(card.route, standing.route))
+      const aside = unusable || (offLadder && (event.kind === "warned" || (event.kind === "refused" && event.refusal.kind === "content-refused")))
+      const was = decideOnLadder(standing, event, old, ledger)
+      const now = decide(standing, event, walk, ledger)
+      if (!aside && JSON.stringify(was) !== JSON.stringify(now)) differ.push({ at, ladder, fence, standing, event, ledger, was, now })
+    }
+    expect(differ).toEqual([])
+  })
+})
