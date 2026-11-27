@@ -19,7 +19,7 @@ function Shown({ name, details, live }: { readonly name: string; readonly detail
     <section aria-label={name} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{details.state}</p>
-        {details.said === "" ? null : <p className="m-0 text-ui text-ink [overflow-wrap:anywhere]">{details.said}</p>}
+        {details.said === "" ? null : <p className="m-0 max-w-[60ch] text-pretty text-pane-title font-normal text-muted [overflow-wrap:anywhere]">{details.said}</p>}
       </div>
       {offers.openTerminals ? <PressButton look="ghost" glyph="terminal" word="Open terminal" onPress={() => void live.act({ kind: "open", subject: { kind: "terminal", tendy: details.tendy } })} /> : null}
     </section>
