@@ -8,8 +8,10 @@ import { MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type 
 import { manualClock } from "../../../../packages/world/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
+import { fakeScroll } from "../../test-support/scroll"
 import { TimersContext } from "../kit/timers"
 import { KEY_ROWS } from "../shell/keys"
+import { ScrollContext } from "../transcript/scroll"
 import { keptAppearance } from "./appearance"
 import { SettingsPage } from "./settings-page"
 
@@ -92,9 +94,11 @@ const daemon = () => {
 const open = async (client: ReturnType<typeof daemon>["client"]) =>
   act(async () =>
     renderOnTheMac(
-      <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
-      </TimersContext.Provider>,
+      <ScrollContext.Provider value={fakeScroll()}>
+        <TimersContext.Provider value={manualClock(0)}>
+          <SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[{ id: BUILDER, name: "builder 1" }]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
+        </TimersContext.Provider>
+      </ScrollContext.Provider>,
     ),
   )
 
