@@ -13,3 +13,9 @@ test("a Record says what happened, when, and each reference it has", () => {
   expect(view.getByText("10:42").tagName).toBe("TIME")
   expect([view.getByText("#479"), view.getByText("#480")].every(Boolean)).toBe(true)
 })
+
+test("a Record's time sits beside its sentence, not pushed to the far end of a wide row", () => {
+  const view = drawnFrom('root = Stack("stack", [Record("Landed", "10:42", [])])')
+  const sentence = view.getByText("Landed")
+  expect([sentence.nextElementSibling?.tagName, sentence.className.split(" ").includes("flex-1")]).toEqual(["TIME", false])
+})
