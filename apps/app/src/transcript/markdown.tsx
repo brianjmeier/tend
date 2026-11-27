@@ -87,7 +87,6 @@ function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
         {block.open ? <span className="text-accent">▌</span> : null}
       </pre>
       <div className="absolute right-1 top-1 flex items-center gap-1">
-        {block.language !== "" ? <span className="font-mono text-fact text-muted">{block.language}</span> : null}
         <button
           type="button"
           className={cx(pressClass("quiet"), "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")}
@@ -96,6 +95,7 @@ function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
           <Icon name="copy" size={14} />
           Copy
         </button>
+        {block.language !== "" ? <span className="px-1.5 font-mono text-fact text-muted">{block.language}</span> : null}
       </div>
     </div>
   )

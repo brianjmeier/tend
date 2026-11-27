@@ -293,6 +293,12 @@ describe("markdown block characterization", () => {
     expect([steps.map((step) => step.firstChild?.textContent), codesOf(view.container), view.getByText("more").tagName]).toEqual([["a", "b"], [{ language: "", code: "x" }], "P"])
   })
 
+  test("a code block's language word sits in the block's own corner, with Copy beside it and never between it and the corner", () => {
+    const { view } = md(["```ts", "const rounded = 1", "```"].join("\n"))
+    const corner = view.container.querySelector("pre")!.parentElement!.querySelector(":scope > div")!
+    expect([corner.lastElementChild!.textContent, corner.firstElementChild!.textContent]).toEqual(["ts", "Copy"])
+  })
+
   test("a four-backtick fence under a step reads its language and closes on four backticks, and the next step follows it", () => {
     const { view } = md(["1. Run:", "   ````sh", "   a", "   ````", "2. next"].join("\n"))
     expect([[...view.container.querySelectorAll("ol > li")].map((step) => step.firstChild?.textContent), codesOf(view.container)]).toEqual([["Run:", "next"], [{ language: "sh", code: "a" }]])

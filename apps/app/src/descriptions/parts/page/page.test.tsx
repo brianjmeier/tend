@@ -58,3 +58,15 @@ test("a Page of a region the Tendy has drawn nothing in says so, and one naming 
   const away = drawnPage('root = Stack("stack", [Page("elsewhere")])', OTTER, fixture()).view
   expect([away.getByText("This garden has no region by that name.").tagName, away.getByText("elsewhere").tagName]).toEqual(["SPAN", "CODE"])
 })
+
+test("under a Head the page's Comment press sits in the head's right corner and still turns commenting on the page, and the page is not inset past the head's left edge", async () => {
+  const { view } = drawnPage('root = Stack("stack", [Head([]), Page("canvas")])', OTTER, fixture())
+  await waitFor(() => expect(view.getByRole("heading", { name: "Rounding handed to review" })).toBeTruthy())
+  const head = view.container.querySelector("header") as HTMLElement
+  const region = view.container.querySelector("[data-commentable]") as HTMLElement
+  expect([within(region).queryByRole("button", { name: "Comment" }), within(head).getByRole("button", { name: "Comment" }) !== null]).toEqual([null, true])
+  fireEvent.click(within(head).getByRole("button", { name: "Comment" }))
+  expect(within(region).getByRole("button", { name: "The page as a whole" })).toBeTruthy()
+  const canvas = view.container.querySelector("[data-canvas]")!.className.split(" ")
+  expect(canvas.filter((name) => /^p[xy]?-/.test(name))).toEqual([])
+})
