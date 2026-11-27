@@ -21,7 +21,7 @@ export type Value = string | number | boolean | readonly string[]
 
 export type Done = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: Value }
 
-export type Pressed = { readonly what: string; readonly done: Done }
+export type Pressed = { readonly word: string; readonly what: string; readonly done: Done }
 
 export type Statement = { readonly name: string; readonly removes: boolean }
 
@@ -98,8 +98,8 @@ export const withWord = <D>(does: D, word: string): D => withParams(does, { word
 const PRESSED: Done = { kind: "pressed" }
 
 export const pressedIn = (event: { readonly type: string; readonly params: Readonly<Record<string, unknown>> }): Pressed | null => {
-  if (event.type !== Do.name || typeof event.params.what !== "string") return null
-  return { what: event.params.what, done: "value" in event.params ? { kind: "set", value: event.params.value as Value } : PRESSED }
+  if (event.type !== Do.name || typeof event.params.what !== "string" || typeof event.params.word !== "string") return null
+  return { word: event.params.word, what: event.params.what, done: "value" in event.params ? { kind: "set", value: event.params.value as Value } : PRESSED }
 }
 
 const problemFrom = (fault: Fault): Problem => {

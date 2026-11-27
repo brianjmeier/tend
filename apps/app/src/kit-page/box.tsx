@@ -2,6 +2,7 @@ import { cx } from "../kit/icons"
 import { ITEM, POPUP } from "../kit/menu"
 import type { Place } from "../descriptions/place"
 import { Heading, Word, type Listed } from "../descriptions/parts/menu/listed"
+import { Sentence } from "../descriptions/parts/press/press"
 import { closesOnDim, closesOnEscape, SURFACE, type Covering } from "../descriptions/parts/overlay/covering"
 
 function BoxCover({ name, role, surface, onClose, children }: Covering) {
@@ -28,9 +29,13 @@ function BoxMenu({ name, rows, close }: Listed) {
     >
       <Heading name={name} />
       {rows.map((row, index) => (
-        <button key={index} type="button" role="menuitem" title={row.press.word} className={cx(ITEM, "text-ink hover:bg-hover focus-visible:bg-hover")} onClick={row.press.act}>
-          <Word row={row} />
-        </button>
+        <Sentence key={index} told={row.press}>
+          {(described) => (
+            <button type="button" role="menuitem" aria-describedby={described} className={cx(ITEM, "text-ink hover:bg-hover focus-visible:bg-hover")} onClick={row.press.act}>
+              <Word row={row} />
+            </button>
+          )}
+        </Sentence>
       ))}
     </div>
   )

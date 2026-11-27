@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 
 import type { Value } from "../../../../../packages/kit/src/index"
+import type { Told } from "./drawing"
+import { Sentence } from "./press/press"
 
 export const useHeld = <V extends Value>(given: V): readonly [V, (next: V) => void] => {
   const [held, setHeld] = useState(given)
@@ -13,12 +15,20 @@ export const useHeld = <V extends Value>(given: V): readonly [V, (next: V) => vo
   return [same ? held : given, setHeld]
 }
 
-export function FieldRow({ name, children }: { readonly name: string; readonly children: ReactNode }) {
+export function FieldRow(given: ({ readonly name: string } | { readonly told: Told }) & { readonly children: ReactNode }) {
+  const label = useId()
+  const controls = (described: string | undefined) => (
+    <div role="group" aria-labelledby={label} aria-describedby={described} className="flex min-w-0 max-w-full flex-wrap items-center gap-2 @min-[420px]/field:justify-end">
+      {given.children}
+    </div>
+  )
   return (
     <div data-field="" className="@container/field min-w-0 border-b border-line py-2.5 last:border-b-0">
       <div className="flex min-w-0 flex-col items-start gap-1.5 @min-[420px]/field:flex-row @min-[420px]/field:items-center @min-[420px]/field:justify-between @min-[420px]/field:gap-5">
-        <span className="min-w-0 break-words text-ui font-semibold text-ink">{name}</span>
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 @min-[420px]/field:justify-end">{children}</div>
+        <span id={label} className="min-w-0 break-words text-ui font-semibold text-ink">
+          {"told" in given ? given.told.word : given.name}
+        </span>
+        {"told" in given ? <Sentence told={given.told}>{controls}</Sentence> : controls(undefined)}
       </div>
     </div>
   )

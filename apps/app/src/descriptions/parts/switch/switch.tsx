@@ -8,7 +8,7 @@ function Flipped({ name, on, set: setting }: Omit<PropsOf<typeof Switch>, "does"
   const set = told.set
   const [held, setHeld] = useHeld(on)
   return (
-    <FieldRow name={told.word}>
+    <FieldRow told={told}>
       <Flip
         label={name}
         on={held}

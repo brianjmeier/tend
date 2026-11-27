@@ -17,7 +17,7 @@ function Typed({ name, value, set: setting }: Omit<PropsOf<typeof TextField>, "d
     set(typed)
   }
   return (
-    <FieldRow name={told.word}>
+    <FieldRow told={told}>
       <input
         type="text"
         {...TYPED}

@@ -30,7 +30,7 @@ function Keyed({ name, keys, set: setting }: Omit<PropsOf<typeof KeyField>, "doe
   const [listening, setListening] = useState(false)
   if (listening)
     return (
-      <FieldRow name={told.word}>
+      <FieldRow told={told}>
         <PressButton
           look="primary"
           glyph="keyboard"
@@ -51,7 +51,7 @@ function Keyed({ name, keys, set: setting }: Omit<PropsOf<typeof KeyField>, "doe
       </FieldRow>
     )
   return (
-    <FieldRow name={told.word}>
+    <FieldRow told={told}>
       <Kbd>{held}</Kbd>
       <PressButton look="ghost" glyph="keyboard" word="Change" aria-label={`Change ${name}`} onPress={() => setListening(true)} />
     </FieldRow>

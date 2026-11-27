@@ -8,7 +8,7 @@ function Counting({ name, value, least, most, unit, set: setting }: Omit<PropsOf
   const set = told.set
   const [held, setHeld] = useHeld(value)
   return (
-    <FieldRow name={told.word}>
+    <FieldRow told={told}>
       <Counted
         label={name}
         value={held}

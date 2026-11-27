@@ -57,8 +57,8 @@ export function TipAt({ text, side, children }: { readonly text: string; readonl
     <Tooltip.Root open={open} onOpenChange={onOpenChange}>
       <Tooltip.Trigger render={children} delay={0} onMouseMove={onMouseMove} onPointerDown={disarm} onClick={disarm} />
       <Tooltip.Portal>
-        <Tooltip.Positioner side={side} sideOffset={6} className="z-[var(--z-menu)]">
-          <Tooltip.Popup role="tooltip" className="rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop">
+        <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
+          <Tooltip.Popup role="tooltip" className="max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop [overflow-wrap:anywhere]">
             {text}
           </Tooltip.Popup>
         </Tooltip.Positioner>

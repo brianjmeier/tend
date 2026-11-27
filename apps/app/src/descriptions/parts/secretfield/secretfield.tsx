@@ -12,7 +12,7 @@ function Hidden({ name, kept, set: setting }: Omit<PropsOf<typeof SecretField>, 
   const [typing, setTyping] = useState(false)
   if (typing)
     return (
-      <FieldRow name={told.word}>
+      <FieldRow told={told}>
         <SecretEntry
           label={name}
           onSave={async (words) => {
@@ -25,7 +25,7 @@ function Hidden({ name, kept, set: setting }: Omit<PropsOf<typeof SecretField>, 
       </FieldRow>
     )
   return (
-    <FieldRow name={told.word}>
+    <FieldRow told={told}>
       <span className="text-ui text-muted">{isKept ? "One is kept" : "None kept"}</span>
       <Press kind="quiet" icon={isKept ? "pencil" : "plus"} onClick={() => setTyping(true)}>
         {isKept ? "Replace" : "Add"}

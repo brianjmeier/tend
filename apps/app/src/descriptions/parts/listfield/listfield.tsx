@@ -18,7 +18,7 @@ function Listed({ name, values, offers, set: setting }: Omit<PropsOf<typeof List
   const rest = offers.filter((offer) => !held.includes(offer))
   const items: readonly MenuItem[] = rest.length === 0 ? [{ kind: "note", label: ALL_IN }] : rest.map((offer) => ({ kind: "item", label: offer, onSelect: () => write([...held, offer]) }))
   return (
-    <FieldRow name={told.word}>
+    <FieldRow told={told}>
       {held.map((one) => (
         <button
           key={one}

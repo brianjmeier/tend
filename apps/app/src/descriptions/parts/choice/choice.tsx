@@ -8,7 +8,7 @@ function Chosen({ name, value, options, set: setting }: Omit<PropsOf<typeof Choi
   const set = told.set
   const [held, setHeld] = useHeld(value)
   return (
-    <FieldRow name={told.word}>
+    <FieldRow told={told}>
       <Segmented
         label={name}
         value={held}

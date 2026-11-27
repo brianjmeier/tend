@@ -15,7 +15,7 @@ function Picked({ name, value, options, set: setting }: Omit<PropsOf<typeof Pick
   }
   const items = options.map((option): MenuItem => (option === held ? { kind: "glyph", label: option, icon: "check", onSelect: () => pick(option) } : { kind: "item", label: option, onSelect: () => pick(option) }))
   return (
-    <FieldRow name={told.word}>
+    <FieldRow told={told}>
       <PressMenu kind="quiet" label={name} menuLabel={name} word={held === "" ? CHOOSE_ONE : held} icon="chevron_d" width={220} items={items} />
     </FieldRow>
   )

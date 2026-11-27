@@ -1,12 +1,12 @@
 import { useId, useState, type KeyboardEvent } from "react"
 
-import { compareMatches, labelParts, searchScorer, type SearchMatch } from "../../../../../../packages/view/src/search-match"
+import { compareMatches, labelParts, searchScorer, type LabelPart, type SearchMatch } from "../../../../../../packages/view/src/search-match"
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { Combobox } from "../../../../../../packages/kit/src/parts/combobox/combobox"
-import { Icon } from "../../../kit/icons"
-import { PaletteRow } from "../../../kit/palette"
+import { cx, Icon } from "../../../kit/icons"
 import { Kbd } from "../../../kit/primitives"
 import { drawn, type Acting, type PropsOf } from "../drawing"
+import { Sentence } from "../press/press"
 import { Cover } from "../../place"
 
 type HeldPress = { readonly glyph: PropsOf<typeof Press>["glyph"]; readonly press: Acting }
@@ -32,6 +32,34 @@ const movedTo = (at: number | null, count: number, step: 1 | -1): number | null 
 }
 
 const STEPS: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 }
+
+const keepFieldFocus = (event: { readonly preventDefault: () => void }) => event.preventDefault()
+
+function Row({ id, row, parts, selected, onHover }: { readonly id: string; readonly row: HeldPress; readonly parts: readonly LabelPart[]; readonly selected: boolean; readonly onHover: () => void }) {
+  return (
+    <Sentence told={row.press}>
+      {(described) => (
+        <div
+          role="option"
+          id={id}
+          aria-selected={selected}
+          aria-describedby={described}
+          className={cx("flex min-h-9 cursor-pointer items-center gap-[10px] rounded-tab px-3 py-1.5", selected ? "bg-selected" : "bg-transparent hover:bg-hover")}
+          onMouseDown={keepFieldFocus}
+          onClick={row.press.act}
+          onPointerMove={onHover}
+        >
+          <span className="flex-none text-muted">
+            <Icon name={row.glyph} size={15} />
+          </span>
+          <span className="min-w-0 flex-1 text-ui text-ink [overflow-wrap:anywhere]">
+            {parts.map((part, index) => (part.matched ? <strong key={index} className="inline font-semibold">{part.text}</strong> : <span key={index}>{part.text}</span>))}
+          </span>
+        </div>
+      )}
+    </Sentence>
+  )
+}
 
 function Narrowing({ name, close, presses }: Pick<PropsOf<typeof Combobox>, "name"> & { readonly close: Acting; readonly presses: readonly HeldPress[] }) {
   const [query, setQuery] = useState("")
@@ -87,17 +115,7 @@ function Narrowing({ name, close, presses }: Pick<PropsOf<typeof Combobox>, "nam
           <div className="px-3 py-2 text-row-title text-muted">{NOTHING_BY_THAT_NAME}</div>
         ) : (
           shown.map((one, index) => (
-            <PaletteRow
-              key={index}
-              id={rowId(index)}
-              icon={one.press.glyph}
-              parts={labelParts(one.press.press.word, one.match.ranges)}
-              sub=""
-              keys={null}
-              selected={index === at}
-              onSelect={() => press(one.press)}
-              onHover={() => setAt(index)}
-            />
+            <Row key={index} id={rowId(index)} row={one.press} parts={labelParts(one.press.press.word, one.match.ranges)} selected={index === at} onHover={() => setAt(index)} />
           ))
         )}
       </div>

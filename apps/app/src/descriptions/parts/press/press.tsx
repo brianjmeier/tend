@@ -1,8 +1,9 @@
-import type { ButtonHTMLAttributes } from "react"
+import { useId, type ButtonHTMLAttributes, type ReactElement } from "react"
 
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { Loader } from "../../../kit/loader"
+import { TipAt } from "../../../kit/tip"
 import { FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
 import { drawn, type Acting, type Told } from "../drawing"
 
@@ -24,26 +25,46 @@ const pressLook = (look: PressLook): string => cx(PRESS_SHAPE, LOOKS[look])
 
 type Native = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "aria-describedby" | "aria-busy" | "disabled" | "autoFocus" | "onBlur" | "onKeyDown" | "children">
 
+export function Sentence({ told, children }: { readonly told: Told; readonly children: (describedBy: string) => ReactElement }) {
+  const id = useId()
+  return (
+    <>
+      <TipAt text={told.sentence} side="top">
+        {children(id)}
+      </TipAt>
+      <span id={id} hidden>
+        {told.sentence}
+      </span>
+    </>
+  )
+}
+
 export type Pressed = { readonly word: string; readonly onPress: () => void } | { readonly tells: Acting } | { readonly submits: Told }
 
-type Resolved = { readonly word: string; readonly type: "button" | "submit"; readonly onClick: (() => void) | undefined }
+type Resolved = { readonly word: string; readonly type: "button" | "submit"; readonly onClick: (() => void) | undefined; readonly told: Told | null }
 
 const resolved = (pressed: Pressed): Resolved => {
-  if ("tells" in pressed) return { word: pressed.tells.word, type: "button", onClick: pressed.tells.act }
-  if ("submits" in pressed) return { word: pressed.submits.word, type: "submit", onClick: undefined }
-  return { word: pressed.word, type: "button", onClick: pressed.onPress }
+  if ("tells" in pressed) return { word: pressed.tells.word, type: "button", onClick: pressed.tells.act, told: pressed.tells }
+  if ("submits" in pressed) return { word: pressed.submits.word, type: "submit", onClick: undefined, told: pressed.submits }
+  return { word: pressed.word, type: "button", onClick: pressed.onPress, told: null }
+}
+
+const describedBy = (...ids: readonly (string | undefined)[]): string | undefined => {
+  const named = ids.filter((id) => id !== undefined)
+  return named.length === 0 ? undefined : named.join(" ")
 }
 
 export function PressButton(given: { readonly look: PressLook; readonly glyph: IconName | "busy" } & Pressed & Native) {
   const { look, glyph, children } = given
-  const { word, type, onClick } = resolved(given)
-  return (
-    <button type={type} className={pressLook(look)} onClick={onClick} aria-label={given["aria-label"]} aria-describedby={given["aria-describedby"]} aria-busy={given["aria-busy"]} disabled={given.disabled} autoFocus={given.autoFocus} onBlur={given.onBlur} onKeyDown={given.onKeyDown}>
+  const { word, type, onClick, told } = resolved(given)
+  const button = (described: string | undefined) => (
+    <button type={type} className={pressLook(look)} onClick={onClick} aria-label={given["aria-label"]} aria-describedby={describedBy(given["aria-describedby"], described)} aria-busy={given["aria-busy"]} disabled={given.disabled} autoFocus={given.autoFocus} onBlur={given.onBlur} onKeyDown={given.onKeyDown}>
       {glyph === "busy" ? <Loader /> : <Icon name={glyph} size={14} />}
       {word}
       {children}
     </button>
   )
+  return told === null ? button(undefined) : <Sentence told={told}>{button}</Sentence>
 }
 
 export const DrawnPress = drawn(Press, ({ props, press }) => <PressButton look="plain" glyph={props.glyph} tells={press("does")} />)
