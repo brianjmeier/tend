@@ -2,6 +2,7 @@ import { Renderer } from "@openuidev/react-lang"
 import { useId, useMemo, useState, type ReactNode } from "react"
 
 import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Done, type Piece, type Problem } from "../../../../packages/kit/src/index"
+import { Icon } from "../kit/icons"
 import { KIT_DRAWN } from "./drawn"
 
 export type { Done, Value } from "../../../../packages/kit/src/index"
@@ -16,8 +17,9 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
   const id = useId()
   const shown = [...new Map(problems.map((problem) => [problemWords(problem), problem])).entries()]
   return (
-    <section data-problems="" aria-labelledby={id} className="flex flex-col gap-1.5 rounded-card border border-line bg-red-wash p-3">
-      <h3 id={id} className="m-0 text-row-title font-semibold text-red">
+    <section data-problems="" aria-labelledby={id} className="flex flex-col gap-1.5 rounded-card border border-line bg-card p-3">
+      <h3 id={id} className="m-0 flex items-center gap-1.5 text-row-title font-semibold text-red">
+        <Icon name="x" size={14} />
         {shown.length === 1 ? "One thing in this description is not drawn as written" : `${shown.length} things in this description are not drawn as written`}
       </h3>
       <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
