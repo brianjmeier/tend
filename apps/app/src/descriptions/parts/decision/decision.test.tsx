@@ -66,3 +66,10 @@ test("a Decision whose ask is not waiting draws one plain line", () => {
   expect(view.queryByRole("radio")).toBeNull()
   expect(view.getByText('No question called "ask-gone" waits on you.')).toBeTruthy()
 })
+
+test("a picked option takes the leaf wash and a leaf ring, the colour of the press that answers, not an ink outline", () => {
+  const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  const picked = view.getByRole("radio", { name: /Per plan/ }).className.split(" ")
+  expect([picked.includes("bg-accent-wash"), picked.includes("ring-accent"), picked.includes("border-ink")]).toEqual([true, true, false])
+})
