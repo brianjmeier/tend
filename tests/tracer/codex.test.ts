@@ -122,7 +122,7 @@ const ran = async (): Promise<Seen> => {
         { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
       ladders: [
-        { name: "builders", programs: ["codex"], serves: ["builder"] },
+        { name: "builders", programs: ["codex"], serves: ["rest"] },
         { name: "reviewers", programs: ["pi"], serves: ["reviewer"] },
       ],
     })

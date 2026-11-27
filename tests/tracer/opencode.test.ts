@@ -115,7 +115,7 @@ const ran = async (): Promise<Seen> => {
     app.credential = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app.credential, {
       programs: [{ name: "opencode", kind: "opencode", machine: "local", executable: `${root}/opencode` }],
-      ladders: [{ name: "builders", programs: ["opencode"], serves: ["builder"] }],
+      ladders: [{ name: "builders", programs: ["opencode"], serves: ["rest"] }],
     })
     const send = sender(socket)
     const waits = await waiting(socket, app.credential, AbortSignal.timeout(50_000))
