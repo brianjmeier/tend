@@ -262,7 +262,7 @@ Each map is a row in Settings › Models, as each ladder is now
 below, the refusal note under it. A map kept in a garden above is drawn the
 same, with no presses, and its "from" words.
 
-**Cards**, 176 wide, so three sit across the 560 measure. Top line: the
+**Cards**, 160 wide on steps of 184 across and 160 down, so three sit across the Settings pane (528 at a 1440 window). Top line: the
 program's mark in the text's colour and the program's name. Then the account
 (`accountWords`), then the model and effort. Every line wraps. The start
 card's top line also says "Starts here" beside a play glyph. A card is one
@@ -300,7 +300,7 @@ place is said. A line's label is in the Tab order after its card.
 **By an agent**: the map is kept data. `settings.write` on `models.ladders`
 with a whole map or a path into one; every refusal comes back in words.
 
-**Width**: places are kept for a 560-wide canvas. Narrower, places compress
+**Width**: places are kept for a 528-wide canvas. Narrower, places compress
 across (cards keep their size and their words never shrink). Under 400 the
 canvas gives way to its list form: each card as a row in the map's order,
 its lines as sentences under it, with the same presses. The canvas is as tall
