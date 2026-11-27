@@ -10,7 +10,8 @@ import { PressMenu } from "../kit/menu"
 import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { Switch } from "../kit/switch"
-import { FIELD, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
+import { FIELD, kindItems, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
+import { ProgramMark } from "../kit/program-mark"
 import type { Place } from "./declared"
 import { Note } from "./note"
 import { outcomeOf } from "../outcome"
@@ -156,9 +157,10 @@ const controlOf = (drawn: Drawn): ReactNode => {
   const value = held === undefined ? absent : held
   if (control.kind === "programKind") {
     const picks = programKindPicksOf(machineOf(drawn, control.machine), value)
+    const chosen = textIn(value)
     return (
       <>
-        <PressMenu kind="ghost" label={field.label} menuLabel={field.label} word={picks.word} glyph={<Icon name="program" size={14} />} width={240} items={pickItems(picks, drawn.onChoose)} />
+        <PressMenu kind="ghost" label={field.label} menuLabel={field.label} word={picks.word} glyph={<ProgramMark kind={chosen === "" ? null : chosen} size={14} />} width={240} items={kindItems(picks, drawn.onChoose)} />
         <PickNotes notes={picks.notes} />
       </>
     )

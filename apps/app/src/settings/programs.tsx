@@ -5,6 +5,7 @@ import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
 import { cx, Icon } from "../kit/icons"
+import { ProgramMark } from "../kit/program-mark"
 import { FOCUS_RING, IconButton, Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { failedLast, type Picks } from "../kit/route-picker"
@@ -52,6 +53,7 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
   return (
     <li data-program={name} className="border-b border-line py-[6px] pl-3">
       <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
+        <ProgramMark kind={kind} size={14} />
         <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
         {at === null ? <span className={MARK}>{words}</span> : null}
         {at === null ? <span className={MARK}>{on ? "on" : "off"}</span> : <Switch label={`${name} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />}
@@ -71,8 +73,11 @@ const offerWords = (offer: ProgramOffer): string => (offer.kind === "missing" ? 
 function OfferRow({ offer, onAdd }: { readonly offer: ProgramOffer; readonly onAdd: (entry: Json) => void }) {
   return (
     <li data-offer={offer.key} className="flex min-h-[34px] items-center gap-3 py-1 text-ui text-ink">
-      <span data-offer-said="" className="min-w-0 flex-1 break-words">
-        <span className="font-medium">{offer.called}</span> <span className="text-meta text-muted">{offerWords(offer)}</span>
+      <span data-offer-said="" className="flex min-w-0 flex-1 items-center gap-2">
+        <ProgramMark kind={offer.adapter} size={14} />
+        <span className="min-w-0 break-words">
+          <span className="font-medium">{offer.called}</span> <span className="text-meta text-muted">{offerWords(offer)}</span>
+        </span>
       </span>
       {offer.kind === "added" ? (
         <span data-offer-kept="" className="inline-flex flex-none items-center gap-[4px] text-meta text-muted">

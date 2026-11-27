@@ -189,9 +189,9 @@ export const programEntryOf = (listed: Json, adapter: string, machine: string, p
 export const programsWith = (listed: Json, entry: Json): Json => [...(Array.isArray(listed) ? listed : []), entry]
 
 export type ProgramOffer =
-  | { readonly kind: "add"; readonly key: string; readonly called: string; readonly where: string; readonly path: string; readonly entry: Json }
-  | { readonly kind: "added"; readonly key: string; readonly called: string; readonly where: string; readonly path: string; readonly on: boolean }
-  | { readonly kind: "missing"; readonly key: string; readonly called: string; readonly where: string }
+  | { readonly kind: "add"; readonly key: string; readonly adapter: string; readonly called: string; readonly where: string; readonly path: string; readonly entry: Json }
+  | { readonly kind: "added"; readonly key: string; readonly adapter: string; readonly called: string; readonly where: string; readonly path: string; readonly on: boolean }
+  | { readonly kind: "missing"; readonly key: string; readonly adapter: string; readonly called: string; readonly where: string }
 
 export type ProgramOffers = { readonly offers: readonly ProgramOffer[]; readonly notes: readonly string[] }
 
@@ -200,7 +200,7 @@ type MachineChoice = { readonly value: string; readonly label: string }
 const unreadWords = (named: string, why: string): string => `The programs on ${named} could not be read: ${why}`
 
 const offerOf = (listed: Json, machine: MachineChoice, one: ProgramFound): ProgramOffer => {
-  const said = { key: `${machine.value}:${one.adapter}`, called: one.called, where: machine.label }
+  const said = { key: `${machine.value}:${one.adapter}`, adapter: one.adapter, called: one.called, where: machine.label }
   if (one.kind === "missing") return { kind: "missing", ...said }
   const kept = keptOf(listed, one.adapter, machine.value, one.path)
   if (kept !== null) return { kind: "added", ...said, path: one.path, on: kept.on }

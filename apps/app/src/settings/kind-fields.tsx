@@ -61,6 +61,11 @@ export const pickItems = <V,>(picks: Picks<V>, onChoose: (value: V) => void): re
   ...(picks.rows.length === 0 ? picks.notes.map((words): MenuItem => ({ kind: "note", label: words })) : []),
 ]
 
+export const kindItems = (picks: Picks<string>, onChoose: (value: string) => void): readonly MenuItem[] => [
+  ...picks.rows.map((row): MenuItem => ({ kind: "program", label: row.label, program: row.value, chosen: row.chosen, onSelect: () => onChoose(row.value) })),
+  ...(picks.rows.length === 0 ? picks.notes.map((words): MenuItem => ({ kind: "note", label: words })) : []),
+]
+
 export function PickNotes({ notes }: { readonly notes: readonly string[] }) {
   if (notes.length === 0) return null
   return (

@@ -158,9 +158,9 @@ describe("the programs a garden can add", () => {
     const shown = programOffersOf([MACHINES[0]!], new Map([["local", LOCAL]]), KEPT)
     expect(shown).toEqual({
       offers: [
-        { kind: "added", key: "local:claude-code", called: "Claude Code", where: "Home's machine", path: "/opt/claude", on: false },
-        { kind: "add", key: "local:pi", called: "Pi", where: "Home's machine", path: "/opt/pi", entry: { name: "pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true } },
-        { kind: "missing", key: "local:codex", called: "Codex", where: "Home's machine" },
+        { kind: "added", key: "local:claude-code", adapter: "claude-code", called: "Claude Code", where: "Home's machine", path: "/opt/claude", on: false },
+        { kind: "add", key: "local:pi", adapter: "pi", called: "Pi", where: "Home's machine", path: "/opt/pi", entry: { name: "pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true } },
+        { kind: "missing", key: "local:codex", adapter: "codex", called: "Codex", where: "Home's machine" },
       ],
       notes: [],
     })
@@ -171,6 +171,7 @@ describe("the programs a garden can add", () => {
     expect(programOffersOf([MACHINES[0]!], new Map([["local", LOCAL]]), elsewhere).offers[0]).toEqual({
       kind: "add",
       key: "local:claude-code",
+      adapter: "claude-code",
       called: "Claude Code",
       where: "Home's machine",
       path: "/opt/claude",
