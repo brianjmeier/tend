@@ -21,7 +21,7 @@ import { ProgramRows, PROGRAMS } from "./programs"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
-import { SourceMark } from "../kit/source-mark"
+import { SourceMark, SourceMarkOrNone } from "../kit/source-mark"
 import { LongText } from "../kit/long-text"
 import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
 import type { FolderPlace } from "../kit/folder-picker"
@@ -98,11 +98,11 @@ function Field({ setting, now, state, place }: { readonly setting: Setting; read
   return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), onChoose: choose }) ?? <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
 }
 
-const fromWords = (from: From, place: Place): string => {
-  if (from.kind === "default") return "default"
-  if (isHere(from, place.here)) return "chosen here"
-  if (from.kind === "machine") return "chosen on this machine"
-  return `from ${place.nameOf(from.at)}`
+const fromWords = (from: From, place: Place): string | null => {
+  if (from.kind === "default") return null
+  if (isHere(from, place.here)) return "Set here"
+  if (from.kind === "machine") return "Set on this machine"
+  return `From ${place.nameOf(from.at)}`
 }
 
 function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
@@ -152,7 +152,7 @@ function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; 
     <div data-setting={setting.id}>
       <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
         <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
-        <SourceMark from={fromWords(now.from, place)} back={isHere(now.from, place.here) ? { word: backWords(listed.above), glyph: "undo", onPress: () => state.write(setting, { kind: "default" }) } : null} />
+        <SourceMarkOrNone from={fromWords(now.from, place)} back={isHere(now.from, place.here) ? { word: backWords(listed.above), glyph: "undo", onPress: () => state.write(setting, { kind: "default" }) } : null} />
         <Field setting={setting} now={now} state={state} place={place} />
       </div>
       <Note notice={state.notes.get(setting.id) ?? null} />

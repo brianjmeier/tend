@@ -8,7 +8,7 @@ export type SentBack = { readonly word: string; readonly glyph: IconName; readon
 export function Marked({ from, children }: { readonly from: string; readonly children: ReactNode }) {
   return (
     <span data-source-mark="" className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2">
-      <span className="min-w-0 break-words font-mono text-fact text-muted">{from}</span>
+      <span className="min-w-0 break-words text-meta text-muted">{from}</span>
       {children}
     </span>
   )
@@ -24,4 +24,8 @@ export function SourceMark({ from, back }: { readonly from: string; readonly bac
       )}
     </Marked>
   )
+}
+
+export function SourceMarkOrNone({ from, back }: { readonly from: string | null; readonly back: SentBack | null }) {
+  return from === null ? null : <SourceMark from={from} back={back} />
 }

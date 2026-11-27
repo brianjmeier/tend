@@ -17,7 +17,7 @@ import { AddableRows, type Adding } from "./list-items"
 import { ItemEntry, NOTHING_FIXED, offersOf, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
-import { SourceMark } from "../kit/source-mark"
+import { SourceMarkOrNone } from "../kit/source-mark"
 import { MARK } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
@@ -38,7 +38,7 @@ const machineName = (place: Place, machine: string): string => place.machines.fi
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
-function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly place: Place; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: string; readonly save: Save }) {
+function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly place: Place; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: string | null; readonly save: Save }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const name = textOf(item.value, "name")
   const kind = textOf(item.value, "kind")
@@ -54,7 +54,7 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
       <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
         <ProgramMark kind={kind} size={14} />
         <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
-        {at === null ? <SourceMark from={words} back={null} /> : null}
+        {at === null ? <SourceMarkOrNone from={words} back={null} /> : null}
         {at === null ? <span className={MARK}>{on ? "on" : "off"}</span> : <Switch label={`${name} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />}
         {at === null ? null : <IconButton name="trash" label={`Remove ${name}`} size={14} box={24} className="" onClick={() => void written(own.filter((_, index) => index !== at))} />}
       </div>
@@ -137,7 +137,7 @@ function ProgramOffers({ place, kept, fields, adding }: { readonly place: Place;
   )
 }
 
-export function ProgramRows({ listed, state, place, picks, now, words }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks; readonly now: number; readonly words: (item: ListItem) => string }) {
+export function ProgramRows({ listed, state, place, picks, now, words }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks; readonly now: number; readonly words: (item: ListItem) => string | null }) {
   const found = useReadings((listed.items ?? []).map((item) => textOf(item.value, "machine")), place.programsOn)
   const { control } = listed.setting
   const kept = shownItems(listed, state.edits.get(listed.setting.id), place.here).map((item) => item.value)

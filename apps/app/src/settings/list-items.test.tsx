@@ -47,7 +47,7 @@ const shown = (items: readonly Json[]) => {
     return null
   }
   const listed: readonly ListItem[] = items.map((value) => ({ value, from: { kind: "chosen", at: HOME } }))
-  render(<ListRows label="Shifts" titledBy="name" starts={STARTS} fields={FIELDS} offers={offers([])} items={listed} isOwn={() => true} words={() => "chosen here"} write={() => {}} save={save} />)
+  render(<ListRows label="Shifts" titledBy="name" starts={STARTS} fields={FIELDS} offers={offers([])} items={listed} isOwn={() => true} words={() => "Set here"} write={() => {}} save={save} />)
   return { saved }
 }
 
@@ -127,7 +127,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
       { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] }, when: null },
     ]
     const slow: ItemOffers = { ...offers([]), programsOn: (machine) => new Promise((resolve) => void answers.set(machine, resolve)) }
-    render(<ListRows label="Programs" titledBy="name" starts={{ machine: "", kind: "" }} fields={fields} offers={slow} items={[]} isOwn={() => true} words={() => "chosen here"} write={() => {}} save={async () => null} />)
+    render(<ListRows label="Programs" titledBy="name" starts={{ machine: "", kind: "" }} fields={fields} offers={slow} items={[]} isOwn={() => true} words={() => "Set here"} write={() => {}} save={async () => null} />)
     await press(document.querySelector("button") as HTMLElement)
     await pick("Machine", "devbox")
     await pick("Machine", "This machine")
@@ -186,7 +186,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
       { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
       { path: ["on"], label: "Turned on", control: { kind: "toggle" }, when: null },
     ]
-    render(<ListRows label="Shifts" titledBy="name" starts={{ name: "", shift: "day", where: { machine: "" }, who: null, until: "", on: false }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => "chosen here"} write={() => {}} save={async () => null} />)
+    render(<ListRows label="Shifts" titledBy="name" starts={{ name: "", shift: "day", where: { machine: "" }, who: null, until: "", on: false }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => "Set here"} write={() => {}} save={async () => null} />)
     await press(within(document.body).getByRole("button", { name: "Add" }))
     const reached = [...entry().querySelectorAll("[data-field]")].map((field) => [field.getAttribute("data-field"), [...field.querySelectorAll<HTMLElement>("input, button, textarea, [role=radio], [role=switch]")].some((one) => one.tabIndex >= 0 && one.getAttribute("type") !== "hidden")])
     expect(reached).toEqual([["name", true], ["shift", true], ["where.machine", true], ["who", true], ["until", true], ["on", true]])
@@ -227,7 +227,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
       saved.push(own)
       return null
     }
-    render(<ListRows label="Notes" titledBy="name" starts={{ name: "", says: "" }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => "chosen here"} write={() => {}} save={save} />)
+    render(<ListRows label="Notes" titledBy="name" starts={{ name: "", says: "" }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => "Set here"} write={() => {}} save={save} />)
     await press(within(document.body).getByRole("button", { name: "Add" }))
     fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), { target: { value: "  night shift\t" } })
     fireEvent.change(within(entry()).getByRole("textbox", { name: "Says" }), { target: { value: "  keep it short  " } })

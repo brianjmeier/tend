@@ -4,7 +4,7 @@ import { said } from "../../said"
 import { inStack } from "../../test-support/stack"
 
 test("Records holds Items and the Presses that stand beside its name", () => {
-  expect(said(inStack('Records("Servers", [Press("Add a server", "plus", @Do("Add a server.")), Item("notes", "chosen here", [Press("Remove", "x", @Do("Remove notes."))])])'))).toEqual([])
+  expect(said(inStack('Records("Servers", [Press("Add a server", "plus", @Do("Add a server.")), Item("notes", "Set here", [Press("Remove", "x", @Do("Remove notes."))])])'))).toEqual([])
   expect(said(inStack('Records("Servers", [Text("notes")])'))).toEqual(["In root, Records holds only Item, Press, so the Text put in it is left out"])
 })
 

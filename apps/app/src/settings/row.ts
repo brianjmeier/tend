@@ -4,4 +4,4 @@ export const LABEL = "min-w-0 flex-1 break-words font-semibold"
 
 export const SECTION_BODY = "py-1"
 
-export const MARK = "font-mono text-fact text-muted"
+export const MARK = "text-meta text-muted"

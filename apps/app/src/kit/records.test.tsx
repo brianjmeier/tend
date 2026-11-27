@@ -13,7 +13,7 @@ test("records are a named list: the name with what stands beside it, then a row 
       name="MCP servers"
       head={<button type="button">Add a server</button>}
       rows={[
-        { key: "notes", title: "notes", from: "chosen here", ends: <button type="button">Remove</button>, open: null },
+        { key: "notes", title: "notes", from: "Set here", ends: <button type="button">Remove</button>, open: null },
         { key: "mail", title: "mail", from: null, ends: null, open: <p>editing mail</p> },
       ]}
       empty="No server yet."
@@ -21,7 +21,7 @@ test("records are a named list: the name with what stands beside it, then a row 
   )
   const list = view.getByRole("list", { name: "MCP servers" })
   const rows = within(list).getAllByRole("listitem")
-  expect([view.getByText("MCP servers").textContent, view.getByRole("button", { name: "Add a server" }) !== null, rows.map((row) => row.textContent), view.queryByText("No server yet.")]).toEqual(["MCP servers", true, ["noteschosen hereRemove", "editing mail"], null])
+  expect([view.getByText("MCP servers").textContent, view.getByRole("button", { name: "Add a server" }) !== null, rows.map((row) => row.textContent), view.queryByText("No server yet.")]).toEqual(["MCP servers", true, ["notesSet hereRemove", "editing mail"], null])
 })
 
 test("with no record it says so under its name", () => {

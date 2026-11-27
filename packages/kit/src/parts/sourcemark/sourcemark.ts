@@ -10,5 +10,5 @@ export const SourceMark = part({
   props: z.object({ from: words, children: holdsOnly(Press) }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [SourceMark("chosen here", [Press("Use the default", "undo", @Do("Use the default theme again, in place of the one chosen here."))]), SourceMark("from Home", [Press("Use what is above", "undo", @Do("Use the theme Home has, in place of this garden\'s own."))]), SourceMark("default", [])])', narrow: true },
+  sample: { text: 'root = Stack("stack", [SourceMark("Set here", [Press("Use the default", "undo", @Do("Use the default theme again, in place of the one set here."))]), SourceMark("From Home", [Press("Use what is above", "undo", @Do("Use the theme Home has, in place of this garden\'s own."))])])', narrow: true },
 })

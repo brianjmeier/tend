@@ -9,8 +9,8 @@ afterEach(cleanup)
 
 test("a source mark says where the value comes from, and its one press sends the value back", () => {
   const pressed: string[] = []
-  const view = render(<SourceMark from="chosen here" back={{ word: "Use the default", glyph: "undo", onPress: () => pressed.push("back") }} />)
-  expect(view.getByText("chosen here")).toBeTruthy()
+  const view = render(<SourceMark from="Set here" back={{ word: "Use the default", glyph: "undo", onPress: () => pressed.push("back") }} />)
+  expect(view.getByText("Set here")).toBeTruthy()
   const back = view.getByRole("button", { name: "Use the default" })
   expect(back.querySelector("svg")).not.toBeNull()
   fireEvent.click(back)
@@ -18,7 +18,7 @@ test("a source mark says where the value comes from, and its one press sends the
 })
 
 test("a value already from where it would go back to has no press", () => {
-  const view = render(<SourceMark from="default" back={null} />)
-  expect(view.getByText("default")).toBeTruthy()
+  const view = render(<SourceMark from="From Home" back={null} />)
+  expect(view.getByText("From Home")).toBeTruthy()
   expect(view.queryByRole("button")).toBeNull()
 })

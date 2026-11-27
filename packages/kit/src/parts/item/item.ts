@@ -10,5 +10,5 @@ export const Item = part({
   props: z.object({ title: words, from: z.string(), children: holdsOnly(Press) }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Records("Servers", [Item("notes", "chosen here", [Press("Remove", "x", @Do("Remove the notes server."))])])])', narrow: false },
+  sample: { text: 'root = Stack("stack", [Records("Servers", [Item("notes", "Set here", [Press("Remove", "x", @Do("Remove the notes server."))])])])', narrow: false },
 })

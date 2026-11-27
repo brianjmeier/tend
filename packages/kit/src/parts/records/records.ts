@@ -15,7 +15,7 @@ export const Records = part({
     text: lines(
       'root = Stack("stack", [Records("MCP servers", [add, notes, mail])])',
       'add = Press("Add a server", "plus", @Do("Add an MCP server the Tendies here may call."))',
-      'notes = Item("notes", "chosen here", [Press("Edit", "pencil", @Do("Change the notes server.")), Press("Remove", "x", @Do("Remove the notes server."))])',
+      'notes = Item("notes", "Set here", [Press("Edit", "pencil", @Do("Change the notes server.")), Press("Remove", "x", @Do("Remove the notes server."))])',
       'mail = Item("mail", "from Home", [])',
     ),
     narrow: true,

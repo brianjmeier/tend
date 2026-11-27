@@ -182,7 +182,7 @@ export function FolderField({ label, value, takes, place, onChoose }: { readonly
   const path = typeof value === "string" ? value : ""
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-      <span data-folder-shown="" className={cx("min-w-0 break-all font-mono text-meta", path === "" ? "text-faint" : "text-ink")}>
+      <span data-folder-shown="" className={cx("min-w-0 break-all text-meta", path === "" ? "text-muted" : "font-mono text-ink")}>
         {path === "" ? NOTHING_CHOSEN[takes] : path}
       </span>
       <Press kind="quiet" icon="folder" onClick={() => setOpen(true)}>

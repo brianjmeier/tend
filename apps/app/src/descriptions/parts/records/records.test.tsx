@@ -9,11 +9,11 @@ afterEach(cleanup)
 
 test("Records draws its name with its presses beside it and a row per Item, each Item's presses telling their whole sentence", () => {
   const pressed: string[] = []
-  const view = drawnPressing('root = Stack("stack", [Records("Servers", [Press("Add a server", "plus", @Do("Add an MCP server.")), Item("notes", "chosen here", [Press("Remove", "x", @Do("Remove the notes server."))]), Item("mail", "", [])])])', ({ what }) => pressed.push(what))
+  const view = drawnPressing('root = Stack("stack", [Records("Servers", [Press("Add a server", "plus", @Do("Add an MCP server.")), Item("notes", "Set here", [Press("Remove", "x", @Do("Remove the notes server."))]), Item("mail", "", [])])])', ({ what }) => pressed.push(what))
   const rows = within(view.getByRole("list", { name: "Servers" })).getAllByRole("listitem")
   fireEvent.click(within(rows[0]!).getByRole("button", { name: "Remove", description: "Remove the notes server." }))
   fireEvent.click(view.getByRole("button", { name: "Add a server" }))
-  expect([rows.map((row) => row.firstElementChild?.textContent), view.getByText("chosen here").textContent, pressed]).toEqual([["notes", "mail"], "chosen here", ["Remove the notes server.", "Add an MCP server."]])
+  expect([rows.map((row) => row.firstElementChild?.textContent), view.getByText("Set here").textContent, pressed]).toEqual([["notes", "mail"], "Set here", ["Remove the notes server.", "Add an MCP server."]])
 })
 
 test("Records with no Item says there is nothing here", () => {
