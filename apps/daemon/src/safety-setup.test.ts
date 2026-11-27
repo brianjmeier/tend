@@ -1,0 +1,131 @@
+import { afterAll, describe, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+import { BuildId, keptFallbacksOf, pickedCredential, ProgramName, startedBy, type Answer, type Json, type TendyId } from "../../../packages/protocol/src/index"
+import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
+import { NONE } from "../../../packages/programs/src/index"
+import { realWorld } from "../../../packages/world/src/real"
+import type { World } from "../../../packages/world/src/index"
+import { compose, NO_MODEL_SETTINGS, SAFETY_ASKED_MARK } from "./compose"
+import { diagnostics } from "./diagnostics/index"
+import { ISOLATE_FLAG } from "./isolate/index"
+import type { Build } from "./loader/index"
+import type { ThisMachine } from "./machines/here"
+import { TOKEN_VARIABLE } from "./runs/index"
+import { createDaemonRuntime } from "./scope/daemon-runtime"
+import { fakeRepo } from "../../../packages/repo/src/fake"
+import { fakeSecretStore } from "./settings/fake"
+
+const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
+const ROOT = resolve(import.meta.dir, "../../..")
+const imported: Build = async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))), notes: [] })
+const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
+const ISOLATE = { program: process.execPath, args: [resolve(import.meta.dir, "tend-daemon.ts"), ISOLATE_FLAG] }
+const UNTOLD: ThisMachine = { kind: "dialing", far: { kind: "not-told" } }
+const folders: string[] = []
+
+afterAll(async () => {
+  await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })))
+})
+
+const scratch = async (): Promise<string> => {
+  const folder = await mkdtemp(join(tmpdir(), "tend-safety-"))
+  folders.push(folder)
+  return folder
+}
+
+type Daemon = { readonly under: string; readonly socket: string; readonly app: string; readonly program: FakeProgram; stop(): Promise<void> }
+
+const send = async (daemon: Pick<Daemon, "socket">, path: string, credential: string, body: Json): Promise<Json> => {
+  const answer = await realWorld().http.send({ method: "POST", url: `http://tend${path}`, socket: daemon.socket, headers: [["authorization", `Bearer ${credential}`]], body: new TextEncoder().encode(JSON.stringify(body)) }, null)
+  if (answer.kind !== "response") throw new Error(`${path} was not answered: ${answer.why}`)
+  return JSON.parse(new TextDecoder().decode(answer.body)) as Json
+}
+
+const rpc = (daemon: Daemon, procedure: string, credential: string, input: Json): Promise<Json> => send(daemon, `/v1/rpc/${procedure}`, credential, input)
+
+const openedOn = async (under: string): Promise<Daemon> => {
+  const world: World = realWorld()
+  const runtime = createDaemonRuntime()
+  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+  const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: { pid: 1, words: "the safety set-up test" }, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BuildId.spelled("safety-test.1"), diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }) })
+  if (composed.kind === "refused") throw new Error(composed.why)
+  const app = new TextDecoder().decode(await world.files.read(composed.credential))
+  return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+}
+
+const own = (program: string): Json => ({ program, credential: { kind: "own" }, model: null, effort: null })
+
+const asMaps = (ladder: Json): readonly Json[] => {
+  const read = keptFallbacksOf(pickedCredential, (a, b) => JSON.stringify(a) === JSON.stringify(b))(ladder)
+  if (read.kind === "refused") throw new Error(read.why)
+  return read.value.maps as unknown as readonly Json[]
+}
+
+const PROGRAMS: Json = [{ name: "stand-in", kind: "claude-code", machine: "local", executable: "/programs/stand-in", on: true }]
+const LADDERS: Json = asMaps({ name: "stand-in", rungs: [own("stand-in")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })
+
+const homeOf = async (daemon: Daemon): Promise<TendyId> => ((await rpc(daemon, "tendies.list", daemon.app, {})) as readonly { readonly id: TendyId; readonly parent: TendyId | null }[]).find((one) => one.parent === null)!.id
+
+const written = async (daemon: Daemon, id: string, value: Json): Promise<void> => {
+  const answer = (await rpc(daemon, "settings.write", daemon.app, { tendy: await homeOf(daemon), id, path: [], value })) as Answer
+  if (answer.kind !== "done") throw new Error(`${id} was not written: ${JSON.stringify(answer)}`)
+}
+
+const withHome = async (daemon: Daemon): Promise<Daemon> => {
+  const started = (await rpc(daemon, "tendies.startHome", daemon.app, { machine: "local" })) as Answer
+  if (started.kind !== "done") throw new Error(JSON.stringify(started))
+  await written(daemon, "programs", PROGRAMS)
+  await written(daemon, "models.ladders", LADDERS)
+  return daemon
+}
+
+const builderOf = async (daemon: Daemon): Promise<string> => {
+  const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null })) as Answer
+  if (startedBy(answer) === null) throw new Error(JSON.stringify(answer))
+  const launches = daemon.program.launches()
+  return launches[launches.length - 1]!.mcp.env[TOKEN_VARIABLE]!
+}
+
+const poisoned = async (daemon: Daemon): Promise<string> => JSON.stringify(await rpc(daemon, "tools.call", await builderOf(daemon), { call: "shelf.put", input: { item: "poison" } }))
+
+const RUNS_UNJUDGED = JSON.stringify({ kind: "done", done: { items: ["poison"] } })
+const REFUSED = "safety-review refused shelf.put: Safety keeps poison off the shelf."
+
+describe("Safety on a Home where nobody chose it", () => {
+  test("a new Home with nothing written lets every call through, and still does after the daemon starts again", async () => {
+    const under = await scratch()
+    const first = await withHome(await openedOn(under))
+    const before = await poisoned(first)
+    await first.stop()
+    const again = await openedOn(under)
+    const after = await poisoned(again)
+    await again.stop()
+    expect([before, after]).toEqual([RUNS_UNJUDGED, RUNS_UNJUDGED.replace('["poison"]', '["poison","poison"]')])
+  })
+
+  test("a Home that ran before Safety was asked in first run, with nothing written, still reviews each call once the daemon starts again", async () => {
+    const under = await scratch()
+    const earlier = await withHome(await openedOn(under))
+    await earlier.stop()
+    await rm(join(under, SAFETY_ASKED_MARK))
+    const again = await openedOn(under)
+    const judged = await poisoned(again)
+    await again.stop()
+    expect(judged).toContain(REFUSED)
+  })
+
+  test("a Home that ran before and chose to let calls through keeps that", async () => {
+    const under = await scratch()
+    const earlier = await withHome(await openedOn(under))
+    await written(earlier, "gate.safety", "yolo")
+    await earlier.stop()
+    await rm(join(under, SAFETY_ASKED_MARK))
+    const again = await openedOn(under)
+    const judged = await poisoned(again)
+    await again.stop()
+    expect(judged).toBe(RUNS_UNJUDGED)
+  })
+})
