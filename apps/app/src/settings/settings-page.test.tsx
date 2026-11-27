@@ -1120,10 +1120,11 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     })
     const view = await openOn(client, "This machine")
     await waitFor(() => expect(row(SOUND.id)).not.toBeNull())
-    const here = [row("overlay.on"), row("overlay.keys")]
+    const listed = (): readonly boolean[] => ["overlay.on", "overlay.keys"].map((id) => document.querySelector(`[data-setting="${id}"]`) !== null)
+    const here = listed()
     await press(view.getByRole("button", { name: "devbox" }))
     await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
-    expect([here, [row("overlay.on"), row("overlay.keys")]]).toEqual([[null, null], [null, null]])
+    expect([here, listed()]).toEqual([[false, false], [false, false]])
   })
 
   test("a linked machine's section shows that machine's own settings and accounts, read and written across the link; a secret there has no press and says where it is entered", async () => {
