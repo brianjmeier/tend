@@ -48,6 +48,7 @@ export type Place = {
   readonly secretsOn: SecretsOn
   readonly machines: readonly Choice<string>[]
   readonly roles: readonly Choice<RoleId>[]
+  readonly gardens: readonly Choice<TendyId>[]
   readonly now: number
   readonly viewer: ViewerClock
   readonly recents: Recents

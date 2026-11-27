@@ -15,7 +15,7 @@ import { PageHead } from "../descriptions/parts/head/head"
 import { FieldRow } from "../descriptions/parts/fields"
 import { Group, GroupHeading, SettingsCard } from "./group"
 import { PROGRAMS } from "./programs"
-import { MODELS_LADDERS } from "./ladders"
+import { MODELS_LADDERS } from "./fallbacks"
 import { accountCalls, AccountsSection } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "./appearance"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../packages/protocol/src/overlay"
@@ -265,7 +265,7 @@ function EverySetting({
   const every = useEvery()
   const links = useMachineLinks(client, every, JSON.stringify(entries), ALWAYS)
   const linkingHere: LinkingPlace = { kind: "here", links: links.links, entries }
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, ...asked })
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),
