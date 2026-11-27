@@ -21,7 +21,7 @@ const switched = async (kept: OverlayChoice, shellSays: string | null) => {
     },
     set: async (choice) => {
       applied.push(choice)
-      return shellSays
+      return choice.on ? shellSays : null
     },
     onShown: () => {},
   })
@@ -70,6 +70,11 @@ describe("Settings, Keyboard holds Home's Tendy over your other windows on the M
     const { part } = await switched({ on: false, keys: CONTROL_OPTION_SPACE }, "Tend could not take those keys")
     await act(async () => void fireEvent.click(part.getByRole("switch", { name: "Home's Tendy over your other windows" })))
     expect(part.getByRole("alert").textContent).toBe("Tend could not take those keys")
+  })
+
+  test("keys the shell would not take when Tend started are said here, whole, not swallowed", async () => {
+    const { part } = await switched({ on: true, keys: CONTROL_OPTION_SPACE }, "Tend could not take those keys: HotKey already registered")
+    expect(part.getByRole("alert").textContent).toBe("Tend could not take those keys: HotKey already registered")
   })
 
   test("off the Mac there is nothing of it", () => {
