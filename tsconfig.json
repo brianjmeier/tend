@@ -34,7 +34,8 @@
     "toolkits/**/*.tsx",
     "tests/**/*.ts",
     "tests/**/*.tsx",
-    "tooling/**/*.ts"
+    "tooling/**/*.ts",
+    "native/shell/tests/**/*.ts"
   ],
   "exclude": [
     "apps/site"
