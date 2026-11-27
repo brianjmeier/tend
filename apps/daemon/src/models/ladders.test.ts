@@ -79,7 +79,7 @@ describe("the fallback maps kept", () => {
   })
 
   test("naming a program not listed for the garden are refused naming the card", () => {
-    expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in")])).toBe("the Accounts map branching's card b names the program pi, which is not listed under Programs for this garden: list it there first")
+    expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in")])).toBe("the Accounts map branching has a card on the program pi, which is not listed under Programs for this garden: list it there first")
     expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in"), ProgramName.spelled("pi")])).toBeNull()
   })
 })
