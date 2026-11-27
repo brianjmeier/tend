@@ -57,6 +57,8 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
+const NEVER_RELEASED = "999.0.0"
+
 describe("the version pin (from tooling/release/local-channel.ts)", () => {
   test("the window's own files repeat the one pin, and nothing else holds a version", async () => {
     const pinned = await Promise.all(PINS.map(async (pin) => pinnedIn(pin, await readFile(`${CHECKOUT}/${pin.path}`, "utf8"))))
@@ -85,10 +87,10 @@ describe("the version pin (from tooling/release/local-channel.ts)", () => {
     git(repo, ["add", "."])
     git(repo, ["commit", "--quiet", "-m", "first"])
     await writeFile(`${repo}/other.txt`, "changed, and not part of the release\n")
-    await bumpVersion({ world: realWorld(), channel: channelAt(repo) }, "0.1.7")
-    expect(git(repo, ["log", "-1", "--format=%s"])).toBe("chore(release): tend 0.1.7")
+    await bumpVersion({ world: realWorld(), channel: channelAt(repo) }, NEVER_RELEASED)
+    expect(git(repo, ["log", "-1", "--format=%s"])).toBe(`chore(release): tend ${NEVER_RELEASED}`)
     expect(git(repo, ["show", "--name-only", "--format=", "HEAD"]).split("\n").sort()).toEqual(PINS.map((pin) => pin.path).sort())
-    expect(await Promise.all(PINS.map(async (pin) => pinnedIn(pin, await readFile(`${repo}/${pin.path}`, "utf8"))))).toEqual(PINS.map(() => "0.1.7"))
+    expect(await Promise.all(PINS.map(async (pin) => pinnedIn(pin, await readFile(`${repo}/${pin.path}`, "utf8"))))).toEqual(PINS.map(() => NEVER_RELEASED))
     expect(git(repo, ["status", "--porcelain"])).toBe("M other.txt")
   })
 })
