@@ -2195,6 +2195,47 @@ describe("the person starts a Tendy over", () => {
   })
 })
 
+describe("a security blocker's lock on a Tendy's model lasts its program session", () => {
+  const account = (name: string): Route => ({ program: STAND_IN, credential: { kind: "home", name: CredentialName.spelled(name) }, model: null, effort: null })
+  const FIRST = account("first")
+  const SECOND = account("second")
+  const CAREFUL = ModelId.spelled("careful")
+  const GUARDED: Setup = { ...OPEN, credentials: [FIRST, SECOND].map((one) => ({ account: { program: one.program, credential: one.credential }, resets: [] })), ladders: [SOLO, { name: LadderName.spelled("guarded"), rungs: [FIRST, SECOND], onWarning: "stay", returnOnReset: true, onRefusal: { program: STAND_IN, credential: null, model: CAREFUL, effort: null, back: "nextMessage" }, serves: [BUILDER] }] }
+  const onSecond = (b: Bench, tendy: TendyId) => b.choices.decide(tendy, BUILDER, { route: { ...SECOND, model: CAREFUL }, startedHere: false }, { kind: "idle" })
+
+  const blocked = async (b: Bench) => {
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    b.program.play([{ kind: "say", text: "first answer" }])
+    await b.roster.say({ tendy, words: "one", id: sayOf("one"), goes: "now", files: [] }, [])
+    await rested(b, tendy)
+    b.program.play([{ kind: "say", text: "second answer" }])
+    await b.roster.say({ tendy, words: "two", id: sayOf("two"), goes: "now", files: [] }, [])
+    await rested(b, tendy)
+    const left = b.choices.decide(tendy, BUILDER, { route: FIRST, startedHere: false }, { kind: "refused", refusal: { kind: "content-refused" } })
+    if (left.kind !== "move") throw new Error(JSON.stringify(left))
+    await b.choices.moved(tendy, FIRST, left.to, left.why, left.wanted)
+    const rows = (await b.talks.pages(tendy).page(null)).rows
+    return { tendy, second: rows.find((one) => one.row.kind === "person" && one.row.words === "two")!.n, locked: onSecond(b, tendy) }
+  }
+
+  test("starting the Tendy over clears it, and the Tendy wants its map's start again", async () => {
+    const b = await bench(fakeWorld(FAKE_START), GUARDED)
+    const { tendy, locked } = await blocked(b)
+    const over = await b.roster.startOver(tendy, PERSON)
+    expect([over.kind, locked, onSecond(b, tendy)]).toEqual(["done", expect.objectContaining({ kind: "move", to: { ...FIRST, model: CAREFUL } }), expect.objectContaining({ kind: "move", to: FIRST })])
+    await b.stop()
+  })
+
+  test("going back to an earlier message clears it, and the Tendy wants its map's start again", async () => {
+    const b = await bench(fakeWorld(FAKE_START), GUARDED)
+    const { tendy, second, locked } = await blocked(b)
+    const back = await b.roster.goBack(tendy, second, PERSON)
+    expect([back.kind, locked, onSecond(b, tendy)]).toEqual(["done", expect.objectContaining({ kind: "move", to: { ...FIRST, model: CAREFUL } }), expect.objectContaining({ kind: "move", to: FIRST })])
+    await b.stop()
+  })
+})
+
 const FIXER = RoleId.spelled("fixer")
 const REVIEWER = RoleId.spelled("reviewer")
 const NOTICE = "The person changed your role from builder to fixer. Your tools and skills are now the fixer's."
