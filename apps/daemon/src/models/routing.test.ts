@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { ModelId, ProgramName, RoleId } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
-import { ANYTHING, crossingOf, decide, fenceRefuses, LadderName, malformed, REST, servingOf, walkOf, type Fence, type Ladder, type Walk } from "./routing"
+import { ANYTHING, crossingOf as crossingOfMap, decide, fenceRefuses, LadderName, malformed, mapOf, orderOf, REST, servingOf as servingOfMaps, walkOf as walkOfMap, type Fence, type Ladder, type Walk } from "./routing"
 
 const NOW = "2026-01-05T09:00:00.000Z"
 const CLAUDE = ProgramName.spelled("claude-code")
@@ -15,6 +15,10 @@ const first = route(CLAUDE, home("one"), null)
 const second = route(CLAUDE, home("two"), null)
 const third = route(PI, tag("three"), "acme/large")
 const offLadder = route(CLAUDE, home("elsewhere"), null)
+
+const walkOf = (ladder: Ladder, fence: Fence, has: (account: Account) => boolean): Walk => walkOfMap(mapOf(ladder), fence, has)
+const crossingOf = (ladder: Ladder, fence: Fence): string | null => crossingOfMap(mapOf(ladder), fence)
+const servingOf = (ladders: readonly Ladder[], role: RoleId, fence: Fence): Ladder | null => ladders.find((one) => one.name === servingOfMaps(ladders.map(mapOf), role, fence)?.name) ?? null
 
 const ladderOf = (rungs: readonly Route[], returnOnReset: boolean): Ladder => ({ name: LadderName.spelled("main"), rungs, onWarning: "stay", returnOnReset, onRefusal: null, serves: [] })
 const everywhere = (_account: Account): boolean => true
@@ -90,7 +94,7 @@ describe("decide on a wake or an idle", () => {
 })
 
 describe("decide on a warning", () => {
-  const handingOff = (rungs: readonly Route[]): Walk => ({ ...walk(rungs, true), onWarning: "handOff" })
+  const handingOff = (rungs: readonly Route[]): Walk => walkOf({ ...ladderOf(rungs, true), onWarning: "handOff" }, ANYTHING, everywhere)
 
   test("a ladder that writes a handoff moves to the first free rung on another account; one that stays, stays", () => {
     const standing = { route: first, startedHere: true, warnedOff: null }
@@ -135,24 +139,24 @@ describe("fences", () => {
   })
 
   test("no rung outside the fence is walked", () => {
-    expect(walkOf(ladderOf([first, third], true), fence, everywhere).rungs).toEqual([first])
+    expect(orderOf(walkOf(ladderOf([first, third], true), fence, everywhere))).toEqual([first])
   })
 
   test("a ladder crossing a role's fence is named with its rung and why", () => {
-    expect(crossingOf(ladderOf([first, third], true), fence)).toBe("rung 2 (pi): the provider acme is outside its fence")
+    expect(crossingOf(ladderOf([first, third], true), fence)).toBe("the card rung-2 (pi): the provider acme is outside its fence")
     expect(crossingOf(ladderOf([first], true), fence)).toBeNull()
   })
 
   test("a refusal route outside the fence is a crossing too", () => {
     const ladder: Ladder = { ...ladderOf([first], true), onRefusal: { program: PI, credential: tag("x"), model: ModelId.spelled("acme/small"), effort: null, back: "nextMessage" } }
-    expect(crossingOf(ladder, fence)).toBe("its refusal route: the provider acme is outside its fence")
+    expect(crossingOf(ladder, fence)).toBe("the card refusal-1 (pi): the provider acme is outside its fence")
   })
 })
 
 describe("ladders", () => {
   test("a rung whose credential this machine does not have is passed over", () => {
     const has = (account: Account): boolean => !sameAccount(account, accountOf(first))
-    expect(walkOf(ladderOf([first, second], true), ANYTHING, has).rungs).toEqual([second])
+    expect(orderOf(walkOf(ladderOf([first, second], true), ANYTHING, has))).toEqual([second])
   })
 
   test("a bare refusal route on another program than its rungs' is malformed", () => {

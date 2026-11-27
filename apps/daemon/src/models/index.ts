@@ -39,7 +39,7 @@ import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { crossingOf, decide as decideOn, fenceRefuses, LadderName, NOWHERE, servingOf, walkOf, type Decision, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Why } from "./routing"
+import { crossingOf, decide as decideOn, fenceRefuses, LadderName, mapOf, NOWHERE, orderOf, servingOf, walkOf, type Decision, type FallbackMap, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Why } from "./routing"
 
 export * from "./ledger"
 export * from "./retry"
@@ -227,8 +227,9 @@ export const models = (options: ModelsOptions): Models => {
     return fenced === null ? null : refusal("denied", `Picking ${picked.program} was refused: for the role ${role}, ${fenced}.`)
   }
 
-  const ladderOf = (garden: TendyId, role: RoleId, fence: Fence, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): Ladder | null => {
-    const all = ladders(garden)
+  const maps = (garden: TendyId): readonly FallbackMap[] => ladders(garden).map(mapOf)
+  const ladderOf = (garden: TendyId, role: RoleId, fence: Fence, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): FallbackMap | null => {
+    const all = maps(garden)
     return pin === null ? servingOf(all, role, fence) : (all.find((one) => one.name === pin.ladder) ?? null)
   }
 
@@ -240,7 +241,7 @@ export const models = (options: ModelsOptions): Models => {
     const fence = fenceOf(role)
     const ladder = ladderOf(garden, role, fence, pin)
     if (ladder === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
-    const fenced = walkOf(ladder, fence, () => true).rungs
+    const fenced = orderOf(walkOf(ladder, fence, () => true))
     const walked = fenced.filter((rung) => toolsRefusal(garden, role, rung.program) === null)
     const unfit = fenced[0] === undefined ? null : toolsRefusal(garden, role, fenced[0].program)
     if (walked.length === 0 && unfit !== null) return hold(garden, role, `No rung of the ladder ${ladder.name} can run the role ${role}: ${unfit}.`)
@@ -268,10 +269,10 @@ export const models = (options: ModelsOptions): Models => {
 
   const hereOnly = (garden: TendyId, role: RoleId, walk: Walk): Walk => {
     const fits = (program: ProgramName): boolean => toolsRefusal(garden, role, program) === null
-    return { ...walk, rungs: walk.rungs.filter((rung) => usable(garden, rung.program).kind !== "elsewhere" && fits(rung.program)), onRefusal: walk.onRefusal === null || fits(walk.onRefusal.program) ? walk.onRefusal : null }
+    return { ...walk, cards: walk.cards.map((card) => ({ ...card, usable: card.usable && usable(garden, card.route.program).kind !== "elsewhere" && fits(card.route.program) })) }
   }
 
-  const oneRung = (picked: Picked): Ladder => ({ name: LadderName.spelled(picked.program), rungs: [pickedRoute(picked)], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [] })
+  const oneRung = (picked: Picked): FallbackMap => mapOf({ name: LadderName.spelled(picked.program), rungs: [pickedRoute(picked)], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [] })
 
   const resetSince = (warned: WarnedOff): boolean =>
     marks().some((one) => sameAccount(one.account, warned.account) && one.until !== null && one.until > warned.at && Date.parse(one.until) <= world.clock.now())
@@ -295,7 +296,7 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const ladderRefusal = (tendy: TendyId, role: RoleId, name: LadderName): Answer | null => {
-    const all = ladders(gardenOf(tendy))
+    const all = maps(gardenOf(tendy))
     const found = all.find((ladder) => ladder.name === name) ?? null
     if (found === null) return refused({ kind: "unknown", closest: closest(name, all.map((ladder) => ladder.name)) }, `There is no ladder named ${name}.`)
     const why = crossingOf(found, fenceOf(role))
@@ -320,7 +321,7 @@ export const models = (options: ModelsOptions): Models => {
   const unpin = async (tendy: TendyId, role: RoleId, by: Hand): Promise<Answer> => {
     const was = kept(tendy).pin
     if (was === null) return refused("invalid", `${tendy} is not pinned.`)
-    if (servingOf(ladders(gardenOf(tendy)), role, fenceOf(role)) === null) {
+    if (servingOf(maps(gardenOf(tendy)), role, fenceOf(role)) === null) {
       return refused("invalid", `${tendy} stays pinned: no ladder in this garden serves the role ${role}, so unpinned it would have no route. Name the role in a ladder under Models first, or pin it on another route.`)
     }
     await keep(tendy, (kept) => ({ ...kept, pin: null }))
@@ -329,10 +330,10 @@ export const models = (options: ModelsOptions): Models => {
 
   const pinnable = (garden: TendyId, role: RoleId): readonly LadderName[] => {
     const fence = fenceOf(role)
-    return ladders(garden).filter((ladder) => crossingOf(ladder, fence) === null).map((ladder) => ladder.name)
+    return maps(garden).filter((map) => crossingOf(map, fence) === null).map((map) => map.name)
   }
 
-  const serving = (garden: TendyId, role: RoleId): LadderName | null => servingOf(ladders(garden), role, fenceOf(role))?.name ?? null
+  const serving = (garden: TendyId, role: RoleId): LadderName | null => servingOf(maps(garden), role, fenceOf(role))?.name ?? null
 
   const untilOf = (from: Route, reason: LandingReason): Until => {
     const free = freeAtOn(ledger(), accountOf(from))
@@ -419,7 +420,7 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const crossings = (garden: TendyId): readonly Crossing[] =>
-    ladders(garden).flatMap((ladder) =>
+    maps(garden).flatMap((ladder) =>
       ladder.serves.flatMap((role) => {
         const why = crossingOf(ladder, fenceOf(role))
         return why === null ? [] : [{ role, ladder: ladder.name, why }]

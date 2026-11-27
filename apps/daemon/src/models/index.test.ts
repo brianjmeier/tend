@@ -318,7 +318,7 @@ describe("pins", () => {
     const { models } = await bench(setup)
     const crossing = await models().pin(tendy("builder-1"), BUILDER, onLadder("us-only"), PERSON)
     expect(crossing.kind === "refused" && crossing.refusal.why).toBe(
-      "The ladder us-only crosses the fence of the role builder: rung 1 (pi): the program pi is outside its fence. Take the role off the ladder or change the rung.",
+      "The ladder us-only crosses the fence of the role builder: the card rung-1 (pi): the program pi is outside its fence. Take the role off the ladder or change the rung.",
     )
     const unknown = await models().pin(tendy("builder-1"), BUILDER, onLadder("nowhere"), PERSON)
     expect(unknown.kind === "refused" && unknown.refusal.kind).toEqual({ kind: "unknown", closest: ["main", "us-only"] })
@@ -423,7 +423,7 @@ describe("pins", () => {
     const setup = standard()
     setup.fences.set(BUILDER, { ...ANYTHING, programs: [CLAUDE] })
     const { models } = await bench(setup)
-    expect(models().crossings(GARDEN)).toEqual([{ role: BUILDER, ladder: LadderName.spelled("main"), why: "rung 2 (pi): the program pi is outside its fence" }])
+    expect(models().crossings(GARDEN)).toEqual([{ role: BUILDER, ladder: LadderName.spelled("main"), why: "the card rung-2 (pi): the program pi is outside its fence" }])
   })
 })
 
