@@ -2883,6 +2883,23 @@ describe("each pane says where it is, under its tabs", () => {
     expect([pressed?.includes("Nothing in this garden needs you."), pressed === tendDialog(), selected()]).toEqual([true, true, "Fern"])
   })
 
+  test("a terminal tab's foot is its Tendy's, as on its garden tab, and what is said there goes to that Tendy", async () => {
+    const terminal = { kind: "terminal", tendy: LINDEN } as const
+    const script: Script = { ...NO_TRANSCRIPT, "terminals.open": () => answered({ machine: "local" }), "terminals.read": () => answered({ kind: "closed" }), "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) }
+    const { client } = mountedOn({ ...described, script }, openingOf([LINDEN_TAB, terminal], terminal), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Terminal · Linden"))
+    await act(async () => {})
+    const foot = within(footOf()!)
+    expect([footOf()!.querySelector("[data-sprite]") !== null, foot.queryByText("Linden") !== null, foot.queryByRole("button", { name: "Tend" }) !== null, foot.queryByRole("button", { name: "Start a Tendy" }) !== null, footOf()!.querySelector("[data-bar-stop]") !== null]).toEqual([true, true, true, true, true])
+    fireEvent.click(foot.getByRole("button", { name: "Say something to Linden" }))
+    const box = (await within(body().getByRole("dialog", { name: "Talking to Linden" })).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "list the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say").map((said) => (said as { tendy: TendyId }).tendy)).toEqual([LINDEN]))
+    fireEvent.click(within(footOf()!).getByRole("button", { name: "Start a Tendy" }))
+    expect(body().queryByRole("dialog", { name: "Start a Tendy in Linden" }) === null ? "not in Linden" : "in Linden").toBe("in Linden")
+  })
+
 })
 
 describe("the Databases region", () => {
