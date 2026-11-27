@@ -129,4 +129,15 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect([starts().length, living(), ends]).toEqual([1, [], [CLOSED_ENDS]] as never)
   })
 
+  test("with automations off the listener does not look: nothing is asked of GitHub and nothing starts; on again, it looks", async () => {
+    const { g, look, starts } = planted()
+    g.choose("automations", "off")
+    await look([opened(7, 1, KIM)])
+    const sentOff = g.world.http.sent().length
+    g.choose("automations", "on")
+    await g.advance(LOOK_MS)
+    await g.acted()
+    expect([sentOff, starts().length]).toEqual([0, 1])
+  })
+
 })
