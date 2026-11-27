@@ -11,7 +11,7 @@ import { cx } from "../kit/icons"
 import type { Recents } from "../kit/route-picker"
 import type { ViewerClock } from "../transcript/turn-time"
 import { groupsOf, isHere, shown, shownItems, type Shown } from "./edits"
-import { FallbackRows, MODELS_LADDERS } from "./fallbacks"
+import { FallbackMaps, MODELS_LADDERS } from "./fallbacks"
 import { ListRows } from "./list-items"
 import { fieldPlaceOf, offersOf, parsed } from "./item-entry"
 import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
@@ -202,10 +202,24 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
   )
 }
 
+function FallbackSetting({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
+  const { setting } = listed
+  const maps = shownItems(listed, state.edits.get(setting.id), place.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, place.here) ? null : fromWords(item.from, place) }))
+  return (
+    <div data-setting={setting.id}>
+      <div className={ROW}>
+        <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
+      </div>
+      <FallbackMaps maps={maps} offers={{ picks, machines: place.machines, roles: place.roles }} picker={{ now: place.now, viewer: place.viewer, recents: place.recents }} write={(own) => state.save(setting, own)} />
+      <Note notice={state.notes.get(setting.id) ?? null} />
+    </div>
+  )
+}
+
 function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
   const control = listed.setting.control
   if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => fromWords(item.from, place)} />
-  if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <FallbackRows listed={listed} state={state} place={place} picks={picks} words={(item) => fromWords(item.from, place)} />
+  if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <FallbackSetting listed={listed} state={state} place={place} picks={picks} />
   if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} place={place} />
   if (listed.setting.id === MACHINES_LINKED && place.linking.kind !== "none") return <LinkedMachineRows listed={listed} state={state} place={place} linking={place.linking} />
   if (listed.setting.id === ROLES_CARRY && place.here.kind === "chosen") return <CarryRows listed={listed} state={state} place={place} garden={place.here.at} />
