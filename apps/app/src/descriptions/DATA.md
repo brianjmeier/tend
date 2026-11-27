@@ -14,8 +14,10 @@ id. Nothing there knows React or the daemon.
 
 `live.tsx` holds the one seam:
 
-- `Live = { data, now, act }`: the `Data` the daemon's stream gives the page,
-  the moment it is drawn at, and the app's `Acts`.
+- `Live = { data, now, here, inView, act }`: the `Data` the daemon's stream
+  gives the page, the moment it is drawn at, where it is drawn, and
+  `presses.send`. A caller hands in only the `Moment` (`data`, `now`, `here`,
+  `inView`); `Surface` adds `act` from the presses.
 - `LiveData` provides it above the `Renderer`. The app builds it once in
   `garden-app.tsx` from what it already holds (`data`, `now`, `onAct`). The
   kit page builds it from `fixture()` in `packages/view/src/fake.ts`.
@@ -39,19 +41,34 @@ A lookup two parts share is one function in `live.tsx` (`tendyIn`, `whoIn`,
 
 ## Acting
 
-A press a person makes on live data calls `live.act` with the app's own `Act`
-(`packages/view/src/index.ts`), the same one a board region sends:
-`{ kind: "open", subject }` steps into a garden, `{ kind: "answer", ask,
-replies }` answers. `garden-app.tsx` already turns each `Act` into its daemon
-call, so a part adds no call of its own. Await it when the press shows that it
-is sending: it rejects when the daemon refused, and the app has already shown
-why.
+Every press a part makes goes through one required pair, `Presses` in
+`acts.ts`, which `Surface` takes as `ports.presses`:
 
-A press that has no daemon call behind it today reports through the
-description's own `@Do` and does nothing more.
+- `send(act)` sends the app's own `Act` (`packages/view/src/index.ts`), the
+  same one a board region sends: `{ kind: "open", subject }` steps into a
+  garden, `{ kind: "answer", ask, replies }` answers. A part reads it as
+  `live.act`, which `Surface` fills from `presses.send`. Await it when the
+  press shows that it is sending: it rejects when the daemon refused, and the
+  app has already shown why.
+- `ask(question)` asks something that answers: `pressBoard`, `readFields`,
+  `tellBoard`, `setRepository`, `browseFolders`, `replyComment` and
+  `resolveComment`. It resolves with that question's own answer, a union in
+  the domain's words (`PressAnswer`, `OpenFields`, `TellAnswer`,
+  `RepositoryAnswer`, `FolderAnswer`, `CommentAnswer`), and rejects when the
+  call fails before the daemon answers; the part says what failed as it says
+  a refusal. A part reads the pair with `usePresses()`.
+
+`pressesOf(send, answering)` is the one way to build the pair, so neither half
+can be left out. The page answers with `answersOn(client.call)` in
+`apps/app/src/answers.ts`, the adapter that turns each question into its
+daemon call and the client's shapes into the answers; the kit page answers
+with its own fixed answers.
+
+A press the description itself names (`@Do`) is its own: it goes to
+`ports.toTendy`, the press a description sends to its own Tendy.
 
 ## Testing
 
-`drawnLive(text, fixture())` in `parts/seen-live.tsx` draws a description
+`drawnLive(text, fixture())` in `test-support/descriptions/seen-live.tsx` draws a description
 (rooted in a Stack, like every description) with live data and gives back the view and what was pressed (`seen.acts` for
-`Act`s, `seen.said` for `@Do`).
+`Act`s and questions asked, `seen.said` for `@Do`).
