@@ -721,6 +721,7 @@ describe("databases.leases", () => {
 
   test("the list is named Databases, the toolkit's own name", async () => {
     const g = planted([role("builder")])
+    await look(g, IDLE_LOOK_MS)
     const read = g.reading(g.home, "databases.leases", {})
     expect(read !== null && read.kind === "read" ? (read.value as { readonly from: string }).from : null).toBe("Databases")
   })

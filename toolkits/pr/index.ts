@@ -1,6 +1,6 @@
 import { defineTool, defineToolkit, fill, own } from "tend"
 
-import { landable, LANDABLE } from "./bar"
+import { landable, LANDABLE, PULL_REQUESTS } from "./bar"
 import { endClaims } from "./claims"
 import { endHoldings } from "./holder"
 import { BOT_NUDGE_SETTING } from "./landing"
@@ -22,7 +22,7 @@ const LANDABLE_EVERY_MS = 60_000
 
 export default defineToolkit({
   id: "pr",
-  name: "Pull requests",
+  name: PULL_REQUESTS,
   settings: [...SETTINGS, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
   secrets: [],
   tools: {

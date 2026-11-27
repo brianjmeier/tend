@@ -1,10 +1,13 @@
 import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
-import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
+import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, needsWords, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
 import { activity, BLOCKS, bringUp, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
+
+const DATABASES = "Databases"
+
 const CLI = "databases.cli"
 const FOLDER = "databases.folder"
 const MOST = "databases.maxRunning"
@@ -424,7 +427,7 @@ const published = async (tend: Tend): Promise<Json> => {
       return {
         id: one.tendy,
         title: name,
-        end: one.needs,
+        end: needsWords(one.needs),
         word: heldWords(held),
         tone: toneOf(held),
         address: addressOf(held),
@@ -433,7 +436,7 @@ const published = async (tend: Tend): Promise<Json> => {
         press: { label: "Release", tool: "databases.releaseFor", input: { tendy: one.tendy }, open: [], glyph: "trash" },
       }
     })
-  return { from: "databases", items }
+  return { from: DATABASES, items }
 }
 
 const cliRefuses: Refuses = (value) => (typeof value === "string" && value.trim() !== "" ? null : "the Supabase program is a name found on the PATH, such as supabase, or a path to it; it cannot be empty")
@@ -441,7 +444,7 @@ const cliRefuses: Refuses = (value) => (typeof value === "string" && value.trim(
 
 export default defineToolkit({
   id: "databases",
-  name: "Databases",
+  name: DATABASES,
   settings: [
     { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text", trims: true }, refuses: cliRefuses },
     { id: FOLDER, label: "The folder on this machine where each Tendy's database keeps its own folder", default: "", control: { kind: "folder" }, refuses: refusesNothing },

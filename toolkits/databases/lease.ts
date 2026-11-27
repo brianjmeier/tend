@@ -133,6 +133,10 @@ export const heldWords = (held: Held): string => {
   return "being removed"
 }
 
+const NEEDS_WORDS: { readonly [N in Needs]: string } = { db: "database only", auth: "database, API and sign-in", full: "database, API, sign-in and realtime" }
+
+export const needsWords = (needs: Needs): string => NEEDS_WORDS[needs]
+
 export const connectWords = (connect: Connect): string => {
   if (connect.needs === "db") return `Database: ${connect.dbUrl}`
   return [`Database: ${connect.dbUrl}`, `API: ${connect.apiUrl}`, `Anon key: ${connect.anonKey}`, `Service role key: ${connect.serviceRoleKey}`].join("\n")

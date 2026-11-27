@@ -12,6 +12,8 @@ import type { Rulings } from "./rulings"
 
 export const LANDABLE = "landable"
 
+export const PULL_REQUESTS = "Pull requests"
+
 export const BAR_WORDS = "every gate and merge rule holds at this head: it may merge"
 
 export const atBar = (facts: PrFacts, rulings: Rulings, record: PrRecord): boolean =>
@@ -37,5 +39,5 @@ const lineOf = async (tend: Tend, key: string, held: ReadonlySet<string>): Promi
 export const landable = async (tend: Tend): Promise<Json> => {
   const held = new Set((await allHeld(tend)).map((one) => keyOf(one.held)))
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
-  return { from: "pr", items: (await Promise.all(keys.map((key) => lineOf(tend, key, held)))).flat() }
+  return { from: PULL_REQUESTS, items: (await Promise.all(keys.map((key) => lineOf(tend, key, held)))).flat() }
 }
