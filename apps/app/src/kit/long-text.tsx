@@ -35,7 +35,7 @@ export function LongText({ label, value, json, onSave, onCancel }: { readonly la
     setWhy(broken)
     if (broken !== null) return
     setDraft(null)
-    onSave(text)
+    if (text !== value) onSave(text)
   }
   const cancel = (): void => {
     setDraft(null)

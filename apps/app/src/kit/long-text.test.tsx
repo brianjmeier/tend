@@ -41,3 +41,10 @@ test("JSON that does not parse is refused with why, and nothing is saved", () =>
   fireEvent.click(view.getByRole("button", { name: "Save" }))
   expect([saved, view.queryByRole("alert")]).toEqual([['{"allow": ["git"]}'], null])
 })
+
+test("Save on text left as it was given writes nothing, so a setting at its default stays there", () => {
+  const saved: string[] = []
+  const view = render(<LongText label="Layout" value={'{\n  "columns": 2\n}'} json={true} onSave={(text) => saved.push(text)} onCancel={() => {}} />)
+  fireEvent.click(view.getByRole("button", { name: "Save" }))
+  expect(saved).toEqual([])
+})
