@@ -227,7 +227,9 @@ describe("an Accounts map and a Models map", () => {
   const beta = on(home("beta"), CLAUDE, "big")
   const base = on({ kind: "own" }, PI, "sol")
   const backup = on(tag("backup"), PI, "sol")
-  const wantedBig = { card: id("big"), locked: false }
+  const DRAWN = LadderName.spelled("drawn")
+  const wants = (name: string, locked: boolean) => ({ map: DRAWN, target: model(name), effort: null, locked })
+  const wantedBig = wants("big", false)
   const at = (here: Route, wanted: Standing["wanted"]): Standing => ({ route: here, wanted, startedHere: false, warnedOff: null })
   const window = (name: string): ModelRefusal => ({ kind: "spent", window: WindowName.spelled(name), resets: null, reason: null })
   const later = "2026-01-05T12:00:00.000Z"
@@ -253,23 +255,78 @@ describe("an Accounts map and a Models map", () => {
 
   test("a security blocker moves the model wanted down its line and locks it; the account steps to the first from the start that serves it", () => {
     const blocked: ModelRefusal = { kind: "content-refused" }
-    const locked = { card: id("sol"), locked: true }
-    expect(decideOn(at(alpha, wantedBig), { kind: "refused", refusal: blocked }, walked, ledger())).toEqual({ kind: "move", to: base, wanted: locked, why: { kind: "left", refusal: blocked } })
+    expect(decideOn(at(alpha, wantedBig), { kind: "refused", refusal: blocked }, walked, ledger())).toEqual({ kind: "move", to: base, wanted: wants("sol", true), why: { kind: "left", refusal: blocked } })
   })
 
   test("a locked model is never stepped above: no restore brings it back to an account that cannot run it", () => {
-    expect(decideOn(at(base, { card: id("sol"), locked: true }), { kind: "idle" }, walked, ledger())).toEqual({ kind: "stay" })
+    expect(decideOn(at(base, wants("sol", true)), { kind: "idle" }, walked, ledger())).toEqual({ kind: "stay" })
   })
 
-  test("a Tendy with no model wanted kept wants the model it runs", () => {
-    const quick = on(home("beta"), CLAUDE, "quick")
+  test("a Tendy with no model wanted kept wants the map's start, never the model it runs for fit", () => {
     const fiveHour = window("five_hour")
-    expect(decideOn(at(on(home("alpha"), CLAUDE, "quick"), null), { kind: "refused", refusal: fiveHour }, walked, ledger(spentUntil(alpha, later)))).toEqual({ kind: "move", to: quick, wanted: { card: id("quick"), locked: false }, why: { kind: "left", refusal: fiveHour } })
+    expect(decideOn(at(on(home("alpha"), CLAUDE, "quick"), null), { kind: "refused", refusal: fiveHour }, walked, ledger(spentUntil(alpha, later)))).toEqual({ kind: "move", to: beta, wanted: wantedBig, why: { kind: "left", refusal: fiveHour } })
+  })
+
+  test("a model wanted on another Models map, or on no card of this one, reads as the map's start, so a lock that went stale strands no one", () => {
+    const fiveHour = window("five_hour")
+    const elsewhere = { ...wants("sol", true), map: LadderName.spelled("other") }
+    const gone = wants("gone", true)
+    expect([elsewhere, gone].map((wanted) => decideOn(at(alpha, wanted), { kind: "refused", refusal: fiveHour }, walked, ledger(spentUntil(alpha, later))))).toEqual([
+      { kind: "move", to: beta, wanted: wantedBig, why: { kind: "left", refusal: fiveHour } },
+      { kind: "move", to: beta, wanted: wantedBig, why: { kind: "left", refusal: fiveHour } },
+    ])
   })
 
   test("orders the accounts from the start, each with the model it runs for the model wanted", () => {
     expect(orderOf(walked, wantedBig)).toEqual([alpha, beta, base, backup])
     expect(orderOf(walked, null).map((one) => one.model)).toEqual([big, big, ModelId.spelled("sol"), ModelId.spelled("sol")])
+  })
+})
+
+describe("the lines a refusal or a wake follows from a card", () => {
+  const id = (name: string): CardId => CardId.spelled(name)
+  const card = (name: string) => ({ id: id(name), program: CLAUDE, credential: home(name), serves: [{ kind: "default" }] as const, restore: true, at: { x: 0, y: 0 } })
+  const lined = (lines: Pair["accounts"]["lines"]): Walk =>
+    walkOfPair(
+      {
+        accounts: { kind: "accounts", name: LadderName.spelled("drawn"), applies: { kind: "everything" }, start: id("s"), cards: [card("s"), card("b"), card("c")], lines },
+        models: { kind: "models", name: LadderName.spelled("drawn"), applies: { kind: "everything" }, start: null, cards: [], lines: [] },
+      },
+      ANYTHING,
+      everywhere,
+    )
+  const onCard = (name: string): Route => route(CLAUDE, home(name), null)
+  const standing: Standing = { route: onCard("s"), wanted: null, startedHere: true, warnedOff: null }
+  const until = (name: string, window: string, end: string | null): Mark => ({ account: accountOf(onCard(name)), window: WindowName.spelled(window), until: end, reason: null })
+  const noon = "2026-01-05T12:00:00.000Z"
+  const ten = "2026-01-05T10:00:00.000Z"
+
+  test("a wake on a spent card follows the lines the refusal that spent it would: a 5h line to a card free again, a budget line for a spend limit", () => {
+    const fiveHourOnly = lined([{ from: id("s"), on: "five-hour", to: id("b") }])
+    const marks = [until("s", "five_hour", noon), until("b", "five_hour", ten)]
+    expect(decide(standing, refused, fiveHourOnly, { at: NOW, marks })).toEqual({ kind: "hold", until: ten })
+    expect(decide(standing, { kind: "wake" }, fiveHourOnly, { at: "2026-01-05T10:00:01.000Z", marks })).toEqual({ kind: "move", to: onCard("b"), why: { kind: "freed" } })
+    const budgetOnly = lined([{ from: id("s"), on: "budget", to: id("b") }])
+    expect(decide(standing, { kind: "wake" }, budgetOnly, { at: NOW, marks: [until("s", "spend_limit", null)] })).toEqual({ kind: "move", to: onCard("b"), why: { kind: "freed" } })
+  })
+
+  test("a line on the exact condition wins over Usage limit reached or Any refusal listed before it", () => {
+    const usageFirst = lined([{ from: id("s"), on: "usage", to: id("c") }, { from: id("s"), on: "five-hour", to: id("b") }])
+    const anyFirst = lined([{ from: id("s"), on: "any-refusal", to: id("c") }, { from: id("s"), on: "rate-limited", to: id("b") }])
+    const tooMany: ModelRefusal = { kind: "rate-limited", resets: null }
+    expect([decide(standing, refused, usageFirst, ledger(until("s", "five_hour", noon))), decide(standing, { kind: "refused", refusal: tooMany }, anyFirst, ledger())]).toEqual([
+      { kind: "move", to: onCard("b"), why: { kind: "left", refusal: spent } },
+      { kind: "move", to: onCard("b"), why: { kind: "left", refusal: tooMany } },
+    ])
+  })
+
+  test("Usage limit reached catches a usage limit no line on its own window catches, and Any refusal catches what no other line does", () => {
+    const fallbacks = lined([{ from: id("s"), on: "any-refusal", to: id("b") }, { from: id("s"), on: "usage", to: id("c") }])
+    const tooMany: ModelRefusal = { kind: "rate-limited", resets: null }
+    expect([decide(standing, refused, fallbacks, ledger(until("s", "five_hour", noon))), decide(standing, { kind: "refused", refusal: tooMany }, fallbacks, ledger())]).toEqual([
+      { kind: "move", to: onCard("c"), why: { kind: "left", refusal: spent } },
+      { kind: "move", to: onCard("b"), why: { kind: "left", refusal: tooMany } },
+    ])
   })
 })
 

@@ -198,6 +198,7 @@ describe("an Accounts map and a Models map", () => {
   ]
   const onA = { program: CLAUDE, credential: home("one"), model: ModelId.spelled("big"), effort: null }
   const onB = { program: PI, credential: tag("three"), model: ModelId.spelled("small"), effort: null }
+  const wantsBig = { map: LadderName.spelled("drawn"), target: big, effort: null, locked: false }
 
   test("keeps the model a Tendy wants across a restart, so the step down for fit undoes itself when it is back on an account that serves it", async () => {
     const { models, fake, restart } = await bench({ ...standard(), ladders: maps })
@@ -205,11 +206,30 @@ describe("an Accounts map and a Models map", () => {
     const refusal = spentAt("2026-01-05T10:00:00.000Z")
     await models().mark({ program: CLAUDE, credential: home("one") }, refusal)
     const left = models().decide(builder, BUILDER, { route: onA, startedHere: false }, { kind: "refused", refusal })
-    expect(left).toEqual({ kind: "move", to: onB, wanted: { card: id("big"), locked: false }, why: { kind: "left", refusal } })
+    expect(left).toEqual({ kind: "move", to: onB, wanted: wantsBig, why: { kind: "left", refusal } })
     if (left.kind === "move") await models().moved(builder, onA, onB, left.why, left.wanted)
     await restart()
     fake.clock.advance(90 * 60_000)
-    expect(models().decide(builder, BUILDER, { route: onB, startedHere: false }, { kind: "idle" })).toEqual({ kind: "move", to: onA, wanted: { card: id("big"), locked: false }, why: { kind: "freed" } })
+    expect(models().decide(builder, BUILDER, { route: onB, startedHere: false }, { kind: "idle" })).toEqual({ kind: "move", to: onA, wanted: wantsBig, why: { kind: "freed" } })
+  })
+
+  test("a locked model lasts the program session: a pin, an unpin or a session started anew clears it, and the Tendy wants the map's start again", async () => {
+    const { models } = await bench({ ...standard(), ladders: maps })
+    const builder = tendy("builder-1")
+    const lockedSmall = { map: LadderName.spelled("drawn"), target: small, effort: null, locked: true }
+    const smallOnA = { ...onA, model: ModelId.spelled("small") }
+    const why = { kind: "left", refusal: { kind: "content-refused" } } as const
+    const afterIdle = () => models().decide(builder, BUILDER, { route: onB, startedHere: false }, { kind: "idle" })
+    await models().moved(builder, onA, onB, why, lockedSmall)
+    expect(afterIdle()).toMatchObject({ kind: "move", to: smallOnA })
+    await models().startedAnew(builder)
+    expect(afterIdle()).toMatchObject({ kind: "move", to: onA, wanted: wantsBig })
+    await models().moved(builder, onA, onB, why, lockedSmall)
+    expect((await models().pin(builder, BUILDER, { kind: "ladder", ladder: LadderName.spelled("drawn") }, PERSON)).kind).toBe("done")
+    expect(afterIdle()).toMatchObject({ kind: "move", to: onA, wanted: wantsBig })
+    await models().moved(builder, onA, onB, why, lockedSmall)
+    expect((await models().unpin(builder, BUILDER, PERSON)).kind).toBe("done")
+    expect(afterIdle()).toMatchObject({ kind: "move", to: onA, wanted: wantsBig })
   })
 })
 

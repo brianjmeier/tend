@@ -96,7 +96,7 @@ describe("the maps as Settings writes them today", () => {
     const on = (program: string) => ({ program, credential: { kind: "own" }, model: null, effort: null }) as never
     expect([laddersRefusal(drawn), decide({ route: on("stand-in"), wanted: null, startedHere: true, warnedOff: null }, { kind: "refused", refusal }, walk, { at: "2026-01-05T09:00:00.000Z" as never, marks: [] })]).toEqual([
       null,
-      { kind: "move", to: on("pi"), wanted: { card: "m", locked: false } as never, why: { kind: "left", refusal } },
+      { kind: "move", to: on("pi"), wanted: { map: "pair", target: { kind: "default" }, effort: null, locked: false } as never, why: { kind: "left", refusal } },
     ])
   })
 })
