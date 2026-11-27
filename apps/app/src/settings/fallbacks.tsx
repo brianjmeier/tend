@@ -455,6 +455,8 @@ const cardMenu = (move: (() => void) | null, own: readonly MenuEntry[], connect:
   { kind: "danger", label: "Remove", icon: "trash", onSelect: remove },
 ]
 
+const onWords = (conditions: readonly Condition[]): string => (conditions.length === 1 ? `on ${CONDITION_WORDS[conditions[0]!]}` : "on every condition it can take")
+
 const PANEL_OF: Readonly<Record<Kind, "account" | "model">> = { accounts: "account", models: "model" }
 
 const ADD_CARD_WORDS: Readonly<Record<Kind, string>> = { accounts: "Add an account", models: "Add a model" }
@@ -493,12 +495,13 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   }
   const drawn: Drawn = { wordsOf: words, offered }
   const connect = (from: CardId, to: CardId | null): void => {
-    const only = offered(from).length === 1 ? offered(from)[0]! : null
-    if (only !== null && to !== null) {
-      if (offeredTargets(map, from, only).includes(to)) void written(addLine(map, { from, on: only, to }))
-      return
-    }
-    setPanel({ kind: "connect", from, on: only, to })
+    const conditions = offered(from)
+    const only = conditions.length === 1 ? conditions[0]! : null
+    if (to === null) return setPanel({ kind: "connect", from, on: only, to })
+    const left = conditions.filter((on) => offeredTargets(map, from, on).includes(to))
+    if (left.length === 0) return setNotice({ tone: "error", words: `${words(from)} already goes to ${words(to)} ${onWords(conditions)}` })
+    if (only !== null) return void written(addLine(map, { from, on: only, to }))
+    setPanel({ kind: "connect", from, on: null, to })
   }
   const removing = (id: CardId) => (): void => {
     if (map.start === id && map.cards.length > 1) return setPanel({ kind: "start", leaving: id })

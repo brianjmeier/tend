@@ -96,6 +96,7 @@ function MovingCard({ moving, onMove, onDone }: { readonly moving: Moving; reado
       tabIndex={0}
       ref={(element) => element?.focus()}
       className={cx(CARD_BOX, "outline-2 outline-accent")}
+      onBlur={() => onDone(false)}
       onKeyDown={(event) => {
         const arrow = ARROWS[event.key]
         if (event.key === "Enter" || event.key === "Escape") onDone(event.key === "Enter")
