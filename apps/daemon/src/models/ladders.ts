@@ -1,4 +1,4 @@
-import { appliesClash, decodeWith, isKeptLadder, isKeptWithBack, isMapOfAKind, keptFallbacksOf, keptLadderCodec, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
+import { appliesClash, decodeWith, isKeptLadder, isMapOfAKind, keptFallbacksOf, keptLadderCodec, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
 import { CredentialName, sameRoute, type Credential } from "../../../../packages/programs/src/index"
 import { malformed, type FallbackItem, type Ladder } from "./routing"
 
@@ -50,15 +50,9 @@ export const LADDERS_LIST: ListControl = {
   ],
 }
 
-const oldShape = (item: Json): string => {
-  if (isKeptLadder(item)) return "a ladder: write it as an Accounts map and a Models map"
-  if (isKeptWithBack(item)) return "a map with its way back on its lines: write it as an Accounts map and a Models map, with the restore mark on the account card"
-  return "one map of whole routes: write it as an Accounts map and a Models map"
-}
-
 export const laddersRefusal = (value: Json): string | null => {
   const old = Array.isArray(value) ? value.findIndex((item) => !isMapOfAKind(item)) : -1
-  if (Array.isArray(value) && old !== -1) return `fallback map ${old + 1} is written as ${oldShape(value[old]!)}`
+  if (old !== -1) return `fallback map ${old + 1} is not an Accounts map or a Models map: write each as one`
   const read = readLadders(value)
   return read.kind === "refused" ? read.why : null
 }

@@ -72,7 +72,7 @@ two maps behave as they did (proved by the oracle).
 
 | Where | What it does today |
 | --- | --- |
-| `packages/protocol/src/fallbacks.ts` | The one-map shape built here: `FallbackMap` (cards are whole routes), `Line {from, on, to}` with back conditions, `mapOfKeptBack` (ladders and kept-back maps), `backLineRefusal`, `keptMapOf`, `chainOf`. |
+| `packages/protocol/src/fallback-maps.ts` | The kept ladder (`KeptLadder`, its codec) and the two kinds of map, their codecs and refusals; `keptFallbacksOf` reads a ladder as its pair. (The one-map `fallbacks.ts` built in slices 01–06 is deleted.) |
 | `apps/daemon/src/models/routing.ts` | `Walk`, `Standing {route, startedHere, warnedOff}`, `decide(standing, event, walk, ledger)`: stay, move or hold over one map. `servingOf` (a map naming the role, then "every other role"). Fences. |
 | `apps/daemon/src/models/index.ts` | `resolveSpawn`, `walkFor` (a route pin walks a one-card map), kept per-Tendy part (`pin`, `retry`, `landing`, `warnedOff`). |
 | `apps/daemon/src/models/ledger.ts` | Marks per account and window (`WindowName`), `freeAt`, `isFree`. |
@@ -328,11 +328,12 @@ The oracle (today's `decide` in `test-support/ladder-oracle.ts`) runs on the
 exact class only, on seeded cases as before, and a named test pins each
 inexact kind. Set-up's map `main` (one rung, the default model) is exact.
 
-**A one-map item** (this branch's shape, never released): account cards from
-its cards' accounts, model cards from its cards' models, account lines from
-lines between different accounts, security lines from `content-refused`
-lines, `restore` where a "free again" line arrives. Exact when it has one card
-per account.
+**Nothing else is read.** The one-map shape this branch built in slices
+01–06 was never released (no build wrote it; 0.1.7 keeps ladders only), so it
+is deleted, not read: an item that is neither a ladder nor a map of a kind is
+refused ("it is neither a ladder nor an Accounts map or a Models map"), and a
+write of anything but maps of a kind gets one refusal ("fallback map N is not
+an Accounts map or a Models map: write each as one").
 
 **The owner's own ladders**: his setup folder
 (`ai-sharing/brian-setup/tend-gardens`) keeps none; his kept ladders are in

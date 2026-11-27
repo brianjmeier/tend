@@ -1,7 +1,55 @@
-import { decodeWith, flag, list, nullable, refined, struct, union, whole, words, type Decoded, type Decoder } from "./decode"
-import { CARD_STEP_X, CARD_STEP_Y, isKeptLadder, isKeptWithBack, keptBackMapCodec, keptLadderCodec, mapOfKeptBack, fallbackMapCodec, type FallbackMap, type KeptLadder, type Place, type RouteOf, type SameRoute } from "./fallbacks"
+import { decodeWith, flag, isRecord, list, nullable, refined, struct, union, whole, words, type Decoded, type Decoder } from "./decode"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { REST } from "./picks"
+
+export type RouteOf<C> = { readonly program: ProgramName; readonly credential: C; readonly model: ModelId | null; readonly effort: Effort | null }
+
+export type SameRoute<C> = (a: RouteOf<C>, b: RouteOf<C>) => boolean
+
+export type Place = { readonly x: number; readonly y: number }
+
+export const CARD_STEP_X = 184
+export const CARD_STEP_Y = 160
+
+export type KeptRefusal<C> = { readonly program: ProgramName; readonly credential: C | null; readonly model: ModelId | null; readonly effort: Effort | null; readonly back: "nextMessage" | "stay" }
+
+export type KeptLadder<C> = {
+  readonly name: LadderName
+  readonly rungs: readonly RouteOf<C>[]
+  readonly onWarning: "stay" | "handOff"
+  readonly returnOnReset: boolean
+  readonly onRefusal: KeptRefusal<C> | null
+  readonly serves: readonly RoleId[]
+}
+
+export const KEPT_WARNINGS = ["stay", "handOff"] as const
+
+export const KEPT_REFUSAL_BACKS = ["nextMessage", "stay"] as const
+
+const routeCodec = <C>(credential: Decoder<C>): Decoder<RouteOf<C>> => struct<RouteOf<C>>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
+
+export const keptLadderCodec = <C>(credential: Decoder<C>): Decoder<KeptLadder<C>> => {
+  const refusal = struct<KeptRefusal<C>>({ program: ProgramName, credential: nullable(credential), model: nullable(ModelId), effort: nullable(Effort), back: words(KEPT_REFUSAL_BACKS) })
+  return struct<KeptLadder<C>>({ name: LadderName, rungs: list(routeCodec(credential)), onWarning: words(KEPT_WARNINGS), returnOnReset: flag, onRefusal: nullable(refusal), serves: list(RoleId) })
+}
+
+export const isKeptLadder = (item: unknown): boolean => isRecord(item) && "rungs" in item
+
+export const reachedFrom = <L extends { readonly from: CardId; readonly to: CardId }>(lines: readonly L[], from: CardId, takes: (line: L) => boolean): readonly CardId[] => {
+  const seen = new Set<CardId>([from])
+  const found: CardId[] = []
+  const visit = (at: CardId): void => {
+    for (const line of lines) {
+      if (line.from === at && takes(line) && !seen.has(line.to)) {
+        seen.add(line.to)
+        found.push(line.to)
+        visit(line.to)
+      }
+    }
+  }
+  visit(from)
+  return found
+}
 
 export const LIMIT_KINDS = ["five-hour", "weekly", "budget", "usage"] as const
 
@@ -171,48 +219,6 @@ export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read
 export const pairOfChain = <C>(name: LadderName, routes: readonly RouteOf<C>[], serves: readonly RoleId[], same: SameRoute<C>): readonly FallbackItem<C>[] =>
   pairOfLadder({ name, rungs: routes, onWarning: "stay", returnOnReset: true, onRefusal: null, serves }, same).maps
 
-const ONE_MAP_CONDITIONS: Readonly<Record<string, AccountCondition | null>> = {
-  spent: "usage",
-  "spend-limit": "budget",
-  "rate-limited": "rate-limited",
-  overloaded: "overloaded",
-  "server-error": "server-error",
-  "signed-out": "signed-out",
-  warned: "warned",
-  "any-refusal": "any-refusal",
-}
-
-export const pairOfOneMap = <C>(map: FallbackMap<C>, same: SameRoute<C>): Read<C> => {
-  const ordered = [...map.cards].sort((a, b) => (a.id === map.start ? -1 : b.id === map.start ? 1 : 0))
-  const restored = (route: RouteOf<C>): boolean => map.lines.some((line) => line.on === "free-again" && same(accountOnly(map.cards.find((card) => card.id === line.to)!.route), accountOnly(route)))
-  const gathered = gather(
-    ordered.map((card) => card.route),
-    same,
-    (at) => restored(ordered[at]!.route),
-  )
-  const routeOf = (id: CardId): RouteOf<C> | null => map.cards.find((card) => card.id === id)?.route ?? null
-  const ends = map.lines.flatMap((line) => {
-    const from = routeOf(line.from)
-    const to = routeOf(line.to)
-    return from === null || to === null ? [] : [{ on: line.on, from, to }]
-  })
-  const accountLines = ends.flatMap(({ on, from, to }): readonly AccountLine[] => {
-    const condition = ONE_MAP_CONDITIONS[on] ?? null
-    const [a, b] = [gathered.accountOf(from), gathered.accountOf(to)]
-    return condition === null || a === b ? [] : [{ from: accountId(a), on: condition, to: accountId(b) }]
-  })
-  const modelLines = ends.flatMap(({ on, from, to }): readonly ModelLine[] => {
-    const [m, n] = [gathered.modelOf(from), gathered.modelOf(to)]
-    return on !== "content-refused" || m === n ? [] : [{ from: modelId(m), on: "security-blocker", to: modelId(n) }]
-  })
-  const applies = appliesOf(map.serves)
-  const accounts: AccountsMap<C> = { kind: "accounts", name: map.name, applies, start: gathered.accounts.length === 0 ? null : accountId(0), cards: accountCards(gathered.accounts), lines: unique(accountLines, sameLine) }
-  const models: ModelsMap = { kind: "models", name: map.name, applies, start: gathered.models.length === 0 ? null : modelId(0), cards: modelCards(gathered.models), lines: unique(modelLines, sameLine) }
-  const pair = gathered.shared[0]
-  const inexact = pair === undefined ? null : `cards ${ordered[pair[0]]!.id} and ${ordered[pair[1]]!.id} of the fallback map ${map.name} are on one account, so one card serves both models`
-  return { maps: [accounts, models], inexact }
-}
-
 type Shaped = { readonly kind: FallbackItem<unknown>["kind"]; readonly name: LadderName; readonly start: CardId | null; readonly cards: readonly { readonly id: CardId }[]; readonly lines: readonly LineOn<string>[] }
 
 const shapeRefusal = (map: Shaped): string | null => {
@@ -299,7 +305,9 @@ export const appliesClash = <C>(maps: readonly FallbackItem<C>[]): string | null
   return clashes[0] ?? null
 }
 
-export const isMapOfAKind = (item: unknown): boolean => typeof item === "object" && item !== null && "kind" in item
+export const isMapOfAKind = (item: unknown): boolean => isRecord(item) && "kind" in item
+
+const NEITHER = "it is neither a ladder nor an Accounts map or a Models map"
 
 export const keptFallbacksOf =
   <C>(credential: Decoder<C>, same: SameRoute<C>) =>
@@ -312,10 +320,5 @@ export const keptFallbacksOf =
       const read = decodeWith(keptLadderCodec(credential), item)
       return read.kind === "refused" ? read : { kind: "decoded", value: pairOfLadder(read.value, same) }
     }
-    if (isKeptWithBack(item)) {
-      const read = decodeWith(keptBackMapCodec(credential), item)
-      return read.kind === "refused" ? read : { kind: "decoded", value: pairOfOneMap(mapOfKeptBack(read.value, same), same) }
-    }
-    const read = decodeWith(fallbackMapCodec(credential, same), item)
-    return read.kind === "refused" ? read : { kind: "decoded", value: pairOfOneMap(read.value, same) }
+    return { kind: "refused", why: NEITHER }
   }
