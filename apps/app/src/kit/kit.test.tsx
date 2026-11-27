@@ -38,14 +38,14 @@ describe("the kit pieces the conversation draws with", () => {
     const clock = manualClock(0)
     const view = render(
       <TimersContext.Provider value={clock}>
-        <RefusalStrip notice={{ words: "Copied sql", tone: "info" }} onGone={() => {}} />
+        <RefusalStrip notice={{ words: "Copied sql", tone: "info" }} press={null} onGone={() => {}} />
       </TimersContext.Provider>,
     )
     expect(view.container.querySelector("[data-tone]")!.className).toContain("text-faint")
     expect(view.container.querySelector("[data-toast-words]")!.textContent).toBe("Copied sql")
     view.rerender(
       <TimersContext.Provider value={clock}>
-        <RefusalStrip notice={{ words: "The clipboard refused", tone: "error" }} onGone={() => {}} />
+        <RefusalStrip notice={{ words: "The clipboard refused", tone: "error" }} press={null} onGone={() => {}} />
       </TimersContext.Provider>,
     )
     expect(view.container.querySelector("[data-tone]")!.className).toContain("text-red")

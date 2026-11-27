@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
-import { Icon } from "./icons"
+import { Icon, type IconName } from "./icons"
+import { FOCUS_RING } from "./primitives"
 import { TimeLeft } from "./time-left"
 import { useTimers } from "./timers"
 
@@ -10,13 +11,15 @@ export type Tone = "error" | "info"
 
 export type Notice = { readonly words: string; readonly tone: Tone }
 
+export type ToastPress = { readonly word: string; readonly glyph: IconName; readonly onPress: () => void }
+
 const TONE_LOOK: Readonly<Record<Tone, string>> = { error: "text-red", info: "text-faint" }
 
 export const NOTICE_LOOK: Readonly<Record<Tone, string>> = { error: "text-red", info: "text-muted" }
 
 export const noticeRole = (tone: Tone): "alert" | "status" => (tone === "error" ? "alert" : "status")
 
-function Toast({ notice, onPress }: { readonly notice: Notice; readonly onPress: () => void }) {
+function Toast({ notice, press, onPress }: { readonly notice: Notice; readonly press: ToastPress | null; readonly onPress: () => void }) {
   const timers = useTimers()
   const [startedAt] = useState(() => timers.now())
   return (
@@ -32,12 +35,26 @@ function Toast({ notice, onPress }: { readonly notice: Notice; readonly onPress:
       <span data-toast-words="" className="min-w-0 wrap-anywhere">
         {notice.words}
       </span>
+      {press === null ? null : (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            onPress()
+            press.onPress()
+          }}
+          className={`flex h-5 flex-none cursor-pointer items-center gap-1 rounded-row px-1 font-semibold text-ink hover:bg-hover ${FOCUS_RING}`}
+        >
+          <Icon name={press.glyph} size={14} />
+          {press.word}
+        </button>
+      )}
       <TimeLeft stand={{ startedAt, ms: TOAST_MS }} paused={false} still={false} />
     </div>
   )
 }
 
-export function RefusalStrip({ notice, onGone }: { readonly notice: Notice | null; readonly onGone: () => void }) {
+export function RefusalStrip({ notice, press, onGone }: { readonly notice: Notice | null; readonly press: ToastPress | null; readonly onGone: () => void }) {
   const timers = useTimers()
   const gone = useRef(onGone)
   gone.current = onGone
@@ -56,7 +73,7 @@ export function RefusalStrip({ notice, onGone }: { readonly notice: Notice | nul
   if (notice === null) return null
   return (
     <div data-board-refusal="" className="flex flex-none justify-center border-t border-line bg-surface py-1.5">
-      <Toast key={notice.words} notice={notice} onPress={onGone} />
+      <Toast key={notice.words} notice={notice} press={press} onPress={onGone} />
     </div>
   )
 }
