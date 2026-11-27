@@ -2,7 +2,7 @@ import { Holds } from "../../../../../../packages/kit/src/parts/holds/holds"
 import { gardenFactsOf } from "../../../../../../packages/view/src/fill"
 import type { HeldView, HoldingView, ListenerLine } from "../../../../../../packages/view/src/index"
 import { cx } from "../../../kit/icons"
-import { RoleChip } from "../../../regions/role-chip"
+import { RoleChip } from "../../../kit/role-chip"
 import { Reading, subjectOf, tendyIn, type Live } from "../../live"
 import { drawn, Named } from "../drawing"
 

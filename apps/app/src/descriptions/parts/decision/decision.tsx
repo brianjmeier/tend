@@ -8,7 +8,7 @@ import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../../asks/answe
 import { Sprite } from "../../../face/sprite"
 import { FIELD } from "../../../kit/field"
 import { Loader } from "../../../kit/loader"
-import { RoleChip } from "../../../regions/role-chip"
+import { RoleChip } from "../../../kit/role-chip"
 import { cx, Icon } from "../../../kit/icons"
 import { ownAskIn, Reading, type Live } from "../../live"
 import { FOCUS_RING } from "../../../kit/primitives"

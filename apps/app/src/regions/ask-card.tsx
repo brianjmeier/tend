@@ -7,7 +7,7 @@ import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, pressClass } from "../kit/primitives"
-import { RoleChip } from "./role-chip"
+import { RoleChip } from "../kit/role-chip"
 
 const FACT = "font-mono text-fact text-muted"
 

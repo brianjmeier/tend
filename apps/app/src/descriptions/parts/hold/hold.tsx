@@ -1,7 +1,7 @@
 import { Hold } from "../../../../../../packages/kit/src/parts/hold/hold"
 import type { AskWho } from "../../../../../../packages/view/src/index"
 import { Sprite } from "../../../face/sprite"
-import { RoleChip } from "../../../regions/role-chip"
+import { RoleChip } from "../../../kit/role-chip"
 import { Reading, whoIn, type Missing } from "../../live"
 import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { WaitsMark } from "../need/need"

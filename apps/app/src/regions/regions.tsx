@@ -31,7 +31,7 @@ import type {
 } from "../../../../packages/view/src/index"
 import { Sprite } from "../face/sprite"
 import { AskCard } from "./ask-card"
-import { RoleChip } from "./role-chip"
+import { RoleChip } from "../kit/role-chip"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../kit/menu"
@@ -936,4 +936,3 @@ export const RENDERS: Renders = {
   holds: Holds,
 }
 
-export { RoleChip }
