@@ -9,10 +9,10 @@ import { frame, openMenu } from "../../test-support/dom"
 import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
 import { markBeside, markOf } from "../../test-support/program-marks"
 import { renderOnTheMac } from "../../test-support/reach"
-import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
+import { fakeMeasure, type FakeMeasure } from "../../test-support/measure"
 import type { Notice } from "../kit/refusal"
+import type { Size } from "../kit/measure"
 import { TimersContext } from "../kit/timers"
-import { ScrollContext } from "../transcript/scroll"
 import { FallbackMaps, type KeptMap, type MapOffers } from "./fallbacks"
 
 afterEach(cleanup)
@@ -78,28 +78,44 @@ const kept = (...values: readonly unknown[]): readonly KeptMap[] => values.map((
 
 type Writes = (readonly Json[])[]
 
-const hostedWith = (maps: readonly KeptMap[], answer: Notice | null, scroll: FakeScroll) => {
+type Sizes = { readonly wide: number; readonly cardTall: (id: string) => number; readonly words: (text: string) => Size }
+
+const ESTIMATED = (text: string): Size => {
+  const width = Math.min(168, text.length * 6.4 + 14)
+  return { width, height: 6 + 15 * Math.max(1, Math.ceil((text.length * 6.4) / (width - 14))) }
+}
+
+const sized = (sizes: Sizes): FakeMeasure =>
+  fakeMeasure((element) => {
+    const id = element.getAttribute("data-card-at")
+    if (id !== null) return { width: 160, height: sizes.cardTall(id) }
+    if (element.hasAttribute("data-label-words")) return sizes.words(element.textContent!)
+    return { width: sizes.wide, height: 0 }
+  })
+
+const AS_ESTIMATED: Sizes = { wide: 640, cardTall: () => 104, words: ESTIMATED }
+
+const hostedWith = (maps: readonly KeptMap[], answer: Notice | null, measure: FakeMeasure) => {
   const writes: Writes = []
   const view = renderOnTheMac(
-    <ScrollContext.Provider value={scroll}>
-      <TimersContext.Provider value={manualClock(0)}>
-        <FallbackMaps
-          maps={maps}
-          offers={OFFERS}
-          picker={pickerHost(0, heldRecents([], []))}
-          write={async (own) => {
-            writes.push(own)
-            return answer
-          }}
-        />
-      </TimersContext.Provider>
-    </ScrollContext.Provider>,
+    <TimersContext.Provider value={manualClock(0)}>
+      <FallbackMaps
+        maps={maps}
+        offers={OFFERS}
+        picker={pickerHost(0, heldRecents([], []))}
+        measure={measure}
+        write={async (own) => {
+          writes.push(own)
+          return answer
+        }}
+      />
+    </TimersContext.Provider>,
   )
   return { view, writes }
 }
 
 const hosted = async (...values: readonly unknown[]) => {
-  const shown = hostedWith(kept(...values), null, fakeScroll())
+  const shown = hostedWith(kept(...values), null, sized(AS_ESTIMATED))
   await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
   return shown
 }
@@ -149,7 +165,7 @@ describe("the fallback editor hosted on its own", () => {
   })
 
   test("a map kept above says where with the words it is handed and has no presses", async () => {
-    const shown = hostedWith([{ value: DAILY as unknown as Json, keptAbove: "from Home" }], null, fakeScroll())
+    const shown = hostedWith([{ value: DAILY as unknown as Json, keptAbove: "from Home" }], null, sized(AS_ESTIMATED))
     await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
     const row = within(mapRow("accounts", "daily"))
     expect([row.getByText("from Home") !== null, row.queryByRole("button", { name: "Remove daily" }), row.queryAllByRole("button").filter((one) => one.hasAttribute("aria-haspopup"))]).toEqual([true, null, []])
@@ -157,7 +173,7 @@ describe("the fallback editor hosted on its own", () => {
   })
 
   test("a write refused says its words under the map", async () => {
-    hostedWith(kept(DAILY), { tone: "error", words: "the daemon refused it" }, fakeScroll())
+    hostedWith(kept(DAILY), { tone: "error", words: "the daemon refused it" }, sized(AS_ESTIMATED))
     await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
     await fromMenu(card(mapRow("accounts", "daily"), D), "Make it the start")
     await waitFor(() => expect(within(mapRow("accounts", "daily")).getByRole("alert").textContent).toBe("the daemon refused it"))
@@ -452,9 +468,7 @@ describe("a new map", () => {
 
 describe("under 400 wide", () => {
   test("each map is a list of its cards in order, with its lines and restore mark as sentences, and the same presses", async () => {
-    const scroll = fakeScroll()
-    scroll.wide = 380
-    const { writes } = hostedWith(kept(DAILY, CAREFUL), null, scroll)
+    const { writes } = hostedWith(kept(DAILY, CAREFUL), null, sized({ ...AS_ESTIMATED, wide: 380 }))
     await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
     const sentences = (row: HTMLElement): readonly string[] => [...row.querySelectorAll("[data-line-sentence],[data-restore-sentence]")].map((one) => one.textContent!)
     expect([mapRow("accounts", "daily").querySelector("[data-canvas]"), sentences(mapRow("accounts", "daily")), sentences(mapRow("models", "careful"))]).toEqual([
@@ -571,13 +585,13 @@ describe("no words cover a card's words or each other", () => {
     ],
   }
 
-  const drawnClear = (map: typeof TEN) => {
+  const drawnClear = (map: typeof TEN, tallOf: (id: string) => number) => {
     const canvas = mapRow("accounts", map.name).querySelector("[data-canvas]") as HTMLElement
-    const cardBoxes = [...canvas.querySelectorAll<HTMLElement>("[data-card-at]")].map((one) => boxOf(one, CARD_HEIGHT))
+    const cardBoxes = [...canvas.querySelectorAll<HTMLElement>("[data-card-at]")].map((one) => boxOf(one, tallOf(one.getAttribute("data-card-at")!)))
     const labels = [...canvas.querySelectorAll<HTMLElement>("[data-label-at]")].map((one) => boxOf(one, Number.parseFloat(one.style.height)))
     const wide = Number.parseFloat(canvas.style.width)
     const tall = Number.parseFloat(canvas.style.height)
-    const boxAt = (id: string): Box => boxOf(canvas.querySelector(`[data-card-at="${id}"]`) as HTMLElement, CARD_HEIGHT)
+    const boxAt = (id: string): Box => boxOf(canvas.querySelector(`[data-card-at="${id}"]`) as HTMLElement, tallOf(id))
     const under = [...canvas.querySelectorAll<SVGPathElement>("[data-line]")].flatMap((path) => {
       const line = map.lines[Number(path.getAttribute("data-line"))]!
       const others = map.cards.filter((one) => one.id !== line.from && one.id !== line.to).map((one) => ({ id: one.id, box: boxAt(one.id) }))
@@ -589,20 +603,22 @@ describe("no words cover a card's words or each other", () => {
       outside: labels.filter((one) => one.left < 0 || one.top < 0 || one.left + one.width > wide || one.top + one.height > tall),
       onCards: labels.filter((one) => cardBoxes.some((box) => crosses(one, box))),
       onLabels: labels.filter((one, at) => labels.some((other, index) => index !== at && crosses(one, other))),
+      cut: cardBoxes.filter((one) => one.top + one.height > tall),
       under,
     }
   }
-  const CLEAR = { count: 15 + 9, outside: [], onCards: [], onLabels: [], under: [] }
+  const CLEAR = { count: 15 + 9, outside: [], onCards: [], onLabels: [], cut: [], under: [] }
+  const SHORT = (): number => CARD_HEIGHT
 
   test("on a ten-card map as kept, every line's words and every restore mark's words sit inside the canvas, off every card and off each other, and no line passes under a card it does not join", async () => {
     await hosted(TEN)
-    expect(drawnClear(TEN)).toEqual(CLEAR)
+    expect(drawnClear(TEN, SHORT)).toEqual(CLEAR)
   })
 
   test("the same holds with a card dragged right beside another, and on the map tidied, which scrolls sideways inside its own canvas when wider than the pane", async () => {
     const beside = { ...TEN, cards: TEN.cards.map((one) => (one.id === "c5" ? { ...one, at: { x: 168, y: 160 } } : one)) }
     await hosted(beside)
-    expect(drawnClear(beside)).toEqual(CLEAR)
+    expect(drawnClear(beside, SHORT)).toEqual(CLEAR)
     cleanup()
     const { writes } = await hosted(TEN)
     await press(within(mapRow("accounts", "dense")).getByRole("button", { name: "Tidy dense" }))
@@ -610,13 +626,23 @@ describe("no words cover a card's words or each other", () => {
     const tidied = last(writes)[0] as unknown as typeof TEN
     await hosted(tidied)
     const canvas = mapRow("accounts", "dense").querySelector("[data-canvas]") as HTMLElement
-    expect([drawnClear(tidied), Number.parseFloat(canvas.style.width) > 640, canvas.parentElement!.hasAttribute("data-canvas-scroll")]).toEqual([CLEAR, true, true])
+    expect([drawnClear(tidied, SHORT), Number.parseFloat(canvas.style.width) > 640, canvas.parentElement!.hasAttribute("data-canvas-scroll")]).toEqual([CLEAR, true, true])
+  })
+
+  test("the same holds on cards measured taller than one another and a line whose words measure long, and the canvas is tall enough for its last row", async () => {
+    const tall: Readonly<Record<string, number>> = { c1: 212, c2: 136, c5: 180, c9: 248, c10: 196 }
+    const tallOf = (id: string): number => tall[id] ?? CARD_HEIGHT
+    const long = (text: string): Size => (text === "Too many requests (429)" ? { width: 168, height: 66 } : ESTIMATED(text))
+    hostedWith(kept(TEN), null, sized({ wide: 640, cardTall: tallOf, words: long }))
+    await waitFor(() => expect(mapRow("accounts", "dense")).not.toBeNull())
+    await act(async () => frame())
+    expect(drawnClear(TEN, tallOf)).toEqual(CLEAR)
+    const label = [...mapRow("accounts", "dense").querySelectorAll<HTMLElement>("[data-label-at]")].find((one) => one.textContent === "Too many requests (429)")!
+    expect([label.style.width, label.style.height]).toEqual(["168px", "66px"])
   })
 
   test("at 380 the same map is sentences under each card, none drawn over another", async () => {
-    const scroll = fakeScroll()
-    scroll.wide = 380
-    hostedWith(kept(TEN), null, scroll)
+    hostedWith(kept(TEN), null, sized({ ...AS_ESTIMATED, wide: 380 }))
     await waitFor(() => expect(mapRow("accounts", "dense")).not.toBeNull())
     expect([mapRow("accounts", "dense").querySelector("[data-canvas]"), mapRow("accounts", "dense").querySelectorAll("[data-line-sentence]").length]).toEqual([null, 15])
   })
