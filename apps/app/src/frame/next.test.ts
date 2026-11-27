@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
 import { TendyId } from "../../../../packages/protocol/src/index"
-import { fixture } from "../../../../packages/view/src/fake"
-import { nearestWaiting } from "./next"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import type { Data } from "../../../../packages/view/src/index"
+import { nearestWaiting as nearestIn } from "./next"
+
+const nearestWaiting = (data: Data, here: TendyId) => nearestIn({ data, now: FIXTURE_NOW, here, act: () => {} })
 
 const at = (id: string) => TendyId.spelled(id)
 
@@ -17,7 +20,13 @@ describe("the nearest thing that waits on you", () => {
     expect(nearest === null ? null : { asker: nearest.asker.name, inside: nearest.inside }).toEqual({ asker: "calm moth", inside: true })
   })
 
+  test("a name, a deletion or a refused call waits on you as a question does", () => {
+    const quiet = { ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: one.id === at("t-calm-moth") ? "moth two" : null })) }
+    const nearest = nearestWaiting(quiet, at("t-fern"))
+    expect(nearest === null ? null : nearest.asker.name).toBe("calm moth")
+  })
+
   test("with nothing waiting anywhere, none", () => {
-    expect(nearestWaiting({ ...fixture(), asks: [] }, at("t-fern"))).toBeNull()
+    expect(nearestWaiting({ ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null })) }, at("t-fern"))).toBeNull()
   })
 })

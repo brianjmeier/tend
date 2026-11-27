@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react"
 
-import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
+import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard } from "../../../../packages/view/src/fill"
 import { HOME_NAME, type Act, type Acts, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
@@ -94,6 +94,14 @@ export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
   })
   const waits = calls.filter((need) => need.on === "you")
   return [...asksUnder(live, id).map(neededOfAsk), ...named, ...deleting, ...waits, ...calls.filter((need) => need.on === "link")]
+}
+
+export const waitsOnYou = (live: Live, id: TendyId): boolean => needsUnder(live, id).some((need) => need.on === "you")
+
+export const waitersIn = (live: Live): readonly TendyId[] => {
+  const home = live.data.tendies.find((one) => one.parent === null)
+  if (home === undefined) return []
+  return [...new Set(needsUnder(live, home.id).flatMap((need) => (need.on === "you" ? [TendyId.spelled(need.asker)] : [])))]
 }
 
 export const openGarden = (live: Live, tendy: TendyId) => live.act({ kind: "open", subject: { kind: "tendy", tendy } })

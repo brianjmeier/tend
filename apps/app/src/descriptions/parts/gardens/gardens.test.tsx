@@ -55,6 +55,12 @@ test("a garden out of view with something waiting inside carries a mark, and the
   expect(away.getByRole("treeitem", { name: "fern" })).toBeTruthy()
 })
 
+test("a name proposed deep inside a garden marks it as waiting on you, as a question does", () => {
+  const data = fixture()
+  const naming = { ...data, asks: [], waiting: [], deletions: [], tendies: data.tendies.map((one) => ({ ...one, proposedName: one.id === at("t-calm-moth") ? "moth two" : null })) }
+  expect(tree(drawnLiveAt(GARDENS, naming, at("t-fern")).view).getByRole("treeitem", { name: "moss, waits on you" })).toBeTruthy()
+})
+
 test("the tree's keys: one stop, arrows walk it, left folds a garden and right unfolds it, and Enter steps in", () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
   const item = (name: string) => tree(view).getByRole("treeitem", { name })

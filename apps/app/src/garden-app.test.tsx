@@ -2183,7 +2183,7 @@ describe("next that needs you", () => {
   })
 
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
-    mounted({ stream: [{ ...fixture(), asks: [] }], script: NO_TRANSCRIPT })
+    mounted({ stream: [{ ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null })) }], script: NO_TRANSCRIPT })
     await stepped("fern")
     await act(async () => void fireEvent.click(next()))
     expect(dialog()?.textContent).toContain("Nothing anywhere else does either.")

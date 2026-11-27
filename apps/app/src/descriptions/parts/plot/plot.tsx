@@ -64,7 +64,11 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
           {grown.needs.slice(0, SHOWN_NEEDS).map((need) => (
             needs === "boxes" ? <NeedBox key={need.key} need={need} own={grown.tendy.id} live={live} /> : <NeedLine key={need.key} need={need} live={live} />
           ))}
-          {more > 0 ? <p className="m-0 px-0 py-1 text-meta text-muted">and {more} more inside</p> : null}
+          {more > 0 ? (
+            <button type="button" className="relative z-[1] m-0 cursor-pointer rounded-press border-0 bg-transparent px-0 py-1 text-left text-meta text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-focus" onClick={() => void openGarden(live, grown.tendy.id)}>
+              and {more} more inside
+            </button>
+          ) : null}
           {ties}
         </div>
       ) : null}

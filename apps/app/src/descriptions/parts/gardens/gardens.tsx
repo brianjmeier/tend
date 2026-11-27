@@ -9,7 +9,7 @@ import { Acting } from "../../../regions/acting"
 import { stepOf, treeLines, type ListedLine } from "../../../regions/lines"
 import { RowMenu, WaitingCount } from "../../../regions/regions"
 import { useGround } from "../../ground"
-import { asksUnder, pathTo, Reading, type Live } from "../../live"
+import { pathTo, Reading, waitsOnYou, type Live } from "../../live"
 import { drawn } from "../drawing"
 
 const NO_HOME = { words: "No garden is here yet.", id: null }
@@ -37,7 +37,7 @@ type Seen = { readonly live: Live; readonly path: ReadonlySet<TendyId>; readonly
 const parentOf = (seen: Seen, tendy: TendyId): TendyId | null => seen.live.data.tendies.find((one) => one.id === tendy)?.parent ?? null
 
 const marked = (seen: Seen, { row, depth }: ListedLine): boolean =>
-  depth > 0 && row.id !== seen.live.here && parentOf(seen, row.id) !== seen.live.here && !seen.path.has(row.id) && asksUnder(seen.live, row.id).length > 0
+  depth > 0 && row.id !== seen.live.here && parentOf(seen, row.id) !== seen.live.here && !seen.path.has(row.id) && waitsOnYou(seen.live, row.id)
 
 const opened = (seen: Seen, tendy: TendyId) => seen.live.act({ kind: "open", subject: tendy === seen.home ? { kind: "home" } : { kind: "tendy", tendy } })
 
