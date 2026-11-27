@@ -680,7 +680,7 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => gardenLine(MOSS))
     await menuOf(gardenLine(MOSS), "Archive")
     expect(callsTo(client, "tendies.end")).toEqual([{ tendy: MOSS, why: "Archived from its row's menu." }])
-    expect(strip()).toBeNull()
+    await waitFor(() => expect(strip()?.textContent).toContain("moss is archived."))
 
     await act(async () => {
       openMenu(within(gardenLine(MOSS)).getByRole("button", { name: "More" }))
@@ -713,7 +713,7 @@ describe("the garden shell on the daemon's data", () => {
       await frame()
     })
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
-    expect(strip()).toBeNull()
+    await waitFor(() => expect(strip()?.textContent).toContain("You answered tidal wren."))
     act(() => client.show({ ...fixture(), asks: fixture().asks.filter((each) => each.id !== ask.id) }))
     expect(region("asks").querySelector(`[data-ask="${ask.id}"]`)).toBeNull()
   })
@@ -2007,5 +2007,73 @@ describe("next that needs you", () => {
     await act(async () => void fireEvent.click(next()))
     expect(dialog()?.textContent).toContain("Nothing anywhere else does either.")
     expect(within(dialog()!).queryByRole("button", { name: /^Go there/ })).toBeNull()
+  })
+})
+
+describe("the toast's undo", () => {
+  const press = async (name: string): Promise<void> => {
+    await act(async () => {
+      fireEvent.click(within(strip()!).getByRole("button", { name }))
+      await frame()
+    })
+  }
+
+  test("a started Tendy's toast offers Call back, which archives it, and the archive's toast offers Restore, which brings it back", async () => {
+    const { client } = mounted({
+      script: {
+        ...NO_TRANSCRIPT,
+        "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }),
+        "tendies.end": () => answered({ kind: "done", done: { ended: true } }),
+        "tendies.restore": () => answered({ kind: "done", done: { restored: SPROUT } }),
+      },
+    })
+    await waitFor(() => gardenLine(MOSS))
+    fromTheBoardTendy("Spawn a Tendy")
+    const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
+    await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
+    await waitFor(() => expect(strip()?.textContent).toContain("Started a Tendy in Home."))
+    act(() => client.show({ ...fixture(), tendies: [...fixture().tendies, sprout] }))
+
+    await press("Call back")
+    expect(callsTo(client, "tendies.end")).toEqual([{ tendy: SPROUT, why: "Called back from the toast after it started." }])
+    await waitFor(() => expect(strip()?.textContent).toContain("sprout is archived."))
+
+    await press("Restore")
+    expect(callsTo(client, "tendies.restore")).toEqual([{ tendy: SPROUT }])
+  })
+
+  test("an answer's toast offers Take back, which tells the asker the person withdrew it", async () => {
+    const ask = fixture().asks[0]!
+    const { client } = mounted({
+      script: {
+        ...NO_TRANSCRIPT,
+        "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:00.000Z" }),
+        "tendies.say": () => answered({ kind: "done", done: { delivered: true } }),
+      },
+    })
+    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      await frame()
+    })
+    await waitFor(() => expect(strip()?.textContent).toContain("You answered tidal wren."))
+
+    await press("Take back")
+    expect(callsTo(client, "tendies.say")).toEqual([{ tendy: ask.from, words: 'I take back my answer to "Cap per endpoint, or per plan?". Treat it as unanswered, and ask me again if you still need it.', id: "id-1", goes: "now", files: [] }])
+    expect(strip()?.textContent).toContain("Told tidal wren you took the answer back.")
+  })
+
+  test("an archive from a row's menu offers Restore, and the toast still leaves on its own", async () => {
+    const { client, clock } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.end": () => answered({ kind: "done", done: { ended: true } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Archive")
+    expect(callsTo(client, "tendies.end")).toEqual([{ tendy: MOSS, why: "Archived from its row's menu." }])
+    await waitFor(() => expect(within(strip()!).getByRole("button", { name: "Restore" })).toBeDefined())
+    act(() => clock.advance(TOAST_MS))
+    expect(strip()).toBeNull()
   })
 })

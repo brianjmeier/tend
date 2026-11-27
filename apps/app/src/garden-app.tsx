@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, startedBy, type Answer, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
+import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
@@ -40,7 +40,7 @@ import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
-import { RefusalStrip, type Notice } from "./kit/refusal"
+import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/timers"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
@@ -148,6 +148,10 @@ const NOTHING_TOLD = (): void => {}
 type Nexting = { readonly kind: "closed" } | { readonly kind: "open"; readonly waiting: Waiting | null }
 
 const NOT_NEXTING: Nexting = { kind: "closed" }
+
+type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string } | { readonly kind: "takeBack"; readonly asker: TendyId; readonly question: string }
+
+type Toasted = { readonly notice: Notice; readonly undo: Undo | null }
 const SEATS_NOTHING = (): ReactNode => null
 
 const BESIDE_NARROW = "This pane is too narrow to open beside."
@@ -200,7 +204,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
   const now = useNow(clock, every)
-  const [notice, setNotice] = useState<Notice | null>(null)
+  const [toast, setToast] = useState<Toasted | null>(null)
+  const setNotice = useCallback((notice: Notice | null): void => setToast(notice === null ? null : { notice, undo: null }), [])
+  const offer = (notice: Notice, undo: Undo): void => setToast({ notice, undo })
   const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice, reads: offered.readDownloads })
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<TendyId | null>(null)
@@ -288,8 +294,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
-    if (act.kind === "archive") return archive(act.tendy)
-    if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, replies: act.replies }).then(answeredOrRefused)
+    if (act.kind === "archive") return archive(act.tendy, "Archived from its row's menu.")
+    if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, replies: act.replies }).then((called) => answeredWithUndo(act.ask, called))
     if (act.kind === "dismiss") return client.call("asks.dismiss", { ask: act.ask }).then(answeredOrRefused)
     if (act.kind === "keepName") return client.call("tendies.keepName", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropName") return client.call("tendies.dropName", { tendy: act.tendy }).then(saidOrThrown)
@@ -307,13 +313,37 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "lock") return client.call("boards.lock", { board }).then(changed(act.tendy))
   }
 
-  const archive = (tendy: TendyId): Promise<void> => {
+  const archive = (tendy: TendyId, why: string): Promise<void> => {
     const words = wordsOf("tendies.end", tendy)
+    const name = nameIn(data, tendy)
     tabs.close({ kind: "tendy", tendy })
     tabs.close({ kind: "terminal", tendy })
-    const answer = client.call("tendies.end", { tendy, why: "Archived from its row's menu." })
+    const answer = client.call("tendies.end", { tendy, why })
     archiving(tendy, answer.then(ended))
-    return answer.then((called) => setNotice(toldOf(called, words)))
+    return answer.then((called) => {
+      const told = toldOf(called, words)
+      if (told !== null) return setNotice(told)
+      offer({ words: `${name} is archived.`, tone: "info" }, { kind: "restore", tendy, name })
+    })
+  }
+
+  const answeredWithUndo = (ask: AskId, called: Answered | Refused | Waits): void => {
+    answeredOrRefused(called)
+    const found = data.asks.find((one) => one.id === ask)
+    if (found === undefined || outcomeOf(called).kind !== "answer") return
+    offer({ words: `You answered ${nameIn(data, found.from)}.`, tone: "info" }, { kind: "takeBack", asker: found.from, question: found.questions.map((one) => one.question).join(" ") })
+  }
+
+  const takeBack = (asker: TendyId, question: string): void => {
+    const words = `I take back my answer to "${question}". Treat it as unanswered, and ask me again if you still need it.`
+    const name = nameIn(data, asker)
+    void client.call("tendies.say", { tendy: asker, words, id: SayId.spelled(ids.mint()), goes: "now", files: [] }).then((called) => setNotice(toldOf(called, wordsOf("tendies.say", asker)) ?? { words: `Told ${name} you took the answer back.`, tone: "info" }))
+  }
+
+  const pressOf = (undo: Undo): ToastPress => {
+    if (undo.kind === "callBack") return { word: "Call back", glyph: "archive", onPress: () => void archive(undo.tendy, "Called back from the toast after it started.") }
+    if (undo.kind === "restore") return { word: "Restore", glyph: "restore", onPress: () => restoreFrom(undo.tendy, undo.name, () => {}) }
+    return { word: "Take back", glyph: "undo", onPress: () => takeBack(undo.asker, undo.question) }
   }
 
   const toggle = useRef(() => {})
@@ -430,8 +460,13 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       return { kind: "started" }
     }
     const started = outcome.kind === "answer" ? startedBy(outcome.answer) : null
-    if (started === null) setRefusal("The daemon did not name the Tendy it started.")
-    else tabs.open({ kind: "tendy", tendy: started })
+    if (started === null) {
+      setRefusal("The daemon did not name the Tendy it started.")
+      return { kind: "started" }
+    }
+    tabs.open({ kind: "tendy", tendy: started })
+    const where = nameIn(data, parent.id)
+    offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy: started })
     return { kind: "started" }
   }
 
@@ -583,7 +618,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           onOpenAll={() => tabs.open({ kind: "home" })}
         />
       )}
-      <RefusalStrip notice={notice} onGone={() => setNotice(null)} />
+      <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
     </div>
   )
 }
