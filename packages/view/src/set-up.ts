@@ -224,7 +224,7 @@ const hasRung = (ladder: { readonly [key: string]: Json }): boolean => listOf(la
 
 const asMaps = (item: Json): readonly Json[] => {
   const read = keptFallbacksOf(pickedCredential, samePicked)(item)
-  return read.kind === "decoded" ? (read.value.maps as unknown as readonly Json[]) : [item]
+  return read.kind === "decoded" ? read.value.maps : [item]
 }
 
 export const homeRuns = (programs: Json, ladders: Json): boolean => listedEntries(programs).some((one) => one["on"] === true) && listedEntries(ladders).some(hasRung)
@@ -235,7 +235,7 @@ export const laddersFor = (ladders: Json, program: string): Json | null => {
   if (listedEntries(ladders).some(hasRung)) return null
   const others = listOf(ladders).filter((one) => !isRecord(one) || (one as { readonly [key: string]: Json })["name"] !== MAIN)
   const main = pairOfChain(MAIN, [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN, model: null, effort: null }], [REST], samePicked)
-  return [...others.flatMap(asMaps), ...(main as unknown as readonly Json[])]
+  return [...others.flatMap(asMaps), ...main]
 }
 
 const lineOf = (reads: SetUpReads, adapter: string, machine: string, path: string): Pick<ProgramLine, "added" | "programs" | "ladders"> => {

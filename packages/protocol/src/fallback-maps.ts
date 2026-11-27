@@ -200,7 +200,7 @@ const modelCards = (models: readonly Model[]): readonly ModelCard[] => models.ma
 
 const unique = <T>(items: readonly T[], same: (a: T, b: T) => boolean): readonly T[] => items.filter((one, at) => items.findIndex((other) => same(one, other)) === at)
 
-const sameLine = <On>(a: LineOn<On>, b: LineOn<On>): boolean => a.from === b.from && a.on === b.on && a.to === b.to
+export const sameLine = <On>(a: LineOn<On>, b: LineOn<On>): boolean => a.from === b.from && a.on === b.on && a.to === b.to
 
 export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read<C> => {
   const gathered = gather(ladder.rungs, same, () => ladder.returnOnReset)

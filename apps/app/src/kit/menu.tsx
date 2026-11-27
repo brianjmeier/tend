@@ -127,29 +127,19 @@ export function MenuButton({ items, label, size, box, width, disabled }: { reado
 }
 
 export function PressMenu({ kind, items, label, menuLabel, word, glyph, width }: { readonly kind: PressKind; readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly word: string; readonly glyph: ReactNode; readonly width: number }) {
-  const [open, setOpen] = useState(false)
   return (
-    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <BaseMenu.Trigger type="button" aria-label={label} className={cx(pressClass(kind), open && "bg-selected")}>
-        {glyph}
-        {word}
-      </BaseMenu.Trigger>
-      <BaseMenu.Portal>
-        <BaseMenu.Positioner side="bottom" align="start" sideOffset={0} collisionPadding={8} collisionAvoidance={{ side: "shift", align: "shift" }} className="z-[var(--z-menu)]">
-          <BaseMenu.Popup aria-label={menuLabel} aria-labelledby={undefined} className={cx(POPUP, "bg-surface")} style={{ width }}>
-            <MenuRows items={items} />
-          </BaseMenu.Popup>
-        </BaseMenu.Positioner>
-      </BaseMenu.Portal>
-    </BaseMenu.Root>
+    <MenuPress items={items} label={label} menuLabel={menuLabel} describedBy={null} width={width} className={pressClass(kind)}>
+      {glyph}
+      {word}
+    </MenuPress>
   )
 }
 
-export function MenuPress({ items, label, menuLabel, describedBy, className, width, children }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly describedBy: string; readonly className: string; readonly width: number; readonly children: ReactNode }) {
+export function MenuPress({ items, label, menuLabel, describedBy, className, width, children }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly describedBy: string | null; readonly className: string; readonly width: number; readonly children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <BaseMenu.Trigger type="button" aria-label={label} aria-describedby={describedBy} className={cx(className, open && "bg-selected")}>
+      <BaseMenu.Trigger type="button" aria-label={label} aria-describedby={describedBy ?? undefined} className={cx(className, open && "bg-selected")}>
         {children}
       </BaseMenu.Trigger>
       <BaseMenu.Portal>

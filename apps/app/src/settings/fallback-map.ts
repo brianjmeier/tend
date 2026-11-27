@@ -8,7 +8,7 @@ import {
   limitsReportedBy,
   pickedCredential,
   samePicked,
-  sameTarget,
+  sameLine,
   type AccountCard,
   type AccountCondition,
   type AccountsMap,
@@ -42,8 +42,6 @@ const LANE = 48
 
 export const readKept = keptFallbacksOf(pickedCredential, samePicked)
 
-export const itemOf = (map: ShownItem): Json => map as unknown as Json
-
 const RESTORED_WORDS: Readonly<Record<AccountCondition, string | null>> = {
   "five-hour": "5h limit restored",
   weekly: "Weekly limit restored",
@@ -76,26 +74,34 @@ const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly stri
 
 export const accountConditions = (kind: string): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => !isLimit(on) || (limitsReportedBy(kind) as readonly string[]).includes(on))
 
-export { sameTarget }
-
 type Placed = { readonly id: CardId; readonly at: Place }
 
-const placedOf = (map: ShownItem): readonly Placed[] => map.cards
+const cardAt = (map: ShownItem, id: CardId): Placed | null => map.cards.find((one) => one.id === id) ?? null
 
-const linesIn = (map: ShownItem): readonly ShownLine[] => map.lines
+const placedBy =
+  (placeOf: (one: Placed) => Place | null) =>
+  <T extends Placed>(cards: readonly T[]): readonly T[] =>
+    cards.flatMap((one) => {
+      const at = placeOf(one)
+      return at === null ? [] : [{ ...one, at }]
+    })
 
-const cardAt = (map: ShownItem, id: CardId): Placed | null => placedOf(map).find((one) => one.id === id) ?? null
+const withCards = (map: ShownItem, placeOf: (one: Placed) => Place | null): ShownItem => {
+  if (map.kind === "accounts") return { ...map, cards: placedBy(placeOf)(map.cards) }
+  return { ...map, cards: placedBy(placeOf)(map.cards) }
+}
 
-const withCards = <M extends ShownItem>(map: M, cards: readonly Placed[]): M => ({ ...map, cards }) as M
+const withLines = (map: ShownItem, lines: readonly ShownLine[]): ShownItem => {
+  if (map.kind === "models") return { ...map, lines: lines.flatMap((one) => (one.on === "security-blocker" ? [{ ...one, on: one.on }] : [])) }
+  return { ...map, lines: lines.flatMap((one) => (one.on === "security-blocker" ? [] : [{ ...one, on: one.on }])) }
+}
 
-const withLines = <M extends ShownItem>(map: M, lines: readonly ShownLine[]): M => ({ ...map, lines }) as M
-
-const touched = (map: ShownItem, id: CardId): boolean => linesIn(map).some((line) => line.from === id || line.to === id)
+const touched = (map: ShownItem, id: CardId): boolean => map.lines.some((line) => line.from === id || line.to === id)
 
 const tops = (map: ShownItem): readonly CardId[] => {
-  const ids = placedOf(map).map((one) => one.id)
+  const ids = map.cards.map((one) => one.id)
   const start = map.start !== null && ids.includes(map.start) ? [map.start] : []
-  const roots = ids.filter((id) => id !== map.start && touched(map, id) && !linesIn(map).some((line) => line.to === id))
+  const roots = ids.filter((id) => id !== map.start && touched(map, id) && !map.lines.some((line) => line.to === id))
   return [...start, ...roots]
 }
 
@@ -106,7 +112,7 @@ const levelsOf = (map: ShownItem): readonly (readonly CardId[])[] => {
   const levels: CardId[][] = [[...first]]
   let level: readonly CardId[] = first
   while (level.length > 0) {
-    const next = level.flatMap((from) => linesIn(map).filter((line) => line.from === from).map((line) => line.to))
+    const next = level.flatMap((from) => map.lines.filter((line) => line.from === from).map((line) => line.to))
     const fresh = next.filter((to, at) => !seen.has(to) && next.indexOf(to) === at && cardAt(map, to) !== null)
     for (const one of fresh) seen.add(one)
     if (fresh.length > 0) levels.push(fresh)
@@ -117,20 +123,20 @@ const levelsOf = (map: ShownItem): readonly (readonly CardId[])[] => {
 
 export const idsInOrder = (map: ShownItem): readonly CardId[] => {
   const reached = levelsOf(map).flat()
-  return [...reached, ...placedOf(map).map((one) => one.id).filter((id) => !reached.includes(id))]
+  return [...reached, ...map.cards.map((one) => one.id).filter((id) => !reached.includes(id))]
 }
 
 const ORDINALS = ["first", "second", "third", "fourth", "fifth"]
 
 export const rankOf = (map: ShownItem, at: number): string | null => {
-  const line = linesIn(map)[at]!
-  const same = linesIn(map).flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
+  const line = map.lines[at]!
+  const same = map.lines.flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
   return same.length < 2 ? null : (ORDINALS[same.indexOf(at)] ?? `number ${same.indexOf(at) + 1}`)
 }
 
-export const lineAt = (map: ShownItem, at: number): ShownLine => linesIn(map)[at]!
+export const lineAt = (map: ShownItem, at: number): ShownLine => map.lines[at]!
 
-const freeSpot = (map: ShownItem): Place => ({ x: CARD_STEP_X, y: placedOf(map).length === 0 ? 0 : Math.max(...placedOf(map).map((one) => one.at.y)) + CARD_STEP_Y })
+const freeSpot = (map: ShownItem): Place => ({ x: CARD_STEP_X, y: map.cards.length === 0 ? 0 : Math.max(...map.cards.map((one) => one.at.y)) + CARD_STEP_Y })
 
 const freshId = (map: ShownItem, prefix: string): CardId => {
   for (let n = 1; ; n += 1) {
@@ -149,34 +155,34 @@ export const addModel = (map: ShownModels, target: ModelTarget, effort: ShownMod
   return { ...map, start: map.start ?? id, cards: [...map.cards, { id, target, effort, at: freeSpot(map) }] }
 }
 
-export const changeAccount = (map: ShownAccounts, id: CardId, change: Partial<Omit<ShownAccount, "id" | "at">>): ShownAccounts => ({ ...map, cards: map.cards.map((one) => (one.id === id ? { ...one, ...change } : one)) })
+export const changeAccount = (map: ShownAccounts, id: CardId, change: (card: ShownAccount) => ShownAccount): ShownAccounts => ({ ...map, cards: map.cards.map((one) => (one.id === id ? { ...change(one), id: one.id, at: one.at } : one)) })
 
 export const changeModel = (map: ShownModels, id: CardId, change: Pick<ShownModel, "target" | "effort">): ShownModels => ({ ...map, cards: map.cards.map((one) => (one.id === id ? { ...one, ...change } : one)) })
 
-export const placeCard = <M extends ShownItem>(map: M, id: CardId, at: Place): M => withCards(map, placedOf(map).map((one) => (one.id === id ? { ...one, at } : one)))
+export const placeCard = (map: ShownItem, id: CardId, at: Place): ShownItem => withCards(map, (one) => (one.id === id ? at : one.at))
 
-export const removeCard = <M extends ShownItem>(map: M, id: CardId, nextStart: CardId | null): M =>
+export const removeCard = (map: ShownItem, id: CardId, nextStart: CardId | null): ShownItem =>
   withLines(
-    withCards({ ...map, start: map.start === id ? nextStart : map.start }, placedOf(map).filter((one) => one.id !== id)),
-    linesIn(map).filter((line) => line.from !== id && line.to !== id),
+    withCards({ ...map, start: map.start === id ? nextStart : map.start }, (one) => (one.id === id ? null : one.at)),
+    map.lines.filter((line) => line.from !== id && line.to !== id),
   )
 
-export const addLine = <M extends ShownItem>(map: M, line: ShownLine): M => withLines(map, [...linesIn(map), line])
+export const addLine = (map: ShownItem, line: ShownLine): ShownItem => withLines(map, [...map.lines, line])
 
-export const withLine = <M extends ShownItem>(map: M, at: number, line: ShownLine): M => withLines(map, linesIn(map).map((one, index) => (index === at ? line : one)))
+export const withLine = (map: ShownItem, at: number, line: ShownLine): ShownItem => withLines(map, map.lines.map((one, index) => (index === at ? line : one)))
 
-export const removeLine = <M extends ShownItem>(map: M, at: number): M => withLines(map, linesIn(map).filter((_, index) => index !== at))
+export const removeLine = (map: ShownItem, at: number): ShownItem => withLines(map, map.lines.filter((_, index) => index !== at))
 
-export const retimed = <M extends ShownItem>(map: M, at: number, step: -1 | 1): M => {
+export const retimed = (map: ShownItem, at: number, step: -1 | 1): ShownItem => {
   const line = lineAt(map, at)
-  const same = linesIn(map).flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
+  const same = map.lines.flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
   const other = same[same.indexOf(at) + step]
   if (other === undefined) return map
-  const swapped: Readonly<Record<number, ShownLine>> = { [at]: linesIn(map)[other]!, [other]: line }
-  return withLines(map, linesIn(map).map((one, index) => swapped[index] ?? one))
+  const swapped: Readonly<Record<number, ShownLine>> = { [at]: map.lines[other]!, [other]: line }
+  return withLines(map, map.lines.map((one, index) => swapped[index] ?? one))
 }
 
-const hasLine = (map: ShownItem, line: ShownLine): boolean => linesIn(map).some((one) => one.from === line.from && one.on === line.on && one.to === line.to)
+const hasLine = (map: ShownItem, line: ShownLine): boolean => map.lines.some((one) => sameLine<Condition>(one, line))
 
 export const offeredTargets = (map: ShownItem, from: CardId, on: Condition): readonly CardId[] => idsInOrder(map).filter((to) => to !== from && !hasLine(map, { from, on, to }))
 
@@ -192,7 +198,7 @@ const down = (value: number): number => Math.floor(value / SNAP) * SNAP
 const rowAcross = (row: readonly CardId[], gutterOf: (id: CardId) => number): readonly number[] =>
   row.reduce<number[]>((xs, id, at) => [...xs, at === 0 ? 0 : xs[at - 1]! + CARD_WIDTH + LANE + gutterOf(id)], [])
 
-export const tidy = <M extends ShownItem>(map: M, gutterOf: (id: CardId) => number): M => {
+export const tidy = (map: ShownItem, gutterOf: (id: CardId) => number): ShownItem => {
   const reached = levelsOf(map)
   const left = idsInOrder(map).filter((id) => !reached.flat().includes(id))
   const rows = [...reached, ...(left.length === 0 ? [] : [left])]
@@ -201,7 +207,7 @@ export const tidy = <M extends ShownItem>(map: M, gutterOf: (id: CardId) => numb
   const widest = Math.max(0, ...spans)
   const places = new Map(rows.flatMap((row, at) => row.map((id, column) => [id, { x: down((widest - spans[at]!) / 2) + across[at]![column]!, y: at * CARD_STEP_Y }] as const)))
   const shift = Math.ceil(Math.max(0, ...[...places.entries()].map(([id, at]) => gutterOf(id) - at.x)) / SNAP) * SNAP
-  return withCards(map, placedOf(map).map((one) => ({ ...one, at: { x: places.get(one.id)!.x + shift, y: places.get(one.id)!.y } })))
+  return withCards(map, (one) => ({ x: places.get(one.id)!.x + shift, y: places.get(one.id)!.y }))
 }
 
 export const keptPlace = (shown: Place): Place => ({ x: Math.max(0, Math.round(shown.x / SNAP) * SNAP), y: Math.max(0, Math.round(shown.y / SNAP) * SNAP) })

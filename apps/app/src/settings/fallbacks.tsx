@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react"
 
-import { accountCardWords, appliesClash, CONDITION_WORDS, modelOfTarget, targetOf, credentialWords, LadderName, MAP_KIND_WORDS, SettingId, type CardId, type Json, type MapApplies, type ModelTarget, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
@@ -19,7 +19,6 @@ import {
   changeModel,
   conditionsBetween,
   idsInOrder,
-  itemOf,
   lineAt,
   offeredTargets,
   placeCard,
@@ -29,7 +28,6 @@ import {
   removeLine,
   restoreOf,
   retimed,
-  sameTarget,
   tidy,
   withLine,
   type Condition,
@@ -320,7 +318,7 @@ function ConnectPanel({ map, panel, drawn, onStep, onCancel }: { readonly map: S
   )
 }
 
-function LinePanel<M extends ShownItem>({ map, at, drawn, onWrite, onDone }: { readonly map: M; readonly at: number; readonly drawn: Drawn; readonly onWrite: (next: M) => void; readonly onDone: () => void }) {
+function LinePanel({ map, at, drawn, onWrite, onDone }: { readonly map: ShownItem; readonly at: number; readonly drawn: Drawn; readonly onWrite: (next: ShownItem) => void; readonly onDone: () => void }) {
   const line = lineAt(map, at)
   const rank = rankOf(map, at)
   const earlier = retimed(map, at, -1)
@@ -464,7 +462,7 @@ const ADD_CARD_WORDS: Readonly<Record<Kind, string>> = { accounts: "Add an accou
 function ServedFor({ map, id, seen, picker, onDone, onWrite }: { readonly map: ShownAccounts; readonly id: CardId; readonly seen: Seen; readonly picker: PickerHost; readonly onDone: () => void; readonly onWrite: (next: ShownAccounts) => void }) {
   const card = map.cards.find((one) => one.id === id)
   if (card === undefined) return null
-  return <ServedPanel card={card} seen={seen} picker={picker} onDone={onDone} onServe={(serves) => onWrite(changeAccount(map, card.id, { serves }))} />
+  return <ServedPanel card={card} seen={seen} picker={picker} onDone={onDone} onServe={(serves) => onWrite(changeAccount(map, card.id, (one) => ({ ...one, serves })))} />
 }
 
 function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
@@ -518,7 +516,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
           [
             { kind: "glyph", label: "Change account…", icon: "pencil", onSelect: () => setPanel({ kind: "account", card: id }) },
             { kind: "glyph", label: "Models served…", icon: "check", onSelect: () => setPanel({ kind: "served", card: id }) },
-            { kind: "marked", label: "Restore here", mark: <Icon name="up" size={13} />, chosen: card.restore, onSelect: () => void written(changeAccount(accounts, id, { restore: !card.restore })) },
+            { kind: "marked", label: "Restore here", mark: <Icon name="up" size={13} />, chosen: card.restore, onSelect: () => void written(changeAccount(accounts, id, (one) => ({ ...one, restore: !one.restore }))) },
           ],
           () => connect(id, null),
           starting(id),
@@ -555,7 +553,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   }
   const accountPicked = (card: CardId | null, choice: AccountChoice): void => {
     if (map.kind !== "accounts") return
-    void written(card === null ? addAccount(map, choice.program, choice.credential, everyModel(choice.program, entries)) : changeAccount(map, card, choice))
+    void written(card === null ? addAccount(map, choice.program, choice.credential, everyModel(choice.program, entries)) : changeAccount(map, card, (one) => ({ ...one, program: choice.program, credential: choice.credential })))
   }
   const pickedPanel = panel?.kind === "model" ? panel : null
   const accountAsked = (card: CardId | null): string => (card === null ? `Which account ${map.name} adds` : `Which account ${words(card)} becomes`)
@@ -730,7 +728,7 @@ const readRows = (maps: readonly KeptMap[]): { readonly read: readonly Read[]; r
     return {
       kind: "maps",
       rows: decoded.value.maps.map((map) => {
-        if (mine) own.push(itemOf(map))
+        if (mine) own.push(map)
         return { map, at: mine ? own.length - 1 : null, keptAbove: kept.keptAbove, inexact: decoded.value.inexact, clash: null }
       }),
     }
@@ -816,7 +814,7 @@ function Group({ kind, rows, offers, picker, measure, seen, everythingTaken, sav
 
 const withItem = (own: readonly Json[], at: number, next: ShownItem | null): readonly Json[] => {
   if (next === null) return own.filter((_, index) => index !== at)
-  return own.map((one, index) => (index === at ? itemOf(next) : one))
+  return own.map((one, index) => (index === at ? next : one))
 }
 
 export function FallbackMaps({ maps, offers, picker, measure, write }: FallbackMapsProps): ReactNode {
@@ -837,7 +835,7 @@ export function FallbackMaps({ maps, offers, picker, measure, write }: FallbackM
   }
   const save = (at: number, next: ShownItem | null): Promise<Notice | null> => written(withItem(own, at, next))
   const removing = (at: number | null): (() => void) | null => (at === null ? null : () => void written(withItem(own, at, null)))
-  const add = (map: ShownItem): Promise<Notice | null> => written([...own, itemOf(map)])
+  const add = (map: ShownItem): Promise<Notice | null> => written([...own, map])
   const everything = (kind: Kind): boolean => rows.some((row) => row.map.kind === kind && row.map.applies.kind === "everything")
   return (
     <div className="contents">
