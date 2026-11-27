@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -9,7 +9,7 @@ import { NONE } from "../../../packages/programs/src/index"
 import { reviewerLadders } from "../../../packages/view/src/safety-setup"
 import { realWorld } from "../../../packages/world/src/real"
 import type { World } from "../../../packages/world/src/index"
-import { compose, NO_MODEL_SETTINGS, SAFETY_ASKED_MARK } from "./compose"
+import { compose, NO_MODEL_SETTINGS } from "./compose"
 import { diagnostics } from "./diagnostics/index"
 import { ISOLATE_FLAG } from "./isolate/index"
 import type { Build } from "./loader/index"
@@ -100,35 +100,46 @@ const until = async <T>(look: () => T, holds: (seen: T) => boolean): Promise<T> 
   return look()
 }
 
-describe("Safety on a Home where nobody chose it", () => {
-  test("a new Home with nothing written lets every call through, and still does after the daemon starts again", async () => {
+const safetyAtHome = async (daemon: Daemon): Promise<readonly [boolean, Json]> => {
+  const listed = (await rpc(daemon, "settings.list", daemon.app, {})) as readonly { readonly setting: { readonly id: string; readonly value: Json }; readonly chosen: boolean }[]
+  const safety = listed.find((one) => one.setting.id === "gate.safety")!
+  return [safety.chosen, safety.setting.value]
+}
+
+describe("Safety on a Home where the person chose nothing", () => {
+  test("a new Home has Lets every call through chosen for it when it starts, so a call passes, and still does after the daemon starts again", async () => {
     const under = await scratch()
     const first = await withHome(await openedOn(under))
+    const chosen = await safetyAtHome(first)
     const before = await poisoned(first)
     await first.stop()
     const again = await openedOn(under)
     const after = await poisoned(again)
+    const still = await safetyAtHome(again)
     await again.stop()
+    expect([chosen, still]).toEqual([[true, "yolo"], [true, "yolo"]])
     expect([before, after]).toEqual([RUNS_UNJUDGED, RUNS_UNJUDGED.replace('["poison"]', '["poison","poison"]')])
   })
 
-  test("a Home that ran before Safety was asked in first run, with nothing written, still reviews each call once the daemon starts again", async () => {
+  test("a Home whose folder holds no Safety value reviews each call after the daemon starts again, and nothing is written for it", async () => {
     const under = await scratch()
     const earlier = await withHome(await openedOn(under))
+    await written(earlier, "gate.safety", null)
     await earlier.stop()
-    await rm(join(under, SAFETY_ASKED_MARK))
+    const held = await readdir(under)
     const again = await openedOn(under)
     const judged = await poisoned(again)
+    const safety = await safetyAtHome(again)
     await again.stop()
     expect(judged).toContain(REFUSED)
+    expect([safety, await readdir(under)]).toEqual([[false, "reviewing"], held])
   })
 
-  test("a Home that ran before and chose to let calls through keeps that", async () => {
+  test("a Home that chose to let calls through keeps that after the daemon starts again", async () => {
     const under = await scratch()
     const earlier = await withHome(await openedOn(under))
     await written(earlier, "gate.safety", "yolo")
     await earlier.stop()
-    await rm(join(under, SAFETY_ASKED_MARK))
     const again = await openedOn(under)
     const judged = await poisoned(again)
     await again.stop()
