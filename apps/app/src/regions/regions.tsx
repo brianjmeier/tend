@@ -696,9 +696,10 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
   )
 }
 
+const NOTHING_LISTED = "Nothing is listed here yet."
+
 function BoundList({ title, view }: { readonly title: string | null; readonly view: ListView }) {
   const act = usePresses().send
-  if (view.items.length === 0) return null
   return (
     <>
       <RegionHeading title={title} count={view.items.length} voice="quiet" end={view.from === title ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${view.from}`}</span>} />
@@ -707,6 +708,7 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
           {view.unpressed}
         </p>
       )}
+      {view.items.length === 0 ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
       {view.items.map((item) => (
         <ListRow key={item.id} item={item} on={view.on} onOpen={(tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } })} />
       ))}
