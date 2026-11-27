@@ -17,6 +17,7 @@ const noDaemon: Plugin = {
 
 export default defineConfig({
   root,
+  publicDir: `${repository}apps/app/public`,
   cacheDir: `${repository}.cache/tend/vite-kit`,
   plugins: [noDaemon, tailwindcss(), react()],
   resolve: { alias: { "@openuidev/devtools": `${repository}apps/app/src/descriptions/no-devtools.ts` } },
