@@ -102,7 +102,7 @@ function PlaceStep({ shown, onChoose, onPress, onLetGo, onRetry, pressed }: {
       )}
       <div className="flex flex-col items-start gap-2">
         <button type="button" className={pressClass("primary")} disabled={pressed.kind === "busy" || press.kind === "wait"} onClick={onPress}>
-          <Icon name={press.kind === "connect" ? "machine" : "leaf"} size={14} />
+          <Icon name={press.kind === "connect" ? "machine" : "sprout"} size={14} />
           {press.words}
         </button>
         {pressed.kind === "refused" ? (
