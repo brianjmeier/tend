@@ -1,12 +1,10 @@
-import type { z } from "zod/v4"
-
 import { Switch } from "../../../../../../packages/kit/src/parts/switch/switch"
 import { Switch as Flip } from "../../../kit/switch"
-import { drawn } from "../drawing"
-import { FieldRow, useHeld, useSet } from "../fields"
+import { drawn, type PropsOf, type Setting } from "../drawing"
+import { FieldRow, useHeld } from "../fields"
 
-function Flipped({ name, on, does }: z.infer<typeof Switch.props>) {
-  const set = useSet(name, does)
+function Flipped({ name, on, does, set: setting }: PropsOf<typeof Switch> & { readonly set: Setting }) {
+  const set = setting(does)
   const [held, setHeld] = useHeld(on)
   return (
     <FieldRow name={name}>
@@ -22,4 +20,4 @@ function Flipped({ name, on, does }: z.infer<typeof Switch.props>) {
   )
 }
 
-export const DrawnSwitch = drawn(Switch, ({ props }) => <Flipped {...props} />)
+export const DrawnSwitch = drawn(Switch, ({ props, set }) => <Flipped {...props} set={set} />)

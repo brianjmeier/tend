@@ -1,15 +1,15 @@
-import { useTriggerAction } from "@openuidev/react-lang"
 import { useId, useState, type KeyboardEvent } from "react"
-import type { z } from "zod/v4"
 
 import { compareMatches, labelParts, searchScorer, type SearchMatch } from "../../../../../../packages/view/src/search-match"
+import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { Combobox } from "../../../../../../packages/kit/src/parts/combobox/combobox"
 import { Icon } from "../../../kit/icons"
 import { PaletteRow } from "../../../kit/palette"
 import { Kbd } from "../../../kit/primitives"
-import { drawn } from "../drawing"
-import { heldPresses, type HeldPress } from "../menu/held-presses"
+import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { Cover } from "../overlay/covering"
+
+type HeldPress = PropsOf<typeof Press>
 
 const NOTHING_BY_THAT_NAME = "Nothing by that name."
 
@@ -33,13 +33,12 @@ const movedTo = (at: number | null, count: number, step: 1 | -1): number | null 
 
 const STEPS: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 }
 
-function Narrowing({ name, closes, children }: z.infer<typeof Combobox.props>) {
-  const trigger = useTriggerAction()
+function Narrowing({ name, closes, presses, press: pressing }: Pick<PropsOf<typeof Combobox>, "name" | "closes"> & { readonly presses: readonly HeldPress[]; readonly press: Pressing }) {
   const [query, setQuery] = useState("")
   const [at, setAt] = useState<number | null>(null)
   const list = useId()
-  const shown = narrowed(heldPresses(Combobox.holds, children), query)
-  const press = (one: HeldPress) => void trigger(one.word, undefined, one.does)
+  const shown = narrowed(presses, query)
+  const press = (one: HeldPress) => pressing(one.does)()
   const rowId = (index: number) => `${list}-${index}`
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const step = STEPS[event.key]
@@ -54,7 +53,7 @@ function Narrowing({ name, closes, children }: z.infer<typeof Combobox.props>) {
     if (chosen !== undefined) press(chosen.press)
   }
   return (
-    <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-full max-w-[620px] overflow-hidden" onClose={() => void trigger(name, undefined, closes)}>
+    <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-full max-w-[620px] overflow-hidden" onClose={pressing(closes)}>
       <div className="flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink">
         <span className="text-muted">
           <Icon name="search" size={16} />
@@ -106,4 +105,6 @@ function Narrowing({ name, closes, children }: z.infer<typeof Combobox.props>) {
   )
 }
 
-export const DrawnCombobox = drawn(Combobox, ({ props }) => <Narrowing {...props} />)
+export const DrawnCombobox = drawn(Combobox, ({ props, kept, press }) => (
+  <Narrowing name={props.name} closes={props.closes} presses={kept(props.children, Press).map((one) => one.props)} press={press} />
+))

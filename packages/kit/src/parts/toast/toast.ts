@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { Do } from "../../do"
+import { Do } from "../../language"
 import { lines, part, words } from "../../part"
 import { GLYPHS } from "../press/press"
 import { SIGNED } from "./toast.signature"

@@ -1,10 +1,8 @@
-import { useTriggerAction } from "@openuidev/react-lang"
 import { useEffect, useState } from "react"
-import type { z } from "zod/v4"
 
 import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
 import { cx, Icon } from "../../../kit/icons"
-import { drawn } from "../drawing"
+import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { PRESS_SHAPE } from "../press/press"
 import { useInBox } from "../overlay/covering"
 
@@ -12,8 +10,7 @@ const DISMISS = "Dismiss"
 
 const TOAST_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-toast-focus focus-visible:outline-offset-0"
 
-function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props>) {
-  const trigger = useTriggerAction()
+function Toasted({ said, word, glyph, does, closes, press }: PropsOf<typeof Toast> & { readonly press: Pressing }) {
   const inBox = useInBox()
   const [before] = useState(() => document.activeElement)
   useEffect(
@@ -33,16 +30,16 @@ function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
         event.stopPropagation()
-        void trigger(said, undefined, closes)
+        press(closes)()
       }}
     >
       <span className="min-w-0 text-ui font-medium">{said}</span>
       <span className="flex items-center gap-1">
-        <button type="button" className={cx(PRESS_SHAPE, TOAST_FOCUS_RING, "border-transparent bg-toast-raised text-toast-ink hover:bg-toast-high")} onClick={() => void trigger(word, undefined, does)}>
+        <button type="button" className={cx(PRESS_SHAPE, TOAST_FOCUS_RING, "border-transparent bg-toast-raised text-toast-ink hover:bg-toast-high")} onClick={press(does)}>
           <Icon name={glyph} size={14} />
           {word}
         </button>
-        <button type="button" className={cx(PRESS_SHAPE, TOAST_FOCUS_RING, "border-transparent bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink")} onClick={() => void trigger(said, undefined, closes)}>
+        <button type="button" className={cx(PRESS_SHAPE, TOAST_FOCUS_RING, "border-transparent bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink")} onClick={press(closes)}>
           <Icon name="x" size={14} />
           {DISMISS}
         </button>
@@ -51,4 +48,4 @@ function Toasted({ said, word, glyph, does, closes }: z.infer<typeof Toast.props
   )
 }
 
-export const DrawnToast = drawn(Toast, ({ props }) => <Toasted {...props} />)
+export const DrawnToast = drawn(Toast, ({ props, press }) => <Toasted {...props} press={press} />)

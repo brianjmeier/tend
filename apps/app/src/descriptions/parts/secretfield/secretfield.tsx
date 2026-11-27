@@ -1,14 +1,12 @@
 import { useState } from "react"
-import type { z } from "zod/v4"
-
 import { SecretField } from "../../../../../../packages/kit/src/parts/secretfield/secretfield"
 import { Press } from "../../../kit/primitives"
 import { SecretEntry } from "../../../kit/secret-entry"
-import { drawn } from "../drawing"
-import { FieldRow, useHeld, useSet } from "../fields"
+import { drawn, type PropsOf, type Setting } from "../drawing"
+import { FieldRow, useHeld } from "../fields"
 
-function Hidden({ name, kept, does }: z.infer<typeof SecretField.props>) {
-  const set = useSet(name, does)
+function Hidden({ name, kept, does, set: setting }: PropsOf<typeof SecretField> & { readonly set: Setting }) {
+  const set = setting(does)
   const [isKept, setKept] = useHeld(kept)
   const [typing, setTyping] = useState(false)
   if (typing)
@@ -35,4 +33,4 @@ function Hidden({ name, kept, does }: z.infer<typeof SecretField.props>) {
   )
 }
 
-export const DrawnSecretField = drawn(SecretField, ({ props }) => <Hidden {...props} />)
+export const DrawnSecretField = drawn(SecretField, ({ props, set }) => <Hidden {...props} set={set} />)

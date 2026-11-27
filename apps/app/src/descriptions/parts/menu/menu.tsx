@@ -1,14 +1,14 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu"
-import { useTriggerAction } from "@openuidev/react-lang"
 import { useState } from "react"
-import type { z } from "zod/v4"
 
+import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { Menu } from "../../../../../../packages/kit/src/parts/menu/menu"
 import { cx, Icon } from "../../../kit/icons"
 import { ITEM, POPUP } from "../../../kit/menu"
-import { Nothing, drawn } from "../drawing"
+import { Nothing, drawn, type PropsOf } from "../drawing"
 import { useInBox } from "../overlay/covering"
-import { heldPresses, type HeldPress } from "./held-presses"
+
+type HeldPress = PropsOf<typeof Press>
 
 type Listed = { readonly name: string; readonly presses: readonly HeldPress[]; readonly onPress: (press: HeldPress) => void; readonly onClose: () => void }
 
@@ -80,13 +80,12 @@ function BoxMenu({ name, presses, onPress, onClose }: Listed) {
   )
 }
 
-function Listing({ name, closes, children }: z.infer<typeof Menu.props>) {
-  const trigger = useTriggerAction()
+function Listing(listed: Listed) {
   const inBox = useInBox()
-  const presses = heldPresses(Menu.holds, children)
-  const listed: Listed = { name, presses, onPress: (press) => void trigger(press.word, undefined, press.does), onClose: () => void trigger(name, undefined, closes) }
-  if (presses.length === 0) return <Nothing />
+  if (listed.presses.length === 0) return <Nothing />
   return inBox ? <BoxMenu {...listed} /> : <WindowMenu {...listed} />
 }
 
-export const DrawnMenu = drawn(Menu, ({ props }) => <Listing {...props} />)
+export const DrawnMenu = drawn(Menu, ({ props, kept, press }) => (
+  <Listing name={props.name} presses={kept(props.children, Press).map((one) => one.props)} onPress={(one) => press(one.does)()} onClose={press(props.closes)} />
+))

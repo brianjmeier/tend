@@ -1,16 +1,14 @@
-import type { z } from "zod/v4"
-
 import { ListField } from "../../../../../../packages/kit/src/parts/listfield/listfield"
 import { cx, Icon } from "../../../kit/icons"
 import { PressMenu, type MenuItem } from "../../../kit/menu"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { drawn } from "../drawing"
-import { FieldRow, useHeld, useSet } from "../fields"
+import { drawn, type PropsOf, type Setting } from "../drawing"
+import { FieldRow, useHeld } from "../fields"
 
 const ALL_IN = "Every one is in already."
 
-function Listed({ name, values, offers, does }: z.infer<typeof ListField.props>) {
-  const set = useSet(name, does)
+function Listed({ name, values, offers, does, set: setting }: PropsOf<typeof ListField> & { readonly set: Setting }) {
+  const set = setting(does)
   const [held, setHeld] = useHeld<readonly string[]>(values)
   const write = (next: readonly string[]): void => {
     setHeld(next)
@@ -39,4 +37,4 @@ function Listed({ name, values, offers, does }: z.infer<typeof ListField.props>)
   )
 }
 
-export const DrawnListField = drawn(ListField, ({ props }) => <Listed {...props} />)
+export const DrawnListField = drawn(ListField, ({ props, set }) => <Listed {...props} set={set} />)

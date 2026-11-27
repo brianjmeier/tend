@@ -1,15 +1,11 @@
-import { useTriggerAction } from "@openuidev/react-lang"
 import type { ReactNode } from "react"
-import type { z } from "zod/v4"
 
 import { Sheet } from "../../../../../../packages/kit/src/parts/sheet/sheet"
-import { Nothing, drawn } from "../drawing"
+import { Nothing, drawn, type PropsOf } from "../drawing"
 import { Cover } from "../overlay/covering"
 import { ClosePress } from "../overlay/overlay"
 
-function Sheeted({ name, closes, held }: Pick<z.infer<typeof Sheet.props>, "name" | "closes"> & { readonly held: ReactNode }) {
-  const trigger = useTriggerAction()
-  const close = () => void trigger(name, undefined, closes)
+function Sheeted({ name, close, held }: Pick<PropsOf<typeof Sheet>, "name"> & { readonly close: () => void; readonly held: ReactNode }) {
   return (
     <Cover name={name} role="dialog" into="[role=dialog]" surface="m-auto w-full max-w-[800px]" onClose={close}>
       <div className="flex min-w-0 items-center justify-between gap-2.5 pb-0 pl-5 pr-3 pt-3">
@@ -21,4 +17,4 @@ function Sheeted({ name, closes, held }: Pick<z.infer<typeof Sheet.props>, "name
   )
 }
 
-export const DrawnSheet = drawn(Sheet, ({ props, held }) => <Sheeted name={props.name} closes={props.closes} held={held(props.children) ?? <Nothing />} />)
+export const DrawnSheet = drawn(Sheet, ({ props, held, press }) => <Sheeted name={props.name} close={press(props.closes)} held={held(props.children) ?? <Nothing />} />)

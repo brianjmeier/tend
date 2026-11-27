@@ -1,14 +1,12 @@
-import type { z } from "zod/v4"
-
 import { Picker } from "../../../../../../packages/kit/src/parts/picker/picker"
 import { PressMenu, type MenuItem } from "../../../kit/menu"
-import { drawn } from "../drawing"
-import { FieldRow, useHeld, useSet } from "../fields"
+import { drawn, type PropsOf, type Setting } from "../drawing"
+import { FieldRow, useHeld } from "../fields"
 
 const CHOOSE_ONE = "Choose one"
 
-function Picked({ name, value, options, does }: z.infer<typeof Picker.props>) {
-  const set = useSet(name, does)
+function Picked({ name, value, options, does, set: setting }: PropsOf<typeof Picker> & { readonly set: Setting }) {
+  const set = setting(does)
   const [held, setHeld] = useHeld(value)
   const pick = (next: string): void => {
     setHeld(next)
@@ -22,4 +20,4 @@ function Picked({ name, value, options, does }: z.infer<typeof Picker.props>) {
   )
 }
 
-export const DrawnPicker = drawn(Picker, ({ props }) => <Picked {...props} />)
+export const DrawnPicker = drawn(Picker, ({ props, set }) => <Picked {...props} set={set} />)

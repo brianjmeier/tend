@@ -1,6 +1,6 @@
-export { DEEPEST, DEEPEST_PARTS, heldBy, MOST_PARTS, MOST_STATEMENTS, problemsIn, readDescription, wordsWrong, type Problem, type Reading } from "./check"
+export { DEEPEST, DEEPEST_PARTS, drawable, drawsAs, heldBy, MOST_PARTS, MOST_STATEMENTS, problemsIn, readDescription, wordsWrong, type Problem, type Reading } from "./check"
 export { KIT, KIT_ROOT } from "./kit"
-export { Do, drawnProblems, pressedIn, type Done, type Pressed, type Value } from "./language"
+export { Do, drawnProblems, placedIn, pressedIn, withValue, type Done, type Pressed, type Value } from "./language"
 export type { Describer, Merged, Pressable } from "../../tend/src/describe"
 export { KIT_DESCRIBER } from "./describer"
 export { DESCRIPTION_CHARS, merged } from "./merge"

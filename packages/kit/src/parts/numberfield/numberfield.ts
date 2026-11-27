@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { Do } from "../../do"
+import { Do } from "../../language"
 import { part, words } from "../../part"
 import { SIGNED } from "./numberfield.signature"
 

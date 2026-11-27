@@ -1,21 +1,6 @@
-import { useTriggerAction } from "@openuidev/react-lang"
 import { useState, type ReactNode } from "react"
-import type { z } from "zod/v4"
 
-import type { Do } from "../../../../../packages/kit/src/do"
-import type { Value } from "../description"
-
-type Does = z.infer<typeof Do.ref>
-
-type Step = { readonly params: Readonly<Record<string, unknown>> }
-
-export const useSet = (name: string, does: Does): ((value: Value) => void) => {
-  const trigger = useTriggerAction()
-  return (value) => {
-    const steps = (does as unknown as { readonly steps: readonly Step[] }).steps.map((step) => ({ ...step, params: { ...step.params, value } }))
-    void trigger(name, undefined, { steps } as unknown as Does)
-  }
-}
+import type { Value } from "../../../../../packages/kit/src/index"
 
 export const useHeld = <V extends Value>(given: V): readonly [V, (next: V) => void] => {
   const [held, setHeld] = useState(given)

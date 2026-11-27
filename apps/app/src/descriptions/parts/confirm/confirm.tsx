@@ -1,19 +1,16 @@
-import { useTriggerAction } from "@openuidev/react-lang"
 import { useId } from "react"
-import type { z } from "zod/v4"
 
 import { Confirm } from "../../../../../../packages/kit/src/parts/confirm/confirm"
 import { Icon } from "../../../kit/icons"
-import { drawn } from "../drawing"
+import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { pressLook } from "../press/press"
 import { Cover } from "../overlay/covering"
 
 const KEEP_IT = "Keep it"
 
-function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Confirm.props>) {
-  const trigger = useTriggerAction()
+function Asked({ question, says, yes, glyph, does, closes, press }: PropsOf<typeof Confirm> & { readonly press: Pressing }) {
   const said = useId()
-  const close = () => void trigger(question, undefined, closes)
+  const close = press(closes)
   return (
     <Cover name={question} role="alertdialog" into="[role=alertdialog]" surface="m-auto w-full max-w-[420px] gap-1.5 p-5" onClose={close}>
       <h2 className="m-0 text-page-heading font-semibold text-ink">{question}</h2>
@@ -21,7 +18,7 @@ function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Conf
         {says}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" aria-describedby={said} className={pressLook("primary")} onClick={() => void trigger(yes, undefined, does)}>
+        <button type="button" aria-describedby={said} className={pressLook("primary")} onClick={press(does)}>
           <Icon name={glyph} size={14} />
           {yes}
         </button>
@@ -34,4 +31,4 @@ function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Conf
   )
 }
 
-export const DrawnConfirm = drawn(Confirm, ({ props }) => <Asked {...props} />)
+export const DrawnConfirm = drawn(Confirm, ({ props, press }) => <Asked {...props} press={press} />)

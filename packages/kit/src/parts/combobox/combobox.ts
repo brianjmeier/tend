@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { Do } from "../../do"
+import { Do } from "../../language"
 import { holdsOnly, lines, part, words } from "../../part"
 import { Press } from "../press/press"
 import { SIGNED } from "./combobox.signature"

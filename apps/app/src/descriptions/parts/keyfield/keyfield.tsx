@@ -1,12 +1,10 @@
 import { useState, type KeyboardEvent } from "react"
-import type { z } from "zod/v4"
-
 import { KeyField } from "../../../../../../packages/kit/src/parts/keyfield/keyfield"
 import { Icon } from "../../../kit/icons"
 import { Kbd } from "../../../kit/primitives"
-import { drawn } from "../drawing"
+import { drawn, type PropsOf, type Setting } from "../drawing"
 import { pressLook } from "../press/press"
-import { FieldRow, useHeld, useSet } from "../fields"
+import { FieldRow, useHeld } from "../fields"
 
 const ALONE = ["Meta", "Control", "Alt", "Shift", "Tab"]
 
@@ -26,8 +24,8 @@ const keysOf = (event: KeyboardEvent): string | null => {
   return `${held}${key}`
 }
 
-function Keyed({ name, keys, does }: z.infer<typeof KeyField.props>) {
-  const set = useSet(name, does)
+function Keyed({ name, keys, does, set: setting }: PropsOf<typeof KeyField> & { readonly set: Setting }) {
+  const set = setting(does)
   const [held, setHeld] = useHeld(keys)
   const [listening, setListening] = useState(false)
   if (listening)
@@ -64,4 +62,4 @@ function Keyed({ name, keys, does }: z.infer<typeof KeyField.props>) {
   )
 }
 
-export const DrawnKeyField = drawn(KeyField, ({ props }) => <Keyed {...props} />)
+export const DrawnKeyField = drawn(KeyField, ({ props, set }) => <Keyed {...props} set={set} />)

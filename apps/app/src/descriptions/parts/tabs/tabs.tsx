@@ -1,16 +1,14 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs"
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 
-import { drawsAs, heldBy } from "../../../../../../packages/kit/src/check"
+import { Tab } from "../../../../../../packages/kit/src/parts/tab/tab"
 import { Tabs } from "../../../../../../packages/kit/src/parts/tabs/tabs"
 import { cx } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { ON_TRACK, RAISED_WHEN_ACTIVE, TRACK } from "../../../kit/track"
-import { drawn, Nothing } from "../drawing"
+import { drawn, Nothing, type Kept } from "../drawing"
 
-const nameOf = (tab: unknown): string => (tab as { readonly props: { readonly name: string } }).props.name
-
-function Paned({ name, tabs, held }: { readonly name: string; readonly tabs: readonly unknown[]; readonly held: (children: readonly unknown[]) => ReactNode }) {
+function Paned({ name, tabs }: { readonly name: string; readonly tabs: readonly Kept<typeof Tab>[] }) {
   const [open, setOpen] = useState(0)
   const shown = Math.min(open, tabs.length - 1)
   return (
@@ -22,19 +20,19 @@ function Paned({ name, tabs, held }: { readonly name: string; readonly tabs: rea
             value={at}
             className={cx(ON_TRACK, RAISED_WHEN_ACTIVE, FOCUS_RING)}
           >
-            {nameOf(tab)}
+            {tab.props.name}
           </BaseTabs.Tab>
         ))}
       </BaseTabs.List>
       <BaseTabs.Panel value={shown} className="min-w-0 outline-none">
-        {held([tabs[shown]])}
+        {tabs[shown]?.drawn}
       </BaseTabs.Panel>
     </BaseTabs.Root>
   )
 }
 
-export const DrawnTabs = drawn(Tabs, ({ props, held }) => {
-  const tabs = props.children.filter((child) => heldBy(Tabs.holds, child) && drawsAs(child))
+export const DrawnTabs = drawn(Tabs, ({ props, kept }) => {
+  const tabs = kept(props.children, Tab)
   if (tabs.length === 0) return <Nothing />
-  return <Paned name={props.name} tabs={tabs} held={held} />
+  return <Paned name={props.name} tabs={tabs} />
 })

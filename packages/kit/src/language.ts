@@ -84,6 +84,11 @@ export const doesIn = (value: unknown): string | null => {
   return typeof what === "string" && what.length > 0 ? what : null
 }
 
+export const withValue = <D>(does: D, value: Value): D => {
+  const steps = isNode(does) && Array.isArray(does.steps) ? (does.steps as readonly Node[]) : []
+  return { ...does, steps: steps.map((step) => ({ ...step, params: { ...(isNode(step.params) ? step.params : {}), value } })) }
+}
+
 const PRESSED: Done = { kind: "pressed" }
 
 export const pressedIn = (event: { readonly type: string; readonly params: Readonly<Record<string, unknown>> }): Pressed | null => {

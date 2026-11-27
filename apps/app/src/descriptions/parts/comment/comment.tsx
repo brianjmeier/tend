@@ -1,12 +1,9 @@
 import { createContext, useContext, useState } from "react"
-import type { z } from "zod/v4"
-
 import { Comment } from "../../../../../../packages/kit/src/parts/comment/comment"
 import { FIELD } from "../../../kit/field"
 import { cx, Icon } from "../../../kit/icons"
-import { drawn } from "../drawing"
+import { drawn, type PropsOf, type Setting } from "../drawing"
 import { pressLook } from "../press/press"
-import { useSet } from "../fields"
 
 export const PinNumber = createContext<number | null>(null)
 
@@ -18,9 +15,9 @@ type Turn = readonly [who: string, said: string]
 
 const turnsIn = (thread: unknown): readonly Turn[] => (Comment.props.shape.thread.safeParse(thread).success ? (thread as readonly Turn[]) : [])
 
-function Remarked({ about, thread, does }: z.infer<typeof Comment.props>) {
+function Remarked({ about, thread, does, set: setting }: PropsOf<typeof Comment> & { readonly set: Setting }) {
   const pin = useContext(PinNumber)
-  const set = useSet(about, does)
+  const set = setting(does)
   const [added, setAdded] = useState<readonly Turn[]>([])
   const [draft, setDraft] = useState("")
   const add = (): void => {
@@ -59,4 +56,4 @@ function Remarked({ about, thread, does }: z.infer<typeof Comment.props>) {
   )
 }
 
-export const DrawnComment = drawn(Comment, ({ props }) => <Remarked {...props} />)
+export const DrawnComment = drawn(Comment, ({ props, set }) => <Remarked {...props} set={set} />)

@@ -1,15 +1,13 @@
 import { useState } from "react"
-import type { z } from "zod/v4"
-
 import { TextField } from "../../../../../../packages/kit/src/parts/textfield/textfield"
 import { FIELD } from "../../../kit/field"
 import { cx } from "../../../kit/icons"
 import { TYPED } from "../../../kit/primitives"
-import { drawn } from "../drawing"
-import { FieldRow, useHeld, useSet } from "../fields"
+import { drawn, type PropsOf, type Setting } from "../drawing"
+import { FieldRow, useHeld } from "../fields"
 
-function Typed({ name, value, does }: z.infer<typeof TextField.props>) {
-  const set = useSet(name, does)
+function Typed({ name, value, does, set: setting }: PropsOf<typeof TextField> & { readonly set: Setting }) {
+  const set = setting(does)
   const [typed, setTyped] = useHeld(value)
   const [handed, setHanded] = useState(value)
   const hand = (): void => {
@@ -35,4 +33,4 @@ function Typed({ name, value, does }: z.infer<typeof TextField.props>) {
   )
 }
 
-export const DrawnTextField = drawn(TextField, ({ props }) => <Typed {...props} />)
+export const DrawnTextField = drawn(TextField, ({ props, set }) => <Typed {...props} set={set} />)

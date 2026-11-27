@@ -1,6 +1,3 @@
-import { useTriggerAction } from "@openuidev/react-lang"
-import type { z } from "zod/v4"
-
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
@@ -27,9 +24,4 @@ export function PressButton({ word, glyph, onPress }: { readonly word: string; r
   )
 }
 
-function Pressed({ word, glyph, does }: z.infer<typeof Press.props>) {
-  const trigger = useTriggerAction()
-  return <PressButton word={word} glyph={glyph} onPress={() => void trigger(word, undefined, does)} />
-}
-
-export const DrawnPress = drawn(Press, ({ props }) => <Pressed {...props} />)
+export const DrawnPress = drawn(Press, ({ props, press }) => <PressButton word={props.word} glyph={props.glyph} onPress={press(props.does)} />)

@@ -1,12 +1,10 @@
-import type { z } from "zod/v4"
-
 import { Choice } from "../../../../../../packages/kit/src/parts/choice/choice"
 import { Segmented } from "../../../kit/segmented"
-import { drawn } from "../drawing"
-import { FieldRow, useHeld, useSet } from "../fields"
+import { drawn, type PropsOf, type Setting } from "../drawing"
+import { FieldRow, useHeld } from "../fields"
 
-function Chosen({ name, value, options, does }: z.infer<typeof Choice.props>) {
-  const set = useSet(name, does)
+function Chosen({ name, value, options, does, set: setting }: PropsOf<typeof Choice> & { readonly set: Setting }) {
+  const set = setting(does)
   const [held, setHeld] = useHeld(value)
   return (
     <FieldRow name={name}>
@@ -23,4 +21,4 @@ function Chosen({ name, value, options, does }: z.infer<typeof Choice.props>) {
   )
 }
 
-export const DrawnChoice = drawn(Choice, ({ props }) => <Chosen {...props} />)
+export const DrawnChoice = drawn(Choice, ({ props, set }) => <Chosen {...props} set={set} />)
