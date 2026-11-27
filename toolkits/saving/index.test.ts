@@ -42,6 +42,12 @@ describe("saving.where answers where what is saved goes on this machine, and the
     )
   })
 
+  test("a loaded folder that refused some of what it holds names each refused toolkit or role with its reason, in the words Settings shows", async () => {
+    const refusedOne = { name: "toolkits/kettle.ts", why: "has the id shelf, as a toolkit of Tend's own does: give it an id of its own" }
+    const answer = await asked({ kind: "current", from: "here", refused: [refusedOne], folder: FOLDER, notes: [], roles: [], toolkits: ["Lamp"] })
+    expect(answer).toMatchObject(done("here", { folder: FOLDER, state: { kind: "loaded", notes: [], refused: [refusedOne], toolkits: ["Lamp"], roles: [] } }))
+  })
+
   test("a folder the daemon refused is answered with why, and the lines still check it", async () => {
     const answer = await asked({ kind: "refused", from: "here", folder: FOLDER, why: "toolkits/lamp.ts: no tool", roles: [], toolkits: [], shipped: { roles: [], toolkits: [] } })
     expect(answer).toMatchObject(done("here", { folder: FOLDER, state: { kind: "refused", why: "toolkits/lamp.ts: no tool" }, typeCheck: typeCheckLine(FAKE_PROGRAM, FAKE_SDK, FOLDER) }))

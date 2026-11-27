@@ -162,6 +162,19 @@ describe("your folder in this machine's settings", () => {
     expect(linesIn("mac")).toEqual([])
   })
 
+  test("a folder loaded with some of it refused says so, and shows each refused toolkit or role on its own line under it, its name and then its reason whole", async () => {
+    const why = "toolkits/kettle.ts:2:1: Unexpected end of file, and the words after it run on so the line is longer than the column it sits in"
+    const shown = daemon(FOLDER, { mac: [{ kind: "current", from: "here", notes: [], refused: [{ name: "toolkits/kettle.ts", why }, { name: "roles/brewer.ts", why: "brewer carries kettle, and toolkits/kettle.ts, which holds it, is refused" }], folder: FOLDER, roles: [], toolkits: ["Lamp"] }] })
+    await opened(shown.client)
+    await said("mac", "Loaded, but Tend refused 2 of its toolkits and roles.")
+    expect(linesIn("mac")).toEqual([
+      ["toolkits/kettle.ts", why],
+      ["roles/brewer.ts", "brewer carries kettle, and toolkits/kettle.ts, which holds it, is refused"],
+      ["Roles from your folder", "none"],
+      ["Toolkits from your folder", "Lamp"],
+    ])
+  })
+
   test("a refused folder says the daemon's words whole, in sight, and what still runs from it and from Tend's own folder", async () => {
     const shown = daemon(FOLDER, { mac: [{ kind: "refused", from: "here", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: ["Lamp"], shipped: SHIPPED }] })
     await opened(shown.client)
