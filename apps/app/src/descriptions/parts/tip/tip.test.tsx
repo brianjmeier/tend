@@ -1,8 +1,11 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
+import { manualClock } from "../../../../../../packages/world/src/fake"
+import { TimersContext, TIP_DELAY_MS } from "../../../kit/tip"
+import { Description } from "../../description"
 import { drawnFrom } from "../seen"
 
 afterEach(cleanup)
@@ -12,4 +15,25 @@ test("a Tip is a glyph named by its words, which is reached from the keyboard", 
   const tip = view.getByRole("img", { name: "Billing rewrite" })
   expect(tip.getAttribute("tabindex")).toBe("0")
   expect(tip.querySelector("svg")).not.toBeNull()
+})
+
+test("hovering a Tip shows its words once the app's tip delay has passed, and reaching it from the keyboard shows them at once", async () => {
+  const clock = manualClock(0)
+  const view = render(
+    <TimersContext.Provider value={clock}>
+      <Description text={'root = Stack("stack", [Tip("Billing rewrite", "leaf")])'} onDo={() => {}} />
+    </TimersContext.Provider>,
+  )
+  const tip = view.getByRole("img", { name: "Billing rewrite" })
+  fireEvent.pointerEnter(tip, { pointerType: "mouse" })
+  fireEvent.mouseEnter(tip)
+  await act(async () => clock.advance(TIP_DELAY_MS - 1))
+  expect(view.queryByRole("tooltip")).toBeNull()
+  await act(async () => clock.advance(1))
+  expect((await view.findByRole("tooltip")).textContent).toBe("Billing rewrite")
+  fireEvent.mouseLeave(tip)
+  fireEvent.pointerLeave(tip, { pointerType: "mouse" })
+  await waitFor(() => expect(view.queryByRole("tooltip")).toBeNull())
+  await act(async () => tip.focus())
+  expect((await view.findByRole("tooltip")).textContent).toBe("Billing rewrite")
 })

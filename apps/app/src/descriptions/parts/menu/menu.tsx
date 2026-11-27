@@ -1,10 +1,9 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu"
-import { useState } from "react"
-
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { Menu } from "../../../../../../packages/kit/src/parts/menu/menu"
 import { cx, Icon } from "../../../kit/icons"
 import { ITEM, POPUP } from "../../../kit/menu"
+import { useOpener } from "../../../kit/use-overlay-focus"
 import { Nothing, drawn, type PropsOf } from "../drawing"
 import { useInBox } from "../overlay/covering"
 
@@ -31,20 +30,15 @@ function Heading({ name }: { readonly name: string }) {
   )
 }
 
-const opened = (): Element | null => {
-  const active = document.activeElement
-  return active === document.body ? null : active
-}
-
 function WindowMenu({ name, presses, onPress, onClose }: Listed) {
-  const [opener] = useState(opened)
+  const opener = useOpener()
   return (
     <BaseMenu.Root open modal={false} onOpenChange={(open) => {
         if (!open) onClose()
       }}>
       <BaseMenu.Portal>
         <BaseMenu.Positioner anchor={opener} side="bottom" align="start" sideOffset={4} collisionPadding={8} collisionAvoidance={{ side: "flip", align: "shift" }} className="z-[var(--z-menu)]">
-          <BaseMenu.Popup aria-label={name} aria-labelledby={undefined} finalFocus={opener instanceof HTMLElement ? { current: opener } : true} className={cx(POPUP, "w-max min-w-[200px] max-w-[min(340px,calc(100vw-16px))] bg-surface")}>
+          <BaseMenu.Popup aria-label={name} aria-labelledby={undefined} finalFocus={opener === null ? true : { current: opener }} className={cx(POPUP, "w-max min-w-[200px] max-w-[min(340px,calc(100vw-16px))] bg-surface")}>
             <Heading name={name} />
             {presses.map((press, index) => (
               <BaseMenu.Item key={index} title={press.word} closeOnClick={false} onClick={() => onPress(press)} className={cx(ITEM, "text-ink")}>

@@ -6,6 +6,7 @@ import { NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src
 import type { Act, AskQuestionView, AskView } from "../../../../../../packages/view/src/index"
 import { useAnswering } from "../../../asks/answering"
 import { Sprite } from "../../../face/sprite"
+import { FIELD } from "../../../kit/field"
 import { RoleChip } from "../../../regions/role-chip"
 import { cx, Icon } from "../../../kit/icons"
 import { askIn, Reading, type Live } from "../../live"
@@ -78,7 +79,7 @@ function Choices({ view, question, chosen, held, onPick, onWords }: { readonly v
           placeholder={own}
           disabled={held}
           value={chosen.words}
-          className={cx("h-7 w-full min-w-0 rounded-press border border-line-strong bg-card px-2 text-ui text-ink outline-none touch:min-h-11", FOCUS_RING)}
+          className={cx(FIELD, "w-full touch:min-h-11")}
           onChange={(event) => onWords(event.currentTarget.value)}
         />
       )}

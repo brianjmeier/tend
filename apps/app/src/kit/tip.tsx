@@ -9,7 +9,17 @@ export const TIP_DELAY_MS = 400
 
 const HOVER = "trigger-hover"
 
+export type TipSide = "top" | "right"
+
 export function Tip({ text, children }: { readonly text: string; readonly children: ReactElement }) {
+  return (
+    <TipAt text={text} side="top">
+      {children}
+    </TipAt>
+  )
+}
+
+export function TipAt({ text, side, children }: { readonly text: string; readonly side: TipSide; readonly children: ReactElement }) {
   const timers = useTimers()
   const [open, setOpen] = useState(false)
   const armed = useRef<unknown>(null)
@@ -47,7 +57,7 @@ export function Tip({ text, children }: { readonly text: string; readonly childr
     <Tooltip.Root open={open} onOpenChange={onOpenChange}>
       <Tooltip.Trigger render={children} delay={0} onMouseMove={onMouseMove} onPointerDown={disarm} onClick={disarm} />
       <Tooltip.Portal>
-        <Tooltip.Positioner side="top" sideOffset={6} className="z-[var(--z-menu)]">
+        <Tooltip.Positioner side={side} sideOffset={6} className="z-[var(--z-menu)]">
           <Tooltip.Popup role="tooltip" className="rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop">
             {text}
           </Tooltip.Popup>

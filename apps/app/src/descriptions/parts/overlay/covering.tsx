@@ -1,7 +1,7 @@
-import { createContext, useContext, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { createContext, useContext, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 
 import { cx } from "../../../kit/icons"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../../../kit/use-overlay-focus"
+import { useCover } from "../../../kit/use-overlay-focus"
 
 export const InBox = createContext(false)
 
@@ -33,10 +33,9 @@ const closesOnDim = (onClose: () => void) => (event: MouseEvent<HTMLElement>) =>
 }
 
 function WindowCover({ name, role, into, surface, onClose, children }: Covering) {
-  const root = useRef<HTMLDivElement | null>(null)
-  const trap = useOverlayFocus(root, into, ALWAYS_RETURNS_FOCUS)
+  const cover = useCover(into, onClose)
   return (
-    <div ref={root} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] flex overflow-y-auto bg-scrim-strong p-4" onClick={closesOnDim(onClose)} onKeyDown={closesOnEscape(onClose, trap)}>
+    <div {...cover} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] flex overflow-y-auto bg-scrim-strong p-4">
       <div role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
         {children}
       </div>

@@ -1,7 +1,7 @@
-import { useRef, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { Icon, type IconName } from "./icons"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
+import { useCover } from "./use-overlay-focus"
 import { pressClass } from "./primitives"
 
 export function Confirm({
@@ -19,23 +19,9 @@ export function Confirm({
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }) {
-  const root = useRef<HTMLDivElement | null>(null)
-  const trap = useOverlayFocus(root, "button", ALWAYS_RETURNS_FOCUS)
+  const cover = useCover("button", onCancel)
   return (
-    <div
-      ref={root}
-      className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"
-      onClick={onCancel}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault()
-          event.stopPropagation()
-          onCancel()
-          return
-        }
-        trap(event)
-      }}
-    >
+    <div {...cover} className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim">
       <div role="alertdialog" aria-modal="true" aria-label={title} className="w-[360px] max-w-[calc(100vw-32px)] rounded-palette bg-surface p-4 shadow-pop" onClick={(event) => event.stopPropagation()}>
         <div className="text-pane-title font-semibold text-ink">{title}</div>
         <div className="mt-1 text-ui text-muted">{children}</div>

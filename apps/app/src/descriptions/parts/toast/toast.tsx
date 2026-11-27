@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react"
 
 import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
 import { cx } from "../../../kit/icons"
+import { RETURNS_WHEN_LOST, useOpener, useReturnsFocus } from "../../../kit/use-overlay-focus"
 import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { PressButton } from "../press/press"
 import { useInBox } from "../overlay/covering"
@@ -10,13 +10,7 @@ const DISMISS = "Dismiss"
 
 function Toasted({ said, word, glyph, does, closes, press }: PropsOf<typeof Toast> & { readonly press: Pressing }) {
   const inBox = useInBox()
-  const [before] = useState(() => document.activeElement)
-  useEffect(
-    () => () => {
-      if (document.activeElement === document.body && before instanceof HTMLElement && before.isConnected) before.focus()
-    },
-    [],
-  )
+  useReturnsFocus(useOpener(), RETURNS_WHEN_LOST)
   return (
     <div
       aria-live="polite"
