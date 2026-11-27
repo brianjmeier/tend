@@ -2591,12 +2591,12 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     expect(field(sideLine(JUNIPER))).toBeNull()
   })
 
-  test("the head of the garden in view offers Rename with its glyph and R, and it opens the head's own field", async () => {
+  test("the head of the garden in view holds no Rename press, and R there still opens the head's own field", async () => {
     const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
-    const press = await waitFor(() => within(head()).getByRole("button", { name: "Rename" }))
-    expect([press.querySelector("svg") !== null, hintOf(press)]).toEqual([true, "R"])
-    await act(async () => fireEvent.click(press))
-    expect([field(within(head()).getByRole("heading", { level: 1 }))?.value, body().queryByRole("dialog")]).toEqual(["Moss", null])
+    await waitFor(() => within(head()).getByRole("heading", { level: 1, name: "Moss" }))
+    expect(within(head()).queryByRole("button", { name: "Rename" }) === null ? "no Rename press" : "a Rename press").toBe("no Rename press")
+    await act(async () => void fireEvent.keyDown(frameOf().querySelector<HTMLElement>("[data-shell-body]")!, { key: "r" }))
+    expect([field(within(head()).getByRole("heading", { level: 1 }))?.value, body().queryByRole("dialog") === null]).toEqual(["Moss", true])
     typed(head(), "Moss two")
     await keyed(head(), "Enter")
     expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "Moss two" }])
@@ -2604,7 +2604,7 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
 
   test("R in the garden opens the head's field, at Home on the Tendy line under the place", async () => {
     mounted({ stream: [templated(fixture())], script: RENAMES })
-    await waitFor(() => within(head()).getByRole("button", { name: "Rename" }))
+    await waitFor(() => within(head()).getByRole("heading", { level: 1, name: "Home" }))
     await act(async () => void fireEvent.keyDown(frameOf().querySelector<HTMLElement>("[data-shell-body]")!, { key: "r" }))
     expect([field(head())?.value, within(head()).getByRole("heading", { level: 1 }).textContent]).toEqual(["Juniper", "Home"])
   })
@@ -2635,7 +2635,7 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
 
   test("the jump palette offers Rename with R, and it opens the head's field of the garden in view", async () => {
     mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
-    await waitFor(() => within(head()).getByRole("button", { name: "Rename" }))
+    await waitFor(() => within(head()).getByRole("heading", { level: 1, name: "Moss" }))
     await act(async () => fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
     await act(async () => fireEvent.change(body().getByRole("combobox", { name: "Jump to a garden or a Tendy" }), { target: { value: "rename" } }))
     const option = body().getAllByRole("option").find((one) => one.textContent?.startsWith("Rename"))!
