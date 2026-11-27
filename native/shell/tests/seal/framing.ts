@@ -6,7 +6,9 @@ import { KIT } from "../../../../packages/kit/src/index"
 import { frameFor } from "../../../../apps/app/src/frame/frame"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import { Description, type Pressed } from "../../../../apps/app/src/descriptions/description"
-import { GARDEN_IN_VIEW, LiveData } from "../../../../apps/app/src/descriptions/live"
+import { boardIn, GARDEN_IN_VIEW, LiveData, type Live } from "../../../../apps/app/src/descriptions/live"
+import { GardenBoard } from "../../../../apps/app/src/board/board"
+import { ListingKept } from "../../../../apps/app/src/regions/regions"
 import { SeatsIn } from "../../../../apps/app/src/descriptions/seats"
 import { KIT_HERE, KIT_SEATS, KitStandIns } from "../../../../apps/app/src/kit-page/kit-page"
 import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box"
@@ -100,6 +102,24 @@ const tipWhole = async (): Promise<string | null> => {
   return onScreen && whole ? null : `the tooltip of a ${LONG.length}-character sentence sat at ${Math.round(rect.left)},${Math.round(rect.top)} to ${Math.round(rect.right)},${Math.round(rect.bottom)} in a ${innerWidth}x${innerHeight} window${whole ? "" : ", and its words were cut"}`
 }
 
+const LINED = [1440, 380] as const
+
+const HOME_LIVE: Live = { data: linkDownFixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: () => {} }
+
+const spilled = (box: HTMLElement, where: string): readonly string[] =>
+  [...box.querySelectorAll<HTMLElement>('[role="tree"]')].flatMap((tree) => {
+    const lines = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+    const outside = lines.flatMap((line) => {
+      const edge = line.getBoundingClientRect()
+      return [...line.querySelectorAll<HTMLElement>("[data-said]")].filter((words) => {
+        const rect = words.getBoundingClientRect()
+        return rect.top < edge.top - 0.5 || rect.bottom > edge.bottom + 0.5
+      }).map((words) => `${where}: the words ${saidBy(words)} spill out of their line`)
+    })
+    const over = lines.slice(1).flatMap((line, at) => (lines[at]!.getBoundingClientRect().bottom > line.getBoundingClientRect().top + 0.5 ? [`${where}: ${saidBy(lines[at]!)} overlaps ${saidBy(line)}`] : []))
+    return [...outside, ...over]
+  })
+
 const measureKit = async () => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
@@ -109,7 +129,7 @@ const measureKit = async () => {
     holder,
     createElement(
       LiveData,
-      { live: { data: linkDownFixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: () => {} } },
+      { live: HOME_LIVE },
       createElement(
         SeatsIn,
         { seats: KIT_SEATS },
@@ -119,7 +139,10 @@ const measureKit = async () => {
           createElement(
             OverlaysIn,
             { place: IN_THE_BOX },
-            boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(OwnFrame, null, createElement(Description, { text: box.text, onDo: () => {} })))),
+            [
+              ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(OwnFrame, null, createElement(Description, { text: box.text, onDo: () => {} })))),
+              ...LINED.map((width) => createElement("div", { key: width, "data-box": `Home's board at ${width} px`, style: { width: `${width}px` } }, createElement(ListingKept, { current: null }, createElement(GardenBoard, { board: boardIn(HOME_LIVE)!, onAct: () => {}, seat: null, onSeat: () => {}, arranged: "grid" })))),
+            ],
           ),
         ),
       ),
@@ -128,7 +151,7 @@ const measureKit = async () => {
   await document.fonts.ready
   await nextTask()
   const drawn = [...holder.querySelectorAll<HTMLElement>("[data-box]")]
-  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? "")])
+  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? "")])
   const controls = drawn.reduce((count, box) => count + box.querySelectorAll(CONTROLS).length, 0)
   const problems = holder.querySelectorAll("[data-problems]").length
   holder.remove()
