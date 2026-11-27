@@ -1,4 +1,5 @@
-import { CardId, type Effort, type LadderName, type ModelId, type ProgramName, type RoleId } from "./ids"
+import { list, nullable, refined, struct, whole, words, type Decoder } from "./decode"
+import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId } from "./ids"
 
 export type RouteOf<C> = { readonly program: ProgramName; readonly credential: C; readonly model: ModelId | null; readonly effort: Effort | null }
 
@@ -72,4 +73,28 @@ export const mapOfLadder = <C>(ladder: KeptLadder<C>, same: (a: RouteOf<C>, b: R
     cards: [...rungs, ...refusals],
     lines: [...chain, ...warnings, ...refused, ...handBack],
   }
+}
+
+const lineWords = (line: Line): string => `the line from ${line.from} on ${line.on} to ${line.to}`
+
+export const mapRefusal = <C>(map: FallbackMap<C>): string | null => {
+  const ids = map.cards.map((card) => card.id)
+  const twice = ids.find((id, at) => ids.indexOf(id) !== at) ?? null
+  if (twice !== null) return `two cards are named ${twice}: give each its own name`
+  if (map.start === null && ids.length > 0) return "a map with cards starts on one of them"
+  if (map.start !== null && !ids.includes(map.start)) return `it starts on ${map.start}, a card this map does not have`
+  for (const line of map.lines) {
+    const missing = [line.from, line.to].find((id) => !ids.includes(id)) ?? null
+    if (missing !== null) return `the line from ${line.from} on ${line.on} goes to ${missing}, a card this map does not have`
+  }
+  const lines = map.lines.map(lineWords)
+  const repeated = lines.find((words, at) => lines.indexOf(words) !== at) ?? null
+  return repeated === null ? null : `${repeated} is there twice`
+}
+
+export const fallbackMapCodec = <C>(credential: Decoder<C>): Decoder<FallbackMap<C>> => {
+  const route = struct<RouteOf<C>>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
+  const card = struct<Card<C>>({ id: CardId, route, at: struct<Place>({ x: whole, y: whole }) })
+  const line = struct<Line>({ from: CardId, on: words(CONDITIONS), to: CardId, back: words(BACKS) })
+  return refined(struct<FallbackMap<C>>({ name: LadderName, serves: list(RoleId), start: nullable(CardId), cards: list(card), lines: list(line) }), mapRefusal)
 }

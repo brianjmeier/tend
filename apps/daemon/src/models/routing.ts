@@ -129,7 +129,7 @@ const rankedIn = (walk: Walk): readonly WalkCard[] => {
 
 export const orderOf = (walk: Walk): readonly Route[] => rankedIn(walk).map((card) => card.route)
 
-export type Standing = { readonly route: Route; readonly startedHere: boolean; readonly warnedOff: Account | null }
+export type Standing = { readonly route: Route; readonly startedHere: boolean; readonly warnedOff: Account | null; readonly came: readonly CardId[] | null }
 
 export type RoutingEvent = { readonly kind: "refused"; readonly refusal: ModelRefusal } | { readonly kind: "warned" } | { readonly kind: "wake" } | { readonly kind: "idle" } | { readonly kind: "pinned" }
 
@@ -144,23 +144,80 @@ const STAY: Decision = { kind: "stay" }
 
 const earliest = (ends: readonly At[]): At | null => ends.reduce<At | null>((first, end) => (first === null || Date.parse(end) < Date.parse(first) ? end : first), null)
 
+type Placing = { readonly ranked: readonly WalkCard[]; readonly isRanked: (card: WalkCard) => boolean; readonly refusedInto: (card: WalkCard) => Line | null; readonly cardOf: (route: Route) => WalkCard | null }
+
+const placing = (walk: Walk): Placing => {
+  const ranked = rankedIn(walk)
+  const isRanked = (card: WalkCard): boolean => ranked.some((one) => one.id === card.id)
+  const refusedInto = (card: WalkCard): Line | null => walk.lines.find((line) => line.on === "content-refused" && line.to === card.id && ranked.some((from) => from.id === line.from)) ?? null
+  const refusalCards = walk.cards.filter((one) => one.usable && !isRanked(one) && refusedInto(one) !== null)
+  const cardOf = (route: Route): WalkCard | null =>
+    ranked.find((one) => sameRoute(one.route, route)) ?? refusalCards.find((one) => sameRoute(one.route, route)) ?? ranked.find((one) => sameAccount(accountOf(one.route), accountOf(route))) ?? null
+  return { ranked, isRanked, refusedInto, cardOf }
+}
+
+const derivedCame = (walk: Walk, place: Placing, card: WalkCard | null): readonly WalkCard[] => {
+  if (card === null) return []
+  const ranked = place.ranked
+  if (place.isRanked(card)) return ranked.slice(0, ranked.findIndex((one) => one.id === card.id))
+  const into = place.refusedInto(card)
+  const parent = into === null ? -1 : ranked.findIndex((one) => one.id === into.from)
+  return parent < 0 ? [] : ranked.slice(0, parent + 1)
+}
+
+const pathBetween = (walk: Walk, from: CardId, to: CardId): readonly CardId[] | null => {
+  const seen = new Set<CardId>([from])
+  const search = (at: CardId): readonly CardId[] | null => {
+    const lines = walk.lines.filter((line) => line.from === at && ranking(line))
+    for (const line of lines) {
+      if (line.to === to) return []
+      if (!seen.has(line.to)) {
+        seen.add(line.to)
+        const rest = search(line.to)
+        if (rest !== null) return [line.to, ...rest]
+      }
+    }
+    return null
+  }
+  return search(from)
+}
+
+export const wayBackOf = (walk: Walk, route: Route): readonly CardId[] => {
+  const place = placing(walk)
+  return derivedCame(walk, place, place.cardOf(route)).map((one) => one.id)
+}
+
+export const cameAfter = (walk: Walk, came: readonly CardId[], from: Route, to: Route): readonly CardId[] => {
+  const place = placing(walk)
+  const toCard = place.cardOf(to)
+  const fromCard = place.cardOf(from)
+  if (toCard === null || toCard.id === fromCard?.id) return came
+  const back = came.indexOf(toCard.id)
+  if (back >= 0) return came.slice(0, back)
+  const base = fromCard === null || !place.isRanked(fromCard) ? came : [...came, fromCard.id]
+  if (!place.isRanked(toCard)) return base
+  const anchor = base.at(-1) ?? walk.start
+  if (anchor === null || anchor === toCard.id) return base
+  const passed = pathBetween(walk, anchor, toCard.id) ?? []
+  return base.length === 0 ? [anchor, ...passed] : [...base, ...passed]
+}
+
 export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledger: Ledger): Decision => {
   const current = standing.route
   const here = accountOf(current)
   const free = (route: Route): boolean => isFree(ledger, accountOf(route))
   const warnedOff = (route: Route): boolean => standing.warnedOff !== null && sameAccount(standing.warnedOff, accountOf(route))
-  const ranked = rankedIn(walk)
-  const routes = ranked.map((card) => card.route)
+  const place = placing(walk)
+  const ranked = place.ranked
+  const routes = ranked.map((one) => one.route)
   const rankOf = (route: Route): number => {
     const rank = routes.findIndex((rung) => sameAccount(accountOf(rung), accountOf(route)))
     return rank < 0 ? routes.length : rank
   }
-  const isRanked = (card: WalkCard): boolean => ranked.some((one) => one.id === card.id)
-  const refusedInto = (one: WalkCard): Line | null => walk.lines.find((line) => line.on === "content-refused" && line.to === one.id && ranked.some((from) => from.id === line.from)) ?? null
-  const refusalCards = walk.cards.filter((one) => one.usable && !isRanked(one) && refusedInto(one) !== null)
-  const card = ranked.find((one) => sameRoute(one.route, current)) ?? refusalCards.find((one) => sameRoute(one.route, current)) ?? ranked.find((one) => sameAccount(accountOf(one.route), here)) ?? null
-  const onRanked = card !== null && isRanked(card)
-  const refusedLine = card === null || onRanked ? null : refusedInto(card)
+  const card = place.cardOf(current)
+  const onRanked = card !== null && place.isRanked(card)
+  const refusedLine = card === null || onRanked ? null : place.refusedInto(card)
+  const came = standing.came === null ? derivedCame(walk, place, card) : standing.came.flatMap((id) => cardIn(walk, id) ?? [])
   const refusedTarget = (): WalkCard | null => {
     if (card === null) return null
     if (refusedLine !== null) return card
@@ -168,22 +225,22 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
     return first === null ? null : cardIn(walk, first.to)
   }
   const along = (takes: (line: Line) => boolean): readonly Route[] => {
-    if (card === null || !onRanked) return routes
-    const before = ranked.slice(0, ranked.findIndex((one) => one.id === card.id))
-    const after = reached(walk, card.id, takes, new Set([card.id, ...before.map((one) => one.id)]))
-    return [...before, ...after].filter((one) => one.usable).map((one) => one.route)
+    if (card === null) return routes
+    const seen = new Set([card.id, ...came.map((one) => one.id)])
+    const after = [card, ...[...came].reverse()].flatMap((from) => reached(walk, from.id, takes, seen))
+    return [...came, ...after].filter((one) => one.usable).map((one) => one.route)
   }
   const otherIn = (candidates: readonly Route[]): Route | null => candidates.find((route) => !sameAccount(accountOf(route), here) && free(route)) ?? null
+  const freeIn = (candidates: readonly Route[]): Route | null => candidates.find((route) => free(route) && !warnedOff(route)) ?? null
   const spentEnds = [...routes, current].filter((route) => !free(route)).map((route) => freeAt(ledger, accountOf(route))).filter((end) => end !== null)
   const hold: Decision = { kind: "hold", until: earliest(spentEnds) }
-  const best = routes.find((route) => free(route) && !warnedOff(route)) ?? null
-  const movedUp: Decision = best === null ? hold : { kind: "move", to: best, why: { kind: "freed" } }
-  const better = best !== null && rankOf(best) < rankOf(current)
+  const best = freeIn(routes)
+  const anyRefusal = (line: Line): boolean => line.on === "any-refusal"
   if (event.kind === "refused") {
     const kind = event.refusal.kind
     const target = kind === "content-refused" ? refusedTarget() : null
     if (target !== null && target.usable && free(target.route)) return { kind: "move", to: target.route, why: { kind: "left", refusal: event.refusal } }
-    const other = otherIn(along((line) => line.on === "any-refusal" || (line.on === kind && kind !== "content-refused")))
+    const other = otherIn(along((line) => anyRefusal(line) || (line.on === kind && kind !== "content-refused")))
     if (other !== null) return { kind: "move", to: other, why: { kind: "left", refusal: event.refusal } }
     return free(current) ? STAY : hold
   }
@@ -194,14 +251,20 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
   }
   if (event.kind === "pinned") {
     if (best === null) return hold
-    return better ? { kind: "move", to: best, why: { kind: "pinned" } } : STAY
+    return rankOf(best) < rankOf(current) ? { kind: "move", to: best, why: { kind: "pinned" } } : STAY
   }
   const refusedTo = refusedLine !== null
-  if (refusedTo && refusedLine.back === "nextMessage" && event.kind === "idle") return best === null ? STAY : { kind: "move", to: best, why: { kind: "returned" } }
-  const offMap = rankOf(current) === routes.length
-  const arrived = card === null ? null : (walk.lines.find((line) => line.to === card.id && ranking(line)) ?? null)
-  const goesBack = arrived !== null && arrived.back === "whenFree"
-  const climbs = better && !standing.startedHere && !refusedTo && (goesBack || offMap)
-  if (event.kind === "wake") return !free(current) || climbs ? movedUp : STAY
-  return climbs ? movedUp : STAY
+  const onward = freeIn(along(anyRefusal))
+  if (refusedTo && refusedLine.back === "nextMessage" && event.kind === "idle") return onward === null ? STAY : { kind: "move", to: onward, why: { kind: "returned" } }
+  const firstHere = came.findIndex((one) => sameAccount(accountOf(one.route), here))
+  const above = (firstHere < 0 ? came : came.slice(0, firstHere)).filter((one) => one.usable).map((one) => one.route)
+  const target = card === null ? best : freeIn(above)
+  const lastCame = came.at(-1) ?? null
+  const into = card === null ? [] : walk.lines.filter((line) => line.to === card.id && ranking(line))
+  const arrived = into.find((line) => lastCame !== null && line.from === lastCame.id) ?? into[0] ?? null
+  const goesBack = card === null || (arrived !== null && arrived.back === "whenFree")
+  const climbs = target !== null && !standing.startedHere && !refusedTo && goesBack
+  const climbed: Decision = target === null ? hold : { kind: "move", to: target, why: { kind: "freed" } }
+  if (event.kind === "wake" && !free(current)) return onward === null ? hold : { kind: "move", to: onward, why: { kind: "freed" } }
+  return climbs ? climbed : STAY
 }

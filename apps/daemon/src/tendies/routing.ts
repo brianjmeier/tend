@@ -100,7 +100,8 @@ export const routing = (options: RoutingOptions): Routing => {
   }
 
   const landed = async (tendy: TendyId, from: Route, to: Route, why: Why): Promise<void> => {
-    await models.moved(tendy, from, to, why)
+    const role = roleOf(tendy)
+    if (role !== null) await models.moved(tendy, role, from, to, why)
     ticking.clear(tendy, "wake")
     await conversations.of(tendy)?.switched(from, to, [movedWords(from, to, why)])
     const free = why.kind === "left" ? models.freeAt(accountOf(from)) : null
