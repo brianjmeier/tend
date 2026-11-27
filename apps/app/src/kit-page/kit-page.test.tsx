@@ -4,7 +4,15 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { KIT } from "../../../../packages/kit/src/kit"
-import { KitPage } from "./kit-page"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
+import { KitPage as Page } from "./kit-page"
+
+const KitPage = () => (
+  <TimersContext.Provider value={manualClock(0)}>
+    <Page />
+  </TimersContext.Provider>
+)
 
 afterEach(cleanup)
 

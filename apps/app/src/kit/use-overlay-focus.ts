@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react"
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
 
@@ -33,20 +33,59 @@ const trapTabKey = (event: KeyboardEvent<HTMLElement>, container: HTMLElement): 
 
 export const ALWAYS_RETURNS_FOCUS = (): boolean => true
 
-export const useOverlayFocus = (root: RefObject<HTMLElement | null>, into: string, returnsFocus: () => boolean): ((event: KeyboardEvent<HTMLElement>) => void) => {
-  const [opener] = useState<Element | null>(() => document.activeElement)
+export const RETURNS_WHEN_LOST = (): boolean => document.activeElement === null || document.activeElement === document.body
+
+const focusedNow = (): HTMLElement | null => {
+  const active = document.activeElement
+  return active instanceof HTMLElement && active !== document.body ? active : null
+}
+
+export const useOpener = (): HTMLElement | null => useState(focusedNow)[0]
+
+export const useReturnsFocus = (opener: HTMLElement | null, returnsFocus: () => boolean): void => {
   const returning = useRef(returnsFocus)
   returning.current = returnsFocus
+  useEffect(
+    () => () => {
+      if (returning.current() && opener !== null && opener.isConnected) opener.focus()
+    },
+    [],
+  )
+}
+
+export const useOverlayFocus = (root: RefObject<HTMLElement | null>, into: string, returnsFocus: () => boolean): ((event: KeyboardEvent<HTMLElement>) => void) => {
+  const opener = useOpener()
   useEffect(() => {
     const element = root.current
     if (element === null) return
     const target = [...element.querySelectorAll<HTMLElement>(into)].find((item) => !(item as HTMLButtonElement).disabled)
     ;(target ?? element).focus()
-    return () => {
-      if (returning.current() && opener instanceof HTMLElement && opener.isConnected) opener.focus()
-    }
   }, [])
+  useReturnsFocus(opener, returnsFocus)
   return useCallback((event: KeyboardEvent<HTMLElement>) => {
     if (root.current !== null) trapTabKey(event, root.current)
   }, [root])
+}
+
+export type Covered = {
+  readonly ref: RefObject<HTMLDivElement | null>
+  readonly onClick: (event: MouseEvent<HTMLElement>) => void
+  readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
+}
+
+export const useCover = (into: string, onClose: () => void): Covered => {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const trap = useOverlayFocus(ref, into, ALWAYS_RETURNS_FOCUS)
+  return {
+    ref,
+    onClick: (event) => {
+      if (event.target === event.currentTarget) onClose()
+    },
+    onKeyDown: (event) => {
+      if (event.key !== "Escape") return trap(event)
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+    },
+  }
 }
