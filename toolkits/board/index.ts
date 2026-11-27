@@ -2,7 +2,7 @@ import { statements, ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, 
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', "regions = Regions()")
 
-export const LEAD_TEMPLATE = statements('root = Stack("stack", [head, details, asks, waiting, work, running, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'work = Tendies("Working here")', 'running = Running("Always running")', 'held = Holds("Held here")', "regions = Regions()")
+export const LEAD_TEMPLATE = statements('root = Stack("stack", [head, details, asks, waiting, work, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'work = Tendies("Working here")', 'held = Holds("Held here")', "regions = Regions()")
 
 export const GARDEN_TEMPLATE = statements('root = Stack("stack", [head, details, asks, page, waiting, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("inside")', 'page = Page("canvas")', 'waiting = Proposals("asks")', 'held = Holds("Held here")', "regions = Regions()")
 
