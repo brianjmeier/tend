@@ -3584,16 +3584,26 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
     const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', `ship = Press("Ship it", "play", @Do("${SHIP}"))`].join("\n")
     const kept = (text: string): Described => ({ kind: "described", text, kit })
     const writers = () => make([board], [plain("writer", ["board.describe", "board.description"])])
+    const shownNames = board.templates.garden!.split("\n").flatMap((line) => /^(\w+) =/.exec(line)?.[1] ?? [])
+    const droppedFor = (names: readonly string[]): readonly string[] => shownNames.filter((name) => !names.includes(name))
 
-    test("a description written is read back by the Tendy, as it was written and with the kit version, and the stream carries it; before one is written the garden shows its template and the Tendy has none of its own", async () => {
+    test("before a description is written the Tendy reads the template its garden shows, and a description written is read back as it was written, with the kit version, and the stream carries it", async () => {
       const b = await writers()
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
-      expect([await b.described(own), kindOf(await writer.call("board.description", {}))]).toEqual([kept(board.templates.garden!), "done"])
-      const none = await writer.call("board.description", {})
-      expect(none).toEqual(done("none", "your garden has no description yet: write one with board.describe"))
-      expect(await writer.call("board.describe", { statements: GARDEN })).toEqual(doneAll({ statements: ["root", "title", "ship"], dropped: [] }))
+      expect([await b.described(own), await writer.call("board.description", {})]).toEqual([kept(board.templates.garden!), doneAll({ description: board.templates.garden!, kit })])
+      await writer.call("board.describe", { statements: GARDEN })
       expect([await writer.call("board.description", {}), await b.described(own)]).toEqual([doneAll({ description: GARDEN, kit }), kept(GARDEN)])
+    })
+
+    test("a first description is merged onto the template the garden shows: a statement alone extends it, and a new root drops what it no longer reaches and names it", async () => {
+      const TEMPLATE = `root = Stack("stack", [title, tidy])\ntitle = Title("Desk")\ntidy = Press("Tidy it", "check", @Do("${SHIP}"))`
+      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: { params: [], regions: [], template: TEMPLATE } }, ended: async () => {} })
+      const b = await make([board, desks], [defineRole({ id: "clerk", tools: ["board.describe", "board.description"], listens: [], skills: [], settings: [], secrets: [], board: "desks.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })])
+      const [first, second] = [await b.wear("clerk"), await b.wear("clerk")]
+      expect(await first.call("board.describe", { statements: 'title = Title("My desk")' })).toEqual(doneAll({ statements: ["root", "title", "tidy"], dropped: [] }))
+      expect(await b.described(tendyOf(first))).toEqual(kept(`root = Stack("stack", [title, tidy])\ntitle = Title("My desk")\ntidy = Press("Tidy it", "check", @Do("${SHIP}"))`))
+      expect(await second.call("board.describe", { statements: GARDEN })).toEqual(doneAll({ statements: ["root", "title", "ship"], dropped: ["tidy"] }))
     })
 
     test("a garden whose Tendy wrote none shows the template of the component its board starts from, Home's at Home whatever its role names; a component with no template shows nothing", async () => {
@@ -3651,7 +3661,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       await first.call("board.describe", { statements: GARDEN })
       const elsewhere = await second.call("board.describe", { statements: GARDEN, tendy: one })
       const own = 'root = Stack("stack", [Text("Mine")])'
-      expect([kindOf(elsewhere), await second.call("board.describe", { statements: own }), await b.described(one), await b.described(other)]).toEqual(["invalid", doneAll({ statements: ["root"], dropped: [] }), kept(GARDEN), kept(own)])
+      expect([kindOf(elsewhere), await second.call("board.describe", { statements: own }), await b.described(one), await b.described(other)]).toEqual(["invalid", doneAll({ statements: ["root"], dropped: droppedFor(["root"]) }), kept(GARDEN), kept(own)])
       expect([kindOf(await b.press("board.describe", { statements: own })), await b.described(one)]).toEqual(["denied", kept(GARDEN)])
     })
 
@@ -3736,7 +3746,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const b = await writers()
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
-      expect(await writer.call("board.describe", { statements: FIELDS })).toEqual(doneAll({ statements: ["root", "table", "retries", "alone", "reviewers", "key", "sketch"], dropped: [] }))
+      expect(await writer.call("board.describe", { statements: FIELDS })).toEqual(doneAll({ statements: ["root", "table", "retries", "alone", "reviewers", "key", "sketch"], dropped: droppedFor(["root", "table", "retries", "alone", "reviewers", "key", "sketch"]) }))
       const sets = [
         { word: "Table", what: TABLE, done: setTo("charges") },
         { word: "Table", what: TABLE, done: setTo("") },

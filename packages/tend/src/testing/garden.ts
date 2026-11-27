@@ -833,12 +833,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return doneAll({ drawn: page, region })
     },
     describe: async (tendy, statements) => {
-      const kept = describedOf(tendy)
+      const kept = gardenShows(tendy)
       const written = describer.merged(keptText(kept), statements)
       if (written.kind === "described") descriptions.set(tendy, describedFrom(written))
       return describedAnswer(written)
     },
-    described: (tendy) => describedOf(tendy),
+    described: (tendy) => gardenShows(tendy),
     propose: async (tend, edit) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", PROPOSED_BY_ITS_TENDY)

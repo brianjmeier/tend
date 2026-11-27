@@ -53,7 +53,7 @@ export const descriptions = ({ describer, writer, place, touched, tell, template
     const outcome: { merged: Merged } = { merged: { kind: "refused", reasons: [] } }
     try {
       await writer.commit((doc) => {
-        outcome.merged = describer.merged(keptText(describedIn(doc, tendy)), statements)
+        outcome.merged = describer.merged(keptText(shownOf(doc, tendy, describer, template)), statements)
         if (outcome.merged.kind === "refused") return new Map()
         return new Map([[descriptionKey(tendy), describedFrom(outcome.merged) as unknown as Json]])
       })
@@ -63,7 +63,7 @@ export const descriptions = ({ describer, writer, place, touched, tell, template
     if (outcome.merged.kind === "described") touched()
     return describedAnswer(outcome.merged)
   },
-  read: (tendy) => describedIn(writer.doc(), tendy),
+  read: (tendy) => shownOf(writer.doc(), tendy, describer, template),
   shown: (live) => {
     const doc = writer.doc()
     return live.flatMap((tendy) => {
