@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { limitKindWords, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
-import { cx, Icon } from "../kit/icons"
+import { cx } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press, TYPED } from "../kit/primitives"
 import { OWN_SIGN_IN_WORDS } from "../kit/route-picker"
 import { noticeOf } from "../outcome"

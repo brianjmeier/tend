@@ -21,7 +21,7 @@ export function ProgramMark({ kind, size }: { readonly kind: string | null; read
   return (
     <svg width={size} height={size} viewBox={mark.box} fill="currentColor" aria-hidden="true" className="block flex-none">
       {mark.shapes.map((shape) => (
-        <path key={shape.d} d={shape.d} fillRule={shape.evenOdd ? "evenodd" : "nonzero"} fill="currentColor" />
+        <path key={shape.d} d={shape.d} fillRule={shape.evenOdd ? "evenodd" : "nonzero"} />
       ))}
     </svg>
   )
