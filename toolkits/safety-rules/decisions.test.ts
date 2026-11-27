@@ -71,7 +71,7 @@ test("an item that is not a decision is skipped and named, and the others still 
   expect(read.skipped).toEqual([
     '"shell" (item 2) is skipped: grants.on is none of command, tool, edit, read, mcp, web, other',
     "item 3 is skipped: it is not an object",
-    '"soon" (item 4) is skipped: until needs a date and time, like 2027-01-31T17:00:00Z',
+    '"soon" (item 4) is skipped: choose the time it ends, or that it does not end until you remove it',
     '"who" (item 5) is skipped: role is neither a role\'s id nor null',
     "item 6 is skipped: says needs words",
   ])
@@ -84,7 +84,7 @@ test("a decision that does not end stands at any call's time; one kept with a ba
   const bare = { ...allowMake(null), says: "make was fine", until: "2026-01-05T10:00:00.000Z" }
   const neither = { ...allowMake(null), says: "make is fine for a while", until: { kind: "soon" } }
   const read = readDecisions([never, bare, neither])
-  expect(read).toEqual({ decisions: [never, { ...bare, until: { kind: "at", at: "2026-01-05T10:00:00.000Z" } }], skipped: ['"make is fine for a while" (item 3) is skipped: until is neither a time it ends at nor never'] })
+  expect(read).toEqual({ decisions: [never, { ...bare, until: { kind: "at", at: "2026-01-05T10:00:00.000Z" } }], skipped: ['"make is fine for a while" (item 3) is skipped: choose when it ends: at a set time, or not until you remove it'] })
   expect([rule("make test", [never], undefined, "2999-01-01T00:00:00.000Z").kind, rule("make test", read.decisions.slice(1), undefined, "2026-01-05T10:00:00.000Z").kind]).toEqual(["ruled", "review"])
 })
 

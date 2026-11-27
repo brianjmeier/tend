@@ -103,11 +103,17 @@ test("the decisions accept a list in which every item is a decision, one whose t
 test("the decisions refuse a list with an item that is not a decision, naming the first by its title, or by its place where it has none, in the words a skipped item is named by", () => {
   const { refuses } = declaredAs("safety-rules.decisions")
   const undated = { ...READ_ONLY_GIT, says: "Undated.", until: "soon" }
-  expect(refuses([READ_ONLY_GIT, undated, "not a decision"])).toBe('"Undated." (item 2) is not a decision: until needs a date and time, like 2027-01-31T17:00:00Z')
+  expect(refuses([READ_ONLY_GIT, undated, "not a decision"])).toBe('"Undated." (item 2) is not a decision: choose the time it ends, or that it does not end until you remove it')
   expect(refuses([READ_ONLY_GIT, "not a decision", undated])).toBe("item 2 is not a decision: it is not an object")
   expect(refuses([STARTS])).toBe("item 1 is not a decision: says needs words")
-  expect(refuses([{ ...STARTS, says: "make is fine" }])).toBe('"make is fine" (item 1) is not a decision: until needs a date and time, like 2027-01-31T17:00:00Z')
+  expect(refuses([{ ...STARTS, says: "make is fine" }])).toBe('"make is fine" (item 1) is not a decision: choose the time it ends, or that it does not end until you remove it')
   expect(refuses([{ ...STARTS, says: "make is fine", until: READ_ONLY_GIT.until }])).toBe('"make is fine" (item 1) is not a decision: grants.pattern needs a pattern')
+})
+
+test("a decision kept with a bare time, opened in Settings and given Ends at a set time with no time yet, is refused in words that say what to choose", () => {
+  const { refuses } = declaredAs("safety-rules.decisions")
+  const kept = { ...READ_ONLY_GIT, says: "git was fine", until: "2027-01-31T17:00:00.000Z" }
+  expect([refuses([kept]), refuses([{ ...kept, until: { kind: "at" } }]), refuses([{ ...kept, until: {} }])]).toEqual([null, '"git was fine" (item 1) is not a decision: choose the time it ends, or that it does not end until you remove it', '"git was fine" (item 1) is not a decision: choose when it ends: at a set time, or not until you remove it'])
 })
 
 test("the decisions call lists those in force for the caller's garden, and names each item that is not a decision", async () => {
@@ -117,7 +123,7 @@ test("the decisions call lists those in force for the caller's garden, and names
   const ended = { ...READ_ONLY_GIT, says: "Git was fine last year.", until: LAST_YEAR }
   const forFixers = { ...READ_ONLY_GIT, says: "Fixers may read git.", role: "fixer" }
   g.choose("safety-rules.decisions", [READ_ONLY_GIT, ended, forFixers, { says: "No grants." }])
-  expect(await reader.call("safety-rules.decisions", {})).toEqual(doneAll({ decisions: [READ_ONLY_GIT, forFixers], skipped: ['"No grants." (item 4) is skipped: until needs a date and time, like 2027-01-31T17:00:00Z'] }))
+  expect(await reader.call("safety-rules.decisions", {})).toEqual(doneAll({ decisions: [READ_ONLY_GIT, forFixers], skipped: ['"No grants." (item 4) is skipped: choose the time it ends, or that it does not end until you remove it'] }))
 })
 
 test("classify judges a command by the shared rules, the repository's own, and the decisions in force", async () => {
