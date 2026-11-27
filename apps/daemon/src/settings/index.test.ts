@@ -588,6 +588,11 @@ describe("on a daemon that hosts no root", () => {
     expect(listing(heard.settings, MINE, ZONE)).toMatchObject({ chosen: false, from: { kind: "chosen", at: ROOT }, setting: { value: "home-zone" } })
   })
 
+  test("a setting whose walk reaches Home's root while Home is not heard from here says so where it came from, and its value is the declared default", async () => {
+    const { settings } = await rootlessBench(ROOT, new Map())
+    expect([settings.read(MINE, ZONE), listing(settings, MINE, ZONE)?.from]).toEqual([{ chosen: null, default: "utc" }, { kind: "unheard", at: ROOT }])
+  })
+
   test("the root's settings are listed as Home lists them, with this machine's secrets, given or not, and nothing of this machine's own; no secret's value", async () => {
     const { settings } = await rootlessBench(ROOT, fromRoot)
     await settings.keepSecret(TOKEN, "s3cret-text")
