@@ -69,15 +69,27 @@ const selected = (): string => document.querySelector('[role="tab"][aria-selecte
 const boardShown = (name: string): HTMLElement => within(document.body).getByRole("tabpanel", { name })
 
 describe("the garden shell", () => {
-  test("opens on Home, the one tab that cannot close, beside the jump box and nothing else", () => {
+  test("opens on Home alone: with one tab and no split there is no strip, so the garden's head is the first thing in the paper", () => {
     const { view } = shell([], { kind: "home" }, SAMPLE)
 
-    expect(tabNames()).toEqual(["Home"])
-    expect(selected()).toBe("Home")
+    expect(document.querySelector("[data-pane-strip]")).toBeNull()
+    expect(tabNames()).toEqual([])
     expect(within(boardShown("Home")).getByRole("heading", { name: "Home" })).toBeDefined()
-    expect(view.queryByRole("button", { name: "Close Home" })).toBeNull()
-    expect(view.getByRole("button", { name: /Jump to a garden or a Tendy/ })).toBeDefined()
+    for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Spawn a Tendy$/, /^Split right$/]) expect(view.queryByRole("button", { name: doubled })).toBeNull()
     expect(document.querySelector("nav, aside")).toBeNull()
+  })
+
+  test("a second tab brings the strip: the tabs, then Split right and Open in its own window, each a glyph and a word; nothing the frame already holds", () => {
+    const { view } = shell([BILLING_TAB], BILLING_TAB, SAMPLE)
+    const strip = document.querySelector<HTMLElement>("[data-pane-strip]")!
+
+    expect(tabNames()).toEqual(["Home", "Billing rewrite"])
+    const presses = within(strip).getAllByRole("button").filter((press) => press.getAttribute("role") !== "tab" && press.closest('[role="tablist"]') === null)
+    expect(presses.map((press) => [press.textContent, press.querySelector("svg") !== null])).toEqual([
+      ["Split right", true],
+      ["Open in its own window", true],
+    ])
+    for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Spawn a Tendy$/]) expect(view.queryByRole("button", { name: doubled })).toBeNull()
   })
 
   test("pressing a Tendy's row on Home opens its garden in a tab; pressing it again goes back to that tab, not a second one", () => {
@@ -153,7 +165,7 @@ describe("the garden shell", () => {
     expect(document.querySelector("[data-region]")).toBeNull()
 
     fireEvent.click(view.getByRole("button", { name: "Close Settings" }))
-    expect(tabNames()).toEqual(["Home"])
+    expect(tabNames()).toEqual([])
     expect(view.queryByText("What can be set")).toBeNull()
   })
 
@@ -171,26 +183,12 @@ describe("the garden shell", () => {
     expect(tabNames()).toEqual(["Home", "Billing rewrite"])
   })
 
-  test("the gear beside Jump opens Settings in its tab", () => {
-    const { view } = shell([], { kind: "home" }, SAMPLE)
-    fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    expect(tabNames()).toEqual(["Home", "Settings"])
-    expect(selected()).toBe("Settings")
-  })
-
   test("closing the open tab goes back to Home", () => {
     const { view } = shell([BILLING_TAB], BILLING_TAB, SAMPLE)
 
     fireEvent.click(view.getByRole("button", { name: "Close Billing rewrite" }))
-    expect(tabNames()).toEqual(["Home"])
+    expect(tabNames()).toEqual([])
     expect(boardShown("Home")).toBeDefined()
-  })
-
-  test("presses the shell does not own reach the caller", () => {
-    const { view, acts } = shell([], { kind: "home" }, SAMPLE)
-
-    fireEvent.click(view.getByRole("button", { name: /Jump to a garden or a Tendy/ }))
-    expect(acts).toEqual([{ kind: "jump", tendy: HOME }])
   })
 
   test("a tab reads its Tendy's name as the data has it now, not the name it was opened with", () => {
@@ -202,17 +200,14 @@ describe("the garden shell", () => {
     expect(boardShown("Billing, take two")).toBeDefined()
   })
 
-  test("a tab whose Tendy has left says so in plain words; Spawn a Tendy from it acts on Home", () => {
-    const acts: Act[] = []
-    const drawn = (world: World) => <Shell opening={openingOf([BILLING_TAB], BILLING_TAB)} world={world} acts={acts} settings={null} />
+  test("a tab whose Tendy has left says so in plain words", () => {
+    const drawn = (world: World) => <Shell opening={openingOf([BILLING_TAB], BILLING_TAB)} world={world} acts={[]} settings={null} />
     const { view } = drawnWith(drawn(SAMPLE))
     view.rerender(drawn({ ...SAMPLE, names: (tendy) => (tendy === BILLING ? null : SAMPLE.names(tendy)) }))
     const panel = view.getByRole("tabpanel")
 
     expect(panel.textContent).toContain("Billing rewrite is no longer here. It may have been archived.")
     expect(panel.textContent).not.toContain("has no board yet")
-    fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
-    expect(acts).toEqual([{ kind: "spawn", parent: HOME }])
   })
 
   test("a tab whose Tendy has left offers the Archive, which opens in a tab of its own, drawn by what the shell is given", () => {
@@ -228,18 +223,5 @@ describe("the garden shell", () => {
     expect(within(boardShown("Archive")).getByText("What ended")).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Close Archive" }))
     expect(tabNames()).toEqual(["Home", "Billing rewrite"])
-  })
-
-  test("the tab strip's + starts a Tendy in the garden on screen", () => {
-    const { view, acts } = shell([BILLING_TAB], BILLING_TAB, SAMPLE)
-    const plus = () => within(view.getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" })
-
-    fireEvent.click(plus())
-    fireEvent.click(view.getByRole("tab", { name: /Home/ }))
-    fireEvent.click(plus())
-    expect(acts).toEqual([
-      { kind: "spawn", parent: BILLING },
-      { kind: "spawn", parent: HOME },
-    ])
   })
 })

@@ -100,7 +100,8 @@ export function JumpPalette({
   const reveal = useRef<string | null>(null)
   const revealedQuery = useRef(query)
   const ordered = useOrderWhileOpen(view.sections, query)
-  const commands = shellRows(query)
+  const actions = new Set(ordered.flatMap((section) => section.rows.map((row) => row.label)))
+  const commands = shellRows(query).filter((row) => !actions.has(row.label))
   const flat: readonly Entry[] = [...ordered.flatMap((section) => section.rows.map((row): Entry => ({ kind: "row", row }))), ...commands.map((row): Entry => ({ kind: "command", row }))]
   const found = cursor === null ? -1 : flat.findIndex((entry) => entry.row.id === cursor)
   const selected = flat.length === 0 ? -1 : Math.max(found, 0)

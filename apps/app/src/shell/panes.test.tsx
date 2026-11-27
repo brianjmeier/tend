@@ -82,8 +82,8 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
 
 const body = () => within(document.body)
 const panes = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-pane]")]
-const tabsIn = (pane: HTMLElement): string[] => [...pane.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent!.trim())
-const shownIn = (pane: HTMLElement): string => pane.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()
+const shownIn = (pane: HTMLElement): string => pane.getAttribute("aria-label")!
+const tabsIn = (pane: HTMLElement): string[] => (pane.querySelector("[data-pane-strip]") === null ? [shownIn(pane)] : [...pane.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent!.trim()))
 const focusedPane = (): HTMLElement => document.querySelector("[data-pane-focused]") as HTMLElement
 const gardenLine = (id: TendyId): HTMLElement => document.querySelector(`[data-pane-focused] [data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
 const key = (target: Element, key: string, mods: { readonly metaKey?: boolean; readonly shiftKey?: boolean } = {}) => act(async () => void fireEvent.keyDown(target, { key, ...mods }))
@@ -245,16 +245,17 @@ describe("one table, read three times", () => {
     expect(SHORTCUTS.filter((each) => ["New line", "Commands"].includes(each.words))).toEqual([])
   })
 
-  test("the palette offers the table's pane and tab actions under Shell, printing the same keys, and runs them", async () => {
+  test("the palette offers the table's pane and tab actions under Shell, printing the same keys, and runs them; one its Actions already hold is not listed twice", async () => {
     const data = fixture()
     const home = homeOf(data)!
     const ran: string[] = []
-    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered })
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true } })
     const drawn = render(<JumpPalette view={view("> split")} query="> split" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
-    expect(rows).toEqual(SHORTCUTS.filter((each) => each.words.startsWith("Split")).map((each) => [each.words, each.keys.printed]))
-    fireEvent.click(within(shell).getAllByRole("option")[1]!)
+    expect(rows).toEqual(SHORTCUTS.filter((each) => each.words === "Split down").map((each) => [each.words, each.keys.printed]))
+    expect(within(drawn.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Split rightHome in a second pane"])
+    fireEvent.click(within(shell).getAllByRole("option")[0]!)
     expect(ran).toEqual([JSON.stringify({ kind: "split", edge: "bottom" })])
   })
 
@@ -266,7 +267,7 @@ describe("one table, read three times", () => {
     const data = fixture()
     const home = homeOf(data)!
     const ran: string[] = []
-    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered })
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true } })
     const drawn = render(<JumpPalette view={view("> effort")} query="> effort" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
@@ -360,12 +361,10 @@ describe("a tab's menu", () => {
     expect(shownIn(panes()[0]!)).toBe("fern")
   })
 
-  test("Home stays whatever is pressed: on Home alone every row is off, and Close all leaves Home", async () => {
+  test("Home stays whatever is pressed: Home alone draws no strip to close it from, and Close all leaves Home", async () => {
     mounted(null)
     await ready()
-    const alone = await menuOf(tabNamed(panes()[0]!, "Home"))
-    expect(offRows(alone)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
-    await key(document.body, "Escape")
+    expect(document.querySelector("[data-pane-strip]")).toBeNull()
     fireEvent.click(gardenLine(MOSS))
     const menu = await menuOf(tabNamed(panes()[0]!, "moss"))
     expect(offRows(menu)).toEqual(["Close others", "Close to the right"])
@@ -399,7 +398,7 @@ describe("a board in a window of its own", () => {
     expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
   })
 
-  test("once its window has opened, the tab leaves the pane it came from; Home's tab stays", async () => {
+  test("once its window has opened, the tab leaves the pane it came from; Home's tab stays, and with the strip gone the jump's Open in its own window does the same", async () => {
     const { outside } = mounted(null)
     await ready()
     fireEvent.click(gardenLine(MOSS))
@@ -407,17 +406,30 @@ describe("a board in a window of its own", () => {
     expect(outside.windows).toEqual([MOSS_TAB])
     await waitFor(() => expect(panes().map(tabsIn)).toEqual([["Home"]]))
     expect(shownIn(panes()[0]!)).toBe("Home")
-    fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
+    expect(within(panes()[0]!).queryByRole("button", { name: "Open in its own window" })).toBeNull()
+    await press(document.body, cmd("k"))
+    fireEvent.click(body().getByRole("option", { name: /Open in its own window/ }))
     expect(outside.windows).toEqual([MOSS_TAB, HOME])
     await act(async () => {})
     expect(panes().map(tabsIn)).toEqual([["Home"]])
   })
 
-  test("Settings and the Archive have no window of their own", async () => {
+  test("with one tab and no strip, the jump's Split right splits the pane, as ⌘\\ does", async () => {
+    mounted(null)
+    await ready()
+    expect(document.querySelector("[data-pane-strip]")).toBeNull()
+    await press(document.body, cmd("k"))
+    fireEvent.click(body().getByRole("option", { name: /Split right/ }))
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["Home"]])
+  })
+
+  test("Settings and the Archive have no window of their own, on the strip or in the jump", async () => {
     mounted(null)
     await ready()
     await press(document.body, cmd(","))
     expect(within(panes()[0]!).queryByRole("button", { name: "Open in its own window" })).toBeNull()
+    await press(document.body, cmd("k"))
+    expect(body().queryByRole("option", { name: /Open in its own window/ })).toBeNull()
   })
 
   test("a window's address names its board, and the window opens on that board alone, kept apart from the main window's layout", () => {
@@ -459,6 +471,19 @@ const onePaneGeometry = (element: HTMLElement): Box | null => {
   if (tab === undefined) return null
   const at = [...element.parentElement!.querySelectorAll("[data-tab-id]")].indexOf(element)
   return { left: 14 + at * 120, top: 4, width: 110, height: 32 }
+}
+
+const twoPaneGeometry = (element: HTMLElement): Box | null => {
+  const pane = element.closest<HTMLElement>("[data-pane]")
+  if (pane === null) return null
+  const width = 1000 / panes().length
+  const left = panes().indexOf(pane) * width
+  if (element.dataset.pane !== undefined) return { left, top: 0, width, height: 740 }
+  if (element.dataset.paneStrip !== undefined) return { left, top: 0, width, height: 40 }
+  const tab = element.dataset.tabId
+  if (tab === undefined) return null
+  const at = [...element.parentElement!.querySelectorAll("[data-tab-id]")].indexOf(element)
+  return { left: left + 14 + at * 120, top: 4, width: 110, height: 32 }
 }
 
 const drag = async (from: Element, to: { readonly x: number; readonly y: number }) => {
@@ -552,14 +577,17 @@ describe("dragging a tab or a row into a pane", () => {
   })
 
   test("a pane's only tab never splits its own pane: every edge of it reads as dropping it back", async () => {
-    const restore = laidOut(onePaneGeometry)
+    const restore = laidOut(twoPaneGeometry)
     try {
       mounted(null)
       await ready()
-      await drag(body().getByRole("tab", { name: /Home/ }), { x: 990, y: 400 })
+      fireEvent.click(gardenLine(MOSS))
+      await press(document.body, cmd("\\"))
+      expect(panes().map(tabsIn)).toEqual([["Home", "moss"], ["moss"]])
+      await drag(within(panes()[1]!).getByRole("tab", { name: /moss/ }), { x: 990, y: 400 })
       expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("into")
       await release({ x: 990, y: 400 })
-      expect(panes()).toHaveLength(1)
+      expect(panes()).toHaveLength(2)
     } finally {
       restore()
     }

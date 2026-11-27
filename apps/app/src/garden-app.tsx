@@ -8,7 +8,7 @@ import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWor
 import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
-import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
+import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
@@ -153,6 +153,8 @@ type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly 
 
 type Toasted = { readonly notice: Notice; readonly undo: Undo | null }
 const SEATS_NOTHING = (): ReactNode => null
+
+const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
 
 const BESIDE_NARROW = "This pane is too narrow to open beside."
 
@@ -415,6 +417,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const { run } = row
     if (run.kind === "open") return openFrom(run.subject, opens)
     if (run.kind === "spawn") return void onAct({ kind: "spawn", parent: run.parent })
+    if (run.kind === "split") return command({ kind: "split", edge: "right" }, null)
+    const focused = focusedLeaf(tabs.tabs.workspace)
+    if (run.kind === "window") return openWindow(focused.active, focused.id)
     restoreFrom(run.tendy, run.name, () => {
       if (opens === "beside") openBeside({ kind: "tendy", tendy: run.tendy })
     })
@@ -562,7 +567,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       </WordsContext.Provider>
       {jumping === null ? null : (
         <JumpPalette
-          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered })}
+          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active) })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}
           onRun={runPalette}

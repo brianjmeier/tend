@@ -317,12 +317,12 @@ describe("the list beside the conversation", () => {
 })
 
 describe("at the desktop's layout", () => {
-  test("the board is laid on its grid and the panes keep their chrome", () => {
+  test("the board is laid on its grid, and a pane with one tab draws no strip", () => {
     const { view } = shell("panes")
 
     expect((document.querySelector("[data-board]") as HTMLElement).dataset.arranged).toBe("grid")
-    expect(view.getByRole("tablist")).toBeDefined()
-    expect(view.getByRole("button", { name: "Split right" })).toBeDefined()
+    expect(view.queryByRole("tablist")).toBeNull()
+    expect(document.querySelector("[data-pane]")).not.toBeNull()
     expect(document.querySelector("[data-board-tendy]")).not.toBeNull()
     expect(view.queryByRole("button", { name: "Talk to juniper" })).not.toBeNull()
     expect((document.querySelector('[data-automations="off"]') as HTMLElement).classList.contains("phone:hidden")).toBe(false)

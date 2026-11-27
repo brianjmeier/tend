@@ -13,8 +13,10 @@ export type PaletteRun =
   | { readonly kind: "open"; readonly subject: Subject }
   | { readonly kind: "spawn"; readonly parent: TendyId }
   | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string }
+  | { readonly kind: "split" }
+  | { readonly kind: "window" }
 
-export type PaletteIcon = "home" | "leaf" | "plus" | "archive" | "health" | "terminal"
+export type PaletteIcon = "home" | "leaf" | "plus" | "archive" | "health" | "terminal" | "split_right" | "window"
 
 export type PaletteRow = {
   readonly id: string
@@ -37,7 +39,10 @@ export type PaletteWorld = {
   readonly archived: readonly ArchivedLine[]
   readonly now: number
   readonly offered: Offered
+  readonly arrange: Arrange
 }
+
+export type Arrange = { readonly split: boolean; readonly window: boolean }
 
 type Candidate = {
   readonly id: string
@@ -78,7 +83,7 @@ const ACTION_OFFERS = { spawn: "startTendies", archive: "readArchive", health: "
 
 const JUMPS_ONLY = "A Tendy's name"
 
-const groupsOf = (query: string, { data, home, onScreen, archived, offered }: PaletteWorld): Groups => {
+const groupsOf = (query: string, { data, home, onScreen, archived, offered, arrange }: PaletteWorld): Groups => {
   const isNamed = exactIdentity(query)
   const byId = new Map(data.tendies.map((tendy) => [tendy.id, tendy]))
   const roleName = (role: RoleId): string => data.roles.find((each) => each.id === role)?.name ?? role
@@ -90,6 +95,11 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered }: Pa
     { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", keywords: [], identity: [], run: { kind: "open", subject: { kind: "archive" } } },
     { id: "health", icon: "health", label: "Health", sub: "Each machine's build, start and what went wrong", keywords: ["daemon", "log"], identity: [], run: { kind: "open", subject: { kind: "health" } } },
   ] as const satisfies readonly (Candidate & { readonly id: keyof typeof ACTION_OFFERS })[]).filter((action) => offered[ACTION_OFFERS[action.id]])
+  const arranging: readonly Candidate[] = [
+    { id: "split", icon: "split_right", label: "Split right", sub: `${here.name} in a second pane`, keywords: ["pane", "beside"], identity: [], run: { kind: "split" } },
+    { id: "window", icon: "window", label: "Open in its own window", sub: `${here.name} in a window of its own`, keywords: [], identity: [], run: { kind: "window" } },
+  ] as const satisfies readonly (Candidate & { readonly id: keyof Arrange })[]
+  const arranged = arranging.filter((action) => arrange[action.id as keyof Arrange])
   const listed: readonly Candidate[] = data.tendies
     .filter((tendy) => tendy.id !== home.id)
     .map((tendy) => ({
@@ -136,7 +146,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered }: Pa
   const tendies = keepNamed([homeRow, ...listed])
   return {
     recent: tendies,
-    actions: [{ label: "Actions", rows: actions, limit: actions.length }],
+    actions: [{ label: "Actions", rows: [...actions, ...arranged], limit: actions.length + arranged.length }],
     rest: [
       { label: "Tendies", rows: tendies, limit: tendies.length },
       { label: "Terminals", rows: keepNamed(terminals), limit: terminals.length },

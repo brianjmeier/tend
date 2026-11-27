@@ -67,6 +67,7 @@ const world = (history: PaletteHistory = NO_PALETTE_HISTORY): PaletteWorld => ({
   archived: [archivedLine("t-old", "Old migration", "the 2025 schema move", true), archivedLine("t-lost", "Lost migration", null, false)],
   now: NOW,
   offered: offeredBy(EVERY_CALL),
+  arrange: { split: true, window: true },
 })
 
 const sectionsOf = (query: string, held: PaletteWorld = world()) => paletteView(query, held).sections
@@ -90,6 +91,8 @@ describe("the palette's rows", () => {
           ["Spawn a Tendy", "in Home"],
           ["Archive", "Restore or delete what was archived"],
           ["Health", "Each machine's build, start and what went wrong"],
+          ["Split right", "Home in a second pane"],
+          ["Open in its own window", "Home in a window of its own"],
         ],
       ],
       [
@@ -132,6 +135,14 @@ describe("the palette's rows", () => {
   test("Archive is an action that opens the archive in a tab", () => {
     const [actions] = sectionsOf("> archive")
     expect(actions!.rows.map((row) => [row.label, row.run])).toEqual([["Archive", { kind: "open", subject: { kind: "archive" } }]])
+  })
+
+  test("Split right and Open in its own window act on the garden in view, and only where the page can split or hand it a window", () => {
+    const onPairing = { ...world(), onScreen: TendyId.spelled("t-pairing") }
+    expect(sectionsOf("> split", onPairing)[0]!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Split right", "Phone pairing in a second pane", { kind: "split" }]])
+    expect(sectionsOf("> window", onPairing)[0]!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Open in its own window", "Phone pairing in a window of its own", { kind: "window" }]])
+    expect(drawn("> split", { ...onPairing, arrange: { split: false, window: false } })).toEqual([])
+    expect(drawn("> ", { ...onPairing, arrange: { split: true, window: false } })[0]![1]).toEqual(["Spawn a Tendy", "Archive", "Health", "Split right"])
   })
 
   test("Health is an action that opens the health page in a tab", () => {
@@ -199,7 +210,7 @@ describe("the palette's order", () => {
     const history = paletteHistoryOf(runs(["tendy-t-pairing", "", 30], ["tendy-t-retries", "", 5], ["tendy-t-gone", "", 1]))
     expect(drawn("", world(history))).toEqual([
       ["Recent", ["Billing retries", "Phone pairing"]],
-      ["Actions", ["Spawn a Tendy", "Archive", "Health"]],
+      ["Actions", ["Spawn a Tendy", "Archive", "Health", "Split right", "Open in its own window"]],
       ["Tendies", ["Home", "Billing rewrite"]],
     ])
   })
@@ -237,7 +248,7 @@ describe("the palette's order", () => {
   test("the section with the closest match leads: a Tendy named by what was typed comes before an action that only mentions it", () => {
     expect(drawn("retries", { ...world(), onScreen: TendyId.spelled("t-retries") })).toEqual([
       ["Tendies", ["Billing retries"]],
-      ["Actions", ["Spawn a Tendy"]],
+      ["Actions", ["Spawn a Tendy", "Split right", "Open in its own window"]],
     ])
   })
 
@@ -248,13 +259,13 @@ describe("the palette's order", () => {
   })
 
   test("'>' lists actions only, with the rest of what was typed", () => {
-    expect(drawn(">")).toEqual([["Actions", ["Spawn a Tendy", "Archive", "Health"]]])
+    expect(drawn(">")).toEqual([["Actions", ["Spawn a Tendy", "Archive", "Health", "Split right", "Open in its own window"]]])
     expect(drawn("> new")).toEqual([["Actions", ["Spawn a Tendy"]]])
     expect(drawn("> billing")).toEqual([])
   })
 
   test("'>' lists actions alone, even when something was run before", () => {
-    expect(drawn(">", world(paletteHistoryOf(runs(["tendy-t-pairing", "", 1]))))).toEqual([["Actions", ["Spawn a Tendy", "Archive", "Health"]]])
+    expect(drawn(">", world(paletteHistoryOf(runs(["tendy-t-pairing", "", 1]))))).toEqual([["Actions", ["Spawn a Tendy", "Archive", "Health", "Split right", "Open in its own window"]]])
   })
 })
 
@@ -287,6 +298,6 @@ test("a PR number typed lists the Tendies that name it and never a number one di
 })
 
 test("through a door that offers no spawning, archive, health or terminal, the palette jumps to gardens and Tendies alone and says so", () => {
-  const phone: PaletteWorld = { ...world(), archived: [], offered: offeredBy((name) => PHONE_CALLS.has(name)) }
+  const phone: PaletteWorld = { ...world(), archived: [], offered: offeredBy((name) => PHONE_CALLS.has(name)), arrange: { split: false, window: false } }
   expect([paletteView("", phone).placeholder, drawn("", phone).map(([label]) => label), drawn("term", phone), drawn("arch", phone)]).toEqual(["A Tendy's name", ["Tendies"], [], []])
 })
