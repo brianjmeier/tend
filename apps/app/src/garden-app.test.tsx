@@ -199,6 +199,20 @@ describe("the Settings tab", () => {
   })
 })
 
+describe("settings opened for the programs", () => {
+  test("with no program on, the start's press to the garden's settings opens Home's on Programs and accounts, where the programs are", async () => {
+    mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    fromTheBoardTendy("Start a Tendy")
+    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const runs = await within(dialog).findByRole("button", { name: /^Runs on/ })
+    await act(async () => fireEvent.click(runs))
+    const press = await body().findByRole("button", { name: "Open the garden's settings" })
+    await act(async () => fireEvent.click(press))
+    expect(document.querySelector('[role="tablist"][aria-label="Settings"] [role="tab"][aria-selected="true"]')?.textContent).toBe("Programs and accounts")
+  })
+})
+
 describe("a garden whose automations are off", () => {
   const FERN = TendyId.spelled("t-fern")
   const sectionShown = (panel: HTMLElement): string | null => panel.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null

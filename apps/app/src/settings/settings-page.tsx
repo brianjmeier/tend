@@ -42,7 +42,7 @@ import { useMachineLinks, type MachineLinks } from "../use-machine-links"
 import { ThisPhoneSection } from "../phone/this-phone"
 import { useReach, type ThisPhone } from "../kit/offered"
 
-export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
+export type FirstSection = "appearance" | "keyboard" | "machine" | "programs" | "home" | TendyId
 
 type TabKind = "appearance" | "keyboard" | "programs" | "machines" | "phone" | "updates" | "gardens"
 
@@ -59,10 +59,11 @@ const TAB_WORDS: Readonly<Record<TabKind, string>> = {
 const tabOf = (first: FirstSection): TabKind => {
   if (first === "appearance") return "appearance"
   if (first === "keyboard") return "keyboard"
+  if (first === "programs") return "programs"
   return first === "machine" ? "machines" : "gardens"
 }
 
-const gardenOf = (first: FirstSection, home: TendyId): TendyId => (first === "appearance" || first === "keyboard" || first === "machine" || first === "home" ? home : first)
+const gardenOf = (first: FirstSection, home: TendyId): TendyId => (first === "appearance" || first === "keyboard" || first === "machine" || first === "programs" || first === "home" ? home : first)
 
 const SETTINGS_MEASURE_PX = 780
 

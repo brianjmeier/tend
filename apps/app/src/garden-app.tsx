@@ -316,15 +316,21 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "forget") return client.call("tendies.forget", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropDeletion") return client.call("tendies.dropDeletion", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropWaiting") return client.call("waiting.drop", { id: act.waiting }).then(saidOrThrown)
-    if (act.kind === "settings") {
-      const first: FirstSection = act.garden === home.id ? "home" : act.garden
-      setSettingsAt((was) => ({ first, times: was.times + 1 }))
-      return tabs.open({ kind: "settings" })
-    }
+    if (act.kind === "settings") return settingsOn(act.garden === home.id ? "home" : act.garden)
     const board = { kind: "tendy", tendy: act.tendy } as const
     if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed(act.tendy))
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
     if (act.kind === "lock") return client.call("boards.lock", { board }).then(changed(act.tendy))
+  }
+
+  const settingsOn = (first: FirstSection): void => {
+    setSettingsAt((was) => ({ first, times: was.times + 1 }))
+    tabs.open({ kind: "settings" })
+  }
+
+  const programsOf = (garden: TendyId): void => {
+    if (!actOffered({ kind: "settings", garden }, offered)) return setRefusal(DONE_ON_THE_MAC)
+    settingsOn(garden === home.id ? "programs" : garden)
   }
 
   const archive = (tendy: TendyId, why: string): Promise<void> => {
@@ -516,7 +522,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         notice={setNotice}
         held={holds.get(tendy) ?? NOTHING_HELD}
         onHeld={holding(tendy)}
-        onSettings={(garden) => void onAct({ kind: "settings", garden })}
+        onSettings={programsOf}
         stashAt={stashes(tendy)}
         boxes={boxes}
         onAct={onAct}
@@ -615,7 +621,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           folders={foldersOfGarden(client.call, startingIn.id, `${nameIn(data, startingIn.id)}'s machine`)}
           onSettings={() => {
             setStarting(null)
-            void onAct({ kind: "settings", garden: startingIn.id })
+            programsOf(startingIn.id)
           }}
           onStart={(role, name, brief, machine, route, repository) => start(startingIn, role, name, brief, machine, route, repository)}
           onCancel={() => setStarting(null)}
