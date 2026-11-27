@@ -8,7 +8,7 @@ import { drawnPressing } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
-test("outside a GroupedMenu, a MenuGroup is a section under its heading, a MenuCheck flips, and a MenuNote is a line", () => {
+test("outside a Menu, a MenuGroup is a section under its heading, a MenuCheck flips, and a MenuNote is a line", () => {
   const heard: [string, Done][] = []
   const view = drawnPressing('root = Stack("stack", [MenuGroup("Shown here", [MenuCheck("Reviews", "list", true, @Do("Show the Reviews board, or put it away.")), MenuNote("Boards a role carries are shown everywhere.")])])', ({ what, done }) => heard.push([what, done]))
   const group = view.getByRole("region", { name: "Shown here" })

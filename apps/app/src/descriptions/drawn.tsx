@@ -74,7 +74,6 @@ import { DrawnFolderPick } from "./parts/folderpick/folderpick"
 import { DrawnMenuNote } from "./parts/menunote/menunote"
 import { DrawnMenuCheck } from "./parts/menucheck/menucheck"
 import { DrawnMenuGroup } from "./parts/menugroup/menugroup"
-import { DrawnGroupedMenu } from "./parts/groupedmenu/groupedmenu"
 import { DrawnProgramMark } from "./parts/programmark/programmark"
 import { DrawnRouteField } from "./parts/routefield/routefield"
 import { DrawnMarkdown } from "./parts/markdown/markdown"
@@ -159,7 +158,6 @@ const DRAWINGS = {
   MenuNote: DrawnMenuNote,
   MenuCheck: DrawnMenuCheck,
   MenuGroup: DrawnMenuGroup,
-  GroupedMenu: DrawnGroupedMenu,
   ProgramMark: DrawnProgramMark,
   RouteField: DrawnRouteField,
   Markdown: DrawnMarkdown,

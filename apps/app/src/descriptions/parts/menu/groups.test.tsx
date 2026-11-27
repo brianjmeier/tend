@@ -14,7 +14,7 @@ afterEach(cleanup)
 
 const BOARDS = [
   'root = Stack("stack", [boards])',
-  'boards = GroupedMenu("Boards", @Do("close"), [shown, Press("Add a board", "plus", @Do("add")), MenuNote("Boards a role carries are shown everywhere.")])',
+  'boards = Menu("Boards", @Do("close"), [shown, Press("Add a board", "plus", @Do("add")), MenuNote("Boards a role carries are shown everywhere.")])',
   'shown = MenuGroup("Shown here", [MenuCheck("Reviews", "list", true, @Do("Show the Reviews board, or put it away.")), MenuCheck("Inbox", "inbox", false, @Do("inbox"))])',
 ].join("\n")
 
@@ -42,7 +42,7 @@ const EXPECTED = {
   note: true,
 }
 
-test("a GroupedMenu draws its groups under their headings, its checked items, its presses and its notes", async () => {
+test("a Menu draws its groups under their headings, its checked items, its presses and its notes", async () => {
   const view = drawnPressing(BOARDS, () => {})
   await settled()
   expect(seen(view.getByRole("menu", { name: "Boards" }))).toEqual(EXPECTED)
@@ -63,7 +63,7 @@ test("pressing a checked item hands on the other side, described by the whole se
   expect(reviews.getAttribute("aria-checked")).toBe("false")
 })
 
-test("in the kit page's box a GroupedMenu draws the same, in place", () => {
+test("in the kit page's box a Menu draws the same, in place", () => {
   const heard: [string, Done][] = []
   const view = render(
     <OverlaysIn place={IN_THE_BOX}>

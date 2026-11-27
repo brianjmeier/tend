@@ -8,6 +8,6 @@ test("a Menu holds the presses to pick from", () => {
 })
 
 test("a Menu holds only Press, and has a name", () => {
-  expect(said(inStack('Menu("Program", @Do("close"), [Text("Claude Code")])'))).toEqual(["In root, Menu holds only Press, so the Text put in it is left out"])
+  expect(said(inStack('Menu("Program", @Do("close"), [Text("Claude Code")])'))).toEqual(["In root, Menu holds only Press, MenuCheck, MenuNote, MenuGroup, so the Text put in it is left out"])
   expect(said(inStack('Menu("", @Do("close"), [Press("Pi", "terminal", @Do("pi"))])'))).toEqual(['In root, Menu "name": Too small: expected string to have >=1 characters'])
 })
