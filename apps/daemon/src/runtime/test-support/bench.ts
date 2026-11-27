@@ -431,6 +431,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   return {
     home: up.home,
     http: fake.http,
+    env: fake.env,
     choose: (id, value) => {
       chosen.set(id, value)
     },
@@ -529,6 +530,8 @@ const rootOf = async (roster: Tendies, machine: string): Promise<TendyId> => {
 }
 
 export const daemonBench: MakeBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const safetyDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]) => daemon(toolkits, roles)
 
 export const namingDaemon: MakeNamingBench = (toolkits, roles) => daemon(toolkits, roles)
 
