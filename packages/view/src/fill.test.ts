@@ -692,6 +692,12 @@ describe("calls that wait for a link", () => {
     expect(rowIn(data, MOSS).waiting).toEqual([])
   })
 
+  test("a Tendy whose own ask waits only as an assumption, as a Safety refusal does, still needs you, and its row says the ask", () => {
+    const asked = { ...data.asks[0]!, id: AskId.spelled("ask-refused"), from: MOSS, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: [], several: false, ownWords: "shown" as const }], wait: { kind: "assumption" as const, assumption: "it did not run" } }
+    const shown: Data = { ...data, asks: [asked], tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
+    expect([rowIn(shown, MOSS).state, rowIn(shown, MOSS).line]).toEqual(["needs", 'Safety refused "make deploy-docs": let it run?'])
+  })
+
   test("an ask whose answer waits is marked with the machine it waits for, and not once the answer is refused", () => {
     const askIn = (shown: Data) => viewOf(filled(shown, HOME), "asks", "asks").asks.find((ask) => ask.key === "ask-cap")!.waitsFor
     expect([askIn({ ...data, waiting: [answering(null)] }), askIn({ ...data, waiting: [answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })] }), askIn(data)]).toEqual(["devbox", null, null])

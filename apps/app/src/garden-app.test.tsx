@@ -1603,6 +1603,21 @@ describe("a question from a Tendy you are not looking at", () => {
 
   const notices = () => [...document.querySelectorAll<HTMLElement>("[data-ask-notice]")]
 
+  test("a refusal Safety raised, which waits as an assumption, raises a corner notice as any ask does, and Tend goes to it next", async () => {
+    const refused = (data: Data): Data => ({
+      ...data,
+      waiting: [],
+      asks: [{ ...fixture().asks[0]!, id: AskId.spelled("ask-refused"), from: EMBER, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: ["Allow once", "Always allow", "Refuse"].map((label) => ({ label, consequence: label, lean: false, whole: null })), several: false, ownWords: "none" }], wait: { kind: "assumption", assumption: "it did not run" } }],
+    })
+    const { show } = alerted(HOME_OPENING, mainAlerts)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    await show({ ...fixture(), waiting: [], asks: [] })
+    await show(refused(fixture()))
+    const said = notices().map((notice) => notice.textContent ?? "")
+    await act(async () => void fireEvent.click(within(document.querySelector("[data-shell-top]") as HTMLElement).getByRole("button", { name: "Tend" })))
+    expect([said.length, said[0]?.includes('Safety refused "make deploy-docs"'), selected()]).toEqual([1, true, "Poppy"])
+  })
+
   test("the main window tells the system once when a machine crosses into out of reach and once when it is back; a window of one board tells nothing", async () => {
     const away = (alerting: boolean): Data => ({ ...linkDownFixture(), machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:00:00.000Z", cause: "no connection could be opened", alerting }, redials: true }] })
     const main = alerted(HOME_OPENING, mainAlerts)
