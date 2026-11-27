@@ -2451,6 +2451,7 @@ const homePlacedOn = async (daemon: Daemon, machine: string): Promise<void> => {
   if (started.kind !== "done") throw new Error(`Home was not started on ${machine}: ${JSON.stringify(started)}`)
   await until(() => linesOf(daemon), (lines) => lines.some((one) => one.parent === null))
   await programmed(daemon)
+  await until(async () => listedOf((await rpc(daemon, "settings.list", daemon.app, {})).body), (listed) => ["programs", "models.ladders"].every((id) => listed.some(([each, , chosen]) => each === id && chosen)))
 }
 
 const nameOn = async (daemon: Daemon, tendy: TendyId): Promise<string> => (await linesOf(daemon)).find((one) => one.id === tendy)!.name
