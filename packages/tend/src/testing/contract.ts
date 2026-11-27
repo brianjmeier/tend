@@ -32,7 +32,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, type Described, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, type Described, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
@@ -94,7 +94,7 @@ export type DescribingBench = {
   wear(role: string): Tend | Promise<Tend>
   press(call: string, input: Json): Promise<Answer>
   described(tendy: TendyId): Promise<Described>
-  pressDescribed(tendy: TendyId, what: string): Promise<Answer>
+  pressDescribed(press: GardenPress): Promise<Answer>
   letters(tendy: TendyId): Promise<readonly string[]>
   restart(): Promise<void>
 }
@@ -3645,10 +3645,10 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const own = tendyOf(writer)
       await writer.call("board.describe", { statements: GARDEN })
       const told = `The person pressed "Ship it" in your garden: ${SHIP}`
-      expect([await b.pressDescribed(own, SHIP), await b.letters(own)]).toEqual([done("told", own), [told]])
-      const invented = await b.pressDescribed(own, "Launch the kitchen.")
-      const unwritten = await b.pressDescribed(tendyOf(quiet), SHIP)
-      expect([refusedSaying(invented, 'holds no press that tells "Launch the kitchen."'), kindOf(unwritten), await b.letters(own), await b.letters(tendyOf(quiet))]).toEqual([["denied", true], "denied", [told], []])
+      expect([await b.pressDescribed({ tendy: own, word: "Ship it", what: SHIP }), await b.letters(own)]).toEqual([done("told", own), [told]])
+      const invented = await b.pressDescribed({ tendy: own, word: "Ship it", what: "Launch the kitchen." })
+      const unwritten = await b.pressDescribed({ tendy: tendyOf(quiet), word: "Ship it", what: SHIP })
+      expect([refusedSaying(invented, 'holds no press "Ship it" that tells "Launch the kitchen."'), kindOf(unwritten), await b.letters(own), await b.letters(tendyOf(quiet))]).toEqual([["denied", true], "denied", [told], []])
     })
 
     test("a long sentence reaches its Tendy whole, with nothing shortened", async () => {
@@ -3657,7 +3657,24 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const own = tendyOf(writer)
       const long = `${"Read every migration under db/migrations, ".repeat(60)}then run the one that drops the legacy charge columns.`
       await writer.call("board.describe", { statements: `root = Stack("stack", [Press("Run it", "play", @Do("${long}"))])` })
-      expect([await b.pressDescribed(own, long), await b.letters(own)]).toEqual([done("told", own), [`The person pressed "Run it" in your garden: ${long}`]])
+      expect([await b.pressDescribed({ tendy: own, word: "Run it", what: long }), await b.letters(own)]).toEqual([done("told", own), [`The person pressed "Run it" in your garden: ${long}`]])
+    })
+
+    test("a press names the word and the sentence, so two controls that share a sentence are told apart, and a word the description does not give that sentence is refused and tells nothing", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      const ask = "Ask Iris what she wants done with the merge."
+      await writer.call("board.describe", { statements: `root = Stack("stack", [Hold("Iris", "the merge", "Tests are red.", @Do("${ask}"), @Do("${ask}"))])` })
+      const kept = await b.pressDescribed({ tendy: own, word: "Keep it held", what: ask })
+      const lifted = await b.pressDescribed({ tendy: own, word: "Let it go ahead", what: ask })
+      const madeUp = await b.pressDescribed({ tendy: own, word: "Merge it", what: ask })
+      expect([kept, lifted, refusedSaying(madeUp, `holds no press "Merge it" that tells ${JSON.stringify(ask)}`), await b.letters(own)]).toEqual([
+        done("told", own),
+        done("told", own),
+        ["denied", true],
+        [`The person pressed "Keep it held" in your garden: ${ask}`, `The person pressed "Let it go ahead" in your garden: ${ask}`],
+      ])
     })
 
     test("a press carried by any part the description holds, not a Press alone, reaches its Tendy named by the word of the control the person saw", async () => {
@@ -3665,7 +3682,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
       await writer.call("board.describe", { statements: 'root = Stack("stack", [Hold("Iris", "the merge", "Tests are red.", @Do("Let Iris merge now."), @Do("Keep the merge held until the tests are green.")), Confirm("Rest it?", "It stops.", "Rest it", "archive", @Do("Rest the garden."), @Do("Keep the garden running."))])' })
-      expect([await b.pressDescribed(own, "Keep the merge held until the tests are green."), await b.pressDescribed(own, "Keep the garden running."), await b.letters(own)]).toEqual([
+      expect([await b.pressDescribed({ tendy: own, word: "Keep it held", what: "Keep the merge held until the tests are green." }), await b.pressDescribed({ tendy: own, word: "Keep it", what: "Keep the garden running." }), await b.letters(own)]).toEqual([
         done("told", own),
         done("told", own),
         ['The person pressed "Keep it held" in your garden: Keep the merge held until the tests are green.', 'The person pressed "Keep it" in your garden: Keep the garden running.'],

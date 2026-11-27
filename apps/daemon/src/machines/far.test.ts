@@ -147,7 +147,7 @@ describe("a procedure forwarded over the link", () => {
 
   test("a press on a garden's description in the person's hand is believed only as the relay of a window's call, like a press on a board: from any other machine nothing is told", async () => {
     ran.length = 0
-    const press = { tendy: "t-ash", what: "ship" }
+    const press = { tendy: "t-ash", word: "Ship it", what: "Ship the kitchen now." }
     const from = (sender: MachineId) => served(nobodyClaims).call("c-1", { kind: "person" }, "gardens.press", press, new AbortController().signal, sender, LISTED)
     expect([await from(devbox), await from(home)]).toEqual([
       { kind: "failed", why: "devbox sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was told" },

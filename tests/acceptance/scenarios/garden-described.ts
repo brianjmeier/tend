@@ -38,11 +38,11 @@ export const gardenDescribed: Scenario = {
     expect(await callAs(home, garden, "board.description", {})).toEqual(doneAll({ description: GARDEN, kit: KIT_VERSION }))
 
     program.play([{ kind: "say", text: "Shipping the kitchen." }])
-    expect(await home.call("gardens.press", { tendy: garden, what: SHIP }, PERSON)).toEqual(done("told", garden))
+    expect(await home.call("gardens.press", { tendy: garden, word: "Ship it", what: SHIP }, PERSON)).toEqual(done("told", garden))
     const rows = await eventually(daemons, () => transcript(home, garden), (seen) => toldOfThePress(seen) && agentSaid(seen, "Shipping the kitchen."))
     expect([toldOfThePress(rows), agentSaid(rows, "Shipping the kitchen.")]).toEqual([true, true])
 
-    const invented = await home.call("gardens.press", { tendy: garden, what: "Launch the kitchen." }, PERSON)
+    const invented = await home.call("gardens.press", { tendy: garden, word: "Ship it", what: "Launch the kitchen." }, PERSON)
     expect(invented).toMatchObject({ kind: "refused", refusal: { kind: { kind: "denied" } } })
   },
 }
