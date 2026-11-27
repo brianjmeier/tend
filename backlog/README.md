@@ -1363,6 +1363,10 @@ Tend and its stations move to Rust. Charter and plan: [rust-rewrite/README.md](r
 | --- | --- | --- |
 | [RR-01 — The Safety gate drops a redirection only when its target ends the word](rust-rewrite/issues/01-safety-gate-redirect-word-boundary.md) | bug | ready-for-agent |
 
+## Sharing toolkits as plugins
+
+Asked on 27 November 2026, to be built after the redesign is installed and on Brian's word. A plugin is a folder laid out like a person's own, with a manifest; installing copies it into the one named folder and records where it came from. The plan, with what Tend must gain first and six rulings it needs: [toolkit-plugins/plan.md](toolkit-plugins/plan.md). The facts under it, with file and line: [toolkit-plugins/map.md](toolkit-plugins/map.md). No tickets yet.
+
 ## Your own toolkits
 
 Keeping a way of working that worked, as toolkits and roles a person owns. Why: [own-toolkits/spec.md](own-toolkits/spec.md). What gets built, in blocks per module: [own-toolkits/plan.md](own-toolkits/plan.md). Written 20 to 22 November 2026; what is built so far is listed at the top of the plan.
