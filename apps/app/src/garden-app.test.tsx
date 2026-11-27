@@ -15,6 +15,7 @@ import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
 import { NOWHERE, openingOf, type Opening, type OpenTab } from "./shell/tabs"
+import { HOME, opened, split, workspaceOf, workspaceText } from "./shell/layout"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
@@ -2646,6 +2647,22 @@ describe("each pane says where it is, under its tabs", () => {
   const lineIn = (place: HTMLElement) => place.querySelector<HTMLElement>('nav[aria-label="Where you are"]')
   const stepsIn = (place: HTMLElement) => [...(lineIn(place)?.querySelectorAll("button") ?? [])].map((step) => step.textContent)
 
+  const MOSS_TAB = { kind: "tendy", tendy: MOSS } as const
+  const splitOpening = (): Opening => {
+    const splitting = split(opened(workspaceOf([HOME], HOME), LINDEN_TAB), "right", { width: 0, height: 0 })
+    if (splitting.kind !== "split") throw new Error("the split was refused")
+    const kept = workspaceText(opened(splitting.workspace, MOSS_TAB))
+    return { ...HOME_OPENING, place: { read: () => kept, write: () => {} } }
+  }
+  const panes = () => [...document.querySelectorAll<HTMLElement>("[data-pane]")]
+  const shownIn = () => panes().map((pane) => pane.getAttribute("aria-label"))
+  const pressedIn = async (place: HTMLElement) => {
+    await act(async () => {
+      fireEvent.pointerDown(place)
+      fireEvent.click(place)
+    })
+  }
+
   test("the top bar holds what belongs to the window: no path and no Out", async () => {
     mountedIn(LINDEN, described)
     await waitFor(() => expect(selected()).toBe("Linden"))
@@ -2665,5 +2682,15 @@ describe("each pane says where it is, under its tabs", () => {
     fireEvent.click(within(lineIn(panelOf("Moss"))!).getByRole("button", { name: "Home" }))
     await waitFor(() => expect(selected()).toBe("Home"))
     expect(document.querySelector('nav[aria-label="Where you are"]')).toBeNull()
+  })
+
+  test("with a split, each pane's line is about its own tab, and pressing a step moves that pane only", async () => {
+    mountedOn(described, splitOpening(), { runs: [] })
+    await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]))
+    await act(async () => {})
+    expect(panes().map(stepsIn)).toEqual([["Home", "Moss"], ["Home"]])
+    await pressedIn(within(lineIn(panes()[0]!)!).getByRole("button", { name: "Home" }))
+    expect(shownIn()).toEqual(["Home", "Moss"])
+    expect(panes().map(stepsIn)).toEqual([[], ["Home"]])
   })
 })
