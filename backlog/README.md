@@ -1386,3 +1386,22 @@ A phone and an iPad reach Tend Gardens through a relay, as a port of the old pho
 | [PHN-03 — The app works on a phone and an iPad, over the relay](phone/issues/03-the-app-on-a-small-screen.md) | task | needs-info |
 | [PHN-04 — The phone app builds and is proved end to end in the simulator](phone/issues/04-the-phone-app-in-the-simulator.md) | task | needs-info |
 | [PHN-05 — A deployed relay, the devbox, and a real phone and iPad](phone/issues/05-real-relay-devbox-and-devices.md) | task | ready-for-human |
+
+## Home's Tendy over your other windows
+
+Home's Tendy in a small window above other apps, a hotkey from anywhere, and dictation through Handy. Why, the routes chosen and what is Brian's to decide: [tendy-overlay/spec.md](tendy-overlay/spec.md). Written 26 November 2026.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [OVR-01 — A panel over other apps, tried before it is built on](tendy-overlay/issues/01-a-panel-over-other-apps.md) | prototype | ready-for-agent |
+| [OVR-02 — Home's Tendy stands in its own window above other apps](tendy-overlay/issues/02-homes-tendy-in-its-own-window.md) | task | needs-triage |
+| [OVR-03 — A hotkey from anywhere opens Home's Tendy](tendy-overlay/issues/03-a-hotkey-from-anywhere.md) | task | needs-triage |
+| [OVR-04 — Tell Home by voice, through Handy](tendy-overlay/issues/04-tell-home-by-voice.md) | task | needs-triage |
+
+## Voice mode
+
+A spoken conversation with Home, both ways. Kept so the idea is not lost; nothing is decided: [voice-mode/spec.md](voice-mode/spec.md). Written 26 November 2026.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [VOX-01 — A spoken conversation with Home](voice-mode/issues/01-a-spoken-conversation-with-home.md) | task | needs-triage |
