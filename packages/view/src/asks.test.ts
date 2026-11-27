@@ -43,6 +43,7 @@ describe("a program's question, seen as an ask", () => {
       who: expect.objectContaining({ id: WREN, name: "tidal wren" }),
       at: "2m",
       title: "Claude Code asks",
+      line: "Which checks? And one more question.",
       questions: [
         {
           key: "ask-group-0",
@@ -110,9 +111,22 @@ describe("the box answers a program's question", () => {
   })
 })
 
-describe("an ask's first line, as a notice tells it", () => {
-  test("is the first question cut at its first newline, a program's context, or the context when there is no question", () => {
+describe("an ask's one line, what is being asked", () => {
+  test("is the one question's first line, the first question's with how many more in words, or the context's first line when there is no question", () => {
     const tendys = { ...WORDS, askedBy: "tendy", questions: [question("Which branch?\nThe release one.", [], false, "shown")] } as const
-    expect([askLineOf(tendys), askLineOf({ ...tendys, questions: [] }), askLineOf(programAsk("ask-two", "Allow the edit?\nsrc/a.ts", []))]).toEqual(["Which branch?", "Pi asks", "Allow the edit?"])
+    const three = programAsk("ask-three", "Pi asks", [question("Go on?", [], false, "shown"), question("Which branch?", [], false, "shown"), question("Why?", [], false, "shown")])
+    expect([askLineOf(tendys), askLineOf(WORDS), askLineOf(GROUP), askLineOf(three), askLineOf({ ...tendys, questions: [] }), askLineOf(programAsk("ask-two", "Allow the edit?\nsrc/a.ts", []))]).toEqual([
+      "Which branch?",
+      "Name the branch",
+      "Which checks? And one more question.",
+      "Go on? And two more questions.",
+      "Pi asks",
+      "Allow the edit?",
+    ])
+  })
+
+  test("is what a waiting ask's view names it by in one line", () => {
+    const [view] = viewsOf(holding([GROUP]), WREN)
+    expect([view?.title, view?.line]).toEqual(["Claude Code asks", "Which checks? And one more question."])
   })
 })

@@ -154,6 +154,7 @@ export type AskView = {
   readonly who: AskWho
   readonly at: string
   readonly title: string
+  readonly line: string
   readonly questions: readonly AskQuestionView[]
   readonly sendsOnPick: boolean
   readonly dismiss: Act | null

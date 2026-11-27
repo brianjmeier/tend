@@ -253,13 +253,21 @@ test("a question closed or already raised, shown again when a linked machine's l
   expect(world.notes).toEqual([{ title: "Backlog lead", body: "Waiting: Fresh?" }])
 })
 
-test("a program's question is told by its context, and a first line too long for the system is cut", async () => {
+test("a program's question is told by what it asks, not its title, and a first line too long for the system is cut", async () => {
   const world = worldOf()
   world.focused = false
   const { frame } = mount(world, [])
   const long = "x".repeat(NOTE_LINE_AT_MOST + 5)
-  await frame([ask("ask-1", FIXER, { askedBy: "program", context: "Allow the edit?\nsrc/a.ts" }), ask("ask-2", REVIEWER, { ...asking(long), ...assumes })])
-  expect(world.notes.map((note) => note.body)).toEqual(["Waiting: Allow the edit?", `${"x".repeat(NOTE_LINE_AT_MOST - 1)}…`])
+  await frame([ask("ask-1", FIXER, { askedBy: "program", context: "Pi asks", ...asking("Go on?") }), ask("ask-2", REVIEWER, { ...asking(long), ...assumes })])
+  expect(world.notes.map((note) => note.body)).toEqual(["Waiting: Go on?", `${"x".repeat(NOTE_LINE_AT_MOST - 1)}…`])
+})
+
+test("the corner notice for a program's question shows what it asks, not its title", async () => {
+  const world = worldOf()
+  const { frame } = mount(world, [])
+  await frame([ask("ask-1", FIXER, { askedBy: "program", context: "Pi asks", ...asking("Go on?") })])
+  expect(within(only()).getByText("Go on?")).toBeDefined()
+  expect(only().textContent).not.toContain("Pi asks")
 })
 
 test("an error posting to the system is swallowed and the corner notice still stands", async () => {

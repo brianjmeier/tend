@@ -85,6 +85,7 @@ describe("the board filled for Home", () => {
           who: { id: TIDAL_WREN, name: "tidal wren", role: "Fixer", palette: "role-2", garden: "moss" },
           at: "41m",
           title: "Cap per endpoint, or per plan?",
+          line: "Cap per endpoint, or per plan?",
           questions: [
             {
               key: "ask-cap-0",
@@ -207,6 +208,12 @@ describe("the board filled for a Tendy", () => {
     expect(wren).toMatchObject({ name: "tidal wren", role: "Fixer", palette: "role-2", place: "moss", line: "Cap per endpoint, or per plan?", age: "10m", state: "needs", machine: null })
     expect(heron!.started[0]).toMatchObject({ id: CALM_MOTH, role: "Plan", palette: "role-3", place: "quiet heron", state: "needs" })
     expect(viewOf(filled(data, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "Slice 3 is up; the rounding cap waits on you.", state: "working", place: "Home" })
+  })
+
+  test("a row waiting on an ask of several questions says the first and how many more", () => {
+    const two = { ...data, asks: data.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, questions: [...ask.questions, { ...ask.questions[0]!, question: "Who reviews it?" }] } : ask)) }
+    const [wren] = viewOf(filled(two, opened(MOSS)), "conversation", "conversation").started
+    expect(wren).toMatchObject({ line: "Cap per endpoint, or per plan? And one more question." })
   })
 
   test("a row held with every rung spent says it waits for an agent in place of what it last said, and reads quiet", () => {

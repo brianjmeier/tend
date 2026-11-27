@@ -39,7 +39,17 @@ const sendsOnPick = (ask: Ask): boolean => {
 
 const titleOf = (ask: Ask): string => (ask.askedBy === "program" ? ask.context : (ask.questions[0]?.question ?? ask.context))
 
-export const askLineOf = (ask: Ask): string => titleOf(ask).split("\n")[0] ?? ""
+const firstLine = (words: string): string => words.split("\n")[0] ?? ""
+
+const COUNTED = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+
+const moreWords = (more: number): string => `And ${COUNTED[more - 1] ?? String(more)} more ${more === 1 ? "question" : "questions"}.`
+
+export const askLineOf = (ask: Ask): string => {
+  const [first, ...rest] = ask.questions
+  if (first === undefined) return firstLine(ask.context)
+  return rest.length === 0 ? firstLine(first.question) : `${firstLine(first.question)} ${moreWords(rest.length)}`
+}
 
 const waitsFor = (data: Data, ask: Ask): string | null =>
   data.waiting.find((call) => isWaiting(call) && (call.procedure === "asks.answer" || call.procedure === "asks.dismiss") && isAboutKept(call, "ask", ask.id))?.machine ?? null
@@ -50,6 +60,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   who: askWhoOf(data, tendy),
   at: ageOf(ask.raisedAt, now),
   title: titleOf(ask),
+  line: askLineOf(ask),
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
   dismiss: ask.askedBy === "program" ? { kind: "dismiss", ask: ask.id } : null,

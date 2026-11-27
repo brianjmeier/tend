@@ -83,7 +83,7 @@ import {
 } from "./index"
 import { ageOf } from "./age"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
-import { askViewOf, askWhoOf } from "./asks"
+import { askLineOf, askViewOf, askWhoOf } from "./asks"
 import { holdsViewOf } from "./holds"
 import { heardWords, machineWords } from "./machines"
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
@@ -188,7 +188,11 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const waits = askIdOf(tendy.state)
     return waits === null ? undefined : data.asks.find((each) => each.id === waits)
   }
-  const lineOf = (tendy: Tendy): string => [askOf(tendy)?.questions[0]?.question ?? "", tendy.state.kind === "held" ? faceOf(tendy.state).word : "", tendy.line].find(isWords) ?? ""
+  const askedOf = (tendy: Tendy): string => {
+    const ask = askOf(tendy)
+    return ask === undefined || ask.questions.length === 0 ? "" : askLineOf(ask)
+  }
+  const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" ? faceOf(tendy.state).word : "", tendy.line].find(isWords) ?? ""
   const pickable: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
