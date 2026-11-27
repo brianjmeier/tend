@@ -1,4 +1,5 @@
 import "../../test-support/dom"
+import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
@@ -238,6 +239,17 @@ describe("what the new Tendy runs on", () => {
     expect(within(dialog()).queryByText(/No ladder serves/)).toBeNull()
     await act(async () => fireEvent.click(spawnPress(dialog())))
     expect(routes).toEqual([{ program: ProgramName.spelled("work-pi"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }])
+  })
+
+  test("the Runs on press draws the plain glyph until a program is picked, then the mark of the program's kind beside its name", async () => {
+    const { dialog, view } = dialogOn(roles("Builder"), { kind: "started" }, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }), IN_FOLDERS)
+    const press = await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })
+    expect(markBeside(press)).toBe(PLAIN)
+    await act(async () => fireEvent.click(press))
+    const picker = within(view.getByRole("dialog", { name: "What the new Tendy runs on" }))
+    await act(async () => fireEvent.click(picker.getByRole("option", { name: "Opus X" })))
+    await act(async () => fireEvent.click(picker.getByRole("option", { name: "high" })))
+    expect(markBeside(within(dialog()).getByRole("button", { name: "Runs on: work-pi · Opus X · high" }))).toBe(markOf("pi"))
   })
 
   test("Escape in the picker closes the picker and leaves the dialog open", async () => {
