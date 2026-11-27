@@ -59,6 +59,8 @@ import { Tie } from "./parts/tie/tie"
 import { Tip } from "./parts/tip/tip"
 import { Title } from "./parts/title/title"
 import { Toast } from "./parts/toast/toast"
+import { Records } from "./parts/records/records"
+import { Item } from "./parts/item/item"
 import { SourceMark } from "./parts/sourcemark/sourcemark"
 import { QrCode } from "./parts/qrcode/qrcode"
 import { CodeLine } from "./parts/codeline/codeline"
@@ -74,7 +76,7 @@ import { ProgramMark } from "./parts/programmark/programmark"
 import { RouteField } from "./parts/routefield/routefield"
 import { Markdown } from "./parts/markdown/markdown"
 
-const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, GroupedMenu, ProgramMark, RouteField, Markdown] as const
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, GroupedMenu, ProgramMark, RouteField, Markdown, Records, Item] as const
 
 export type PartName = (typeof PARTS)[number]["name"]
 
