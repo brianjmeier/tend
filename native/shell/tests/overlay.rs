@@ -88,3 +88,15 @@ fn the_seat_is_kept_in_one_small_file_and_a_missing_or_unreadable_one_is_no_seat
     std::fs::write(&file, "not a seat").expect("a broken file");
     assert_eq!(read_seat(&file), None);
 }
+
+#[test]
+fn a_new_seat_is_written_beside_the_old_and_swapped_in_whole_leaving_only_the_seat_file() {
+    let folder = scratch();
+    let file = folder.path().join(SEAT_FILE);
+    write_seat(&file, Point { x: 1.0, y: 2.0 }).expect("the first seat is written");
+    write_seat(&file, Point { x: 300.0, y: 80.0 }).expect("the second seat is written");
+    let kept: Vec<String> = std::fs::read_dir(folder.path()).expect("the folder").flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!((read_seat(&file), kept), (Some(Point { x: 300.0, y: 80.0 }), vec![SEAT_FILE.to_owned()]));
+    std::fs::write(&file, &br#"{"x": 300.0, "y"#[..]).expect("a half-written file");
+    assert_eq!(read_seat(&file), None);
+}
