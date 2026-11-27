@@ -780,7 +780,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
           return answered(picksFor(garden, choices.pinnable(garden, read.hosting.role)))
         }
         if (input.machine !== machine) return { kind: "refused", error: "invalid", why: `this read names ${input.machine}, and it reached ${machine}, which reads only what its own programs offer` }
-        if (input.kind === "garden") return answered(picksFor(input.garden, laddersFor(input.garden).map((ladder) => ladder.name)))
+        if (input.kind === "garden") return answered(picksFor(input.garden, laddersFor(input.garden).flatMap((ladder) => (ladder.kind === "accounts" ? [ladder.name] : []))))
         if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
         const serving = choices.serving(input.parent, input.role)
         return answered(picksFor(input.parent, serving === null ? [] : [serving]))
