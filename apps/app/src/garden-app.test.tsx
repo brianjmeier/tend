@@ -2648,10 +2648,12 @@ describe("each pane says where it is, under its tabs", () => {
   const stepsIn = (place: HTMLElement) => [...(lineIn(place)?.querySelectorAll("button") ?? [])].map((step) => step.textContent)
 
   const MOSS_TAB = { kind: "tendy", tendy: MOSS } as const
-  const splitOpening = (): Opening => {
-    const splitting = split(opened(workspaceOf([HOME], HOME), LINDEN_TAB), "right", { width: 0, height: 0 })
+  const FERN_TAB = { kind: "tendy", tendy: TendyId.spelled("t-fern") } as const
+  const TANSY_TAB = { kind: "tendy", tendy: TendyId.spelled("t-pale-rush") } as const
+  const splitOpening = (left: OpenTab, right: OpenTab): Opening => {
+    const splitting = split(opened(workspaceOf([HOME], HOME), left), "right", { width: 0, height: 0 })
     if (splitting.kind !== "split") throw new Error("the split was refused")
-    const kept = workspaceText(opened(splitting.workspace, MOSS_TAB))
+    const kept = workspaceText(opened(splitting.workspace, right))
     return { ...HOME_OPENING, place: { read: () => kept, write: () => {} } }
   }
   const panes = () => [...document.querySelectorAll<HTMLElement>("[data-pane]")]
@@ -2685,7 +2687,7 @@ describe("each pane says where it is, under its tabs", () => {
   })
 
   test("with a split, each pane's line is about its own tab, and pressing a step moves that pane only", async () => {
-    mountedOn(described, splitOpening(), { runs: [] })
+    mountedOn(described, splitOpening(LINDEN_TAB, MOSS_TAB), { runs: [] })
     await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]))
     await act(async () => {})
     expect(panes().map(stepsIn)).toEqual([["Home", "Moss"], ["Home"]])
@@ -2695,15 +2697,15 @@ describe("each pane says where it is, under its tabs", () => {
   })
 
   test("Out in a pane steps that pane out, and Esc steps out the pane that has the focus", async () => {
-    mountedOn(described, splitOpening(), { runs: [] })
-    await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]))
+    mountedOn(described, splitOpening(TANSY_TAB, FERN_TAB), { runs: [] })
+    await waitFor(() => expect(shownIn()).toEqual(["Tansy", "Fern"]))
     await act(async () => {})
     const out = within(panes()[0]!).queryByRole("button", { name: "Out" })
     expect(out === null ? "no Out in the pane" : "Out in the pane").toBe("Out in the pane")
     await pressedIn(out!)
-    expect(shownIn()).toEqual(["Moss", "Moss"])
-    await act(async () => void fireEvent.keyDown(document.body, { key: "Escape" }))
-    expect(shownIn()).toEqual(["Home", "Moss"])
+    expect(shownIn()).toEqual(["Thistle", "Fern"])
+    await act(async () => void fireEvent.keyDown(frameOf().querySelector("[data-shell-body]")!, { key: "Escape" }))
+    expect(shownIn()).toEqual(["Moss", "Fern"])
   })
 
   test("a Settings tab shows no line saying where you are", async () => {
