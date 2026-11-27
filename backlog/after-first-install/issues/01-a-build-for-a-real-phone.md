@@ -2,6 +2,7 @@ ID: AFTER-01
 Status: ready-for-human
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: the first install being tested, and Brian's word
 Spec: [After the first install](../spec.md)
 

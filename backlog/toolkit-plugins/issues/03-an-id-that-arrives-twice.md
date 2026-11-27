@@ -2,6 +2,7 @@ ID: PLUG-03
 Status: ready-for-agent
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: PLUG-01, and the first install being tested, and Brian's word (FD-R38)
 Spec: [Sharing toolkits as plugins](../plan.md)
 

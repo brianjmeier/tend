@@ -2,6 +2,7 @@ ID: PLUG-07
 Status: ready-for-agent
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: PLUG-06
 Spec: [Sharing toolkits as plugins](../plan.md)
 

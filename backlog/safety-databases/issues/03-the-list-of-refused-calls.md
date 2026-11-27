@@ -2,6 +2,7 @@ ID: SAFE-03
 Status: ready-for-agent
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: its rebase onto the joined branch
 Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 

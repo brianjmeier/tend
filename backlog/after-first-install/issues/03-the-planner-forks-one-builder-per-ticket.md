@@ -2,6 +2,7 @@ ID: AFTER-03
 Status: needs-triage
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: Brian's word
 Spec: [After the first install](../spec.md)
 

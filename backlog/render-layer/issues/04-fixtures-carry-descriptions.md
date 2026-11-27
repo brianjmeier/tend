@@ -2,6 +2,7 @@ ID: RENDER-04
 Status: ready-for-agent
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: the first install being tested, and Brian's word (FD-R38)
 Spec: [The render layer: every screen is a description](../spec.md)
 

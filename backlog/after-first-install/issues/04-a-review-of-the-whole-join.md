@@ -2,6 +2,7 @@ ID: AFTER-04
 Status: needs-triage
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: the first install being tested
 Spec: [After the first install](../spec.md)
 

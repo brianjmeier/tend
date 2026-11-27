@@ -2,6 +2,7 @@ ID: PLUG-08
 Status: needs-triage
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: PLUG-05
 Spec: [Sharing toolkits as plugins](../plan.md)
 

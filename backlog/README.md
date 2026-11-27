@@ -29,6 +29,8 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 
 Brian asked for the bare minimum so testing can start (FD-R38 to FD-R40 in [decisions-2026-11-23.md](decisions-2026-11-23.md)). Only the frame's top and foot fix and PLUG-01 stayed in front of the install. Everything below was planned or picked that day and is parked, not dropped; why and what gates it: [after-first-install/spec.md](after-first-install/spec.md).
 
+**First, once the install has tested green: [UPK-496 — Upkeep is set up in Gardens and tested](upkeep/issues/496-upkeep-set-up-in-gardens.md).** Brian: "It will be the Gardener of the garden running on this repo, on this mac. The other top garden will be on Theo, on the devbox. Reporting should work cross machine, just like before gardens and all these tickets should be on upkeeps' backlog to implement." Every ticket below carries `Project: upkeep` and is Upkeep's to build, in this order.
+
 The render layer, slices 4 to 11. The plan: [render-layer/spec.md](render-layer/spec.md). Slices 0 to 3 are joined.
 
 | Ticket | Type | Status |
@@ -246,6 +248,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 
 | Ticket | Type | Status |
 | --- | --- | --- |
+| [UPK-496 — Upkeep is set up in Gardens and tested: the Gardener of this repository's garden, on this Mac](upkeep/issues/496-upkeep-set-up-in-gardens.md) | task | needs-info |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
 | [UPK-02 — Upkeep's keeper and builders receive their station actions](upkeep/issues/02-grant-upkeep-actions-to-its-workers.md) | bug | done |
 | [UPK-03 — A Safety verdict that arrives after the reviewer prompt failed is kept, not dropped](upkeep/issues/03-safety-keeps-verdict-after-failed-prompt.md) | bug | done |

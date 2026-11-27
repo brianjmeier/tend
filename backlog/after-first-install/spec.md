@@ -17,4 +17,7 @@ filed with its feature:
 - sharing toolkits as plugins: [toolkit-plugins](../toolkit-plugins/plan.md)
 - what is left of the frame: [kit-frame](../kit-frame/spec.md)
 
-Nothing here starts before he has tested the install and says so.
+Nothing here starts before he has tested the install and says so. The
+first ticket then is [UPK-496](../upkeep/issues/496-upkeep-set-up-in-gardens.md):
+Upkeep set up as the Gardener of this repository's garden on this Mac.
+Every parked ticket carries `Project: upkeep` and is Upkeep's to build.

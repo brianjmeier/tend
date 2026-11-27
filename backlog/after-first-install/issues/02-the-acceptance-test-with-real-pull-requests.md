@@ -2,6 +2,7 @@ ID: AFTER-02
 Status: needs-info
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: the install on the Mac and the devbox, and Brian's word
 Spec: [After the first install](../spec.md)
 

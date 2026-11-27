@@ -2,6 +2,7 @@ ID: RENDER-10
 Status: needs-triage
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: RENDER-07, and Brian's call on scope
 Spec: [The render layer: every screen is a description](../spec.md)
 

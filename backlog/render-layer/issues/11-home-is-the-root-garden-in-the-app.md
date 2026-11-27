@@ -2,6 +2,7 @@ ID: RENDER-11
 Status: needs-triage
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: RENDER-07
 Spec: [The render layer: every screen is a description](../spec.md)
 

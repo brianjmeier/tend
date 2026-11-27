@@ -2,6 +2,7 @@ ID: AFTER-05
 Status: ready-for-agent
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: the first install
 Spec: [After the first install](../spec.md)
 

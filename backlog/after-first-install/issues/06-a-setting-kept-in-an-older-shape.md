@@ -2,6 +2,7 @@ ID: AFTER-06
 Status: needs-triage
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: SAFE-02
 Spec: [After the first install](../spec.md)
 

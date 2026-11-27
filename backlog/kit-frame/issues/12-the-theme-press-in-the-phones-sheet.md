@@ -2,6 +2,7 @@ ID: FRAME-12
 Status: needs-info
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: Brian's answer
 Spec: [The app drawn from the kit](../spec.md)
 

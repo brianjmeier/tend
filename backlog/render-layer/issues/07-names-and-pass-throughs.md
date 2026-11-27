@@ -2,6 +2,7 @@ ID: RENDER-07
 Status: ready-for-agent
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: RENDER-06
 Spec: [The render layer: every screen is a description](../spec.md)
 

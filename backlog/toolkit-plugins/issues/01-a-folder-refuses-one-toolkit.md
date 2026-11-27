@@ -2,6 +2,7 @@ ID: PLUG-01
 Status: in-progress
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: nothing; in flight
 Spec: [Sharing toolkits as plugins](../plan.md)
 

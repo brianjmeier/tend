@@ -1,0 +1,77 @@
+# UPK-496 — Upkeep is set up in Gardens and tested: the Gardener of this repository's garden, on this Mac
+
+ID: UPK-496
+Status: needs-info
+Type: task
+Created: 2026-11-27
+Project: upkeep
+Priority: first after the install tests green
+Blocked by: the first install tested green on the Mac, the devbox and the phone app in the simulator (FD-R38 to FD-R40)
+
+## Why
+
+Brian, 27 November 2026: "the first ticket after installing and testing
+comes out green should be to setup upkeep and test it. It will be the
+Gardener of the garden running on this repo, on this mac. The other top
+garden will be on Theo, on the devbox. Reporting should work cross
+machine, just like before gardens and all these tickets should be on
+upkeeps' backlog to implement."
+
+Upkeep was not carried into Gardens: asked which of the old app's
+self-running jobs come first he said "they are all going to have
+equivalents but they are totally different so I'm saying none as they
+are" (RQ3 in `backlog/decisions-2026-11-23.md`). The old one's 495
+tickets in this folder are all closed.
+
+## What
+
+1. **The garden.** Under Home there are two top gardens. One is this
+   repository's, on this Mac; its head is a Gardener, and that Gardener
+   is Upkeep. The other is Theo's repository, on the devbox.
+2. **Reporting crosses machines, as before Gardens.** A Tendy anywhere,
+   the devbox garden included, that hits a problem with Tend files a
+   report. It reaches Upkeep on the Mac carrying what the daemon knows
+   (the build, the program and model, the machine, the last calls), and
+   the same trouble reported again folds into the one report.
+3. **Upkeep's backlog is this repository's backlog.** It starts with the
+   tickets parked on 27 November, each marked `Project: upkeep`, in the
+   order of "Parked until the first install is tested" in
+   `backlog/README.md`. A report becomes a ticket here.
+4. **How Upkeep works**, as he ruled for the old one on 21 October, to be
+   confirmed for this one: one keeper owns the backlog (no agent per
+   report); it folds duplicates, asks the reporting agent for facts and
+   asks Brian only product decisions; a ticket with no product decision
+   is built and lands without his go-ahead; installs stay his; three
+   builders at once.
+
+## Open before it is built (his to answer)
+
+- **What is Tend's and what is his setup's.** He ruled that his flows
+  are toolkits of his setup, not Tend (FD-R18, FD-R22). The lean: the
+  Upkeep garden, its Gardener's words and the backlog flow are a toolkit
+  in his folder; Tend gains only what a toolkit cannot do today. Find
+  that out first: can a tool called on the devbox reach a garden on the
+  Mac, and which of the daemon's facts can a toolkit read.
+- **Do the 21 October rulings carry** (landing without his go-ahead,
+  three builders).
+- **Automations.** Upkeep needs to look by itself; automations are off
+  until he says otherwise.
+- **What "like before" must keep**: only filing and folding, or also the
+  watcher that read the daemons' logs for trouble.
+
+## How it is proved
+
+On the installed build: a Tendy in the devbox garden files a report and
+it shows with Upkeep on the Mac, naming the devbox and its build; the
+same trouble filed again folds into it; Upkeep writes it as a ticket in
+this backlog; one parked ticket is built by a builder Upkeep started and
+reaches review.
+
+## Ref
+
+The old Upkeep: `examples/stations/brian/stations/upkeep/` and core
+`reports.file` / `reports.list` on `origin/backup/main-before-gardens`;
+its triage at `.scratch/upkeep/triage-2026-10-21.md`. Project gardens
+and the Reviewers garden: FD-R16, FD-R22.
+
+## Comments

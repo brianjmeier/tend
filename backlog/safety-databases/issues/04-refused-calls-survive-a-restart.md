@@ -2,6 +2,7 @@ ID: SAFE-04
 Status: needs-triage
 Type: bug
 Created: 2026-11-27
+Project: upkeep
 Blocked by: SAFE-03
 Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 

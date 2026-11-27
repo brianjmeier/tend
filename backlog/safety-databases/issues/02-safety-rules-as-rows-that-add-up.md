@@ -2,6 +2,7 @@ ID: SAFE-02
 Status: ready-for-agent
 Type: task
 Created: 2026-11-27
+Project: upkeep
 Blocked by: the first install being tested, and Brian's word (FD-R38)
 Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 
