@@ -4,7 +4,6 @@ import { useState, type ReactElement, type ReactNode } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
 import { iconButtonClass, Kbd, pressClass, type PressKind } from "./primitives"
-import { ProgramMark } from "./program-mark"
 
 export type MenuOption = { readonly value: string; readonly label: string; readonly onChoose: () => void }
 
@@ -13,7 +12,7 @@ export type MenuItem =
   | { readonly kind: "glyph"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
   | { readonly kind: "danger"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
   | { readonly kind: "note"; readonly label: string }
-  | { readonly kind: "program"; readonly label: string; readonly programKind: string; readonly chosen: boolean; readonly onSelect: () => void }
+  | { readonly kind: "marked"; readonly label: string; readonly mark: ReactNode; readonly chosen: boolean; readonly onSelect: () => void }
   | { readonly kind: "verb"; readonly label: string; readonly icon: IconName; readonly keys: string | null; readonly enabled: boolean; readonly onSelect: () => void }
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
 
@@ -84,10 +83,10 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
               <Icon name={item.icon} size={13} />
             </BaseMenu.Item>
           )
-        if (item.kind === "program")
+        if (item.kind === "marked")
           return (
             <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "justify-start gap-2 text-ink")}>
-              <ProgramMark kind={item.programKind} size={14} />
+              {item.mark}
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.chosen ? <Icon name="check" size={13} /> : null}
             </BaseMenu.Item>

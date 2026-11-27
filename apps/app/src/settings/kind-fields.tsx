@@ -6,6 +6,7 @@ import { machinePicksOf, momentOf, momentShownOf, rolePicksOf, type Picks } from
 import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
+import { ProgramMark } from "../kit/program-mark"
 import { NumberField } from "../kit/number-field"
 import { FOCUS_RING } from "../kit/primitives"
 import { Segmented } from "../kit/segmented"
@@ -62,7 +63,7 @@ export const pickItems = <V,>(picks: Picks<V>, onChoose: (value: V) => void): re
 ]
 
 export const kindItems = (picks: Picks<string>, onChoose: (value: string) => void): readonly MenuItem[] => [
-  ...picks.rows.map((row): MenuItem => ({ kind: "program", label: row.label, programKind: row.value, chosen: row.chosen, onSelect: () => onChoose(row.value) })),
+  ...picks.rows.map((row): MenuItem => ({ kind: "marked", label: row.label, mark: <ProgramMark kind={row.value} size={14} />, chosen: row.chosen, onSelect: () => onChoose(row.value) })),
   ...(picks.rows.length === 0 ? picks.notes.map((words): MenuItem => ({ kind: "note", label: words })) : []),
 ]
 
