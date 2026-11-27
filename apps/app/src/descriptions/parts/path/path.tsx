@@ -27,7 +27,7 @@ const aroundIn = (live: Live): { readonly around: readonly GardenLine[] } | null
 
 function Steps({ name, around, live }: { readonly name: string; readonly around: readonly GardenLine[]; readonly live: Live }) {
   return (
-    <nav aria-label={name} className="flex min-w-0 grow flex-wrap items-center gap-1">
+    <nav aria-label={name} className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
       {around.map((line) => (
         <Fragment key={line.id}>
           <span className={cx("flex min-w-0", GLYPH_MARK[line.palette])}>
