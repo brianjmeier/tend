@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { DEEPEST, DEEPEST_PARTS, MOST_PARTS, MOST_STATEMENTS, problemsIn, readDescription } from "./check"
-import { lines } from "./part"
+import { z } from "zod/v4"
+
+import { DEEPEST, DEEPEST_PARTS, drawable, MOST_PARTS, MOST_STATEMENTS, problemsIn, readDescription, toldIn } from "./check"
+import { Do } from "./language"
+import { lines, namedBy, part } from "./part"
 import { inStack, said } from "./said"
 
 const literal = "a description is literal"
@@ -172,4 +175,10 @@ describe("a list a part takes", () => {
     expect(said(inStack('Record("Merged", "2m", [Text("#41")])'))).toEqual([expect.stringContaining("In root, Record ")])
     expect(said(inStack('Comment("The cap", 10, 20, [[Text("reed"), "Per plan?"]], @Do("reply"))'))).toEqual(['In root, Comment "thread/0/0" holds words, so the Text put in it leaves this Comment out'])
   })
+})
+
+test("the kit's check decides that an action needs a word and a sentence: a part whose control has no word to show is not drawn, and one that has both hands each action its word and sentence", () => {
+  const Lamp = part({ name: "Lamp", description: "A lamp.", props: z.object({ label: z.string(), does: Do.ref }), controls: { does: namedBy("label") }, sample: { text: "", narrow: false }, signed: [["label", 1], ["does", 1]] })
+  const does = { type: "action", steps: [{ type: "custom_action", name: "Do", params: { what: "Light the lamp in the hall." } }] }
+  expect([toldIn(Lamp, { label: "", does }), drawable(Lamp, { label: "", does }), toldIn(Lamp, { label: "Light it", does }), drawable(Lamp, { label: "Light it", does })]).toEqual([null, false, { does: { word: "Light it", sentence: "Light the lamp in the hall." } }, true])
 })
