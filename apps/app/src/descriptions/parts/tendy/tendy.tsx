@@ -87,21 +87,21 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
           data-talk-field=""
           aria-expanded={talking}
           onClick={() => setTalking(true)}
-          className="flex min-h-9 min-w-[min(200px,100%)] flex-1 cursor-text items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
+          className="flex min-h-9 min-w-[min(220px,100%)] max-w-[560px] flex-[1_1_220px] cursor-text items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
         >
           <Icon name="comment" size={14} />
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">Say something to {here.tendy.name}</span>
           <KeyHint command="talk" />
         </button>
-      ) : (
-        <span className="flex-1" />
-      )}
-      <span data-bar-stop="" className="contents">
-        {seats.stop(here.tendy.id)}
+      ) : null}
+      <span className="ml-auto flex flex-wrap items-center gap-1.5">
+        <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
+          <KeyHint command="start" />
+        </PressButton>
+        <span data-bar-stop="" className="contents">
+          {seats.stop(here.tendy.id)}
+        </span>
       </span>
-      <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
-        <KeyHint command="start" />
-      </PressButton>
     </div>
   )
 }

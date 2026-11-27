@@ -57,6 +57,7 @@ import { DrawnHead } from "./parts/head/head"
 import { DrawnTendy } from "./parts/tendy/tendy"
 import { DrawnJump } from "./parts/jump/jump"
 import { DrawnNext } from "./parts/next/next"
+import { DrawnOut } from "./parts/out/out"
 import { DrawnTheme } from "./parts/theme/theme"
 import { DrawnOpen } from "./parts/open/open"
 import { DrawnOutlet } from "./parts/outlet/outlet"
@@ -168,6 +169,7 @@ const DRAWINGS = {
   Proposals: DrawnProposals,
   Strips: DrawnStrips,
   Asks: DrawnAsks,
+  Out: DrawnOut,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })
