@@ -10,7 +10,7 @@ import { stepOf, treeLines, type ListedLine } from "../../../regions/lines"
 import { RowMenu, WaitingCount } from "../../../regions/regions"
 import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live"
 import { drawn } from "../drawing"
-import { NameInPlace } from "../../../rename/name-in-place"
+import { NameInPlace, sideSpot } from "../../../rename/name-in-place"
 
 const NO_HOME = { words: "No garden is here yet.", id: null }
 
@@ -62,6 +62,7 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
       aria-label={waits ? `${name}${WAITS}` : name}
       tabIndex={stop ? 0 : -1}
       data-garden={row.id}
+      data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${8 + Math.max(0, depth - 1) * STEP}px` }}
       className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-row py-1 pr-1 text-left text-ui", depth === 1 && "mt-2 font-semibold", ground, here && chosen)}
@@ -86,12 +87,18 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
           <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={14} />
         </button>
       )}
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{said.subject.kind === "home" ? name : <NameInPlace name={name} onName={(named) => void seen.live.act({ kind: "name", tendy: row.id, name: named })} />}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{said.subject.kind === "home" ? (
+          name
+        ) : (
+          <NameInPlace tendy={row.id} name={row.name} spot={sideSpot(row.id)} act={seen.live.act}>
+            {name}
+          </NameInPlace>
+        )}</span>
       <WaitingCount row={row} />
       {waits ? <span aria-hidden="true" className="size-2 flex-none rounded-full bg-waits" /> : null}
       {said.subject.kind === "home" ? null : (
         <span className={cx("flex flex-none", REACHED)} onClick={keep} onKeyDown={keep}>
-          <RowMenu row={row} box={20} />
+          <RowMenu row={row} box={20} spot={sideSpot(row.id)} />
         </span>
       )}
     </div>

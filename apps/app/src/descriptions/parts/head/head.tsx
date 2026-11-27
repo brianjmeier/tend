@@ -10,7 +10,7 @@ import { Reading, tendyIn, whoIn } from "../../live"
 import { gardenLineOf } from "../../../../../../packages/view/src/fill"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
-import { NameInPlace } from "../../../rename/name-in-place"
+import { HEAD_SPOT, NameInPlace } from "../../../rename/name-in-place"
 import { KeyHint } from "../../../shell/key-hint"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
@@ -60,13 +60,18 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
     {(tendy, live) => {
       const who = whoIn(live.data, tendy.id)
       const line = gardenLineOf(live.data, tendy)
-      const renamed = (name: string) => void live.act({ kind: "name", tendy: tendy.id, name })
+      const isName = line.subject.kind === "tendy"
+      const named = (shown: string) => (
+        <NameInPlace tendy={tendy.id} name={tendy.name} spot={HEAD_SPOT} act={live.act}>
+          {shown}
+        </NameInPlace>
+      )
       return (
         <PageHead
-          title={line.subject.kind === "tendy" ? <NameInPlace name={line.name} onName={renamed} /> : line.name}
+          title={isName ? named(line.name) : line.name}
           under={
             <p className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
-              <NameInPlace name={tendy.name} onName={renamed} />
+              {isName ? <span>{tendy.name}</span> : named(tendy.name)}
               {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
               <span>on {machineWords(live.data, tendy.machine)}</span>
               <Folder data={live.data} garden={tendy.id} />
@@ -74,7 +79,7 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
           }
           ends={
             <>
-              <Rename onPress={() => void live.act({ kind: "rename", tendy: tendy.id })} />
+              <Rename onPress={() => void live.act({ kind: "rename", tendy: tendy.id, spot: HEAD_SPOT })} />
               {held(props.children)}
             </>
           }

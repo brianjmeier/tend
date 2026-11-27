@@ -48,6 +48,7 @@ import { DrawnPieces, PressCard } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 import { PageFrame } from "./page-frame"
 import { printedFor } from "../shell/keys"
+import { lineSpot, NameInPlace } from "../rename/name-in-place"
 
 const useAct = () => useContext(Acting)
 
@@ -284,9 +285,9 @@ const downloadsItem = (count: number, onSelect: () => void): readonly MenuItem[]
 
 const offeredOnly = <T,>(offered: boolean, items: readonly T[]): readonly T[] => (offered ? items : [])
 
-const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], offers: Offered): readonly MenuEntry[] => {
+const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], offers: Offered, spot: string): readonly MenuEntry[] => {
   const terminal: readonly MenuItem[] = offeredOnly(offers.openTerminals, [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }])
-  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies, [{ kind: "verb", label: "Rename", icon: "pencil", keys: printedFor("rename"), enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id }) }])
+  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies, [{ kind: "verb", label: "Rename", icon: "pencil", keys: printedFor("rename"), enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id, spot }) }])
   const moves: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
     {
       kind: "choice",
@@ -310,12 +311,12 @@ const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], o
 
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
 
-export function RowMenu({ row, box }: { readonly row: TendyRowView; readonly box: number }) {
+export function RowMenu({ row, box, spot }: { readonly row: TendyRowView; readonly box: number; readonly spot: string }) {
   const act = useAct()
   const shelf = useDownloads()
   const [showing, setShowing] = useState(false)
   const count = downloadsOf(shelf, row.id).length
-  const items = rowMenu(row, act, downloadsItem(count, () => setShowing(true)), useOffered())
+  const items = rowMenu(row, act, downloadsItem(count, () => setShowing(true)), useOffered(), spot)
   return (
     <>
       {items.length === 0 ? null : <MenuButton items={items} label="More" size={13} box={box} width={280} disabled={false} />}
@@ -423,7 +424,11 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
       {line.fold === "leaf" ? <span className="w-3 flex-none" /> : <FoldButton folded={folded} onFold={(next) => fold(row.id, next)} className="" />}
       <StateDot state={ROW_STATE[shown.state]} size={6} className="" />
       <Sprite palette={row.palette} size="mini" pose={POSE_OF[shown.state]} ahead={null} />
-      <span className="w-[92px] flex-none [overflow-wrap:anywhere] font-medium text-ink @[560px]:w-[128px]">{row.name}</span>
+      <span className="w-[92px] flex-none [overflow-wrap:anywhere] font-medium text-ink @[560px]:w-[128px]">
+        <NameInPlace tendy={row.id} name={row.name} spot={lineSpot(row.id)} act={act}>
+          {row.name}
+        </NameInPlace>
+      </span>
       <span className="sr-only">{shown.stateWords}</span>
       <RoleChip role={row.role} palette={row.palette} />
       <span className={cx("min-w-0 flex-1 [overflow-wrap:anywhere]", shown.state === "needs" ? "text-ink" : "text-muted")}>{placed ? `in ${row.place} · ${shown.words}` : shown.words}</span>
@@ -437,7 +442,7 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
       <NeedsCount count={shown.waiting} />
       <span className={cx(FACT, "flex-none")}>{row.age}</span>
       <span className="flex flex-none" onClick={keep} onKeyDown={keep}>
-        <RowMenu row={row} box={24} />
+        <RowMenu row={row} box={24} spot={lineSpot(row.id)} />
       </span>
     </div>
   )
@@ -585,11 +590,12 @@ const useItem = ({ line, stop, current, onStop }: LineProps) => {
     "aria-expanded": line.fold === "leaf" ? undefined : line.fold === "open",
     tabIndex: stop ? 0 : -1,
     "data-garden": line.row.id,
+    "data-name-spot": lineSpot(line.row.id),
     "data-depth": line.depth,
     onClick: () => act(opened(line.row)),
     onFocus: () => onStop(line.row.id),
   } as const
-  return { ...shown, item, ground: cx("group/line relative min-w-0 cursor-pointer select-none rounded-press pr-[6px] text-meta touch:pr-11", shown.marked ? "bg-selected" : "hover:bg-hover", FOCUS_RING) }
+  return { ...shown, act, item, ground: cx("group/line relative min-w-0 cursor-pointer select-none rounded-press pr-[6px] text-meta touch:pr-11", shown.marked ? "bg-selected" : "hover:bg-hover", FOCUS_RING) }
 }
 
 const REACHED = "group-hover/line:opacity-100 group-focus-within/line:opacity-100 group-has-[[data-popup-open]]/line:opacity-100 [@media(hover:none)]:opacity-100"
@@ -602,7 +608,7 @@ function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: b
         {row.age}
       </span>
       <span className={cx("absolute inset-y-0 right-0 flex items-center opacity-0", REACHED)} onClick={keep} onKeyDown={keep}>
-        <RowMenu row={row} box={20} />
+        <RowMenu row={row} box={20} spot={lineSpot(row.id)} />
       </span>
     </span>
   )
@@ -611,7 +617,7 @@ function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: b
 function GardenLine(props: LineProps) {
   const { row, fold } = props.line
   const { fold: folding } = useListing()
-  const { words, state, stateWords, waiting, item, ground } = useItem(props)
+  const { words, state, stateWords, waiting, item, ground, act } = useItem(props)
   const pressing = pressingIn(row)
   return (
     <div {...item} title={tipOf(row)} className={cx(ground, "py-[3px] touch:min-h-11")} style={{ paddingLeft: GARDEN_INSET }}>
@@ -621,7 +627,11 @@ function GardenLine(props: LineProps) {
           <Sprite palette={row.palette} size="small" pose={POSE_OF[pressing]} ahead={null} />
           {pressing === "idle" ? null : <StateDot state={ROW_STATE[pressing]} size={6} className="absolute -right-[2px] top-0" />}
         </span>
-        <span className="ml-[6px] min-w-0 flex-1 [overflow-wrap:anywhere] text-ui font-medium text-ink">{row.name}</span>
+        <span className="ml-[6px] min-w-0 flex-1 [overflow-wrap:anywhere] text-ui font-medium text-ink">
+          <NameInPlace tendy={row.id} name={row.name} spot={lineSpot(row.id)} act={act}>
+            {row.name}
+          </NameInPlace>
+        </span>
         <WaitingCount row={row} />
         <NeedsCount count={waiting} />
         <LineEnd row={row} waits={state === "needs"} />
@@ -644,13 +654,15 @@ const Rule = () => <span aria-hidden="true" className="absolute inset-y-0 w-px b
 function InsideLine(props: LineProps) {
   const { row, fold, depth } = props.line
   const { fold: folding } = useListing()
-  const { words, state, stateWords, waiting, item, ground } = useItem(props)
+  const { words, state, stateWords, waiting, item, ground, act } = useItem(props)
   return (
     <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex min-h-[26px] items-center py-[3px] touch:min-h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
       {fold === "leaf" ? null : <FoldButton folded={fold === "folded"} onFold={(next) => folding(row.id, next)} className="absolute -ml-[15px]" />}
       <span data-said={state} className={cx("min-w-0 flex-1 [overflow-wrap:anywhere]", WORDS_VOICE[state])}>
-        {words === "" ? row.name : words}
+        <NameInPlace tendy={row.id} name={row.name} spot={lineSpot(row.id)} act={act}>
+          {words === "" ? row.name : words}
+        </NameInPlace>
       </span>
       <span className="sr-only">{stateWords}</span>
       <WaitingCount row={row} />
@@ -662,12 +674,14 @@ function InsideLine(props: LineProps) {
 
 function HelperLine(props: LineProps) {
   const { row, depth } = props.line
-  const { state, stateWords, item, ground } = useItem(props)
+  const { state, stateWords, item, ground, act } = useItem(props)
   return (
     <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex min-h-[26px] items-center gap-[6px] py-[3px] touch:min-h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
       <span data-said={state} className={cx("min-w-0 [overflow-wrap:anywhere]", WORDS_VOICE[state])}>
-        {row.name}
+        <NameInPlace tendy={row.id} name={row.name} spot={lineSpot(row.id)} act={act}>
+          {row.name}
+        </NameInPlace>
       </span>
       <span className={cx(FACT, "min-w-0 flex-1 [overflow-wrap:anywhere]")}>{row.role}</span>
       <span className="sr-only">{stateWords}</span>

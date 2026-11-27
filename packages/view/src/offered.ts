@@ -92,7 +92,6 @@ const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> = 
   next: null,
   settings: null,
   rename: "tendTendies",
-  name: "tendTendies",
   keepName: "tendTendies",
   dropName: "tendTendies",
   forget: "tendTendies",

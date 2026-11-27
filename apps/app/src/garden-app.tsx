@@ -49,7 +49,7 @@ import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
-import { RenameTendyDialog, type Renamed } from "./rename/rename"
+import { FOOT_SPOT, HEAD_SPOT, NamingContext, type Renaming } from "./rename/name-in-place"
 import { daemonFactsOf } from "./settings/daemon-row"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { foldersOfGarden } from "./kit/folder-picker"
@@ -222,7 +222,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice, reads: offered.readDownloads })
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<TendyId | null>(null)
-  const [renaming, setRenaming] = useState<TendyId | null>(null)
+  const [renaming, setRenaming] = useState<Renaming | null>(null)
+  const sendingName = useRef(false)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING)
   const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
@@ -246,7 +247,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
-  const renamed = renaming === null ? null : (data.tendies.find((each) => each.id === renaming) ?? null)
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
 
@@ -331,8 +331,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       return
     }
     if (act.kind === "next") return nextThatNeedsYou(null)
-    if (act.kind === "rename") return setRenaming(act.tendy)
-    if (act.kind === "name") return named(act.tendy, act.name)
+    if (act.kind === "rename") return setRenaming({ tendy: act.tendy, spot: act.spot, refusal: null })
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
@@ -440,10 +439,16 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const tendy = tendyHere(target)
     if (order.kind === "composer") return tendy === null ? undefined : runInBox(tendy, order.command)
     if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
-    const renaming = tendy ?? board?.of ?? null
-    if (order.kind === "rename") return renaming === null ? undefined : void onAct({ kind: "rename", tendy: renaming })
+    if (order.kind === "rename") return renameHere(target)
     if (tendy === null) return
     if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
+  }
+  const renameHere = (target: EventTarget | null): void => {
+    const row = rowTendyOf(target)
+    const spot = target instanceof Element ? (target.closest("[data-name-spot]")?.getAttribute("data-name-spot") ?? null) : null
+    if (row !== null && spot !== null) return void onAct({ kind: "rename", tendy: row, spot })
+    const headShown = document.querySelector(`[data-shell-body] [data-name-in-place="${HEAD_SPOT}"]`) !== null
+    if (board !== null) void onAct({ kind: "rename", tendy: board.of, spot: headShown ? HEAD_SPOT : FOOT_SPOT })
   }
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
   const nextThatNeedsYou = (target: EventTarget | null): void => {
@@ -526,18 +531,22 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return { kind: "started" }
   }
 
-  const rename = async (tendy: TendyId, name: string): Promise<Renamed> => {
-    const called = await client.call("tendies.rename", { tendy, name })
+  const refusalOf = (called: Answer | Refused | Waits): string | null => {
     const outcome = outcomeOf(called)
-    if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
-    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
-    setNotice(toldOf(called, wordsOf("tendies.rename", tendy)))
-    return { kind: "renamed" }
+    if (outcome.kind === "refused") return outcome.why
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return outcome.answer.refusal.why
+    return null
   }
 
-  const named = async (tendy: TendyId, name: string): Promise<void> => {
-    const renamed = await rename(tendy, name)
-    if (renamed.kind === "refused") setRefusal(renamed.why)
+  const keepName = async (name: string): Promise<void> => {
+    if (renaming === null || sendingName.current) return
+    sendingName.current = true
+    const called = await client.call("tendies.rename", { tendy: renaming.tendy, name })
+    sendingName.current = false
+    const refusal = refusalOf(called)
+    if (refusal !== null) return setRenaming({ ...renaming, refusal })
+    setNotice(toldOf(called, wordsOf("tendies.rename", renaming.tendy)))
+    setRenaming(null)
   }
 
   const conversation = (tendy: TendyId, started: ReactNode): ReactNode => {
@@ -607,6 +616,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <PressCallContext.Provider value={client.call}>
             <DownloadsShelf.Provider value={downloads}>
+              <NamingContext.Provider value={{ renaming, keep: (name) => void keepName(name), close: () => setRenaming(null) }}>
               <LiveData live={{ data, now, here: onScreen, inView, act: onAct }}>
                 <SeatsIn seats={{ ...seats, outlet: gardens }}>
                   <OverlaysIn place={IN_THE_WINDOW}>
@@ -620,6 +630,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   </OverlaysIn>
                 </SeatsIn>
               </LiveData>
+              </NamingContext.Provider>
               <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
             </DownloadsShelf.Provider>
           </PressCallContext.Provider>
@@ -667,7 +678,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           onCancel={() => setStarting(null)}
         />
       )}
-      {renamed === null ? null : <RenameTendyDialog key={renamed.id} name={renamed.name} onRename={(name) => rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
       {lost === null || !tellsTheLine ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
       {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
     </div>
