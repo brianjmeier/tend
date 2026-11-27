@@ -41,7 +41,7 @@ function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNo
             <div className="relative flex min-h-0 flex-1 flex-col">
               <main data-shell-body="" className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
               <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[3] [&>*]:pointer-events-auto" />
-              <div data-shell-toast="" className="pointer-events-none absolute inset-x-0 bottom-3 z-[4] flex justify-center">
+              <div data-shell-toast="" className="pointer-events-none absolute inset-x-0 bottom-3 z-[4] flex flex-col items-center gap-2">
                 {toast}
               </div>
             </div>

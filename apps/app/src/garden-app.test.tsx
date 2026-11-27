@@ -1582,6 +1582,17 @@ describe("a question from a Tendy you are not looking at", () => {
     expect(region("asks").textContent).toContain("Which branch on devbox?")
   })
 
+  test("an ask's notice sits in the frame above its foot bar, never over it, and Start a Tendy still opens its sheet", async () => {
+    const { show } = alerted(HOME_OPENING, mainAlerts)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    await show(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"))
+    const notice = notices()[0]!
+    const place = notice.closest<HTMLElement>("[data-shell-toast]")
+    expect([place?.parentElement?.nextElementSibling?.hasAttribute("data-shell-foot") === true, notice.closest("[data-shell-foot]") === null, notice.closest(".fixed") === null]).toEqual([true, true, true])
+    fireEvent.click(startPress())
+    expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
+  })
+
   test("a tab in a window of its own raises no corner notice and posts nothing", async () => {
     const { show } = alerted(openingOf([], { kind: "home" }), () => NO_ALERTS)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())

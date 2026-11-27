@@ -273,7 +273,24 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     stop: board === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
-    toast: () => <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />,
+    toast: () => (
+      <>
+        <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
+        {alerts.kind === "none" ? null : (
+          <AskNotices
+            asks={data.asks}
+            connected={lost === null}
+            nameOf={(tendy) => nameIn(data, tendy)}
+            inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
+            notifier={alerts.notifier}
+            focus={alerts.focus}
+            still={leaves.still()}
+            onOpenTendy={(tendy) => tabs.open(tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy })}
+            onOpenAll={() => tabs.open({ kind: "home" })}
+          />
+        )}
+      </>
+    ),
   }
 
   const describedOf = (tab: Subject): ReactNode | null => {
@@ -645,19 +662,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       {renamed === null ? null : <RenameTendyDialog key={renamed.id} name={renamed.name} onRename={(name) => rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
       {lost === null || !tellsTheLine ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
       {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
-      {alerts.kind === "none" ? null : (
-        <AskNotices
-          asks={data.asks}
-          connected={lost === null}
-          nameOf={(tendy) => nameIn(data, tendy)}
-          inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
-          notifier={alerts.notifier}
-          focus={alerts.focus}
-          still={leaves.still()}
-          onOpenTendy={(tendy) => tabs.open(tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy })}
-          onOpenAll={() => tabs.open({ kind: "home" })}
-        />
-      )}
     </div>
   )
 }

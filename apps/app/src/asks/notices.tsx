@@ -95,7 +95,7 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
   )
 
   return (
-    <div data-ask-notices="" className="pointer-events-none fixed bottom-4 right-4 z-[var(--z-drag)] flex max-w-[min(480px,calc(100vw-32px))] flex-col items-end gap-2">
+    <div data-ask-notices="" className="pointer-events-none mr-3 flex max-w-[min(480px,calc(100%-24px))] flex-col items-end gap-2 self-end">
       {notices.map((notice) => {
         const open = () => {
           if (notice.kind === "one") onOpenTendy(notice.row.tendy)
