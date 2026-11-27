@@ -38,7 +38,7 @@ export function StateDot({ state, size, className }: { readonly state: DotState;
 
 export function Kbd({ children }: { readonly children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-[18px] items-center rounded-chip border border-line-strong bg-surface px-[5px] font-mono text-[10.5px] font-normal text-muted">
+    <kbd className="inline-flex items-center whitespace-nowrap rounded-[4px] bg-[color-mix(in_srgb,currentColor_12%,transparent)] px-[5px] py-[3px] font-mono text-[10.5px] font-medium leading-none opacity-85">
       {children}
     </kbd>
   )
