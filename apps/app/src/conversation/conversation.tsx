@@ -66,6 +66,7 @@ import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, r
 import { useStop } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useLive } from "./use-live"
+import { RunningOnContext } from "../transcript/running-on"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
@@ -148,9 +149,12 @@ const reloadWaits = (busy: string): string => `Wait for the program to finish ${
 
 type Stepped = { readonly on: RunsOn; readonly effort: Effort }
 
-const shownRoute = (on: RunsOn | null, stepped: Stepped | null): Route | null => {
-  if (on === null || stepped === null || stepped.on !== on) return on
-  return { ...on, effort: stepped.effort }
+const programKindOf = (hosting: Hosting): string | null => (hosting.kind === "read" ? hosting.hosting.programKind : null)
+
+const shownRoute = (on: RunsOn | null, kind: string | null, stepped: Stepped | null): Route | null => {
+  if (on === null) return null
+  if (stepped === null || stepped.on !== on) return { ...on, kind }
+  return { ...on, kind, effort: stepped.effort }
 }
 
 export const effortStep = (levels: readonly Effort[], at: Effort | null, delta: 1 | -1): Effort | null => {
@@ -512,7 +516,8 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const [routeRefusal, setRouteRefusal] = useState<string | null>(null)
   const [stepped, setStepped] = useState<Stepped | null>(null)
   const runsOn = runsOnOf(hosting)
-  const route = shownRoute(runsOn, stepped)
+  const route = shownRoute(runsOn, programKindOf(hosting), stepped)
+  const runningOn = runsOn === null ? null : { program: runsOn.program, kind: programKindOf(hosting) }
 
   const openPicker = (): void => {
     if (picking !== null) return setPicking(null)
@@ -683,6 +688,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   }) : null), [client, tendy.machine, here, opensFiles])
   return (
     <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs, machine }}>
+      <RunningOnContext.Provider value={runningOn}>
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
@@ -799,6 +805,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
           </div>
         </div>
       </section>
+      </RunningOnContext.Provider>
     </WordsContext.Provider>
   )
 }

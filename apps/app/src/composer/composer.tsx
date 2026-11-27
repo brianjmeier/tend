@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Reac
 import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, type Goes } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
+import { ProgramMark } from "../kit/program-mark"
 import { PaletteRow } from "../kit/palette"
 import { FOCUS_RING, IconButton } from "../kit/primitives"
 import { UsageLimitMark } from "../kit/usage-limit"
@@ -15,7 +16,9 @@ import type { PrintLine } from "./print-line"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
-export type Route = { readonly program: string; readonly model: string | null; readonly effort: string | null }
+export type RouteSaid = { readonly program: string; readonly model: string | null; readonly effort: string | null }
+
+export type Route = RouteSaid & { readonly kind: string | null }
 
 export type Commands = { readonly tend: readonly CommandRow[]; readonly program: readonly CommandRow[]; readonly foot: string | null }
 
@@ -160,7 +163,7 @@ function BoxFiles({ files, onRemove }: { readonly files: readonly Slot[]; readon
 
 const NO_ROUTE = "Choose a program"
 
-export const routeWords = (route: Route | null): string => {
+export const routeWords = (route: RouteSaid | null): string => {
   if (route === null) return NO_ROUTE
   const model = route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(route.model)
   return [route.program, model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
@@ -179,7 +182,7 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
       className={cx("flex h-6 min-w-0 max-w-[320px] cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] text-ui text-ink touch:h-auto touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
       onClick={onPress}
     >
-      {route === null ? null : <Icon name="program" size={14} />}
+      {route === null ? null : <ProgramMark kind={route.kind} size={14} />}
       <span className="truncate touch:whitespace-normal touch:text-left">{words}</span>
       <Icon name="chevron_d" size={10} />
     </button>
