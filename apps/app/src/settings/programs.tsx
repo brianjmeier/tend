@@ -6,7 +6,7 @@ import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
 import { cx, Icon } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
-import { IconButton, Press, pressClass } from "../kit/primitives"
+import { Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { failedLast, type Picks } from "../kit/route-picker"
 import { Switch } from "../kit/switch"
@@ -17,7 +17,7 @@ import { AddableRows, type Adding } from "./list-items"
 import { ItemEntry, NOTHING_FIXED, offersOf, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
-import { SourceMarkOrNone } from "../kit/source-mark"
+import { RecordLine } from "../kit/records"
 import { MARK } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
@@ -50,20 +50,37 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
     if (at !== null) void written(own.map((one, index) => (index === at && isRecord(one) ? { ...one, ...change } : one)))
   }
   return (
-    <li data-program={name} className="border-b border-line py-[6px] pl-3">
-      <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
-        <ProgramMark kind={kind} size={14} />
-        <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
-        {at === null ? <SourceMarkOrNone from={words} back={null} /> : null}
-        {at === null ? <span className={MARK}>{on ? "on" : "off"}</span> : <Switch label={`${name} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />}
-        {at === null ? null : <IconButton name="trash" label={`Remove ${name}`} size={14} box={24} className="" onClick={() => void written(own.filter((_, index) => index !== at))} />}
-      </div>
-      <div className="break-words text-meta text-muted">{[kindCalledOf(found.get(machine), kind), machineName(place, machine), textOf(item.value, "executable")].join(" · ")}</div>
-      <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
-        {state.words}
-      </p>
-      <Note notice={notice} />
-    </li>
+    <RecordLine
+      marks={{ "data-program": name }}
+      title={
+        <>
+          <ProgramMark kind={kind} size={14} />
+          <span className="font-medium">{name}</span>
+        </>
+      }
+      from={at === null ? words : null}
+      ends={
+        at === null ? (
+          <span className={MARK}>{on ? "on" : "off"}</span>
+        ) : (
+          <>
+            <Switch label={`${name} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
+            <Press kind="ghost" icon="trash" onClick={() => void written(own.filter((_, index) => index !== at))}>
+              Remove
+            </Press>
+          </>
+        )
+      }
+      under={
+        <>
+          <span className="break-words text-meta text-muted">{[kindCalledOf(found.get(machine), kind), machineName(place, machine), textOf(item.value, "executable")].join(" · ")}</span>
+          <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
+            {state.words}
+          </p>
+          <Note notice={notice} />
+        </>
+      }
+    />
   )
 }
 
@@ -147,6 +164,7 @@ export function ProgramRows({ listed, state, place, picks, now, words }: { reado
       state={state}
       place={place}
       addLabel="Add a program"
+      emptyWords="No program is added yet."
       row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} place={place} picks={picks} found={found} now={now} words={words(item)} save={save} />}
       adding={(adding) => (control.kind === "list" ? <ProgramOffers place={place} kept={kept} fields={control.fields} adding={adding} /> : null)}
     />

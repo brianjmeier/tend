@@ -12,7 +12,6 @@ import { Opener, useFocusBack } from "./focus-back"
 import { ItemEntry, NOTHING_FIXED, type ItemOffers } from "./item-entry"
 import { Note } from "./note"
 import { RecordLine, RecordOpen, Records } from "../kit/records"
-import { ROW } from "./row"
 
 export const titleOf = (item: Json, field: string): string => {
   const titled = isRecord(item) ? item[field] : undefined
@@ -113,7 +112,7 @@ export type AddableRow = { readonly item: ListItem; readonly at: number | null; 
 
 export type Adding = { readonly starts: Json; readonly onSave: (entry: Json) => Promise<Notice | null>; readonly onCancel: () => void }
 
-export function AddableRows({ listed, state, place, addLabel, row, adding }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly addLabel: string; readonly row: (shown: AddableRow) => ReactNode; readonly adding: (entry: Adding) => ReactNode }) {
+export function AddableRows({ listed, state, place, addLabel, emptyWords, row, adding }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly addLabel: string; readonly emptyWords: string; readonly row: (shown: AddableRow) => ReactNode; readonly adding: (entry: Adding) => ReactNode }) {
   const { setting } = listed
   const [open, setOpen] = useState(false)
   const { root, backTo } = useFocusBack()
@@ -132,21 +131,22 @@ export function AddableRows({ listed, state, place, addLabel, row, adding }: { r
   }
   return (
     <div ref={root} data-setting={setting.id}>
-      <div className={ROW}>
-        <span className="min-w-[180px] flex-1 break-words font-semibold">{setting.label}</span>
-        {open ? null : (
-          <Opener name="add">
-            <Press kind="quiet" icon="plus" onClick={() => setOpen(true)}>
-              {addLabel}
-            </Press>
-          </Opener>
-        )}
-      </div>
-      <ul aria-label={setting.label} className="m-0 list-none p-0">
-        {items.map((item, index) => (
+      <Records
+        name={setting.label}
+        head={
+          open ? null : (
+            <Opener name="add">
+              <Press kind="quiet" icon="plus" onClick={() => setOpen(true)}>
+                {addLabel}
+              </Press>
+            </Opener>
+          )
+        }
+        rows={items.map((item, index) => (
           <Fragment key={`${index}-${textOf(item.value, "name")}`}>{row({ item, at: isHere(item.from, place.here) ? index : null, own, save })}</Fragment>
         ))}
-      </ul>
+        empty={emptyWords}
+      />
       {open ? adding({ starts, onSave: added, onCancel: close }) : null}
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
