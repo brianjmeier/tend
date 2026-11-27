@@ -5,7 +5,10 @@ import { cleanup, fireEvent } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
+import { PHONE_CALLS } from "../../../../../../packages/protocol/src/phone"
+import { EVERY_CALL, offeredBy, type Offered } from "../../../../../../packages/view/src/offered"
 import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { frameFor } from "../../../frame/frame"
 
 afterEach(cleanup)
 
@@ -15,9 +18,21 @@ test("Out steps from the garden in view to the garden around it", () => {
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") } }])
 })
 
-test("at Home there is nowhere out to go", () => {
+test("at Home there is nowhere out to go, so Out is not drawn at all, for the eye or a screen reader", () => {
   const { view } = drawnLive('root = Stack("row", [Out("Out")])', fixture())
-  expect((view.getByRole("button", { name: "Out" }) as HTMLButtonElement).disabled).toBe(true)
+  expect([view.queryByRole("button", { name: "Out", hidden: true }) === null, view.container.textContent]).toEqual([true, ""])
+})
+
+test("the frame's top bar holds Out inside a garden and not at Home, on the Mac and through the relay alike", () => {
+  const topOf = (offered: Offered, at: TendyId | null): readonly string[] => {
+    const { view } = at === null ? drawnLive(frameFor(offered), fixture()) : drawnLiveAt(frameFor(offered), fixture(), at)
+    const names = [...view.container.querySelector("[data-shell-top]")!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "")
+    cleanup()
+    return names.filter((name) => name.startsWith("Out"))
+  }
+  const phone = offeredBy((name) => PHONE_CALLS.has(name))
+  const mac = offeredBy(EVERY_CALL)
+  expect([topOf(mac, null), topOf(phone, null), topOf(mac, TendyId.spelled("t-moss")), topOf(phone, TendyId.spelled("t-moss"))]).toEqual([[], [], ["OutEsc"], ["OutEsc"]])
 })
 
 test("where the Shell is narrow the top row holds the sidebar's press, where you are and Out, in that order, and the rest of the bar wraps after them", () => {

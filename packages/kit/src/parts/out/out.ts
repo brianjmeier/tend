@@ -5,7 +5,7 @@ import { SIGNED } from "./out.signature"
 
 export const Out = part({
   name: "Out",
-  description: "A press, also Esc, that steps out of the garden in view to the garden around it; at Home there is nowhere out to go.",
+  description: "A press, also Esc, that steps out of the garden in view to the garden around it; at Home there is nowhere out to go, so it is not drawn.",
   props: z.object({ word: words }),
   controls: {},
   signed: SIGNED,
