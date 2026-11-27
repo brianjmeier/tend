@@ -40,9 +40,9 @@ const listed = (view: ListView, script: Script) => {
 const buttonNamed = (shownOn: HTMLElement, label: string): HTMLButtonElement => [...shownOn.querySelectorAll("button")].find((one) => one.textContent === label)!
 
 describe("a list a toolkit's source reads", () => {
-  test("with no rows draws nothing: no heading, no count and no source", () => {
+  test("with no rows draws its heading and one line that nothing is listed yet", () => {
     const shownOn = listed(listOf([]), {})
-    expect(shownOn.textContent).toBe("")
+    expect([shownOn.textContent?.includes("Waiting on a review"), shownOn.textContent?.includes("Nothing is listed here yet."), shownOn.querySelectorAll("[data-list-row]").length]).toEqual([true, true, 0])
   })
 
   test("names its source by the toolkit's name, and not at all when that name is the list's title", () => {

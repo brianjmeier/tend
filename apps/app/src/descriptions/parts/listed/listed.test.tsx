@@ -43,9 +43,9 @@ test("pressing the Tendy a row is about opens that Tendy", () => {
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-fern") } }])
 })
 
-test("Listed of a region whose toolkit lists nothing draws nothing", () => {
+test("Listed of a region whose toolkit lists nothing draws its heading and one line that nothing is listed yet", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "Databases", items: [] }))
-  expect([view.queryByRole("heading", { name: "Databases" }) === null, view.queryByText("Nothing is listed here yet.") === null]).toEqual([true, true])
+  expect([view.queryByRole("heading", { name: "Databases" }) === null, view.queryByText("Nothing is listed here yet.") === null]).toEqual([false, false])
 })
 
 test("Listed of a region the garden lacks draws one plain line", () => {
