@@ -3,9 +3,9 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 import type { Call, Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { folderPathOf, type FolderListing, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
-import { cx, Icon } from "../kit/icons"
-import { IconButton, Kbd, Press } from "../kit/primitives"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
+import { cx, Icon } from "./icons"
+import { IconButton, Kbd, Press } from "./primitives"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { outcomeOf } from "../outcome"
 
 export type Browse = (at: string | null) => Promise<FolderListing | Refused | Waits>

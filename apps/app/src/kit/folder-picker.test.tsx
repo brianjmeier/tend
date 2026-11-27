@@ -7,10 +7,10 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import { answered, failed, fakeClient, type Frame } from "../../../../packages/client/src/fake"
 import { SettingId, TendyId, type Control, type FoldersAsked, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
-import { TimersContext } from "../kit/timers"
+import { TimersContext } from "./timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { SettingsPage, type FirstSection } from "./settings-page"
+import { SettingsPage, type FirstSection } from "../settings/settings-page"
 
 afterEach(cleanup)
 

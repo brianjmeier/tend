@@ -7,7 +7,7 @@ import { Press } from "../kit/primitives"
 import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal"
 import { toldOf } from "../outcome"
 import { PressCallContext } from "../regions/press"
-import { FolderPicker, foldersOfGarden } from "../settings/folder-picker"
+import { FolderPicker, foldersOfGarden } from "../kit/folder-picker"
 
 export function RepositoryLine({ line }: { readonly line: Line }) {
   const call = useContext(PressCallContext)

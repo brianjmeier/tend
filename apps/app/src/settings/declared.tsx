@@ -22,7 +22,7 @@ import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
 import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
-import type { FolderPlace } from "./folder-picker"
+import type { FolderPlace } from "../kit/folder-picker"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "./linked-machines"
 import { CarryRows, ROLES_CARRY, type ReadCarried } from "./carrying"
 import { ROLES_BOARD, StartRows, type ReadStarts } from "./starting"

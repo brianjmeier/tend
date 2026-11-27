@@ -7,7 +7,7 @@ import { RoleId, TendyId, type ItemField, type Json, type ListItem } from "../..
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import type { Notice } from "../kit/refusal"
-import { FOLDERS_NOWHERE } from "./folder-picker"
+import { FOLDERS_NOWHERE } from "../kit/folder-picker"
 import type { ItemOffers } from "./item-entry"
 import { ListRows } from "./list-items"
 

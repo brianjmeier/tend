@@ -11,7 +11,7 @@ import { ProgramMark } from "../kit/program-mark"
 import { NumberField } from "../kit/number-field"
 import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
-import { FolderField, type FolderPlace } from "./folder-picker"
+import { FolderField, type FolderPlace } from "../kit/folder-picker"
 import { useHosts, type ReadHosts } from "./use-hosts"
 
 

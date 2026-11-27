@@ -10,7 +10,7 @@ import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { Notice } from "../kit/refusal"
 import { kindIn, ProgramMark } from "../kit/program-mark"
-import { FolderPicker, type FoldersOn } from "../settings/folder-picker"
+import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
 export type Spawned = { readonly kind: "started" } | { readonly kind: "unstarted"; readonly notice: Notice }
