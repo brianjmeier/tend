@@ -163,7 +163,6 @@ const scroll: Scroll = {
     observer.observe(log)
     return () => observer.disconnect()
   },
-  width: (element) => element.getBoundingClientRect().width,
   size: (element) => {
     const box = element.getBoundingClientRect()
     return { width: box.width, height: box.height }
