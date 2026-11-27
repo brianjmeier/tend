@@ -168,6 +168,21 @@ describe("every key of the table, answered in the app", () => {
     expect(panes().map(tabsIn)).toEqual([["Home"], ["moss"]])
   })
 
+  test("the same keys act on a garden focused in the sidebar's tree", async () => {
+    const { client } = mounted(null)
+    await ready()
+    const side = (id: TendyId) => document.querySelector(`nav[aria-label="Gardens"] [data-garden="${id}"]`) as HTMLElement
+    await waitFor(() => side(MOSS))
+    side(MOSS).focus()
+    await key(side(MOSS), "r")
+    expect(body().getByRole("dialog", { name: "Rename Tendy" })).toBeDefined()
+    await key(within(body().getByRole("dialog", { name: "Rename Tendy" })).getByRole("textbox"), "Escape")
+    await key(side(FERN), "Backspace")
+    expect(calls(client, "tendies.end").map((input) => (input as { tendy: string }).tendy)).toEqual([FERN])
+    await press(side(MOSS), cmd("Enter"))
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["moss"]])
+  })
+
   test("R and ⌘E act on the garden in the focused pane when no row holds focus; Home is never archived", async () => {
     const { client } = mounted(null)
     await ready()
@@ -512,6 +527,22 @@ describe("dragging a tab or a row into a pane", () => {
       await ready()
       const row = gardenLine(FERN)
       await drag(row, { x: 990, y: 400 })
+      await release({ x: 990, y: 400 })
+      fireEvent.click(row)
+      expect(panes().map(tabsIn)).toEqual([["Home"], ["fern"]])
+    } finally {
+      restore()
+    }
+  })
+
+  test("a garden dragged from the sidebar opens beside on an edge, and the press that ends the drag opens nothing", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      mounted(null)
+      await ready()
+      const row = await waitFor(() => document.querySelector(`nav[aria-label="Gardens"] [data-garden="${FERN}"]`) as HTMLElement)
+      await drag(row, { x: 990, y: 400 })
+      expect(document.querySelector("[data-drag-ghost]")!.textContent).toBe("fern")
       await release({ x: 990, y: 400 })
       fireEvent.click(row)
       expect(panes().map(tabsIn)).toEqual([["Home"], ["fern"]])

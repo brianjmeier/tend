@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { useOffered } from "../kit/offered"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
@@ -430,6 +430,27 @@ export function GardenShell(props: ShellProps) {
     if (next === "narrow") return onNotice(NARROW_WORDS)
     held.change(() => next)
   })
+  const rowDown = useRef((_event: PointerEvent) => {})
+  rowDown.current = (event) => {
+    const tendy = event.target instanceof Element && root.current !== null ? treeRowAt(event.target) : null
+    if (tendy !== null) drag.begin(event, { tab: { kind: "tendy", tendy }, key: tabKey({ kind: "tendy", tendy }), label: held.tabs.labelOf({ kind: "tendy", tendy }), from: null })
+  }
+  const swallows = useRef<() => boolean>(() => false)
+  swallows.current = drag.swallowsClick
+  useEffect(() => {
+    const down = (event: PointerEvent) => rowDown.current(event)
+    const click = (event: MouseEvent) => {
+      if (!swallows.current()) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    document.addEventListener("pointerdown", down, true)
+    document.addEventListener("click", click, true)
+    return () => {
+      document.removeEventListener("pointerdown", down, true)
+      document.removeEventListener("click", click, true)
+    }
+  }, [])
   const all = leaves(workspace.panes)
   const wash = drag.target === null ? null : washRectOf(drag.target)
   const shown = shownIn(workspace, props.layout)
@@ -450,15 +471,6 @@ export function GardenShell(props: ShellProps) {
     <div
       ref={root}
       className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink"
-      onPointerDownCapture={(event) => {
-        const tendy = treeRowAt(event.target as Element)
-        if (tendy !== null) drag.begin(event, { tab: { kind: "tendy", tendy }, key: tabKey({ kind: "tendy", tendy }), label: held.tabs.labelOf({ kind: "tendy", tendy }), from: null })
-      }}
-      onClickCapture={(event) => {
-        if (!drag.swallowsClick()) return
-        event.preventDefault()
-        event.stopPropagation()
-      }}
     >
       <ListingKept current={lastIn}>
         <PaneTree {...props} {...seated} panes={workspace.panes} path={[]} firstId={all[0]!.id} focusId={focusedLeaf(workspace).id} many={all.length > 1} drag={drag} />
