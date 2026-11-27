@@ -51,7 +51,7 @@ function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Li
           {ties}
         </div>
       ) : null}
-      <PressButton word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
+      <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
     </CardFace>
   )
 }

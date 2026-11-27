@@ -25,8 +25,8 @@ function Holding({ who, hold, press }: { readonly who: AskWho; readonly hold: Pr
       </div>
       <p className="m-0 text-ui text-ink">{hold.why}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <PressButton word="Let it go ahead" glyph="check" onPress={press(hold.lift)} />
-        <PressButton word="Keep it held" glyph="x" onPress={press(hold.keep)} />
+        <PressButton look="plain" word="Let it go ahead" glyph="check" onPress={press(hold.lift)} />
+        <PressButton look="plain" word="Keep it held" glyph="x" onPress={press(hold.keep)} />
       </div>
     </section>
   )

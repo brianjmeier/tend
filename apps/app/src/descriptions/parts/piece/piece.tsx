@@ -37,7 +37,7 @@ function Worked({ name, holder, live, state, reference, passed, checks, held }: 
       <p className="m-0 text-meta text-muted">{state}</p>
       {checks > 0 ? <MeterBar words={`${passed} of ${checks} checks pass`} done={passed} of={checks} /> : null}
       {held === null ? null : <div className="flex min-w-0 flex-col items-start gap-1.5 self-stretch">{held}</div>}
-      <PressButton word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, holder.id)} />
+      <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, holder.id)} />
     </CardFace>
   )
 }

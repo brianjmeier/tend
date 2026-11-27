@@ -50,7 +50,7 @@ export function NeedBox({ ask, live }: { readonly ask: AskView; readonly live: L
         <span className="font-semibold">{firstLine(ask)}</span>
         <span className="text-meta text-muted">{ask.who.name} asks</span>
       </span>
-      <PressButton word="Open" glyph="chevron_r" onPress={() => void live.act(ask.open)} />
+      <PressButton look="plain" word="Open" glyph="chevron_r" onPress={() => void live.act(ask.open)} />
     </div>
   )
 }
