@@ -1,4 +1,4 @@
-import "../test-support/dom"
+import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, render } from "@testing-library/react"
