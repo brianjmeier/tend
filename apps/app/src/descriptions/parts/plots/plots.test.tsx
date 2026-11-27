@@ -43,5 +43,5 @@ test("a garden with nothing growing inside says so", () => {
 
 test("cards fill the room at the plot's own width, as many across as fit", () => {
   const { view } = drawnLive('root = Stack("stack", [Plots("Growing here", "cards")])', fixture())
-  expect(view.container.querySelector("[data-plots]")!.className.split(" ")).toContain("grid-cols-[repeat(auto-fill,minmax(var(--container-plot),1fr))]")
+  expect(view.container.querySelector("[data-plots]")!.className.split(" ")).toContain("grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))]")
 })
