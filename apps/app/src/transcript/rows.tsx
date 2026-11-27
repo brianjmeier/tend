@@ -2,6 +2,7 @@ import { useContext, useState, type ReactNode } from "react"
 
 import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, NO_EDITS, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
+import { NamedProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
 import { GivenFileCard } from "../files/downloads"
@@ -410,18 +411,24 @@ function SaidCompaction({ n, words, cut }: { readonly n: number; readonly words:
   )
 }
 
+function RouteSaid({ on }: { readonly on: RunsOn }) {
+  return (
+    <span data-route-said="" className="inline-flex min-w-0 items-center gap-1">
+      <NamedProgramMark program={on.program} size={12} />
+      <span className="min-w-0">{routeWords(on)}</span>
+    </span>
+  )
+}
+
 function Switched({ from, to, caveats }: { readonly from: RunsOn; readonly to: RunsOn; readonly caveats: readonly string[] }) {
   return (
     <div className="my-2 text-meta text-muted" data-note="switch">
       <p className="m-0 inline-flex min-w-0 flex-wrap items-center gap-1 [overflow-wrap:anywhere]" data-switch-routes="">
-        <span className="shrink-0 text-faint">
-          <Icon name="program" size={12} />
-        </span>
-        <span>{routeWords(from)}</span>
+        <RouteSaid on={from} />
         <span className="px-[2px]" aria-label="to">
           →
         </span>
-        <span>{routeWords(to)}</span>
+        <RouteSaid on={to} />
       </p>
       {caveats.map((caveat) => (
         <p key={caveat} className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
