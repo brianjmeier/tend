@@ -78,7 +78,9 @@ Station is retired as a word. It was doing three jobs:
 - Home is a garden, the root. Every garden grows inside another.
 - There is no UI outside a garden's board. No sidebar. Settings may sit
   outside; ideally nothing does. The ⌘K menu is the one thing Brian keeps
-  outside any garden; how it fits is settled later.
+  outside any garden; how it fits is settled later. One exception: on the
+  Mac, Home's Tendy and Home's own conversation may be shown above other
+  apps (26 November, [Home's Tendy over your other windows](../tendy-overlay/spec.md)).
 - Every agent is a Tendy, drawn as the character, wearing its role's scarf.
 - The canvas comes first on a board. The conversation may one day go.
 - One role for every station, a little more granular. The Rust port's scarves

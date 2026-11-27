@@ -76,8 +76,9 @@ paths with that prefix.
 - Rust and generated outputs live under ignored `.cache/` or native generated
   directories. Never restore a root `target/` tree: Bun discovery can exhaust
   directory descriptors while traversing native outputs.
-- The Tauri window is limited to the window, notifications, updates, and the
-  bridge to the daemon's socket.
+- The Tauri window is limited to the window, notifications, updates, the
+  bridge to the daemon's socket, and on the Mac Home's Tendy over other
+  windows (a floating panel) with the keys that open it.
 - Role-specific behavior belongs in role and toolkit code, never Tend core.
 - Agents do the work; role code makes the flow work. If code can decide it,
   code decides it. An agent never picks, finds or remembers who receives its
