@@ -5,7 +5,7 @@ import { SIGNED } from "./gardens.signature"
 
 export const Gardens = part({
   name: "Gardens",
-  description: "Every garden, as a tree from Home, read live. The garden in view is marked, the gardens on the way to it are opened, and one with something waiting on the person carries a mark while it is out of view. Pressing a row steps into that garden.",
+  description: "Every garden, as a tree from Home, read live. Each garden directly under Home heads what grows inside it, and a garden folds and unfolds. The garden in view is marked, and one with something waiting on the person carries a mark while it is out of view. Pressing a row steps into that garden, its ⋯ menu holds what the app's tree offers, and a row drags into a pane.",
   props: z.object({ name: words }),
   controls: {},
   signed: SIGNED,
