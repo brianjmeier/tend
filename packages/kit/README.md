@@ -81,6 +81,6 @@ itself, and `index.ts` does not need it.
   children that will draw. It returns `null` when none will, so a part that
   lays out children writes `held(props.children) ?? <Nothing />`.
 - The drawing takes all its words from the description, except the words of
-  the part's own controls and empty states ("Close", "Not now", "Dismiss",
+  the part's own controls and empty states ("Close", "Keep it", "Dismiss",
   "Nothing here."), which the kit fixes in one constant in that part's drawing.
   It reads no clock, timer or global.

@@ -8,7 +8,7 @@ import { drawn } from "../drawing"
 import { pressLook } from "../press/press"
 import { Cover } from "../overlay/covering"
 
-const NOT_NOW = "Not now"
+const KEEP_IT = "Keep it"
 
 function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Confirm.props>) {
   const trigger = useTriggerAction()
@@ -16,7 +16,7 @@ function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Conf
   const close = () => void trigger(question, undefined, closes)
   return (
     <Cover name={question} role="alertdialog" into="[role=alertdialog]" surface="m-auto w-full max-w-[420px] gap-1.5 p-5" onClose={close}>
-      <h2 className="m-0 text-pane-title font-semibold text-ink">{question}</h2>
+      <h2 className="m-0 text-page-heading font-semibold text-ink">{question}</h2>
       <p id={said} className="m-0 text-ui text-muted">
         {says}
       </p>
@@ -27,7 +27,7 @@ function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Conf
         </button>
         <button type="button" className={pressLook("plain")} onClick={close}>
           <Icon name="x" size={14} />
-          {NOT_NOW}
+          {KEEP_IT}
         </button>
       </div>
     </Cover>
