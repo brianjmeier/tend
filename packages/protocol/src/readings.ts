@@ -1,6 +1,7 @@
 import { dict, isRecord, json, list, nullable, struct, text, union, words, type Decoder, type Json } from "./decode"
 import { shownRegions, troublesOf, type GardenBoard } from "./garden-board"
 import { coreSourceOf } from "./garden-starter-boards"
+import { TendyId } from "./ids"
 import { press, type Press } from "./view"
 import { bindsSource, declaredComponentOf, expandedBoard, givenIn, givenTo, sourceKey, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
 
@@ -32,12 +33,30 @@ export const readingOf = (readings: readonly Reading[], source: SourceBinding): 
 
 export type RowTone = "plain" | "ok" | "warn"
 
-export type ListedRow = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: RowTone; readonly press: Press | null }
+export type RowAsks = { readonly question: string; readonly says: string }
+
+export type ListedRow = {
+  readonly id: string
+  readonly title: string
+  readonly end: string
+  readonly word: string | null
+  readonly tone: RowTone
+  readonly press: Press | null
+  readonly address: string | null
+  readonly opens: TendyId | null
+  readonly asks: RowAsks | null
+}
 
 export type Listed = { readonly from: string; readonly items: readonly ListedRow[] }
 
-const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words<RowTone>(["plain", "ok", "warn"]), press: nullable(press) })
+const rowAsks = struct<RowAsks>({ question: text, says: text })
 
-const listedRow: Decoder<ListedRow> = { decode: (value, where, refuse) => rowStruct.decode(isRecord(value) && !Object.hasOwn(value, "press") ? { ...value, press: null } : value, where, refuse) }
+const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words<RowTone>(["plain", "ok", "warn"]), press: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks) })
+
+const LEFT_OUT = ["press", "address", "opens", "asks"] as const
+
+const withNoneLeftOut = (value: unknown): unknown => (isRecord(value) ? { ...Object.fromEntries(LEFT_OUT.map((key) => [key, null])), ...value } : value)
+
+const listedRow: Decoder<ListedRow> = { decode: (value, where, refuse) => rowStruct.decode(withNoneLeftOut(value), where, refuse) }
 
 export const listed: Decoder<Listed> = struct<Listed>({ from: text, items: list(listedRow) })

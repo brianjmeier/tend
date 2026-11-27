@@ -11,7 +11,7 @@ import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
 import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
 
-const CALLS = ["databases.lease", "databases.held", "databases.release"]
+const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor"]
 
 const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
@@ -162,7 +162,9 @@ const takenDown = (tendy: string): (readonly string[])[] => [
   ["docker", "network", "rm", "n1"],
 ]
 
-type Row = { readonly id: string }
+type Row = Json
+
+const rowId = (row: Row): string => (row as { readonly id: string }).id
 
 const rowsOn = (g: Planted, tendy: TendyId): readonly Row[] | null => {
   const read = g.reading(tendy, "databases.leases", {})
@@ -683,7 +685,7 @@ describe("release and ended", () => {
 describe("databases.leases", () => {
   test("names each lease's Tendy, what it needs, its state in words and its address once it has one, as it moves through every state", async () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
-    const itemOf = (id: string): Row | null => (rowsOn(g, g.home) ?? []).find((one) => one.id === id) ?? null
+    const itemOf = (id: string): Row | null => (rowsOn(g, g.home) ?? []).find((one) => rowId(one) === id) ?? null
     const said = (): Row | null => itemOf(tendy)
     const row = (end: string, word: string, tone: string, address: string | null) => ({ id: tendy, title: "sprout 1", end, word, tone, address, opens: tendy, asks: askedOf("sprout 1"), press: releaseOf(tendy) })
     notUpOnce(g, tendy)
@@ -727,7 +729,7 @@ describe("databases.leases", () => {
     await lead.call("databases.lease", { needs: "db" })
     await under.call("databases.lease", { needs: "db" })
     await look(g, IDLE_LOOK_MS)
-    const idsOn = (tendy: TendyId): readonly string[] | null => rowsOn(g, tendy)?.map((one) => one.id) ?? null
+    const idsOn = (tendy: TendyId): readonly string[] | null => rowsOn(g, tendy)?.map(rowId) ?? null
     expect([idsOn(g.home), idsOn(leadId), idsOn(underId), idsOn(apartId)]).toEqual([[leadId, underId].sort(), [leadId, underId].sort(), [underId], []])
   })
 })
@@ -735,6 +737,7 @@ describe("databases.leases", () => {
 describe("databases.releaseFor", () => {
   test("the person's Release on a row removes that Tendy's database, as its own release would, and tells it nothing", async () => {
     const { g, tendy } = await readyOne("db")
+    await look(g, IDLE_LOOK_MS)
     const mailed = mailsTo(g, tendy).length
     const answer = await g.pressOn(g.home, { region: "databases" as never, at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
     expect(stateOf(answer)).toBe("leaving")
@@ -1078,7 +1081,7 @@ describe("what a Tendy that is gone still holds", () => {
     return { g, gone, tendy, others }
   }
 
-  const itemsOf = (g: Planted): readonly Json[] => (g.published("databases.leases") as { readonly items: readonly Json[] }).items
+  const itemsOf = (g: Planted): readonly Row[] => rowsOn(g, g.home) ?? []
 
   test("a lease left leaving by a removal that failed when its Tendy ended is removed by the other Tendies' listeners, at once, with no crash", async () => {
     const { g, tendy } = await twoWith()

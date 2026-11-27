@@ -1,4 +1,4 @@
-import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
@@ -138,9 +138,21 @@ const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
   return changed.kind === "written" ? heldAnswer(tend, tendy) : refused("gone", CLOSED)
 }
 
+const RELEASED_FOR_THE_PERSON = "databases.releaseFor is the person's Release press on a database's row; a Tendy gives its own back with databases.release"
+
+const releaseFor = async (tend: Tend, tendy: string): Promise<Answer> => {
+  if (tend.caller.kind !== "person") return refused("denied", RELEASED_FOR_THE_PERSON)
+  const entry = tend.roster().entries.find((one) => one.id === tendy) ?? null
+  if (entry === null) return refused("invalid", `${tendy} is no Tendy on the roster, so no database was released`)
+  return leaving(tend, entry.id)
+}
+
 const release = async (tend: Tend): Promise<Answer> => {
   const tendy = callerTendy(tend)
-  if (tendy === null) return heldAnswer(tend, null)
+  return tendy === null ? heldAnswer(tend, null) : leaving(tend, tendy)
+}
+
+const leaving = async (tend: Tend, tendy: TendyId): Promise<Answer> => {
   const changed = await change(tend, (leases) => {
     const own = leases[tendy] ?? null
     return [own === null ? leases : withLease(leases, tendy, { ...own, state: { kind: "leaving" } }), null]
@@ -380,14 +392,46 @@ const toneOf = (held: Held): "plain" | "ok" | "warn" => {
   return held.kind === "failed" ? "warn" : "plain"
 }
 
+const addressOf = (held: Held): string | null => {
+  if (held.kind !== "ready") return null
+  try {
+    return new URL(held.connect.dbUrl).host
+  } catch {
+    return null
+  }
+}
+
+const releaseAsked = (name: string): Json => ({ question: `Release ${name}'s database?`, says: `It is stopped and removed with all its data, and nothing of it is left. ${name} is not told; it asks for a new one when it needs one.` })
+
+const heldInTree = (tend: Tend): ((tendy: string) => boolean) => {
+  const roster = tend.roster()
+  const garden = tend.caller.garden
+  if (getTendy(roster, garden)?.parent === null) return () => true
+  const tree = new Set<string>([garden, ...treeBelow(roster, garden).map((entry) => entry.id)])
+  return (tendy) => tree.has(tendy)
+}
+
 const published = async (tend: Tend): Promise<Json> => {
   const leases = await leasesIn(tend)
   const most = settingOf(tend, MOST, whole)
+  const inTree = heldInTree(tend)
   const items = Object.values(leases)
+    .filter((one) => inTree(one.tendy))
     .sort((left, right) => left.tendy.localeCompare(right.tendy))
     .map((one) => {
       const held = heldOf(one, leases, most)
-      return { id: one.tendy, title: entryOf(tend, one.tendy)?.name ?? one.tendy, end: one.needs, word: heldWords(held), tone: toneOf(held) }
+      const name = entryOf(tend, one.tendy)?.name ?? one.tendy
+      return {
+        id: one.tendy,
+        title: name,
+        end: one.needs,
+        word: heldWords(held),
+        tone: toneOf(held),
+        address: addressOf(held),
+        opens: one.tendy,
+        asks: releaseAsked(name),
+        press: { label: "Release", tool: "databases.releaseFor", input: { tendy: one.tendy }, open: [], glyph: "trash" },
+      }
     })
   return { from: "databases", items }
 }
@@ -425,13 +469,19 @@ export default defineToolkit({
       onlyReads: false,
       call: release,
     },
+    releaseFor: {
+      says: "The person's Release press on a database's row: gives back the database of the Tendy it names, as that Tendy's own release would, and tells it nothing. Refused to anyone but the person.",
+      input: { tendy: "string" },
+      onlyReads: false,
+      call: (tend, input) => releaseFor(tend, input.tendy),
+    },
   },
   listens: [
     { id: "build", every: BUILD_LOOK_MS, when: toBuild, then: work },
     { id: "take-back", every: IDLE_LOOK_MS, when: toWatch, then: watch },
   ],
   publishes: {
-    leases: { shape: "list", every: MINUTE, read: published },
+    leases: { shape: "list", every: MINUTE, params: [], read: published },
   },
   base: false,
   supervises: null,

@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', "regions = Regions()")
 
@@ -81,6 +81,8 @@ const pressesWritten = (written: string): Presses => {
   const read = decodeWith(list(press), value)
   return read.kind === "decoded" ? { kind: "presses", presses: read.value } : { kind: "refused", answer: refused("invalid", `presses is not a list of presses the page can ask for: ${read.why}`) }
 }
+
+export const databasesOn = (row: number): Region => ({ id: "databases", title: "Databases", area: { column: 1, row, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") })
 
 export default defineToolkit({
   id: "board",
@@ -218,9 +220,9 @@ export default defineToolkit({
   parts: {},
   components: {
     ...BOARD_COMPONENTS,
-    home: { params: [], regions: BOARD_COMPONENTS.home, template: HOME_TEMPLATE },
-    garden: { params: [], regions: BOARD_COMPONENTS.garden, template: GARDEN_TEMPLATE },
-    lead: { params: [], regions: BOARD_COMPONENTS.lead, template: LEAD_TEMPLATE },
+    home: { params: [], regions: [...BOARD_COMPONENTS.home, databasesOn(2)], template: HOME_TEMPLATE },
+    garden: { params: [], regions: [...BOARD_COMPONENTS.garden, databasesOn(3)], template: GARDEN_TEMPLATE },
+    lead: { params: [], regions: [...BOARD_COMPONENTS.lead, databasesOn(2)], template: LEAD_TEMPLATE },
   },
   ended: async () => {},
 })

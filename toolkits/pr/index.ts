@@ -59,6 +59,7 @@ export default defineToolkit({
         { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
         { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
         { id: "landable", title: "Pull requests", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own(`pr.${LANDABLE}`) },
+        { id: "databases", title: "Databases", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") },
       ],
     },
   },
