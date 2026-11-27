@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { appliesClash, fallbackItemCodec, keptFallbacksOf, limitOf, pairOfLadder, pairOfOneMap, type AccountsMap, type FallbackItem, type ModelsMap } from "./fallback-maps"
+import { appliesClash, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, pairOfChain, pairOfLadder, pairOfOneMap, type AccountsMap, type FallbackItem, type ModelsMap } from "./fallback-maps"
 import { type FallbackMap, type KeptLadder } from "./fallbacks"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { pickedCredential, REST, samePicked, type Picked, type PickedCredential } from "./picks"
@@ -144,6 +144,19 @@ describe("what a usage limit's window reads as", () => {
   })
 })
 
+describe("the usage limits a program reports, by its kind", () => {
+  test("are its adapter's, and a kind Tend has no adapter for reports none", () => {
+    expect(["claude-code", "codex", "pi", "opencode", "my-own-agent", "constructor"].map(limitsReportedBy)).toEqual([["five-hour", "weekly", "usage"], ["five-hour", "weekly", "usage"], ["budget", "usage"], [], [], []])
+  })
+})
+
+describe("a chain of routes", () => {
+  test("is an Accounts map of one card per account, each falling to the next and restoring, and a Models map of the models in order", () => {
+    const [accounts, models] = pairOfChain(LadderName.spelled("main"), [opus, large], [REST], samePicked)
+    expect([accounts!.kind, served(accounts as AccountsMap<PickedCredential>), models!.kind, modelsOf([models!]).start]).toEqual(["accounts", ["account-1 claude-code/one: opus restores", "account-2 pi/own: acme/large restores"], "models", CardId.spelled("model-1")])
+  })
+})
+
 const accountCard = (id: string, program: ProgramName, credential: PickedCredential) => ({ id, program, credential, serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } })
 const accountsItem = (change: Record<string, unknown>) => ({
   kind: "accounts",
@@ -234,6 +247,10 @@ describe("a kept item", () => {
     const mine = read(accountsItem({}))
     const old = read(ladder([opus, large], {}) as unknown)
     expect([mine.kind === "decoded" ? mine.value.maps.map((one) => one.kind) : mine.why, old.kind === "decoded" ? old.value.maps.map((one) => one.kind) : old.why]).toEqual([["accounts"], ["accounts", "models"]])
+  })
+
+  test("is of a kind when it says its kind; a ladder and a one-map item are not", () => {
+    expect([isMapOfAKind(accountsItem({})), isMapOfAKind(modelsItem({})), isMapOfAKind(ladder([opus], {})), isMapOfAKind({ name: "drawn", serves: [], start: null, cards: [], lines: [] })]).toEqual([true, true, false, false])
   })
 
   test("that does not read says why", () => {
