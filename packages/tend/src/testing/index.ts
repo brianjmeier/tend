@@ -1,4 +1,4 @@
-export { FAKE_SDK, garden } from "./garden"
+export { FAKE_SDK, garden, gardenDescribedBy, KEEPS_NO_DESCRIPTION } from "./garden"
 export type {
   Closed,
   Drawn,

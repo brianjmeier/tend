@@ -21,6 +21,7 @@ import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
 import { draws } from "./draws/index"
+import { KIT_DESCRIBER } from "../../../packages/kit/src/index"
 import { descriptions } from "./descriptions/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
@@ -342,7 +343,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     answer: (tendy) => programToolsFor(registry(), roster.roster(), tendy),
   })
   await steps.next("the Tendies")
-  const describing = descriptions({ writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words) => toldByTend(tendy, words) })
+  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words) => toldByTend(tendy, words) })
   const opening = await openTendies({
     world,
     machine,

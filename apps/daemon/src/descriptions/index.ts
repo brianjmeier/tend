@@ -1,13 +1,13 @@
 import { decodeWith, described as describedCodec, NOT_DESCRIBED, type Answer, type Described, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { merged, type Merged } from "../../../../packages/kit/src/index"
-import { describedAnswer, pressedWords, pressFoundIn } from "../../../../packages/tend/src/describe"
+import { describedAnswer, pressedWords, pressFoundIn, type Describer, type Merged } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 
 export type DescriptionsOptions = {
+  readonly describer: Describer
   readonly writer: Writer
   readonly place: (tendy: TendyId) => Place
   readonly touched: () => void
@@ -39,14 +39,14 @@ const placedOf = (place: Place, tendy: TendyId, doing: string): Placed => {
   return { kind: "refused", answer: refused("unreachable", `no Tendy ${tendy} is kept on this machine, so its garden is not ${doing} here`) }
 }
 
-export const descriptions = ({ writer, place, touched, tell }: DescriptionsOptions): Descriptions => ({
+export const descriptions = ({ describer, writer, place, touched, tell }: DescriptionsOptions): Descriptions => ({
   write: async (tendy, statements) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
     const outcome: { merged: Merged } = { merged: { kind: "refused", reasons: [] } }
     try {
       await writer.commit((doc) => {
-        outcome.merged = merged(keptText(describedIn(doc, tendy)), statements)
+        outcome.merged = describer.merged(keptText(describedIn(doc, tendy)), statements)
         if (outcome.merged.kind === "refused") return new Map()
         const kept: Described = { kind: "described", text: outcome.merged.text, kit: outcome.merged.kit }
         return new Map([[descriptionKey(tendy), kept as unknown as Json]])
@@ -61,7 +61,7 @@ export const descriptions = ({ writer, place, touched, tell }: DescriptionsOptio
   press: async (tendy, what) => {
     const placed = placedOf(place(tendy), tendy, "pressed")
     if (placed.kind === "refused") return placed.answer
-    const found = pressFoundIn(placed.name, describedIn(writer.doc(), tendy), what)
+    const found = pressFoundIn(describer, placed.name, describedIn(writer.doc(), tendy), what)
     if (found.kind === "refused") return found.answer
     const told = await tell(tendy, pressedWords(found.press))
     return told.kind === "done" ? done("told", tendy) : told

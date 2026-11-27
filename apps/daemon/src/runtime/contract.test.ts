@@ -1,3 +1,4 @@
+import { KIT_VERSION } from "../../../../packages/kit/src/index"
 import { contract } from "../../../../packages/tend/src/testing/index"
 import boardToolkit from "../../../../toolkits/board/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
@@ -27,7 +28,7 @@ contract.boardReads(proposingDaemon)
 contract.comments(commentingDaemon)
 contract.pressing(pressingDaemon)
 contract.makers(makersDaemon, boardToolkit)
-contract.describing(describingDaemon, boardToolkit)
+contract.describing(describingDaemon, boardToolkit, KIT_VERSION)
 contract.listedPresses(listingDaemon)
 contract.values(valuesDaemon, valuesToolkit)
 contract.baseReads(daemonBench, gardenToolkit)

@@ -1,8 +1,7 @@
+import type { Pressable } from "../../tend/src/describe"
 import { KIT_LANGUAGE, partNamed } from "./kit"
 import { placedIn, saidIn, type Placed } from "./language"
 import { actionsOf } from "./part"
-
-export type Pressable = { readonly word: string; readonly what: string }
 
 const placedDeepIn = (value: unknown): readonly Placed[] => {
   if (Array.isArray(value)) return value.flatMap(placedDeepIn)

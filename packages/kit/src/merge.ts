@@ -1,12 +1,10 @@
+import type { Merged } from "../../tend/src/describe"
 import { mergedText, statementsIn } from "./language"
 import { said } from "./said"
 import { KIT_VERSION } from "./version"
 
 export const DESCRIPTION_CHARS = 131_072
 
-export type Merged =
-  | { readonly kind: "described"; readonly text: string; readonly kit: number; readonly statements: readonly string[]; readonly dropped: readonly string[] }
-  | { readonly kind: "refused"; readonly reasons: readonly string[] }
 
 const NO_STATEMENT = "statements holds no statement: write one per line as name = Part(...), and name = null to take one out"
 

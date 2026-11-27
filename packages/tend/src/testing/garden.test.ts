@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { defineRole, defineToolkit, done, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
-import { fixtureRole, fixtureToolkit, garden } from "tend/testing"
+import { fixtureRole, fixtureToolkit, garden, KEEPS_NO_DESCRIPTION } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
 
@@ -891,5 +891,18 @@ describe("a handed start once by key, in the daemon's order", () => {
     g.swap({ kind: "toolkit", toolkit: shelf([]) })
     const again = await lead.call("shelf.start", { key: "desk-1" })
     expect([first.kind, kindOf(again), why(again).startsWith("shelf has no part called pen")]).toEqual(["done", "unknown", true])
+  })
+})
+
+describe("a fake garden made with no kit, as a toolkit in a person's folder makes one", () => {
+  const writing = defineToolkit({ id: "writing", name: "Writing", settings: [], secrets: [], tools: { describe: { says: "Describes the garden.", input: { statements: "string" }, onlyReads: false, call: async (tend, input) => tend.describe(input.statements) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
+  const writer = defineRole({ id: "writer", tools: ["writing.describe"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+
+  test("refuses every description, in words that say it has no kit to check one with, keeps none and holds no press", async () => {
+    const g = garden({ toolkits: [writing], roles: [writer] })
+    const tend = g.wear("writer")
+    const answer = await tend.call("writing.describe", { statements: 'root = Stack("stack", [Press("Ship it", "play", @Do("ship"))])' })
+    const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
+    expect([answer.kind === "refused" && answer.refusal.why.includes(KEEPS_NO_DESCRIPTION), g.described(own), (await g.pressDescribed(own, "ship")).kind]).toEqual([true, { kind: "none" }, "refused"])
   })
 })

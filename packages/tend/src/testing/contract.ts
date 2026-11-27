@@ -37,7 +37,6 @@ import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } 
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
-import { KIT_VERSION } from "../../../kit/src/index"
 import type { FakeHttp } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
 
@@ -3575,10 +3574,10 @@ export const programTools = (make: MakeOwnCallsBench): void => {
   })
 }
 
-export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
+export const describing = (make: MakeDescribingBench, board: Toolkit, kit: number): void => {
   describe("a Tendy describes its own garden, and the daemon checks and keeps it", () => {
     const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', 'ship = Press("Ship it", "play", @Do("ship"))'].join("\n")
-    const kept = (text: string): Described => ({ kind: "described", text, kit: KIT_VERSION })
+    const kept = (text: string): Described => ({ kind: "described", text, kit })
     const writers = () => make([board], [plain("writer", ["board.describe", "board.description"])])
 
     test("a description written is read back by the Tendy, as it was written and with the kit version, and the stream carries it; before one is written there is none", async () => {
@@ -3589,7 +3588,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit): void => {
       const none = await writer.call("board.description", {})
       expect(none).toEqual(done("none", "your garden has no description yet: write one with board.describe"))
       expect(await writer.call("board.describe", { statements: GARDEN })).toEqual(doneAll({ statements: ["root", "title", "ship"], dropped: [] }))
-      expect([await writer.call("board.description", {}), await b.described(own)]).toEqual([doneAll({ description: GARDEN, kit: KIT_VERSION }), kept(GARDEN)])
+      expect([await writer.call("board.description", {}), await b.described(own)]).toEqual([doneAll({ description: GARDEN, kit }), kept(GARDEN)])
     })
 
     test("two statements sent change those two and leave the rest, and one root no longer reaches is dropped and named", async () => {

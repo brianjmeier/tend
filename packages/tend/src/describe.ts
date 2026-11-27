@@ -1,6 +1,16 @@
-import { pressesIn, type Merged, type Pressable } from "../../kit/src/index"
 import type { Answer, Described } from "../../protocol/src/index"
 import { doneAll, refused } from "./answers"
+
+export type Merged =
+  | { readonly kind: "described"; readonly text: string; readonly kit: number; readonly statements: readonly string[]; readonly dropped: readonly string[] }
+  | { readonly kind: "refused"; readonly reasons: readonly string[] }
+
+export type Pressable = { readonly word: string; readonly what: string }
+
+export type Describer = {
+  readonly merged: (kept: string, statements: string) => Merged
+  readonly pressesIn: (text: string) => readonly Pressable[]
+}
 
 export const describedAnswer = (merged: Merged): Answer =>
   merged.kind === "described"
@@ -11,8 +21,8 @@ export const pressedWords = (press: Pressable): string => `The person pressed ${
 
 export type PressFound = { readonly kind: "press"; readonly press: Pressable } | { readonly kind: "refused"; readonly answer: Answer }
 
-export const pressFoundIn = (name: string, described: Described, what: string): PressFound => {
+export const pressFoundIn = (describer: Describer, name: string, described: Described, what: string): PressFound => {
   if (described.kind === "none") return { kind: "refused", answer: refused("denied", `${name}'s garden has no description, so it holds no press: nothing was told`) }
-  const press = pressesIn(described.text).find((one) => one.what === what)
+  const press = describer.pressesIn(described.text).find((one) => one.what === what)
   return press === undefined ? { kind: "refused", answer: refused("denied", `${name}'s garden holds no press that does ${JSON.stringify(what)}, so nothing was told`) } : { kind: "press", press }
 }

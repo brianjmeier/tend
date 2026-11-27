@@ -102,8 +102,7 @@ import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSo
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { merged } from "../../../kit/src/index"
-import { describedAnswer, pressedWords, pressFoundIn } from "../describe"
+import { describedAnswer, pressedWords, pressFoundIn, type Describer } from "../describe"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
@@ -289,7 +288,13 @@ const settledSoon = async (work: Promise<void>): Promise<void> => {
 
 const AUTOMATIONS = SettingId.spelled("automations")
 
-export const garden = (planted: Planted): Garden => {
+export const KEEPS_NO_DESCRIPTION = "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description"
+
+const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [] }
+
+export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, NO_KIT)
+
+export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
   const toolkits = unique("toolkit", withBoards(planted.toolkits)) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
@@ -828,7 +833,7 @@ export const garden = (planted: Planted): Garden => {
     },
     describe: async (tendy, statements) => {
       const kept = describedOf(tendy)
-      const written = merged(kept.kind === "described" ? kept.text : "", statements)
+      const written = describer.merged(kept.kind === "described" ? kept.text : "", statements)
       if (written.kind === "described") descriptions.set(tendy, { kind: "described", text: written.text, kit: written.kit })
       return describedAnswer(written)
     },
@@ -984,7 +989,7 @@ export const garden = (planted: Planted): Garden => {
   const describedOf = (tendy: TendyId): Described => descriptions.get(tendy) ?? NOT_DESCRIBED
 
   const pressDescribed = async (tendy: TendyId, what: string): Promise<Answer> => {
-    const found = pressFoundIn(entryOf(tendy).name, describedOf(tendy), what)
+    const found = pressFoundIn(describer, entryOf(tendy).name, describedOf(tendy), what)
     if (found.kind === "refused") return found.answer
     kept.mails.push({ by: { kind: "tend" }, to: tendy, body: pressedWords(found.press) })
     return done("told", tendy)
