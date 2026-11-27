@@ -18,9 +18,11 @@ configurations and you connect through conditions to set them up."
 A garden's fallbacks become maps. A map is a set of cards, each a
 configuration (a program with an account, model and effort), and lines
 between them. A line leaves one card on a condition ("Out of usage",
-"Too many requests (429)", "Refused the request"…), arrives at another, and
-says whether the Tendy comes back. One card is where the map starts. A map
-serves roles, as a ladder does.
+"Too many requests (429)", "Refused the request"…) and arrives at another.
+Going back is a line of its own, drawn up the map from the fallback card to
+the card it returns to, on its own condition ("Back when free again", "Back
+after the next message"); no line back means the Tendy stays. One card is
+where the map starts. A map serves roles, as a ladder does.
 
 Settings › Models draws each map on a small canvas: cards placed by dragging,
 lines made by dragging from one card to another and choosing the condition
@@ -119,12 +121,15 @@ type CardId = Id<"CardId">                       // the common id grammar, uniqu
 type Place = { readonly x: number; readonly y: number }   // whole numbers ≥ 0, canvas units of a 560-wide canvas
 type Card = { readonly id: CardId; readonly route: Picked; readonly at: Place }
 
-type Condition =
+type FallbackCondition =
   | "spent" | "spend-limit" | "rate-limited" | "overloaded" | "server-error" | "signed-out" | "content-refused"
   | "any-refusal"                                // every refusal no line on its own kind catches
   | "warned"
-type Back = "whenFree" | "nextMessage" | "stays"
-type Line = { readonly from: CardId; readonly on: Condition; readonly to: CardId; readonly back: Back }
+type BackCondition =
+  | "free-again"                                 // "Back when free again": the card it goes to has its account free
+  | "next-message"                               // "Back after the next message": the turn after this one ended
+type MapCondition = FallbackCondition | BackCondition
+type Line = { readonly from: CardId; readonly on: MapCondition; readonly to: CardId }
 
 type FallbackMap = {
   readonly name: LadderName
@@ -136,10 +141,35 @@ type FallbackMap = {
 ```
 
 Every field is required. A map is refused (in words, naming the card or
-line) when two cards share an id, a line names a card the map lacks, a line
-leaves and arrives at one card, `start` is null with cards or names no card,
-two lines are the same from, on and to, or a place is not a whole number ≥ 0.
-A program not under Programs is refused as today.
+line) when two cards share an id, a line names a card the map lacks,
+`start` is null with cards or names no card, two lines are the same from, on
+and to, or a place is not a whole number ≥ 0. A program not under Programs is
+refused as today. A fallback line may come back to its own card (a refusal
+fallback asked again).
+
+**A line back is refused** when:
+
+- it goes to its own card: "the line back from b goes to b itself: a line
+  back goes up to a card the Tendy came by";
+- its card is not passed on the way to where it leaves, that is, the start
+  does not reach it without going through the card it leaves from, or it
+  does not reach that card along fallback lines: "the line back from b goes
+  to c, which a Tendy does not pass on its way to b: …". A line back from
+  the start is always refused this way;
+- it is "Back when free again" to a card on the account it leaves from:
+  "the line back from b to a waits for a's account to be free again, but b
+  is on that account already". Tend has no account that can never be spent,
+  so this is how "a card with no account that can be spent" reads here.
+
+The editor offers only lines back that pass, and when a change (another
+start, a line removed, a card's account changed) leaves one that no longer
+passes, it is taken out as the map is written and the note under the map says
+which and why.
+
+A map kept before this, with `back` on its lines, is read as the same
+behaviour with lines back drawn (below); a write in that shape is refused:
+"fallback map N has a way back written on a line: draw each way back as a
+line of its own".
 
 **Where a Tendy starts**: the first card usable here, in the map's order
 from the start (the start, then depth first along its lines in list order;
@@ -151,19 +181,19 @@ serving "Every other role" whose fence it does not cross.
 
 **The walk.** Words used below: a card is *free* when it is usable here (in
 the role's fence, its account on this machine, its program here, its tools
-fit) and its account is free in the ledger. The *way back* of the current
-card is the cards on the path it came by, from the start, earliest first.
-*Walking on* a condition from a card tries its lines on that condition in
-list order; a target that is not free is passed through, its own lines on
-the same condition tried in turn; each card is tried once per decision.
+fit) and its account is free in the ledger. *Walking on* a condition from a
+card tries its lines on that condition in list order; a target that is not
+free is passed through, its own lines on the same condition tried in turn;
+each card is tried once per decision. Standing on a card, when a line leaving
+it has its condition met, the Tendy moves along it: lines back are followed
+like any other line, and nothing about the way it came is kept.
 
 - **A refusal** at card X:
-  1. On a refusal of the request: X's lines on `content-refused` first,
-     because it is about what was asked, not the account.
-  2. The way back: the first free card on it not on the refusing account,
-     because a card it came from that is free again is better.
-  3. X's lines on the refusal's own kind, then on `any-refusal`.
-  4. A Tendy on no card walks from the start.
+  1. On a refusal of the request: X's first line on `content-refused`, if
+     its card is free.
+  2. Walking on the refusal's own kind and on `any-refusal` from X, the
+     first free card not on the refusing account.
+  3. A Tendy on no card walks from the start.
 
   A move never lands on the account that refused. With nowhere to go: if
   X's own account is free it stays, and `retryOf` decides when it is asked
@@ -171,21 +201,27 @@ the same condition tried in turn; each card is tried once per decision.
   map (cards a refusal of the request leads to are not waited for) and its
   own.
 - **A warning** at X, only if X has a line on `warned`: the first free card
-  on another account, on the way back, then walking on `warned`. If that is
-  the account it was warned off, it stays. A card with no `warned` line
-  stays until the limit is spent.
-- **Coming back** (a wake or the end of a turn): the target is the first
-  free card on the way back that is not the account it was warned off.
-  - The line it arrived by says when: `whenFree` at the end of a turn and
-    at the wake; `nextMessage` at the end of the next turn, and if nothing
-    on the way back is free it walks on from the card it came from as on
-    `any-refusal`; `stays` never by itself.
-  - A Tendy that started where it stands never comes back by itself.
+  on another account walking on `warned`. If that is the account it was
+  warned off, it stays. A card with no `warned` line stays until the limit
+  is spent.
+- **Going back** (a wake or the end of a turn, its own card free):
+  1. At the end of a turn, X's lines on "Back after the next message", in
+     list order: the first whose card is free, or, its card spent, the first
+     free card walking on `any-refusal` from it.
+  2. Then, unless it started where it stands, X's lines on "Back when free
+     again", in list order: the first whose card is free and not the account
+     it was warned off.
+  3. No line back met: it stays. No line back at all: it never goes back
+     (finding 1 stays fixed).
   - On a wake with its own card spent, it walks as on `any-refusal`.
-  - Slice 01 keeps today's wake rule exactly (it climbs unless it arrived by
-    a refusal of the request); slice 02 makes the wake read the line too.
+  - A Tendy on no card goes to the first free card from the start.
+- **Two lines back met at once**: the one kept first wins. The lean was the
+  line to the card it came from, then the kept order; that needs the way it
+  came kept per Tendy and does not match a ladder, which goes back to its
+  best free rung (rung 3 with rungs 1 and 2 free goes to 1 though it came
+  from 2). With the lines drawn best first, the kept order gives that.
 - **A pin**: the first free card in the map's order from the start; it moves
-  there if that is on its way back or it stands on no card, else stays;
+  there if that ranks above its own account's first card, else stays;
   nothing free, it holds.
 
 **A condition with no line** does what a ladder does now when nothing else
@@ -202,18 +238,18 @@ free accounts both overloaded, which ladders did too (finding 2): a move counts 
 `decide`. A move asks the turn again on the new card at once. A stay asks
 again when `retryOf` says, or never. A hold waits for the wake.
 
-**The way back** in slice 01 is the first path from the start to the card,
-in line order. That is exact for a ladder, where there is one path. Slice 03
-lets a map have two ways into a card, so from then on the Tendy's kept part
-records the cards it came by (`came: readonly CardId[] | null`; null for a
-part written before, which reads as the first path).
+**The way it came** is no longer kept. Slice 03 kept it per Tendy (`came`)
+because a line said only *whether* to come back, not where to; a line back
+now names its card, so the drawing holds what `came` held. The kept part is
+main's again (`pin`, `retry`, `landing`, `warnedOff`); no released build
+wrote `came`.
 
 **`decide` stays one pure function**, with the same signature:
 
 ```ts
 type WalkCard = { readonly id: CardId; readonly route: Route; readonly usable: boolean }
 type Walk = { readonly start: CardId | null; readonly cards: readonly WalkCard[]; readonly lines: readonly Line[]; readonly fence: Fence }
-type Standing = { readonly route: Route; readonly startedHere: boolean; readonly warnedOff: Account | null }   // + came from slice 03
+type Standing = { readonly route: Route; readonly startedHere: boolean; readonly warnedOff: Account | null }
 export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledger: Ledger): Decision
 ```
 
@@ -245,12 +281,26 @@ changed. No second kind of thing lives beside ladders.
 | `name`, `serves` | the same |
 | rung *i* | card `rung-i`, its route |
 | first rung | `start` (null for a ladder with no rung) |
-| rungs in order | a line `rung-i → rung-(i+1)` on `any-refusal` |
-| "Go back when the limit resets" / "Stay on the fallback" | those lines' `back`: `whenFree` / `stays` |
-| "Write a handoff, then move" | a line on `warned` from each rung to the next, and from the last to the first, with the same `back` (the way back already holds every rung above; the line says this card hands off) |
+| rungs in order | a line `rung-i → rung-(i+1)` on `any-refusal`, and from every rung below the first a line back to the first on `any-refusal`, kept before it: a refused Tendy tries from the top, as a ladder does |
+| "Go back when the limit resets" | from each rung, a line "Back when free again" to every rung above it, best first, stopping at the first rung on its own account (a ladder ranks accounts) |
+| "Stay on the fallback" | no line back |
+| "Write a handoff, then move" | a line on `warned` from each rung to the next, and from every rung below the first back to the first |
 | "Stay until the limit is spent" | no `warned` line |
-| refusal fallback | for each rung, its route made concrete (the rung's own account when the fallback names none), one card per distinct route (`refusal-i`), a line `rung-i → refusal-i` on `content-refused`; a fallback equal to a rung points at that rung |
-| its "Back" | that line's `back`: `nextMessage` / `stays` |
+| refusal fallback | for each rung, its route made concrete (the rung's own account when the fallback names none), one card per distinct route (`refusal-i`), a line `rung-i → refusal-i` on `content-refused`; a fallback equal to a rung points at that rung. Each refusal card has a line to the first rung on `any-refusal` (and on `warned` with a handoff), and a line to itself on `content-refused`, since a ladder asks its refusal route again when it is refused there |
+| its "Back" "next message" | a line "Back after the next message" from each refusal card to the first rung |
+| its "Back" "stay" | no line back |
+
+A map kept with `back` on its lines is read the same way: its lines stay,
+`whenFree` on the line a card was reached by becomes "Back when free again"
+lines from it to each card passed on the way there, best first, up to its
+own account; `nextMessage` on a line into a refusal card becomes "Back after
+the next message" to the start; `stays` is no line; and the lines from the
+top and back to itself are added as above. A ladder is translated through
+the same reading, so the two cannot drift.
+
+The translation draws more than a ladder's words said: a two-rung ladder
+with a refusal fallback is ten lines. That is what a ladder did; the map
+shows it.
 | positions | laid out by the same Tidy as the editor: rungs down the first column, refusal cards beside them |
 
 The pin `{ kind: "ladder", ladder }` keeps naming a map by its name.
@@ -271,29 +321,30 @@ the start, Remove.
 
 **Lines** are solid, with an arrowhead, drawn in SVG from edge to edge.
 Their words sit on the line in a small label that wraps: the condition
-("Out of usage"), and under it when the Tendy comes back ("back when it
-frees", "back on the next message", "stays there"). When one card has two
-lines on the same condition, the words say which is tried first ("Out of
-usage, tried first"). Two lines between the same two cards, one each way,
-bend apart. The label is the line's press: change the condition, change when
-it comes back, try it earlier or later, remove.
+("Out of usage", "Back when free again"). A line back ends in an open
+arrowhead, a fallback line in a filled one, and its words start with
+"Back", so the two are told apart by words and arrow, never by colour or
+dashes. When one card has two lines on the same condition, the words say
+which is tried first ("Out of usage, tried first"). Two lines between the
+same two cards, one each way, bend apart. The label is the line's press:
+change the condition, try it earlier or later, remove.
 
 **Condition words**, in the menu and on the lines: Out of usage · Nearly out
 of usage · Too many requests (429) · Overloaded (529) · Server error ·
-Signed out · Spend limit reached · Refused the request · Any refusal. Back
-words: Comes back when it frees · Comes back on the next message · Stays
-there.
+Signed out · Spend limit reached · Refused the request · Any refusal · Back
+when free again · Back after the next message.
 
 **By hand**: drag a card to place it (snaps to 8). Drag from a card's
 Connect press (a small arrow glyph on its right edge) to another card; on
-release over a card the condition menu opens, then the back menu. Release
+release over a card the conditions open, and the line is written once one
+is chosen. A line back is offered only to a card it may go back to. Release
 anywhere else and nothing is made.
 
 **By keyboard and screen reader**: the cards are buttons in the map's order
 from the start, so Tab reads the map as it is walked; each card's accessible
 description names its lines in words ("Out of usage goes to Pi, work key,
-kimi; comes back when it frees"). Connect… opens the condition menu, then a
-menu of the other cards by their words, then the back menu. Move… lets the
+kimi", "Back to Claude Code, opus when it is free again"). Connect… offers
+the conditions, then the cards that line may go to by their words. Move… lets the
 arrow keys move the card by 8 (shift: 40) until Enter or Escape; the new
 place is said. A line's label is in the Tab order after its card.
 
@@ -376,7 +427,10 @@ Lean: B in slice 07, C only if the owner wants the word gone everywhere.
 | Fix finding 2: two overloaded accounts trading a Tendy | Yes, its own slice after 03: a move on a refusal counts toward `RETRIES_PER_TURN`, and past it the Tendy stays where it is, says so, and the person's next message is asked there (a stay, as after the last retry today, not a hold: a hold would need a new kind of "until") |
 | Safety stopping a turn as a condition | No: it would route around Safety |
 | A library for the canvas | No, drawn by hand |
-| The Tendy keeps the way it came (`came`) once a card can have two ways in | Yes, slice 03 |
+| The Tendy keeps the way it came (`came`) once a card can have two ways in | No longer: going back is drawn as its own line (owner's ruling), so `came` is dropped |
+| Two lines back met at once | The one kept first wins (the lean "the card it came from first" needs `came` and does not match a ladder) |
+| A ladder whose role's fence takes out a rung on the account the Tendy stands on (rungs claude·opus, pi, claude·sonnet; opus fenced; on sonnet with pi free) | The drawing keeps that rung's place: there is no line back from sonnet to pi, so it stays; the ladder went back to pi. The oracle's 20 000 cases do not meet it; 200 000 do, and it is the only kind of difference. Pinned by its own test. Change: draw lines back past a rung on the same account and let a fenced card be passed over |
+| A ladder's translation draws many lines (two rungs and a refusal fallback: ten) | Kept exact; a simpler drawing would change what a kept ladder does |
 | Under 400 wide the canvas becomes a list | Yes |
 | A condition "after it was asked again N times" (retry in place, then move) | Later |
 
