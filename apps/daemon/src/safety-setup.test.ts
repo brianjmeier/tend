@@ -3,9 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, keptFallbacksOf, pickedCredential, ProgramName, startedBy, type Answer, type Json, type TendyId } from "../../../packages/protocol/src/index"
+import { BuildId, keptFallbacksOf, ModelId, pickedCredential, ProgramName, startedBy, type Answer, type Json, type Picked, type TendyId } from "../../../packages/protocol/src/index"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { NONE } from "../../../packages/programs/src/index"
+import { reviewerLadders } from "../../../packages/view/src/safety-setup"
 import { realWorld } from "../../../packages/world/src/real"
 import type { World } from "../../../packages/world/src/index"
 import { compose, NO_MODEL_SETTINGS, SAFETY_ASKED_MARK } from "./compose"
@@ -94,6 +95,11 @@ const poisoned = async (daemon: Daemon): Promise<string> => JSON.stringify(await
 const RUNS_UNJUDGED = JSON.stringify({ kind: "done", done: { items: ["poison"] } })
 const REFUSED = "safety-review refused shelf.put: Safety keeps poison off the shelf."
 
+const until = async <T>(look: () => T, holds: (seen: T) => boolean): Promise<T> => {
+  for (let tries = 0; tries < 500 && !holds(look()); tries += 1) await new Promise((done) => setTimeout(done, 5))
+  return look()
+}
+
 describe("Safety on a Home where nobody chose it", () => {
   test("a new Home with nothing written lets every call through, and still does after the daemon starts again", async () => {
     const under = await scratch()
@@ -127,5 +133,21 @@ describe("Safety on a Home where nobody chose it", () => {
     const judged = await poisoned(again)
     await again.stop()
     expect(judged).toBe(RUNS_UNJUDGED)
+  })
+})
+
+describe("Safety set up through first run's step", () => {
+  test("a call the rules leave open starts a reviewer under the Builder, on the program and model picked in the step", async () => {
+    const picked: Picked = { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: ModelId.spelled("fern-review"), effort: null }
+    const daemon = await withHome(await openedOn(await scratch()))
+    await written(daemon, "models.ladders", reviewerLadders(LADDERS, picked))
+    await written(daemon, "gate.safety", "reviewing")
+    const token = await builderOf(daemon)
+    void rpc(daemon, "tools.call", token, { call: "shelf.put", input: { item: "jam" } }).catch(() => null)
+    const launches = await until(() => daemon.program.launches(), (seen) => seen.length > 1)
+    const listed = (await rpc(daemon, "tendies.list", daemon.app, {})) as readonly { readonly role: string; readonly parent: TendyId | null }[]
+    await daemon.stop()
+    expect(launches.map((one) => one.route.model)).toEqual([null, ModelId.spelled("fern-review")])
+    expect(listed.filter((one) => one.role === "safety-reviewer")).toHaveLength(1)
   })
 })
