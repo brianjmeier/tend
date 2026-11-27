@@ -103,7 +103,7 @@ import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSo
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedAnswer, pressedWords, pressFoundIn, type Describer } from "../describe"
+import { describedAnswer, pressFoundIn, type Describer } from "../describe"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
@@ -291,7 +291,7 @@ const AUTOMATIONS = SettingId.spelled("automations")
 
 export const KEEPS_NO_DESCRIPTION = "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description"
 
-const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [] }
+const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [], valueChars: 0 }
 
 export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, NO_KIT)
 
@@ -989,10 +989,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const describedOf = (tendy: TendyId): Described => descriptions.get(tendy) ?? NOT_DESCRIBED
 
-  const pressDescribed = async ({ tendy, word, what }: GardenPress): Promise<Answer> => {
-    const found = pressFoundIn(describer, entryOf(tendy).name, describedOf(tendy), { word, what })
+  const pressDescribed = async ({ tendy, ...pressing }: GardenPress): Promise<Answer> => {
+    const found = pressFoundIn(describer, entryOf(tendy).name, describedOf(tendy), pressing)
     if (found.kind === "refused") return found.answer
-    kept.mails.push({ by: { kind: "tend" }, to: tendy, body: pressedWords(found.press) })
+    kept.mails.push({ by: { kind: "tend" }, to: tendy, body: found.words })
     return done("told", tendy)
   }
 

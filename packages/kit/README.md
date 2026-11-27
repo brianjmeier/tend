@@ -22,9 +22,29 @@ Say the part is `Gauge`.
    - `controls` names the word of the control the person presses for each
      action prop, and nothing else: `shown("Keep it held")` for a word the
      kit fixes, or `namedBy("word")` for a words prop that holds it (a
-     Press's word, a Confirm's yes). A field is named by its label:
-     `namedBy("name")`. A part with no action has `controls: {}`. The daemon
-     tells a Tendy this word, and the drawing shows it; neither keeps a copy.
+     Press's word, a Confirm's yes). A control the person sets rather than
+     presses says the kind of value it sets: `sets(namedBy("name"), "words")`,
+     with `"words"`, `"whole number"`, `"on or off"`, `"list"`, `"said"`
+     (words written, then a press) or `"secret"`. A field is named by its
+     label. A part with no action has `controls: {}`. The daemon tells a Tendy
+     this word, and the drawing shows it; neither keeps a copy.
+   - What the Tendy is told, word for word:
+
+     | Control | Told |
+     | --- | --- |
+     | a press | `The person pressed "Ship it" in your garden: Ship the kitchen now.` |
+     | words | `The person set "Table" to "charges" in your garden: Use this table for the migration.` |
+     | words, emptied | `The person emptied "Table" in your garden: Use this table for the migration.` |
+     | whole number | `The person set "Retries" to 3 in your garden: Retry the migration this many times.` |
+     | on or off | `The person turned "Starts work by itself" off in your garden: Start work by yourself, or wait to be asked.` |
+     | list | `The person set "Reviewers" to "reed", "moss" and "iris" in your garden: Ask these Tendies to review.` |
+     | list, emptied | `The person emptied "Reviewers" in your garden: Ask these Tendies to review.` |
+     | said | `The person wrote "Yes, tonight" and pressed "Add" in your garden: Answer the remark.` |
+     | secret | `The person set "Key for Codex" in your garden, and its value is kept from you: Keep the new key.` |
+
+     A secret's value never leaves the page: its drawing hands on only that
+     it was set, and the daemon refuses a press that carries one. A value is
+     told whole, and one longer than a description may be is refused whole.
    - A part that holds other parts has a `children` prop made with
      `holdsAny` (any part) or `holdsOnly(Column, ...)` (only those). That one
      prop is how the kit knows what the part holds. A part without `children`

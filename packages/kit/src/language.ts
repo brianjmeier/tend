@@ -1,6 +1,7 @@
 import { createLibrary, createParser, defineAction, defineComponent, mergeStatements, split, tokenize, type DefinedComponent } from "@openuidev/lang-core"
 import { z } from "zod/v4"
 
+import { decodeWith, pressDone, type PressDone, type SetValue } from "../../protocol/src/index"
 import type { Problem } from "./check"
 
 export type Component<S extends z.ZodObject> = DefinedComponent<S, null>
@@ -17,9 +18,9 @@ export type Placed = { readonly part: string; readonly props: Readonly<Record<st
 
 export type Said = { readonly kind: "call"; readonly name: string; readonly does: string | null } | { readonly kind: "expression"; readonly says: string }
 
-export type Value = string | number | boolean | readonly string[]
+export type Value = SetValue
 
-export type Done = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: Value }
+export type Done = PressDone
 
 export type Pressed = { readonly word: string; readonly what: string; readonly done: Done }
 
@@ -91,7 +92,7 @@ const withParams = <D>(does: D, params: Node): D => {
   return { ...does, steps: steps.map((step) => ({ ...step, params: { ...(isNode(step.params) ? step.params : {}), ...params } })) }
 }
 
-export const withValue = <D>(does: D, value: Value): D => withParams(does, { value })
+export const withDone = <D>(does: D, done: Done): D => withParams(does, { done })
 
 export const withWord = <D>(does: D, word: string): D => withParams(does, { word })
 
@@ -99,7 +100,8 @@ const PRESSED: Done = { kind: "pressed" }
 
 export const pressedIn = (event: { readonly type: string; readonly params: Readonly<Record<string, unknown>> }): Pressed | null => {
   if (event.type !== Do.name || typeof event.params.what !== "string" || typeof event.params.word !== "string") return null
-  return { word: event.params.word, what: event.params.what, done: "value" in event.params ? { kind: "set", value: event.params.value as Value } : PRESSED }
+  const done = decodeWith(pressDone, event.params.done)
+  return { word: event.params.word, what: event.params.what, done: done.kind === "decoded" ? done.value : PRESSED }
 }
 
 const problemFrom = (fault: Fault): Problem => {

@@ -1,6 +1,6 @@
 import { decodeWith, described as describedCodec, NOT_DESCRIBED, type Answer, type Described, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { describedAnswer, pressedWords, pressFoundIn, type Describer, type Merged } from "../../../../packages/tend/src/describe"
+import { describedAnswer, pressFoundIn, type Describer, type Merged } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -58,12 +58,12 @@ export const descriptions = ({ describer, writer, place, touched, tell }: Descri
     return describedAnswer(outcome.merged)
   },
   read: (tendy) => describedIn(writer.doc(), tendy),
-  press: async ({ tendy, word, what }) => {
+  press: async ({ tendy, ...pressing }) => {
     const placed = placedOf(place(tendy), tendy, "pressed")
     if (placed.kind === "refused") return placed.answer
-    const found = pressFoundIn(describer, placed.name, describedIn(writer.doc(), tendy), { word, what })
+    const found = pressFoundIn(describer, placed.name, describedIn(writer.doc(), tendy), pressing)
     if (found.kind === "refused") return found.answer
-    const told = await tell(tendy, pressedWords(found.press))
+    const told = await tell(tendy, found.words)
     return told.kind === "done" ? done("told", tendy) : told
   },
 })

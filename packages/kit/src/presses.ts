@@ -1,7 +1,7 @@
 import type { Pressable } from "../../tend/src/describe"
 import { KIT_LANGUAGE, partNamed } from "./kit"
 import { placedIn, saidIn, type Placed } from "./language"
-import { actionsOf, wordOf } from "./part"
+import { actionsOf, actOf, wordOf } from "./part"
 
 const placedDeepIn = (value: unknown): readonly Placed[] => {
   if (Array.isArray(value)) return value.flatMap(placedDeepIn)
@@ -19,7 +19,7 @@ const pressesOf = (placed: Placed): readonly Pressable[] => {
   if (part === undefined) return []
   return actionsOf(part).flatMap((key) => {
     const word = wordOf(part, placed.props, key)
-    return word === null ? [] : doesOf(placed.props[key]).map((what) => ({ word, what }))
+    return word === null ? [] : doesOf(placed.props[key]).map((what) => ({ word, what, act: actOf(part, key) }))
   })
 }
 

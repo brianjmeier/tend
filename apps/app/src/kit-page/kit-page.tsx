@@ -1,7 +1,9 @@
 import { useId, useMemo, useState } from "react"
 
+import { KIT_DESCRIBER, KIT_VERSION } from "../../../../packages/kit/src/index"
 import { KIT } from "../../../../packages/kit/src/kit"
 import type { Part } from "../../../../packages/kit/src/part"
+import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import type { Act } from "../../../../packages/view/src/index"
 import { Description, type Pressed } from "../descriptions/description"
@@ -41,6 +43,12 @@ const actWords = (act: Act): string => {
   return act.kind
 }
 
+const toldWords = (part: Part, pressed: Pressed): string => {
+  const found = pressFoundIn(KIT_DESCRIBER, part.name, { kind: "described", text: part.sample.text, kit: KIT_VERSION }, pressed)
+  if (found.kind === "told") return `Its Tendy is told: ${found.words}`
+  return found.answer.kind === "refused" ? `Its Tendy is told nothing: ${found.answer.refusal.why}` : "Its Tendy is told nothing."
+}
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(linkDownFixture, [])
@@ -55,7 +63,7 @@ export function KitPage() {
             </p>
           </header>
           {KIT.map((part) => (
-            <Sample key={part.name} part={part} onDo={(one) => setPressed(`You pressed ${JSON.stringify(one.word)}: ${one.what}`)} />
+            <Sample key={part.name} part={part} onDo={(one) => setPressed(toldWords(part, one))} />
           ))}
         </div>
       </div>

@@ -2,7 +2,7 @@ import { defineComponent, useTriggerAction } from "@openuidev/react-lang"
 import { useId, type ComponentType, type ReactNode } from "react"
 import type { z } from "zod/v4"
 
-import { doesIn, drawable, drawsAs, heldBy, placedIn, withValue, withWord, wordOf, type ActionKey, type Do, type LAYOUTS, type Part, type Value } from "../../../../../packages/kit/src/index"
+import { doesIn, drawable, drawsAs, heldBy, placedIn, actOf, withDone, withWord, wordOf, type ActionKey, type Do, type LAYOUTS, type Part, type Value } from "../../../../../packages/kit/src/index"
 import { cx } from "../../kit/icons"
 
 const NOTHING_HERE = "Nothing here."
@@ -31,6 +31,10 @@ export type Given<S extends z.ZodObject> = {
   readonly set: Setter<S>
 }
 
+const PRESSED = { kind: "pressed" } as const
+
+const SET_SECRET = { kind: "set secret" } as const
+
 const UNDRAWN = "a part is drawn only when each of its actions has a word and a sentence"
 
 type Acts = { readonly press: (part: Part, props: Readonly<Record<string, unknown>>, action: string) => Acting; readonly set: (part: Part, props: Readonly<Record<string, unknown>>, action: string) => Setting }
@@ -48,11 +52,12 @@ const useActing = (): Acts => {
   return {
     press: (part, props, action) => {
       const { word, sentence, does } = toldBy(part, props, action)
-      return { word, sentence, act: () => act(does) }
+      return { word, sentence, act: () => act(withDone(does, PRESSED)) }
     },
     set: (part, props, action) => {
       const { word, sentence, does } = toldBy(part, props, action)
-      return { word, sentence, set: (value) => act(withValue(does, value)) }
+      const sets = actOf(part, action)
+      return { word, sentence, set: (value) => act(withDone(does, sets.kind === "set" && sets.sets === "secret" ? SET_SECRET : { kind: "set", value })) }
     },
   }
 }

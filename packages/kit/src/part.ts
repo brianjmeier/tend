@@ -1,5 +1,6 @@
 import { z } from "zod/v4"
 
+import type { Act, Sets } from "../../tend/src/describe"
 import { component, Do, type Component } from "./language"
 import type { Signed } from "./signature"
 
@@ -7,11 +8,17 @@ export type Holds = "none" | "any" | readonly string[]
 
 export type Sample = { readonly text: string; readonly narrow: boolean }
 
-export type Control<K extends string = string> = { readonly kind: "shown"; readonly word: string } | { readonly kind: "named by"; readonly prop: K }
+type Word<K extends string> = { readonly kind: "shown"; readonly word: string } | { readonly kind: "named by"; readonly prop: K }
 
-export const shown = (word: string): Control<never> => ({ kind: "shown", word })
+export type Control<K extends string = string> = { readonly word: Word<K>; readonly act: Act }
 
-export const namedBy = <K extends string>(prop: K): Control<K> => ({ kind: "named by", prop })
+const PRESSED: Act = { kind: "pressed" }
+
+export const shown = (word: string): Control<never> => ({ word: { kind: "shown", word }, act: PRESSED })
+
+export const namedBy = <K extends string>(prop: K): Control<K> => ({ word: { kind: "named by", prop }, act: PRESSED })
+
+export const sets = <K extends string>(control: Control<K>, value: Sets): Control<K> => ({ word: control.word, act: { kind: "set", sets: value } })
 
 type Shape<S extends z.ZodObject> = S["shape"]
 
@@ -69,10 +76,12 @@ export const actionsOf = (one: Part): readonly string[] => actionsIn(one.props)
 export const wordOf = (one: Part, props: Readonly<Record<string, unknown>>, action: string): string | null => {
   const control = one.controls[action]
   if (control === undefined) return null
-  if (control.kind === "shown") return control.word
-  const word = props[control.prop]
+  if (control.word.kind === "shown") return control.word.word
+  const word = props[control.word.prop]
   return typeof word === "string" && word.length > 0 ? word : null
 }
+
+export const actOf = (one: Part, action: string): Act => one.controls[action]?.act ?? PRESSED
 
 export const words = z.string().min(1)
 
