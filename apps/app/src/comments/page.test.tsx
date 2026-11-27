@@ -136,7 +136,7 @@ const selectIn = (element: Element, words: string) => {
 }
 
 describe("comment mode", () => {
-  test("the Comment press says whether it is on and carries a glyph; N turns it on and Esc off while the region is focused", async () => {
+  test("the Comment press says whether it is on and carries a glyph; M turns it on and Esc off while the region is focused, and N does not", async () => {
     const { region } = await mounted(markdown, [], DONE)
     expect(press(region()).getAttribute("aria-pressed")).toBe("false")
     expect(press(region()).querySelector("svg")).not.toBeNull()
@@ -145,15 +145,17 @@ describe("comment mode", () => {
     fireEvent.click(press(region()))
     expect(press(region()).getAttribute("aria-pressed")).toBe("false")
     fireEvent.keyDown(region(), { key: "n" })
+    expect(region().getAttribute("data-comment-mode")).toBe("off")
+    fireEvent.keyDown(region(), { key: "m" })
     expect(region().getAttribute("data-comment-mode")).toBe("on")
     fireEvent.keyDown(region(), { key: "Escape" })
     expect(region().getAttribute("data-comment-mode")).toBe("off")
   })
 
-  test("N typed into a text field, or with ⌘ held, does not turn it on", async () => {
+  test("M typed into a text field, or with ⌘ held, does not turn it on", async () => {
     const { region } = await mounted(markdown, [threadOf("th-1", { kind: "page" }, {})], DONE)
-    fireEvent.keyDown(within(region()).getByRole("textbox", { name: "Reply" }), { key: "n" })
-    fireEvent.keyDown(region(), { key: "n", metaKey: true })
+    fireEvent.keyDown(within(region()).getByRole("textbox", { name: "Reply" }), { key: "m" })
+    fireEvent.keyDown(region(), { key: "m", metaKey: true })
     expect(region().getAttribute("data-comment-mode")).toBe("off")
   })
 

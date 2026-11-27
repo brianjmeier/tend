@@ -346,7 +346,7 @@ export function CommentablePage({
 
   const onRegionKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return
-    if (event.key.toLowerCase() === "n") {
+    if (event.key.toLowerCase() === "m") {
       event.preventDefault()
       turnOn()
     }

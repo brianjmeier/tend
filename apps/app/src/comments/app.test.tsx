@@ -99,7 +99,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await openOtter()
     const comment = within(canvas()).getByRole("button", { name: "Comment" })
     comment.focus({ preventScroll: true })
-    fireEvent.keyDown(comment, { key: "n" })
+    fireEvent.keyDown(comment, { key: "m" })
     const targets = () => [...canvas().querySelectorAll<HTMLElement>("[data-comment-target]")]
     targets()[0]!.focus({ preventScroll: true })
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
