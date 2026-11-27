@@ -66,5 +66,5 @@ export const laddersIn = (value: Json): readonly FallbackItem[] => {
 
 export const unlistedRefusal = (maps: readonly FallbackItem[], listed: readonly ProgramName[]): string | null => {
   const missing = maps.flatMap((one) => (one.kind === "accounts" ? one.cards.filter((card) => !listed.includes(card.program)).map((card) => ({ map: one.name, card })) : []))[0]
-  return missing === undefined ? null : `the Accounts map ${missing.map}'s card ${missing.card.id} names the program ${missing.card.program}, which is not listed under Programs for this garden: list it there first`
+  return missing === undefined ? null : `the Accounts map ${missing.map} has a card on the program ${missing.card.program}, which is not listed under Programs for this garden: list it there first`
 }
