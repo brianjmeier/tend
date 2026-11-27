@@ -815,6 +815,104 @@ keys from another app, a drag kept across a restart. Known and left: a drag
 while the tray is open is not remembered; where it sits can be judged
 wrongly across two screens of different scale.
 
+## Fallbacks: Accounts maps and Models maps (27 November)
+
+Yours, in your words, and so not in the table:
+
+- "I want them to be set up with a graph you move connect manually. Because
+  there are many conditions, like 429s, out of usage, security blocked, is
+  not linear, so i want a better ui for it with a mini canvas in settings
+  that you have the configurations and you connect through conditions to set
+  them up."
+- On the first editor: "I dont think the graph did what I expected", and you
+  drew two maps: an Accounts map with lines down on "Weekly limit reached",
+  "5h limit reached", "Budget reached" and up on "Weekly limit restored",
+  "5h limit restored", "Budget reset"; a Models map with lines on "Security
+  blocker" only.
+- "'back when it frees' is not a detail on the fallback transition, it's its
+  seperate transition up the tree", and: "For the diagram on the left, I'm
+  sure there has to be a better way to draw all the 'restore' arrows."
+- Each account says which models it serves, and when one map moves, the
+  other steps down to the first card that fits (you agreed to that lean).
+- Too many requests, overloaded, server error, signed out and the warning
+  before a limit are lines on the Accounts map (agreed).
+- "if there's a security blocker that's going to stay for the rest of the
+  session, so we lock the fallback."
+- "You can create as many maps as you want and choose what gardens or roles
+  it applies to. Overrides apply downwards, for example. Safety will have its
+  own special account and model fallbacks. And the role Fixers and Reviewers
+  as well, regardless of what garden they are on they must start on another
+  account that is not claude code or the base, but the tend-automations."
+- "agreed with your three fallback decisions but changing the
+  model/account/program explicitly, through the ui, also locks." The three:
+  restore is a mark on the card, a step down made only for fit undoes itself,
+  and a Tendy stands on the card of the model it started with.
+
+This changes FX2 and FX8 (a new Home writes an Accounts map and a Models map
+`main`, not a ladder) and P17 (ladders no longer have an editor of their
+own). The rest are the builders' choices, taken to keep moving.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| FB1 | The window says "Fallbacks", "Accounts map" and "Models map". The setting id `models.ladders`, `LadderName` and the pin kind `ladder` stay. | Renaming them with the words. | Renaming the id moves kept data and the phone's build; that is slice 07, yours (below). | Slice 07. |
+| FB2 | The canvas is drawn by hand: cards as buttons, lines as SVG. No library. | A graph library. | No new dependency; the drawing needs only cards, curves and labels. | `apps/app/src/settings/map-canvas.tsx`, `map-layout.ts`. |
+| FB3 | The editor is one component, `FallbackMaps`, with required props (`maps`, `offers`, `picker`, `measure`, `write`), styled with tokens and kit primitives only. | Writing it into the Settings page. | The rebuilt Settings can host it as it is. | `apps/app/src/settings/fallbacks.tsx`. |
+| FB4 | Under 400 px wide a map is a list: each card, then its lines and restore mark as sentences, with the same presses. | A canvas that scales down. | Cards and words stay readable on the phone and in a narrow column. | `LIST_UNDER` in `map-canvas.tsx`. |
+| FB5 | A card is dragged by its grip, snapped to 8; its body is the menu press. Every drag has a keyboard route: Connect…, and Move… with the arrows and Enter. A line's condition and card are chosen from presses under the map. | Dragging the body; chained menus. | One press per job, the same by mouse, keyboard and in tests. | `map-canvas.tsx`. |
+| FB6 | Cards and labels are measured in the window, not assumed: a tall card pushes the rows under it down, and no label covers a card's words or another label, proved on a ten-card map without Tidy. | A fixed card height and an estimated label width. | The review found labels on card words and a cut last row. | The `measure` prop. |
+| FB7 | A model card's title has its own line, the card's full width; the marks of the programs serving it sit on the line after, wrapping. | Marks before the title. | Three marks crushed "The program's default" into one word per line. | `ModelFace` in `fallbacks.tsx`. |
+| FB8 | Restore is one mark on an account card, drawn as short arrows in from its left, worded from the card's own lines out ("5h limit reached" gives "5h limit restored", "Budget reached" gives "Budget reset"). When two restored cards are free, the one nearer the start wins. | A line back per pair, which the first rebuild drew. | Your drawing's restore arrows carry nothing their target does not say, and your "better way to draw" them. | `restoreOf` in `fallback-map.ts`. |
+| FB9 | A new account card has restore on and serves the program's default and every model it lists. | Asking each. | A card that serves nothing cannot be used; every value can be changed on the card. | `addAccount`. |
+| FB10 | Which models an account serves is kept on the card, ticked from the program's own list; the program's default is a tick of its own. A program whose list failed offers the picker's model field for that card and says why. | Deriving it at each decision from the program's list. | The list is per program, not per account, and a translated ladder needs two accounts of one program to serve different models. `decide` stays pure over kept data. | The card's `serves`. |
+| FB11 | A model card can be "the program's default". | Only named models. | Set-up writes the program's own model, which has no name. | `ModelTarget`. |
+| FB12 | The limits a program reports (5h, weekly, budget, usage) are a table in protocol keyed by the program's kind; only those are offered on its card. The other conditions are offered on every card. | Offering every condition everywhere. | A line on a limit a program never reports would never fire. A new kind does not compile until its limits are listed. | `LIMITS_REPORTED` in `packages/protocol`. |
+| FB13 | "Usage limit reached" is any usage limit no line on its own window catches, and "Any refusal" any refusal no line on its own kind catches. A refusal takes the exact condition's lines first, then usage, then any refusal. | List order across all three. | The review found a 5h refusal taking a "Usage limit" line listed first. | `routing.ts`. |
+| FB14 | A wake on a spent card follows the lines of the conditions behind its live marks, as a refusal does. | Only "Any refusal" lines. | A Tendy held two hours though its 5h line led to a free card. | `routing.ts`. |
+| FB15 | Fit: the model an account runs is the first card at or below the wanted one that it serves, else, when not locked, the first in the map's order. | Fit only below the wanted card. | Otherwise a translated ladder could not run pi on pi. | `orderOf` in `routing.ts`. |
+| FB16 | A Tendy keeps its wanted model as `{map, target, effort, locked}`, set when it starts (the map's start or the model it was given). It reads as the start when the map that applies changes or no card holds that model. | A bare card id. | Card ids repeat across maps, so an id could mean another model after a change. | `wanted` in the models module. |
+| FB17 | A refused request with no Security blocker line counts as Any refusal, as a ladder did. Tend's Safety holding a call is not a condition. | Holding. | A ladder moved it; Safety as a condition would route round Safety. | `routing.ts`. |
+| FB18 | An explicit pick in the window is today's route pin, kept exactly: it stays on its program, account and model, and holds when its account is spent until it frees. | Letting a refused pick fall along the map. | Your "also locks"; today's pin never falls. | `walkFor` in the models module. |
+| FB19 | A ladder pin names an Accounts map by name, with the Models map of that name when there is one, otherwise the one that resolves. | Pinning a pair. | A kept ladder reads as both; a hand-drawn Accounts map has no Models map of its name. | `ladderOf`. |
+| FB20 | Which maps a Tendy gets, each kind on its own: a map naming its role, then the nearest garden (its own garden first), then everything. A map whose cards the role's fence crosses is passed over. Two maps of one kind on the same role, garden or everything are refused in words, and shown on the later row as soon as they are read. | Refusing only on write. | Your "regardless of what garden" and "overrides apply downwards". | `servingOf`, `appliesClash`. |
+| FB21 | A new map applies to everything unless a map of its kind already does, then to roles. An empty map that applies says "has no card yet". | Asking first. | A first map should serve at once. | `NewMap`. |
+| FB22 | Kept ladders are read as an Accounts map and a Models map; writes take maps only, and the editor rewrites every kept item as maps on any write. A ladder-shaped write is refused. | Writing ladders on. | A write of the whole list would otherwise be refused. | `pairOfLadder`, `laddersRefusal`. |
+| FB23 | A ladder translates exactly when its rungs are distinct accounts, it has no refusal route, and it serves roles alone or every other role alone. The oracle (0.1.7's walk plus the reset-wake fix) checks that class. A ladder serving roles and every other role reads as `name` and `name-everything`. Two rungs on one account read as one card serving both models; a refusal route locks after its first block. Each says so in Settings. | Refusing them. | Every kept ladder still reads, and what differs is said. | `fallback-maps.ts`. |
+| FB24 | The one-map shape built first on this branch is not read. | A conversion. | No release ever wrote it. | None needed. |
+| FB25 | "Stay on the fallback" stays at the reset's wake; a move counts as a retry, and past four in a turn the Tendy stays and says so. | 0.1.7, which climbed at the wake and could trade a Tendy between two overloaded accounts forever. | Both were bugs. | `routing.ts`, `tendies/routing.ts`. |
+| FB26 | Claude Code's `stop_reason: "refusal"` is a refused request. Codex reports none. | Guessing Codex's shape. | Claude Code's comes from the old adapter; Codex has no recording of one. | The adapters' `translate.ts`. |
+| FB27 | A security lock ends with the session: Start over, and going back to an earlier message, clear it, as do pin and unpin. | A lock for the Tendy's life. | Your "rest of the session"; both start a new conversation. | `Models.startedAnew`. |
+
+### Waiting on you
+
+- **Slice 07: how far the word "ladder" leaves the code.** B renames the
+  code, about 40 files, and keeps the id `models.ladders`, the wire and the
+  pin kind. C renames those too and needs the phone rebuilt in the same
+  install.
+- **What an explicit pick does when its account hits a limit.** It holds
+  until the account frees, as today (FB18). It could fall along the map
+  instead.
+- **A recorded Codex turn for a refused request**, so Codex can report one
+  (FB26).
+- **The restore words for conditions you did not name**: "Requests allowed
+  again" (429), "Signed in again", "Usage limit restored", and "Back here
+  once free again" on a card whose lines name no limit.
+- **Going back to an earlier message clears a security lock** (FB27), as
+  Start over does. It could keep the lock.
+- Picking only a model, or only an account, locking one position: not built,
+  as the picker picks all three together.
+- Whether each ladder you keep reads exactly: they are in the installed app's
+  data, which no builder read. Settings says so on any that does not.
+
+### Known and left
+
+- A translated ladder with a refusal route draws that route's accounts as
+  cards no line reaches; only the Models map's lock leads there.
+- Long lines on a dense map can cross each other and pass behind labels;
+  labels never cover a card or each other.
+- Overloaded and server error leave no mark, so a restore-marked card is
+  tried again at the end of every turn.
+- No demo video was recorded for the editor.
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when
