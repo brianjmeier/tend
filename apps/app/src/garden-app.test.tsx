@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE } from "../../../toolkits/board/index"
-import { AskId, GIVE_CALL, HOLDS_NOTHING, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { AskId, GIVE_CALL, HOLDS_NOTHING, NO_EDITS, RoleId, TendyId, type Row, type Subject, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -1813,6 +1813,30 @@ describe("the frame round the gardens", () => {
     const path = within(frameOf()).getByRole("navigation", { name: "Where you are" })
     expect(within(path).getByRole("button", { name: "moss" }).getAttribute("aria-current")).toBe("page")
     expect(within(frameOf()).getByRole("button", { name: "Say something to moss" })).toBeDefined()
+  })
+
+  test("with Settings, Health, the kit, the archive or a terminal in view, the path names that page and the tree marks no garden as where you are", async () => {
+    const pages: readonly Subject[] = [{ kind: "settings" }, { kind: "health" }, { kind: "kit" }, { kind: "archive" }, { kind: "terminal", tendy: MOSS }]
+    const said: (readonly (string | null)[])[] = []
+    for (const page of pages) {
+      mountedOn({}, openingOf([page], page), { runs: [] })
+      const path = await waitFor(() => {
+        const found = frameOf().querySelector<HTMLElement>('nav[aria-label="Where you are"]')
+        expect(found).not.toBeNull()
+        return found!
+      })
+      const current = path.querySelector('[aria-current="page"]')?.textContent ?? null
+      const gardenHere = frameOf().querySelector('[role="treeitem"][aria-current="page"]') !== null
+      said.push([path.querySelector("button") === null ? null : "a garden step", current, gardenHere ? "a garden here" : "no garden here"])
+      cleanup()
+    }
+    expect(said).toEqual([
+      [null, "Settings", "no garden here"],
+      [null, "Health", "no garden here"],
+      [null, "The kit", "no garden here"],
+      [null, "Archive", "no garden here"],
+      [null, "Terminal · moss", "no garden here"],
+    ])
   })
 
   test("the talk panel holds the garden's own conversation, and what is sent there reaches that Tendy", async () => {
