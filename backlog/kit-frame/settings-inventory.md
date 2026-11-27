@@ -8,7 +8,7 @@ Paths are under `apps/app/src/` unless they start with `packages/`, `apps/daemon
 
 1. **Appearance**: Light / Dark / System, and the press that opens The kit.
 2. **Keyboard**: Home's Tendy over your other windows (on/off), the keys that open it, and the shortcut list, which you can only read.
-3. **Programs and accounts**: Home's Programs, Home's Models (ladders, later `FallbackMaps`), Stop a rested Tendy's program, and the accounts of each machine.
+3. **Programs and accounts**: Home's Programs, Home's Fallbacks (`FallbackMaps`), Stop a rested Tendy's program, and the accounts of each machine.
 4. **Machines**: This machine and each linked machine. Each holds its daemon row (linked machines only), Linked machines, MCP servers and Your folder, with the Health press.
 5. **Phone**: the phone of each machine (status, on/off, relay, pairing, devices, new key), and on a paired phone its own "this phone" page.
 6. **Updates**: the build, update status and progress, Refresh to install / Switch now / Retry, the kept release. Shown only when the app has an update port.
@@ -64,7 +64,7 @@ Today's nav order is Appearance, Keyboard, Updates, This machine, each linked ma
 | Programs (Home's): rows with mark, name, on/off switch, Remove (no confirm), details "kind · machine · path", model status ("Reading what it offers…", "Offers N models · checked X ago", "Not asked for its models yet", failure) | `settings/programs.tsx:40-67,139-153`; setting `programs`, `settings.write {tendy: home}` | missing records list, Switch, missing program mark | Inherited: gardens can add their own, shown "from Home" (`programs.tsx:56`). Model status reads `tendies.picks` (`settings-page.tsx:235`) |
 | Add a program: offers per machine with Add / "Added" / "Added, turned off", notes, Add one by its path, Cancel, Esc | `programs.tsx:69-137`; reads `programsOn` (`use-set-up`) | Menu or records list + Press | |
 | Add one by its path: Machine, Kind, Name, Path with "Use {path}", Turned on, Save / Cancel | `item-entry.tsx:87-110`, fields `packages/programs/src/entries.ts:25-36` | Picker, Picker + mark, TextField, TextField + Press, Switch | Path fills itself when one is found (`item-entry.tsx:93-98`) |
-| Models (ladders) | `settings/ladders.tsx:413-425` `LadderRows`; setting `models.ladders` labelled "Models" (`apps/daemon/src/compose.ts:128`) | today's ladders editor sits here until `FallbackMaps` takes the seat | Per ladder: name, Serves role chips with "Every other role", rungs (Change via the route picker, up/down, remove), Add a rung, Refused fallback (set / change / clear), Warning, Return, Back rules, the missing-account warning, Remove. New ladder: Name, First rung, Serves, rules, Save / Cancel (`ladders.tsx:345-411`) |
+| Fallbacks | `settings/fallbacks.tsx` `FallbackMaps`; setting `models.ladders` labelled "Fallbacks" | its own section after the tab's cards, headed by the setting's label | Accounts maps and Models maps: add, name, applies to, cards, lines, Tidy, remove, each as the editor's tests prove (`fallbacks.test.tsx`) |
 | Stop a rested Tendy's program: Never / After 5, 15, 30, 60 minutes idle | declared field; `apps/daemon/src/tendies/release.ts:6-10`, setting `models.release` | Picker | Inherited |
 | Accounts per program, per machine: heading with mark and adapter; the machine's own sign-in; account rows (name, home, signed in / out / unknown); key tags; spent line "limit · frees at … · reason" or "Signed out · until you sign in" | `settings/accounts.tsx:126-213`; `accounts.list {machine}` | missing records list, Badge | Today under This machine and each linked machine. Needs a machine picker or one group per machine |
 | Reading the accounts / refused | `accounts.tsx:204-209` | Busy, Banner | |
@@ -153,7 +153,7 @@ Every row is inherited (Home → garden). It carries the source mark and "Use wh
 - **Folder picker dialog**. Kit `FolderField` leaves the choosing to the page. Needed by: Your folder, Repository, the Databases folder.
 - **Menu with note lines, groups and checked items**. `Menu` holds only `Press` (`packages/kit/src/parts/menu/menu.ts:11`). Needed by: Add a machine (host notes), Tunnels' ssh host, carrying (role menus, "none" words), boards (grouped, checked).
 - **Program mark**. Not a kit part (it is `apps/app/src/kit/program-mark`). Needed by: programs, offers, accounts and kind pickers.
-- **Route picker** (grouped, layered program → account → model → effort). `Combobox` only narrows a list of presses (`combobox.ts:10`). Needed only by today's ladders editor until `FallbackMaps` (which takes `picker` as a prop).
+- **Route picker** (grouped, layered program → account → model → effort). `Combobox` only narrows a list of presses (`combobox.ts:10`). `FallbackMaps` takes it as its `picker` prop.
 - **Markdown body in a Sheet**. Needed by How to run a relay (the relay README). This could reuse the transcript Markdown inside Sheet.
 - Dropped from 2B's list:
   - **Key capture in KeyField**: it exists. Change listens for the next keys (`packages/kit/src/parts/keyfield/keyfield.ts:9`, `descriptions/parts/keyfield/keyfield.tsx:37-55`).
@@ -172,7 +172,7 @@ Every row is inherited (Home → garden). It carries the source mark and "Use wh
 **Programs, models and accounts**
 
 - 2B put Programs under "Programs and accounts (app-wide)". `programs` is an inherited Home → garden setting, not app-wide or per machine (`apps/daemon/src/compose.ts:127`, not in `thisMachine` at `:407`). It shows in Home and each garden (`declared.tsx:207`).
-- 2B said Models sits under Programs and accounts. Today ladders are the `models.ladders` "Models" setting under the "Tend" heading of Home and each garden (`compose.ts:128`, `declared.tsx:208`), edited by `settings/ladders.tsx`.
+- 2B said Models sits under Programs and accounts. Fallbacks are the `models.ladders` setting, labelled "Fallbacks", under the "Tend" heading of Home and each garden, edited by `settings/fallbacks.tsx`.
 - 2B did not say where accounts live. They are per machine, under This machine and each linked machine (`settings-page.tsx:146,301`), read with `accounts.list {machine}` (`accounts.tsx:23`).
 - 2B listed Confirm for account Remove. There is no confirm (`accounts.tsx:152`). The same is true of program Remove (`programs.tsx:58`) and MCP server Remove (`mcp-proxy.tsx:136`).
 - 2B said the daily-reset zone uses a Picker. Today the zone is typed text (`accounts.tsx:63`), and only key tags have a reset (`accounts.tsx:147`).
