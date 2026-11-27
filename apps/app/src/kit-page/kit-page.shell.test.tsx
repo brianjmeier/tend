@@ -84,7 +84,7 @@ describe("the kit page in the shell", () => {
     mountedOn(HOME_OPENING)
     await ready()
     await act(async () => void fireEvent.keyDown(document.body, { key: ",", metaKey: true }))
-    await act(async () => void fireEvent.click(body().getByRole("button", { name: "Appearance" })))
+    await act(async () => void fireEvent.click(body().getByRole("tab", { name: "Appearance" })))
     await act(async () => void fireEvent.click(body().getByRole("button", { name: "Every part of the kit" })))
     expect(selected()).toBe("The kit")
     await showsTheKit()

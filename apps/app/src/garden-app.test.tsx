@@ -180,9 +180,16 @@ describe("the Settings tab", () => {
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     expect(within(panel).getByRole("radiogroup", { name: "Appearance" })).toBeDefined()
-    const sections = within(within(panel).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)
-    expect(sections).toEqual(["Appearance", "Keyboard", "This machine", "devbox", "Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "reed", "fern", "ember"])
-    fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
+    const tabs = within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").map((tab) => tab.textContent)
+    fireEvent.click(within(panel).getByRole("tab", { name: "Home and gardens" }))
+    await act(async () => openMenu(panel.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
+    const gardens = await waitFor(() => {
+      const found = [...document.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)
+      expect(found.length).toBeGreaterThan(1)
+      return found
+    })
+    expect([tabs, gardens]).toEqual([["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Home and gardens"], ["Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "reed", "fern", "ember"]])
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: JUNIPER, id: "agents.sound", path: [], value: false }]))
   })
@@ -190,7 +197,7 @@ describe("the Settings tab", () => {
 
 describe("a garden whose automations are off", () => {
   const FERN = TendyId.spelled("t-fern")
-  const sectionShown = (panel: HTMLElement): string | null => within(panel).getByRole("navigation", { name: "Settings sections" }).querySelector('[aria-current="page"]')?.textContent ?? null
+  const sectionShown = (panel: HTMLElement): string | null => panel.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null
   const openSettingsFromBand = async (): Promise<HTMLElement> => {
     const band = await waitFor(() => document.querySelector('[data-board] > [data-automations="off"]') as HTMLElement)
     fireEvent.click(within(band).getByRole("button", { name: "Open settings" }))
@@ -208,8 +215,8 @@ describe("a garden whose automations are off", () => {
     mounted({})
     const panel = await openSettingsFromBand()
     expect(sectionShown(panel)).toBe("Home")
-    fireEvent.click(within(panel).getByRole("button", { name: "Appearance" }))
-    fireEvent.click(body().getByRole("tab", { name: /Home/ }))
+    fireEvent.click(within(panel).getByRole("tab", { name: "Appearance" }))
+    fireEvent.click(document.querySelector('[role="tab"][data-tab-id="home"]') as HTMLElement)
     expect(sectionShown(await openSettingsFromBand())).toBe("Home")
   })
 })
@@ -1436,7 +1443,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   test("the settings page read from devbox says above Home's settings that they are as last heard, and when, until the link is back", async () => {
     const { client } = mountedOn({ stream: [fromDevboxFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
-    fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
+    fireEvent.click(within(panel).getByRole("tab", { name: "Home and gardens" }))
     const line = () => panel.querySelector("[data-heard]")
     expect([line()?.textContent, line()?.querySelector("svg") !== null]).toEqual(["Home's settings as last heard 5m ago.", true])
     act(() => client.show(connectedFromDevbox()))
@@ -1446,7 +1453,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   test("the settings page at Home says nothing new while a link to another machine is down", async () => {
     mountedOn({ stream: [linkDownFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
-    fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
+    fireEvent.click(within(panel).getByRole("tab", { name: "Home and gardens" }))
     expect(panel.querySelector("[data-heard]")).toBeNull()
   })
 })

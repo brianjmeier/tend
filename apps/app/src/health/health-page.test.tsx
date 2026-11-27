@@ -151,7 +151,7 @@ describe("the health page", () => {
     mountedOn(fixture(), scriptOf(bothAnswer, []), HOME_OPENING)
     await ready()
     await act(async () => void fireEvent.keyDown(document.body, { key: ",", metaKey: true }))
-    await act(async () => void fireEvent.click(body().getByRole("button", { name: "This machine" })))
+    await act(async () => void fireEvent.click(body().getByRole("tab", { name: "Machines" })))
     await act(async () => void fireEvent.click(body().getByRole("button", { name: "Health of every machine" })))
     expect(selected()).toBe("Health")
     expect(await body().findByRole("tabpanel", { name: "Health" })).toBeDefined()
