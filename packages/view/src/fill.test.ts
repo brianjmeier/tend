@@ -161,8 +161,8 @@ describe("the board filled for Home", () => {
   })
 
   test("a region bound to a value a toolkit publishes draws what its Tendy's daemon lists it reads of that source", () => {
-    const leases = LEASES_VALUE as { readonly from: string; readonly items: readonly object[] }
-    expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, items: leases.items.map((item) => ({ ...item, press: null, address: null, opens: null, asks: null })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null } })
+    const leases = LEASES_VALUE as { readonly from: string; readonly items: readonly { readonly press: { readonly label: string; readonly tool: string; readonly input: object } }[] }
+    expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, items: leases.items.map((item, at) => ({ ...item, press: expect.objectContaining({ at, label: item.press.label, tool: item.press.tool, input: item.press.input }) })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null } })
   })
 
   test("Home's resting pose, on its board and over other windows alike, presents while anything waits on you and is quiet otherwise", () => {

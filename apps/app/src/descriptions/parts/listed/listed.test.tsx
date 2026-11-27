@@ -1,18 +1,43 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup } from "@testing-library/react"
+import { cleanup, fireEvent } from "@testing-library/react"
 
-import { fixture } from "../../../../../../packages/view/src/fake"
+import { TendyId, type Json } from "../../../../../../packages/protocol/src/index"
+import { fixture, LEASES_VALUE } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnLive } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
-test("Listed draws the rows a toolkit publishes for that region, under the region's title and who sends them, each whole", () => {
-  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', fixture())
+const LEASES = { name: "databases.leases", params: {} }
+
+const homeReading = (data: Data, value: Json): Data => ({
+  ...data,
+  tendies: data.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, readings: [{ source: LEASES, read: { kind: "read" as const, value } }] } : tendy)),
+})
+
+const unpressed = (data: Data): Data => {
+  const value = LEASES_VALUE as { readonly from: string; readonly items: readonly Record<string, Json>[] }
+  return homeReading(data, { from: value.from, items: value.items.map((item) => ({ ...item, press: null })) })
+}
+
+test("Listed draws the rows a toolkit publishes for that region, under the region's title and who sends them, each whole: a row about a Tendy is named by it, with where it is reached", () => {
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture()))
   expect(view.getByRole("heading", { name: "Databases" })).toBeTruthy()
-  expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["db-1db-1t-moss", "db-2db-2t-fernidle 20 h"])
+  expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["mossdbready127.0.0.1:54322", "fernauthwaiting for room: 8 of 8 are running"])
   expect(view.getByText("from databases")).toBeTruthy()
+})
+
+test("pressing the Tendy a row is about opens that Tendy", () => {
+  const { view, seen } = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture()))
+  fireEvent.click(view.getByRole("button", { name: "fern" }))
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-fern") } }])
+})
+
+test("Listed of a region whose toolkit lists nothing draws nothing", () => {
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "databases", items: [] }))
+  expect([view.queryByRole("heading", { name: "Databases" }) === null, view.queryByText("Nothing is listed here yet.") === null]).toEqual([true, true])
 })
 
 test("Listed of a region the garden lacks draws one plain line", () => {

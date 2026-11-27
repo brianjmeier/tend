@@ -25,7 +25,19 @@ const REED = TendyId.spelled("t-reed")
 const STILL_SEDGE = TendyId.spelled("t-still-sedge")
 const PALE_RUSH = TendyId.spelled("t-pale-rush")
 
-export const LEASES_VALUE: Json = { from: "databases", items: [{ id: "db-1", title: "db-1", end: MOSS, word: null, tone: "plain" }, { id: "db-2", title: "db-2", end: FERN, word: "idle 20 h", tone: "warn" }] }
+const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone: "plain" | "ok" | "warn", address: string | null): Json => ({
+  id: tendy,
+  title: name,
+  end,
+  word,
+  tone,
+  address,
+  opens: tendy,
+  asks: { question: `Release ${name}'s database?`, says: `It is stopped and removed with all its data, and nothing of it is left. ${name} is not told; it asks for a new one when it needs one.` },
+  press: { label: "Release", tool: "databases.releaseFor", input: { tendy }, open: [], glyph: "trash" },
+})
+
+export const LEASES_VALUE: Json = { from: "databases", items: [leaseRow(MOSS, "moss", "db", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, "fern", "auth", "waiting for room: 8 of 8 are running", "plain", null)] }
 
 const SAFETY_RULES = ToolkitId.spelled("safety-rules")
 

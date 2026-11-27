@@ -474,7 +474,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(selected()).toBe("Home")
     expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
     expect(region("asks").textContent).toContain("Needs you2")
-    expect(region("databases").textContent).toContain("db-2")
+    expect(region("databases").textContent).toContain("waiting for room: 8 of 8 are running")
     expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens"])
   })
 
