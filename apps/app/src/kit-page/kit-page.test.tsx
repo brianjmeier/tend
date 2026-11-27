@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { KIT } from "../../../../packages/kit/src/kit"
 import { manualClock } from "../../../../packages/world/src/fake"
@@ -79,6 +79,17 @@ describe("the kit page", () => {
     const plot = within(view.getByRole("region", { name: "Plot" }))
     fireEvent.click(plot.getAllByRole("button", { name: "Moss" })[0]!)
     expect(view.getByRole("status").textContent).toContain('"open t-moss"')
+  })
+
+  test("opening a repository's folder picker reads folders and leaves the line a person reads as it was, and using the default says what that press does", async () => {
+    const view = render(<KitPage />)
+    const strips = within(view.getByRole("region", { name: "Strips" }))
+    fireEvent.click(strips.getAllByRole("button", { name: "Change" })[0]!)
+    await waitFor(() => expect(view.getAllByRole("dialog").length).toBeGreaterThan(0))
+    await act(async () => {})
+    expect(view.getByRole("status").textContent).toBe("Nothing pressed yet.")
+    fireEvent.click(strips.getAllByRole("button", { name: "Use the default" })[0]!)
+    await waitFor(() => expect(view.getByRole("status").textContent).toBe('The last press did "use the default repository for t-juniper".'))
   })
 
   test("a part that reaches the page's folders browses the kit page's stand-in folders", () => {
