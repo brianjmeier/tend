@@ -9,13 +9,10 @@ import { LiveData } from "../../../../apps/app/src/descriptions/live"
 import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box"
 import { IN_THE_WINDOW, OverlaysIn } from "../../../../apps/app/src/descriptions/place"
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/regions/framing"
-import { TimersContext, type Timers } from "../../../../apps/app/src/kit/timers"
+import { browserClock } from "../../../../apps/app/src/browser-clock"
+import { TimersContext } from "../../../../apps/app/src/kit/timers"
 
-const timers: Timers = {
-  now: () => Date.now(),
-  setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
-  clearTimeout: (handle) => window.clearTimeout(handle as number),
-}
+const timers = browserClock
 
 const drawKit = (text: string) => {
   const holder = document.createElement("div")

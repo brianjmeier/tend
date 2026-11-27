@@ -12,7 +12,8 @@ import { shellCommandsIn, shellIn } from "../../desktop/src/shell"
 import { systemCryptography } from "../../../packages/world/src/crypto"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { realLines } from "../../../packages/world/src/real-line"
-import type { Clock, Ids } from "../../../packages/world/src/index"
+import { browserClock } from "./browser-clock"
+import type { Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import type { FilePorts } from "./composer/attachments"
 import { stashKey, type Stashes } from "./composer/stash"
@@ -40,12 +41,7 @@ import { screensOf, type ScreenWindow } from "./screen/screen"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
-const clock: Clock = {
-  now: () => Date.now(),
-  monotonic: () => performance.now(),
-  setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
-  clearTimeout: (handle) => window.clearTimeout(handle as number),
-}
+const clock = browserClock
 
 const ids: Ids = { mint: () => crypto.randomUUID() }
 
