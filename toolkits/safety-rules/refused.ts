@@ -16,10 +16,12 @@ const agoWords = (ms: number): string => {
   return days === 1 ? "1 day ago" : `${days} days ago`
 }
 
+const isHome = (tend: Tend): boolean => getTendy(tend.roster(), tend.caller.garden)?.parent === null
+
 const inTree = (tend: Tend): ((one: RefusedCall) => boolean) => {
   const roster = tend.roster()
   const garden = tend.caller.garden
-  if (getTendy(roster, garden)?.parent === null) return () => true
+  if (isHome(tend)) return () => true
   const tree = new Set<string>([garden, ...treeBelow(roster, garden).map((entry) => entry.id)])
   return (one) => tree.has(one.tendy)
 }
@@ -34,5 +36,6 @@ export const refusedList = async (tend: Tend): Promise<Json> => {
       if (entry === null) return []
       return [{ id: `${one.tendy}/${place}`, title: entry.name, end: agoWords(now - Date.parse(one.at)), word: one.reason, tone: "warn", address: one.call, opens: one.tendy, asks: null, press: null }]
     })
+  if (items.length === 0 && !isHome(tend)) return { from: SAFETY, kind: "not here" }
   return { from: SAFETY, items }
 }
