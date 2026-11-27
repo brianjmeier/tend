@@ -56,7 +56,7 @@ function Talk({ here, talk, onAway }: { readonly here: Here; readonly talk: Seat
           </PressButton>
         </span>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{talk(here.tendy.id)}</div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(here.tendy.id)}</div>
     </div>
   )
   return over === null

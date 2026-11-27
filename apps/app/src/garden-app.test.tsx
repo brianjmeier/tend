@@ -1975,6 +1975,17 @@ describe("the design's keys", () => {
     expect(selected()).toBe("The kit")
   })
 
+  test("in the talk panel only the transcript scrolls: the composer stays at the panel's foot however little room the keyboard leaves", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    await waitFor(frameOf)
+    await pressed("t")
+    const talk = body().getByRole("dialog", { name: "Talking to juniper" })
+    const composer = await waitFor(() => talk.querySelector<HTMLElement>("[data-composer-column]")!)
+    const scrollers: string[] = []
+    for (let at = composer.parentElement; at !== null && at !== talk; at = at.parentElement) if (at.className.split(" ").includes("overflow-y-auto")) scrollers.push(at.tagName)
+    expect([scrollers, talk.querySelector('[role="log"]')!.className.split(" ").includes("overflow-y-auto")]).toEqual([[], true])
+  })
+
   test("[ turns the gardens at the side away from what the width gives and back, as Hide and the Gardens press do", async () => {
     mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
