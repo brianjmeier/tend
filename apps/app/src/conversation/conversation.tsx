@@ -711,10 +711,10 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
             </PlacesContext.Provider>
           </NotesContext.Provider>
         </WholesContext.Provider>
-        <div className="flex-none px-5" data-composer-column="">
-          <div className="mx-auto w-full max-w-[800px]">
+        <div className="flex min-h-0 flex-col px-5" data-composer-column="">
+          <div className="mx-auto flex min-h-0 w-full max-w-[800px] flex-col">
             {asks.length === 0 ? null : (
-              <div data-conversation-asks="" className="divide-y divide-line pt-2">
+              <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
                 {asks.map((ask) => (
                   <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} />
                 ))}

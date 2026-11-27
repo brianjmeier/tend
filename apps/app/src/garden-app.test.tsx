@@ -1975,6 +1975,17 @@ describe("the design's keys", () => {
     expect(selected()).toBe("The kit")
   })
 
+  test("in the talk panel a Tendy's questions above the composer scroll and give way, so the composer is never pushed out of a short panel", async () => {
+    mountedIn(TendyId.spelled("t-tidal-wren"), { script: NO_TRANSCRIPT })
+    await waitFor(frameOf)
+    await pressed("t")
+    const talk = body().getByRole("dialog", { name: "Talking to tidal wren" })
+    const asks = await waitFor(() => talk.querySelector<HTMLElement>("[data-conversation-asks]")!)
+    const fixed: string[] = []
+    for (let at = talk.querySelector<HTMLElement>("[data-composer]")!.parentElement; at !== null && at !== talk; at = at.parentElement) if (at.className.split(" ").includes("flex-none")) fixed.push(at.tagName)
+    expect([fixed, asks.className.split(" ").includes("overflow-y-auto")]).toEqual([[], true])
+  })
+
   test("in the talk panel only the transcript scrolls: the composer stays at the panel's foot however little room the keyboard leaves", async () => {
     mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
