@@ -139,7 +139,7 @@ function AddForm({ program, kind, onAdd, onClose }: { readonly program: ProgramN
 
 function Account({ row, program, clock, calls, act }: { readonly row: AccountRow; readonly program: ProgramName; readonly clock: Clock; readonly calls: AccountCalls; readonly act: (call: () => Promise<Answer | Refused | Waits>) => Promise<string | null> }) {
   const [scheduling, setScheduling] = useState(false)
-  const spent = row.spent === null ? null : <Said words={spentWords(row.spent, clock)} className="-mt-1 block truncate pb-1 text-meta text-amber" />
+  const spent = row.spent === null ? null : <Said words={spentWords(row.spent, clock)} className="-mt-1 block pb-1 text-meta text-amber [overflow-wrap:anywhere]" />
   if (row.kind === "own") return <RecordLine marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={null} under={spent} />
   const scheduled = async (reset: DailyReset | null): Promise<void> => {
     if ((await act(() => calls.schedule(program, row.name, reset))) === null) setScheduling(false)
@@ -151,8 +151,8 @@ function Account({ row, program, clock, calls, act }: { readonly row: AccountRow
       from={null}
       ends={
         <>
-          {row.kind === "home" ? <Said words={row.home} className={cx(MARK, "min-w-0 max-w-[200px] truncate")} /> : null}
-          <Said words={row.kind === "home" ? STATE_WORDS[row.state] : CREDENTIAL_WORDS.tag} className={cx(MARK, "flex-none whitespace-nowrap")} />
+          {row.kind === "home" ? <Said words={row.home} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} /> : null}
+          <Said words={row.kind === "home" ? STATE_WORDS[row.state] : CREDENTIAL_WORDS.tag} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
           {row.kind === "tag" ? (
             <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
               <Said words={resetWords(row.reset)} className="" />
