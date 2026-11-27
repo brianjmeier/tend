@@ -26,6 +26,27 @@ describe("the kit pieces the conversation draws with", () => {
     expect(view.container.querySelectorAll("svg[aria-hidden=true]").length).toBe(6)
   })
 
+  test("the sprout is the design's stem and two leaves in a 16 box, a 1.5 round stroke in the text colour, drawn at each size asked", () => {
+    const view = render(
+      <>
+        {[14, 16, 18].map((size) => (
+          <Icon key={size} name="sprout" size={size} />
+        ))}
+      </>,
+    )
+    const drawn = [...view.container.querySelectorAll("svg")].map((svg) => {
+      const path = svg.querySelector("path")!
+      return [svg.getAttribute("width"), svg.getAttribute("viewBox"), svg.getAttribute("aria-hidden"), svg.dataset.glyph, svg.getAttribute("fill"), svg.getAttribute("stroke"), svg.getAttribute("stroke-width"), svg.getAttribute("stroke-linecap"), svg.getAttribute("stroke-linejoin"), path.getAttribute("d")]
+    })
+    const sprout = ["0 0 16 16", "true", "sprout", "none", "currentColor", "1.5", "round", "round", "M8 13.5V8M8 8c0-2.5-1.8-4-4.5-4C3.5 6.7 5.3 8 8 8zM8 9.5c0-2 1.6-3.5 4.5-3.5 0 2.4-1.8 3.5-4.5 3.5z"]
+    expect(drawn).toEqual([["14", ...sprout], ["16", ...sprout], ["18", ...sprout]])
+  })
+
+  test("the leaf still draws, for a stored description that names it", () => {
+    const view = render(<Icon name="leaf" size={16} />)
+    expect(view.container.querySelector("svg")!.dataset.glyph).toBe("leaf")
+  })
+
   test("the quiet leaf is a 20px box in the wind, hidden from a reader", () => {
     const view = render(<Loader />)
     const leaf = view.container.querySelector<HTMLElement>("[data-loader]")!

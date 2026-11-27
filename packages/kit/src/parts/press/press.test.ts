@@ -11,6 +11,11 @@ test("a Press without its glyph is a problem, and so is a Press without a word",
   expect(said(inStack('Press("", "plus", @Do("open"))'))).toEqual(['In root, Press "word": Too small: expected string to have >=1 characters'])
 })
 
+test("a Press may carry the sprout that stands for a Tendy, and a stored description's leaf still reads", () => {
+  expect(said(inStack('Press("Start a Tendy", "sprout", @Do("Start a Tendy in this garden."))'))).toEqual([])
+  expect(said(inStack('Press("Billing rewrite", "leaf", @Do("Open the Billing rewrite garden."))'))).toEqual([])
+})
+
 test('a Press that does @Do("sentence") is the kit\'s own', () => {
   expect(pressing('@Do("Open the billing garden.")')).toEqual([])
 })

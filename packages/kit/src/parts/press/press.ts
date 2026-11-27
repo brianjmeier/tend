@@ -4,7 +4,7 @@ import { Do } from "../../language"
 import { namedBy, part, words } from "../../part"
 import { SIGNED } from "./press.signature"
 
-export const GLYPHS = ["plus", "check", "x", "search", "settings", "home", "leaf", "play", "pencil", "folder", "file", "external", "archive", "retry", "health", "terminal", "users", "list", "clock", "inbox", "undo"] as const
+export const GLYPHS = ["plus", "check", "x", "search", "settings", "home", "leaf", "sprout", "play", "pencil", "folder", "file", "external", "archive", "retry", "health", "terminal", "users", "list", "clock", "inbox", "undo"] as const
 
 export type Glyph = (typeof GLYPHS)[number]
 
