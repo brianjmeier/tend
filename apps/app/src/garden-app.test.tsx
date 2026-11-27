@@ -2633,3 +2633,19 @@ describe("a press on a garden's board reaches the daemon through the page", () =
     expect(callsTo(client, "folders.list")[0]).toEqual({ on: { kind: "garden", garden: MOSS }, at: "/Users/you/code/shelf" })
   })
 })
+
+describe("each pane says where it is, under its tabs", () => {
+  const LINDEN = TendyId.spelled("t-tidal-wren")
+  const LINDEN_TAB = { kind: "tendy", tendy: LINDEN } as const
+  const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
+  const topOf = () => frameOf().querySelector<HTMLElement>("[data-shell-top]")!
+  const templated = (data: Data): Data => ({ ...data, descriptions: data.tendies.map((one) => ({ tendy: one.id, kit: 1, text: one.parent === null ? HOME_TEMPLATE : GARDEN_TEMPLATE })) })
+  const described = { stream: [templated(fixture())], script: NO_TRANSCRIPT }
+
+  test("the top bar holds what belongs to the window: no path and no Out", async () => {
+    mountedIn(LINDEN, described)
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    await waitFor(() => within(topOf()).getByRole("button", { name: /^Jump/ }))
+    expect({ path: within(topOf()).queryByRole("navigation", { name: "Where you are" }) !== null, out: within(topOf()).queryByRole("button", { name: "Out" }) !== null }).toEqual({ path: false, out: false })
+  })
+})
