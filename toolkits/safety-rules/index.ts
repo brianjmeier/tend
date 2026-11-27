@@ -1,9 +1,10 @@
-import { defineToolkit, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type Ruling, type Settle, type Tend } from "tend"
+import { defineToolkit, doneAll, json, list, nowAt, refused, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type Ruling, type Settle, type Tend } from "tend"
 
+import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
 import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
-import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
+import { callOf, reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
 import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
 const RULES = "safety-rules.rules"
@@ -104,6 +105,21 @@ const matched = (rule: RuleId) => async (tend: Tend, call: GatedCall): Promise<t
   return home !== null && ruleFor(call, tend.roster(), home) === rule ? true : null
 }
 
+const DECIDED_BY_RULES = ["shared-rules", "reads-in-reach"]
+
+const alwaysAllowed = async (tend: Tend, written: string): Promise<Answer> => {
+  if (tend.caller.kind !== "person") return refused("denied", PERSON_ONLY)
+  const call = callOf(written)
+  if (call === null) return refused("invalid", "call is not the gate's record of a call")
+  const home = homeOf(tend)
+  if (home === null) return refused("invalid", noDecisionWords(NEEDS_HOME))
+  const rule = ruleFor(call, tend.roster(), home)
+  if (!DECIDED_BY_RULES.includes(rule)) return refused("invalid", noDecisionWords(`Safety refused it by its ${rule} rule, which no decision changes`))
+  const read = chosenDecisions(tend)
+  if (typeof read === "string") return refused("invalid", noDecisionWords(read))
+  return alwaysAnswer(call.gated, home, tend.world.clock.now(), (decision) => answered(tend, call, [...read.decisions, decision]))
+}
+
 const standing = (settle: Settle): Ruling => (settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" })
 
 const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Ruling> =>
@@ -137,6 +153,12 @@ export default defineToolkit({
         const at = nowAt(tend.world.clock)
         return doneAll({ decisions: read.decisions.filter((decision) => inForce(decision, at)), skipped: read.skipped })
       },
+    },
+    alwaysAllow: {
+      says: "The person's own Always allow on an ask about a refused call: the decision that allows exactly that call, given the gate's record of it as JSON, or why no decision can.",
+      input: { call: "string" },
+      onlyReads: true,
+      call: (tend, input) => alwaysAllowed(tend, input.call),
     },
     review: {
       says: "A supervisor's own: hands a call the shared rules leave to judgment to the reviewer of the Tendy that made it, as mail from Tend, and waits for its verdict.",

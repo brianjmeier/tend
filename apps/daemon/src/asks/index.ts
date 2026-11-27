@@ -60,6 +60,7 @@ export type AsksOptions = {
   readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
   readonly programAsks: AsyncIterable<TendyTurnEvent>
   readonly touched: () => void
+  readonly answering: (ask: Ask, values: readonly string[]) => Promise<Refusal | null>
   readonly report: Report
   readonly life: AbortSignal
 }
@@ -212,7 +213,7 @@ const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => 
 }
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
-  const { world, writer, lookup, mail, program, programAsks, touched, report, life } = options
+  const { world, writer, lookup, mail, program, programAsks, touched, answering, report, life } = options
   const parts = new Map<AskId, Part>()
   try {
     partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
@@ -357,19 +358,21 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raise = (by: Hand, ask: Ask): Promise<Answer> => (by.kind === "tendy" ? raiseAs(by.tendy, ask) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
 
-  const answer = (answering: Answering): Promise<AnswerRead> =>
+  const answer = (given: Answering): Promise<AnswerRead> =>
     serial(async () => {
-      const seen = found(answering.ask)
+      const seen = found(given.ask)
       if (!isPart(seen)) return { kind: "refused", refusal: seen }
       if (seen.state.kind !== "open") return { kind: "refused", refusal: refusal("gone", settledWords(seen, seen.state)) }
-      if (seen.ask.askedBy === "program") return answerProgram(seen, answering.replies)
-      const wrong = tendyRefusal(seen.ask, answering.replies)
+      if (seen.ask.askedBy === "program") return answerProgram(seen, given.replies)
+      const wrong = tendyRefusal(seen.ask, given.replies)
       if (wrong !== null) return { kind: "refused", refusal: refusal("invalid", wrong) }
-      const values = answering.replies.map((reply) => pickedOne(reply) ?? "")
+      const values = given.replies.map((reply) => pickedOne(reply) ?? "")
+      const held = await answering(seen.ask, values)
+      if (held !== null) return { kind: "refused", refusal: held }
       const now = nowAt(world.clock)
       const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, values), handed: false }
       send(await settle(seen, { kind: "answered", at: now, values, order: nextOrder(), letter }))
-      return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: answering.replies, undoUntil: now } }
+      return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
     })
 
   const answerProgram = async (part: Part, replies: readonly AskReply[]): Promise<AnswerRead> => {

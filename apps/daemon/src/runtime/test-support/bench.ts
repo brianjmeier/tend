@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -22,9 +22,10 @@ import { descriptions } from "../../descriptions/index"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
 import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
-import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
+import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
+import { alwaysAllowing, DECISIONS, refusalAsks } from "../../gate/asked"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
@@ -148,6 +149,8 @@ const watchedIsolate = (inner: FakeIsolate, w: Watching): Isolate => ({
   },
 })
 
+const DECISIONS_SETTING = SettingId.spelled(DECISIONS)
+
 const settle = async (): Promise<void> => {
   for (let flush = 0; flush < 200; flush += 1) await Promise.resolve()
 }
@@ -159,7 +162,7 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
+type DaemonBench = { readonly env: FakeEnv } & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -244,7 +247,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     sent.push({ from, to, body, key })
     return letters.send(from, to, body, key, ABOUT_NOTHING)
   }
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
@@ -289,6 +292,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     admit: admission(roster.roster, () => held),
     turns: talks.events,
     safety: () => "reviewing",
+    refusing: (refused) => refusals.refused(refused),
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),
     report,
@@ -357,6 +361,15 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     held: (_name, work) => work(),
     isolate: watchedIsolate(taught, w),
     automations: litFor,
+  })
+  const refusals = refusalAsks({
+    world,
+    name: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null,
+    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
+    open: () => asks.open(),
+    allowOnce: (check, by) => calls.allowOnce(check, by),
+    alwaysAllow: alwaysAllowing((garden, call, input) => calls.press(garden, call, input, null), () => settings.read(home, DECISIONS_SETTING)?.chosen ?? null, (value) => writeSetting(home, DECISIONS_SETTING, [], value)),
+    report,
   })
   const stop = async (): Promise<void> => {
     looking.stop()

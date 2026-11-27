@@ -96,7 +96,7 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   const writing = await openWriter(fake.world, STATE, "the asks test")
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
   let touched = 0
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, report: (what) => { reported.push(what) }, life: life.signal })
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
   return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched }
 }

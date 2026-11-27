@@ -88,7 +88,7 @@ const parsed = (written: string): Json => {
   }
 }
 
-const callOf = (written: string): GatedCall | null => {
+export const callOf = (written: string): GatedCall | null => {
   const fields = fieldsOf(parsed(written))
   const caller = fieldsOf(fields?.caller ?? null)
   const who = fieldsOf(caller?.who ?? null)

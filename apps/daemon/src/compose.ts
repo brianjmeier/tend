@@ -12,6 +12,7 @@ import { appCredential, installUnder } from "../../../packages/world/src/install
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
+import { alwaysAllowing, DECISIONS, refusalAsks } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
@@ -115,6 +116,8 @@ export const NO_MODEL_SETTINGS: ModelSettings = { fenceOf: () => ANYTHING, crede
 export type Composed =
   | { readonly kind: "running"; readonly socket: string; readonly credential: string; readonly swapped: Promise<void> }
   | { readonly kind: "refused"; readonly why: string }
+
+const DECISIONS_SETTING = SettingId.spelled(DECISIONS)
 
 const CREDENTIAL_BYTES = 32
 
@@ -446,6 +449,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
     programAsks,
     touched: changes.touch,
+    answering: (ask, values) => refusals.answering(ask, values),
     report,
     life: life.signal,
   })
@@ -488,6 +492,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     admit: admission(showing.roster, () => held),
     turns: talks.events,
     safety: (garden) => safetyOf(settings.read(garden, GATE_SAFETY)),
+    refusing: (refused) => refusals.refused(refused),
     writer,
     worktree: worktreeActs(lookup, repo),
     report,
@@ -550,6 +555,26 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)
 
   const writeSetting = gardenWrite({ settings, registry, programsIn, root: roster.root })
+  const atHome = (write: (home: TendyId) => Promise<Answer>): Promise<Answer> => {
+    const home = roster.root()
+    return home === null ? Promise.resolve(refused("unreachable", "this daemon holds no Home, where the person's decisions are kept")) : write(home)
+  }
+  const refusals = refusalAsks({
+    world,
+    name: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null,
+    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
+    open: () => asks.open(),
+    allowOnce: (check, by) => running.allowOnce(check, by),
+    alwaysAllow: alwaysAllowing(
+      (garden, call, input) => running.press(garden, call, input, null),
+      () => {
+        const home = roster.root()
+        return home === null ? null : (settings.read(home, DECISIONS_SETTING)?.chosen ?? null)
+      },
+      (value) => atHome((home) => writeSetting(home, DECISIONS_SETTING, [], value)),
+    ),
+    report,
+  })
 
   const writeMcpProxy = async (path: readonly string[], value: Json | null): Promise<Answer> => {
     const whole = writtenValue(settings.here(MCP_PROXY_SERVERS), path, value)

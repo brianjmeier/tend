@@ -37,7 +37,7 @@ import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTe
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
-import { gate, type Check, type GateTurns, type Safety } from "../gate/index"
+import { gate, type Check, type GateTurns, type Refusing, type Safety } from "../gate/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../state/index"
@@ -61,6 +61,7 @@ export type RuntimeOptions = {
   readonly admit: Admit
   readonly turns: GateTurns
   readonly safety: (garden: TendyId) => Safety
+  readonly refusing: (refused: Refusing) => void
   readonly writer: Writer
   readonly worktree: WorktreeActs
   readonly report: Report
@@ -186,7 +187,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
+  const { world, machine, registry, lookup, admit, turns, safety, refusing, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -218,7 +219,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return weigh(heard)
     },
   }
-  const judged = gate(checker, safety, lookup, turns, world, life.signal)
+  const judged = gate(checker, safety, lookup, turns, world, life.signal, refusing)
 
   const runTool = async (on: Opening, call: CallName, tool: Tool, input: Json, signal: AbortSignal): Promise<Answer> => {
     const decoded = ((): { readonly kind: "decoded"; readonly input: unknown } | { readonly kind: "refused"; readonly answer: Answer } => {

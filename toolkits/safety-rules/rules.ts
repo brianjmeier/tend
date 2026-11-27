@@ -210,16 +210,29 @@ export const landing = (path: string, cwd: string, home: string): string | null 
 
 const settled = (verdict: Classified | null): Classified => verdict ?? unmatched
 
+const toolSubject = (gated: Extract<Gated, { readonly kind: "tool" }>): string => `${gated.call} ${JSON.stringify(gated.input)}`
+
+const programSubject = (gated: Extract<Gated, { readonly kind: "program" }>, home: string): string | null =>
+  (gated.callKind === "edit" || gated.callKind === "read") && gated.subject !== null ? landing(gated.subject, gated.cwd, home) : gated.subject
+
+export type Subject = { readonly on: On; readonly subject: string }
+
+export const subjectOf = (gated: Gated, home: string): Subject | null => {
+  if (gated.kind === "command") return { on: "command", subject: gated.line }
+  if (gated.kind === "tool") return { on: "tool", subject: toolSubject(gated) }
+  const subject = programSubject(gated, home)
+  return subject === null ? null : { on: gated.callKind, subject }
+}
+
 const judge = (call: GatedCall, rules: Rules, narrow: Rules | null, home: string, granted: Granted): Classified => {
   const gated = call.gated
   if (gated.kind === "command") return commandVerdict(gated.line, { rules, narrow, granted, cwd: gated.cwd, home })
   if (gated.kind === "tool") {
-    const subject = `${gated.call} ${JSON.stringify(gated.input)}`
+    const subject = toolSubject(gated)
     return settled(granting(matchOf(rules.tools, subject, null, home), granted, subject, null, home))
   }
   if (gated.callKind === "other" && SUBAGENTS.includes(gated.tool)) return said("deny", DELEGATE)
-  const paths = gated.callKind === "edit" || gated.callKind === "read"
-  const subject = paths && gated.subject !== null ? landing(gated.subject, gated.cwd, home) : gated.subject
+  const subject = programSubject(gated, home)
   if (subject === null) return said("check", UNREAD)
   const verdict = settled(granting(matchOf(rules.program[gated.callKind], subject, gated.cwd, home), granted, subject, gated.cwd, home))
   return gated.callKind === "edit" && verdict.tier === "allow" && namesGitFiles(subject) ? said("check", GIT_FILES) : verdict

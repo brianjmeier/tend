@@ -36,6 +36,8 @@ export type Decided =
 
 export type Check = { readonly check: CheckId; readonly call: GatedCall; readonly decided: Decided; readonly at: At }
 
+export type Refusing = { readonly check: CheckId; readonly tendy: TendyId; readonly call: GatedCall; readonly key: string; readonly reason: string }
+
 export type Gate = {
   judge(call: GatedCall, signal: AbortSignal | null): Promise<Judgment>
   late(check: CheckId, signal: AbortSignal | null): Promise<Judgment | null>
@@ -135,7 +137,7 @@ const judgmentOf = (check: CheckId, decided: Decided): Judgment => {
   return { kind: "allowed", allowed: [] }
 }
 
-export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal): Gate => {
+export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal, refusing: (refused: Refusing) => void): Gate => {
   const { clock } = world
   const held = new Map<TendyId, Held>()
   const journal = memJournal()
@@ -230,9 +232,14 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     return `${reason}\n\n${count} refusals since the person last spoke (limit ${STOP_AFTER}). Refused calls:\n${calls}\n\n${after}`
   }
 
+  const told = (call: GatedCall, tendy: TendyId, decided: Decided): void => {
+    if (decided.kind === "refused") refusing({ check: call.check, tendy, call, key: keyOf(call.gated), reason: decided.reason })
+  }
+
   const settle = async (call: GatedCall, tendy: TendyId, stretch: number, outcome: Outcome): Promise<Judgment> => {
     const decided = decidedOf(outcome)
     put(call, decided)
+    told(call, tendy, decided)
     const h = held.get(tendy)
     if (decided.kind === "allowed" && onlyReads(call.gated) && h !== undefined && h.stretch === stretch) h.standing.set(keyOf(call.gated), decided.allowed)
     if (outcome.kind !== "refused") return judgmentOf(call.check, decided)
@@ -253,6 +260,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     }
     const h = held.get(d.tendy)
     const current = h !== undefined && h.stretch === d.stretch
+    told(d.call, d.tendy, decided)
     if (outcome.kind === "allowed") {
       if (waiter === null && h !== undefined && current) h.passes.push({ key: d.key, decided, allowed: outcome.allowed, until: clock.now() + LATE_PASS_MS, from: [d.check, ...d.entries] })
       answer(current ? { kind: "allowed", allowed: outcome.allowed } : null)

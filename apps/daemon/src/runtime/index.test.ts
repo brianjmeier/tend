@@ -44,6 +44,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     admit: admission(roster.roster, () => codeHolding(() => loaded.registry, () => [], () => [])),
     turns: fakeTurnEvents(),
     safety: () => safety,
+    refusing: () => {},
     writer: opened.writer,
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report: () => {},
