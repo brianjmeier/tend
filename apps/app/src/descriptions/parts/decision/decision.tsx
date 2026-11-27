@@ -56,7 +56,7 @@ function Choices({ view, question, chosen, held, onPick, onWords }: { readonly v
                 role={question.several ? "checkbox" : "radio"}
                 aria-checked={on}
                 disabled={held}
-                className={cx("flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left disabled:cursor-default disabled:opacity-60", on ? "border-ink bg-selected" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
+                className={cx("flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left disabled:cursor-default disabled:opacity-60", on ? "border-accent bg-accent-wash ring-1 ring-accent" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
                 onClick={() => onPick(option.label)}
               >
                 <span className="flex items-center gap-2 text-ui font-semibold text-ink">
