@@ -45,6 +45,12 @@ const COUNTED = ["one", "two", "three", "four", "five", "six", "seven", "eight",
 
 const moreWords = (more: number): string => `And ${COUNTED[more - 1] ?? String(more)} more ${more === 1 ? "question" : "questions"}.`
 
+export const turnOpen = (data: Data, tendy: TendyId): boolean => {
+  const state = data.tendies.find((one) => one.id === tendy)?.state
+  if (state?.kind === "working") return true
+  return state?.kind === "waitingOnYou" && data.asks.some((ask) => ask.id === state.ask && ask.askedBy === "program")
+}
+
 export const askLineOf = (ask: Ask): string => {
   const [first, ...rest] = ask.questions
   if (first === undefined) return firstLine(ask.context)

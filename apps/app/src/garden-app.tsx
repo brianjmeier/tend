@@ -14,6 +14,7 @@ import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
 import type { Alerts } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
+import { turnOpen } from "../../../packages/view/src/asks"
 import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
 import { GARDEN_IN_VIEW, LiveData, type InView } from "./descriptions/live"
@@ -270,7 +271,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   const seats: Seats = {
     talk: board === null ? null : (tendy) => conversation(tendy, null),
-    stop: board === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} />,
+    stop: board === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
     toast: () => (
