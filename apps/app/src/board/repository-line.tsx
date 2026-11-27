@@ -9,7 +9,7 @@ import { toldOf } from "../outcome"
 import { PressCallContext } from "../regions/press"
 import { FolderPicker, foldersOfGarden } from "../kit/folder-picker"
 
-export function RepositoryLine({ line }: { readonly line: Line }) {
+export function RepositoryPresses({ line }: { readonly line: Line }) {
   const call = useContext(PressCallContext)
   const [picking, setPicking] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -19,25 +19,17 @@ export function RepositoryLine({ line }: { readonly line: Line }) {
     setNotice(toldOf(await call("settings.write", { tendy: line.garden, id: REPOSITORY, path: [], value }), "The repository"))
   }
   return (
-    <div className="mx-2 mt-2 flex flex-none flex-col gap-1 rounded-pane border border-line bg-card py-[6px] pl-4 pr-[6px]" data-repository-line={line.garden}>
-      <div className="flex min-h-7 items-center gap-2 touch:flex-wrap">
-        <span className="flex-none text-meta text-muted">Repository</span>
-        <span data-repository-shown="" title={line.shown} className={cx("min-w-0 truncate text-meta", line.value === "" ? "text-faint" : "font-mono text-ink")}>
-          {line.shown}
-        </span>
-        {line.from === null ? null : <span className="flex-none text-meta text-faint">{line.from}</span>}
-        <span className="flex-1" />
-        {line.back === null ? null : (
-          <Press kind="ghost" icon="undo" onClick={() => void write(null)}>
-            {line.back}
-          </Press>
-        )}
-        <Press kind="quiet" icon="folder" onClick={() => setPicking(true)}>
-          {line.press}
+    <>
+      {line.back === null ? null : (
+        <Press kind="ghost" icon="undo" onClick={() => void write(null)}>
+          {line.back}
         </Press>
-      </div>
+      )}
+      <Press kind="quiet" icon="folder" onClick={() => setPicking(true)}>
+        {line.press}
+      </Press>
       {notice === null ? null : (
-        <p role={noticeRole(notice.tone)} data-tone={notice.tone} className={cx("m-0 break-words text-meta", NOTICE_LOOK[notice.tone])}>
+        <p role={noticeRole(notice.tone)} data-tone={notice.tone} className={cx("m-0 basis-full break-words text-meta", NOTICE_LOOK[notice.tone])}>
           {notice.words}
         </p>
       )}
@@ -54,6 +46,22 @@ export function RepositoryLine({ line }: { readonly line: Line }) {
           onClose={() => setPicking(false)}
         />
       ) : null}
+    </>
+  )
+}
+
+export function RepositoryLine({ line }: { readonly line: Line }) {
+  const call = useContext(PressCallContext)
+  if (call === null) return null
+  return (
+    <div className="mx-2 mt-2 flex flex-none flex-wrap items-center gap-x-2 gap-y-1 rounded-pane border border-line bg-card py-[6px] pl-4 pr-[6px]" data-repository-line={line.garden}>
+      <span className="flex-none text-meta text-muted">Repository</span>
+      <span data-repository-shown="" title={line.shown} className={cx("min-w-0 truncate text-meta", line.value === "" ? "text-faint" : "font-mono text-ink")}>
+        {line.shown}
+      </span>
+      {line.from === null ? null : <span className="flex-none text-meta text-faint">{line.from}</span>}
+      <span className="flex-1" />
+      <RepositoryPresses line={line} />
     </div>
   )
 }

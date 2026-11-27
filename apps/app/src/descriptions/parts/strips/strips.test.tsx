@@ -28,12 +28,19 @@ test("Strips offers to lock or discard the changes to the garden's layout", () =
   ])
 })
 
-test("Strips says when automations are off, and nothing of the layout when it is locked", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-juniper"))
-  expect([view.getByText("Automations are off. Nothing here starts by itself.") !== null, view.queryByText(/to this layout/)]).toEqual([true, null])
+test("Strips says quietly that automations are off, with Open settings for that garden, and nothing of the layout when it is locked", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-juniper"))
+  expect([view.getByText("Automations off") !== null, view.queryByText(/to this layout/), view.container.querySelector(".bg-accent-wash")]).toEqual([true, null, null])
+  fireEvent.click(view.getByRole("button", { name: "Open settings" }))
+  expect(seen.acts).toEqual([{ kind: "settings", garden: TendyId.spelled("t-juniper") }])
 })
 
-test("Strips shows the repository the garden works in", () => {
+test("Strips says nothing of automations in a garden where they are on", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-moss"))
+  expect(view.queryByText("Automations off")).toBeNull()
+})
+
+test("Strips offers to change the garden's repository as presses, no card: the folder itself is the Head's", () => {
   const view = render(
     <Reached reach={WINDOW_REACH}>
       <PressCallContext.Provider value={() => Promise.resolve({ kind: "done" } as never)}>
@@ -45,11 +52,31 @@ test("Strips shows the repository the garden works in", () => {
     { wrapper: Timed },
   )
   expect(view.container.querySelector("[data-repository-line]")?.getAttribute("data-repository-line")).toBe("t-fern")
+  expect(view.getByRole("button", { name: "Change" })).toBeTruthy()
+  expect(view.queryByText("/Users/you/code/shelf")).toBeNull()
+  expect(view.container.querySelector("[data-repository-line]")!.className.split(" ").filter((name) => ["border", "rounded-pane", "bg-card"].includes(name))).toEqual([])
 })
 
-test("Strips lines up with the parts around it and draws the layout line in the leaf wash, not a warm one", () => {
+test("at Home, where the repository is chosen, Strips offers Change and Use the default, and Use the default writes it back", async () => {
+  const written: unknown[] = []
+  const view = render(
+    <Reached reach={WINDOW_REACH}>
+      <PressCallContext.Provider value={(name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))}>
+        <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: () => {} }}>
+          <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
+        </LiveData>
+      </PressCallContext.Provider>
+    </Reached>,
+    { wrapper: Timed },
+  )
+  expect([view.getByRole("button", { name: "Change" }) !== null, view.getByRole("button", { name: "Use the default" }) !== null]).toEqual([true, true])
+  fireEvent.click(view.getByRole("button", { name: "Use the default" }))
+  expect(written).toEqual([["settings.write", { tendy: "t-juniper", id: "repository", path: [], value: null }]])
+})
+
+test("Strips sits as one wrapping row of quiet words and presses, never a full-width band, and nothing warm", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), FERN)
   const strips = view.container.querySelector("[data-strips]")!.className.split(" ")
   const layout = view.container.querySelector("[data-layout]")!.className
-  expect([strips.includes("-mx-2"), layout.includes("bg-accent-wash"), layout.includes("amber")]).toEqual([true, true, false])
+  expect([strips.includes("flex-wrap"), strips.includes("-mx-2"), layout.includes("amber"), layout.includes("rounded-pane")]).toEqual([true, false, false, false])
 })

@@ -2,6 +2,8 @@ import type { ReactNode } from "react"
 
 import { Head } from "../../../../../../packages/kit/src/parts/head/head"
 import { machineWords } from "../../../../../../packages/view/src/machines"
+import { repositoryLineOf } from "../../../../../../packages/view/src/repository"
+import { useOffered } from "../../../kit/offered"
 import { RoleChip } from "../../../regions/role-chip"
 import { gardenNameOf, Reading, tendyIn, whoIn } from "../../live"
 import { drawn } from "../drawing"
@@ -20,6 +22,18 @@ export function PageHead({ title, under, ends }: { readonly title: string; reado
   )
 }
 
+function Folder({ data, garden }: { readonly data: Parameters<typeof repositoryLineOf>[0]; readonly garden: Parameters<typeof repositoryLineOf>[1] }) {
+  const offers = useOffered()
+  const line = offers.readSettings ? repositoryLineOf(data, garden) : null
+  if (line === null) return null
+  return (
+    <span data-repository-shown="" className="[overflow-wrap:anywhere]">
+      {line.shown}
+      {line.from === null ? null : <span className="text-faint">{` ${line.from}`}</span>}
+    </span>
+  )
+}
+
 export const DrawnHead = drawn(Head, ({ props, held }) => (
   <Reading find={(live) => tendyIn(live.data, live.here)} missing={NOT_HERE}>
     {(tendy, live) => {
@@ -32,6 +46,7 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
               <span>{tendy.name}</span>
               {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
               <span>on {machineWords(live.data, tendy.machine)}</span>
+              <Folder data={live.data} garden={tendy.id} />
             </p>
           }
           ends={held(props.children)}
