@@ -2,11 +2,11 @@ import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, 
 
 const lines = (...statements: readonly string[]): string => statements.join("\n")
 
-export const HOME_TEMPLATE = lines('root = Stack("stack", [head, strips, waiting, gardens])', "head = Head([])", "strips = Strips()", 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")')
+export const HOME_TEMPLATE = lines('root = Stack("stack", [head, strips, asks, waiting, gardens])', "head = Head([])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")')
 
-export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, strips, waiting, work])', "head = Head([])", "strips = Strips()", 'waiting = Proposals("asks")', 'work = Tendies("Working here")')
+export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, strips, asks, waiting, work])', "head = Head([])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'work = Tendies("Working here")')
 
-export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, strips, page, needs])', "head = Head([])", "strips = Strips()", 'page = Page("canvas")', 'needs = Region("asks")')
+export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, strips, asks, page, waiting])', "head = Head([])", "strips = Strips()", 'asks = Asks("inside")', 'page = Page("canvas")', 'waiting = Proposals("asks")')
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }

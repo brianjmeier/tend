@@ -1,0 +1,102 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { AskId, TendyId, type Ask, type AskField, type AskReply, type Question } from "../../../../../../packages/protocol/src/index"
+import { fixture } from "../../../../../../packages/view/src/fake"
+import type { Act, Data } from "../../../../../../packages/view/src/index"
+import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
+import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+const WREN = TendyId.spelled("t-tidal-wren")
+const MOSS = TendyId.spelled("t-moss")
+const CHOICES = [
+  { label: "Per endpoint", consequence: "Each endpoint gets its own limit.", lean: false, whole: null },
+  { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
+]
+
+const asked = (id: string, words: string, change: Partial<Question>, field: AskField, askedBy: Ask["askedBy"]): Ask => ({
+  id: AskId.spelled(id),
+  from: WREN,
+  askedBy,
+  context: `Why ${words}`,
+  questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", ...change }],
+  wait: { kind: "blocks" },
+  raisedAt: "2026-11-11T10:50:00Z",
+  answerBy: "2026-11-11T13:00:00Z",
+  field,
+})
+
+const CHOICE: AskField = { kind: "choice" }
+
+const EVERY_KIND: readonly Ask[] = [
+  asked("ask-one", "One cap?", {}, CHOICE, "tendy"),
+  asked("ask-several", "Which caps?", { several: true }, CHOICE, "tendy"),
+  asked("ask-own", "Which cap, in your words?", { ownWords: "shown" }, CHOICE, "tendy"),
+  asked("ask-free", "How many a minute?", { options: [], ownWords: "shown" }, CHOICE, "tendy"),
+  asked("ask-secret", "The rate limiter's key?", { options: [], ownWords: "masked" }, { kind: "secret", signIn: "https://keys.example.test/new" }, "tendy"),
+  asked("ask-program", "Let the tool run?", {}, CHOICE, "program"),
+]
+
+const withAsks = (asks: readonly Ask[]): Data => {
+  const data = fixture()
+  return { ...data, asks: [...asks, ...data.asks.filter((ask) => ask.from !== WREN)] }
+}
+
+const answering = (id: string, replies: readonly AskReply[]): Act => ({ kind: "answer", ask: AskId.spelled(id), replies })
+
+test("a worker's template draws each of its own questions as a kit Decision, and every kind of answer reaches the asks call", () => {
+  const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks(EVERY_KIND), WREN)
+  expect(view.container.querySelector("[data-ask]")).toBeNull()
+  const opened = (words: string) => {
+    const line = view.container.querySelector(`[data-asks-line="${words}"]`)
+    if (line !== null) fireEvent.click(within(line as HTMLElement).getByRole("button", { name: /Open/ }))
+    return within(view.getByRole("region", { name: words }))
+  }
+  fireEvent.click(opened("One cap?").getByRole("radio", { name: /Per plan/ }))
+  const several = opened("Which caps?")
+  fireEvent.click(several.getByRole("checkbox", { name: /Per endpoint/ }))
+  fireEvent.click(several.getByRole("checkbox", { name: /Per plan/ }))
+  fireEvent.click(several.getByRole("button", { name: "Answer" }))
+  const own = opened("Which cap, in your words?")
+  fireEvent.change(own.getByRole("textbox"), { target: { value: "Per plan, doubled" } })
+  fireEvent.click(own.getByRole("button", { name: "Answer" }))
+  const free = opened("How many a minute?")
+  fireEvent.change(free.getByRole("textbox"), { target: { value: "Ten" } })
+  fireEvent.click(free.getByRole("button", { name: "Answer" }))
+  const secret = opened("The rate limiter's key?")
+  expect(secret.getByText("https://keys.example.test/new")).toBeTruthy()
+  fireEvent.change(secret.getByLabelText(/hidden as you type/), { target: { value: "sk-1" } })
+  fireEvent.click(secret.getByRole("button", { name: "Answer" }))
+  fireEvent.click(opened("Why Let the tool run?").getByRole("button", { name: "Dismiss" }))
+  expect(seen.acts).toEqual([
+    answering("ask-one", [{ kind: "picked", labels: ["Per plan"] }]),
+    answering("ask-several", [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }]),
+    answering("ask-own", [{ kind: "words", words: "Per plan, doubled" }]),
+    answering("ask-free", [{ kind: "words", words: "Ten" }]),
+    answering("ask-secret", [{ kind: "words", words: "sk-1" }]),
+    { kind: "dismiss", ask: AskId.spelled("ask-program") },
+  ])
+})
+
+test("the first question is open and the rest wait as lines that open in place", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
+  expect([view.getByRole("region", { name: "One cap?" }) !== null, view.queryByRole("region", { name: "Which caps?" }), view.container.querySelector('[data-asks-line="Which caps?"]') !== null]).toEqual([true, null, true])
+})
+
+test("with inside, a question asked further in is a line that steps into the garden it arose in, never answered here", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', fixture(), MOSS)
+  expect(view.queryByRole("radio")).toBeNull()
+  const lines = [...view.container.querySelectorAll("[data-need]")]
+  expect(lines.map((line) => line.textContent)).toEqual(["tidal wren needs a decision from you", "calm moth needs a decision from you"])
+  fireEvent.click(lines[0]!)
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }])
+})
+
+test("with own, nothing asked further in is drawn, and a garden with no question of its own draws nothing", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', fixture(), MOSS)
+  expect([view.container.querySelector("[data-need]"), view.container.querySelector("[data-asks]")]).toEqual([null, null])
+})

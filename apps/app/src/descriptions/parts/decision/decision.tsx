@@ -209,7 +209,7 @@ const seenOf = (live: Live, ask: string, answered: Answered | null): Seen | null
   return answered === null ? null : { kind: "answered", answered }
 }
 
-function Decided({ ask }: { readonly ask: string }) {
+export function Decided({ ask }: { readonly ask: string }) {
   const [answered, setAnswered] = useState<Answered | null>(null)
   return (
     <Reading find={(live) => seenOf(live, ask, answered)} missing={noAsk(ask)}>
