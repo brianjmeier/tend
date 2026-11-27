@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 
-import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, sameCredential, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
@@ -186,7 +186,7 @@ type AccountChoice = { readonly program: ProgramName; readonly credential: Picke
 const accountChoices = (entries: readonly PickEntry[]): readonly AccountChoice[] =>
   entries.filter((entry) => entry.on).flatMap((entry) => [{ kind: "own" } as const, ...entry.accounts].map((credential) => ({ program: entry.name, credential })))
 
-const sameChoice = (a: AccountChoice, b: AccountChoice): boolean => a.program === b.program && JSON.stringify(a.credential) === JSON.stringify(b.credential)
+const sameChoice = (a: AccountChoice, b: AccountChoice): boolean => a.program === b.program && sameCredential(a.credential, b.credential)
 
 function AccountButtons({ seen, taken, chosen, onChoose }: { readonly seen: Seen; readonly taken: readonly AccountChoice[]; readonly chosen: AccountChoice | null; readonly onChoose: (choice: AccountChoice) => void }) {
   return (

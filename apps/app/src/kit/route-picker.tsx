@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
-import { CREDENTIAL_WORDS, credentialWords, OWN_SIGN_IN, OWN_SIGN_IN_WORDS, PROGRAMS_OWN_CHOICE, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type PickAccount, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
+import { CREDENTIAL_WORDS, credentialWords, OWN_SIGN_IN, OWN_SIGN_IN_WORDS, PROGRAMS_OWN_CHOICE, sameCredential, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type PickAccount, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { cx, Icon } from "./icons"
 import { ProgramMark } from "./program-mark"
@@ -151,8 +151,6 @@ const startDraft = (picks: Picks, chosen: RouteChoice | null, opens: PickerOpens
   if (was !== null && on.some((entry) => entry.name === was.program)) return { program: was.program, credential: was.credential, model: was.model }
   return { program: on[0]?.name ?? null, credential: OWN_SIGN_IN, model: null }
 }
-
-const sameCredential = (one: PickedCredential, other: PickedCredential): boolean => JSON.stringify(one) === JSON.stringify(other)
 
 const accountRow = (credential: PickedCredential, draft: Draft): Row => ({
   key: credential.kind === "own" ? "account-own" : `account-${credential.kind}-${credential.name}`,
