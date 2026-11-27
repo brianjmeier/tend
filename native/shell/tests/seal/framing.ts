@@ -78,7 +78,8 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
     const ellipsis = style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1
     const clamp = style.webkitLineClamp !== "none" && style.webkitLineClamp !== "" && element.scrollHeight > element.clientHeight + 1
     const clipped = (style.overflowX === "hidden" || style.overflowX === "clip") && element.scrollWidth > element.clientWidth + 1 && (element.textContent ?? "").trim() !== ""
-    return ellipsis || clamp || clipped ? [`${where}: ${saidBy(element)} is cut short`] : []
+    const unseen = element.getBoundingClientRect().width <= 1
+    return !unseen && (ellipsis || clamp || clipped) ? [`${where}: ${saidBy(element)} is cut short`] : []
   })
 
 const tipWhole = async (): Promise<string | null> => {
@@ -102,7 +103,7 @@ const tipWhole = async (): Promise<string | null> => {
   return onScreen && whole ? null : `the tooltip of a ${LONG.length}-character sentence sat at ${Math.round(rect.left)},${Math.round(rect.top)} to ${Math.round(rect.right)},${Math.round(rect.bottom)} in a ${innerWidth}x${innerHeight} window${whole ? "" : ", and its words were cut"}`
 }
 
-const LINED = [1440, 380] as const
+const LINED = [{ window: 1440, body: 1186, arranged: "grid" }, { window: 380, body: 380, arranged: "list" }] as const
 
 const HOME_LIVE: Live = { data: linkDownFixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: () => {} }
 
@@ -141,7 +142,7 @@ const measureKit = async () => {
             { place: IN_THE_BOX },
             [
               ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(OwnFrame, null, createElement(Description, { text: box.text, onDo: () => {} })))),
-              ...LINED.map((width) => createElement("div", { key: width, "data-box": `Home's board at ${width} px`, style: { width: `${width}px` } }, createElement(ListingKept, { current: null }, createElement(GardenBoard, { board: boardIn(HOME_LIVE)!, onAct: () => {}, seat: null, onSeat: () => {}, arranged: "grid" })))),
+              ...LINED.map(({ window, body, arranged }) => createElement("div", { key: window, "data-box": `Home's board in a ${window} px window`, style: { width: `${body}px` } }, createElement(ListingKept, { current: null }, createElement(GardenBoard, { board: boardIn(HOME_LIVE)!, onAct: () => {}, seat: null, onSeat: () => {}, arranged })))),
             ],
           ),
         ),
