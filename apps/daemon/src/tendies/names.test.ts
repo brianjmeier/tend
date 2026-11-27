@@ -10,6 +10,14 @@ const takenIn = (held: Iterable<string>) => {
 
 const NONE = takenIn([])
 
+describe("the names a Tendy can be given", () => {
+  test("are trees, flowers and herbs: the design's names are among them, and no vegetable, fruit, grain, nut or spice is", () => {
+    const design = ["Juniper", "Moss", "Fern", "Linden", "Rowan", "Maple", "Willow", "Thistle", "Poppy", "Iris", "Hazel", "Yarrow", "Tansy", "Sage", "Cedar", "Alder", "Sorrel", "Clover"]
+    const food = ["Broccoli", "Rutabaga", "Garlic", "Zucchini", "Cabbage", "Mango", "Barley", "Pistachio", "Paprika", "Hazelnut"]
+    expect([design.filter((name) => !PLANT_NAMES.includes(name)), food.filter((name) => PLANT_NAMES.includes(name))]).toEqual([[], []])
+  })
+})
+
 describe("nameOf", () => {
   test("a Tendy id is always called by the same one plant word, written as a name", () => {
     expect(nameOf("t-9d17c32c-a5ff", PLANT_NAMES, NONE)).toBe(nameOf("t-9d17c32c-a5ff", PLANT_NAMES, NONE))
