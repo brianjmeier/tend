@@ -184,7 +184,7 @@ type Spot = { readonly at: number; readonly x: number; readonly y: number; reado
 
 const linesIn = (words: string, width: number): number => Math.max(1, Math.ceil((words.length * CHAR) / (width - 14)))
 
-const spread = (map: ShownMap, drawn: readonly (Drawn | null)[], wide: number): readonly Spot[] => {
+const spread = (map: ShownMap, drawn: readonly (Drawn | null)[], wide: number, tall: number): readonly Spot[] => {
   const spots: Spot[] = []
   const boxes = map.cards.map((card) => shownPlace(card.at, wide))
   const shown = drawn.flatMap((one, at) => (one === null ? [] : [{ at, one }]))
@@ -192,11 +192,11 @@ const spread = (map: ShownMap, drawn: readonly (Drawn | null)[], wide: number): 
     const words = [conditionWords(map, at)]
     const width = Math.min(LABEL_MOST, Math.max(...words.map((line) => line.length)) * CHAR + 14)
     const height = 6 + LABEL_LINE * words.reduce((sum, line) => sum + linesIn(line, width), 0)
-    const clear = (x: number, y: number): boolean => x - width / 2 >= 0 && x + width / 2 <= wide && !spots.some((other) => Math.abs(other.x - x) < (other.width + width) / 2 + 4 && Math.abs(other.y - y) < (other.height + height) / 2 + 2)
+    const clear = (x: number, y: number): boolean => x - width / 2 >= 0 && x + width / 2 <= wide && y - height / 2 >= 0 && y + height / 2 <= tall && !spots.some((other) => Math.abs(other.x - x) < (other.width + width) / 2 + 4 && Math.abs(other.y - y) < (other.height + height) / 2 + 2)
     const offCards = (x: number, y: number): boolean => !boxes.some((box) => x + width / 2 > box.x && x - width / 2 < box.x + CARD_WIDTH && y + height / 2 > box.y && y - height / 2 < box.y + CARD_HEIGHT)
     const free = (x: number, y: number): boolean => clear(x, y) && offCards(x, y)
     const steps = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].flatMap((across) => [0, 1, -1, 2, -2, 3, -3].map((down) => ({ x: one.label.x + across * (width / 4 + 4), y: one.label.y + down * (height / 2 + 4) })))
-    const inside = { x: Math.min(Math.max(one.label.x, width / 2), Math.max(width / 2, wide - width / 2)), y: one.label.y }
+    const inside = { x: Math.min(Math.max(one.label.x, width / 2), Math.max(width / 2, wide - width / 2)), y: Math.min(Math.max(one.label.y, height / 2), Math.max(height / 2, tall - height / 2)) }
     const near = steps.filter((step) => Math.hypot(step.x - one.label.x, step.y - one.label.y) <= 48)
     const place = near.find((step) => free(step.x, step.y)) ?? near.find((step) => clear(step.x, step.y)) ?? steps.find((step) => free(step.x, step.y)) ?? steps.find((step) => clear(step.x, step.y)) ?? inside
     spots.push({ at, x: place.x, y: place.y, width, height })
@@ -371,7 +371,7 @@ function MapCanvas({ map, width, seen, acts }: { readonly map: ShownMap; readonl
           </div>
         )
       })}
-      {spread(shownMap, drawn, width).map((spot) => (
+      {spread(shownMap, drawn, width, height).map((spot) => (
         <div key={spot.at} className="absolute" style={{ left: spot.x - spot.width / 2, top: spot.y - spot.height / 2, width: spot.width }}>
           <LineLabel map={map} at={spot.at} seen={seen} acts={acts} />
         </div>

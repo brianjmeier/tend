@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { ProgramName, RoleId, type Json } from "../../../../packages/protocol/src/index"
+import { LadderName, mapOfLadder, ModelId, ProgramName, RoleId, samePicked, type Json, type Picked } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { heldRecents, pickerHost } from "../../test-support/picker"
 import { renderOnTheMac } from "../../test-support/reach"
@@ -29,14 +29,23 @@ const MAPS: readonly KeptMap[] = [
   { value: MINE, keptAbove: null },
 ]
 
-const hosted = (write: (own: readonly Json[]) => Promise<Notice | null>) =>
+const hostedWith = (maps: readonly KeptMap[], write: (own: readonly Json[]) => Promise<Notice | null>) =>
   renderOnTheMac(
     <ScrollContext.Provider value={fakeScroll()}>
       <TimersContext.Provider value={manualClock(0)}>
-        <FallbackMaps maps={MAPS} offers={OFFERS} picker={pickerHost(0, heldRecents([], []))} write={write} />
+        <FallbackMaps maps={maps} offers={OFFERS} picker={pickerHost(0, heldRecents([], []))} write={write} />
       </TimersContext.Provider>
     </ScrollContext.Provider>,
   )
+
+const hosted = (write: (own: readonly Json[]) => Promise<Notice | null>) => hostedWith(MAPS, write)
+
+const picked = (program: string, model: string): Picked => ({ program: ProgramName.spelled(program), credential: { kind: "own" }, model: ModelId.spelled(model), effort: null })
+const LADDER = mapOfLadder(
+  { name: LadderName.spelled("from-a-ladder"), rungs: [picked("claude", "opus"), picked("pi", "acme/large")], onWarning: "stay", returnOnReset: true, onRefusal: { ...picked("claude", "haiku"), back: "nextMessage" }, serves: [] },
+  samePicked,
+)
+const TALLEST_LABEL = 36
 
 const mapRow = (name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"]`) as HTMLElement
 
@@ -63,6 +72,14 @@ describe("the fallback map editor hosted on its own", () => {
     await waitFor(() => expect(mapRow("mine")).not.toBeNull())
     await act(async () => void fireEvent.click(within(mapRow("mine")).getByRole("button", { name: "Builder" })))
     await waitFor(() => expect(within(mapRow("mine")).getByRole("alert").textContent).toBe("the daemon refused it"))
+  })
+
+  test("every line's words sit inside the canvas, the words of lines back that climb above the top card included", async () => {
+    hostedWith([{ value: LADDER as unknown as Json, keptAbove: null }], async () => null)
+    await waitFor(() => expect(mapRow("from-a-ladder")).not.toBeNull())
+    const canvas = mapRow("from-a-ladder").querySelector("[data-canvas]") as HTMLElement
+    const tops = [...canvas.querySelectorAll("[data-line-label]")].map((one) => Number.parseFloat((one.parentElement as HTMLElement).style.top))
+    expect(tops.filter((top) => top < 0 || top + TALLEST_LABEL > Number.parseFloat(canvas.style.height))).toEqual([])
   })
 
   test("Add a fallback map is its own press and opens the new map's form", async () => {
