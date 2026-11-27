@@ -19,13 +19,15 @@ function Remarked({ about, thread, set: setting }: Omit<PropsOf<typeof Comment>,
   const pin = useContext(PinNumber)
   const told = setting("does")
   const set = told.set
-  const [added, setAdded] = useState<readonly Turn[]>([])
+  const on = JSON.stringify([about, thread])
+  const [kept, setKept] = useState<{ readonly on: string; readonly turns: readonly Turn[] }>({ on, turns: [] })
+  const added = kept.on === on ? kept.turns : []
   const [draft, setDraft] = useState("")
   const add = (): void => {
     const said = draft.trim()
     if (said === "") return
     set(said)
-    setAdded([...added, [YOU, said]])
+    setKept({ on, turns: [...added, [YOU, said]] })
     setDraft("")
   }
   return (
