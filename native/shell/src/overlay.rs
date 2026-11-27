@@ -28,6 +28,7 @@ pub const OVERLAY_PAGE: &str = "index.html?overlay";
 pub const SEAT_FILE: &str = "overlay-seat.json";
 pub const AT_REST: Size = Size { width: 112.0, height: 120.0 };
 pub const TRAY: Size = Size { width: 480.0, height: 640.0 };
+pub const LINE: Size = Size { width: 360.0, height: 184.0 };
 
 const TITLE: &str = "Home's Tendy";
 const MARGIN: f64 = 24.0;
@@ -66,6 +67,20 @@ pub enum Shown {
     Open { left: bool, up: bool },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Holds {
+    Talk,
+    Line,
+}
+
+pub fn size_of(holds: Holds) -> Size {
+    match holds {
+        Holds::Talk => TRAY,
+        Holds::Line => LINE,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Opened {
     pub frame: Area,
@@ -94,15 +109,15 @@ fn within(at: f64, low: f64, high: f64) -> f64 {
     at.min(high).max(low)
 }
 
-pub fn shown_of(seat: Point, screens: &[Area]) -> Opened {
+pub fn shown_of(seat: Point, screens: &[Area], size: Size) -> Opened {
     let middle = middle_of(seat);
     let Some(screen) = screens.iter().find(|screen| screen.holds(middle)).or(screens.first()) else {
-        return Opened { frame: Area { x: seat.x, y: seat.y, width: TRAY.width, height: TRAY.height }, toward: Shown::Open { left: false, up: false } };
+        return Opened { frame: Area { x: seat.x, y: seat.y, width: size.width, height: size.height }, toward: Shown::Open { left: false, up: false } };
     };
     let left = middle.x > screen.x + screen.width / 2.0;
     let up = middle.y > screen.y + screen.height / 2.0;
-    let width = TRAY.width.min(screen.width);
-    let height = TRAY.height.min(screen.height);
+    let width = size.width.min(screen.width);
+    let height = size.height.min(screen.height);
     let x = if left { seat.x + AT_REST.width - width } else { seat.x };
     let y = if up { seat.y + AT_REST.height - height } else { seat.y };
     let frame = Area { x: within(x, screen.x, screen.x + screen.width - width), y: within(y, screen.y, screen.y + screen.height - height), width, height };
@@ -151,6 +166,7 @@ struct Held {
     shown: Shown,
     seat: Point,
     carried: bool,
+    holds: Holds,
     watchers: Vec<Channel<Shown>>,
 }
 
@@ -161,7 +177,7 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn kept_in(data: &Path) -> Overlay {
-        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: Shown::Away, seat: Point { x: 0.0, y: 0.0 }, carried: false, watchers: Vec::new() }) }
+        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: Shown::Away, seat: Point { x: 0.0, y: 0.0 }, carried: false, holds: Holds::Line, watchers: Vec::new() }) }
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut Held) -> T) -> Result<T, String> {
@@ -289,12 +305,12 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
     let (Some(window), Ok(panel)) = (app.get_webview_window(OVERLAY), app.get_webview_panel(OVERLAY)) else {
         return Ok(());
     };
-    let seat = overlay.with(|held| held.seat)?;
+    let (seat, holds) = overlay.with(|held| (held.seat, held.holds))?;
     match tray {
         Tray::Open => {
             let (_, screens) = screens_of(app)?;
             keep_seat(&overlay)?;
-            let opened = shown_of(seat, &screens);
+            let opened = shown_of(seat, &screens, size_of(holds));
             overlay.with(|held| held.shown = opened.toward)?;
             placed(&window, opened.frame)?;
             panel.make_key_window();
@@ -364,6 +380,18 @@ pub fn overlay_press(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn overlay_put_away(app: AppHandle) -> Result<(), String> {
     turned(&app, Tray::Away)
+}
+
+#[tauri::command]
+pub fn overlay_holds(app: AppHandle, overlay: State<'_, Overlay>, holds: Holds) -> Result<(), String> {
+    let shown = overlay.with(|held| {
+        held.holds = holds;
+        held.shown
+    })?;
+    match shown {
+        Shown::Open { .. } => turned(&app, Tray::Open),
+        Shown::Away => Ok(()),
+    }
 }
 
 #[tauri::command]

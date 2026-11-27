@@ -5,7 +5,10 @@ export type TrayPort = {
   readonly press: () => void
   readonly putAway: () => void
   readonly drag: () => void
+  readonly holds: (kind: TrayHolds) => void
 }
+
+export type TrayHolds = "talk" | "line"
 
 export const OVERLAY_QUERY = "overlay"
 

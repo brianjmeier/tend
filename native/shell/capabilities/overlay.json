@@ -11,6 +11,7 @@
     "allow-overlay-press",
     "allow-overlay-put-away",
     "allow-overlay-drag",
+    "allow-overlay-holds",
     "allow-overlay-watch"
   ],
   "platforms": [

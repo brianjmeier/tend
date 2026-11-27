@@ -242,6 +242,8 @@ pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
             #[cfg(target_os = "macos")]
             overlay::overlay_drag,
             #[cfg(target_os = "macos")]
+            overlay::overlay_holds,
+            #[cfg(target_os = "macos")]
             overlay::overlay_watch
         ])
         .on_page_load(|webview, payload| {

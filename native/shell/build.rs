@@ -19,6 +19,7 @@ const DESKTOP: &[&str] = &[
     "overlay_press",
     "overlay_put_away",
     "overlay_drag",
+    "overlay_holds",
     "overlay_watch",
 ];
 

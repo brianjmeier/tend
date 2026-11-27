@@ -29,6 +29,10 @@ const CARRY_SLOP = 4
 
 const FROM_TEND = "This opens from Tend's own window."
 
+const NO_DAEMON = "Tend's daemon is not answering"
+
+const NO_HOME = "Home has not started yet"
+
 const NO_BOXES: Boxes = { hold: () => () => {} }
 
 export type OverlayProps = {
@@ -92,14 +96,24 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
   const [notice, setNotice] = useState<Notice | null>(null)
   const surface = useRef<HTMLDivElement>(null)
+  const sprite = useRef<HTMLButtonElement>(null)
   const home = data === null ? null : homeOf(data)
-  const talking = shown.kind === "open" && data !== null && home !== null ? { data, home } : null
+  const talkable = data !== null && home !== null ? { data, home } : null
+  const holds = talkable === null ? "line" : "talk"
+  const talking = shown.kind === "open" ? talkable : null
+  const lineShown = shown.kind === "open" && talkable === null
   const open = talking !== null
   const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), [])
+
+  useEffect(() => tray.holds(holds), [tray, holds])
 
   useEffect(() => {
     if (open) surface.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')?.focus()
   }, [open])
+
+  useEffect(() => {
+    if (lineShown) sprite.current?.focus()
+  }, [lineShown])
 
   const onAct: Acts = async (act) => {
     if (act.kind === "answer" || act.kind === "dismiss") {
@@ -112,7 +126,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   }
 
   const putAway = (event: KeyboardEvent<HTMLElement>): void => {
-    if (event.key !== "Escape" || event.currentTarget.querySelector("[data-menu]") !== null) return
+    if (event.key !== "Escape" || event.defaultPrevented || event.currentTarget.querySelector("[data-menu]") !== null) return
     event.preventDefault()
     event.stopPropagation()
     tray.putAway()
@@ -126,8 +140,9 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
         <ScrollContext.Provider value={scroll}>
           <VisibilityContext.Provider value={visibility}>
             <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
-              <div data-overlay={shown.kind} className={cx("flex h-dvh w-dvw gap-2 bg-transparent", toward.up ? "flex-col-reverse" : "flex-col", toward.left ? "items-end" : "items-start")} onKeyDownCapture={putAway}>
+              <div data-overlay={shown.kind} className={cx("flex h-dvh w-dvw gap-2 bg-transparent", toward.up ? "flex-col-reverse" : "flex-col", toward.left ? "items-end" : "items-start")} onKeyDown={putAway}>
                 <button
+                  ref={sprite}
                   type="button"
                   aria-label="Talk to Home"
                   className={cx("flex-none cursor-pointer touch-none rounded-card border-0 bg-transparent p-2", FOCUS_RING)}
@@ -164,6 +179,11 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                       </p>
                     )}
                   </div>
+                ) : null}
+                {lineShown ? (
+                  <p role="status" className="m-0 rounded-palette border border-line-strong bg-card px-3 py-2 text-ui text-ink shadow-pop">
+                    {data === null ? NO_DAEMON : NO_HOME}
+                  </p>
                 ) : null}
               </div>
             </WordsContext.Provider>
