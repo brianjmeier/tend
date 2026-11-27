@@ -15,6 +15,15 @@ const LIMIT_PATTERNS: readonly (readonly [RegExp, LimitKind])[] = [
 
 export const limitOf = (window: string): LimitKind => LIMIT_PATTERNS.find(([pattern]) => pattern.test(window))?.[1] ?? "usage"
 
+export const LIMITS_REPORTED = {
+  "claude-code": ["five-hour", "weekly", "usage"],
+  codex: ["five-hour", "weekly", "usage"],
+  pi: ["budget", "usage"],
+  opencode: [],
+} as const satisfies Readonly<Record<string, readonly LimitKind[]>>
+
+export const limitsReportedBy = (kind: string): readonly LimitKind[] => (Object.hasOwn(LIMITS_REPORTED, kind) ? LIMITS_REPORTED[kind as keyof typeof LIMITS_REPORTED] : [])
+
 export const ACCOUNT_CONDITIONS = [...LIMIT_KINDS, "rate-limited", "overloaded", "server-error", "signed-out", "warned", "any-refusal"] as const
 
 export type AccountCondition = (typeof ACCOUNT_CONDITIONS)[number]
@@ -159,6 +168,9 @@ export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read
   return { maps: [accounts, models], inexact: [sharedWords, refusalWords].filter((one) => one !== null).join("; ") || null }
 }
 
+export const pairOfChain = <C>(name: LadderName, routes: readonly RouteOf<C>[], serves: readonly RoleId[], same: SameRoute<C>): readonly FallbackItem<C>[] =>
+  pairOfLadder({ name, rungs: routes, onWarning: "stay", returnOnReset: true, onRefusal: null, serves }, same).maps
+
 const ONE_MAP_CONDITIONS: Readonly<Record<string, AccountCondition | null>> = {
   spent: "usage",
   "spend-limit": "budget",
@@ -287,12 +299,12 @@ export const appliesClash = <C>(maps: readonly FallbackItem<C>[]): string | null
   return clashes[0] ?? null
 }
 
-const isNewShape = (item: unknown): boolean => typeof item === "object" && item !== null && "kind" in item
+export const isMapOfAKind = (item: unknown): boolean => typeof item === "object" && item !== null && "kind" in item
 
 export const keptFallbacksOf =
   <C>(credential: Decoder<C>, same: SameRoute<C>) =>
   (item: unknown): Decoded<Read<C>> => {
-    if (isNewShape(item)) {
+    if (isMapOfAKind(item)) {
       const read = decodeWith(fallbackItemCodec(credential, same), item)
       return read.kind === "refused" ? read : { kind: "decoded", value: { maps: [read.value], inexact: null } }
     }
