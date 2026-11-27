@@ -9,11 +9,11 @@ import { RoleChip } from "../../../regions/role-chip"
 import { cx, Icon } from "../../../kit/icons"
 import { askIn, Reading, type Live } from "../../live"
 import { Loader } from "../../../kit/loader"
-import { FOCUS_RING, StateDot } from "../../../kit/primitives"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { pressLook } from "../press/press"
-import { NeedBox, noAsk } from "../need/need"
+import { NeedBox, noAsk, WaitsMark } from "../need/need"
 
 type Asked = { readonly view: AskView; readonly why: string; readonly choice: boolean }
 
@@ -122,10 +122,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
     <CardFace>
       <section aria-labelledby={heading} className="@container/decision flex w-full min-w-0 flex-col gap-3" onKeyDown={onKeyDown}>
         <Asker view={view} />
-        <p className={"m-0 flex items-center gap-2 text-meta font-semibold text-waits-text"}>
-          <StateDot state="needs" size={8} className="" />
-          Waits for your decision
-        </p>
+        <WaitsMark words="Waits for your decision" />
         <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
           {view.title}
         </h3>

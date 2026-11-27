@@ -7,6 +7,7 @@ import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
 import { Reading, whoIn } from "../../live"
 import { drawn } from "../drawing"
+import { WaitsMark } from "../need/need"
 import { PressButton } from "../press/press"
 
 export const noTendy = (tendy: string): string => `No Tendy called "${tendy}" is here.`
@@ -15,6 +16,7 @@ function Holding({ who, hold }: { readonly who: AskWho; readonly hold: z.infer<t
   const trigger = useTriggerAction()
   return (
     <section aria-label={`${who.name} is holding ${hold.what}`} className="relative z-[1] flex w-full min-w-0 flex-col gap-2 rounded-press border border-line bg-paper-deep p-2.5">
+      <WaitsMark words="Waits for your permission" />
       <div className="flex min-w-0 items-center gap-2">
         <Sprite palette={who.palette} size="holder" pose="attentive" ahead={null} />
         <div className="flex min-w-0 flex-col gap-0.5 text-meta text-muted">

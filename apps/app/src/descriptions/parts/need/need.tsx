@@ -8,6 +8,15 @@ import { PressButton } from "../press/press"
 
 const firstLine = (ask: AskView): string => ask.title.split("\n")[0] ?? ""
 
+export function WaitsMark({ words }: { readonly words: string }) {
+  return (
+    <p data-waits-mark="" className="m-0 flex items-center gap-2 text-meta font-semibold text-waits-text">
+      <StateDot state="needs" size={8} className="" />
+      {words}
+    </p>
+  )
+}
+
 export const noAsk = (ask: string): string => `No question called "${ask}" waits on you.`
 
 export function NeedLine({ ask, live }: { readonly ask: AskView; readonly live: Live }) {
