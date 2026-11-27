@@ -1,7 +1,7 @@
 import type { RoleId, TendyId, Until } from "../../../../packages/protocol/src/index"
 import { CONVERSATION_HANDED, sameRoute, type Handover, type ModelRefusal, type Route, type TurnEvent, type TurnEvents } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
-import { accountOf, timer, type Decision, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
+import { accountOf, RETRIES_PER_TURN, timer, type Decision, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
 import type { RunRecord, Runs } from "../runs/index"
 import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
@@ -45,6 +45,8 @@ const because = (from: Route, to: Route, why: Why): string => {
   if (why.kind === "freed") return `${routeWords(to)} is free again`
   return "its pin changed"
 }
+
+const stoppedWords = (refused: number): string => `Tend stopped moving this conversation: it was refused ${refused} times this turn. Your next message is asked where it is now.`
 
 const movedWords = (from: Route, to: Route, why: Why): string => `Tend moved this conversation from ${routeWords(from)} to ${routeWords(to)}: ${because(from, to, why)}.`
 
@@ -184,6 +186,12 @@ export const routing = (options: RoutingOptions): Routing => {
     refusedTurn.add(tendy)
     pending.add(tendy)
     const decision = models.decide(tendy, role, standingOf(run), { kind: "refused", refusal })
+    if (decision.kind === "move" && retried >= RETRIES_PER_TURN) {
+      pending.delete(tendy)
+      act(tendy, from, { kind: "stay" })
+      await conversations.of(tendy)?.note(stoppedWords(retried + 1), null)
+      return
+    }
     if (decision.kind === "stay" && retry.kind === "at") ticking.at(tendy, "retry", retry.at)
     if (decision.kind === "stay" && retry.kind === "never") pending.delete(tendy)
     act(tendy, from, decision)
