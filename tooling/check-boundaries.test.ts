@@ -288,6 +288,29 @@ test("OpenUI is read by the kit's language module and drawn by the app's descrip
   ])
 })
 
+test("the SDK carried into a person's folder imports neither the kit, OpenUI nor zod, while its tests and the daemon may", async () => {
+  const root = await tree({
+    "packages/kit/src/index.ts": `export const merged = 1\n`,
+    "packages/tend/src/describe.ts": `import { merged } from "../../kit/src/index"\nexport const keep = merged\n`,
+    "packages/tend/src/testing/garden.ts": `import type { z } from "zod/v4"\nexport type Shape = z.ZodType\n`,
+    "packages/protocol/src/described.ts": `import { z } from "zod"\nexport const text = z.string()\n`,
+    "packages/world/src/words.ts": `import { tokenize } from "@openuidev/lang-core"\nexport const words = tokenize\n`,
+    "packages/tend/src/describe.test.ts": `import { merged } from "../../kit/src/index"\nexport const kept = merged\n`,
+    "apps/daemon/src/compose.ts": `import { merged } from "../../../packages/kit/src/index"\nexport const bound = merged\n`,
+  })
+  expect((await check(root)).violations).toEqual([
+    "packages/protocol/src/described.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports zod",
+    "packages/tend/src/describe.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports packages/kit/src/index.ts",
+    "packages/tend/src/testing/garden.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports zod/v4",
+    "packages/world/src/words.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
+    "packages/world/src/words.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports @openuidev/lang-core",
+  ])
+})
+
+test("the repository's own SDK imports neither the kit, OpenUI nor zod", async () => {
+  expect((await check(repository)).violations.filter((one) => one.includes("the SDK is carried"))).toEqual([])
+})
+
 const anApp = { "apps/daemon/src/main.ts": `export const main = 1\n` }
 
 const roleFile = (id: string, tools: readonly string[], body: string, head = "", carries: readonly string[] = []) =>
