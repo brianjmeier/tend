@@ -9,6 +9,7 @@ import { answered, fakeClient, type FakeClient, type Frame } from "../../../../p
 import { Effort, ModelId, ProgramName, RoleId, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { PROGRAMS_LIST } from "../../../../packages/programs/src/entries"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { FOUR_KINDS, markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { TEST_VIEWER, UNSAID } from "../../test-support/picker"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
@@ -541,5 +542,60 @@ describe("Settings › Models", () => {
       "Home's machine has no work-pi key tag gone: a start on it is refused, and a move passes it over.",
       "Home's machine has no claude account away: a start on it is refused, and a move passes it over.",
     ])
+  })
+})
+
+describe("Settings › Programs draws each program's mark", () => {
+  const CODEX = { name: "my-codex", kind: "codex", machine: "local", executable: "/opt/codex", on: true }
+  const OPEN = { name: "oc", kind: "opencode", machine: "local", executable: "/opt/opencode", on: true }
+  const MINE = { name: "mine", kind: "my-own-agent", machine: "local", executable: "/opt/mine", on: true }
+
+  const offers = (): HTMLElement => document.querySelector('[role="group"][aria-label="Add a program"]') as HTMLElement
+  const form = (): HTMLElement => document.querySelector('[role="group"][aria-label="New program"]') as HTMLElement
+
+  test("each kept program's row draws the mark of its kind before its name, and a kind Tend has no mark for the plain glyph", async () => {
+    const { client } = daemon({ programs: [CLAUDE, CODEX, PI, OPEN, MINE], ladders: [] }, NOBODY)
+    await opened(client)
+    expect(["claude", "my-codex", "work-pi", "oc", "mine"].map((name) => markBeside(programRow(name)))).toEqual([...FOUR_KINDS.map(markOf), PLAIN])
+    expect(within(programRow("claude")).getByRole("switch", { name: "claude is on" })).toBeDefined()
+  })
+
+  test("each program Tend can run is offered with the mark of its kind", async () => {
+    const { client } = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    await opened(client)
+    await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
+    await waitFor(() => expect(offers().querySelector('[data-offer="devbox:pi"]')).not.toBeNull())
+    expect([...offers().querySelectorAll("[data-offer]")].map((one) => markBeside(one.querySelector("[data-offer-said]")!))).toEqual([markOf("claude-code"), markOf("pi"), markOf("codex"), markOf("claude-code"), markOf("pi"), markOf("codex")])
+  })
+
+  test("the kind of a program added by its path is chosen from a menu whose rows and press draw each kind's mark", async () => {
+    const { client } = daemon({ programs: [], ladders: [] }, NOBODY)
+    await opened(client)
+    await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
+    await press(within(offers()).getByRole("button", { name: "Add one by its path" }))
+    expect(markBeside(within(form()).getByRole("button", { name: "Kind" }))).toBe(PLAIN)
+    await act(async () => {
+      openMenu(within(form()).getByRole("button", { name: "Machine" }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(await waitFor(() => [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === "Home's machine") as HTMLElement))
+      await frame()
+    })
+    await act(async () => {
+      openMenu(within(form()).getByRole("button", { name: "Kind" }))
+      await frame()
+    })
+    const rows = await waitFor(() => {
+      const shown = [...document.querySelectorAll("[role=menuitem]")]
+      expect(shown.map((one) => one.textContent)).toEqual(["Claude Code", "Pi", "Codex"])
+      return shown
+    })
+    expect(rows.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("codex")])
+    await act(async () => {
+      fireEvent.click(rows[1]!)
+      await frame()
+    })
+    expect(markBeside(within(form()).getByRole("button", { name: "Kind" }))).toBe(markOf("pi"))
   })
 })
