@@ -2531,3 +2531,92 @@ describe("renaming is found where a person looks", () => {
     expect([within(dialog).getByRole("alert").textContent, (within(dialog).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value]).toEqual(["fern is taken by fern: type a name no other Tendy here goes by.", "fern"])
   })
 })
+
+describe("a Tendy's name renames in place on a double-click", () => {
+  const FERN_GARDEN = TendyId.spelled("t-fern")
+  const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
+  const head = () => frameOf().querySelector<HTMLElement>("[data-shell-body] header")!
+  const foot = () => frameOf().querySelector<HTMLElement>("[data-shell-foot]")!
+  const sideLine = (tendy: TendyId) => frameOf().querySelector<HTMLElement>(`[data-shell-side] [role="treeitem"][data-garden="${tendy}"]`)!
+  const templated = (data: Data): Data => ({ ...data, descriptions: data.tendies.map((one) => ({ tendy: one.id, kit: 1, text: one.parent === null ? HOME_TEMPLATE : GARDEN_TEMPLATE })) })
+  const RENAMES: Script = { ...NO_TRANSCRIPT, "tendies.rename": (input) => (input.name === "fern" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "fern is taken by fern: type a name no other Tendy here goes by." } }) : answered({ kind: "done", done: { name: input.name } })) }
+  const nameIn = (place: HTMLElement, name: string) => within(place).getAllByText(name).find((one) => one.hasAttribute("data-name-in-place"))!
+  const field = (place: HTMLElement) => within(place).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement
+  const doubled = async (place: HTMLElement, name: string) => {
+    const shown = nameIn(place, name)
+    const pressedTwice = fireEvent.mouseDown(shown, { detail: 2 })
+    await act(async () => void fireEvent.doubleClick(shown))
+    return pressedTwice
+  }
+  const typed = (place: HTMLElement, name: string) => fireEvent.change(field(place), { target: { value: name } })
+
+  test("double-clicking the garden's title opens its name in a field, selected, and Enter sends tendies.rename once with the new name", async () => {
+    const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    await waitFor(() => nameIn(head(), "moss"))
+    const selecting = await doubled(within(head()).getByRole("heading", { level: 1 }), "moss")
+    const box = field(head())
+    expect([selecting, document.activeElement === box, box.value, box.selectionStart, box.selectionEnd]).toEqual([false, true, "moss", 0, 4])
+    typed(head(), "moss two")
+    await act(async () => void fireEvent.keyDown(box, { key: "Enter" }))
+    await act(async () => void fireEvent.blur(box))
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "moss two" }])
+    expect(within(head()).queryByRole("textbox", { name: "Tendy name" })).toBeNull()
+  })
+
+  test("Esc puts the old name back and sends nothing", async () => {
+    const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    await waitFor(() => nameIn(head(), "moss"))
+    await doubled(within(head()).getByRole("heading", { level: 1 }), "moss")
+    typed(head(), "moss two")
+    await act(async () => void fireEvent.keyDown(field(head()), { key: "Escape" }))
+    expect([callsTo(client, "tendies.rename"), within(head()).getByRole("heading", { level: 1 }).textContent, selected()]).toEqual([[], "moss", "moss"])
+  })
+
+  test("clicking away keeps a changed name with one call, and sends nothing for an unchanged or blank one", async () => {
+    const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    const title = () => within(head()).getByRole("heading", { level: 1 })
+    await waitFor(() => nameIn(head(), "moss"))
+    await doubled(title(), "moss")
+    await act(async () => void fireEvent.blur(field(head())))
+    await doubled(title(), "moss")
+    typed(head(), "   ")
+    await act(async () => void fireEvent.blur(field(head())))
+    expect(callsTo(client, "tendies.rename")).toEqual([])
+    await doubled(title(), "moss")
+    typed(head(), "moss two")
+    await act(async () => void fireEvent.blur(field(head())))
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "moss two" }])
+  })
+
+  test("a refused name comes back to the old one and the refusal is said in the daemon's words", async () => {
+    mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    await waitFor(() => nameIn(head(), "moss"))
+    await doubled(within(head()).getByRole("heading", { level: 1 }), "moss")
+    typed(head(), "fern")
+    await act(async () => void fireEvent.keyDown(field(head()), { key: "Enter" }))
+    await waitFor(() => expect(strip()!.textContent).toContain("fern is taken by fern: type a name no other Tendy here goes by."))
+    expect(within(head()).getByRole("heading", { level: 1 }).textContent).toBe("moss")
+  })
+
+  test("a sidebar row's name renames in place, and a single click on the row still steps into its garden", async () => {
+    const { client } = mounted({ script: RENAMES })
+    await waitFor(() => sideLine(MOSS))
+    await act(async () => void fireEvent.click(sideLine(MOSS)))
+    expect(selected()).toBe("moss")
+    await doubled(sideLine(FERN_GARDEN), "fern")
+    typed(sideLine(FERN_GARDEN), "fern two")
+    await act(async () => void fireEvent.keyDown(field(sideLine(FERN_GARDEN)), { key: "Enter" }))
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: FERN_GARDEN, name: "fern two" }])
+  })
+
+  test("Home's place in the sidebar is no Tendy's name, so it does not rename; Home's Tendy's name in the foot bar does", async () => {
+    const { client } = mounted({ stream: [templated(fixture())], script: RENAMES })
+    await waitFor(() => nameIn(foot(), "juniper"))
+    await act(async () => void fireEvent.doubleClick(within(sideLine(JUNIPER)).getByText("Home")))
+    expect(within(sideLine(JUNIPER)).queryByRole("textbox")).toBeNull()
+    await doubled(foot(), "juniper")
+    typed(foot(), "Gardener")
+    await act(async () => void fireEvent.keyDown(field(foot()), { key: "Enter" }))
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: JUNIPER, name: "Gardener" }])
+  })
+})

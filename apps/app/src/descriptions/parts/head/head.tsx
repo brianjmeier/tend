@@ -10,6 +10,7 @@ import { Reading, tendyIn, whoIn } from "../../live"
 import { gardenLineOf } from "../../../../../../packages/view/src/fill"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
+import { NameInPlace } from "../../../rename/name-in-place"
 import { KeyHint } from "../../../shell/key-hint"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
@@ -26,7 +27,7 @@ function Rename({ onPress }: { readonly onPress: () => void }) {
   )
 }
 
-export function PageHead({ title, under, ends }: { readonly title: string; readonly under: ReactNode; readonly ends: ReactNode }) {
+export function PageHead({ title, under, ends }: { readonly title: ReactNode; readonly under: ReactNode; readonly ends: ReactNode }) {
   const corner = useCorner()
   return (
     <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
@@ -58,12 +59,14 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
   <Reading find={(live) => tendyIn(live.data, live.here)} missing={NOT_HERE}>
     {(tendy, live) => {
       const who = whoIn(live.data, tendy.id)
+      const line = gardenLineOf(live.data, tendy)
+      const renamed = (name: string) => void live.act({ kind: "name", tendy: tendy.id, name })
       return (
         <PageHead
-          title={gardenLineOf(live.data, tendy).name}
+          title={line.subject.kind === "tendy" ? <NameInPlace name={line.name} onName={renamed} /> : line.name}
           under={
             <p className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
-              <span>{tendy.name}</span>
+              <NameInPlace name={tendy.name} onName={renamed} />
               {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
               <span>on {machineWords(live.data, tendy.machine)}</span>
               <Folder data={live.data} garden={tendy.id} />

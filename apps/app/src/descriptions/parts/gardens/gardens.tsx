@@ -10,6 +10,7 @@ import { stepOf, treeLines, type ListedLine } from "../../../regions/lines"
 import { RowMenu, WaitingCount } from "../../../regions/regions"
 import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live"
 import { drawn } from "../drawing"
+import { NameInPlace } from "../../../rename/name-in-place"
 
 const NO_HOME = { words: "No garden is here yet.", id: null }
 
@@ -85,7 +86,7 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
           <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={14} />
         </button>
       )}
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{said.subject.kind === "home" ? name : <NameInPlace name={name} onName={(named) => void seen.live.act({ kind: "name", tendy: row.id, name: named })} />}</span>
       <WaitingCount row={row} />
       {waits ? <span aria-hidden="true" className="size-2 flex-none rounded-full bg-waits" /> : null}
       {said.subject.kind === "home" ? null : (

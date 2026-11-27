@@ -332,6 +332,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     }
     if (act.kind === "next") return nextThatNeedsYou(null)
     if (act.kind === "rename") return setRenaming(act.tendy)
+    if (act.kind === "name") return named(act.tendy, act.name)
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
@@ -532,6 +533,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
     setNotice(toldOf(called, wordsOf("tendies.rename", tendy)))
     return { kind: "renamed" }
+  }
+
+  const named = async (tendy: TendyId, name: string): Promise<void> => {
+    const renamed = await rename(tendy, name)
+    if (renamed.kind === "refused") setRefusal(renamed.why)
   }
 
   const conversation = (tendy: TendyId, started: ReactNode): ReactNode => {

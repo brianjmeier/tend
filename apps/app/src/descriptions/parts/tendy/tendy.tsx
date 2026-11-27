@@ -12,6 +12,7 @@ import { useSeats, type Seat } from "../../seats"
 import { useFrame } from "../../frame-state"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
+import { NameInPlace } from "../../../rename/name-in-place"
 import { useShellOver } from "../shell/shell"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
@@ -86,7 +87,9 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
       {talking && seats.talk !== null ? <Talk here={here} talk={seats.talk} onAway={away} /> : null}
       <Sprite palette={here.who.palette} size="seated" pose={faceOf(here.tendy.state).pose} ahead={null} />
       <div className="flex min-w-0 flex-col @max-[720px]/shell:flex-1 @max-[720px]/shell:basis-32">
-        <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{here.tendy.name}</b>
+        <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">
+          <NameInPlace name={here.tendy.name} onName={(name) => void live.act({ kind: "name", tendy: here.tendy.id, name })} />
+        </b>
         <span className="text-meta text-muted">{here.who.role}</span>
       </div>
       {talk && !talking && seats.talk !== null ? (
