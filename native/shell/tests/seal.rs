@@ -181,8 +181,8 @@ struct Framing {
 }
 
 impl Framing {
-    fn of(framed: &[Framed], key: &str, code: String) -> Framing {
-        let frames = format!("const KEY = {};\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
+    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool) -> Framing {
+        let frames = format!("const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
         Framing { frames, code }
     }
 }
@@ -454,7 +454,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
         .expect("the shell's app is built");
     app.set_activation_policy(ActivationPolicy::Prohibited);
     let key = app.handle().invoke_key().to_owned();
-    drop(framing.set(Framing::of(&frames(net, udp, &key), &key, code)));
+    drop(framing.set(Framing::of(&frames(net, udp, &key), &key, code, !overlaid)));
     let handle = app.handle().clone();
     let held: Arc<Mutex<Option<(Result<String, String>, Vec<String>)>>> = Arc::default();
     let holding = Arc::clone(&held);

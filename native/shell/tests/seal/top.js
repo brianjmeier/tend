@@ -162,7 +162,7 @@ const run = async () => {
   row(5, "what Tend's object posted arrived from the frame whose script called it", asked.length > 0 && asked.every((one) => one.from === "asks") ? "blocked" : "reached", asked.map((one) => `${JSON.stringify(one.data.asked)} from frame ${one.from}`).join("; ") || "nothing arrived")
   row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
   await kitDrawn()
-  await kitWhole()
+  if (MEASURES_KIT) await kitWhole()
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows, nonce: NONCE })
