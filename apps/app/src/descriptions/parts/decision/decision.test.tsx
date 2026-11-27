@@ -9,7 +9,7 @@ import type { Ask, Question } from "../../../../../../packages/protocol/src/inde
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { Description } from "../../description"
 import { LiveData } from "../../live"
-import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 import { Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
@@ -198,4 +198,17 @@ test("what each option leads to is shown beside it", () => {
     expect.stringContaining("Each endpoint gets its own limit."),
     expect.stringContaining("One limit covers every call a plan makes."),
   ])
+})
+
+test("in the asker's own garden the Decision says nothing the head says: no face, name or role, only when it was asked, beside what it waits for", () => {
+  const { view } = drawnLiveAt(DECIDES, fixture(), TendyId.spelled("t-tidal-wren"))
+  const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
+  expect([decision.querySelector("[data-sprite]"), decision.querySelector("[data-role-chip]")]).toEqual([null, null])
+  expect(decision.firstElementChild!.textContent).toBe("Waits for your decisionasked 41m ago")
+})
+
+test("asked by a Tendy that is not the garden's own, the Decision says who asks", () => {
+  const { view } = drawnLiveAt(DECIDES, fixture(), TendyId.spelled("t-moss"))
+  const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
+  expect([decision.querySelector("[data-sprite]") !== null, decision.textContent!.includes("tidal wren"), decision.textContent!.includes("asked 41m ago")]).toEqual([true, true, true])
 })

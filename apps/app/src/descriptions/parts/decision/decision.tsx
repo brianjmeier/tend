@@ -147,8 +147,17 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   return (
     <CardFace stop={false}>
       <section aria-labelledby={heading} className="@container/decision flex w-full min-w-0 flex-col gap-3" onKeyDown={onKeyDown}>
-        <Asker view={view} />
-        <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
+        {view.who.id === live.here ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
+            <span className="text-meta text-muted">asked {view.at} ago</span>
+          </div>
+        ) : (
+          <>
+            <Asker view={view} />
+            <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
+          </>
+        )}
         <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
           {view.title}
         </h3>
