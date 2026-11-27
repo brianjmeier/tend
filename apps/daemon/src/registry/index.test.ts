@@ -553,4 +553,30 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
       ["peeker", GARDENER],
     ] as never)
   })
+
+  test("two entries of yours with one id are both refused naming both and a third serves; one of yours with the id of one Tend ships, or one the daemon provides, is refused and Tend's serves", async () => {
+    const proxy = { ...shelf, id: ToolkitId.spelled("proxy"), name: "Proxy" }
+    const { files, load } = await planted({
+      ...SHIPPED_CODE,
+      "/mine/toolkits/one.ts": { default: { ...lit, id: ToolkitId.spelled("twin"), name: "One" } },
+      "/mine/toolkits/two/index.ts": { default: { ...lit, id: ToolkitId.spelled("twin"), name: "Two" } },
+      "/mine/toolkits/lamp.ts": { default: lit },
+      "/mine/toolkits/shelf.ts": { default: { ...shelf, name: "My shelf" } },
+      "/mine/toolkits/proxy.ts": { default: proxy },
+      "/mine/roles/gardener.ts": { default: bare(GARDENER, ["lamp.light"]) },
+    })
+    const loaded = await loadRegistry(files, load, ["/code", "/mine"], [proxy])
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    expect([loaded.refused.map((one) => [one.name, one.why]), loaded.registry.toolkits().map((toolkit) => toolkit.name), loaded.registry.listing(RoleId.spelled(GARDENER)).map((one) => one.call)]).toEqual([
+      [
+        ["roles/gardener.ts", "has the id gardener, as a role of Tend's own does: give it an id of its own"],
+        ["toolkits/one.ts", "toolkits/one.ts and toolkits/two both have the id twin: give each an id of its own"],
+        ["toolkits/proxy.ts", "has the id proxy, as a toolkit the daemon provides does: give it an id of its own"],
+        ["toolkits/shelf.ts", "has the id shelf, as a toolkit of Tend's own does: give it an id of its own"],
+        ["toolkits/two", "toolkits/one.ts and toolkits/two both have the id twin: give each an id of its own"],
+      ],
+      ["Board", "Lamp", "Proxy", "Shelf"],
+      [],
+    ] as never)
+  })
 })
