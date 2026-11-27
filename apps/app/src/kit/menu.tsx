@@ -15,8 +15,9 @@ export type MenuItem =
   | { readonly kind: "marked"; readonly label: string; readonly mark: ReactNode; readonly chosen: boolean; readonly onSelect: () => void }
   | { readonly kind: "verb"; readonly label: string; readonly icon: IconName; readonly keys: string | null; readonly enabled: boolean; readonly onSelect: () => void }
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
+  | { readonly kind: "checked"; readonly label: string; readonly checked: boolean; readonly onSelect: () => void }
 
-export type MenuEntry = MenuItem | { readonly kind: "separator" }
+export type MenuEntry = MenuItem | { readonly kind: "separator" } | { readonly kind: "group"; readonly label: string; readonly items: readonly MenuItem[] }
 
 const offered = (item: MenuItem): boolean => item.kind !== "choice" || item.options.length > 0
 
@@ -69,6 +70,20 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
       {items.map((item, index) => {
         if (item.kind === "separator") return <BaseMenu.Separator key={index} className="mx-[6px] my-1 h-px bg-line" />
         if (item.kind === "choice") return <ChoiceRow key={index} item={item} />
+        if (item.kind === "group")
+          return (
+            <BaseMenu.Group key={index}>
+              <BaseMenu.GroupLabel className="break-words px-[10px] pb-1 pt-1.5 text-eyebrow uppercase text-faint">{item.label}</BaseMenu.GroupLabel>
+              <MenuRows items={item.items} />
+            </BaseMenu.Group>
+          )
+        if (item.kind === "checked")
+          return (
+            <BaseMenu.CheckboxItem key={index} title={item.label} checked={item.checked} closeOnClick={false} onCheckedChange={item.onSelect} className={cx(ITEM, "text-ink")}>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+              {item.checked ? <Icon name="check" size={13} /> : null}
+            </BaseMenu.CheckboxItem>
+          )
         if (item.kind === "note")
           return (
             <BaseMenu.Item key={index} disabled className={NOTE}>

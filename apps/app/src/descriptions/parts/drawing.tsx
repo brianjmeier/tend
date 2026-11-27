@@ -21,7 +21,7 @@ export type Pressing<S extends z.ZodObject> = (action: ActionKey<S>) => Acting
 
 export type Setter<S extends z.ZodObject> = (action: ActionKey<S>) => Setting
 
-export type Kept<P extends Part> = { readonly props: PropsOf<P>; readonly drawn: ReactNode; readonly press: Pressing<P["props"]> }
+export type Kept<P extends Part> = { readonly props: PropsOf<P>; readonly drawn: ReactNode; readonly press: Pressing<P["props"]>; readonly set: Setter<P["props"]> }
 
 export type Given<S extends z.ZodObject> = {
   readonly props: z.infer<S>
@@ -95,7 +95,7 @@ export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<
           const childTold = placed === null || placed.part !== child.name || !heldBy(part.holds, one) ? null : toldIn(child, placed.props)
           if (placed === null || childTold === null) return []
           const there: Each = { part: child, props: placed.props, told: childTold }
-          return [{ props: placed.props as PropsOf<P>, drawn: renderNode([one]), press: (action: string) => acts.press(there, action) }]
+          return [{ props: placed.props as PropsOf<P>, drawn: renderNode([one]), press: (action: string) => acts.press(there, action), set: (action: string) => acts.set(there, action) }]
         })
       return <Draw key={fieldOf(here)} props={props} held={held} kept={kept} press={(action) => acts.press(here, action)} set={(action) => acts.set(here, action)} />
     },

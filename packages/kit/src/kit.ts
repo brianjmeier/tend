@@ -66,8 +66,12 @@ import { TimeField } from "./parts/timefield/timefield"
 import { MomentField } from "./parts/momentfield/momentfield"
 import { LongText } from "./parts/longtext/longtext"
 import { FolderPick } from "./parts/folderpick/folderpick"
+import { MenuNote } from "./parts/menunote/menunote"
+import { MenuCheck } from "./parts/menucheck/menucheck"
+import { MenuGroup } from "./parts/menugroup/menugroup"
+import { GroupedMenu } from "./parts/groupedmenu/groupedmenu"
 
-const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick] as const
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, GroupedMenu] as const
 
 export type PartName = (typeof PARTS)[number]["name"]
 

@@ -65,3 +65,28 @@ describe("a menu taller than the room it has", () => {
     expect(bounded(view.getByRole("menu", { name: "Line" }))).toEqual([true, true])
   })
 })
+
+describe("a menu with notes, groups and checks", () => {
+  test("a group is named by its heading, a checked item says it is checked, and a note is a line nobody presses", async () => {
+    const chosen: string[] = []
+    const items: readonly MenuEntry[] = [
+      { kind: "group", label: "Boards of reviewer", items: [
+        { kind: "checked", label: "Reviews", checked: true, onSelect: () => chosen.push("reviews") },
+        { kind: "checked", label: "Inbox", checked: false, onSelect: () => chosen.push("inbox") },
+      ] },
+      { kind: "note", label: "A role with no boards starts with none." },
+    ]
+    const view = render(<PressMenu kind="quiet" items={items} label="Boards" menuLabel="Boards" word="Boards" glyph={<Icon name="list" size={14} />} width={260} />)
+    await opened(view.getByRole("button", { name: "Boards" }))
+    const menu = view.getByRole("menu", { name: "Boards" })
+    const group = within(menu).getByRole("group", { name: "Boards of reviewer" })
+    const checks = within(group).getAllByRole("menuitemcheckbox")
+    expect(checks.map((one) => [one.textContent, one.getAttribute("aria-checked")])).toEqual([
+      ["Reviews", "true"],
+      ["Inbox", "false"],
+    ])
+    expect(within(menu).getByText("A role with no boards starts with none.")).toBeTruthy()
+    fireEvent.click(checks[1]!)
+    expect(chosen).toEqual(["inbox"])
+  })
+})

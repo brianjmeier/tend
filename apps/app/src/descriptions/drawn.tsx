@@ -67,6 +67,10 @@ import { DrawnTimeField } from "./parts/timefield/timefield"
 import { DrawnMomentField } from "./parts/momentfield/momentfield"
 import { DrawnLongText } from "./parts/longtext/longtext"
 import { DrawnFolderPick } from "./parts/folderpick/folderpick"
+import { DrawnMenuNote } from "./parts/menunote/menunote"
+import { DrawnMenuCheck } from "./parts/menucheck/menucheck"
+import { DrawnMenuGroup } from "./parts/menugroup/menugroup"
+import { DrawnGroupedMenu } from "./parts/groupedmenu/groupedmenu"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -135,6 +139,10 @@ const DRAWINGS = {
   MomentField: DrawnMomentField,
   LongText: DrawnLongText,
   FolderPick: DrawnFolderPick,
+  MenuNote: DrawnMenuNote,
+  MenuCheck: DrawnMenuCheck,
+  MenuGroup: DrawnMenuGroup,
+  GroupedMenu: DrawnGroupedMenu,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })
