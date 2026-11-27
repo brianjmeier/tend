@@ -351,7 +351,7 @@ describe("a tab's menu", () => {
     expect(shownIn(panes()[0]!)).toBe("moss")
   })
 
-  test("Close tab closes the tab it was opened on, not the one shown; Close others keeps the clicked tab and Home, and shows the clicked tab", async () => {
+  test("Close tab closes the tab it was opened on, not the one shown; Close others keeps only the clicked tab and shows it", async () => {
     mounted(workspaceText(wide))
     await ready()
     await pick(await menuOf(tabNamed(panes()[0]!, "moss")), /^Close tab/)
@@ -359,11 +359,11 @@ describe("a tab's menu", () => {
     expect(shownIn(panes()[0]!)).toBe("Home")
     fireEvent.click(tabNamed(panes()[0]!, "juniper"))
     await pick(await menuOf(tabNamed(panes()[0]!, "fern")), /Close others/)
-    expect(tabsIn(panes()[0]!)).toEqual(["Home", "fern"])
+    expect(tabsIn(panes()[0]!)).toEqual(["fern"])
     expect(shownIn(panes()[0]!)).toBe("fern")
   })
 
-  test("Home stays whatever is pressed: Home alone draws no strip to close it from, and Close all leaves Home", async () => {
+  test("no tab is permanent: Home alone draws no strip to close it from, Close others closes Home too, and Close all leaves one tab showing Home", async () => {
     mounted(null)
     await ready()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
@@ -372,12 +372,12 @@ describe("a tab's menu", () => {
     await ready()
     fireEvent.click(gardenLine(MOSS))
     const menu = await menuOf(tabNamed(panes()[0]!, "moss"))
-    expect(offRows(menu)).toEqual(["Close others", "Close to the right"])
+    expect(offRows(menu)).toEqual(["Close to the right"])
     await pick(menu, /Close all/)
     expect(tabsIn(panes()[0]!)).toEqual(["Home"])
   })
 
-  test("Close all in one of two panes closes that pane, carrying Home to the one left", async () => {
+  test("Close all in one of two panes closes that pane and what it held", async () => {
     mounted(withTabs(MOSS_TAB))
     await ready()
     fireEvent.click(gardenLine(MOSS))
@@ -387,7 +387,7 @@ describe("a tab's menu", () => {
     expect(offRows(lone)).toEqual(["Close others", "Close to the right", "Close all"])
     await key(document.body, "Escape")
     await pick(await menuOf(tabNamed(panes()[0]!, "Home")), /Close all/)
-    expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
+    expect(panes().map(tabsIn)).toEqual([["moss"]])
   })
 })
 

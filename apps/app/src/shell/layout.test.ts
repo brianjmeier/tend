@@ -86,14 +86,17 @@ describe("tabs", () => {
     expect(focus(back)).toBe("tendy:moss")
   })
 
-  test("closing the shown tab shows the first one left; Home and the last tab of all never close", () => {
+  test("closing the shown tab shows the first one left; Home closes like any tab, and closing the last tab of all leaves Home", () => {
     const open = opened(opened(workspaceOf([HOME], HOME), MOSS), FERN)
     const closed = closedIn(open, open.focus, FERN)
     expect(shown(closed)).toEqual([["home", "tendy:moss"]])
     expect(focus(closed)).toBe("home")
-    expect(closedIn(closed, closed.focus, HOME)).toBe(closed)
+    expect(shown(closedIn(closed, closed.focus, HOME))).toEqual([["tendy:moss"]])
     const alone = workspaceOf([MOSS], MOSS)
-    expect(closedIn(alone, alone.focus, MOSS)).toBe(alone)
+    const left = closedIn(alone, alone.focus, MOSS)
+    expect([shown(left), focus(left)]).toEqual([[["home"]], "home"])
+    const home = workspaceOf([HOME], HOME)
+    expect(closedIn(home, home.focus, HOME)).toBe(home)
   })
 
   test("next and previous step through the focused pane's tabs and wrap", () => {
@@ -101,6 +104,11 @@ describe("tabs", () => {
     expect(focus(tabStepped(open, 1))).toBe("home")
     expect(focus(tabStepped(open, -1))).toBe("tendy:moss")
     expect(focus(tabStepped(tabStepped(open, 1), 1))).toBe("tendy:moss")
+  })
+
+  test("a tab closed everywhere that was the only one left leaves Home", () => {
+    const alone = workspaceOf([MOSS], MOSS)
+    expect(shown(closedEverywhere(alone, MOSS))).toEqual([["home"]])
   })
 
   test("a tab closed everywhere leaves every pane that held it", () => {
@@ -113,17 +121,17 @@ describe("tabs", () => {
 describe("a tab's menu", () => {
   const wide = (): Workspace => opened(opened(opened(opened(workspaceOf([HOME], HOME), MOSS), FERN), REED), SETTINGS)
 
-  test("Close others keeps the clicked tab and Home, and shows the clicked tab; a tab alone changes nothing", () => {
+  test("Close others keeps only the clicked tab, Home included in what closes, and shows it; a tab alone changes nothing", () => {
     const open = wide()
     const kept = othersClosed(open, open.focus, FERN)
-    expect(shown(kept)).toEqual([["home", "tendy:fern"]])
+    expect(shown(kept)).toEqual([["tendy:fern"]])
     expect(focus(kept)).toBe("tendy:fern")
     const home = othersClosed(open, open.focus, HOME)
     expect(shown(home)).toEqual([["home"]])
     const alone = workspaceOf([MOSS], MOSS)
     expect(othersClosed(alone, alone.focus, MOSS)).toBe(alone)
     const homeAndOne = opened(workspaceOf([HOME], HOME), MOSS)
-    expect(othersClosed(homeAndOne, homeAndOne.focus, MOSS)).toBe(homeAndOne)
+    expect(shown(othersClosed(homeAndOne, homeAndOne.focus, MOSS))).toEqual([["tendy:moss"]])
   })
 
   test("Close to the right keeps the clicked tab and those before it; the active tab stays when it survives", () => {
@@ -137,26 +145,26 @@ describe("a tab's menu", () => {
     expect(rightClosed(last, last.focus, SETTINGS)).toBe(last)
   })
 
-  test("Close to the right keeps Home even when it stands to the right", () => {
+  test("Close to the right closes Home too when it stands to the right", () => {
     const open = movedInto(wide(), { tab: HOME, from: 1 }, 1, null)
     expect(shown(open)).toEqual([["tendy:moss", "tendy:fern", "tendy:reed", "settings", "home"]])
-    expect(shown(rightClosed(open, open.focus, MOSS))).toEqual([["tendy:moss", "home"]])
+    expect(shown(rightClosed(open, open.focus, MOSS))).toEqual([["tendy:moss"]])
   })
 
   test("the edits touch only the pane they were asked of, and focus it", () => {
     const panes = twoPanes()
     const [left, right] = leaves(panes.panes)
     const kept = othersClosed(panes, left!.id, MOSS)
-    expect(shown(kept)).toEqual([["home", "tendy:moss"], ["tendy:fern"]])
+    expect(shown(kept)).toEqual([["tendy:moss"], ["tendy:fern"]])
     expect(kept.focus).toBe(left!.id)
     expect(othersClosed(panes, right!.id, FERN)).toBe(panes)
   })
 
-  test("Close all closes the pane when there are others, carrying Home over; in the last pane it keeps Home alone", () => {
+  test("Close all closes the pane when there are others; in the last pane it leaves one tab showing Home", () => {
     const panes = twoPanes()
     const [left, right] = leaves(panes.panes)
     expect(shown(allClosed(panes, right!.id))).toEqual([["home", "tendy:moss", "tendy:fern"]])
-    expect(shown(allClosed(panes, left!.id))).toEqual([["home", "tendy:fern"]])
+    expect(shown(allClosed(panes, left!.id))).toEqual([["tendy:fern"]])
     const open = wide()
     const one = allClosed(open, open.focus)
     expect(shown(one)).toEqual([["home"]])
@@ -164,9 +172,10 @@ describe("a tab's menu", () => {
     expect(allClosed(one, one.focus)).toBe(one)
   })
 
-  test("Close all in a last pane without Home changes nothing", () => {
+  test("Close all in a last pane without Home leaves Home", () => {
     const window = opened(workspaceOf([MOSS], MOSS), FERN)
-    expect(allClosed(window, window.focus)).toBe(window)
+    const closed = allClosed(window, window.focus)
+    expect([shown(closed), focus(closed)]).toEqual([[["home"]], "home"])
   })
 })
 
@@ -195,14 +204,14 @@ describe("panes", () => {
     expect(focusedAt(three, 5)).toBe(three)
   })
 
-  test("closing a pane gives its space back to its neighbour and carries Home there if it held it", () => {
+  test("closing a pane gives its space back to its neighbour, and what it held goes with it", () => {
     const panes = twoPanes()
     const [left, right] = leaves(panes.panes)
     const rightGone = paneClosed(panes, right!.id)
     expect(rightGone.panes.kind).toBe("leaf")
     expect(shown(rightGone)).toEqual([["home", "tendy:moss", "tendy:fern"]])
     const leftGone = paneClosed(panes, left!.id)
-    expect(shown(leftGone)).toEqual([["home", "tendy:fern"]])
+    expect(shown(leftGone)).toEqual([["tendy:fern"]])
     expect(paneClosed(leftGone, leftGone.focus)).toBe(leftGone)
   })
 
@@ -299,6 +308,17 @@ describe("back and forward", () => {
     const panes = splitDone(split(back, "right", ROOMY))
     expect(walked(panes, -1, always)).toBe(panes)
     expect(focus(walked(focusedAt(panes, 0), -1, always))).toBe("tendy:moss")
+  })
+
+  test("between gardens, back and forward step in place, the mirror of stepping in: no tab is added", () => {
+    const into = steppedTo(steppedTo(workspaceOf([HOME], HOME), MOSS), FERN)
+    expect(shown(into)).toEqual([["tendy:fern"]])
+    const back = walked(into, -1, always)
+    expect([shown(back), focus(back)]).toEqual([[["tendy:moss"]], "tendy:moss"])
+    const home = walked(back, -1, always)
+    expect([shown(home), focus(home)]).toEqual([[["home"]], "home"])
+    const forward = walked(home, 1, always)
+    expect([shown(forward), focus(forward)]).toEqual([[["tendy:moss"]], "tendy:moss"])
   })
 
   test("a Tendy that is gone is walked past", () => {

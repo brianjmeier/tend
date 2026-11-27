@@ -66,7 +66,7 @@ export const leafIn = (workspace: Workspace, id: PaneId): Leaf | null => leaves(
 
 export const focusedLeaf = (workspace: Workspace): Leaf => leafIn(workspace, workspace.focus) ?? leaves(workspace.panes)[0]!
 
-export const closable = (workspace: Workspace, tab: Subject): boolean => tab.kind !== "home" && tabsOf(workspace).length > 1
+export const closable = (workspace: Workspace, tab: Subject): boolean => tab.kind !== "home" || tabsOf(workspace).length > 1
 
 type Edit = (leaf: Leaf) => Panes | null
 
@@ -128,13 +128,20 @@ export const steppedTo = (workspace: Workspace, tab: Subject): Workspace => {
 export const openedIn = (workspace: Workspace, id: PaneId, tab: Subject, before: Subject | null): Workspace =>
   editing(workspace, (leaf) => (leaf.id === id ? placed(leaf, tab, before) : leaf), id)
 
+const lastLeft = (workspace: Workspace, id: PaneId, tab: Subject): Workspace | null => {
+  const leaf = leafIn(workspace, id)
+  if (leaf === null || leaves(workspace.panes).length > 1 || leaf.tabs.length !== 1 || !holds(leaf, tab)) return null
+  return editing(workspace, (each) => (each.id === id ? visit({ ...each, tabs: [HOME] }, HOME) : each), id)
+}
+
 export const closedIn = (workspace: Workspace, id: PaneId, tab: Subject): Workspace => {
   if (!closable(workspace, tab)) return workspace
-  return editing(workspace, (leaf) => (leaf.id === id ? withoutTab(leaf, tab) : leaf), workspace.focus)
+  return lastLeft(workspace, id, tab) ?? editing(workspace, (leaf) => (leaf.id === id ? withoutTab(leaf, tab) : leaf), workspace.focus)
 }
 
 export const closedEverywhere = (workspace: Workspace, tab: Subject): Workspace => {
   if (!closable(workspace, tab)) return workspace
+  if (tabsOf(workspace).every((each) => sameTab(each, tab))) return editing(workspace, (leaf) => (leaf.id === workspace.focus ? visit({ ...leaf, tabs: [HOME] }, HOME) : null), workspace.focus)
   return editing(workspace, (leaf) => withoutTab(leaf, tab), workspace.focus)
 }
 
@@ -152,17 +159,19 @@ const shownOr = (leaf: Leaf, tabs: readonly Subject[], tab: Subject): Leaf => {
 }
 
 export const othersClosed = (workspace: Workspace, id: PaneId, tab: Subject): Workspace =>
-  keptIn(workspace, id, (leaf) => (holds(leaf, tab) ? shownOr(leaf, leaf.tabs.filter((each) => sameTab(each, tab) || each.kind === "home"), tab) : leaf))
+  keptIn(workspace, id, (leaf) => (holds(leaf, tab) ? shownOr(leaf, leaf.tabs.filter((each) => sameTab(each, tab)), tab) : leaf))
 
 export const rightClosed = (workspace: Workspace, id: PaneId, tab: Subject): Workspace =>
   keptIn(workspace, id, (leaf) => {
     const at = leaf.tabs.findIndex((each) => sameTab(each, tab))
-    return at === -1 ? leaf : shownOr(leaf, leaf.tabs.filter((each, index) => index <= at || each.kind === "home"), tab)
+    return at === -1 ? leaf : shownOr(leaf, leaf.tabs.filter((_, index) => index <= at), tab)
   })
 
 export const allClosed = (workspace: Workspace, id: PaneId): Workspace => {
   if (leaves(workspace.panes).length > 1) return paneClosed(workspace, id)
-  return keptIn(workspace, id, (leaf) => (holds(leaf, HOME) ? shownOr(leaf, [HOME], HOME) : leaf))
+  const leaf = leafIn(workspace, id)
+  if (leaf === null || (leaf.tabs.length === 1 && holds(leaf, HOME))) return workspace
+  return editing(workspace, (each) => (each.id === id ? visit({ ...each, tabs: [HOME] }, HOME) : each), id)
 }
 
 export const paneClosed = (workspace: Workspace, id: PaneId): Workspace => {
@@ -170,12 +179,7 @@ export const paneClosed = (workspace: Workspace, id: PaneId): Workspace => {
   if (all.length < 2) return workspace
   const at = all.findIndex((leaf) => leaf.id === id)
   const next = all[at === 0 ? 1 : at - 1]!
-  const homeless = all[at]?.tabs.some((tab) => tab.kind === "home") === true
-  return editing(workspace, (leaf) => {
-    if (leaf.id === id) return null
-    if (homeless && leaf.id === next.id) return { ...leaf, tabs: [HOME, ...leaf.tabs] }
-    return leaf
-  }, next.id)
+  return editing(workspace, (leaf) => (leaf.id === id ? null : leaf), next.id)
 }
 
 export const focusedAt = (workspace: Workspace, index: number): Workspace => {
@@ -192,6 +196,12 @@ export const tabStepped = (workspace: Workspace, delta: 1 | -1): Workspace => {
   return activated(workspace, leaf.id, next)
 }
 
+const walkedTabs = (leaf: Leaf, entry: Subject): readonly Subject[] => {
+  if (holds(leaf, entry)) return leaf.tabs
+  if (isGarden(entry) && isGarden(leaf.active)) return leaf.tabs.map((each) => (sameTab(each, leaf.active) ? entry : each))
+  return [...leaf.tabs, entry]
+}
+
 export const walked = (workspace: Workspace, delta: -1 | 1, live: (tab: Subject) => boolean): Workspace => {
   const leaf = focusedLeaf(workspace)
   const step = stepped(leaf.trail, delta, live)
@@ -200,8 +210,7 @@ export const walked = (workspace: Workspace, delta: -1 | 1, live: (tab: Subject)
     workspace,
     (each) => {
       if (each.id !== leaf.id) return each
-      const tabs = holds(each, step.entry) ? each.tabs : [...each.tabs, step.entry]
-      return { ...each, tabs, active: step.entry, trail: step.trail }
+      return { ...each, tabs: walkedTabs(each, step.entry), active: step.entry, trail: step.trail }
     },
     leaf.id,
   )
