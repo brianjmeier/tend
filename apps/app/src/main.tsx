@@ -164,6 +164,10 @@ const scroll: Scroll = {
     return () => observer.disconnect()
   },
   width: (element) => element.getBoundingClientRect().width,
+  size: (element) => {
+    const box = element.getBoundingClientRect()
+    return { width: box.width, height: box.height }
+  },
 }
 
 const visibility: Visibility = {

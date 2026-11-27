@@ -24,6 +24,7 @@ export const fakeScroll = (): FakeScroll => {
     shown: [],
     wide: 640,
     width: () => fake.wide,
+    size: () => ({ width: fake.wide, height: 0 }),
     anchor: () => fake.at,
     hold: (_log, anchor) => {
       fake.held.push(anchor)

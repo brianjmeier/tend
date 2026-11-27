@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 
 import type { Control, From, Json, ListControl, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
@@ -9,6 +9,8 @@ import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { EmptyState, FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Recents } from "../kit/route-picker"
+import type { Measure } from "../kit/measure"
+import { useScroll } from "../transcript/scroll"
 import type { ViewerClock } from "../transcript/turn-time"
 import { groupsOf, isHere, shown, shownItems, type Shown } from "./edits"
 import { FallbackMaps, MODELS_LADDERS } from "./fallbacks"
@@ -206,12 +208,14 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
 function FallbackSetting({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
   const { setting } = listed
   const maps = shownItems(listed, state.edits.get(setting.id), place.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, place.here) ? null : fromWords(item.from, place) }))
+  const scroll = useScroll()
+  const measure = useMemo((): Measure => ({ size: scroll.size, resized: scroll.resized }), [scroll])
   return (
     <div data-setting={setting.id}>
       <div className={ROW}>
         <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
       </div>
-      <FallbackMaps maps={maps} offers={{ picks, machines: place.machines, roles: place.roles, gardens: place.gardens }} picker={{ now: place.now, viewer: place.viewer, recents: place.recents }} write={(own) => state.save(setting, own)} />
+      <FallbackMaps maps={maps} offers={{ picks, machines: place.machines, roles: place.roles, gardens: place.gardens }} picker={{ now: place.now, viewer: place.viewer, recents: place.recents }} measure={measure} write={(own) => state.save(setting, own)} />
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )

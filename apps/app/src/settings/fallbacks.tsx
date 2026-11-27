@@ -3,6 +3,7 @@ import { useCallback, useState, type ReactNode } from "react"
 import { appliesClash, SettingId, type CardId, type Json, type MapApplies, type ModelTarget, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
+import type { Measure } from "../kit/measure"
 import type { MenuEntry } from "../kit/menu"
 import { IconButton, Press, pressClass, TYPED } from "../kit/primitives"
 import { kindIn, ProgramMark } from "../kit/program-mark"
@@ -42,7 +43,6 @@ import {
 import { Opener, useFocusBack } from "./focus-back"
 import { allPicks, type MachinePicks } from "./machine-picks"
 import { MapDrawing, type CanvasCard, type CanvasLine, type DrawActs, type Drawing } from "./map-canvas"
-import { restoreGutter } from "./map-layout"
 import { Note } from "./note"
 import { MARK } from "./row"
 
@@ -58,7 +58,7 @@ export type KeptMap = { readonly value: Json; readonly keptAbove: string | null 
 
 export type MapOffers = { readonly picks: MachinePicks; readonly machines: Machines; readonly roles: readonly Choice<RoleId>[]; readonly gardens: readonly Choice<TendyId>[] }
 
-export type FallbackMapsProps = { readonly maps: readonly KeptMap[]; readonly offers: MapOffers; readonly picker: PickerHost; readonly write: Write }
+export type FallbackMapsProps = { readonly maps: readonly KeptMap[]; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly write: Write }
 
 type Kind = ShownItem["kind"]
 
@@ -429,7 +429,7 @@ function NameField({ value, onCommit }: { readonly value: string; readonly onCom
 
 type MapRowData = { readonly map: ShownItem; readonly at: number | null; readonly keptAbove: string | null; readonly inexact: string | null; readonly clash: string | null }
 
-type RowProps = { readonly row: MapRowData; readonly offers: MapOffers; readonly picker: PickerHost; readonly seen: Seen; readonly save: (at: number, next: ShownItem | null) => Promise<Notice | null> }
+type RowProps = { readonly row: MapRowData; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly save: (at: number, next: ShownItem | null) => Promise<Notice | null> }
 
 const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
@@ -441,12 +441,12 @@ const cardMenu = (move: (() => void) | null, own: readonly MenuEntry[], connect:
   { kind: "danger", label: "Remove", icon: "trash", onSelect: remove },
 ]
 
-function MapRow({ row, offers, picker, seen, save }: RowProps) {
+function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const { map, at } = row
   const [notice, setNotice] = useState<Notice | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
-  const [listed, setListed] = useState(false)
-  const onWidth = useCallback((next: boolean) => setListed(next), [])
+  const [gutters, setGutters] = useState<ReadonlyMap<CardId, number> | null>(null)
+  const onGutters = useCallback((next: ReadonlyMap<CardId, number> | null) => setGutters(next), [])
   const editable = at !== null
   const written = async (next: ShownItem | null): Promise<void> => {
     if (at === null) return
@@ -535,8 +535,8 @@ function MapRow({ row, offers, picker, seen, save }: RowProps) {
       <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
         {editable ? <NameField value={map.name} onCommit={(next) => void written({ ...map, name: next as never })} /> : <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{map.name}</span>}
         <span className="flex-1" />
-        {!editable || map.cards.length < 2 || listed ? null : (
-          <button type="button" aria-label={`Tidy ${map.name}`} className={pressClass("ghost")} onClick={() => void written(tidy(map, (id) => restoreGutter(restoreOf(map, id))))}>
+        {!editable || map.cards.length < 2 || gutters === null ? null : (
+          <button type="button" aria-label={`Tidy ${map.name}`} className={pressClass("ghost")} onClick={() => void written(tidy(map, (id) => gutters.get(id) ?? 0))}>
             <Icon name="shapes" size={14} />
             Tidy
           </button>
@@ -547,7 +547,7 @@ function MapRow({ row, offers, picker, seen, save }: RowProps) {
       {map.start === null && map.cards.length > 0 ? <p className="m-0 pt-1 text-meta text-red">No card starts this map</p> : null}
       {row.clash === null ? null : <Note notice={{ tone: "error", words: row.clash }} />}
       {row.inexact === null ? null : <Note notice={{ tone: "info", words: `Read from the ladder ${map.name}: ${row.inexact}. Check it.` }} />}
-      <MapDrawing drawing={drawing} acts={acts} onWidth={onWidth} />
+      <MapDrawing drawing={drawing} acts={acts} measure={measure} onGutters={onGutters} />
       {panel?.kind === "connect" ? (
         <ConnectPanel
           map={map}
@@ -712,7 +712,7 @@ const mapsIn = (items: readonly Json[]): readonly ShownItem[] =>
     return read.kind === "decoded" ? read.value.maps : []
   })
 
-function Group({ kind, rows, offers, picker, seen, everythingTaken, save, add }: { readonly kind: Kind; readonly rows: readonly MapRowData[]; readonly offers: MapOffers; readonly picker: PickerHost; readonly seen: Seen; readonly everythingTaken: boolean; readonly save: RowProps["save"]; readonly add: (map: ShownItem) => Promise<Notice | null> }) {
+function Group({ kind, rows, offers, picker, measure, seen, everythingTaken, save, add }: { readonly kind: Kind; readonly rows: readonly MapRowData[]; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly everythingTaken: boolean; readonly save: RowProps["save"]; readonly add: (map: ShownItem) => Promise<Notice | null> }) {
   const [adding, setAdding] = useState(false)
   const { root, backTo } = useFocusBack()
   const close = (): void => {
@@ -724,7 +724,7 @@ function Group({ kind, rows, offers, picker, seen, everythingTaken, save, add }:
       <p className="m-0 pb-1 text-meta font-medium text-muted">{KIND_WORDS[kind]}</p>
       <ul className="m-0 list-none p-0">
         {rows.map((row) => (
-          <MapRow key={`${row.at ?? "above"}-${row.map.name}`} row={row} offers={offers} picker={picker} seen={seen} save={save} />
+          <MapRow key={`${row.at ?? "above"}-${row.map.name}`} row={row} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />
         ))}
       </ul>
       {adding ? (
@@ -754,7 +754,7 @@ function Group({ kind, rows, offers, picker, seen, everythingTaken, save, add }:
   )
 }
 
-export function FallbackMaps({ maps, offers, picker, write }: FallbackMapsProps): ReactNode {
+export function FallbackMaps({ maps, offers, picker, measure, write }: FallbackMapsProps): ReactNode {
   const offered = allPicks(offers.picks)
   const entries = entriesOf(offered)
   const { read, own } = readRows(maps)
@@ -779,7 +779,7 @@ export function FallbackMaps({ maps, offers, picker, write }: FallbackMapsProps)
         {read.map((one, index) => (one.kind === "unread" ? <Unread key={index} why={one.why} onRemove={one.at === null ? null : () => void written(own.filter((_, at) => at !== one.at))} /> : null))}
       </ul>
       {(["accounts", "models"] as const).map((kind) => (
-        <Group key={kind} kind={kind} rows={rows.filter((row) => row.map.kind === kind)} offers={offers} picker={picker} seen={seen} everythingTaken={everything(kind)} save={save} add={add} />
+        <Group key={kind} kind={kind} rows={rows.filter((row) => row.map.kind === kind)} offers={offers} picker={picker} measure={measure} seen={seen} everythingTaken={everything(kind)} save={save} add={add} />
       ))}
     </div>
   )
