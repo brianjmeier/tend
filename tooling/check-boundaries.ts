@@ -34,6 +34,38 @@ export const importsOf = (syntax: ts.SourceFile): ImportOf[] => {
   return found
 }
 
+export type RenderRule = "drawings" | "oldDrawing" | "host"
+export type RenderCarried = Readonly<Record<RenderRule, readonly string[]>>
+export const RENDER_CARRIED_FILE = "tooling/render-carried.json"
+
+const RENDER_RULES: readonly RenderRule[] = ["drawings", "oldDrawing", "host"]
+const DESCRIPTIONS = "apps/app/src/descriptions/"
+const HOST = ["apps/app/src/garden-app.tsx", "apps/app/src/frame/frame.ts"]
+const SCREEN_FOLDERS = ["kit", "settings", "health", "archive", "spawn", "rename", "palette", "kit-page", "board"]
+const RENDER_BREAKS: Readonly<Record<RenderRule, (name: string, target: string) => boolean>> = {
+  drawings: (name, target) => target.startsWith(`${DESCRIPTIONS}parts/`) && !name.startsWith(DESCRIPTIONS),
+  oldDrawing: (name, target) => name.startsWith(DESCRIPTIONS) && /^apps\/app\/src\/(board|regions)\//.test(target),
+  host: (name, target) => HOST.includes(name) && SCREEN_FOLDERS.some((folder) => target.startsWith(`apps/app/src/${folder}/`)),
+}
+const RENDER_SAYS: Readonly<Record<RenderRule, string>> = {
+  drawings: `a part's drawing is reached through ${DESCRIPTIONS}drawn.tsx alone`,
+  oldDrawing: "the descriptions draw without the old drawing in apps/app/src/board/ and apps/app/src/regions/",
+  host: `the host and the frame's text import no primitive (apps/app/src/kit/) and no screen's folder (${SCREEN_FOLDERS.filter((folder) => folder !== "kit").join(", ")})`,
+}
+
+const renderCarriedIn = async (root: string, files: BoundaryFilesystem): Promise<RenderCarried> => {
+  const path = resolve(root, RENDER_CARRIED_FILE)
+  const text = await files.readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return JSON.stringify({ drawings: [], oldDrawing: [], host: [] })
+    throw error
+  })
+  const read: unknown = JSON.parse(text)
+  const shaped = typeof read === "object" && read !== null && Object.keys(read).sort().join() === [...RENDER_RULES].sort().join()
+    && RENDER_RULES.every((rule) => { const list: unknown = (read as Record<string, unknown>)[rule]; return Array.isArray(list) && list.every((one) => typeof one === "string") })
+  if (!shaped) throw new Error(`${RENDER_CARRIED_FILE} holds { ${RENDER_RULES.map((rule) => `"${rule}": ["from -> to", ...]`).join(", ")} } and nothing else`)
+  return read as RenderCarried
+}
+
 const CLOUDFLARE_GLOBAL = /^(WebSocketPair|HTMLRewriter|caches|DurableObject\w*)$/
 
 const isMemberName = (node: ts.Node): boolean => {
@@ -111,6 +143,8 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const namesTheAdapter = (specifier: string) => /(^|\/)apps\/relay\/src\/(worker|alarm)(\.ts)?$/.test(specifier)
   const violations: string[] = []
   const graph = new Map<string, string[]>()
+  const carried = await renderCarriedIn(root, files)
+  const crossed: Record<RenderRule, Set<string>> = { drawings: new Set(), oldDrawing: new Set(), host: new Set() }
   for (const file of [...sources, ...runtimeOnly]) {
     const name = relative(root, file)
     const text = await files.readFile(file, "utf8")
@@ -137,6 +171,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (cloudflareAdapter.includes(targetName) && !cloudflareAdapter.includes(name)) violations.push(`${name}: imports ${targetName}, which only Cloudflare runs`)
       if (carriedSdk(name) && targetName.startsWith("packages/kit/")) violations.push(sdkCarries(name, targetName))
       if (isDrawing(name) && kitInside(targetName)) violations.push(drawingTakes(name, targetName))
+      for (const rule of RENDER_RULES) if (RENDER_BREAKS[rule](name, targetName)) crossed[rule].add(`${name} -> ${targetName}`)
       if (name.startsWith("packages/") && targetName.startsWith("apps/")) violations.push(`${name}: shared code imports application ${targetName}`)
       if (name.startsWith("packages/kit/") && targetName.startsWith("packages/renderer/")) violations.push(`${name}: public kit imports application renderer ${targetName}`)
       if (name.startsWith("apps/daemon/") && /^apps\/(desktop|mobile|relay)\//.test(targetName)) violations.push(`${name}: daemon imports another runtime ${targetName}`)
@@ -159,6 +194,11 @@ for (const file of sources) {
   }
   if (!PROGRAM_VOCABULARY_CARRIED.has(name)) violations.push(`${name}: names an agent program's vocabulary (${words.join(", ")}); a program's words belong in its transport adapter`)
 }
+  for (const rule of RENDER_RULES) {
+    const listed = new Set(carried[rule])
+    for (const [from, to] of [...crossed[rule]].filter((one) => !listed.has(one)).map((one) => one.split(" -> "))) violations.push(`${from}: ${RENDER_SAYS[rule]}, and this imports ${to}`)
+    for (const crossing of [...listed].filter((one) => !crossed[rule].has(one))) violations.push(`${RENDER_CARRIED_FILE}: ${rule} lists ${crossing}, which no longer crosses; take it off the list`)
+  }
   const complete = new Set<string>(), active = new Set<string>(), trail: string[] = []
   const visitGraph = (file: string): void => {
     if (active.has(file)) {
