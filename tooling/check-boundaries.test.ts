@@ -355,6 +355,25 @@ test("the render layer's rules: only the registry reaches a part's drawing, the 
   ])
 })
 
+test("the descriptions reach no old drawing through another folder's re-export, exported binding or chain of them", async () => {
+  const root = await tree({
+    ...renderTree,
+    "apps/app/src/relay/relay.ts": `export { GardenBoard } from "../board/board"\n`,
+    "apps/app/src/relay/kept.ts": `import { RoleChip } from "../regions/role-chip"\nexport const Kept = RoleChip\n`,
+    "apps/app/src/relay/far.ts": `export * from "./relay"\n`,
+    "apps/app/src/descriptions/third.ts": `import { GardenBoard } from "../relay/relay"\nexport const third = GardenBoard\n`,
+    "apps/app/src/descriptions/kept.ts": `import { Kept } from "../relay/kept"\nexport const kept = Kept\n`,
+    "apps/app/src/descriptions/far.ts": `import { GardenBoard } from "../relay/far"\nexport const far = GardenBoard\n`,
+  })
+  expect((await check(root)).violations.filter((one) => one.includes(OLD_DRAWING_RULE))).toEqual([
+    `apps/app/src/descriptions/far.ts: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
+    `apps/app/src/descriptions/kept.ts: ${OLD_DRAWING_RULE} apps/app/src/regions/role-chip.tsx`,
+    `apps/app/src/descriptions/parts/head/head.tsx: ${OLD_DRAWING_RULE} apps/app/src/regions/role-chip.tsx`,
+    `apps/app/src/descriptions/parts/region/region.tsx: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
+    `apps/app/src/descriptions/third.ts: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
+  ])
+})
+
 test("a crossing the render layer carries today passes while it is listed, and a listed one that no longer crosses fails until it is taken off", async () => {
   const root = await tree({
     ...renderTree,
