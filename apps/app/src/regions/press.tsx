@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import type { InputField, PressGlyph } from "../../../../packages/protocol/src/index"
 import { sentOf, type GridLine, type OpenFields, type Piece, type PressedOn, type PressShown, type Typed } from "../../../../packages/view/src/index"
-import { failedWhy, unreadWords, type PressAnswer } from "../descriptions/acts"
+import type { PressAnswer } from "../descriptions/acts"
 import { usePresses } from "../descriptions/presses"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, IconButton, LABELLED_PRESS, pressClass } from "../kit/primitives"
@@ -34,11 +34,9 @@ const useFields = (press: PressShown, on: PressedOn): Fields => {
   useEffect(() => {
     if (!asked) return
     let live = true
-    void asking.current({ kind: "readFields", on, press })
-      .catch((error: unknown): OpenFields => ({ kind: "unread", words: unreadWords(press.tool, `the call failed before the daemon answered: ${failedWhy(error)}`) }))
-      .then((read) => {
-        if (live) setFields({ kind: "read", fields: read })
-      })
+    void asking.current({ kind: "readFields", on, press }).then((read) => {
+      if (live) setFields({ kind: "read", fields: read })
+    })
     return () => {
       live = false
     }
@@ -115,7 +113,7 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
     const sendable = sentOf(press, fields.kind === "read" ? fields.fields : { kind: "fields", fields: [] }, typed)
     if (sendable.kind === "unready") return setOutcome({ kind: "refused", words: sendable.words })
     setOutcome({ kind: "pressing" })
-    setOutcome(await ask({ kind: "pressBoard", on, press, input: sendable.input }).catch((error: unknown): PressAnswer => ({ kind: "refused", words: `This press failed before the daemon answered: ${failedWhy(error)}` })))
+    setOutcome(await ask({ kind: "pressBoard", on, press, input: sendable.input }))
   }
   const ran = outcome.kind === "ran"
   return (

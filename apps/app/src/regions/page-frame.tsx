@@ -5,7 +5,7 @@ import { presser, type PressedOn, type PressShown } from "../../../../packages/v
 import { asksOf, scriptedFraming, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
 import { Press as PressButton } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
-import { failedWhy, type TellAnswer } from "../descriptions/acts"
+import type { TellAnswer } from "../descriptions/acts"
 import { usePresses } from "../descriptions/presses"
 import { PressCard } from "./press"
 import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../descriptions/starts"
@@ -123,9 +123,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
       if (!body.tells) return NO_TELLS
       if (telling.current) return TELL_PENDING
       telling.current = true
-      const outcome = await asking.current({ kind: "tellBoard", on, words })
-        .catch((error: unknown): TellAnswer => ({ kind: "refused", why: `The page's words failed before the daemon answered: ${failedWhy(error)}` }))
-        .finally(() => (telling.current = false))
+      const outcome = await asking.current({ kind: "tellBoard", on, words }).finally(() => (telling.current = false))
       setTold(outcome)
       return refusalOf(outcome)
     }

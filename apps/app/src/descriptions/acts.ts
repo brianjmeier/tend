@@ -44,7 +44,4 @@ export type Answering = { readonly [K in keyof Answers]: (question: Question<K>)
 
 export const pressesOf = (send: Send, answering: Answering): Presses => ({ send, ask: <K extends keyof Answers>(question: Question<K>) => answering[question.kind](question) })
 
-export const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
-
-export const failedWhy = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 export type { Act } from "../../../../packages/view/src/index"
