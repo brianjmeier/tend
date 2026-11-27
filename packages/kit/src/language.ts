@@ -91,7 +91,7 @@ export const pressedIn = (event: { readonly type: string; readonly params: Reado
   return { what: event.params.what, done: "value" in event.params ? { kind: "set", value: event.params.value as Value } : PRESSED }
 }
 
-export const problemFrom = (fault: Fault): Problem => {
+const problemFrom = (fault: Fault): Problem => {
   if (fault.statementId === undefined) return { about: "text", message: fault.message }
   if (fault.component === undefined) return { about: "statement", statement: fault.statementId, message: fault.message }
   return { about: "part", statement: fault.statementId, part: fault.component, message: fault.message }
