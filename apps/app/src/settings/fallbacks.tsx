@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
@@ -477,7 +477,6 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [gutters, setGutters] = useState<ReadonlyMap<CardId, number> | null>(null)
-  const onGutters = useCallback((next: ReadonlyMap<CardId, number> | null) => setGutters(next), [])
   const editable = at !== null
   const written = async (next: ShownItem | null): Promise<void> => {
     if (at === null) return
@@ -485,14 +484,8 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     setNotice(await save(at, next))
   }
   const entries = seen.entries
-  const words = (id: CardId): string => {
-    if (map.kind === "accounts") {
-      const card = map.cards.find((one) => one.id === id)
-      return card === undefined ? id : accountCardWords(card)
-    }
-    const card = map.cards.find((one) => one.id === id)
-    return card === undefined ? id : modelCardWords(card, entries)
-  }
+  const cardWords = new Map<CardId, string>(map.kind === "accounts" ? map.cards.map((card) => [card.id, accountCardWords(card)]) : map.cards.map((card) => [card.id, modelCardWords(card, entries)]))
+  const words = (id: CardId): string => cardWords.get(id) ?? id
   const offered = (from: CardId): readonly Condition[] => {
     if (map.kind === "models") return ["security-blocker"]
     const card = map.cards.find((one) => one.id === from)
@@ -530,14 +523,14 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
           starting(id),
           removing(id),
         )
-      return [{ id, at: card.at, words: accountCardWords(card), face: <AccountFace card={card} starts={accounts.start === id} seen={seen} />, menu: editable ? menu : null, restore: restoreOf(accounts, id) }]
+      return [{ id, at: card.at, words: words(id), face: <AccountFace card={card} starts={accounts.start === id} seen={seen} />, menu: editable ? menu : null, restore: restoreOf(accounts, id) }]
     })
   const modelCards = (models: ShownModels): readonly CanvasCard[] =>
     ordered.flatMap((id) => {
       const card = models.cards.find((one) => one.id === id)
       if (card === undefined) return []
       const menu = (move: (() => void) | null): readonly MenuEntry[] => cardMenu(move, [{ kind: "glyph", label: "Change…", icon: "pencil", onSelect: () => setPanel({ kind: "model", card: id }) }], () => connect(id, null), starting(id), removing(id))
-      return [{ id, at: card.at, words: modelCardWords(card, entries), face: <ModelFace card={card} starts={models.start === id} seen={seen} />, menu: editable ? menu : null, restore: [] }]
+      return [{ id, at: card.at, words: words(id), face: <ModelFace card={card} starts={models.start === id} seen={seen} />, menu: editable ? menu : null, restore: [] }]
     })
   const lines: readonly CanvasLine[] = map.lines.map((line, index) => {
     const rank = rankOf(map, index)
@@ -601,7 +594,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
       {map.start === null && map.cards.length > 0 ? <p className="m-0 pt-1 text-meta text-red">No card starts this map</p> : null}
       {row.clash === null ? null : <Note notice={{ tone: "error", words: row.clash }} />}
       {row.inexact === null ? null : <Note notice={{ tone: "info", words: `Read from the ladder ${map.name}: ${row.inexact}. Check it.` }} />}
-      <MapDrawing drawing={drawing} acts={acts} measure={measure} onGutters={onGutters} />
+      <MapDrawing drawing={drawing} acts={acts} measure={measure} onGutters={setGutters} />
       {panel?.kind === "connect" ? (
         <ConnectPanel
           map={map}
