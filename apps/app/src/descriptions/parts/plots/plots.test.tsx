@@ -23,7 +23,7 @@ test("Plots shows each garden growing directly inside the garden in view as a pl
 test("each plot carries one line per question waiting inside it, at the plot's own level, and its Step in steps in", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Plots("Growing here", "cards")])', fixture())
   const moss = within(view.getAllByRole("article")[0]!)
-  expect(moss.getAllByRole("button", { name: /from you$/ }).map((one) => one.textContent)).toEqual(["tidal wren needs a decision from you", "calm moth needs a decision from you"])
+  expect(moss.getAllByRole("button", { name: / asks: / }).map((one) => one.textContent)).toEqual(["tidal wren asks: Cap per endpoint, or per plan?", "calm moth asks: Let calm-moth run bun install?"])
   fireEvent.click(moss.getByRole("button", { name: "Step in" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") } }])
 })
@@ -39,4 +39,9 @@ test("the person switches the plots between cards and rows, starting where the d
 test("a garden with nothing growing inside says so", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Plots("Growing here", "cards")])', fixture(), TendyId.spelled("t-reed"))
   expect(view.getByText("Nothing grows here yet.")).toBeTruthy()
+})
+
+test("cards fill the room at the plot's own width, as many across as fit", () => {
+  const { view } = drawnLive('root = Stack("stack", [Plots("Growing here", "cards")])', fixture())
+  expect(view.container.querySelector("[data-plots]")!.className.split(" ")).toContain("grid-cols-[repeat(auto-fill,minmax(var(--container-plot),1fr))]")
 })

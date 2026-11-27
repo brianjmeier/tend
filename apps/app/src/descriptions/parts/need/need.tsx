@@ -6,8 +6,6 @@ import { FOCUS_RING, StateDot } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 
-const firstLine = (ask: AskView): string => ask.title.split("\n")[0] ?? ""
-
 export function WaitsMark({ words }: { readonly words: string }) {
   return (
     <p data-waits-mark="" className="m-0 flex items-center gap-2 text-meta font-semibold text-waits-text">
@@ -19,14 +17,6 @@ export function WaitsMark({ words }: { readonly words: string }) {
 
 export const noAsk = (ask: string): Missing => ({ words: "That question is not waiting on you.", id: ask })
 
-const needOf = (live: Live, ask: AskView): string => {
-  const field = live.data.asks.find((one) => one.id === ask.ask)?.field
-  if (field === undefined) return "asks you something"
-  if (field.kind === "secret") return "needs a secret from you"
-  if (field.kind === "signIn") return "needs you to sign in"
-  return ask.questions.some((question) => question.options.length > 0) ? "needs a decision from you" : "has a question for you"
-}
-
 export function NeedLine({ ask, live }: { readonly ask: AskView; readonly live: Live }) {
   return (
     <button
@@ -37,8 +27,8 @@ export function NeedLine({ ask, live }: { readonly ask: AskView; readonly live: 
       onClick={() => void live.act(ask.open)}
     >
       <StateDot state="needs" size={8} className="mt-[6px]" />
-      <span className="min-w-0">
-        {ask.who.name} {needOf(live, ask)}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {ask.who.name} asks: {ask.title}
       </span>
     </button>
   )
@@ -49,7 +39,7 @@ export function NeedBox({ ask, live }: { readonly ask: AskView; readonly live: L
     <div data-stop="" data-need="" tabIndex={0} className={cx("flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press bg-waits-wash px-2.5 py-2 text-ui text-ink", FOCUS_RING)}>
       <StateDot state="needs" size={8} className="" />
       <span className="flex min-w-[140px] flex-1 flex-col">
-        <span className="font-semibold">{firstLine(ask)}</span>
+        <span className="font-semibold [overflow-wrap:anywhere]">{ask.title}</span>
         <span className="text-meta text-muted">{ask.who.name} asks</span>
       </span>
       <span data-opens="" className="contents">

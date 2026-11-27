@@ -41,6 +41,11 @@
   --text-figure: 26px;
   --text-figure--line-height: 1.2;
   --text-figure--letter-spacing: -0.01em;
+  --text-garden-title: 32px;
+  --text-garden-title--line-height: 1.1;
+  --text-garden-title--letter-spacing: -0.018em;
+  --text-garden-title--font-weight: 560;
+  --container-plot: 252px;
 
   --color-paper: #e9eee3;
   --color-paper-deep: #dfe6d6;
@@ -479,6 +484,7 @@
     @apply min-w-0;
   }
   :root[data-phone] {
+    --text-garden-title: 26px;
     --text-pane-title: var(--text-touch);
     --text-prose: var(--text-touch);
     --text-row-title: var(--text-touch);

@@ -91,7 +91,7 @@ test("with inside, a question asked further in is a line that steps into the gar
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', fixture(), MOSS)
   expect(view.queryByRole("radio")).toBeNull()
   const lines = [...view.container.querySelectorAll("[data-need]")]
-  expect(lines.map((line) => line.textContent)).toEqual(["tidal wren needs a decision from you", "calm moth needs a decision from you"])
+  expect(lines.map((line) => line.textContent)).toEqual(["tidal wren asks: Cap per endpoint, or per plan?", "calm moth asks: Let calm-moth run bun install?"])
   fireEvent.click(lines[0]!)
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }])
 })

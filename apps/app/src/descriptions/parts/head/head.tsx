@@ -11,8 +11,8 @@ const NOT_HERE = { words: "The garden in view is not here.", id: null }
 export function PageHead({ title, under, ends }: { readonly title: string; readonly under: ReactNode; readonly ends: ReactNode }) {
   return (
     <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="m-0 min-w-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">{title}</h1>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h1 className="m-0 min-w-0 text-garden-title text-ink [overflow-wrap:anywhere]">{title}</h1>
         {under}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">{ends}</div>

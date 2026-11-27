@@ -23,3 +23,8 @@ test("at Home the Head is named Home", () => {
   const { view } = drawnLive('root = Stack("stack", [Head([])])', fixture())
   expect(view.getByRole("heading", { level: 1, name: "Home" })).toBeTruthy()
 })
+
+test("the Head's title is drawn at the garden title's size, the one Settings' title shares", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', fixture(), at("t-ember"))
+  expect(view.getByRole("heading", { level: 1, name: "ember" }).className.split(" ")).toContain("text-garden-title")
+})

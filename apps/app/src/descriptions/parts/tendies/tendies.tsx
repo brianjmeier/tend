@@ -32,7 +32,7 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
                 <span className="font-mono text-fact font-normal text-muted">{column.held.length}</span>
               </h4>
               {column.held.map((one) => (
-                <Grows key={one.tendy.id} grown={one} live={live} ties={null} as="card" />
+                <Grows key={one.tendy.id} grown={one} live={live} ties={null} as="card" needs="boxes" />
               ))}
             </section>
           ))}

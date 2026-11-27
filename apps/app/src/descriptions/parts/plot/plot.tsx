@@ -7,11 +7,10 @@ import { heardWords, machineWords } from "../../../../../../packages/view/src/ma
 import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { RoleChip } from "../../../regions/role-chip"
 import { asksUnder, openGarden, Reading, tendyIn, whoIn, type Live } from "../../live"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
-import { NeedLine } from "../need/need"
+import { NeedBox, NeedLine } from "../need/need"
 import { PressButton } from "../press/press"
 import { noGarden } from "../tie/tie"
 
@@ -42,37 +41,43 @@ function Face({ as, children }: { readonly as: GrownAs; readonly children: React
   )
 }
 
-export function Grows({ grown, live, ties, as }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs }) {
+export type NeedsAs = "lines" | "boxes"
+
+export function Grows({ grown, live, ties, as, needs }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs; readonly needs: NeedsAs }) {
   const more = grown.needs.length - SHOWN_NEEDS
   const lower = grown.needs.length > 0 || ties !== null
+  const boxed = needs === "boxes" && grown.needs.length > 0
+  const Need = needs === "boxes" ? NeedBox : NeedLine
   return (
     <Face as={as}>
       <div className={cx("flex min-w-0 items-center gap-2.5", as === "card" ? "self-stretch" : "")}>
         <Sprite palette={grown.who.palette} size="garden" pose={grown.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
           <h3 className="m-0 min-w-0 max-w-full break-words text-pane-title font-semibold text-ink">{grown.who.name}</h3>
-          <RoleChip role={grown.who.role} palette={grown.who.palette} />
+          <span data-plot-who="" className="min-w-0 text-meta font-medium text-muted [overflow-wrap:anywhere]">{grown.who.role}</span>
         </div>
       </div>
       <p className={cx("m-0 text-meta text-muted", as === "row" ? "min-w-0 flex-1" : "")}>{grown.status}</p>
       {lower ? (
         <div className={cx("flex min-w-0 flex-col items-start gap-0.5", as === "card" ? "self-stretch border-t border-line pt-2" : "")}>
           {grown.needs.slice(0, SHOWN_NEEDS).map((ask) => (
-            <NeedLine key={ask.key} ask={ask} live={live} />
+            <Need key={ask.key} ask={ask} live={live} />
           ))}
           {more > 0 ? <p className="m-0 px-0 py-1 text-meta text-muted">and {more} more inside</p> : null}
           {ties}
         </div>
       ) : null}
-      <span data-opens="" className="contents">
-        <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
-      </span>
+      {boxed ? null : (
+        <span data-opens="" className="contents">
+          <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
+        </span>
+      )}
     </Face>
   )
 }
 
 export const DrawnPlot = drawn(Plot, ({ props, held }) => (
   <Reading find={(live) => grownOf(live, props.tendy)} missing={noGarden(props.tendy)}>
-    {(grown, live) => <Grows grown={grown} live={live} ties={held(props.children)} as="card" />}
+    {(grown, live) => <Grows grown={grown} live={live} ties={held(props.children)} as="card" needs="lines" />}
   </Reading>
 ))

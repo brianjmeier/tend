@@ -26,9 +26,9 @@ function Planted({ name, starts, live }: { readonly name: string; readonly start
       {grown.length === 0 ? (
         <p className="m-0 text-meta text-muted">{WORDS.none}</p>
       ) : (
-        <div data-plots={as} className={cx("grid min-w-0 gap-2.5", as === "cards" ? "@min-[560px]/plots:grid-cols-2 @min-[900px]/plots:grid-cols-3" : "")}>
+        <div data-plots={as} className={cx("grid min-w-0 gap-3", as === "cards" ? "grid-cols-[repeat(auto-fill,minmax(var(--container-plot),1fr))] items-start" : "")}>
           {grown.map((one) => (
-            <Grows key={one.tendy.id} grown={one} live={live} ties={null} as={as === "cards" ? "card" : "row"} />
+            <Grows key={one.tendy.id} grown={one} live={live} ties={null} as={as === "cards" ? "card" : "row"} needs="lines" />
           ))}
         </div>
       )}
