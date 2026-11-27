@@ -25,7 +25,7 @@ const unpressed = (data: Data): Data => {
 test("Listed draws the rows a toolkit publishes for that region under the region's title, each whole on one line: the Tendy it is about, its state, where it is reached, then what it needs", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture()))
   expect(view.getByRole("heading", { name: "Databases" })).toBeTruthy()
-  expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["mossready127.0.0.1:54322database only", "fernwaiting for room: 8 of 8 are runningdatabase, API and sign-in"])
+  expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["Mossready127.0.0.1:54322database only", "Fernwaiting for room: 8 of 8 are runningdatabase, API and sign-in"])
 })
 
 test("a list's source is not named again when its toolkit's name is the list's title, and is named by that name when it is not", () => {
@@ -39,7 +39,7 @@ test("a list's source is not named again when its toolkit's name is the list's t
 
 test("pressing the Tendy a row is about opens that Tendy", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture()))
-  fireEvent.click(view.getByRole("button", { name: "fern" }))
+  fireEvent.click(view.getByRole("button", { name: "Fern" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-fern") } }])
 })
 
