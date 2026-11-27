@@ -12,6 +12,7 @@ import { cx, Icon } from "./kit/icons"
 import { FOCUS_RING, pressClass } from "./kit/primitives"
 import { noticeOf, outcomeOf } from "./outcome"
 import { LADDERS, PROGRAMS, useSetUp, valueIn } from "./use-set-up"
+import { ProgramMark } from "./kit/program-mark"
 
 export { LINKS_EVERY_MS } from "./use-machine-links"
 
@@ -117,8 +118,8 @@ function PlaceStep({ shown, onChoose, onPress, onLetGo, onRetry, pressed }: {
 function ProgramRow({ line, onAdd, busy }: { readonly line: ProgramLine; readonly onAdd: (line: ProgramLine) => void; readonly busy: boolean }) {
   return (
     <div data-program={line.key} className="flex h-11 items-center gap-[10px] border-b border-line px-3 last:border-b-0">
-      <span className="flex text-muted" aria-hidden="true">
-        <Icon name="program" size={14} />
+      <span className="flex text-ink">
+        <ProgramMark kind={line.name} size={14} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-ui text-ink">
