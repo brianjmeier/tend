@@ -56,3 +56,8 @@ test("pressing a row reports it; Esc and pressing the dimmed page report closing
   fireEvent.click(view.getByRole("dialog").closest("[data-dimmed]")!)
   expect(pressed).toEqual(["settings", "close", "close"])
 })
+
+test("each row of a Combobox is described by the whole sentence its Tendy is told", () => {
+  const view = drawnFrom('root = Stack("stack", [Combobox("Jump", @Do("Close the jump box."), [Press("Billing rewrite", "leaf", @Do("Open the Billing rewrite garden."))])])')
+  expect(view.getByRole("option", { name: "Billing rewrite", description: "Open the Billing rewrite garden." })).toBeTruthy()
+})
