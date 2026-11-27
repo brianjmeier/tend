@@ -140,4 +140,26 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect([sentOff, starts().length]).toEqual([0, 1])
   })
 
+  test("the started Reviewer reads the pull request and posts its review as a comment whose first line says the verdict, never an approval and never a request for changes", async () => {
+    const { g, as } = await reviewerOn()
+    const work = await read(g, as, 1)
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
+    shownAt(g, 1, "OPEN")
+    const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
+    shownAt(g, 1, "OPEN")
+    const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
+    const done = work.kind === "done" ? (work.done as { readonly [field: string]: Json }) : {}
+    expect([done["pullRequest"], done["head"], approved.kind, asked.kind, reviewsSent(g)]).toEqual([
+      LINK,
+      head(7, 1),
+      "done",
+      "done",
+      [
+        ["COMMENT", "Verdict: approve", "abc1234: ran the kettle tests."],
+        ["COMMENT", "Verdict: changes asked", "src/kettle.ts:1 boils dry."],
+      ],
+    ] as never)
+  })
+
 })
