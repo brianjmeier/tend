@@ -7,6 +7,6 @@ export const described = union<Described>({ none: {}, described: { text, kit: wh
 
 export const NOT_DESCRIBED: Described = { kind: "none" }
 
-export type GardenPress = { readonly tendy: TendyId; readonly what: string }
+export type GardenPress = { readonly tendy: TendyId; readonly word: string; readonly what: string }
 
-export const gardenPress = struct<GardenPress>({ tendy: TendyId, what: text })
+export const gardenPress = struct<GardenPress>({ tendy: TendyId, word: text, what: text })

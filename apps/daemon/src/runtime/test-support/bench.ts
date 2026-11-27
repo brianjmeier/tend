@@ -470,7 +470,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       if (shown === undefined) throw new Error(`${tendy} is not on the stream the bench reads`)
       return shown.description
     },
-    pressDescribed: (tendy, what) => up.describing.press(tendy, what),
+    pressDescribed: (press) => up.describing.press(press),
     restore: async (tendy) => {
       const restored = await up.roster.restore(tendy, PERSON)
       await seated()

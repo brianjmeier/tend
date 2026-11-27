@@ -748,7 +748,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),
       procedure("boards.tell", "app", (input) => running.tellOn(input.board, input.region, input.words)),
-      procedure("gardens.press", "app", (input) => describing.press(input.tendy, input.what)),
+      procedure("gardens.press", "app", (input) => describing.press(input)),
       procedure("boards.fields", "app", async (input) => running.fields(input.tool)),
       reading("boards.page", "app", async (input) => {
         const held = drawing.read(input.tendy, input.page)

@@ -33,6 +33,7 @@ import {
   type ComponentId,
   type Control,
   type GardenBoard,
+  type GardenPress,
   type GateAnswer,
   type YourFolder,
   type Reading,
@@ -161,7 +162,7 @@ export type Garden = RoleBook & Holding & {
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   tellOn(tendy: TendyId, region: RegionId, words: string): Promise<Answer>
   described(tendy: TendyId): Described
-  pressDescribed(tendy: TendyId, what: string): Promise<Answer>
+  pressDescribed(press: GardenPress): Promise<Answer>
   board(tendy: TendyId): GardenBoard
   folder(yours: YourFolder): void
   lock(tendy: TendyId): Answer
@@ -988,8 +989,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const describedOf = (tendy: TendyId): Described => descriptions.get(tendy) ?? NOT_DESCRIBED
 
-  const pressDescribed = async (tendy: TendyId, what: string): Promise<Answer> => {
-    const found = pressFoundIn(describer, entryOf(tendy).name, describedOf(tendy), what)
+  const pressDescribed = async ({ tendy, word, what }: GardenPress): Promise<Answer> => {
+    const found = pressFoundIn(describer, entryOf(tendy).name, describedOf(tendy), { word, what })
     if (found.kind === "refused") return found.answer
     kept.mails.push({ by: { kind: "tend" }, to: tendy, body: pressedWords(found.press) })
     return done("told", tendy)
