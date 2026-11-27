@@ -57,7 +57,7 @@ function NameField({ name }: { readonly name: string }) {
         aria-label="Tendy name"
         value={value}
         size={Math.max(value.length, 1)}
-        className="min-w-0 max-w-full select-text rounded-press border border-line-strong bg-paper px-1 font-[inherit] text-[length:inherit] text-ink outline-none focus-visible:outline-2 focus-visible:outline-focus"
+        className="min-w-0 max-w-full select-text rounded-press border border-line-strong bg-card px-1 font-[inherit] text-[length:inherit] text-ink outline-none focus-visible:outline-2 focus-visible:outline-focus"
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={onKeyDown}
         onClick={stopped}
