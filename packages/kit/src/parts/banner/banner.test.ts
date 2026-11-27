@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Banner is one of four kinds and holds only presses, or none", () => {
   expect(said(inStack('Banner("old-mini is out of reach", "Nothing was running there.", "reach", [])'))).toEqual([])

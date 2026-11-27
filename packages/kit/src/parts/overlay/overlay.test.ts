@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("an Overlay holds any part and says what closing it does", () => {
   expect(said(inStack('Overlay("Talking to Fern", @Do("put away"), [Title("Fern"), Card([Text("Inside")])])'))).toEqual([])

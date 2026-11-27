@@ -1,7 +1,7 @@
 import { useState } from "react"
 
-import { Description, type Pressed } from "../../description"
-import { IN_THE_WINDOW, OverlaysIn } from "../../place"
+import { Description, type Pressed } from "../../src/descriptions/description"
+import { IN_THE_WINDOW, OverlaysIn } from "../../src/descriptions/place"
 
 export function Opening({ shut, open, onDo }: { readonly shut: string; readonly open: string; readonly onDo: (pressed: Pressed) => void }) {
   const [text, setText] = useState(shut)

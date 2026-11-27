@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a NumberField counts whole numbers in a unit", () => {
   expect(said(inStack('NumberField("Budget", 40, 0, 1000, "dollars", @Do("budget"))'))).toEqual([])

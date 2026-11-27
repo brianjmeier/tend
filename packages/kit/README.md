@@ -54,9 +54,9 @@ Say the part is `Gauge`.
      have no problems. Set `narrow: true` to show it a second time in a 360px
      box, for a part whose layout changes with its width.
 2. `parts/gauge/gauge.signature.ts`: `export const SIGNED: Signed = [["value", 1], ...]`. Give every prop the current `KIT_VERSION`.
-3. `parts/gauge/gauge.test.ts`: what the kit says about the part. Use `said` and `inStack` from `../../said`.
+3. `parts/gauge/gauge.test.ts`: what the kit says about the part. Use `said` from `../../said` and `inStack` from `../../test-support/stack`.
 4. Add `Gauge` to `KIT` in `src/kit.ts`.
-5. `apps/app/src/descriptions/parts/gauge/gauge.tsx`: `export const DrawnGauge = drawn(Gauge, ({ props, held }) => ...)`. Write `gauge.test.tsx` beside it, using `drawnFrom` and `problemsOf` from `../seen`.
+5. `apps/app/src/descriptions/parts/gauge/gauge.tsx`: `export const DrawnGauge = drawn(Gauge, ({ props, held }) => ...)`. Write `gauge.test.tsx` beside it, using `drawnFrom` and `problemsOf` from `apps/app/test-support/descriptions/seen`.
 6. Add `Gauge: DrawnGauge` to `DRAWINGS` in `apps/app/src/descriptions/drawn.tsx`, in the same place it has in `KIT`. A part with no drawing does not compile.
 
 You don't need to change anything else. The kit page lists the new part by

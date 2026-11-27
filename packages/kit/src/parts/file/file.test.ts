@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a File has a path, a size, a line, and two things to do", () => {
   expect(said(inStack('File("a.sql", "42 lines", "The new table.", @Do("look"), @Do("keep"))'))).toEqual([])

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Plot names its Tendy and holds nothing but Ties", () => {
   expect(said(inStack('Plot("t-moss", [Tie("waits for it", "t-reed")])'))).toEqual([])

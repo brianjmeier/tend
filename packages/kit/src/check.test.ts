@@ -5,7 +5,8 @@ import { z } from "zod/v4"
 import { DEEPEST, DEEPEST_PARTS, drawable, MOST_PARTS, MOST_STATEMENTS, problemsIn, readDescription, toldIn } from "./check"
 import { Do } from "./language"
 import { lines, namedBy, part } from "./part"
-import { inStack, said } from "./said"
+import { said } from "./said"
+import { inStack } from "./test-support/stack"
 
 const literal = "a description is literal"
 

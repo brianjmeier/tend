@@ -13,5 +13,3 @@ export const problemPieces = (problem: Problem): readonly Piece[] => {
 export const problemWords = (problem: Problem): string => problemPieces(problem).map((one) => one.text).join("")
 
 export const said = (text: string): readonly string[] => problemsIn(text).map(problemWords)
-
-export const inStack = (...parts: readonly string[]): string => `root = Stack("stack", [${parts.join(", ")}])`

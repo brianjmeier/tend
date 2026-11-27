@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Switch is on or off", () => {
   expect(said(inStack('Switch("Starts work by itself", true, @Do("auto"))'))).toEqual([])

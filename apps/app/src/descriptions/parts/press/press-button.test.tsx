@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import { TimersContext, TIP_DELAY_MS } from "../../../kit/tip"
-import { Timed } from "../seen"
+import { Timed } from "../../../../test-support/descriptions/seen"
 
 import { PressButton } from "./press"
 

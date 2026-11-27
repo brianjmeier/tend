@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a TextField has a name and may start with nothing typed", () => {
   expect(said(inStack('TextField("Account name", "", @Do("account"))'))).toEqual([])

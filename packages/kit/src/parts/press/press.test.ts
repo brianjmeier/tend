@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 
 import { lines } from "../../part"
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 const pressing = (does: string, ...more: readonly string[]): readonly string[] => said(lines(inStack(`Press("Open", "plus", ${does})`), ...more)).filter((one) => one.startsWith("In root, Press"))
 

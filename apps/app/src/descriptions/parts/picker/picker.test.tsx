@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { frame, openMenu } from "../../../../test-support/dom"
 import type { Done, Pressed } from "../../description"
-import { drawnFrom, drawnPressing } from "../seen"
+import { drawnFrom, drawnPressing } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

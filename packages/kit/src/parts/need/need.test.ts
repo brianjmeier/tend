@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Need names the ask it shows, and only by name", () => {
   expect(said(inStack('Need("ask-cap")'))).toEqual([])

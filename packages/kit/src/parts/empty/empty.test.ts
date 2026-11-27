@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("an Empty has a title and a sentence", () => {
   expect(said(inStack('Empty("Nothing is growing here yet", "Say the word, and I begin.")'))).toEqual([])

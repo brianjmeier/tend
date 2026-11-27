@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, within } from "@testing-library/react"
 
 import { Description } from "./description"
-import { drawnFrom, problemsOf } from "./parts/seen"
+import { drawnFrom, problemsOf } from "../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { lines } from "./part"
 import { pressesIn } from "./presses"
-import { inStack } from "./said"
+import { inStack } from "./test-support/stack"
 
 const PRESSED = { kind: "pressed" } as const
 

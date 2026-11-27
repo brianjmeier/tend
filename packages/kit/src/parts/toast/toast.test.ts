@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Toast says what happened and the way to take it back", () => {
   expect(said(inStack('Toast("Answered: one migration, tonight.", "Take back", "retry", @Do("take back"), @Do("dismiss"))'))).toEqual([])

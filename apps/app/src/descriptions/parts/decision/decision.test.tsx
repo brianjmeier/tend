@@ -8,8 +8,8 @@ import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { Description } from "../../description"
 import { LiveData } from "../../live"
-import { drawnLive } from "../seen-live"
-import { Timed } from "../seen"
+import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

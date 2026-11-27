@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Piece names its work and its Tendy, may have no reference and no checks, and holds Ties and Holds", () => {
   expect(said(inStack('Piece("Rate limiter", "t-reed", "Carrying it to main.", "#482", 11, 12, [Tie("waits for it", "t-moss"), Hold("t-pale-rush", "it", "Why.", @Do("lift"), @Do("keep"))])'))).toEqual([])

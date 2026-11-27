@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Sketch holds only Comments", () => {
   expect(said(inStack('Sketch("One question", [Comment("The box", 50, 50, [], @Do("box"))])'))).toEqual([])

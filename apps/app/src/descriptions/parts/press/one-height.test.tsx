@@ -9,7 +9,7 @@ import { Description } from "../../description"
 import { LiveData } from "../../live"
 import { IN_THE_BOX } from "../../../kit-page/box"
 import { OverlaysIn } from "../../place"
-import { Timed } from "../seen"
+import { Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

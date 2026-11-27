@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a ReadField has a name and a value and does nothing", () => {
   expect(said(inStack('ReadField("Started from", "The lead template")'))).toEqual([])

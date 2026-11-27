@@ -4,10 +4,10 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
-import { drawnFrom, drawnPressing, problemsOf, Timed } from "../seen"
+import { drawnFrom, drawnPressing, problemsOf, Timed } from "../../../../test-support/descriptions/seen"
 import { IN_THE_BOX } from "../../../kit-page/box"
 import { OverlaysIn } from "../../place"
-import { Opening } from "./opening"
+import { Opening } from "../../../../test-support/descriptions/opening"
 import { Description } from "../../description"
 
 afterEach(cleanup)

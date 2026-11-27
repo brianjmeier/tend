@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Hold names its holder, what it holds and why, and both its presses are @Do", () => {
   expect(said(inStack('Hold("t-pale-rush", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))'))).toEqual([])

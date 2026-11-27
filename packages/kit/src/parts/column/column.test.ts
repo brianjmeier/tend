@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Column has a name and holds any part", () => {
   expect(said(inStack('Column("Doing", [Card([Text("A card")]), Text("Loose words")])'))).toEqual([])

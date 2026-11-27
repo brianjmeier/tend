@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 const asked = (question: string, says: string, yes: string, glyph: string) => said(inStack(`Confirm("${question}", "${says}", "${yes}", "${glyph}", @Do("rest"), @Do("keep"))`))
 

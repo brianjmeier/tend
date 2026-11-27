@@ -7,8 +7,8 @@ import { frame } from "../../../../test-support/dom"
 import { Description } from "../../description"
 import { IN_THE_BOX } from "../../../kit-page/box"
 import { OverlaysIn } from "../../place"
-import { Opening } from "../overlay/opening"
-import { drawnFrom, drawnPressing, problemsOf, Timed } from "../seen"
+import { Opening } from "../../../../test-support/descriptions/opening"
+import { drawnFrom, drawnPressing, problemsOf, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

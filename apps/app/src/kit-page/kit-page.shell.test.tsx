@@ -20,7 +20,7 @@ import { GardenApp, HOME_OPENING } from "../garden-app"
 import { NOWHERE, openingOf, type Opening } from "../shell/tabs"
 import { fakeVisibility } from "../../test-support/visibility"
 import { memoryNotes } from "../../test-support/starts"
-import { Timed } from "../descriptions/parts/seen"
+import { Timed } from "../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

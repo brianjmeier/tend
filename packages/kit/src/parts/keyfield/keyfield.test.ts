@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a KeyField names its keys", () => {
   expect(said(inStack('KeyField("Jump", "⌘K", @Do("jump"))'))).toEqual([])

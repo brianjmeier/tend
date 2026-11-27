@@ -7,7 +7,7 @@ import { TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act } from "../../../../packages/view/src/index"
 import { askIn, asksUnder, LiveData, NO_LIVE_DATA, openGarden, Reading, tendyIn, type Live } from "./live"
-import { drawnLive } from "./parts/seen-live"
+import { drawnLive } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 

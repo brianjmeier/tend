@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("Tabs hold only Tab, and a Tab holds anything", () => {
   expect(said(inStack('Tabs("Settings", [Tab("One", [Text("The first pane.")]), Tab("Two", [Card([Text("The second pane.")])])])'))).toEqual([])

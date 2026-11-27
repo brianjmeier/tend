@@ -1,12 +1,12 @@
 import { render } from "@testing-library/react"
 
-import { FIXTURE_NOW } from "../../../../../packages/view/src/fake"
-import { manualClock } from "../../../../../packages/world/src/fake"
-import type { Act, Data } from "../../../../../packages/view/src/index"
-import { TimersContext } from "../../kit/timers"
-import { Description } from "../description"
-import { LiveData } from "../live"
-import { IN_THE_WINDOW, OverlaysIn } from "../place"
+import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
+import { manualClock } from "../../../../packages/world/src/fake"
+import type { Act, Data } from "../../../../packages/view/src/index"
+import { TimersContext } from "../../src/kit/timers"
+import { Description } from "../../src/descriptions/description"
+import { LiveData } from "../../src/descriptions/live"
+import { IN_THE_WINDOW, OverlaysIn } from "../../src/descriptions/place"
 
 export type Seen = { readonly acts: Act[]; readonly said: string[] }
 

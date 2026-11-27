@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
-import { drawnFrom, drawnPressing } from "../seen"
+import { drawnFrom, drawnPressing } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

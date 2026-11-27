@@ -4,8 +4,8 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
-import { Opening } from "../overlay/opening"
-import { drawnFrom, drawnPressing, Timed } from "../seen"
+import { Opening } from "../../../../test-support/descriptions/opening"
+import { drawnFrom, drawnPressing, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

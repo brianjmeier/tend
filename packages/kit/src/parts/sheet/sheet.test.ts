@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Sheet holds any part and says what closing it does", () => {
   expect(said(inStack('Sheet("Invoice totals", @Do("close"), [Title("Which ledger?"), Press("Keep it", "check", @Do("keep"))])'))).toEqual([])

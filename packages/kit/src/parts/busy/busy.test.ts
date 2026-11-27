@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Busy says what it is waiting on, with up to three lines still to come", () => {
   expect(said(inStack('Busy("Reading 340 services", 3)'))).toEqual([])

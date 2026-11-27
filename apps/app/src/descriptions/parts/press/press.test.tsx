@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
 import type { Pressed } from "../../description"
-import { drawnFrom, drawnPressing, problemsOf } from "../seen"
+import { drawnFrom, drawnPressing, problemsOf } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

@@ -6,7 +6,7 @@ import { cleanup, fireEvent, within } from "@testing-library/react"
 import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
-import { drawnLive } from "../seen-live"
+import { drawnLive } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 

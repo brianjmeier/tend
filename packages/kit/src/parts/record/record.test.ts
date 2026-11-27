@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { inStack, said } from "../../said"
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
 
 test("a Record says what happened and when, with its references or none", () => {
   expect(said(inStack('Record("Currency rounding audit landed on main", "10:42", ["#479"])'))).toEqual([])

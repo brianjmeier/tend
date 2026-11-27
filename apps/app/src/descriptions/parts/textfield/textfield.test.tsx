@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react"
 
 import { Description, type Done, type Pressed } from "../../description"
 import { IN_THE_WINDOW, OverlaysIn } from "../../place"
-import { drawnPressing, Timed } from "../seen"
+import { drawnPressing, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 

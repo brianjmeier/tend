@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, within } from "@testing-library/react"
 
 import { fixture, linkDownFixture } from "../../../../../../packages/view/src/fake"
-import { drawnLive } from "../seen-live"
+import { drawnLive } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 

@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import { TimersContext, TIP_DELAY_MS } from "../../../kit/tip"
 import { Description } from "../../description"
-import { drawnFrom } from "../seen"
+import { drawnFrom } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
