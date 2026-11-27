@@ -16,6 +16,7 @@ import { NOWHERE, openingOf, type Opening } from "./shell/tabs"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
+import { FOUR_KINDS, markBeside, markOf } from "../test-support/program-marks"
 import { DESK_SCREENS } from "../test-support/screens"
 import { answersBodies } from "../test-support/pages"
 import { fakeScroll } from "../test-support/scroll"
@@ -1126,6 +1127,15 @@ describe("the garden shell on the daemon's data", () => {
         await startedThen(client, homeOn("local"))
         await waitFor(() => expect(programRows()).toEqual([["local:claude-code", "claude-code on this machine/usr/local/bin/claudeAdd"], ["local:opencode", "opencode on this machine/opt/bin/opencodeAdd"]]))
         expect([inputsOf(client.calls, "machines.programs"), inputsOf(client.calls, "settings.write"), body().getByText("Programs can be added later in settings.").tagName]).toEqual([[{ machine: "local" }], [], "P"])
+      })
+
+      test("each found program is drawn with the mark of its kind before its name", async () => {
+        const all = [found("claude-code", "/c"), found("codex", "/x"), found("pi", "/p"), found("opencode", "/o")]
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered(all) } })
+        await startedThen(client, homeOn("local"))
+        await waitFor(() => expect(document.querySelectorAll("[data-program]").length).toBe(4))
+        expect([...document.querySelectorAll("[data-program]")].map(markBeside)).toEqual(FOUR_KINDS.map(markOf))
+        expect(body().getByRole("button", { name: "Add pi on this machine" })).toBeDefined()
       })
 
       test("on two machines when Home runs elsewhere, Home's first; one already listed says so, and a press adds another with what every entry has", async () => {
