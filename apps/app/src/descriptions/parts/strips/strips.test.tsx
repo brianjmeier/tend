@@ -35,9 +35,16 @@ test("Strips says quietly that automations are off, with Open settings for that 
   expect(seen.acts).toEqual([{ kind: "settings", garden: TendyId.spelled("t-juniper") }])
 })
 
-test("Strips says nothing of automations in a garden where they are on", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-moss"))
-  expect(view.queryByText("Automations off")).toBeNull()
+test("Strips says automations are on, with Open settings, in a garden whose setting differs from the one above", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-moss"))
+  expect([view.queryByText("Automations off"), view.getByText("Automations on") !== null]).toEqual([null, true])
+  fireEvent.click(view.getByRole("button", { name: "Open settings" }))
+  expect(seen.acts).toEqual([{ kind: "settings", garden: TendyId.spelled("t-moss") }])
+})
+
+test("Strips says nothing of automations in a garden that only inherits them", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), FERN)
+  expect([view.queryByText(/^Automations/), view.queryByRole("button", { name: "Open settings" })]).toEqual([null, null])
 })
 
 test("Strips offers to change the garden's repository as presses, no card: the folder itself is the Head's", () => {

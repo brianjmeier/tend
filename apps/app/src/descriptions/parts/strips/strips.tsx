@@ -1,4 +1,6 @@
 import { Strips } from "../../../../../../packages/kit/src/parts/strips/strips"
+import type { Automations } from "../../../../../../packages/protocol/src/index"
+import { automationsSaidIn } from "../../../../../../packages/view/src/automations"
 import type { Board } from "../../../../../../packages/view/src/index"
 import { RepositoryPresses } from "../../../board/repository-line"
 import { useOffered } from "../../../kit/offered"
@@ -6,10 +8,13 @@ import { Press } from "../../../kit/primitives"
 import { boardIn, Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
 
+const AUTOMATIONS_WORDS: Readonly<Record<Automations, string>> = { on: "Automations on", off: "Automations off" }
+
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
 function Lines({ board, live }: { readonly board: Board; readonly live: Live }) {
   const offers = useOffered()
+  const said = automationsSaidIn(live.data, board.of)
   const changes = board.layout.kind === "changes" && offers.arrangeBoards ? board.layout.count : 0
   return (
     <div data-strips="" className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 empty:hidden">
@@ -24,9 +29,9 @@ function Lines({ board, live }: { readonly board: Board; readonly live: Live }) 
           </Press>
         </span>
       )}
-      {board.tendy.automations === "on" ? null : (
-        <span data-automations="off" className="flex flex-wrap items-center gap-2">
-          <span className="text-meta text-muted">Automations off</span>
+      {said === null ? null : (
+        <span data-automations={said} className="flex flex-wrap items-center gap-2">
+          <span className="text-meta text-muted">{AUTOMATIONS_WORDS[said]}</span>
           {offers.readSettings ? (
             <Press kind="ghost" icon="settings" onClick={() => void live.act({ kind: "settings", garden: board.of })}>
               Open settings
