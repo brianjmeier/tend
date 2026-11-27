@@ -6,8 +6,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
-import { GARDEN_TEMPLATE, HOME_TEMPLATE } from "../../../toolkits/board/index"
-import { AskId, GIVE_CALL, HOLDS_NOTHING, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE } from "../../../toolkits/board/index"
+import { AskId, GIVE_CALL, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -2814,5 +2814,61 @@ describe("each pane says where it is, under its tabs", () => {
     fireEvent.click(body().getByRole("tab", { name: /^Linden/ }))
     await waitFor(() => expect(selected()).toBe("Linden"))
     expect([foot().querySelector("[data-sprite]") === null, foot().textContent?.includes("Linden") === true, within(foot()).queryByRole("button", { name: "Say something to Linden" }) !== null]).toEqual([false, true, true])
+  })
+})
+
+describe("the Databases region", () => {
+  const FERN = TendyId.spelled("t-fern")
+  const WREN = TendyId.spelled("t-tidal-wren")
+  const main = () => within(document.querySelector<HTMLElement>("[data-shell]")!).getByRole("main")
+  const leases = { name: "databases.leases", params: {} }
+  const releaseOf = (tendy: TendyId) => ({ label: "Release", tool: "databases.releaseFor", input: { tendy }, open: [], glyph: "trash" as const })
+  const wrenRow = {
+    id: WREN,
+    title: "tidal wren",
+    end: "db",
+    word: "ready",
+    tone: "ok" as const,
+    address: "127.0.0.1:54322",
+    opens: WREN,
+    asks: { question: "Release tidal wren's database?", says: "It is stopped and removed with all its data, and nothing of it is left. tidal wren is not told; it asks for a new one when it needs one." },
+    press: releaseOf(WREN),
+  }
+  const holding = (tendy: TendyId, items: readonly unknown[]) => (one: Tendy): Tendy =>
+    one.id === tendy ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4)] }), readings: [{ source: leases, read: { kind: "read", value: { from: "databases", items } as never } }] } : one
+  const data = (): Data => {
+    const base = fixture()
+    return { ...base, tendies: base.tendies.map(holding(MOSS, [wrenRow])).map(holding(FERN, [])), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
+  }
+  const databases = () => within(main()).getByRole("region", { name: "Databases" })
+
+  test("a garden that holds one lists it under Databases: who holds it, its state, what it needs and where it is reached, and no id", async () => {
+    mountedIn(MOSS, { stream: [data()], script: NO_TRANSCRIPT })
+    const row = await waitFor(() => databases().querySelector<HTMLElement>("[data-list-row]")!)
+    expect([within(row).getByRole("button", { name: "tidal wren" }) !== null, row.textContent?.includes("ready"), row.textContent?.includes("db"), row.textContent?.includes("127.0.0.1:54322"), row.textContent?.includes(WREN)]).toEqual([true, true, true, true, false])
+  })
+
+  test("pressing its holder goes to that Tendy", async () => {
+    mountedIn(MOSS, { stream: [data()], script: NO_TRANSCRIPT })
+    fireEvent.click(await waitFor(() => within(databases()).getByRole("button", { name: "tidal wren" })))
+    await waitFor(() => expect(selected()).toBe("tidal wren"))
+  })
+
+  test("Release asks once, saying what is lost, and only its yes sends the press; Cancel sends nothing", async () => {
+    const { client } = mountedIn(MOSS, { stream: [data()], script: { ...NO_TRANSCRIPT, "boards.press": () => answered({ kind: "done", done: { lease: { kind: "leaving", needs: "db" } } }) } })
+    fireEvent.click(await waitFor(() => within(databases()).getByRole("button", { name: "Release" })))
+    const asked = body().getByRole("alertdialog", { name: "Release tidal wren's database?" })
+    expect(asked.textContent).toContain("It is stopped and removed with all its data, and nothing of it is left.")
+    fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }))
+    expect([body().queryByRole("alertdialog") === null, callsTo(client, "boards.press")]).toEqual([true, []])
+    fireEvent.click(within(databases()).getByRole("button", { name: "Release" }))
+    fireEvent.click(within(body().getByRole("alertdialog")).getByRole("button", { name: "Release" }))
+    await waitFor(() => expect(callsTo(client, "boards.press")).toEqual([{ board: { kind: "tendy", tendy: MOSS }, region: "databases", at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy: WREN } }]))
+  })
+
+  test("a garden that holds none shows no Databases region at all", async () => {
+    mountedIn(FERN, { stream: [data()], script: NO_TRANSCRIPT })
+    await waitFor(() => expect(main().querySelector("[data-described]")).not.toBeNull())
+    expect([within(main()).queryByRole("region", { name: "Databases" }) === null, within(main()).queryByText("Databases") === null, main().querySelector("[data-list-row]") === null]).toEqual([true, true, true])
   })
 })
