@@ -1,11 +1,11 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { AskId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
-import type { Act } from "../../../../../../packages/view/src/index"
+import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { Description } from "../../description"
 import { LiveData } from "../../live"
 import { drawnLive } from "../seen-live"
@@ -72,4 +72,23 @@ test("a picked option takes the leaf wash and a leaf ring, the colour of the pre
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   const picked = view.getByRole("radio", { name: /Per plan/ }).className.split(" ")
   expect([picked.includes("bg-accent-wash"), picked.includes("ring-accent"), picked.includes("border-ink")]).toEqual([true, true, false])
+})
+
+test("an answer that waits for its link is not told as gone: the Decision stays held and says so, and opens again if the wait ends with the ask still here", async () => {
+  const text = 'root = Stack("stack", [Decision("ask-cap")])'
+  const waiting = (data: Data): Data => ({ ...data, waiting: [...data.waiting, { id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: "ask-cap" }, machine: "devbox", at: "2026-11-11T11:30:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] })
+  const drawnWith = (data: Data) => (
+    <LiveData live={{ data, now: FIXTURE_NOW, act: () => Promise.resolve() }}>
+      <Description text={text} onDo={() => {}} />
+    </LiveData>
+  )
+  const view = render(drawnWith(fixture()))
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  view.rerender(drawnWith(waiting(fixture())))
+  await act(async () => {})
+  expect([view.queryByText(/You answered/), view.getByText("Your answer waits for the link to devbox.") !== null, view.getByRole("button", { name: "Answer" }).hasAttribute("disabled")]).toEqual([null, true, true])
+  view.rerender(drawnWith(fixture()))
+  await act(async () => {})
+  expect([view.queryByText(/You answered/), view.getByRole("button", { name: "Answer" }).hasAttribute("disabled")]).toEqual([null, false])
 })
