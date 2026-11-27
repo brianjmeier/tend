@@ -8,7 +8,7 @@ import { diagnostics } from "../../apps/daemon/src/diagnostics/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
 import { fakeSecretStore } from "../../apps/daemon/src/settings/fake"
 import type { FarEnd, FarEnds } from "../../packages/pipe/src/index"
-import { BuildId, chainOf, DIALING_MACHINE, LadderName, ProgramName, REST, SettingId, type PickedCredential, type RouteOf, type Hand, type TendyId, type TendyLine } from "../../packages/protocol/src/index"
+import { BuildId, chainOf, samePicked, DIALING_MACHINE, LadderName, ProgramName, REST, SettingId, type PickedCredential, type RouteOf, type Hand, type TendyId, type TendyLine } from "../../packages/protocol/src/index"
 import { fakeAdapters, type FakeProgram } from "../../packages/programs/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import type { Install } from "../../packages/world/src/install"
@@ -314,7 +314,7 @@ const programmed = async (home: Daemon, fakes: Fakes): Promise<void> => {
   const machines = [DIALING_MACHINE, ...fakes.reaches.map(String)]
   const programs = machines.map((machine) => ({ name: programNamed(machine), kind: "claude-code", machine, executable: `/acceptance/programs/${programNamed(machine)}`, on: true }))
   const rungs = machines.map((machine): RouteOf<PickedCredential> => ({ program: ProgramName.spelled(programNamed(machine)), credential: { kind: "own" }, model: null, effort: null }))
-  const ladders = [chainOf(LadderName.spelled("acceptance"), rungs, [REST])]
+  const ladders = [chainOf(LadderName.spelled("acceptance"), rungs, [REST], samePicked)]
   for (const [id, value] of [["programs", programs], ["models.ladders", ladders]] as const) {
     const written = await home.call("settings.write", { tendy: gardener.id, id: SettingId.spelled(id), path: [], value }, PERSON)
     if (written.kind !== "done") throw new Error(`Home refused ${id}: ${written.kind === "refused" ? written.refusal.why : written.kind}`)

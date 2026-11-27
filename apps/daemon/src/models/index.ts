@@ -40,7 +40,7 @@ import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { cameAfter, CardId, crossingOf, decide as decideOn, wayBackOf, fenceRefuses, LadderName, mapOf, NOWHERE, orderOf, servingOf, walkOf, type Decision, type FallbackMap, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Why } from "./routing"
+import { crossingOf, decide as decideOn, fenceRefuses, LadderName, mapOf, NOWHERE, orderOf, servingOf, walkOf, type Decision, type FallbackMap, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Why } from "./routing"
 
 export * from "./ledger"
 export * from "./retry"
@@ -65,7 +65,7 @@ export type Spawn = { readonly kind: "route"; readonly route: Route } | { readon
 
 export type Pinned = { readonly on: PinnedOn; readonly by: Hand; readonly at: At }
 
-export type Placed = Omit<Standing, "warnedOff" | "came">
+export type Placed = Omit<Standing, "warnedOff">
 
 export type Crossing = { readonly role: RoleId; readonly ladder: LadderName; readonly why: string }
 
@@ -97,7 +97,7 @@ export type Models = {
   pinned(tendy: TendyId): Pinned | null
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[]
   serving(garden: TendyId, role: RoleId): LadderName | null
-  moved(tendy: TendyId, role: RoleId, from: Route, to: Route, why: Why): Promise<void>
+  moved(tendy: TendyId, from: Route, to: Route, why: Why): Promise<void>
   land(tendy: TendyId, route: Route): Landing
   retry(tendy: TendyId, refusal: ModelRefusal, retried: number): Promise<Retry>
   refusedOn(tendy: TendyId, account: Account, refusal: ModelRefusal): void
@@ -142,17 +142,11 @@ export type WarnedOff = { readonly account: Account; readonly at: At }
 
 const warnedOff = struct<WarnedOff>({ account, at })
 
-type KeptTendy = { readonly pin: Pinned | null; readonly retry: RetryRecord | null; readonly landing: Landing | null; readonly warnedOff: WarnedOff | null; readonly came: readonly CardId[] | null }
+type KeptTendy = { readonly pin: Pinned | null; readonly retry: RetryRecord | null; readonly landing: Landing | null; readonly warnedOff: WarnedOff | null }
 
-const keptNow = struct<KeptTendy>({ pin: nullable(pinned), retry: nullable(retryRecord), landing: nullable(landingCodec), warnedOff: nullable(warnedOff), came: nullable(list(CardId)) })
+const keptTendy = struct<KeptTendy>({ pin: nullable(pinned), retry: nullable(retryRecord), landing: nullable(landingCodec), warnedOff: nullable(warnedOff) })
 
-const keptBefore = struct<Omit<KeptTendy, "came">>({ pin: nullable(pinned), retry: nullable(retryRecord), landing: nullable(landingCodec), warnedOff: nullable(warnedOff) })
-
-const keptTendy: Decoder<KeptTendy> = {
-  decode: (value, where, refuse) => (isRecord(value) && !("came" in value) ? { ...keptBefore.decode(value, where, refuse), came: null } : keptNow.decode(value, where, refuse)),
-}
-
-const NOTHING_KEPT: KeptTendy = { pin: null, retry: null, landing: null, warnedOff: null, came: null }
+const NOTHING_KEPT: KeptTendy = { pin: null, retry: null, landing: null, warnedOff: null }
 
 const MARKS = partKey(["models", "marks"])
 const ACCOUNTS = partKey(["models", "accounts"])
@@ -207,7 +201,7 @@ export const models = (options: ModelsOptions): Models => {
     const key = tendyKey(tendy)
     await writer.commit((now) => {
       const next = change(read(now, key, keptTendy, NOTHING_KEPT))
-      const empty = next.pin === null && next.retry === null && next.landing === null && next.warnedOff === null && next.came === null
+      const empty = next.pin === null && next.retry === null && next.landing === null && next.warnedOff === null
       return new Map<PartKey, Json | null>([[key, empty ? null : next]])
     })
   }
@@ -293,9 +287,9 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const decide = (tendy: TendyId, role: RoleId, standing: Placed, event: RoutingEvent): Decision => {
-    const { pin, warnedOff: warned, came } = kept(tendy)
+    const { pin, warnedOff: warned } = kept(tendy)
     const off = warned === null || resetSince(warned) ? null : warned.account
-    return decideOn({ ...standing, startedHere: standing.startedHere && pin === null, warnedOff: off, came }, event, walkFor(tendy, role), ledger())
+    return decideOn({ ...standing, startedHere: standing.startedHere && pin === null, warnedOff: off }, event, walkFor(tendy, role), ledger())
   }
 
   const markAccount = async (marked: Account, refused: ModelRefusal): Promise<void> => {
@@ -364,9 +358,8 @@ export const models = (options: ModelsOptions): Models => {
     return was !== null && sameAccount(was.account, accountOf(to)) ? null : was
   }
 
-  const moved = async (tendy: TendyId, role: RoleId, from: Route, to: Route, why: Why): Promise<void> => {
-    const walk = walkFor(tendy, role)
-    await keep(tendy, (was) => ({ ...was, landing: landingAfter(was.landing, from, to, why), warnedOff: warnedAfter(was.warnedOff, from, to, why), came: cameAfter(walk, was.came ?? wayBackOf(walk, from), from, to) }))
+  const moved = async (tendy: TendyId, from: Route, to: Route, why: Why): Promise<void> => {
+    await keep(tendy, (was) => ({ ...was, landing: landingAfter(was.landing, from, to, why), warnedOff: warnedAfter(was.warnedOff, from, to, why) }))
   }
 
   const land = (tendy: TendyId, route: Route): Landing =>

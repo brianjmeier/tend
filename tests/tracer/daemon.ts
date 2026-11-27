@@ -1,7 +1,7 @@
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { chainOf, LadderName, ProgramName, RoleId, type PickedCredential, type RouteOf } from "../../packages/protocol/src/index"
+import { chainOf, samePicked, LadderName, ProgramName, RoleId, type PickedCredential, type RouteOf } from "../../packages/protocol/src/index"
 
 export const MAIN = resolve(import.meta.dir, "../../apps/daemon/src/tend-daemon.ts")
 export const CODE = resolve(import.meta.dir, "../acceptance/code")
@@ -136,7 +136,7 @@ export const programmed = async (socket: string, app: string, chosen: Chosen): P
   const send = sender(socket)
   const home = await homeStarted(socket, app, "local")
   const programs = chosen.programs.map((listing) => ({ ...listing, on: true }))
-  const ladders = chosen.ladders.map((ladder) => chainOf(LadderName.spelled(ladder.name), ladder.programs.map(ownRung), ladder.serves.map(RoleId.spelled)))
+  const ladders = chosen.ladders.map((ladder) => chainOf(LadderName.spelled(ladder.name), ladder.programs.map(ownRung), ladder.serves.map(RoleId.spelled), samePicked))
   for (const [id, value] of [["programs", programs], ["models.ladders", ladders]] as const) {
     const written = await send("POST", "/v1/rpc/settings.write", app, { tendy: home.id, id, path: [], value })
     if ((written.body as { readonly kind: string }).kind !== "done") throw new Error(`${id} was not written: ${JSON.stringify(written.body)}`)
