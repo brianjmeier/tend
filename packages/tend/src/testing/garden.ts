@@ -341,7 +341,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const openAsks = new Map<AskId, Hand>()
   const refusals: RefusedCall[] = []
   const refusedAt = (call: GatedCall, reason: string): void => {
-    if (call.caller.who.kind === "tendy") refusals.push({ tendy: call.caller.who.tendy, call: gatedWords(call.gated), reason, at: call.at })
+    if (call.caller.who.kind === "tendy") refusals.unshift({ tendy: call.caller.who.tendy, call: gatedWords(call.gated), reason, at: call.at })
   }
   const sources = new Map<string, Listened>()
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])

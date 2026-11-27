@@ -29,8 +29,9 @@ const inTree = (tend: Tend): ((one: RefusedCall) => boolean) => {
 export const refusedList = async (tend: Tend): Promise<Json> => {
   const roster = tend.roster()
   const now = tend.world.clock.now()
-  const items = [...tend.refused().filter(inTree(tend))]
-    .reverse()
+  const items = tend
+    .refused()
+    .filter(inTree(tend))
     .flatMap((one, place) => {
       const entry = getTendy(roster, one.tendy)
       if (entry === null) return []
