@@ -46,14 +46,14 @@ const PHONE_SCRIPT: Script = {
 
 const outsideOf = (client: FakeClient): readonly string[] => client.calls.map((call) => call.name).filter((name) => !PHONE_CALLS.has(name))
 
-type OnPhone = { readonly data: Data; readonly opening: Opening; readonly screens: Screens }
+type OnPhone = { readonly data: Data; readonly opening: Opening; readonly screens: Screens; readonly script: Script }
 
-const ON_A_PHONE: OnPhone = { data: fixture(), opening: HOME_OPENING, screens: heldScreens("phone", "one") }
+const ON_A_PHONE: OnPhone = { data: fixture(), opening: HOME_OPENING, screens: heldScreens("phone", "one"), script: PHONE_SCRIPT }
 
 const mountedOnPhone = (data: Data) => mountedAs({ ...ON_A_PHONE, data })
 
-const mountedAs = ({ data, opening, screens }: OnPhone) => {
-  const client = fakeClient({ live: [], reachable: true, stream: [data], script: PHONE_SCRIPT })
+const mountedAs = ({ data, opening, screens, script }: OnPhone) => {
+  const client = fakeClient({ live: [], reachable: true, stream: [data], script })
   render(
     <GardenApp
       stashes={() => NOWHERE}
@@ -91,6 +91,19 @@ const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`
 const settled = () => act(async () => frame())
 
 describe("the garden through the phone's door", () => {
+  test("a toast sits in the frame just above its foot bar, inside the phone's safe edges", async () => {
+    const SHIP = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
+    mountedAs({ ...ON_A_PHONE, data: { ...fixture(), descriptions: [{ tendy: MOSS, text: SHIP, kit: KIT_VERSION }] }, script: { ...PHONE_SCRIPT, "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not here any more." } }) } })
+    await settled()
+    await act(async () => void fireEvent.click(document.querySelector<HTMLElement>('[data-shell-side] [role="treeitem"][data-garden="t-moss"]')!))
+    await settled()
+    await act(async () => void fireEvent.click([...document.querySelectorAll<HTMLElement>("[data-shell-body] button")].find((one) => one.textContent === "Ship it")!))
+    await settled()
+    const strip = document.querySelector<HTMLElement>("[data-board-refusal]")!
+    const place = strip.closest<HTMLElement>("[data-shell-toast]")
+    expect([place?.parentElement?.nextElementSibling?.hasAttribute("data-shell-foot"), strip.closest("[data-app]")?.className.includes("pb-[var(--safe-bottom)]")]).toEqual([true, true])
+  })
+
   test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, Use the default, Open settings, Split right, Open in its own window, Stop or the theme, while the talk field, Settings and the kit stay", async () => {
     mountedOnPhone({ ...fixture(), descriptions: [] })
     await waitFor(() => expect(document.querySelector("[data-shell]")).not.toBeNull())
@@ -324,7 +337,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("a kept workspace with an archive, a health and a terminal tab brings none of them back", async () => {
     const kept = workspaceOf([{ kind: "home" }, { kind: "archive" }, { kind: "health" }, { kind: "terminal", tendy: MOSS }], { kind: "archive" })
     const opening: Opening = { start: HOME_OPENING.start, place: { read: () => workspaceText(kept), write: () => {} }, windows: NO_WINDOWS, reload: () => {} }
-    const client = mountedAs({ data: fixture(), opening, screens: heldScreens("tablet", "beside") })
+    const client = mountedAs({ data: fixture(), opening, screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
     await settled()
@@ -332,7 +345,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("a machine out of reach is said on the list and over its Tendy, without a press to reconnect it", async () => {
-    const client = mountedAs({ data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside") })
+    const client = mountedAs({ data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
     const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with ember" }))
     await settled()
     const listed = document.querySelector("[data-out-of-reach=devbox]")?.textContent ?? ""

@@ -2153,14 +2153,14 @@ describe("the design's keys", () => {
     expect(callsTo(client, "tendies.stop")).toEqual([])
   })
 
-  test("the app's own toast floats over the frame's foot and takes no room from the frame", async () => {
+  test("the app's own toast sits in the frame just above its foot bar, over the garden and never over the talk field, and takes no room from the frame", async () => {
     const REFUSING = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: REFUSING, kit: 1 }] }], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not here any more." } }) } })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "moss" }))
     fireEvent.click(await within(gardenOf()).findByRole("button", { name: "Ship it" }))
     await waitFor(() => expect(strip()).not.toBeNull())
-    const toast = strip()!
-    expect([toast.classList.contains("absolute"), toast.classList.contains("pointer-events-none"), toast.querySelector<HTMLElement>('[role="status"]')!.classList.contains("pointer-events-auto")]).toEqual([true, true, true])
+    const place = strip()!.closest<HTMLElement>("[data-shell-toast]")!
+    expect([place.classList.contains("absolute"), place.classList.contains("pointer-events-none"), place.parentElement!.nextElementSibling!.hasAttribute("data-shell-foot"), strip()!.closest("[data-shell-foot]"), strip()!.querySelector<HTMLElement>('[role="status"]')!.classList.contains("pointer-events-auto")]).toEqual([true, true, true, null, true])
   })
 
   test("a toast owns Esc while it is open: Esc puts it away and stops no run", async () => {
