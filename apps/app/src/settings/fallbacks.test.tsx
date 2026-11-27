@@ -373,6 +373,11 @@ describe("a map's name and what it applies to", () => {
     expect(last(writes)[0]!["name"]).toBe("team")
   })
 
+  test("two maps of one kind kept applying to the same Tendies are said on the later one's row as soon as they are read, by their names", async () => {
+    const { writes } = await hosted(DAILY, { ...DAILY, name: "spare" })
+    expect([within(mapRow("accounts", "spare")).queryByText("The Accounts maps daily and spare both apply to everything: one map of a kind applies to everything") !== null, within(mapRow("accounts", "daily")).queryByText(/both apply to/), writes]).toEqual([true, null, []])
+  })
+
   test("two maps of one kind applying to the same Tendies is said under the map that clashes, and nothing is written", async () => {
     const { writes } = await hosted(DAILY, { ...DAILY, name: "spare", applies: { kind: "roles", roles: [] } })
     await press(within(mapRow("accounts", "spare")).getByRole("radio", { name: "Everything" }))
