@@ -504,6 +504,64 @@ describe("Settings › Fallbacks", () => {
     expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 128 }])
   })
 
+  test("a line drawn from a card's connect arrow onto another card asks when, then how it comes back, and writes the line; let go elsewhere, nothing is made", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
+    const view = await opened(shown.client)
+    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
+    const arrow = mapRow("drawn").querySelector('[data-card-at="a"] [data-connect]') as HTMLElement
+    const pulled = async (x: number, y: number): Promise<void> => {
+      await act(async () => {
+        fireEvent.pointerDown(arrow, { button: 0, clientX: 176, clientY: 52 })
+        fireEvent.pointerMove(window, { clientX: x, clientY: y })
+        fireEvent.pointerUp(window, { clientX: x, clientY: y })
+        await frame()
+      })
+    }
+    await pulled(500, 400)
+    expect(view.queryByRole("group", { name: /^Connect / })).toBeNull()
+    await pulled(280, 52)
+    const asked = within(view.getByRole("group", { name: `Connect ${TWO} to ${ONE}` }))
+    await press(asked.getByRole("button", { name: "Overloaded (529)" }))
+    await press(asked.getByRole("button", { name: "Comes back when it frees" }))
+    expect(written(shown)[0]!["lines"]).toEqual([...DRAWN.lines, { from: "a", on: "overloaded", to: "b", back: "whenFree" }])
+  })
+
+  test("Connect… makes a line from the keyboard alone: when, then which card by its words, then how it comes back; a line the map has is not offered", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
+    const view = await opened(shown.client)
+    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
+    await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: `Starts here: ${TWO}` }), "Connect…")
+    const asked = within(view.getByRole("group", { name: `Connect ${TWO}` }))
+    await press(asked.getByRole("button", { name: "Too many requests (429)" }))
+    expect(within(view.getByRole("group", { name: `Connect ${TWO}` })).queryByRole("button", { name: ONE })).toBeNull()
+    await press(within(view.getByRole("group", { name: "Which card it goes to" })).getByRole("button", { name: "Back" }))
+    await press(asked.getByRole("button", { name: "Out of usage" }))
+    await press(asked.getByRole("button", { name: ONE }))
+    await press(asked.getByRole("button", { name: "Stays there" }))
+    expect(written(shown)[0]!["lines"]).toEqual([...DRAWN.lines, { from: "a", on: "spent", to: "b", back: "stays" }])
+    await waitFor(() => expect(described("drawn", `Starts here: ${TWO}`)).toBe(`Too many requests (429) goes to ${ONE}; comes back when it frees. Out of usage goes to ${ONE}; stays there.`))
+  })
+
+  test("a line's label opens its choices: its condition and how it comes back are changed there, it is tried earlier or later, and removed", async () => {
+    const twice = { ...DRAWN, cards: [...DRAWN.cards, { id: "c", route: { ...RUNG_ONE, model: "haiku-x", effort: null }, at: { x: 384, y: 0 } }], lines: [...DRAWN.lines, { from: "a", on: "rate-limited", to: "c", back: "stays" }] }
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [twice] }, NOBODY)
+    const view = await opened(shown.client)
+    await waitFor(() => expect(cards("drawn")).toHaveLength(3))
+    const label = (): HTMLElement => within(mapRow("drawn")).getByRole("button", { name: `Too many requests (429), tried second, from ${TWO} to ${CAREFUL_WORK}: stays there` })
+    await press(label())
+    await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Try it earlier" }))
+    expect(written(shown)[0]!["lines"]).toEqual([twice.lines[1], twice.lines[0]])
+    await press(within(mapRow("drawn")).getByRole("button", { name: `Too many requests (429), tried first, from ${TWO} to ${CAREFUL_WORK}: stays there` }))
+    await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Server error" }))
+    expect(written(shown)[0]!["lines"]).toEqual([{ ...twice.lines[1], on: "server-error" }, twice.lines[0]])
+    await press(within(mapRow("drawn")).getByRole("button", { name: `Server error, from ${TWO} to ${CAREFUL_WORK}: stays there` }))
+    await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Comes back on the next message" }))
+    expect(written(shown)[0]!["lines"]).toEqual([{ ...twice.lines[1], on: "server-error", back: "nextMessage" }, twice.lines[0]])
+    await press(within(mapRow("drawn")).getByRole("button", { name: `Server error, from ${TWO} to ${CAREFUL_WORK}: back on the next message` }))
+    await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Remove this line" }))
+    expect(written(shown)[0]!["lines"]).toEqual([twice.lines[0]])
+  })
+
   test("a kept item that reads as no map is drawn with why and can be removed", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [{ ...DRAWN, start: "z" }] }, NOBODY)
     await opened(shown.client)
