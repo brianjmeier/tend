@@ -26,17 +26,17 @@ const EMBER_HOLDS: TendyHolds = {
 
 const holding = (data: Data): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === EMBER ? { ...each, holds: EMBER_HOLDS } : each)) })
 
-test("Holds names each Tendy in the garden with its role and what it holds, each toolkit beyond its role's with why, and each listener with its last failure; it draws no press", () => {
+test("Holds names each Tendy in the garden that holds more than its role or has a listener, with its role, each toolkit beyond its role's with why, and each listener with its last failure; it draws no press", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Holds("Held here")])', holding(fixture()), FERN)
   const holds = within(view.getByRole("region", { name: "Held here" }))
-  expect(holds.getAllByRole("heading", { level: 4 }).map((one) => one.textContent)).toEqual(["fern", "ember", "still sedge"])
+  expect(holds.getAllByRole("heading", { level: 4 }).map((one) => one.textContent)).toEqual(["ember"])
   const ember = within(holds.getByRole("heading", { name: "ember" }).closest("li") as HTMLElement)
   expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("the setting of fern adds it to the Fixers inside it"), ember.getByText("5m ago it crashed: no pull request is held")].every(Boolean)).toBe(true)
-  expect(within(holds.getByRole("heading", { name: "fern" }).closest("li") as HTMLElement).getByText("Holds only what every Builder holds.")).toBeTruthy()
+  expect([holds.queryByText("Holds only what every Builder holds."), holds.queryByText("No Tendy here has a listener.")]).toEqual([null, null])
   expect(holds.queryAllByRole("button")).toEqual([])
 })
 
-test("a garden where no Tendy has a listener says so once", () => {
+test("a garden where every Tendy holds only what its role holds and none has a listener draws no Holds at all", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Holds("Held here")])', fixture(), FERN)
-  expect(within(view.getByRole("region", { name: "Held here" })).getByText("No Tendy here has a listener.")).toBeTruthy()
+  expect([view.queryByRole("region", { name: "Held here" }), view.container.textContent]).toEqual([null, ""])
 })

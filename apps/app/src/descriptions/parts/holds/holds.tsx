@@ -58,17 +58,23 @@ function Holding({ holding }: { readonly holding: HoldingView }) {
   )
 }
 
+const worthSaying = (holding: HoldingView): boolean => holding.held.kind === "each" || holding.listeners.length > 0
+
+function Shown({ name, tendies }: { readonly name: string; readonly tendies: readonly HoldingView[] }) {
+  if (tendies.length === 0) return null
+  return (
+    <Named name={name} level="h3" className="flex min-w-0 flex-col gap-1">
+      <ul className="m-0 list-none divide-y divide-line p-0">
+        {tendies.map((holding) => (
+          <Holding key={holding.tendy} holding={holding} />
+        ))}
+      </ul>
+    </Named>
+  )
+}
+
 export const DrawnHolds = drawn(Holds, ({ props }) => (
   <Reading find={holdsIn} missing={NOT_HERE}>
-    {(holds) => (
-      <Named name={props.name} level="h3" className="flex min-w-0 flex-col gap-1">
-        {holds.says === null ? null : <p className="m-0 text-meta text-muted">{holds.says}</p>}
-        <ul className="m-0 list-none divide-y divide-line p-0">
-          {holds.tendies.map((holding) => (
-            <Holding key={holding.tendy} holding={holding} />
-          ))}
-        </ul>
-      </Named>
-    )}
+    {(holds) => <Shown name={props.name} tendies={holds.tendies.filter(worthSaying)} />}
   </Reading>
 ))

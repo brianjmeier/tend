@@ -259,7 +259,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   )
 
   const face = faceOf(owner.state)
-  const state = [capital(face.word), face.dot === "stall" ? "" : ageOf(owner.startedAt, now), inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords).join(" · ")
+  const state = [owner.state.kind === "waitingOnYou" ? "" : capital(face.word), face.dot === "stall" ? "" : ageOf(owner.startedAt, now), inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords).join(" · ")
   return { header, details: { tendy: owner.id, state, said: owner.line }, running, holds }
 }
 

@@ -3,13 +3,13 @@ import { useId, useMemo, useState, type ReactNode } from "react"
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
-import type { Act } from "../../../../packages/view/src/index"
+import type { Act, Data } from "../../../../packages/view/src/index"
 import { Description, type Pressed } from "../descriptions/description"
 import { LiveData } from "../descriptions/live"
 import { OverlaysIn } from "../descriptions/place"
 import { SeatsIn, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { LadderName, ProgramName, TendyId } from "../../../../packages/protocol/src/index"
+import { LadderName, ProgramName, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import { FoldersHere } from "../descriptions/parts/folderpick/folderpick"
@@ -87,9 +87,18 @@ export function KitStandIns({ children }: { readonly children: ReactNode }) {
   )
 }
 
+const HOLDING = TendyId.spelled("t-fern")
+
+const holdingMore = (data: Data): Data => ({
+  ...data,
+  tendies: data.tendies.map((tendy) => (tendy.id === HOLDING ? { ...tendy, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : tendy)),
+})
+
+const kitData = (): Data => holdingMore(linkDownFixture())
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
-  const data = useMemo(linkDownFixture, [])
+  const data = useMemo(kitData, [])
   return (
     <LiveData live={{ data, now: FIXTURE_NOW, here: KIT_HERE, act: (act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`) }}>
       <SeatsIn seats={KIT_SEATS}>

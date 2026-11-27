@@ -31,6 +31,12 @@ describe("the kit page", () => {
     expect(document.querySelector("[data-problems]")).toBeNull()
   })
 
+  test("the Holds sample draws a Tendy that holds more than its role, so the part is seen at work", () => {
+    const view = render(<KitPage />)
+    const holds = within(view.getAllByRole("region", { name: "Holds" })[0]!)
+    expect(holds.getAllByRole("region", { name: "Held here" }).length).toBeGreaterThan(0)
+  })
+
   test("a part whose sample asks for a narrow box is drawn a second time in 360px, and only such a part", () => {
     const view = render(<KitPage />)
     for (const part of KIT) {
