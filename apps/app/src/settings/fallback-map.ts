@@ -36,7 +36,7 @@ export type Condition = AccountCondition | ModelCondition
 
 type ShownLine = LineOn<Condition>
 
-export const CARD_WIDTH = 160
+export const CARD_WIDTH = 216
 export const CARD_HEIGHT = 104
 const LANE = 48
 

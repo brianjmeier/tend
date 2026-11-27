@@ -412,7 +412,7 @@ describe("a card's place", () => {
   test("Tidy lays a map out in layers from its start, the start and any card nothing leads to on the top row, each layer centred", async () => {
     const { writes } = await hosted({ ...CAREFUL, cards: CAREFUL.cards.map((one) => ({ ...one, at: { x: 400, y: 400 } })) })
     await press(within(mapRow("models", "careful")).getByRole("button", { name: "Tidy careful" }))
-    expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 0, y: 0 }, { x: 208, y: 0 }, { x: 104, y: 160 }, { x: 104, y: 320 }])
+    expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 0, y: 0 }, { x: 264, y: 0 }, { x: 128, y: 160 }, { x: 128, y: 320 }])
   })
 
   test("Tidy keeps room on each card's left for its restore words: a chain stays in one column, and a layer's cards are spaced by card width and the next one's words", async () => {
@@ -423,7 +423,7 @@ describe("a card's place", () => {
     const fork = { ...DAILY, name: "fork", cards: [{ ...DAILY.cards[0]!, restore: false }, DAILY.cards[1]!, DAILY.cards[2]!], lines: [{ from: "a", on: "weekly", to: "b" }, { from: "a", on: "usage", to: "c" }] }
     const forked = await hosted(fork)
     await press(within(mapRow("accounts", "fork")).getByRole("button", { name: "Tidy fork" }))
-    expect((last(forked.writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 272, y: 0 }, { x: 112, y: 160 }, { x: 432, y: 160 }])
+    expect((last(forked.writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 296, y: 0 }, { x: 112, y: 160 }, { x: 488, y: 160 }])
   })
 })
 

@@ -20,12 +20,12 @@ const TEN: ShownAccounts = {
 describe("a map tidied", () => {
   test("gives every card a place of its own, a row for each step from the start whatever its number, each row centred, the cards no line touches in a row after", () => {
     const places = tidy(TEN, () => 0).cards.map((one) => `${one.id} ${one.at.x},${one.at.y}`)
-    expect(places).toEqual(["c1 416,0", "c2 312,160", "c3 520,160", "c4 416,320", "c5 416,480", "c6 0,640", "c7 208,640", "c8 416,640", "c9 624,640", "c10 832,640"])
+    expect(places).toEqual(["c1 528,0", "c2 392,160", "c3 656,160", "c4 528,320", "c5 528,480", "c6 0,640", "c7 264,640", "c8 528,640", "c9 792,640", "c10 1056,640"])
   })
 
   test("spaces a row's cards by card width, a lane for lines, and the next card's room on its left", () => {
     const places = tidy(TEN, (one) => (one === id("c3") ? 112 : 0)).cards.map((one) => `${one.id} ${one.at.x},${one.at.y}`)
-    expect(places.slice(1, 3)).toEqual(["c2 256,160", "c3 576,160"])
+    expect(places.slice(1, 3)).toEqual(["c2 336,160", "c3 712,160"])
   })
 })
 
