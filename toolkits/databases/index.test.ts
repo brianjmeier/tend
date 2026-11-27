@@ -5,6 +5,7 @@ import { garden } from "tend/testing"
 
 import builder from "../../roles/builder/index"
 import fixer from "../../roles/fixer/index"
+import board from "../board/index"
 import pr from "../pr/index"
 import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
@@ -99,7 +100,7 @@ const notUpOnce = (g: Planted, tendy: string): void => g.world.processes.scriptO
 const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { "pull-request": pr.components["pull-request"]! }, ended: async () => {} })
 
 const planted = (roles: readonly Role[]) => {
-  const g = garden({ toolkits: [databases, PR_BOARD], roles })
+  const g = garden({ toolkits: [databases, board, PR_BOARD], roles })
   g.choose("databases.folder", FOLDER)
   scriptUp(g)
   return g
@@ -160,6 +161,17 @@ const takenDown = (tendy: string): (readonly string[])[] => [
   ["docker", "network", "ls", "-q", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`],
   ["docker", "network", "rm", "n1"],
 ]
+
+type Row = { readonly id: string }
+
+const rowsOn = (g: Planted, tendy: TendyId): readonly Row[] | null => {
+  const read = g.reading(tendy, "databases.leases", {})
+  return read === null || read.kind !== "read" ? null : (read.value as { readonly items: readonly Row[] }).items
+}
+
+const releaseOf = (tendy: TendyId) => ({ label: "Release", tool: "databases.releaseFor", input: { tendy }, open: [], glyph: "trash" })
+
+const askedOf = (name: string) => ({ question: `Release ${name}'s database?`, says: `It is stopped and removed with all its data, and nothing of it is left. ${name} is not told; it asks for a new one when it needs one.` })
 
 const readyOne = async (needs: "db" | "auth" | "full") => {
   const planting = await withBuilder(PROJECT)
@@ -659,7 +671,7 @@ describe("release and ended", () => {
     expect(argsSince(g, before)).toEqual(takenDown(tendy))
     expect((await g.world.files.kind(workdirOf(tendy))).kind).toBe("missing")
     await look(g, IDLE_LOOK_MS)
-    expect(g.published("databases.leases")).toEqual({ from: "databases", items: [] })
+    expect(rowsOn(g, g.home)).toEqual([])
   })
 
   test("release with nothing held answers none", async () => {
@@ -669,38 +681,82 @@ describe("release and ended", () => {
 })
 
 describe("databases.leases", () => {
-  test("names each lease's Tendy, what it needs and its state in words, as it moves through every state", async () => {
+  test("names each lease's Tendy, what it needs, its state in words and its address once it has one, as it moves through every state", async () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
-    const itemOf = (id: string): Json => (g.published("databases.leases") as { readonly items: readonly { readonly id: string }[] }).items.find((one) => one.id === id) ?? null
-    const said = (): Json => itemOf(tendy)
+    const itemOf = (id: string): Row | null => (rowsOn(g, g.home) ?? []).find((one) => one.id === id) ?? null
+    const said = (): Row | null => itemOf(tendy)
+    const row = (end: string, word: string, tone: string, address: string | null) => ({ id: tendy, title: "sprout 1", end, word, tone, address, opens: tendy, asks: askedOf("sprout 1"), press: releaseOf(tendy) })
     notUpOnce(g, tendy)
     g.world.processes.scriptOnce("supabase", ["start"], RUNS)
     await tend.call("databases.lease", { needs: "db" })
     await g.advance(IDLE_LOOK_MS)
-    expect(said()).toEqual({ id: tendy, title: "sprout 1", end: "db", word: "being built", tone: "plain" })
+    expect(said()).toEqual(row("db", "being built", "plain", null))
     g.world.processes.scriptArgs("supabase", ["start"], ends(0, "", ""))
     await g.acted()
     await look(g, IDLE_LOOK_MS)
-    expect(said()).toEqual({ id: tendy, title: "sprout 1", end: "db", word: "ready", tone: "ok" })
+    expect(said()).toEqual(row("db", "ready", "ok", "127.0.0.1:55022"))
     g.choose("databases.maxRunning", 1)
     const other = g.wear("builder")
     const waiting = await placed(g, other, PROJECT)
     await other.call("databases.lease", { needs: "auth" })
     await look(g, IDLE_LOOK_MS)
-    expect(itemOf(waiting)).toEqual({ id: waiting, title: expect.stringMatching(/^sprout /), end: "auth", word: "waiting for room: 1 of 1 are running", tone: "plain" })
+    const name = g.roster.roster().entries.find((one) => one.id === waiting)!.name
+    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "auth", word: "waiting for room: 1 of 1 are running", tone: "plain", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting) })
     await other.call("databases.release", {})
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     await look(g, 2 * 3_600_000 + 2 * IDLE_LOOK_MS)
-    expect(said()).toEqual({ id: tendy, title: "sprout 1", end: "db", word: "stopped after 2 h unused", tone: "plain" })
+    expect(said()).toEqual(row("db", "stopped after 2 h unused", "plain", null))
     g.world.processes.scriptArgs("supabase", ["start"], ends(1, "", "Applying migration 20260101000000_init.sql...\nERROR: the migration broke\n"))
     notUpOnce(g, tendy)
     await tend.call("databases.lease", { needs: "full" })
     await look(g, IDLE_LOOK_MS)
-    expect(said()).toEqual({ id: tendy, title: "sprout 1", end: "full", word: "Applying migration 20260101000000_init.sql...\nERROR: the migration broke", tone: "warn" })
+    expect(said()).toEqual(row("full", "Applying migration 20260101000000_init.sql...\nERROR: the migration broke", "warn", null))
     g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], RUNS)
     await tend.call("databases.release", {})
     await g.advance(IDLE_LOOK_MS)
-    expect(said()).toEqual({ id: tendy, title: "sprout 1", end: "full", word: "being removed", tone: "plain" })
+    expect(said()).toEqual(row("full", "being removed", "plain", null))
+  })
+
+  test("Home lists every database, and a garden only those held in its own tree", async () => {
+    const g = planted([role("builder")])
+    const [lead, under, apart] = [g.wear("builder"), g.wear("builder"), g.wear("builder")]
+    const ids = [await placed(g, lead, PROJECT), await placed(g, under, PROJECT), await placed(g, apart, PROJECT)]
+    const [leadId, underId, apartId] = ids as [TendyId, TendyId, TendyId]
+    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === underId)!, parent: leadId })
+    ids.forEach((tendy) => notUpOnce(g, tendy))
+    await lead.call("databases.lease", { needs: "db" })
+    await under.call("databases.lease", { needs: "db" })
+    await look(g, IDLE_LOOK_MS)
+    const idsOn = (tendy: TendyId): readonly string[] | null => rowsOn(g, tendy)?.map((one) => one.id) ?? null
+    expect([idsOn(g.home), idsOn(leadId), idsOn(underId), idsOn(apartId)]).toEqual([[leadId, underId].sort(), [leadId, underId].sort(), [underId], []])
+  })
+})
+
+describe("databases.releaseFor", () => {
+  test("the person's Release on a row removes that Tendy's database, as its own release would, and tells it nothing", async () => {
+    const { g, tendy } = await readyOne("db")
+    const mailed = mailsTo(g, tendy).length
+    const answer = await g.pressOn(g.home, { region: "databases" as never, at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
+    expect(stateOf(answer)).toBe("leaving")
+    const before = ranCount(g)
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, before)).toEqual(takenDown(tendy))
+    await look(g, IDLE_LOOK_MS)
+    expect([rowsOn(g, g.home), mailsTo(g, tendy).length]).toEqual([[], mailed])
+  })
+
+  test("a Tendy is refused it, even for its own, and its database is kept: its own release is databases.release", async () => {
+    const { tend, tendy } = await readyOne("db")
+    const answer = await tend.call("databases.releaseFor", { tendy })
+    expect([kindOf(answer), why(answer), stateOf(await tend.call("databases.held", {}))]).toEqual(["denied", "databases.releaseFor is the person's Release press on a database's row; a Tendy gives its own back with databases.release", "ready"])
+  })
+
+  test("naming a Tendy that holds no database answers none, and naming none on the roster is refused", async () => {
+    const { g, tendy } = await withBuilder(PROJECT)
+    const person = g.press(g.home)
+    expect(stateOf(await person.call("databases.releaseFor", { tendy }))).toBe("none")
+    const unknown = await person.call("databases.releaseFor", { tendy: "t-nobody" })
+    expect([kindOf(unknown), why(unknown)]).toEqual(["invalid", "t-nobody is no Tendy on the roster, so no database was released"])
   })
 })
 
