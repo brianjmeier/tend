@@ -914,6 +914,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
     covered: (tend) => coveredFor(roster.roster(), tend.caller),
     told: (tendy) => words.told(tendy),
+    refused: () => [],
   }
 
   const heldPages = (tendy: TendyId): HeldPage[] => {

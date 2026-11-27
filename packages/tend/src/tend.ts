@@ -34,7 +34,7 @@ import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids
 import { inItsOwnNameRefusal } from "./press"
 import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
-import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
+import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 import type { Handing } from "./holding"
 import type { Named, Trouble } from "./owing"
@@ -127,6 +127,7 @@ export type Tend = {
   told(tendy: TendyId): Promise<Telling>
   step<T>(name: string, work: () => Promise<T>): Promise<T>
   checked(): readonly Allowed[]
+  refused(): readonly RefusedCall[]
 }
 
 export type Host = {
@@ -171,6 +172,7 @@ export type Host = {
   roster(tend: Tend): Roster
   covered(tend: Tend): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
+  refused(tend: Tend): readonly RefusedCall[]
 }
 
 export type Opening = {
@@ -385,6 +387,7 @@ export const openTend = (opening: Opening): Opened => {
     told: (tendy) => host.told(tendy),
     step: (name, work) => host.step(tend, name, work),
     checked: () => allowed,
+    refused: () => host.refused(tend),
   }
   return { tend, end: () => ending.abort(new Error("the run ended")) }
 }

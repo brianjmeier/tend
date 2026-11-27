@@ -229,6 +229,14 @@ export const voiceOf = (who: Hand, madeBy: MadeBy): Hand => (madeBy.kind === "ha
 
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 
+export type RefusedCall = { readonly tendy: TendyId; readonly call: string; readonly reason: string; readonly at: At }
+
+export const gatedWords = (gated: Gated): string => {
+  if (gated.kind === "command") return gated.line
+  if (gated.kind === "tool") return `${gated.call} ${JSON.stringify(gated.input)}`
+  return `${gated.tool} ${gated.subject ?? JSON.stringify(gated.input)}`
+}
+
 export type Quoted = { readonly kind: "typed"; readonly tendy: TendyId; readonly quote: string }
 
 export type PressCited = { readonly kind: "pressed"; readonly tendy: TendyId; readonly tool: string; readonly input: Json }

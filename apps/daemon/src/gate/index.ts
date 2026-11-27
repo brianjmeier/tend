@@ -1,7 +1,7 @@
 import type { Answer, At, CheckId, Hand, Refusal, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { Allowed, Checked, Checker, Gated, GatedCall, Stands, TendyLookup } from "../../../../packages/tend/src/ports"
+import { gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { nowAt, type World } from "../../../../packages/world/src/index"
 
@@ -116,12 +116,6 @@ const canonical = (value: unknown): unknown => {
 
 const keyOf = (gated: Gated): string => JSON.stringify(canonical(gated))
 
-const labelOf = (gated: Gated): string => {
-  if (gated.kind === "command") return gated.line
-  if (gated.kind === "tool") return `${gated.call} ${JSON.stringify(gated.input)}`
-  return `${gated.tool} ${gated.subject ?? JSON.stringify(gated.input)}`
-}
-
 const onlyReads = (gated: Gated): boolean => gated.kind === "tool" && gated.onlyReads
 
 const decidedOf = (outcome: Outcome): Decided => {
@@ -214,7 +208,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
   const counted = async (tendy: TendyId, gated: Gated, stretch: number, reason: string, stands: Stands): Promise<string> => {
     const h = held.get(tendy)
     if (h === undefined || h.stretch !== stretch) return `${reason}\n\n${EARLIER}`
-    h.refused.push({ key: keyOf(gated), label: labelOf(gated), stands })
+    h.refused.push({ key: keyOf(gated), label: gatedWords(gated), stands })
     const count = h.refused.length
     const deaf = heardFailure === null ? "" : `\n\nTend stopped hearing the person's messages (${heardFailure}), so these refusals are not reset when the person speaks.`
     return `${(await footed(tendy, h, count, reason))}${deaf}`

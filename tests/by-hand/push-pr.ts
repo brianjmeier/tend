@@ -149,6 +149,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>, toke
     roster: () => ({ entries: [entry] }),
     covered: absent("covered"),
     told: absent("told"),
+    refused: absent("refused"),
   }
 }
 

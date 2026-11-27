@@ -17,6 +17,7 @@ import {
   type Covers,
   type Ending,
   type Gated,
+  type GatedCall,
   type Hand,
   type Json,
   type ListenerDeclaration,
@@ -3586,6 +3587,23 @@ export const programTools = (make: MakeOwnCallsBench): void => {
       const changed = await reader.changeRole(child, "fixer")
       const taken = await reader.takeRole("fixer")
       expect([changed, taken, await b.own(child, COMMAND)]).toEqual([keepsNone("fixer"), keepsNone("fixer"), holdsNone("the command `touch planted`")])
+    })
+  })
+}
+
+export const refusedCalls = (make: MakeOwnCallsBench): void => {
+  describe("the calls refused at the gate", () => {
+    const COMMAND: Gated = { kind: "command", line: "touch planted", cwd: "/work" }
+    const SAFE: Gated = { kind: "command", line: "ls", cwd: "/work" }
+    const ruling = (gated: GatedCall): Ruling => (gated.gated.kind === "command" && gated.gated.line === "ls" ? { kind: "allow", reason: "fine", words: null } : { kind: "refuse", reason: "not on a Friday", stands: "until the person speaks" })
+    const judging: SupervisorDeclaration<unknown> = { id: "friday", when: async () => true, then: async (_tend, call) => ruling(call) }
+
+    test("a refused own call is read back with the Tendy that made it, the call in words, the reason and when, and an allowed one is not", async () => {
+      const b = await make([counting(), supervising("safety", "owner", [judging], [])], [plain("fixer", ["count.add", "count.peek"])])
+      const fixer = await b.wear("fixer")
+      const answers = [await b.own(tendyOf(fixer), SAFE), await b.own(tendyOf(fixer), COMMAND)]
+      const read = fixer.refused()
+      expect([answers.map((one) => one.kind), read.map(({ at, ...rest }) => rest), read.every((one) => !Number.isNaN(Date.parse(one.at)))]).toEqual([["allow", "refuse"], [{ tendy: tendyOf(fixer), call: "touch planted", reason: "not on a Friday" }], true])
     })
   })
 }

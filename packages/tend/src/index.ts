@@ -33,6 +33,7 @@ export type {
   Checker,
   Gated,
   GatedCall,
+  RefusedCall,
   Isolate,
   Isolated,
   Listed,

@@ -498,6 +498,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),
+    refused: () => [],
   }
 
   const pressedOf = (madeBy: MadeBy): Pressed | null => (madeBy.kind === "pressed" ? madeBy.pressed : null)
