@@ -1,7 +1,7 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
@@ -41,8 +41,51 @@ test("Enter answers only once something is picked, and sends what was picked", (
   fireEvent.keyDown(decision, { key: "Enter" })
   expect(seen.acts).toEqual([])
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  fireEvent.keyDown(view.getByRole("radio", { name: /Per plan/ }), { key: "Enter" })
+  fireEvent.keyDown(view.getByRole("textbox"), { key: "Enter" })
   expect(seen.acts).toEqual([answer("Per plan")])
+})
+
+test("Enter on a press inside a Decision is left to the press: Dismiss dismisses and sends no answer, and a checkbox toggles", () => {
+  const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...reshaped({ several: true })(ask), askedBy: "program" })))
+  fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }))
+  const [onDismiss, onBox] = [fireEvent.keyDown(view.getByRole("button", { name: "Dismiss" }), { key: "Enter" }), fireEvent.keyDown(view.getByRole("checkbox", { name: /Per plan/ }), { key: "Enter" })]
+  expect([onDismiss, onBox, seen.acts]).toEqual([true, true, []])
+})
+
+test("arrows move between an ask's options, across its questions, and wrap", () => {
+  const { view } = drawnLive(DECIDES, asking(reshaped({ several: true })))
+  const [first, second] = view.getAllByRole("checkbox")
+  first!.focus()
+  fireEvent.keyDown(first!, { key: "ArrowDown" })
+  expect(document.activeElement).toBe(second!)
+  fireEvent.keyDown(second!, { key: "ArrowRight" })
+  expect(document.activeElement).toBe(first!)
+  fireEvent.keyDown(first!, { key: "ArrowUp" })
+  expect(document.activeElement).toBe(second!)
+})
+
+test("with several questions, the letter keys pick in the question that holds the focus", () => {
+  const two = (ask: Ask): Ask => ({ ...ask, questions: [{ ...capQuestion(ask), several: true }, { ...capQuestion(ask), question: "And for the free tier?", several: true }] })
+  const { view } = drawnLive(DECIDES, asking(two))
+  const second = view.getByRole("group", { name: "And for the free tier?" })
+  const [, plan] = within(second).getAllByRole("checkbox")
+  plan!.focus()
+  fireEvent.keyDown(plan!, { key: "a" })
+  expect(within(second).getAllByRole("checkbox").map((one) => one.getAttribute("aria-checked"))).toEqual(["true", "false"])
+  expect(within(view.getByRole("group", { name: "Cap per endpoint, or per plan?" })).getAllByRole("checkbox").map((one) => one.getAttribute("aria-checked"))).toEqual(["false", "false"])
+})
+
+test("the Decision's foot says nothing its disabled press already says", () => {
+  const { view } = drawnLive(DECIDES, asking(withOwnWords))
+  expect([view.queryByText("Nothing is picked for you."), view.queryByText("Enter answers with what you picked.")]).toEqual([null, null])
+})
+
+test("an answer sent while its ask is still here is not told as gone yet", async () => {
+  const { view } = drawnLive(DECIDES, asking(withOwnWords))
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  expect(await view.findByText("You answered: Per plan.")).toBeTruthy()
+  expect(view.queryByText(/It has gone to/)).toBeNull()
 })
 
 test("once the answer has gone, the Decision says what was answered, though the ask has left the stream", async () => {

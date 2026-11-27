@@ -1,5 +1,5 @@
 import { PressButton } from "../descriptions/parts/press/press"
-import { Kbd } from "../kit/primitives"
+import { KeyHint } from "../shell/key-hint"
 import { useCover } from "../kit/use-overlay-focus"
 import type { Waiting } from "./next"
 
@@ -17,15 +17,11 @@ export function NextDialog({ waiting, onGo, onStay }: { readonly waiting: Waitin
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           {waiting === null ? null : (
             <PressButton look="primary" glyph="chevron_r" word="Go there" onPress={() => onGo(waiting)}>
-              <span aria-hidden="true" className="touch:hidden">
-                <Kbd>↵</Kbd>
-              </span>
+              <KeyHint command="open" />
             </PressButton>
           )}
           <PressButton look="ghost" glyph="x" word="Stay here" onPress={onStay}>
-            <span aria-hidden="true" className="touch:hidden">
-              <Kbd>Esc</Kbd>
-            </span>
+            <KeyHint command="out" />
           </PressButton>
         </div>
       </div>

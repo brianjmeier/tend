@@ -9,7 +9,7 @@ import { PressButton } from "../press/press"
 
 const NOTHING = { words: NO_LIVE_DATA, id: null }
 
-const OPENED_BY: Readonly<Record<Subject["kind"], ShellCommand["kind"] | null>> = { home: null, tendy: null, settings: null, archive: null, health: null, kit: "kit", terminal: null }
+const OPENED_BY: Readonly<Record<Subject["kind"], ShellCommand["kind"] | null>> = { home: null, tendy: null, settings: "settings", archive: null, health: null, kit: "kit", terminal: null }
 
 export const DrawnOpen = drawn(Open, ({ props }) => {
   const chrome = useGround() === "chrome"

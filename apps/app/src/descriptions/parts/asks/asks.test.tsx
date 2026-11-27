@@ -50,7 +50,7 @@ const answering = (id: string, replies: readonly AskReply[]): Act => ({ kind: "a
 
 test("a worker's template draws each of its own questions as a kit Decision, and every kind of answer reaches the asks call", () => {
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks(EVERY_KIND), WREN)
-  expect(view.container.querySelector("[data-ask]")).toBeNull()
+  expect(view.container.querySelector("article[data-ask]")).toBeNull()
   const opened = (words: string) => {
     const line = view.container.querySelector(`[data-asks-line="${words}"]`)
     if (line !== null) fireEvent.click(within(line as HTMLElement).getByRole("button", { name: /Open/ }))
@@ -85,6 +85,12 @@ test("a worker's template draws each of its own questions as a kit Decision, and
 test("the first question is open and the rest wait as lines that open in place", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
   expect([view.getByRole("region", { name: "One cap?" }) !== null, view.queryByRole("region", { name: "Which caps?" }), view.container.querySelector('[data-asks-line="Which caps?"]') !== null]).toEqual([true, null, true])
+})
+
+test("a question waiting as a line carries the alert mark, and in the asker's own garden does not say who asks", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
+  const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
+  expect([line.querySelector("[data-alert-mark]") !== null, line.textContent?.includes("tidal wren asks")]).toEqual([true, false])
 })
 
 test("with inside, a question asked further in is a line that steps into the garden it arose in, never answered here", () => {

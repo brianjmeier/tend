@@ -34,11 +34,11 @@ const replyWords = (reply: AskReply, question: AskQuestionView): string => {
 
 const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(reply, view.questions[at]!)).join("; ")
 
-function Choices({ view, question, chosen, held, pressed, onPick, onWords }: { readonly view: AskView; readonly question: AskQuestionView; readonly chosen: Chosen; readonly held: boolean; readonly pressed: string | null; readonly onPick: (label: string) => void; readonly onWords: (words: string) => void }) {
+function Choices({ at, view, question, chosen, held, pressed, onPick, onWords }: { readonly at: number; readonly view: AskView; readonly question: AskQuestionView; readonly chosen: Chosen; readonly held: boolean; readonly pressed: string | null; readonly onPick: (label: string) => void; readonly onWords: (words: string) => void }) {
   const shown = view.questions.length > 1 || question.words !== view.title
   const own = ownWordsLabel(question)
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div data-question={at} className="flex min-w-0 flex-col gap-2">
       {shown ? <p className="m-0 text-ui font-medium text-ink">{question.words}</p> : null}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="grid min-w-0 grid-cols-1 gap-2 @min-[520px]/decision:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
@@ -104,22 +104,30 @@ const WORDS = {
   signIn: "Sign in at",
   unpicked: "Pick one to answer",
   unwritten: "Write your answer to send it",
-  wrote: "Enter sends what you wrote.",
   send: "Answer",
-  picks: "Picking one answers.",
-  nothing: "Nothing is picked for you.",
-  ready: "Enter answers with what you picked.",
 } as const
+
+const OPTIONS = '[role="radio"]:not([disabled]), [role="checkbox"]:not([disabled])'
+
+const STEPPED: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
+
+const stepped = (section: HTMLElement, target: EventTarget, by: 1 | -1): boolean => {
+  const options = [...section.querySelectorAll<HTMLElement>(OPTIONS)]
+  if (options.length === 0) return false
+  const at = target instanceof HTMLElement ? options.indexOf(target) : -1
+  const next = at === -1 ? (by === 1 ? 0 : options.length - 1) : (at + by + options.length) % options.length
+  options[next]?.focus()
+  return true
+}
+
+const questionAt = (target: EventTarget): number => {
+  const held = target instanceof HTMLElement ? target.closest<HTMLElement>("[data-question]") : null
+  return held === null ? 0 : Number(held.dataset.question)
+}
 
 const answerable = (view: AskView): boolean => !view.sendsOnPick && view.questions.some((question) => question.options.length > 0 || question.ownWords !== "none")
 
 const written = (view: AskView): boolean => view.questions.every((question) => question.options.length === 0)
-
-const footOf = (view: AskView, ready: boolean): string => {
-  if (view.sendsOnPick) return WORDS.picks
-  if (written(view)) return ready ? WORDS.wrote : ""
-  return ready ? WORDS.ready : WORDS.nothing
-}
 
 const unreadyOf = (view: AskView): string => (written(view) ? WORDS.unwritten : WORDS.unpicked)
 
@@ -131,22 +139,29 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(answeredOf(view, act.replies)) : undefined))
   const { chosen, pressed, held, replies, sent, pick, write, send, dismiss } = useAnswering(view, telling)
   const sending = pressed === "send"
-  if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} />
+  if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} gone={false} />
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
-    const typing = tagOf(event.target) === "INPUT" || tagOf(event.target) === "TEXTAREA"
-    if (event.key === "Enter" && tagOf(event.target) !== "TEXTAREA" && !view.sendsOnPick) {
+    const tag = tagOf(event.target)
+    if (event.key === "Enter" && tag !== "TEXTAREA" && tag !== "BUTTON" && !view.sendsOnPick) {
       event.preventDefault()
       return send()
     }
-    const lettered = typing || event.key.length !== 1 || view.questions.length !== 1 ? undefined : view.questions[0]?.options.find((option) => option.key === event.key.toUpperCase())
+    if (tag === "INPUT" || tag === "TEXTAREA") return
+    const by = STEPPED[event.key]
+    if (by !== undefined) {
+      if (stepped(event.currentTarget, event.target, by)) event.preventDefault()
+      return
+    }
+    const at = questionAt(event.target)
+    const lettered = event.key.length !== 1 ? undefined : view.questions[at]?.options.find((option) => option.key === event.key.toUpperCase())
     if (lettered === undefined) return
     event.preventDefault()
-    pick(0, lettered.label)
+    pick(at, lettered.label)
   }
   return (
     <CardFace stop={false}>
-      <section aria-labelledby={heading} data-stop={written(view) ? "" : undefined} data-need={written(view) ? "" : undefined} tabIndex={written(view) ? -1 : undefined} className={cx("@container/decision flex w-full min-w-0 flex-col gap-3", written(view) ? FOCUS_RING : "")} onKeyDown={onKeyDown}>
+      <section aria-labelledby={heading} data-ask={view.key} data-stop={written(view) ? "" : undefined} data-need={written(view) ? "" : undefined} tabIndex={written(view) ? -1 : undefined} className={cx("@container/decision flex w-full min-w-0 flex-col gap-3", written(view) ? FOCUS_RING : "")} onKeyDown={onKeyDown}>
         {view.who.id === live.here ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
@@ -165,6 +180,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         {view.questions.map((question, at) => (
           <Choices
             key={question.key}
+            at={at}
             view={view}
             question={question}
             chosen={chosen[at] ?? NOTHING_CHOSEN}
@@ -183,14 +199,13 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "check"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
           {dismiss === null ? null : <PressButton look="plain" glyph="x" word="Dismiss" disabled={sending || held || pressed !== null} onPress={dismiss} />}
-          <span className="text-meta text-muted">{footOf(view, replies !== null)}</span>
         </div>
       </section>
     </CardFace>
   )
 }
 
-function Done({ answered }: { readonly answered: Answered }) {
+function Done({ answered, gone }: { readonly answered: Answered; readonly gone: boolean }) {
   const heading = useId()
   return (
     <CardFace stop={false}>
@@ -203,7 +218,8 @@ function Done({ answered }: { readonly answered: Answered }) {
           {answered.question}
         </h3>
         <p className="m-0 text-ui text-muted">
-          {`You answered: ${answered.words}.`} <span>It has gone to {answered.to}.</span>
+          {`You answered: ${answered.words}.`}
+          {gone ? <span> It has gone to {answered.to}.</span> : null}
         </p>
       </section>
     </CardFace>
@@ -223,7 +239,7 @@ export function Decided({ ask }: { readonly ask: string }) {
   return (
     <Reading find={(live) => seenOf(live, ask, answered)} missing={noAsk(ask)}>
       {(seen, live) => {
-        if (seen.kind === "answered") return <Done answered={seen.answered} />
+        if (seen.kind === "answered") return <Done answered={seen.answered} gone={true} />
         return <Deciding asked={seen.asked} live={live} onAnswered={setAnswered} />
       }}
     </Reading>

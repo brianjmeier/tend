@@ -1992,6 +1992,16 @@ describe("the design's keys", () => {
     expect([left, document.activeElement]).toEqual([true, document.body])
   })
 
+  test("inside an ask the single keys are the ask's: C and R open nothing", async () => {
+    const WREN = TendyId.spelled("t-tidal-wren")
+    mountedIn(WREN, { stream: [{ ...fixture(), descriptions: [{ tendy: WREN, text: GARDEN_TEMPLATE, kit: 1 }] }], script: NO_TRANSCRIPT })
+    const option = await within(gardenOf()).findByRole("radio", { name: /Per plan/ })
+    option.focus()
+    await pressed("c", option)
+    await pressed("r", option)
+    expect(body().queryByRole("dialog")).toBeNull()
+  })
+
   test("Enter steps into the focused plot", async () => {
     mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
     const { fern } = await plots()
@@ -2210,7 +2220,7 @@ describe("next that needs you", () => {
   test("the gardens' foot holds the machines, Settings, the kit and a press for the other theme", async () => {
     mounted({ script: NO_TRANSCRIPT })
     const foot = await waitFor(() => frameOf().querySelector<HTMLElement>("[data-side-foot]")!)
-    expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings", "The kitK", "Dark"]))
+    expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings⌘,", "The kitK", "Dark"]))
   })
 
   test("N in a garden whose own question has no options goes to that question", async () => {
@@ -2288,6 +2298,21 @@ describe("the toast's undo", () => {
     await press("Take back")
     expect(callsTo(client, "tendies.say")).toEqual([{ tendy: ask.from, words: 'I take back my answer to "Cap per endpoint, or per plan?". Treat it as unanswered, and ask me again if you still need it.', id: "id-1", goes: "now", files: [] }])
     expect(strip()?.textContent).toContain("Told tidal wren you took the answer back.")
+  })
+
+  test("an answer to a program's question offers no Take back, since the answer has gone to the program", async () => {
+    const ask = { ...fixture().asks[0]!, askedBy: "program" as const }
+    mounted({
+      stream: [{ ...fixture(), asks: [ask, ...fixture().asks.slice(1)] }],
+      script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:00.000Z" }) },
+    })
+    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      await frame()
+    })
+    await waitFor(() => expect(strip()?.textContent).toContain("You answered tidal wren."))
+    expect(within(strip()!).queryByRole("button", { name: "Take back" })).toBeNull()
   })
 
   test("an archive from a row's menu offers Restore, and the toast still leaves on its own", async () => {
