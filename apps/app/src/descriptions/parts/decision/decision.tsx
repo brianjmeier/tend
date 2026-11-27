@@ -2,8 +2,9 @@ import { useId, useState, type KeyboardEvent } from "react"
 
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import type { AskReply } from "../../../../../../packages/protocol/src/index"
-import { chose, NOTHING_CHOSEN, repliesOf, type Chosen } from "../../../../../../packages/view/src/asks"
-import type { AskQuestionView, AskView } from "../../../../../../packages/view/src/index"
+import { NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
+import type { Act, AskQuestionView, AskView } from "../../../../../../packages/view/src/index"
+import { useAnswering } from "../../../asks/answering"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
 import { cx, Icon } from "../../../kit/icons"
@@ -96,22 +97,15 @@ function Asker({ view }: { readonly view: AskView }) {
   )
 }
 
+const answeredOf = (view: AskView, replies: readonly AskReply[]): Answered => ({ question: view.title, words: answeredWords(view, replies), to: view.who.name })
+
 function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly live: Live; readonly onAnswered: (answered: Answered) => void }) {
   const { view } = asked
   const heading = useId()
-  const [chosen, setChosen] = useState<readonly Chosen[]>(() => view.questions.map(() => NOTHING_CHOSEN))
-  const [sending, setSending] = useState(false)
-  const held = view.waitsFor !== null
-  const replies = repliesOf(view, chosen)
-  const send = () => {
-    if (replies === null || sending || held) return
-    setSending(true)
-    Promise.resolve(live.act({ kind: "answer", ask: view.ask, replies })).then(
-      () => onAnswered({ question: view.title, words: answeredWords(view, replies), to: view.who.name }),
-      () => setSending(false),
-    )
-  }
-  const dismiss = view.dismiss
+  const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(answeredOf(view, act.replies)) : undefined))
+  const { chosen, pressed, held, replies, sent, choose, write, send, dismiss } = useAnswering(view, telling)
+  const sending = pressed === "send"
+  if (sent !== null) return <Done answered={answeredOf(view, sent)} />
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey || tagOf(event.target) === "TEXTAREA") return
     event.preventDefault()
@@ -133,14 +127,14 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
             question={question}
             chosen={chosen[at] ?? NOTHING_CHOSEN}
             held={held || sending}
-            onPick={(label) => setChosen((was) => was.map((one, index) => (index === at ? chose(question, one, label) : one)))}
-            onWords={(words) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))}
+            onPick={(label) => choose(at, label)}
+            onWords={(words) => write(at, words)}
           />
         ))}
         {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <PressButton look="primary" glyph={sending ? "busy" : "check"} word={replies === null ? "Pick one to answer" : "Answer"} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} />
-          {dismiss === null ? null : <PressButton look="plain" glyph="x" word="Dismiss" disabled={sending || held} onPress={() => void live.act(dismiss)} />}
+          {dismiss === null ? null : <PressButton look="plain" glyph="x" word="Dismiss" disabled={sending || held} onPress={dismiss} />}
           <span className="text-meta text-muted">{replies === null ? "Nothing is picked for you." : "Enter answers with what you picked."}</span>
         </div>
       </section>
@@ -168,12 +162,22 @@ function Done({ answered }: { readonly answered: Answered }) {
   )
 }
 
+type Seen = { readonly kind: "asked"; readonly asked: Asked } | { readonly kind: "answered"; readonly answered: Answered }
+
+const seenOf = (live: Live, ask: string, answered: Answered | null): Seen | null => {
+  const asked = askedOf(live, ask)
+  if (asked !== null) return { kind: "asked", asked }
+  return answered === null ? null : { kind: "answered", answered }
+}
+
 function Decided({ ask }: { readonly ask: string }) {
   const [answered, setAnswered] = useState<Answered | null>(null)
-  if (answered !== null) return <Done answered={answered} />
   return (
-    <Reading find={(live) => askedOf(live, ask)} missing={noAsk(ask)}>
-      {(asked, live) => (asked.choice ? <Deciding asked={asked} live={live} onAnswered={setAnswered} /> : <NeedBox ask={asked.view} live={live} />)}
+    <Reading find={(live) => seenOf(live, ask, answered)} missing={noAsk(ask)}>
+      {(seen, live) => {
+        if (seen.kind === "answered") return <Done answered={seen.answered} />
+        return seen.asked.choice ? <Deciding asked={seen.asked} live={live} onAnswered={setAnswered} /> : <NeedBox ask={seen.asked.view} live={live} />
+      }}
     </Reading>
   )
 }

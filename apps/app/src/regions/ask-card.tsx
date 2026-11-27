@@ -1,13 +1,13 @@
-import { useId, useRef, useState, type KeyboardEvent } from "react"
+import { useId, useState, type KeyboardEvent } from "react"
 
-import { chose, NOTHING_CHOSEN, repliesOf, type Chosen } from "../../../../packages/view/src/asks"
+import { NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView } from "../../../../packages/view/src/index"
+import { useAnswering } from "../asks/answering"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, pressClass } from "../kit/primitives"
 import { RoleChip } from "./role-chip"
-import { useWaitEnds } from "./wait-ends"
 
 const FACT = "font-mono text-fact text-muted"
 
@@ -108,42 +108,10 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
 }
 
 export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly onAct: (act: Act) => Promise<void> | void; readonly opens: boolean }) {
-  const latch = useRef<string | null>(null)
-  const [pressed, setPressed] = useState<string | null>(null)
-  const [chosen, setChosen] = useState<readonly Chosen[]>(() => ask.questions.map(() => NOTHING_CHOSEN))
+  const { chosen, pressed, held, replies, pick, write, send, dismiss } = useAnswering(ask, onAct)
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const who = ask.who
-  const free = () => {
-    latch.current = null
-    setPressed(null)
-  }
-  useWaitEnds(ask.waitsFor, free)
-  const held = ask.waitsFor !== null
-  const replies = repliesOf(ask, chosen)
   const spots = spotsOf(ask)
-
-  const acting = (key: string, act: Act) => {
-    if (latch.current !== null || held) return
-    latch.current = key
-    setPressed(key)
-    Promise.resolve(onAct(act)).catch(free)
-  }
-
-  const send = () => {
-    if (replies !== null) acting("send", { kind: "answer", ask: ask.ask, replies })
-  }
-
-  const pick = (at: number, label: string) => {
-    const question = ask.questions[at]
-    if (question === undefined) return
-    if (ask.sendsOnPick) {
-      const key = question.options.find((option) => option.label === label)?.key ?? label
-      return acting(key, { kind: "answer", ask: ask.ask, replies: [{ kind: "picked", labels: [label] }] })
-    }
-    setChosen((was) => was.map((one, index) => (index === at ? chose(question, one, label) : one)))
-  }
-
-  const wrote = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
 
   const step = (by: 1 | -1) => {
     if (spots.length === 0) return
@@ -185,7 +153,6 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
   }
 
   const sendable = !ask.sendsOnPick && ask.questions.length > 0
-  const dismiss = ask.dismiss
   return (
     <article
       data-ask={ask.key}
@@ -205,7 +172,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
         </div>
         <p className="m-0 mt-1 text-ui font-medium text-ink">{ask.title}</p>
         {ask.questions.map((question, at) => (
-          <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} onWords={wrote} />
+          <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} onWords={write} />
         ))}
         {ask.waitsFor === null ? null : (
           <p role="status" className="m-0 mt-1 flex items-center gap-[6px] text-meta text-muted">
@@ -229,7 +196,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
             </button>
           ) : null}
           {dismiss === null ? null : (
-            <button type="button" disabled={held || pressed !== null} className={pressClass("quiet")} onClick={() => acting("dismiss", dismiss)}>
+            <button type="button" disabled={held || pressed !== null} className={pressClass("quiet")} onClick={dismiss}>
               <Icon name="x" size={14} />
               Dismiss
             </button>
