@@ -466,6 +466,13 @@
     --color-faint: var(--color-chrome-muted);
     --color-line: var(--color-chrome-high);
     --color-hover: var(--color-chrome-raised);
+    --color-card: var(--color-chrome-raised);
+    --color-turn: var(--color-chrome-high);
+    --color-line-strong: var(--color-chrome-high);
+    --color-paper-deep: var(--color-chrome-high);
+    --color-selected: var(--color-chrome-high);
+    --color-focus: var(--color-chrome-focus);
+    --color-accent: var(--color-chrome-focus);
   }
   * {
     box-sizing: border-box;

@@ -4,12 +4,12 @@ import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { Loader } from "../../../kit/loader"
 import { TipAt } from "../../../kit/tip"
-import { CHROME_FOCUS_RING, FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
+import { FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
 import { drawn, type Acting, type Told } from "../drawing"
 
 const PRESS_SHAPE = "inline-flex min-h-7.5 min-w-0 max-w-full cursor-pointer items-center gap-[7px] rounded-press border px-2.5 py-1 text-left text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
 
-export type PressLook = "plain" | "primary" | "ghost" | "toast" | "toast-quiet" | "chrome" | "chrome-quiet"
+export type PressLook = "plain" | "primary" | "ghost" | "toast" | "toast-quiet"
 
 const TOAST_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-toast-focus focus-visible:outline-offset-0"
 
@@ -19,8 +19,6 @@ const LOOKS: Readonly<Record<PressLook, string>> = {
   ghost: cx("border-transparent bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink", FOCUS_RING),
   toast: cx(TOAST_FOCUS_RING, "border-transparent bg-toast-raised text-toast-ink hover:bg-toast-high"),
   "toast-quiet": cx(TOAST_FOCUS_RING, "border-transparent bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink"),
-  chrome: cx(CHROME_FOCUS_RING, "border-transparent bg-chrome-raised text-chrome-ink enabled:hover:bg-chrome-high disabled:text-chrome-muted"),
-  "chrome-quiet": cx(CHROME_FOCUS_RING, "border-transparent bg-transparent text-chrome-muted enabled:hover:bg-chrome-raised enabled:hover:text-chrome-ink disabled:opacity-60"),
 }
 
 const pressLook = (look: PressLook): string => cx(PRESS_SHAPE, LOOKS[look])

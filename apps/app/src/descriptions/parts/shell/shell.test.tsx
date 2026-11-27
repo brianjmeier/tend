@@ -31,3 +31,13 @@ test("a Shell's body column may shrink below what it holds, so the foot bar stay
   const column = view.getByRole("main").parentElement!.parentElement!
   expect(column.className.split(" ")).toContain("min-h-0")
 })
+
+test("a press in the Shell's chrome draws as it does on paper, and the chrome ground changes only the colours it is drawn in", () => {
+  const parts = 'Next("Next that needs you"), Out("Out"), Jump("Jump"), Path("Where you are"), Open("Settings", "settings", "settings"), Gardens("Gardens")'
+  const looks = (root: ParentNode): readonly string[] => [...root.querySelectorAll("button, [role=treeitem], [role=treeitem] *")].map((one) => one.className)
+  const paper = looks(drawnLiveAt(`root = Stack("stack", [${parts}])`, fixture(), at("t-moss")).view.container)
+  cleanup()
+  const { view } = drawnLiveAt(`root = Stack("stack", [Shell([Bar("top", [${parts}]), Text("In the body")])])`, fixture(), at("t-moss"))
+  const top = view.container.querySelector<HTMLElement>("[data-shell-top]")!
+  expect([top.dataset.ground, looks(top)]).toEqual(["chrome", paper])
+})

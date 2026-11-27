@@ -8,7 +8,6 @@ import { cx, Icon } from "../../../kit/icons"
 import { Acting } from "../../../regions/acting"
 import { stepOf, treeLines, type ListedLine } from "../../../regions/lines"
 import { RowMenu, WaitingCount } from "../../../regions/regions"
-import { useGround } from "../../ground"
 import { pathTo, Reading, waitsOnYou, type Live } from "../../live"
 import { drawn } from "../drawing"
 
@@ -32,7 +31,7 @@ const MARK: Readonly<Record<Palette, string>> = {
   home: "text-home-mark",
 }
 
-type Seen = { readonly live: Live; readonly path: ReadonlySet<TendyId>; readonly chrome: boolean; readonly home: TendyId }
+type Seen = { readonly live: Live; readonly path: ReadonlySet<TendyId>; readonly home: TendyId }
 
 const parentOf = (seen: Seen, tendy: TendyId): TendyId | null => seen.live.data.tendies.find((one) => one.id === tendy)?.parent ?? null
 
@@ -55,8 +54,8 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
   const name = nameOf(seen, row)
   const isHome = row.id === seen.home
   const waits = marked(seen, line)
-  const ground = seen.chrome ? "text-chrome-ink hover:bg-chrome-raised focus-visible:outline-2 focus-visible:outline-chrome-focus" : "text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus"
-  const chosen = seen.chrome ? "bg-chrome-high font-semibold" : "bg-selected font-semibold"
+  const ground = "text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus"
+  const chosen = "bg-selected font-semibold"
   return (
     <div
       role="treeitem"
@@ -105,7 +104,7 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
 function Tree({ name, tree, live }: { readonly name: string; readonly tree: GardenTree; readonly live: Live }) {
   const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
   const [cursor, setCursor] = useState<TendyId | null>(null)
-  const seen: Seen = { live, path: new Set(pathTo(live.data, live.here).map((one) => one.id)), chrome: useGround() === "chrome", home: tree.home.id }
+  const seen: Seen = { live, path: new Set(pathTo(live.data, live.here).map((one) => one.id)), home: tree.home.id }
   const folds = { current: live.here, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
   const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds)]
   const stop = [cursor, live.here].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id

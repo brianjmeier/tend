@@ -4,7 +4,6 @@ import { placedIn } from "../../../../../../packages/kit/src/index"
 import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell"
-import { GroundIs } from "../../ground"
 import { drawn, Nothing } from "../drawing"
 
 const COVERING: ReadonlySet<string> = new Set(["Overlay", "Sheet", "Confirm", "Menu", "Combobox", "Toast"])
@@ -27,21 +26,17 @@ function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; rea
   return (
     <div className="@container/shell h-full min-w-0">
       <div data-shell="" className="relative flex h-full min-w-0 bg-chrome text-chrome-ink">
-        <GroundIs.Provider value="chrome">
           <ShellUnfold.Provider value={unfold}>
             <div data-shell-side="" data-ground="chrome" className="flex min-h-0 min-w-0 flex-none">
               {side}
             </div>
           </ShellUnfold.Provider>
-        </GroundIs.Provider>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <GroundIs.Provider value="chrome">
-            <div data-shell-top="" data-ground="chrome" className="flex min-w-0 items-start gap-2 px-3 py-2 @max-[720px]/shell:flex-wrap @max-[720px]/shell:items-center @max-[720px]/shell:gap-1.5 @max-[720px]/shell:px-1.5">
+              <div data-shell-top="" data-ground="chrome" className="flex min-w-0 items-start gap-2 px-3 py-2 @max-[720px]/shell:flex-wrap @max-[720px]/shell:items-center @max-[720px]/shell:gap-1.5 @max-[720px]/shell:px-1.5">
               <div ref={setUnfold} data-shell-unfold="" className="flex flex-none empty:hidden @max-[720px]/shell:order-[-3]" />
               <div className="flex min-w-0 flex-1 flex-col gap-1 @max-[720px]/shell:contents">{top}</div>
             </div>
-          </GroundIs.Provider>
-          <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink @max-[720px]/shell:ml-1.5">
+            <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink @max-[720px]/shell:ml-1.5">
             <div className="relative flex min-h-0 flex-1 flex-col">
               <main data-shell-body="" className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
               <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[3] [&>*]:pointer-events-auto" />

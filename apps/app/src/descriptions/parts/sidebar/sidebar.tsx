@@ -5,7 +5,6 @@ import { placedIn } from "../../../../../../packages/kit/src/index"
 import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { cx } from "../../../kit/icons"
-import { useGround } from "../../ground"
 import { drawn, Nothing } from "../drawing"
 import { PressButton } from "../press/press"
 import { useShellUnfold } from "../shell/shell"
@@ -29,10 +28,8 @@ const goes = (event: MouseEvent<HTMLElement>): boolean => {
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const [shown, setShown] = useState<Shown>("by width")
-  const chrome = useGround() === "chrome"
   const unfold = useShellUnfold()
   const folded = useRef<HTMLDivElement | null>(null)
-  const quiet = chrome ? "chrome-quiet" : "ghost"
   const away = () => setShown("by width")
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (shown !== "open" || event.key !== "Escape") return
@@ -42,7 +39,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   }
   const press = (
     <div ref={folded} data-side-folded="" className={cx("flex flex-none flex-col items-start", unfold === null && "p-2", FOLDED_AT[shown])}>
-      <PressButton look={quiet} glyph="tree" word={props.name} onPress={() => setShown("open")} />
+      <PressButton look="ghost" glyph="tree" word={props.name} onPress={() => setShown("open")} />
     </div>
   )
   return (
@@ -51,17 +48,17 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       {shown === "open" ? <div data-side-dim="" aria-hidden="true" className="absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={away} /> : null}
       <nav
         aria-label={props.name}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 py-2 pl-2.5 pr-2", chrome ? "text-chrome-ink" : "text-ink", NAV_AT[shown])}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 py-2 pl-2.5 pr-2", "text-ink", NAV_AT[shown])}
         onKeyDown={onKeyDown}
         onClick={(event) => {
           if (shown === "open" && goes(event)) away()
         }}
       >
         <div data-side-hide="" className="flex justify-end">
-          <PressButton look={quiet} glyph="tree" word={HIDE} onPress={() => setShown("hidden")} />
+          <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => setShown("hidden")} />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">{held(props.children.filter((child) => !isBar(child))) ?? <Nothing />}</div>
-        <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2", chrome ? "border-chrome-high" : "border-line")}>
+        <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2", "border-line")}>
           {held(props.children.filter(isBar))}
         </div>
       </nav>
