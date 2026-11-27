@@ -187,7 +187,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const heardOf = (tendy: Tendy): string | null => heardWords(data, tendy.machine, now)
   const askOf = (tendy: Tendy): Ask | undefined => {
     const waits = askIdOf(tendy.state)
-    return waits === null ? undefined : data.asks.find((each) => each.id === waits)
+    return waits === null ? data.asks.find((each) => each.from === tendy.id) : data.asks.find((each) => each.id === waits)
   }
   const askedOf = (tendy: Tendy): string => {
     const ask = askOf(tendy)
@@ -213,7 +213,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     place: placeOf(tendy),
     line: lineOf(tendy),
     age: ageOf(tendy.activeAt, now),
-    state: faceOf(tendy.state).state,
+    state: askOf(tendy) === undefined ? faceOf(tendy.state).state : "needs",
     machine: machineOf(tendy),
     heard: heardOf(tendy),
     waiting: waits.get(tendy.id) ?? [],
