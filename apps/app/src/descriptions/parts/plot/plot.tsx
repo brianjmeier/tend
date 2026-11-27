@@ -33,7 +33,7 @@ function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Li
   const more = grown.needs.length - SHOWN_NEEDS
   const lower = grown.needs.length > 0 || ties !== null
   return (
-    <CardFace>
+    <CardFace stop>
       <div className="flex min-w-0 items-center gap-2.5 self-stretch">
         <Sprite palette={grown.who.palette} size="garden" pose={grown.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
@@ -51,7 +51,9 @@ function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Li
           {ties}
         </div>
       ) : null}
-      <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
+      <span data-opens="" className="contents">
+        <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, grown.tendy.id)} />
+      </span>
     </CardFace>
   )
 }

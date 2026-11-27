@@ -13,7 +13,7 @@ export type Opens = "here" | "beside"
 
 export const SHELL_SECTION = "Shell"
 
-const OFFERED: ReadonlySet<ShellCommand["kind"]> = new Set(["tree", "split", "close-tab", "tab", "history", "settings", "reload", "composer"])
+const OFFERED: ReadonlySet<ShellCommand["kind"]> = new Set(["tree", "split", "close-tab", "tab", "history", "settings", "reload", "composer", "talk", "start", "kit", "sidebar", "next", "out"])
 
 const ACTIONS_ONLY = ">"
 

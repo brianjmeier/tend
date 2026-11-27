@@ -55,6 +55,7 @@ import { FirstPage } from "./first-page"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
+import { alongFrom, focusTalk, moveFrom, nextNeedFrom, openStop, putTalkAway, stopTheRun, toggleSidebar } from "./frame/reach"
 import { dataOf, useDaemon } from "./use-daemon"
 import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
@@ -336,12 +337,32 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       if (splitting.kind === "narrow") return setRefusal(NARROW_WORDS)
       return tabs.change(() => splitting.workspace)
     }
+    if (order.kind === "talk") return focusTalk()
+    if (order.kind === "start") return void onAct({ kind: "spawn", parent: onScreen })
+    if (order.kind === "kit") return tabs.open({ kind: "kit" })
+    if (order.kind === "sidebar") return toggleSidebar()
+    if (order.kind === "move") return moveFrom(target, order.direction)
+    if (order.kind === "open") return openStop(target)
+    if (order.kind === "along") return alongFrom(target)
+    if (order.kind === "next") return nextThatNeedsYou(target)
+    if (order.kind === "out") return stepOut()
     const tendy = tendyHere(target)
     if (order.kind === "composer") return tendy === null ? undefined : runInBox(tendy, order.command)
     if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
     if (tendy === null) return
     if (order.kind === "rename") return void onAct({ kind: "rename", tendy })
-    if (tendy !== home.id) void onAct({ kind: "archive", tendy })
+    if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
+  }
+  const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
+  const nextThatNeedsYou = (target: EventTarget | null): void => {
+    if (nextNeedFrom(target)) return
+    const elsewhere = data.asks.find((ask) => ask.from !== onScreen)
+    if (elsewhere !== undefined) gardenOpened(elsewhere.from)
+  }
+  const stepOut = (): void => {
+    if (stopTheRun() || putTalkAway()) return
+    const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null
+    if (around !== null) gardenOpened(around)
   }
   useShellCommands(command)
 

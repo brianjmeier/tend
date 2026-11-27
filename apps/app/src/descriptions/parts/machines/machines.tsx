@@ -34,7 +34,7 @@ function Line({ live }: { readonly live: Live }) {
 
 function List({ live }: { readonly live: Live }) {
   return (
-    <CardFace>
+    <CardFace stop={false}>
       <ul className="@container/machines m-0 flex w-full min-w-0 list-none flex-col p-0">
       {live.data.machines.map((entry) => (
         <li key={entry.machine} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-line py-2 text-ui first:pt-0 last:border-b-0 last:pb-0">

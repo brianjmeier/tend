@@ -1,4 +1,5 @@
 import type { ComposerCommand } from "../composer/keys"
+import type { Direction } from "./move"
 
 export type ShellCommand =
   | { readonly kind: "palette" }
@@ -14,6 +15,15 @@ export type ShellCommand =
   | { readonly kind: "settings" }
   | { readonly kind: "reload" }
   | { readonly kind: "composer"; readonly command: ComposerCommand }
+  | { readonly kind: "talk" }
+  | { readonly kind: "start" }
+  | { readonly kind: "kit" }
+  | { readonly kind: "sidebar" }
+  | { readonly kind: "along" }
+  | { readonly kind: "next" }
+  | { readonly kind: "out" }
+  | { readonly kind: "move"; readonly direction: Direction }
+  | { readonly kind: "open" }
 
 export type KeyFacts = {
   readonly key: string
@@ -28,7 +38,7 @@ export type Mods = "⌘" | "⌘⇧" | "⌥" | "none"
 
 export type Chord = { readonly mods: Mods; readonly keys: readonly string[]; readonly printed: string }
 
-export type Reach = "anywhere" | "page" | "page-or-palette" | "no-text" | "row" | "box" | "conversation"
+export type Reach = "anywhere" | "page" | "page-or-palette" | "no-text" | "row" | "box" | "conversation" | "garden" | "opens"
 
 export type KeyGroup = "Shell" | "Garden" | "Composer"
 
@@ -43,6 +53,19 @@ export type Shortcut = {
 const chord = (mods: Mods, printed: string, keys: readonly string[]): Chord => ({ mods, keys, printed })
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
+const DIRECTIONS: ReadonlyMap<string, Direction> = new Map([
+  ["arrowleft", "left"],
+  ["arrowup", "up"],
+  ["arrowright", "right"],
+  ["arrowdown", "down"],
+])
+
+const directionOf = (key: string): Direction => {
+  const direction = DIRECTIONS.get(key)
+  if (direction === undefined) throw new Error(`${key} is not an arrow`)
+  return direction
+}
 
 const composer =
   (command: ComposerCommand) =>
@@ -77,6 +100,16 @@ const SHELL_KEYS: readonly Shortcut[] = [
   { keys: chord("⌘", "⌘,", [","]), group: "Shell", words: "Settings", reach: "anywhere", command: () => ({ kind: "settings" }) },
   { keys: chord("⌘⇧", "⌘⇧R", ["r"]), group: "Shell", words: "Reload Tend", reach: "anywhere", command: () => ({ kind: "reload" }) },
   { keys: chord("none", "R", ["r"]), group: "Garden", words: "Rename", reach: "no-text", command: () => ({ kind: "rename" }) },
+  { keys: chord("none", "T", ["t"]), group: "Garden", words: "Talk to this garden's Tendy", reach: "garden", command: () => ({ kind: "talk" }) },
+  { keys: chord("none", "C", ["c"]), group: "Garden", words: "Start a Tendy", reach: "garden", command: () => ({ kind: "start" }) },
+  { keys: chord("none", "K", ["k"]), group: "Garden", words: "The kit", reach: "garden", command: () => ({ kind: "kit" }) },
+  { keys: chord("none", "[", ["["]), group: "Garden", words: "Hide or show the sidebar", reach: "garden", command: () => ({ kind: "sidebar" }) },
+  { keys: chord("none", "/", ["/"]), group: "Garden", words: "Jump to…", reach: "garden", command: () => ({ kind: "palette" }) },
+  { keys: chord("none", "L", ["l"]), group: "Garden", words: "Along a tie", reach: "garden", command: () => ({ kind: "along" }) },
+  { keys: chord("none", "N", ["n"]), group: "Garden", words: "Next that needs you", reach: "garden", command: () => ({ kind: "next" }) },
+  { keys: chord("none", "Esc", ["escape"]), group: "Garden", words: "Stop the run, put talk away, or step out", reach: "garden", command: () => ({ kind: "out" }) },
+  { keys: chord("none", "← ↑ → ↓", ["arrowleft", "arrowup", "arrowright", "arrowdown"]), group: "Garden", words: "Move between what is here", reach: "garden", command: (key) => ({ kind: "move", direction: directionOf(key) }) },
+  { keys: chord("none", "↵ · Space", ["enter", " "]), group: "Garden", words: "Open what is focused", reach: "opens", command: () => ({ kind: "open" }) },
 ]
 
 export const SHORTCUTS: readonly Shortcut[] = [...SHELL_KEYS, ...COMPOSER_KEYS]
@@ -86,13 +119,14 @@ export type KeyRow = Pick<Shortcut, "keys" | "group" | "words">
 const LISTED_ONLY: readonly KeyRow[] = [
   { keys: chord("none", "⇧↵", []), group: "Composer", words: "New line" },
   { keys: chord("none", "/", []), group: "Composer", words: "Commands" },
+  { keys: chord("none", "M", []), group: "Garden", words: "Comment on a page" },
 ]
 
 export const KEY_ROWS: readonly KeyRow[] = [...SHORTCUTS, ...LISTED_ONLY]
 
 export const KEY_GROUPS: readonly KeyGroup[] = ["Shell", "Garden", "Composer"]
 
-const REPEATS: ReadonlySet<ShellCommand["kind"]> = new Set(["tab", "history"])
+const REPEATS: ReadonlySet<ShellCommand["kind"]> = new Set(["tab", "history", "move"])
 
 export const isEditable = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false
@@ -111,7 +145,7 @@ export const escapesOwnedSurface = (shortcut: Shortcut): boolean => shortcut.rea
 
 export type Owner = "page" | "palette" | "dialog"
 
-export type Where = { readonly letters: boolean; readonly owner: Owner; readonly row: boolean }
+export type Where = { readonly letters: boolean; readonly owner: Owner; readonly row: boolean; readonly garden: boolean; readonly opens: boolean }
 
 export const modsOf = (event: Pick<KeyFacts, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">): Mods | null => {
   if (event.altKey) return event.metaKey || event.ctrlKey || event.shiftKey ? null : "⌥"
@@ -125,6 +159,8 @@ const reaches = (reach: Reach, where: Where): boolean => {
   if (reach === "page-or-palette") return where.owner !== "dialog"
   if (where.owner !== "page") return false
   if (reach === "page") return true
+  if (reach === "garden") return where.garden && !where.letters
+  if (reach === "opens") return where.garden && where.opens
   if (where.letters) return false
   return reach === "no-text" || where.row
 }

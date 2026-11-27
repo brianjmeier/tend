@@ -22,7 +22,7 @@ const holderOf = (live: Live, id: string): Holder | null => {
 
 function Worked({ name, holder, live, state, reference, passed, checks, held }: { readonly name: string; readonly holder: Holder; readonly live: Live; readonly state: string; readonly reference: string; readonly passed: number; readonly checks: number; readonly held: ReactNode }) {
   return (
-    <CardFace>
+    <CardFace stop>
       <div className="flex min-w-0 items-start gap-2 self-stretch">
         <Sprite palette={holder.who.palette} size="mark" pose={holder.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
@@ -37,7 +37,9 @@ function Worked({ name, holder, live, state, reference, passed, checks, held }: 
       <p className="m-0 text-meta text-muted">{state}</p>
       {checks > 0 ? <MeterBar words={`${passed} of ${checks} checks pass`} done={passed} of={checks} /> : null}
       {held === null ? null : <div className="flex min-w-0 flex-col items-start gap-1.5 self-stretch">{held}</div>}
-      <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, holder.id)} />
+      <span data-opens="" className="contents">
+        <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, holder.id)} />
+      </span>
     </CardFace>
   )
 }

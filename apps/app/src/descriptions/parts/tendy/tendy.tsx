@@ -33,6 +33,7 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
   const name = useId()
   const panel = useRef<HTMLDivElement | null>(null)
   useEffect(() => panel.current?.focus(), [])
+  const awayOnEscape = closesOnEscape(onAway, NOTHING_MORE)
   return (
     <>
       {over === null ? null : createPortal(<div data-talk-dim="" className="absolute inset-0 bg-scrim" onClick={onAway} />, over)}
@@ -42,18 +43,22 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
         aria-modal="false"
         aria-labelledby={name}
         tabIndex={-1}
-        onKeyDown={closesOnEscape(onAway, NOTHING_MORE)}
+        onKeyDown={(event) => {
+          if (!event.defaultPrevented) awayOnEscape(event)
+        }}
         className={cx("flex h-[min(70vh,640px)] min-h-0 w-full max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "" : "absolute bottom-full left-2 mb-2")}
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h2 id={name} className="m-0 text-row-title font-semibold text-ink">
             Talking to {here.tendy.name}
           </h2>
-          <PressButton look="ghost" glyph="x" word={PUT_AWAY} onPress={onAway}>
-            <span aria-hidden="true">
-              <Kbd>Esc</Kbd>
-            </span>
-          </PressButton>
+          <span data-talk-away="" className="contents">
+            <PressButton look="ghost" glyph="x" word={PUT_AWAY} onPress={onAway}>
+              <span aria-hidden="true">
+                <Kbd>Esc</Kbd>
+              </span>
+            </PressButton>
+          </span>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{seats.talk(here.tendy.id)}</div>
       </div>
@@ -81,6 +86,7 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
         <button
           ref={field}
           type="button"
+          data-talk-field=""
           aria-expanded={talking}
           onClick={() => setTalking(true)}
           className="flex min-h-9 min-w-[min(200px,100%)] flex-1 cursor-text items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
@@ -91,7 +97,9 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
       ) : (
         <span className="flex-1" />
       )}
-      {seats.stop(here.tendy.id)}
+      <span data-bar-stop="" className="contents">
+        {seats.stop(here.tendy.id)}
+      </span>
       <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })} />
     </div>
   )

@@ -47,6 +47,8 @@ function Choices({ view, question, chosen, held, onPick, onWords }: { readonly v
               <button
                 key={option.key}
                 type="button"
+                data-stop=""
+                data-need={option === question.options[0] ? "" : undefined}
                 role={question.several ? "checkbox" : "radio"}
                 aria-checked={on}
                 disabled={held}
@@ -106,7 +108,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
     send()
   }
   return (
-    <CardFace>
+    <CardFace stop={false}>
       <section aria-labelledby={heading} className="@container/decision flex w-full min-w-0 flex-col gap-3" onKeyDown={onKeyDown}>
         <Asker view={view} />
         <WaitsMark words="Waits for your decision" />
@@ -139,7 +141,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
 function Done({ answered }: { readonly answered: Answered }) {
   const heading = useId()
   return (
-    <CardFace>
+    <CardFace stop={false}>
       <section aria-labelledby={heading} className="flex w-full min-w-0 flex-col gap-2">
         <p className="m-0 flex items-center gap-2 text-meta font-semibold text-green">
           <Icon name="check" size={14} />

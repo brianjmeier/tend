@@ -28,7 +28,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         <PressButton look={quiet} glyph="tree" word={props.name} onPress={() => setShown("open")} />
       </div>
       <nav aria-label={props.name} className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col @max-[480px]/shell:w-full gap-2 py-2 pl-2.5 pr-2", chrome ? "text-chrome-ink" : "text-ink", NAV_AT[shown])}>
-        <div className="flex justify-end">
+        <div data-side-hide="" className="flex justify-end">
           <PressButton look={quiet} glyph="tree" word={HIDE} onPress={() => setShown("hidden")} />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">{held(props.children.filter((child) => !isBar(child))) ?? <Nothing />}</div>

@@ -31,6 +31,8 @@ export function NeedLine({ ask, live }: { readonly ask: AskView; readonly live: 
   return (
     <button
       type="button"
+      data-stop=""
+      data-need=""
       className={cx("relative z-[1] -mx-1.5 flex min-w-0 cursor-pointer items-start gap-2 rounded-row border-0 bg-transparent px-1.5 py-1 text-left text-ui font-medium hover:bg-hover text-waits-text", FOCUS_RING)}
       onClick={() => void live.act(ask.open)}
     >
@@ -44,13 +46,15 @@ export function NeedLine({ ask, live }: { readonly ask: AskView; readonly live: 
 
 export function NeedBox({ ask, live }: { readonly ask: AskView; readonly live: Live }) {
   return (
-    <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press bg-waits-wash px-2.5 py-2 text-ui text-ink">
+    <div data-stop="" data-need="" tabIndex={0} className={cx("flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press bg-waits-wash px-2.5 py-2 text-ui text-ink", FOCUS_RING)}>
       <StateDot state="needs" size={8} className="" />
       <span className="flex min-w-[140px] flex-1 flex-col">
         <span className="font-semibold">{firstLine(ask)}</span>
         <span className="text-meta text-muted">{ask.who.name} asks</span>
       </span>
-      <PressButton look="plain" word="Open" glyph="chevron_r" onPress={() => void live.act(ask.open)} />
+      <span data-opens="" className="contents">
+        <PressButton look="plain" word="Open" glyph="chevron_r" onPress={() => void live.act(ask.open)} />
+      </span>
     </div>
   )
 }

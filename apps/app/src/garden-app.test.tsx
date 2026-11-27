@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
+import { lines } from "../../../packages/kit/src/part"
 import { AskId, GIVE_CALL, HOLDS_NOTHING, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
@@ -1823,5 +1824,124 @@ describe("the frame round the gardens", () => {
     await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" })
     expect(frameOf().querySelectorAll("[data-described]")).toHaveLength(1)
     expect(within(frameOf()).getAllByRole("button", { name: "Ship it" })).toHaveLength(1)
+  })
+})
+
+describe("the design's keys", () => {
+  const FERN = TendyId.spelled("t-fern")
+  const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
+  const gardenOf = () => frameOf().querySelector("[data-shell-body]") as HTMLElement
+  const PLOTS = lines('root = Stack("stack", [moss, fern])', 'moss = Plot("t-moss", [Tie("waits for the rate limiter to land", "t-reed")])', 'fern = Plot("t-fern", [])')
+  const plotted = (): Data => ({ ...fixture(), descriptions: [{ tendy: JUNIPER, text: PLOTS, kit: 1 }] })
+  const pressed = async (key: string, target: Element = document.body) => act(async () => void fireEvent.keyDown(target, { key }))
+  const placed = (element: Element, left: number, top: number) => {
+    Object.assign(element, { getBoundingClientRect: () => ({ left, top, right: left + 300, bottom: top + 200, width: 300, height: 200, x: left, y: top }) })
+  }
+  const plots = async () => {
+    await waitFor(() => expect(gardenOf().querySelectorAll("article[data-stop]")).toHaveLength(2))
+    const [moss, fern] = [...gardenOf().querySelectorAll<HTMLElement>("article[data-stop]")]
+    placed(moss!, 0, 0)
+    placed(fern!, 320, 0)
+    for (const line of gardenOf().querySelectorAll("button[data-stop]")) placed(line, 10, 120)
+    return { moss: moss!, fern: fern! }
+  }
+
+  test("T goes to the talk field, C opens the start, K the kit and / the jump", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    await waitFor(frameOf)
+    await pressed("t")
+    expect(document.activeElement?.textContent).toBe("Say something to juniper")
+    await pressed("c", gardenOf())
+    expect(body().getByRole("dialog", { name: "Spawn a Tendy in Home" })).toBeDefined()
+    fireEvent.click(within(body().getByRole("dialog", { name: "Spawn a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
+    await pressed("/", gardenOf())
+    expect(body().getByRole("dialog", { name: "Jump to a garden or a Tendy" })).toBeDefined()
+    await pressed("Escape", body().getByRole("combobox", { name: "Jump to a garden or a Tendy" }))
+    await pressed("k", gardenOf())
+    expect(selected()).toBe("The kit")
+  })
+
+  test("[ hides the gardens at the side and shows them again", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    await waitFor(frameOf)
+    const side = () => frameOf().querySelector("[data-side]")!.getAttribute("data-side")
+    await pressed("[", gardenOf())
+    expect(side()).toBe("hidden")
+    await pressed("[", gardenOf())
+    expect(side()).toBe("open")
+  })
+
+  test("arrows move between the plots by where they sit, and L goes along the focused one's tie", async () => {
+    mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
+    const { moss, fern } = await plots()
+    await pressed("ArrowDown", gardenOf())
+    expect(document.activeElement).toBe(moss)
+    await pressed("ArrowRight", moss)
+    expect(document.activeElement).toBe(fern)
+    await pressed("ArrowLeft", fern)
+    expect(document.activeElement).toBe(moss)
+    await pressed("l", moss)
+    expect(selected()).toBe("reed")
+  })
+
+  test("Enter steps into the focused plot", async () => {
+    mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
+    const { fern } = await plots()
+    fern.focus()
+    await pressed("Enter", fern)
+    expect(selected()).toBe("fern")
+  })
+
+  test("N goes to the next line that needs you, and on round", async () => {
+    mounted({ stream: [plotted()], script: NO_TRANSCRIPT })
+    await plots()
+    const needs = [...gardenOf().querySelectorAll<HTMLElement>("[data-need]")]
+    expect(needs.length).toBeGreaterThan(1)
+    await pressed("n", gardenOf())
+    expect(document.activeElement).toBe(needs[0]!)
+    await pressed("n", needs[0]!)
+    expect(document.activeElement).toBe(needs[1]!)
+  })
+
+  test("Esc stops a live run first; with nothing running it steps out to the garden around", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(() => within(frameOf()).getByRole("list", { name: "Gardens" }))).getByRole("button", { name: "moss" }))
+    await pressed("Escape", gardenOf())
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+    expect(selected()).toBe("moss")
+    fireEvent.click(within(within(frameOf()).getByRole("list", { name: "Gardens" })).getByRole("button", { name: "fern" }))
+    await pressed("Escape", gardenOf())
+    expect(selected()).toBe("Home")
+    expect(callsTo(client, "tendies.stop")).toHaveLength(1)
+  })
+
+  test("in the talk panel Esc stops the live run and the panel stays; with nothing running Esc puts talk away", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(() => within(frameOf()).getByRole("list", { name: "Gardens" }))).getByRole("button", { name: "moss" }))
+    fireEvent.click(within(frameOf()).getByRole("button", { name: "Say something to moss" }))
+    const box = await within(body().getByRole("dialog", { name: "Talking to moss" })).findByRole("textbox", { name: "Message" })
+    await pressed("Escape", box)
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+    expect(body().queryByRole("dialog", { name: "Talking to moss" })).not.toBeNull()
+  })
+
+  test("the jump offers the garden's keys as actions", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    await waitFor(frameOf)
+    await pressed("/", gardenOf())
+    const field = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    await act(async () => void fireEvent.change(field, { target: { value: "> the kit" } }))
+    await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
+    expect(selected()).toBe("The kit")
+  })
+
+  test("the single keys do nothing while a text box has the keys", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    fireEvent.click(await waitFor(() => within(frameOf()).getByRole("button", { name: "Say something to juniper" })))
+    const box = await within(body().getByRole("dialog", { name: "Talking to juniper" })).findByRole("textbox", { name: "Message" })
+    for (const key of ["k", "c", "[", "n", "/"]) await pressed(key, box)
+    expect(selected()).toBe("Home")
+    expect(body().queryByRole("dialog", { name: "Spawn a Tendy in Home" })).toBeNull()
+    expect(frameOf().querySelector("[data-side]")!.getAttribute("data-side")).toBe("by width")
   })
 })

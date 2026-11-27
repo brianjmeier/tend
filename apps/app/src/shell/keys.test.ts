@@ -2,16 +2,16 @@ import "../../test-support/dom"
 
 import { describe, expect, test } from "bun:test"
 
-import { COMPOSER_KEYS, escapesOwnedSurface, ownsLetters, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
+import { COMPOSER_KEYS, escapesOwnedSurface, KEY_ROWS, ownsLetters, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
 
 const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, repeat: false, ...mods })
 const cmd = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { metaKey: true, ...mods })
 
-const PAGE: Where = { letters: false, owner: "page", row: false }
-const TEXT: Where = { letters: true, owner: "page", row: false }
-const ROW: Where = { letters: false, owner: "page", row: true }
-const DIALOG: Where = { letters: true, owner: "dialog", row: false }
-const PALETTE: Where = { letters: true, owner: "palette", row: false }
+const PAGE: Where = { letters: false, owner: "page", row: false, garden: false, opens: false }
+const TEXT: Where = { letters: true, owner: "page", row: false, garden: false, opens: false }
+const ROW: Where = { letters: false, owner: "page", row: true, garden: false, opens: false }
+const DIALOG: Where = { letters: true, owner: "dialog", row: false, garden: false, opens: false }
+const PALETTE: Where = { letters: true, owner: "palette", row: false, garden: false, opens: false }
 
 describe("the shell's keys", () => {
   test("⌘ chords map to their verbs, and Ctrl stands for ⌘", () => {
@@ -112,6 +112,61 @@ describe("the shell's keys", () => {
       expect([press("Enter"), cmd("s"), press("Tab"), press("ArrowUp"), press("ArrowUp", { altKey: true }), press("Escape")].map((key) => shellCommandOf(key, where))).toEqual([null, null, null, null, null, null])
     }
     expect(shellCommandOf(cmd("Enter"), ROW)).toEqual({ kind: "beside" })
+  })
+
+  test("in the garden's body the design's single keys act: talk, start, the kit, the sidebar, the jump, along a tie, what needs you, out, and the arrows", () => {
+    const GARDEN: Where = { letters: false, owner: "page", row: false, garden: true, opens: false }
+    expect(["t", "c", "k", "[", "/", "l", "n", "Escape"].map((key) => shellCommandOf(press(key), GARDEN))).toEqual([
+      { kind: "talk" },
+      { kind: "start" },
+      { kind: "kit" },
+      { kind: "sidebar" },
+      { kind: "palette" },
+      { kind: "along" },
+      { kind: "next" },
+      { kind: "out" },
+    ])
+    expect(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].map((key) => shellCommandOf(press(key), GARDEN))).toEqual([
+      { kind: "move", direction: "left" },
+      { kind: "move", direction: "up" },
+      { kind: "move", direction: "right" },
+      { kind: "move", direction: "down" },
+    ])
+    expect(shellCommandOf(press("ArrowDown", { repeat: true }), GARDEN)).toEqual({ kind: "move", direction: "down" })
+    expect(shellCommandOf(press("Enter"), GARDEN)).toBeNull()
+  })
+
+  test("the single keys act only in the garden's body: never in a text box, a row of the tree, a dialog or anywhere else on the page", () => {
+    const TYPING: Where = { letters: true, owner: "page", row: false, garden: true, opens: false }
+    const HELD: Where = { letters: false, owner: "dialog", row: false, garden: true, opens: false }
+    for (const where of [PAGE, TEXT, ROW, DIALOG, PALETTE, TYPING, HELD]) {
+      expect(["t", "c", "k", "[", "/", "l", "n", "Escape", "ArrowDown"].map((key) => shellCommandOf(press(key), where))).toEqual([null, null, null, null, null, null, null, null, null])
+    }
+  })
+
+  test("Enter or Space opens a stop that is not a press itself, and Enter on a picked option answers", () => {
+    const OPENS: Where = { letters: false, owner: "page", row: false, garden: true, opens: true }
+    expect(shellCommandOf(press("Enter"), OPENS)).toEqual({ kind: "open" })
+    expect(shellCommandOf(press(" "), OPENS)).toEqual({ kind: "open" })
+    expect(shellCommandOf(press("Enter"), { ...OPENS, owner: "dialog" })).toBeNull()
+  })
+
+  test("Settings lists the garden's keys with the rest, comment mode on a page among them under M", () => {
+    const garden = KEY_ROWS.filter((row) => row.group === "Garden").map((row) => `${row.keys.printed} ${row.words}`)
+    expect(garden).toEqual([
+      "R Rename",
+      "T Talk to this garden's Tendy",
+      "C Start a Tendy",
+      "K The kit",
+      "[ Hide or show the sidebar",
+      "/ Jump to…",
+      "L Along a tie",
+      "N Next that needs you",
+      "Esc Stop the run, put talk away, or step out",
+      "← ↑ → ↓ Move between what is here",
+      "↵ · Space Open what is focused",
+      "M Comment on a page",
+    ])
   })
 
   test("an ask's cards own the bare letters like a field does; a text area writes text, a button does not", () => {
