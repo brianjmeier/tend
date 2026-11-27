@@ -77,6 +77,8 @@ import { DrawnMarkdown } from "./parts/markdown/markdown"
 import { DrawnItem, DrawnRecords } from "./parts/records/records"
 import { DrawnPlots } from "./parts/plots/plots"
 import { DrawnTendies } from "./parts/tendies/tendies"
+import { DrawnPage } from "./parts/page/page"
+import { DrawnListed } from "./parts/listed/listed"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -156,6 +158,8 @@ const DRAWINGS = {
   Item: DrawnItem,
   Plots: DrawnPlots,
   Tendies: DrawnTendies,
+  Page: DrawnPage,
+  Listed: DrawnListed,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })

@@ -1,8 +1,9 @@
 import { createContext, useContext, type ReactNode } from "react"
 
-import type { TendyId } from "../../../../packages/protocol/src/index"
+import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
-import { HOME_NAME, type Acts, type AskView, type AskWho, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { fillBoard } from "../../../../packages/view/src/fill"
+import { HOME_NAME, type Acts, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
 
 export type Live = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly act: Acts }
 
@@ -68,3 +69,12 @@ export const pathTo = (data: Data, id: TendyId): readonly Tendy[] => {
 export const gardenNameOf = (tendy: Tendy): string => (tendy.parent === null ? HOME_NAME : tendy.name)
 
 export const stepInto = (live: Live, tendy: Tendy) => live.act({ kind: "open", subject: tendy.parent === null ? { kind: "home" } : { kind: "tendy", tendy: tendy.id } })
+
+export const subjectOf = (tendy: Tendy): Subject => (tendy.parent === null ? { kind: "home" } : { kind: "tendy", tendy: tendy.id })
+
+export const boardIn = (live: Live): Board | null => {
+  const tendy = tendyIn(live.data, live.here)
+  return tendy === null ? null : fillBoard(subjectOf(tendy), tendy.board, live.data, live.now)
+}
+
+export const regionIn = (live: Live, region: string): BoardRegion | null => boardIn(live)?.regions.find((shown) => shown.region.id === region) ?? null

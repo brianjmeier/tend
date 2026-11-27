@@ -6,7 +6,7 @@ export const HOME_TEMPLATE = lines('root = Stack("stack", [head, gardens])', "he
 
 export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, work])', "head = Head([])", 'work = Tendies("Working here")')
 
-export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, work])', "head = Head([])", 'work = Stack("cards", [])')
+export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, page])', "head = Head([])", 'page = Page("canvas")')
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
