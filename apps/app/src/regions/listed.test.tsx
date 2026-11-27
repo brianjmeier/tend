@@ -24,6 +24,7 @@ const listOf = (rows: readonly { readonly id: string; readonly press: Press | nu
     items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press), address: null, opens: null, asks: null })),
     on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
     unpressed: null,
+    here: true,
   }
 }
 
@@ -43,6 +44,10 @@ describe("a list a toolkit's source reads", () => {
   test("with no rows draws its heading and one line that nothing is listed yet", () => {
     const shownOn = listed(listOf([]), {})
     expect([shownOn.textContent?.includes("Waiting on a review"), shownOn.textContent?.includes("Nothing is listed here yet."), shownOn.querySelectorAll("[data-list-row]").length]).toEqual([true, true, 0])
+  })
+
+  test("a list its source says is not here draws nothing at all", () => {
+    expect(listed({ ...listOf([]), here: false }, {}).textContent).toBe("")
   })
 
   test("names its source by the toolkit's name, and not at all when that name is the list's title", () => {

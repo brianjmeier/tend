@@ -4,7 +4,8 @@ import { lockedBoard } from "./garden-board"
 import { CORE_SOURCES, own } from "./garden-starter-boards"
 import type { Catalogue, Region } from "./garden-template"
 import type { ComponentId } from "./ids"
-import { readingOf, readsOf, type Reading } from "./readings"
+import { decodeWith } from "./decode"
+import { listed as listedValue, readingOf, readsOf, type Reading } from "./readings"
 
 const named = (component: string): ComponentId => component as ComponentId
 
@@ -50,5 +51,11 @@ describe("what a board reads of the sources toolkits publish", () => {
   test("a reading is found by its binding, whatever order its parameters were written in", () => {
     const readings: readonly Reading[] = [{ source: { name: "notes.pair", params: { kind: "todo", shelf: "top" } }, read: { kind: "read", value: ["jam"] } }]
     expect([readingOf(readings, { name: "notes.pair", params: { shelf: "top", kind: "todo" } }), readingOf(readings, { name: "notes.pair", params: { shelf: "low", kind: "todo" } })]).toEqual([{ kind: "read", value: ["jam"] }, null])
+  })
+
+  test("a list a source says is not here reads as that, beside the rows of one that is", () => {
+    const rows = { from: "Notes", items: [] }
+    const away = { from: "Notes", kind: "not here" }
+    expect([decodeWith(listedValue, rows), decodeWith(listedValue, away)]).toEqual([{ kind: "decoded", value: rows }, { kind: "decoded", value: away }])
   })
 })

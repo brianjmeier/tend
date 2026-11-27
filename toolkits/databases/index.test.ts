@@ -737,7 +737,18 @@ describe("databases.leases", () => {
     await under.call("databases.lease", { needs: "db" })
     await look(g, IDLE_LOOK_MS)
     const idsOn = (tendy: TendyId): readonly string[] | null => rowsOn(g, tendy)?.map(rowId) ?? null
-    expect([idsOn(g.home), idsOn(leadId), idsOn(underId), idsOn(apartId)]).toEqual([[leadId, underId].sort(), [leadId, underId].sort(), [underId], []])
+    expect([idsOn(g.home), idsOn(leadId), idsOn(underId), idsOn(apartId)]).toEqual([[leadId, underId].sort(), [leadId, underId].sort(), [underId], null])
+  })
+
+  test("a garden in whose tree none is held answers that its list is not here, and Home holding none answers an empty list", async () => {
+    const g = planted([role("builder")])
+    const apart = await placed(g, g.wear("builder"), PROJECT)
+    await look(g, IDLE_LOOK_MS)
+    const valueOn = (tendy: TendyId): Json | null => {
+      const read = g.reading(tendy, "databases.leases", {})
+      return read === null || read.kind !== "read" ? null : read.value
+    }
+    expect([valueOn(g.home), valueOn(apart)]).toEqual([{ from: "Databases", items: [] }, { from: "Databases", kind: "not here" }])
   })
 })
 

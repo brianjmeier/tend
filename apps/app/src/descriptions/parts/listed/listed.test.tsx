@@ -48,6 +48,11 @@ test("Listed of a region whose toolkit lists nothing draws its heading and one l
   expect([view.queryByRole("heading", { name: "Databases" }) === null, view.queryByText("Nothing is listed here yet.") === null]).toEqual([false, false])
 })
 
+test("Listed of a region whose toolkit says its list is not here draws nothing at all", () => {
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "Databases", kind: "not here" }))
+  expect(view.container.textContent).toBe("")
+})
+
 test("Listed of a region the garden lacks draws one plain line", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("landable")])', fixture())
   expect(view.getByText("This garden has no region by that name.")).toBeTruthy()

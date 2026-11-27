@@ -2835,11 +2835,11 @@ describe("the Databases region", () => {
     asks: { question: "Release Linden's database?", says: "It is stopped and removed with all its data, and nothing of it is left. Linden is not told; it asks for a new one when it needs one." },
     press: releaseOf(WREN),
   }
-  const holding = (tendy: TendyId, items: readonly unknown[]) => (one: Tendy): Tendy =>
-    one.id === tendy ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4)] }), readings: [{ source: leases, read: { kind: "read", value: { from: "Databases", items } as never } }] } : one
+  const holding = (tendy: TendyId, value: unknown) => (one: Tendy): Tendy =>
+    one.id === tendy ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4)] }), readings: [{ source: leases, read: { kind: "read", value: value as never } }] } : one
   const data = (): Data => {
     const base = fixture()
-    return { ...base, tendies: base.tendies.map(holding(MOSS, [wrenRow])).map(holding(FERN, [])), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
+    return { ...base, tendies: base.tendies.map(holding(MOSS, { from: "Databases", items: [wrenRow] })).map(holding(FERN, { from: "Databases", kind: "not here" })), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
   }
   const databases = () => within(main()).getByRole("region", { name: "Databases" })
 
