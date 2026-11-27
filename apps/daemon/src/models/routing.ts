@@ -198,9 +198,10 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
   }
   const refusedTo = refusedLine !== null
   if (refusedTo && refusedLine.back === "nextMessage" && event.kind === "idle") return best === null ? STAY : { kind: "move", to: best, why: { kind: "returned" } }
-  if (event.kind === "wake") return !free(current) || (better && !standing.startedHere && !refusedTo) ? movedUp : STAY
   const offMap = rankOf(current) === routes.length
   const arrived = card === null ? null : (walk.lines.find((line) => line.to === card.id && ranking(line)) ?? null)
   const goesBack = arrived !== null && arrived.back === "whenFree"
-  return better && !standing.startedHere && !refusedTo && (goesBack || offMap) ? movedUp : STAY
+  const climbs = better && !standing.startedHere && !refusedTo && (goesBack || offMap)
+  if (event.kind === "wake") return !free(current) || climbs ? movedUp : STAY
+  return climbs ? movedUp : STAY
 }

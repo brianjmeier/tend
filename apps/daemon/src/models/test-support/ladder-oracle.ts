@@ -63,7 +63,8 @@ export const decideOnLadder = (standing: Standing, event: RoutingEvent, walk: La
   }
   const refusedTo = onRefusalRoute(walk, current)
   if (refusedTo && walk.onRefusal?.back === "nextMessage" && event.kind === "idle") return best === null ? STAY : { kind: "move", to: best, why: { kind: "returned" } }
-  if (event.kind === "wake") return !free(current) || (better && !standing.startedHere && !refusedTo) ? movedUp : STAY
   const offLadder = rankOf(current) === walk.rungs.length
-  return better && !standing.startedHere && !refusedTo && (walk.returnOnReset || offLadder) ? movedUp : STAY
+  const climbs = better && !standing.startedHere && !refusedTo && (walk.returnOnReset || offLadder)
+  if (event.kind === "wake") return !free(current) || climbs ? movedUp : STAY
+  return climbs ? movedUp : STAY
 }
