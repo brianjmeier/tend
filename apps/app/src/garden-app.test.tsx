@@ -2693,4 +2693,16 @@ describe("each pane says where it is, under its tabs", () => {
     expect(shownIn()).toEqual(["Home", "Moss"])
     expect(panes().map(stepsIn)).toEqual([[], ["Home"]])
   })
+
+  test("Out in a pane steps that pane out, and Esc steps out the pane that has the focus", async () => {
+    mountedOn(described, splitOpening(), { runs: [] })
+    await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]))
+    await act(async () => {})
+    const out = within(panes()[0]!).queryByRole("button", { name: "Out" })
+    expect(out === null ? "no Out in the pane" : "Out in the pane").toBe("Out in the pane")
+    await pressedIn(out!)
+    expect(shownIn()).toEqual(["Moss", "Moss"])
+    await act(async () => void fireEvent.keyDown(document.body, { key: "Escape" }))
+    expect(shownIn()).toEqual(["Home", "Moss"])
+  })
 })
