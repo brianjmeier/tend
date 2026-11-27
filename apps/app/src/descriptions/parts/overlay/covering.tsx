@@ -1,7 +1,11 @@
-import type { ReactNode } from "react"
+import { createContext, useContext, type ReactNode } from "react"
 
 import { cx } from "../../../kit/icons"
 import { useCover } from "../../../kit/use-overlay-focus"
+
+type Hiding = { readonly hidden: boolean; readonly hide: () => void }
+
+export const Hides = createContext<Hiding>({ hidden: false, hide: () => {} })
 
 export type Covering = {
   readonly name: string
@@ -18,6 +22,22 @@ export function WindowCover({ name, role, into, surface, onClose, children }: Co
   const cover = useCover(into, onClose)
   return (
     <div {...cover} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] flex overflow-y-auto bg-scrim-strong p-4">
+      <div role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function GardenCover({ name, role, into, surface, onClose, children }: Covering) {
+  const { hidden, hide } = useContext(Hides)
+  const cover = useCover(into, () => {
+    hide()
+    onClose()
+  })
+  if (hidden) return null
+  return (
+    <div {...cover} data-dimmed="garden" className="absolute inset-0 z-[var(--z-dialog)] flex overflow-y-auto bg-scrim-strong p-4">
       <div role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
         {children}
       </div>

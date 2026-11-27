@@ -19,7 +19,7 @@ import { KitPage } from "./kit-page/kit-page"
 import { LiveData } from "./descriptions/live"
 import { type Seats, SeatsIn } from "./descriptions/seats"
 import { Description, type Pressed } from "./descriptions/description"
-import { IN_THE_WINDOW, OverlaysIn } from "./descriptions/place"
+import { GardenOverlays, IN_THE_WINDOW, OverlaysIn } from "./descriptions/place"
 import { frameFor } from "./frame/frame"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
@@ -154,6 +154,8 @@ type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly 
 type Toasted = { readonly notice: Notice; readonly undo: Undo | null }
 const SEATS_NOTHING = (): ReactNode => null
 
+const INERT_SEATS: Seats = { talk: SEATS_NOTHING, stop: SEATS_NOTHING, outlet: SEATS_NOTHING, theme: SEATS_NOTHING }
+
 const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
 
 const BESIDE_NARROW = "This pane is too narrow to open beside."
@@ -269,11 +271,13 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const found = tendy === undefined ? undefined : data.descriptions.find((one) => one.tendy === tendy)
     if (tendy === undefined || found === undefined) return null
     return (
-      <LiveData live={{ data, now, here: tendy, act: onAct }}>
-        <SeatsIn seats={seats}>
-          <Description text={found.text} onDo={(pressed) => press(tendy, pressed)} />
-        </SeatsIn>
-      </LiveData>
+      <GardenOverlays text={found.text}>
+        <LiveData live={{ data, now, here: tendy, act: onAct }}>
+          <SeatsIn seats={INERT_SEATS}>
+            <Description text={found.text} onDo={(pressed) => press(tendy, pressed)} />
+          </SeatsIn>
+        </LiveData>
+      </GardenOverlays>
     )
   }
 

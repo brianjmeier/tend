@@ -6,10 +6,13 @@ const NOT_THE_GARDEN = '[role="menu"], [role="listbox"], [role="tree"], [role="d
 
 const frameShell = (): HTMLElement | null => document.querySelector<HTMLElement>(FRAME)
 
+const ownBody = (shell: HTMLElement): HTMLElement | null => [...shell.querySelectorAll<HTMLElement>("[data-shell-body]")].find((each) => each.closest("[data-shell]") === shell) ?? null
+
 const owned = (selector: string): HTMLElement | null => {
   const shell = frameShell()
   if (shell === null) return null
-  return [...shell.querySelectorAll<HTMLElement>(selector)].find((each) => each.closest("[data-shell]") === shell) ?? null
+  const body = ownBody(shell)
+  return [...shell.querySelectorAll<HTMLElement>(selector)].find((each) => each.closest("[data-shell]") === shell && (body === null || !body.contains(each))) ?? null
 }
 
 const pressIn = (holder: HTMLElement | null): HTMLButtonElement | null => holder?.querySelector<HTMLButtonElement>("button:not([disabled])") ?? null
@@ -21,7 +24,10 @@ const press = (holder: HTMLElement | null): boolean => {
   return true
 }
 
-const gardenBody = (): HTMLElement | null => owned("[data-shell-body]")
+const gardenBody = (): HTMLElement | null => {
+  const shell = frameShell()
+  return shell === null ? null : ownBody(shell)
+}
 
 const stopsHere = (): readonly HTMLElement[] => [...(gardenBody()?.querySelectorAll<HTMLElement>("[data-stop]") ?? [])]
 

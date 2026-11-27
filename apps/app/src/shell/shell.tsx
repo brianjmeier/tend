@@ -147,8 +147,8 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, onAct, surfaces
   const described = describedOf(shownTab)
   if (described !== null)
     return (
-      <div role="tabpanel" aria-label={label} data-described="" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5">
-        {described}
+      <div role="tabpanel" aria-label={label} data-described="" className="relative flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5">{described}</div>
       </div>
     )
   const drawn = boardOf(shownTab)

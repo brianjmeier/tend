@@ -1,7 +1,7 @@
-import { createContext, useContext, type ComponentType, type ReactNode } from "react"
+import { createContext, useContext, useState, type ComponentType, type ReactNode } from "react"
 
 import { WindowMenu, type Listed } from "./parts/menu/listed"
-import { WindowCover, type Covering } from "./parts/overlay/covering"
+import { GardenCover, Hides, WindowCover, type Covering } from "./parts/overlay/covering"
 
 export type Place = {
   readonly Cover: ComponentType<Covering>
@@ -13,6 +13,21 @@ export const IN_THE_WINDOW: Place = {
   Cover: WindowCover,
   Menu: WindowMenu,
   toast: { at: "window", placed: "fixed left-1/2 top-14 z-[var(--z-dialog)] w-max max-w-[calc(100%-24px)] -translate-x-1/2" },
+}
+
+export const IN_THE_GARDEN: Place = {
+  Cover: GardenCover,
+  Menu: WindowMenu,
+  toast: { at: "garden", placed: "absolute left-1/2 top-3 z-[var(--z-dialog)] w-max max-w-[calc(100%-24px)] -translate-x-1/2" },
+}
+
+export function GardenOverlays({ text, children }: { readonly text: string; readonly children: ReactNode }) {
+  const [hiddenAt, setHiddenAt] = useState<string | null>(null)
+  return (
+    <Placed.Provider value={IN_THE_GARDEN}>
+      <Hides.Provider value={{ hidden: hiddenAt === text, hide: () => setHiddenAt(text) }}>{children}</Hides.Provider>
+    </Placed.Provider>
+  )
 }
 
 const Placed = createContext<Place | null>(null)
