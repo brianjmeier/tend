@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 
 import README from "../../../relay/README.md?raw"
 
@@ -94,7 +94,7 @@ type Shown = PhoneDeviceView & { readonly revoke: () => Promise<Answer | Refused
 function Device({ device, act }: { readonly device: Shown; readonly act: (call: () => Promise<Answer | Refused | Waits>) => Promise<void> }) {
   const [asking, setAsking] = useState(false)
   return (
-    <RecordLine
+    <RecordLine busy={false}
       marks={{ "data-phone-device": device.id }}
       title={
         <>
@@ -284,6 +284,19 @@ function Said({ view }: { readonly view: PhoneView }) {
   return <Note notice={{ words: view.words, tone }} />
 }
 
+function PairPresses({ view, onPair, rekey }: { readonly view: PhoneView; readonly onPair: () => void; readonly rekey: ReactNode }) {
+  return (
+    <>
+      {view.ended === null ? (
+        <Press kind="primary" icon="plus" onClick={onPair}>
+          {view.pairing === null ? "Pair a phone" : "A new pairing code"}
+        </Press>
+      ) : null}
+      {rekey}
+    </>
+  )
+}
+
 export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCalls; readonly machine: string; readonly now: number }) {
   const { reading, reread } = usePhone(calls.state)
   const [why, setWhy] = useState<string | null>(null)
@@ -319,18 +332,7 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
         <Records
           name="Paired phones"
           mark={null}
-          head={
-            view.canPair ? (
-              <>
-                {view.ended === null ? (
-                  <Press kind="primary" icon="plus" onClick={() => void pair()}>
-                    {view.pairing === null ? "Pair a phone" : "A new pairing code"}
-                  </Press>
-                ) : null}
-                {view.devices.length === 0 ? null : <Rekey act={act} rekey={calls.rekey} />}
-              </>
-            ) : null
-          }
+          head={view.canPair ? <PairPresses view={view} onPair={() => void pair()} rekey={view.devices.length === 0 ? null : <Rekey act={act} rekey={calls.rekey} />} /> : null}
           rows={devices.map((device) => (
             <Device key={device.id} device={device} act={act} />
           ))}

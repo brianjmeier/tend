@@ -204,7 +204,8 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
         rows={(rows.kind === "read" ? rows.rows : []).map((row) => (
           <RecordLine
             key={row.name}
-            marks={{ "data-mcp-proxy-server": row.name, "data-mcp-proxy-signed-in": row.signedIn ? "yes" : "no", "aria-busy": String(busy === row.name) }}
+            marks={{ "data-mcp-proxy-server": row.name, "data-mcp-proxy-signed-in": row.signedIn ? "yes" : "no" }}
+            busy={busy === row.name}
             title={
               <>
                 <StateDot state={row.signedIn ? "resting" : "needs"} size={6} className="" />

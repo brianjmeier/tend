@@ -41,6 +41,7 @@ describe("a garden whose Tendy has written no description is handed its role's t
     const before = await b.described(tendyOf(builder))
     const written = await b.startFrom(b.home, "builder", "board.lead")
     const after = await b.described(tendyOf(builder))
-    expect([before, written.kind, after].map((one) => (typeof one === "string" ? one : one.kind === "described" ? one.text : null))).toEqual([board.templates.garden!, "done", board.templates.lead!])
+    const textOf = (one: typeof before): string | null => (one.kind === "described" ? one.text : null)
+    expect([textOf(before), written.kind, textOf(after)]).toEqual([board.templates.garden!, "done", board.templates.lead!])
   })
 })

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
-import { ageOf } from "../../../../../../packages/view/src/age"
+import { stateWordsOf } from "../../../../../../packages/view/src/fill"
 import { faceOf, type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
 import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
 import { Sprite } from "../../../face/sprite"
@@ -17,17 +17,14 @@ const SHOWN_NEEDS = 2
 
 export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[] }
 
-const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
-
 const whereWords = (live: Live, tendy: Tendy): readonly string[] => [machineWords(live.data, tendy.machine), heardWords(live.data, tendy.machine, live.now)].flatMap((words) => (words === null ? [] : [words]))
 
 export const grownOf = (live: Live, id: string): Grown | null => {
   const tendy = tendyIn(live.data, id)
   const who = whoIn(live.data, id)
   if (tendy === null || who === null) return null
-  const face = faceOf(tendy.state)
-  const age = face.dot === "stall" ? [] : [ageOf(tendy.startedAt, live.now)]
-  return { tendy, who, pose: face.pose, word: capital(face.word), since: [...age, ...whereWords(live, tendy)], needs: needsUnder(live, tendy.id) }
+  const said = stateWordsOf(tendy, live.now)
+  return { tendy, who, pose: faceOf(tendy.state).pose, word: said.word, since: [...said.age, ...whereWords(live, tendy)], needs: needsUnder(live, tendy.id) }
 }
 
 const statusOf = (grown: Grown, column: string | null): string => [...(grown.word === column ? [] : [grown.word]), ...grown.since].join(" · ")

@@ -230,6 +230,11 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
+export const stateWordsOf = (tendy: Tendy, now: number): { readonly word: string; readonly age: readonly string[] } => {
+  const face = faceOf(tendy.state)
+  return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.startedAt, now)] }
+}
+
 export type GardenFacts = { readonly header: TendyHeaderView; readonly details: DetailsView; readonly running: RunningView; readonly holds: HoldsView }
 
 export const gardenFactsOf = (subject: Subject, data: Data, now: number): GardenFacts => {
@@ -258,10 +263,9 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
     childrenOf(owner.id),
   )
 
-  const face = faceOf(owner.state)
-  const age = face.dot === "stall" ? "" : ageOf(owner.startedAt, now)
-  const said = [owner.state.kind === "waitingOnYou" ? "" : capital(face.word), age, inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords)
-  const state = said.every((words) => words === age) ? "" : said.join(" · ")
+  const words = stateWordsOf(owner, now)
+  const said = [owner.state.kind === "waitingOnYou" ? "" : words.word, ...words.age, inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords)
+  const state = said.every((one) => words.age.includes(one)) ? "" : said.join(" · ")
   return { header, details: { tendy: owner.id, state, said: owner.line }, running, holds }
 }
 

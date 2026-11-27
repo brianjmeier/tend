@@ -74,7 +74,7 @@ export function ListRows({ label, titledBy, starts, fields, offers, items, isOwn
               <ItemEntry label={titleOf(item.value, titledBy)} fields={fields} fixed={NOTHING_FIXED} start={item.value} offers={offers} onSave={(value) => saved(own.map((one, index) => (index === at ? value : one)))} onCancel={close} />
             </RecordOpen>
           ) : (
-            <RecordLine
+            <RecordLine busy={false}
               key={at}
               marks={{}}
               title={

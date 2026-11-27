@@ -1,12 +1,10 @@
-import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
 
-const lines = (...statements: readonly string[]): string => statements.join("\n")
+export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', "regions = Regions()")
 
-export const HOME_TEMPLATE = lines('root = Stack("stack", [head, asks, waiting, gardens, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', "regions = Regions()")
+export const LEAD_TEMPLATE = statements('root = Stack("stack", [head, details, asks, waiting, work, running, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'work = Tendies("Working here")', 'running = Running("Always running")', 'held = Holds("Held here")', "regions = Regions()")
 
-export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, details, asks, waiting, work, running, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'work = Tendies("Working here")', 'running = Running("Always running")', 'held = Holds("Held here")', "regions = Regions()")
-
-export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, details, asks, page, waiting, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("inside")', 'page = Page("canvas")', 'waiting = Proposals("asks")', 'held = Holds("Held here")', "regions = Regions()")
+export const GARDEN_TEMPLATE = statements('root = Stack("stack", [head, details, asks, page, waiting, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("inside")', 'page = Page("canvas")', 'waiting = Proposals("asks")', 'held = Holds("Held here")', "regions = Regions()")
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }

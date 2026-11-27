@@ -21,7 +21,7 @@ import { APPEARANCE_SETTING, type Appearances } from "./appearance"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../packages/protocol/src/overlay"
 import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, type DaemonFacts } from "./daemon-row"
-import { DeclaredSettings, SECRETS_HERE, type Place, type SecretsOn } from "./declared"
+import { DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "./declared"
 import { only, useDeclared, type WriteSetting } from "./use-declared"
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
@@ -75,7 +75,6 @@ const HOMES_PROGRAMS: ReadonlySet<string> = new Set([PROGRAMS, MODELS_LADDERS, R
 
 const THIS_MACHINE = "This machine"
 
-const TENDS_OWN = "Tend"
 
 const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] } }
 
@@ -157,6 +156,19 @@ function LinkedMachine({ client, links, machine, place, facts }: { readonly clie
       </>
     )}
     </div>
+  )
+}
+
+function HomesOwn({ heard, settings, place }: { readonly heard: string | null; readonly settings: Parameters<typeof DeclaredSettings>[0]["settings"]; readonly place: Place }) {
+  return (
+    <>
+      {heard === null ? null : (
+        <p role="status" className="m-0">
+          <LastHeard words={heard} className="" />
+        </p>
+      )}
+      <DeclaredSettings settings={settings} place={place} tendIs={TENDS_OWN} />
+    </>
   )
 }
 
@@ -253,7 +265,7 @@ function EverySetting({
   const every = useEvery()
   const links = useMachineLinks(client, every, JSON.stringify(entries), ALWAYS)
   const linkingHere: LinkingPlace = { kind: "here", links: links.links, entries }
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, ...asked })
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),
@@ -317,14 +329,7 @@ function EverySetting({
       <>
         <GardenPicker home={home} gardens={gardens} picked={picked} onPick={setPicked} />
         {garden === null ? (
-          <>
-            {heard === null ? null : (
-              <p role="status" className="m-0">
-                <LastHeard words={heard} className="" />
-              </p>
-            )}
-            <DeclaredSettings settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} tendIs={TENDS_OWN} />
-          </>
+          <HomesOwn heard={heard} settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} />
         ) : (
           <GardenSettings key={garden.id} client={client} garden={garden} place={gardenPlace(garden)} />
         )}

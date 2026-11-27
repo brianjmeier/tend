@@ -48,7 +48,6 @@ export type Place = {
   readonly secretsOn: SecretsOn
   readonly machines: readonly Choice<string>[]
   readonly roles: readonly Choice<RoleId>[]
-  readonly gardens: readonly Choice<TendyId>[]
   readonly now: number
   readonly viewer: ViewerClock
   readonly recents: Recents
@@ -218,7 +217,7 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
 
 const programItems = (listing: Listing): readonly ListItem[] => (listing.kind === "read" ? (listing.listed.find((each) => each.setting.id === PROGRAMS)?.items ?? []) : [])
 
-const TENDS_OWN = "Tend"
+export const TENDS_OWN = "Tend"
 
 const tendFirst = <G extends { readonly name: string }>(groups: readonly G[]): readonly G[] => [...groups.filter((group) => group.name === TENDS_OWN), ...groups.filter((group) => group.name !== TENDS_OWN)]
 

@@ -55,8 +55,6 @@ function Said({ words, className }: { readonly words: string; readonly className
   )
 }
 
-const ZONES: readonly string[] = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")]
-
 function ZonePick({ name, zone, onPick }: { readonly name: string; readonly zone: string; readonly onPick: (zone: string) => void }) {
   const [open, setOpen] = useState(false)
   const close = { word: "Close", sentence: `Keep ${zone} as the zone ${name} resets in.`, act: () => setOpen(false) }
@@ -69,7 +67,7 @@ function ZonePick({ name, zone, onPick }: { readonly name: string; readonly zone
       </Press>
       {open ? (
         <OverlaysIn place={IN_THE_WINDOW}>
-          <ComboboxFace name={`The zone ${name} resets in`} close={close} presses={ZONES.map(pick)} />
+          <ComboboxFace name={`The zone ${name} resets in`} close={close} presses={["UTC", ...Intl.supportedValuesOf("timeZone").filter((one) => one !== "UTC")].map(pick)} />
         </OverlaysIn>
       ) : null}
     </>
@@ -140,12 +138,12 @@ function AddForm({ program, kind, onAdd, onClose }: { readonly program: ProgramN
 function Account({ row, program, clock, calls, act }: { readonly row: AccountRow; readonly program: ProgramName; readonly clock: Clock; readonly calls: AccountCalls; readonly act: (call: () => Promise<Answer | Refused | Waits>) => Promise<string | null> }) {
   const [scheduling, setScheduling] = useState(false)
   const spent = row.spent === null ? null : <Said words={spentWords(row.spent, clock)} className="-mt-1 block pb-1 text-meta text-amber [overflow-wrap:anywhere]" />
-  if (row.kind === "own") return <RecordLine marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={null} under={spent} />
+  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={null} under={spent} />
   const scheduled = async (reset: DailyReset | null): Promise<void> => {
     if ((await act(() => calls.schedule(program, row.name, reset))) === null) setScheduling(false)
   }
   return (
-    <RecordLine
+    <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
       title={<Said words={row.name} className="min-w-[80px] font-mono" />}
       from={null}

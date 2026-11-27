@@ -4,13 +4,13 @@ import { Icon } from "./icons"
 import { pressClass } from "./primitives"
 import { Marked } from "./source-mark"
 
-export type RecordMarks = { readonly [attribute: `data-${string}` | "aria-busy"]: string }
+export type RecordMarks = { readonly [attribute: `data-${string}`]: string }
 
 const LINE = "flex min-h-[44px] min-w-0 flex-wrap items-center gap-3 py-2 text-ui text-ink"
 
-export function RecordLine({ marks, title, from, ends, under }: { readonly marks: RecordMarks; readonly title: ReactNode; readonly from: string | null; readonly ends: ReactNode; readonly under: ReactNode }) {
+export function RecordLine({ marks, title, from, ends, under, busy }: { readonly marks: RecordMarks; readonly title: ReactNode; readonly from: string | null; readonly ends: ReactNode; readonly under: ReactNode; readonly busy: boolean }) {
   return (
-    <li data-list-item="" {...marks} className="border-b border-line pl-3">
+    <li data-list-item="" {...marks} aria-busy={busy} className="border-b border-line pl-3">
       <div className={LINE}>
         <span data-record-title="" className="flex min-w-0 flex-1 flex-wrap items-center gap-2 break-words">{title}</span>
         {from === null ? null : <Marked from={from}>{null}</Marked>}

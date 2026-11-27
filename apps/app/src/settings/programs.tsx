@@ -50,7 +50,7 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
     if (at !== null) void written(own.map((one, index) => (index === at && isRecord(one) ? { ...one, ...change } : one)))
   }
   return (
-    <RecordLine
+    <RecordLine busy={false}
       marks={{ "data-program": name }}
       title={
         <>

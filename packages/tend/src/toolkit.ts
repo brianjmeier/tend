@@ -346,3 +346,5 @@ const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, 
       read,
     }
   })
+
+export const statements = (...said: readonly string[]): string => said.join("\n")
