@@ -227,7 +227,7 @@ const asMaps = (item: Json): readonly Json[] => {
   return read.kind === "decoded" ? read.value.maps : [item]
 }
 
-export const homeRuns = (programs: Json, ladders: Json): boolean => listedEntries(programs).some((one) => one["on"] === true) && listedEntries(ladders).some(hasRung)
+export const homeRuns = (programs: Json): boolean => listedEntries(programs).some((one) => one["on"] === true)
 
 const MAIN = LadderName.spelled("main")
 

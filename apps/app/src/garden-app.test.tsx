@@ -1227,8 +1227,8 @@ describe("the garden shell on the daemon's data", () => {
         expect((await body().findByRole("alert")).textContent).toBe(why)
       })
 
-      test("a window opened on a Home with no program on, or no ladder with a rung, opens on the programs step until Open Home", async () => {
-        for (const [programs, ladders] of [[[], [LADDER]], [[ON], []], [[ON], [{ ...LADDER, rungs: [] }]]] as const) {
+      test("a window opened on a Home with no program on opens on the programs step until Open Home", async () => {
+        for (const [programs, ladders] of [[[], [LADDER]], [[{ ...ON, on: false }], [LADDER]]] as const) {
           mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, ...listedAre(programs, ladders), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]) } })
           expect(await programsQuestion()).toBeDefined()
           await act(async () => void fireEvent.click(body().getByRole("button", { name: "Open Home" })))
@@ -1250,6 +1250,16 @@ describe("the garden shell on the daemon's data", () => {
         await act(async () => frame())
         watch.disconnect()
         expect(drawn).toEqual([])
+      })
+
+      test("a window opened, or reloaded, on a Home that keeps a program on but no Accounts map goes to the board, as every window does", async () => {
+        for (const ladders of [[], [{ ...LADDER, rungs: [] }]]) {
+          mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, ...listedAre([ON], ladders), "machines.programs": () => answered([found("pi", "/usr/local/bin/pi")]) } })
+          await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+          await act(async () => frame())
+          expect(body().queryByRole("heading", { name: QUESTION })).toBeNull()
+          cleanup()
+        }
       })
 
       test("a window opened, or reloaded, after Home is started, whose settings cannot be read, goes to the board", async () => {

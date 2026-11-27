@@ -26,7 +26,7 @@ export const programsOn = async (client: Client, machine: string): Promise<Progr
 
 export const homeNeedsSetUp = async (client: Client): Promise<boolean> => {
   const outcome = outcomeOf(await client.call("settings.list", {}))
-  return outcome.kind === "answer" && !homeRuns(valueIn(outcome.answer, PROGRAMS), valueIn(outcome.answer, LADDERS))
+  return outcome.kind === "answer" && !homeRuns(valueIn(outcome.answer, PROGRAMS))
 }
 
 const NOTHING_READ: ReadonlyMap<string, ProgramsRead> = new Map()

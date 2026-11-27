@@ -123,8 +123,8 @@ describe("whether Home can answer", () => {
 
   const MAP = { name: "drawn", serves: ["rest"], start: "a", cards: [{ id: "a", route: RUNG, at: { x: 0, y: 0 } }], lines: [] }
 
-  test("only with a program that is on and a ladder with a rung or a map with a card", () => {
-    expect([homeRuns([ON], [LADDER]), homeRuns([ON], [MAP]), homeRuns([], [LADDER]), homeRuns([{ ...ON, on: false }], [LADDER]), homeRuns([ON], []), homeRuns([ON], [{ ...LADDER, rungs: [] }]), homeRuns([ON], [{ ...MAP, start: null, cards: [] }]), homeRuns(null, null)]).toEqual([true, true, false, false, false, false, false, false])
+  test("whenever Home keeps a program that is on, with or without a fallback map", () => {
+    expect([homeRuns([ON]), homeRuns([ON, { ...ON, name: "pi", on: false }]), homeRuns([]), homeRuns([{ ...ON, on: false }]), homeRuns(null)]).toEqual([true, true, false, false, false])
   })
 
   test("a program added where no fallback map is kept brings the Accounts map and the Models map main for everything: that program on the machine's own sign-in, restoring, and the model it chooses", () => {
