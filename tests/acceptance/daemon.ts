@@ -306,6 +306,8 @@ const homeStarted = async (home: Daemon): Promise<TendyLine> => {
   if (started.kind !== "done") throw new Error(`Home was not started: ${started.kind === "refused" ? started.refusal.why : started.kind}`)
   const gardener = (await home.call("tendies.list", {}, PERSON)).find((tendy) => tendy.parent === null)
   if (gardener === undefined) throw new Error("Home was started, and tendies.list shows no Tendy in Home")
+  const reviewing = await home.call("settings.write", { tendy: gardener.id, id: SettingId.spelled("gate.safety"), path: [], value: "reviewing" }, PERSON)
+  if (reviewing.kind !== "done") throw new Error(`Home refused gate.safety: ${reviewing.kind === "refused" ? reviewing.refusal.why : reviewing.kind}`)
   return gardener
 }
 

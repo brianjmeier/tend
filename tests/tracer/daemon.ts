@@ -129,6 +129,8 @@ export const homeStarted = async (socket: string, app: string, machine: string):
   if ((started.body as { readonly kind: string }).kind !== "done") throw new Error(`Home was not started on ${machine}: ${JSON.stringify(started.body)}`)
   const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly Line[]).find((one) => one.parent === null)
   if (home === undefined) throw new Error(`Home was started on ${machine}, and tendies.list shows no Tendy in Home`)
+  const reviewing = await send("POST", "/v1/rpc/settings.write", app, { tendy: home.id, id: "gate.safety", path: [], value: "reviewing" })
+  if ((reviewing.body as { readonly kind: string }).kind !== "done") throw new Error(`gate.safety was not written: ${JSON.stringify(reviewing.body)}`)
   return home
 }
 
