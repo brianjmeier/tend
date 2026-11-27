@@ -63,7 +63,7 @@ import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, t
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, safetyOf, safetyWith, keptStarts, type Reviewer, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -119,7 +119,6 @@ export type Composed =
 
 const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer")
 
-const HOME_UNHEARD = "Home cannot be heard from this machine, so what a Tendy started here would run on is not known, and nothing was started."
 
 const DECISIONS_SETTING = SettingId.spelled(DECISIONS)
 
@@ -305,11 +304,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const laddersFor = (garden: TendyId): readonly FallbackItem[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
-  const reviewerFor = (tendy: TendyId): Reviewer => {
-    const garden = standing(tendy)
-    if (settings.one(garden, MODELS_LADDERS)?.from.kind === "unheard") return { kind: "unheard" }
-    return choices.serving(garden, SAFETY_REVIEWER) === null ? { kind: "unset" } : { kind: "set" }
-  }
+  const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => choices.serving(standing(garden), SAFETY_REVIEWER) !== null })
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy)
     return entry === null ? tendy : standsIn(entry)
@@ -500,13 +495,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     lookup,
     admit: admission(showing.roster, () => held),
     turns: talks.events,
-    safety: (garden) => safetyWith(safetyOf(settings.read(garden, GATE_SAFETY)), reviewerFor(garden)),
+    safety: (garden) => gating.safety(garden),
     refusing: (refused) => refusals.refused(refused),
     writer,
     worktree: worktreeActs(lookup, repo),
     report,
     holding: held,
-    start: async (by, parent, role, brief, helping, handed, pressed, claim) => (reviewerFor(parent).kind === "unheard" ? refused("unreachable", HOME_UNHEARD) : roster.startWith({ name: null, role, parent, brief, machine, route: null }, by, helping, handed, pressed, claim)),
+    start: async (by, parent, role, brief, helping, handed, pressed, claim) => (gating.started(parent) ?? roster.startWith({ name: null, role, parent, brief, machine, route: null }, by, helping, handed, pressed, claim)),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
     handedTo: (tendy) => roster.handedTo(tendy),

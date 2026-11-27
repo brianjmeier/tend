@@ -180,9 +180,24 @@ export const rolesStartedOf = (registry: Registry, yours: readonly ToolkitId[], 
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 
-export type Reviewer = { readonly kind: "set" } | { readonly kind: "unset" } | { readonly kind: "unheard" }
+type Reviewer = { readonly kind: "set" } | { readonly kind: "unset" } | { readonly kind: "unheard" }
 
-export const safetyWith = (chosen: Safety, reviewer: Reviewer): Safety => (chosen === "yolo" || reviewer.kind === "unset" ? "yolo" : "reviewing")
+const HOME_UNHEARD = "Home cannot be heard from this machine, so what a Tendy started here would run on is not known, and nothing was started."
+
+export type SafetyReads = { readonly safety: (garden: TendyId) => SettingValue | null; readonly ladders: (garden: TendyId) => From | null; readonly served: (garden: TendyId) => boolean }
+
+export type Gating = { readonly safety: (garden: TendyId) => Safety; readonly started: (garden: TendyId) => Answer | null }
+
+export const gatingOf = (reads: SafetyReads): Gating => {
+  const reviewerFor = (garden: TendyId): Reviewer => {
+    if (reads.ladders(garden)?.kind === "unheard") return { kind: "unheard" }
+    return reads.served(garden) ? { kind: "set" } : { kind: "unset" }
+  }
+  return {
+    safety: (garden) => (safetyOf(reads.safety(garden)) === "yolo" || reviewerFor(garden).kind === "unset" ? "yolo" : "reviewing"),
+    started: (garden) => (reviewerFor(garden).kind === "unheard" ? refused("unreachable", HOME_UNHEARD) : null),
+  }
+}
 
 export const automationsOf = (value: SettingValue | null): Automations => ((value?.chosen ?? value?.default) === "on" ? "on" : "off")
 
