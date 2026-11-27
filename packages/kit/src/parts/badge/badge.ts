@@ -9,6 +9,7 @@ export const Badge = part({
   name: "Badge",
   description: "One or two words about a thing.",
   props: z.object({ words, tone: z.enum(TONES) }),
+  controls: {},
   signed: SIGNED,
   sample: { text: 'root = Stack("row", [Badge("Plain", "plain"), Badge("Going", "good"), Badge("Waiting on you", "waits")])', narrow: false },
 })

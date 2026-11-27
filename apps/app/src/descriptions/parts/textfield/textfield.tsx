@@ -3,11 +3,12 @@ import { TextField } from "../../../../../../packages/kit/src/parts/textfield/te
 import { FIELD } from "../../../kit/field"
 import { cx } from "../../../kit/icons"
 import { TYPED } from "../../../kit/primitives"
-import { drawn, type PropsOf, type Setting } from "../drawing"
+import { drawn, type PropsOf, type Setter } from "../drawing"
 import { FieldRow, useHeld } from "../fields"
 
-function Typed({ name, value, does, set: setting }: PropsOf<typeof TextField> & { readonly set: Setting }) {
-  const set = setting(does)
+function Typed({ name, value, set: setting }: Omit<PropsOf<typeof TextField>, "does"> & { readonly set: Setter<typeof TextField.props> }) {
+  const told = setting("does")
+  const set = told.set
   const [typed, setTyped] = useHeld(value)
   const [handed, setHanded] = useState(value)
   const hand = (): void => {
@@ -16,7 +17,7 @@ function Typed({ name, value, does, set: setting }: PropsOf<typeof TextField> & 
     set(typed)
   }
   return (
-    <FieldRow name={name}>
+    <FieldRow name={told.word}>
       <input
         type="text"
         {...TYPED}

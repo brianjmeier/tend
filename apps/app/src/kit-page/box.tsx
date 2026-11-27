@@ -14,7 +14,7 @@ function BoxCover({ name, role, surface, onClose, children }: Covering) {
   )
 }
 
-function BoxMenu({ name, presses, onPress, onClose }: Listed) {
+function BoxMenu({ name, rows, close }: Listed) {
   return (
     <div
       role="menu"
@@ -23,13 +23,13 @@ function BoxMenu({ name, presses, onPress, onClose }: Listed) {
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
         event.stopPropagation()
-        onClose()
+        close.act()
       }}
     >
       <Heading name={name} />
-      {presses.map((press, index) => (
-        <button key={index} type="button" role="menuitem" title={press.word} className={cx(ITEM, "text-ink hover:bg-hover focus-visible:bg-hover")} onClick={() => onPress(press)}>
-          <Word press={press} />
+      {rows.map((row, index) => (
+        <button key={index} type="button" role="menuitem" title={row.press.word} className={cx(ITEM, "text-ink hover:bg-hover focus-visible:bg-hover")} onClick={row.press.act}>
+          <Word row={row} />
         </button>
       ))}
     </div>

@@ -3,7 +3,7 @@ import { Icon } from "../../../kit/icons"
 import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { PressButton } from "../press/press"
 
-function Filed({ path, size, says, look, keep, press }: PropsOf<typeof FilePart> & { readonly press: Pressing }) {
+function Filed({ path, size, says, press }: Pick<PropsOf<typeof FilePart>, "path" | "size" | "says"> & { readonly press: Pressing<typeof FilePart.props> }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-card border border-line bg-card px-3 py-2.5">
       <span className="flex-none text-muted">
@@ -14,11 +14,11 @@ function Filed({ path, size, says, look, keep, press }: PropsOf<typeof FilePart>
         <span className="text-meta text-muted">{`${size} · ${says}`}</span>
       </div>
       <div className="flex flex-none items-center gap-2">
-        <PressButton look="plain" glyph="read" word="Look" aria-label={`Look at ${path}`} onPress={press(look)} />
-        <PressButton look="ghost" glyph="download" word="Keep a copy" aria-label={`Keep a copy of ${path}`} onPress={press(keep)} />
+        <PressButton look="plain" glyph="read" aria-label={`Look at ${path}`} tells={press("look")} />
+        <PressButton look="ghost" glyph="download" aria-label={`Keep a copy of ${path}`} tells={press("keep")} />
       </div>
     </div>
   )
 }
 
-export const DrawnFile = drawn(FilePart, ({ props, press }) => <Filed {...props} press={press} />)
+export const DrawnFile = drawn(FilePart, ({ props, press }) => <Filed path={props.path} size={props.size} says={props.says} press={press} />)

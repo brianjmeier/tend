@@ -8,6 +8,7 @@ export const Board = part({
   name: "Board",
   description: "Columns side by side, each holding whatever is put in it. Stacks them when narrow.",
   props: z.object({ name: words, children: holdsOnly(Column) }),
+  controls: {},
   signed: SIGNED,
   sample: {
     text: lines(

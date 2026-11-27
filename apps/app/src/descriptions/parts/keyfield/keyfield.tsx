@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react"
 import { KeyField } from "../../../../../../packages/kit/src/parts/keyfield/keyfield"
 import { Kbd } from "../../../kit/primitives"
-import { drawn, type PropsOf, type Setting } from "../drawing"
+import { drawn, type PropsOf, type Setter } from "../drawing"
 import { PressButton } from "../press/press"
 import { FieldRow, useHeld } from "../fields"
 
@@ -23,13 +23,14 @@ const keysOf = (event: KeyboardEvent): string | null => {
   return `${held}${key}`
 }
 
-function Keyed({ name, keys, does, set: setting }: PropsOf<typeof KeyField> & { readonly set: Setting }) {
-  const set = setting(does)
+function Keyed({ name, keys, set: setting }: Omit<PropsOf<typeof KeyField>, "does"> & { readonly set: Setter<typeof KeyField.props> }) {
+  const told = setting("does")
+  const set = told.set
   const [held, setHeld] = useHeld(keys)
   const [listening, setListening] = useState(false)
   if (listening)
     return (
-      <FieldRow name={name}>
+      <FieldRow name={told.word}>
         <PressButton
           look="primary"
           glyph="keyboard"
@@ -50,7 +51,7 @@ function Keyed({ name, keys, does, set: setting }: PropsOf<typeof KeyField> & { 
       </FieldRow>
     )
   return (
-    <FieldRow name={name}>
+    <FieldRow name={told.word}>
       <Kbd>{held}</Kbd>
       <PressButton look="ghost" glyph="keyboard" word="Change" aria-label={`Change ${name}`} onPress={() => setListening(true)} />
     </FieldRow>

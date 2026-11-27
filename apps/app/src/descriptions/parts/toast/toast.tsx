@@ -6,11 +6,10 @@ import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { PressButton } from "../press/press"
 import { usePlace } from "../../place"
 
-const DISMISS = "Dismiss"
-
-function Toasted({ said, word, glyph, does, closes, press }: PropsOf<typeof Toast> & { readonly press: Pressing }) {
+function Toasted({ said, glyph, press }: Pick<PropsOf<typeof Toast>, "said" | "glyph"> & { readonly press: Pressing<typeof Toast.props> }) {
   const { toast } = usePlace()
   useReturnsFocus(useOpener(), RETURNS_WHEN_LOST)
+  const close = press("closes")
   return (
     <div
       aria-live="polite"
@@ -22,16 +21,16 @@ function Toasted({ said, word, glyph, does, closes, press }: PropsOf<typeof Toas
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
         event.stopPropagation()
-        press(closes)()
+        close.act()
       }}
     >
       <span className="min-w-0 text-ui font-medium">{said}</span>
       <span className="flex items-center gap-1">
-        <PressButton look="toast" glyph={glyph} word={word} onPress={press(does)} />
-        <PressButton look="toast-quiet" glyph="x" word={DISMISS} onPress={press(closes)} />
+        <PressButton look="toast" glyph={glyph} tells={press("does")} />
+        <PressButton look="toast-quiet" glyph="x" tells={close} />
       </span>
     </div>
   )
 }
 
-export const DrawnToast = drawn(Toast, ({ props, press }) => <Toasted {...props} press={press} />)
+export const DrawnToast = drawn(Toast, ({ props, press }) => <Toasted said={props.said} glyph={props.glyph} press={press} />)

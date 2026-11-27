@@ -16,9 +16,15 @@ Add `?appearance=dark` for dark. It is never part of `build:page`.
 
 Say the part is `Gauge`.
 
-1. `packages/kit/src/parts/gauge/gauge.ts`: `export const Gauge = part({ name, description, props, signed, sample })`.
+1. `packages/kit/src/parts/gauge/gauge.ts`: `export const Gauge = part({ name, description, props, controls, signed, sample })`.
    - `description` is one line saying what the part is. Description writers read it.
    - `props` is a `z.object`. Its key order is the order of the part's arguments.
+   - `controls` names the word of the control the person presses for each
+     action prop, and nothing else: `shown("Keep it held")` for a word the
+     kit fixes, or `namedBy("word")` for a words prop that holds it (a
+     Press's word, a Confirm's yes). A field is named by its label:
+     `namedBy("name")`. A part with no action has `controls: {}`. The daemon
+     tells a Tendy this word, and the drawing shows it; neither keeps a copy.
    - A part that holds other parts has a `children` prop made with
      `holdsAny` (any part) or `holdsOnly(Column, ...)` (only those). That one
      prop is how the kit knows what the part holds. A part without `children`
@@ -81,11 +87,14 @@ itself, and `index.ts` does not need it.
   column.
 - **A Press has a glyph and a word, always.** A new pressable part does the
   same.
-- **A part that takes an action uses `Do.ref` for the prop.**
+- **A part that takes an action uses `Do.ref` for the prop**, and names that
+  control's word in `controls`. Its drawing draws the press from
+  `press("prop")` (or a field from `set("prop")`), which brings the word and
+  the whole sentence with it.
 - **Children go through `held`.** `held(props.children)` draws only the
   children that will draw. It returns `null` when none will, so a part that
   lays out children writes `held(props.children) ?? <Nothing />`.
-- The drawing takes all its words from the description, except the words of
-  the part's own controls and empty states ("Close", "Keep it", "Dismiss",
-  "Nothing here."), which the kit fixes in one constant in that part's drawing.
+- The drawing takes all its words from the description and the part, except
+  its empty states and the words of controls that carry no action ("Nothing
+  here.", "Change"), which it fixes in one constant in that part's drawing.
   It reads no clock, timer or global.

@@ -1,13 +1,14 @@
 import { Choice } from "../../../../../../packages/kit/src/parts/choice/choice"
 import { Segmented } from "../../../kit/segmented"
-import { drawn, type PropsOf, type Setting } from "../drawing"
+import { drawn, type PropsOf, type Setter } from "../drawing"
 import { FieldRow, useHeld } from "../fields"
 
-function Chosen({ name, value, options, does, set: setting }: PropsOf<typeof Choice> & { readonly set: Setting }) {
-  const set = setting(does)
+function Chosen({ name, value, options, set: setting }: Omit<PropsOf<typeof Choice>, "does"> & { readonly set: Setter<typeof Choice.props> }) {
+  const told = setting("does")
+  const set = told.set
   const [held, setHeld] = useHeld(value)
   return (
-    <FieldRow name={name}>
+    <FieldRow name={told.word}>
       <Segmented
         label={name}
         value={held}

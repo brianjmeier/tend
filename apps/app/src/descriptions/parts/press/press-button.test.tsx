@@ -25,7 +25,7 @@ test("a press that submits its form sends the form, not a click of its own", () 
         sent.push("sent")
       }}
     >
-      <PressButton look="plain" glyph="comment" word="Add" onPress="submit" />
+      <PressButton look="plain" glyph="comment" submits={{ word: "Add", sentence: "Add the remark typed." }} />
     </form>,
   )
   fireEvent.click(view.getByRole("button", { name: "Add" }))

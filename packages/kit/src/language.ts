@@ -86,10 +86,14 @@ export const doesIn = (value: unknown): string | null => {
   return says(what) ? what : null
 }
 
-export const withValue = <D>(does: D, value: Value): D => {
+const withParams = <D>(does: D, params: Node): D => {
   const steps = isNode(does) && Array.isArray(does.steps) ? (does.steps as readonly Node[]) : []
-  return { ...does, steps: steps.map((step) => ({ ...step, params: { ...(isNode(step.params) ? step.params : {}), value } })) }
+  return { ...does, steps: steps.map((step) => ({ ...step, params: { ...(isNode(step.params) ? step.params : {}), ...params } })) }
 }
+
+export const withValue = <D>(does: D, value: Value): D => withParams(does, { value })
+
+export const withWord = <D>(does: D, word: string): D => withParams(does, { word })
 
 const PRESSED: Done = { kind: "pressed" }
 

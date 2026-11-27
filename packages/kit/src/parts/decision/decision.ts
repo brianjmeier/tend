@@ -7,6 +7,7 @@ export const Decision = part({
   name: "Decision",
   description: "A whole question, answered where it is asked: each option with what it leads to, nothing picked for you. Named by its ask and read live.",
   props: z.object({ ask: words }),
+  controls: {},
   signed: SIGNED,
   sample: { text: 'root = Stack("stack", [Decision("ask-cap")])', narrow: true },
 })

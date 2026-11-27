@@ -2,7 +2,7 @@ import { createContext, useContext, useState } from "react"
 import { Comment } from "../../../../../../packages/kit/src/parts/comment/comment"
 import { FIELD } from "../../../kit/field"
 import { cx } from "../../../kit/icons"
-import { drawn, type PropsOf, type Setting } from "../drawing"
+import { drawn, type PropsOf, type Setter } from "../drawing"
 import { PressButton } from "../press/press"
 
 export const PinNumber = createContext<number | null>(null)
@@ -15,9 +15,10 @@ type Turn = readonly [who: string, said: string]
 
 const turnsIn = (thread: unknown): readonly Turn[] => (Comment.props.shape.thread.safeParse(thread).success ? (thread as readonly Turn[]) : [])
 
-function Remarked({ about, thread, does, set: setting }: PropsOf<typeof Comment> & { readonly set: Setting }) {
+function Remarked({ about, thread, set: setting }: Omit<PropsOf<typeof Comment>, "does"> & { readonly set: Setter<typeof Comment.props> }) {
   const pin = useContext(PinNumber)
-  const set = setting(does)
+  const told = setting("does")
+  const set = told.set
   const [added, setAdded] = useState<readonly Turn[]>([])
   const [draft, setDraft] = useState("")
   const add = (): void => {
@@ -47,7 +48,7 @@ function Remarked({ about, thread, does, set: setting }: PropsOf<typeof Comment>
         }}
       >
         <input type="text" aria-label={`Add to ${about}`} placeholder="Add to this" value={draft} className={cx(FIELD, "flex-1")} onChange={(event) => setDraft(event.currentTarget.value)} />
-        <PressButton look="plain" glyph="comment" word="Add" onPress="submit" />
+        <PressButton look="plain" glyph="comment" submits={told} />
       </form>
     </div>
   )

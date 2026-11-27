@@ -4,7 +4,7 @@ import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { Loader } from "../../../kit/loader"
 import { FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
-import { drawn } from "../drawing"
+import { drawn, type Acting, type Told } from "../drawing"
 
 const PRESS_SHAPE = "inline-flex h-7.5 flex-none cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-press border px-2.5 text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
 
@@ -24,9 +24,21 @@ const pressLook = (look: PressLook): string => cx(PRESS_SHAPE, LOOKS[look])
 
 type Native = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "aria-describedby" | "aria-busy" | "disabled" | "autoFocus" | "onBlur" | "onKeyDown" | "children">
 
-export function PressButton({ look, glyph, word, onPress, children, ...native }: { readonly look: PressLook; readonly glyph: IconName | "busy"; readonly word: string; readonly onPress: (() => void) | "submit" } & Native) {
+export type Pressed = { readonly word: string; readonly onPress: () => void } | { readonly tells: Acting } | { readonly submits: Told }
+
+type Resolved = { readonly word: string; readonly type: "button" | "submit"; readonly onClick: (() => void) | undefined }
+
+const resolved = (pressed: Pressed): Resolved => {
+  if ("tells" in pressed) return { word: pressed.tells.word, type: "button", onClick: pressed.tells.act }
+  if ("submits" in pressed) return { word: pressed.submits.word, type: "submit", onClick: undefined }
+  return { word: pressed.word, type: "button", onClick: pressed.onPress }
+}
+
+export function PressButton(given: { readonly look: PressLook; readonly glyph: IconName | "busy" } & Pressed & Native) {
+  const { look, glyph, children } = given
+  const { word, type, onClick } = resolved(given)
   return (
-    <button type={onPress === "submit" ? "submit" : "button"} className={pressLook(look)} onClick={onPress === "submit" ? undefined : onPress} {...native}>
+    <button type={type} className={pressLook(look)} onClick={onClick} aria-label={given["aria-label"]} aria-describedby={given["aria-describedby"]} aria-busy={given["aria-busy"]} disabled={given.disabled} autoFocus={given.autoFocus} onBlur={given.onBlur} onKeyDown={given.onKeyDown}>
       {glyph === "busy" ? <Loader /> : <Icon name={glyph} size={14} />}
       {word}
       {children}
@@ -34,4 +46,4 @@ export function PressButton({ look, glyph, word, onPress, children, ...native }:
   )
 }
 
-export const DrawnPress = drawn(Press, ({ props, press }) => <PressButton look="plain" word={props.word} glyph={props.glyph} onPress={press(props.does)} />)
+export const DrawnPress = drawn(Press, ({ props, press }) => <PressButton look="plain" glyph={props.glyph} tells={press("does")} />)

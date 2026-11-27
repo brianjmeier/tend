@@ -1,13 +1,14 @@
 import { NumberField } from "../../../../../../packages/kit/src/parts/numberfield/numberfield"
 import { NumberField as Counted } from "../../../kit/number-field"
-import { drawn, type PropsOf, type Setting } from "../drawing"
+import { drawn, type PropsOf, type Setter } from "../drawing"
 import { FieldRow, useHeld } from "../fields"
 
-function Counting({ name, value, least, most, unit, does, set: setting }: PropsOf<typeof NumberField> & { readonly set: Setting }) {
-  const set = setting(does)
+function Counting({ name, value, least, most, unit, set: setting }: Omit<PropsOf<typeof NumberField>, "does"> & { readonly set: Setter<typeof NumberField.props> }) {
+  const told = setting("does")
+  const set = told.set
   const [held, setHeld] = useHeld(value)
   return (
-    <FieldRow name={name}>
+    <FieldRow name={told.word}>
       <Counted
         label={name}
         value={held}

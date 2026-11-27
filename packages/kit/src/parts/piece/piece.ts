@@ -11,6 +11,7 @@ export const Piece = part({
   name: "Piece",
   description: "One piece of work on a Board: its name, the Tendy who has it, a line on its state, its reference (empty when it has none) and how many of its checks pass (0 of 0 when it has none). Pressing it steps into that Tendy's garden.",
   props: z.object({ name: words, by: words, state: words, ref: z.string(), passed: count, checks: count, children: holdsOnly(Tie, Hold) }),
+  controls: {},
   signed: SIGNED,
   sample: {
     text: lines(

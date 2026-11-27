@@ -1,12 +1,13 @@
 import { Picker } from "../../../../../../packages/kit/src/parts/picker/picker"
 import { PressMenu, type MenuItem } from "../../../kit/menu"
-import { drawn, type PropsOf, type Setting } from "../drawing"
+import { drawn, type PropsOf, type Setter } from "../drawing"
 import { FieldRow, useHeld } from "../fields"
 
 const CHOOSE_ONE = "Choose one"
 
-function Picked({ name, value, options, does, set: setting }: PropsOf<typeof Picker> & { readonly set: Setting }) {
-  const set = setting(does)
+function Picked({ name, value, options, set: setting }: Omit<PropsOf<typeof Picker>, "does"> & { readonly set: Setter<typeof Picker.props> }) {
+  const told = setting("does")
+  const set = told.set
   const [held, setHeld] = useHeld(value)
   const pick = (next: string): void => {
     setHeld(next)
@@ -14,7 +15,7 @@ function Picked({ name, value, options, does, set: setting }: PropsOf<typeof Pic
   }
   const items = options.map((option): MenuItem => (option === held ? { kind: "glyph", label: option, icon: "check", onSelect: () => pick(option) } : { kind: "item", label: option, onSelect: () => pick(option) }))
   return (
-    <FieldRow name={name}>
+    <FieldRow name={told.word}>
       <PressMenu kind="quiet" label={name} menuLabel={name} word={held === "" ? CHOOSE_ONE : held} icon="chevron_d" width={220} items={items} />
     </FieldRow>
   )

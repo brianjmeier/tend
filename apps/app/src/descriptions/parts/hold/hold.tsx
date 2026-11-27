@@ -9,7 +9,7 @@ import { PressButton } from "../press/press"
 
 export const noTendy = (tendy: string): Missing => ({ words: "That Tendy is not here.", id: tendy })
 
-function Holding({ who, hold, press }: { readonly who: AskWho; readonly hold: PropsOf<typeof Hold>; readonly press: Pressing }) {
+function Holding({ who, hold, press }: { readonly who: AskWho; readonly hold: PropsOf<typeof Hold>; readonly press: Pressing<typeof Hold.props> }) {
   return (
     <section aria-label={`${who.name} is holding ${hold.what}`} className="relative z-[1] flex w-full min-w-0 flex-col gap-2 rounded-press border border-line bg-paper-deep p-2.5">
       <WaitsMark words="Waits for your permission" />
@@ -25,8 +25,8 @@ function Holding({ who, hold, press }: { readonly who: AskWho; readonly hold: Pr
       </div>
       <p className="m-0 text-ui text-ink">{hold.why}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <PressButton look="plain" word="Let it go ahead" glyph="check" onPress={press(hold.lift)} />
-        <PressButton look="plain" word="Keep it held" glyph="x" onPress={press(hold.keep)} />
+        <PressButton look="plain" glyph="check" tells={press("lift")} />
+        <PressButton look="plain" glyph="x" tells={press("keep")} />
       </div>
     </section>
   )

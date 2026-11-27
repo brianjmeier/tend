@@ -10,6 +10,7 @@ export const Banner = part({
   name: "Banner",
   description: "A notice across the top of something: out of reach, a limit with time left, an update, or a refusal with its reason. It holds the presses that answer it, or none.",
   props: z.object({ words, says: words, kind: z.enum(BANNER_KINDS), children: holdsOnly(Press) }),
+  controls: {},
   signed: SIGNED,
   sample: {
     text: lines(

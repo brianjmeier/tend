@@ -8,6 +8,7 @@ export const Sketch = part({
   name: "Sketch",
   description: "The holder for a free drawing, under its name, with the Comments pinned to it.",
   props: z.object({ name: words, children: holdsOnly(Comment) }),
+  controls: {},
   signed: SIGNED,
   sample: {
     text: lines(

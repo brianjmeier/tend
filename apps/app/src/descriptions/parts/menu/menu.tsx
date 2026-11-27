@@ -6,10 +6,10 @@ import type { Listed } from "./listed"
 
 function Listing(listed: Listed) {
   const { Menu: Placed } = usePlace()
-  if (listed.presses.length === 0) return <Nothing />
+  if (listed.rows.length === 0) return <Nothing />
   return <Placed {...listed} />
 }
 
 export const DrawnMenu = drawn(Menu, ({ props, kept, press }) => (
-  <Listing name={props.name} presses={kept(props.children, Press).map((one) => one.props)} onPress={(one) => press(one.does)()} onClose={press(props.closes)} />
+  <Listing name={props.name} rows={kept(props.children, Press).map((one) => ({ glyph: one.props.glyph, press: one.press("does") }))} close={press("closes")} />
 ))

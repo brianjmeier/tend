@@ -7,7 +7,27 @@ export type Holds = "none" | "any" | readonly string[]
 
 export type Sample = { readonly text: string; readonly narrow: boolean }
 
-export type Part<S extends z.ZodObject = z.ZodObject, N extends string = string> = Component<S> & { readonly name: N; readonly holds: Holds; readonly sample: Sample; readonly signed: Signed }
+export type Control<K extends string = string> = { readonly kind: "shown"; readonly word: string } | { readonly kind: "named by"; readonly prop: K }
+
+export const shown = (word: string): Control<never> => ({ kind: "shown", word })
+
+export const namedBy = <K extends string>(prop: K): Control<K> => ({ kind: "named by", prop })
+
+type Shape<S extends z.ZodObject> = S["shape"]
+
+type Keys<S extends z.ZodObject> = keyof Shape<S> & string
+
+type IsAny<T> = 0 extends 1 & T ? true : false
+
+type Action = z.infer<typeof Do.ref>
+
+export type ActionKey<S extends z.ZodObject> = { [K in Keys<S>]: IsAny<z.infer<Shape<S>[K]>> extends true ? never : z.infer<Shape<S>[K]> extends Action ? K : never }[Keys<S>]
+
+type WordKey<S extends z.ZodObject> = { [K in Keys<S>]: IsAny<z.infer<Shape<S>[K]>> extends true ? never : z.infer<Shape<S>[K]> extends string ? K : never }[Keys<S>]
+
+export type Controls<S extends z.ZodObject> = { readonly [K in ActionKey<S>]: Control<WordKey<S>> }
+
+export type Part<S extends z.ZodObject = z.ZodObject, N extends string = string> = Component<S> & { readonly name: N; readonly holds: Holds; readonly controls: Readonly<Record<string, Control>>; readonly sample: Sample; readonly signed: Signed }
 
 type Holding = { readonly holds: Holds }
 
@@ -27,15 +47,32 @@ const holdsOf = (name: string, props: z.ZodObject): Holds => {
   return children.holds
 }
 
-export const part = <const N extends string, S extends z.ZodObject>(shape: { readonly name: N; readonly description: string; readonly props: S; readonly sample: Sample; readonly signed: Signed }): Part<S, N> => ({
+const actionsIn = (props: z.ZodObject): readonly string[] => Object.entries(props.shape as Readonly<Record<string, z.ZodType>>).flatMap(([key, schema]) => (schema === Do.ref ? [key] : []))
+
+const controlsOf = (name: string, props: z.ZodObject, controls: Readonly<Record<string, Control>>): Readonly<Record<string, Control>> => {
+  const actions = actionsIn(props)
+  if (JSON.stringify(Object.keys(controls).sort()) !== JSON.stringify([...actions].sort())) throw new Error(`${name} names the word of each of its actions (${actions.join(", ")}) and nothing else`)
+  return controls
+}
+
+export const part = <const N extends string, S extends z.ZodObject>(shape: { readonly name: N; readonly description: string; readonly props: S; readonly controls: Controls<S>; readonly sample: Sample; readonly signed: Signed }): Part<S, N> => ({
   ...component(shape.name, shape.description, shape.props),
   name: shape.name,
   holds: holdsOf(shape.name, shape.props),
+  controls: controlsOf(shape.name, shape.props, shape.controls),
   sample: shape.sample,
   signed: shape.signed,
 })
 
-export const actionsOf = (one: Part): readonly string[] => Object.entries(one.props.shape as Readonly<Record<string, z.ZodType>>).flatMap(([key, schema]) => (schema === Do.ref ? [key] : []))
+export const actionsOf = (one: Part): readonly string[] => actionsIn(one.props)
+
+export const wordOf = (one: Part, props: Readonly<Record<string, unknown>>, action: string): string | null => {
+  const control = one.controls[action]
+  if (control === undefined) return null
+  if (control.kind === "shown") return control.word
+  const word = props[control.prop]
+  return typeof word === "string" && word.length > 0 ? word : null
+}
 
 export const words = z.string().min(1)
 

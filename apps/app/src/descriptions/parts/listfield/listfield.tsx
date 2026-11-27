@@ -2,13 +2,14 @@ import { ListField } from "../../../../../../packages/kit/src/parts/listfield/li
 import { cx, Icon } from "../../../kit/icons"
 import { PressMenu, type MenuItem } from "../../../kit/menu"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { drawn, type PropsOf, type Setting } from "../drawing"
+import { drawn, type PropsOf, type Setter } from "../drawing"
 import { FieldRow, useHeld } from "../fields"
 
 const ALL_IN = "Every one is in already."
 
-function Listed({ name, values, offers, does, set: setting }: PropsOf<typeof ListField> & { readonly set: Setting }) {
-  const set = setting(does)
+function Listed({ name, values, offers, set: setting }: Omit<PropsOf<typeof ListField>, "does"> & { readonly set: Setter<typeof ListField.props> }) {
+  const told = setting("does")
+  const set = told.set
   const [held, setHeld] = useHeld<readonly string[]>(values)
   const write = (next: readonly string[]): void => {
     setHeld(next)
@@ -17,7 +18,7 @@ function Listed({ name, values, offers, does, set: setting }: PropsOf<typeof Lis
   const rest = offers.filter((offer) => !held.includes(offer))
   const items: readonly MenuItem[] = rest.length === 0 ? [{ kind: "note", label: ALL_IN }] : rest.map((offer) => ({ kind: "item", label: offer, onSelect: () => write([...held, offer]) }))
   return (
-    <FieldRow name={name}>
+    <FieldRow name={told.word}>
       {held.map((one) => (
         <button
           key={one}

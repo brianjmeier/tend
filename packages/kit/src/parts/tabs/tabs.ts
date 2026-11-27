@@ -8,6 +8,7 @@ export const Tabs = part({
   name: "Tabs",
   description: "Several panes in one place, one shown at a time. The name says what they are panes of.",
   props: z.object({ name: words, children: holdsOnly(Tab) }),
+  controls: {},
   signed: SIGNED,
   sample: {
     text: lines(

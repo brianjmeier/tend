@@ -1,7 +1,7 @@
 import { z } from "zod/v4"
 
 import { Do } from "../../language"
-import { holdsOnly, lines, part, words } from "../../part"
+import { holdsOnly, lines, part, shown, words } from "../../part"
 import { Press } from "../press/press"
 import { SIGNED } from "./combobox.signature"
 
@@ -9,6 +9,7 @@ export const Combobox = part({
   name: "Combobox",
   description: "A box to type in over a list of presses that narrows to what is typed. Nothing is picked until the person moves to it, and Enter presses only that. It is open while it is in the description; Esc or pressing the dimmed page does closes.",
   props: z.object({ name: words, closes: Do.ref, children: holdsOnly(Press) }),
+  controls: { closes: shown("Close") },
   signed: SIGNED,
   sample: {
     text: lines(

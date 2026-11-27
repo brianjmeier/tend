@@ -6,10 +6,10 @@ import { Combobox } from "../../../../../../packages/kit/src/parts/combobox/comb
 import { Icon } from "../../../kit/icons"
 import { PaletteRow } from "../../../kit/palette"
 import { Kbd } from "../../../kit/primitives"
-import { drawn, type Pressing, type PropsOf } from "../drawing"
+import { drawn, type Acting, type PropsOf } from "../drawing"
 import { Cover } from "../../place"
 
-type HeldPress = PropsOf<typeof Press>
+type HeldPress = { readonly glyph: PropsOf<typeof Press>["glyph"]; readonly press: Acting }
 
 const NOTHING_BY_THAT_NAME = "Nothing by that name."
 
@@ -19,7 +19,7 @@ const narrowed = (presses: readonly HeldPress[], query: string): readonly Shown[
   const score = searchScorer(query)
   return presses
     .flatMap((press) => {
-      const match = score(press.word, "", [])
+      const match = score(press.press.word, "", [])
       return match === null ? [] : [{ press, match }]
     })
     .sort((a, b) => compareMatches(a.match, b.match))
@@ -33,12 +33,12 @@ const movedTo = (at: number | null, count: number, step: 1 | -1): number | null 
 
 const STEPS: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 }
 
-function Narrowing({ name, closes, presses, press: pressing }: Pick<PropsOf<typeof Combobox>, "name" | "closes"> & { readonly presses: readonly HeldPress[]; readonly press: Pressing }) {
+function Narrowing({ name, close, presses }: Pick<PropsOf<typeof Combobox>, "name"> & { readonly close: Acting; readonly presses: readonly HeldPress[] }) {
   const [query, setQuery] = useState("")
   const [at, setAt] = useState<number | null>(null)
   const list = useId()
   const shown = narrowed(presses, query)
-  const press = (one: HeldPress) => pressing(one.does)()
+  const press = (one: HeldPress) => one.press.act()
   const rowId = (index: number) => `${list}-${index}`
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const step = STEPS[event.key]
@@ -53,7 +53,7 @@ function Narrowing({ name, closes, presses, press: pressing }: Pick<PropsOf<type
     if (chosen !== undefined) press(chosen.press)
   }
   return (
-    <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-full max-w-[620px] overflow-hidden" onClose={pressing(closes)}>
+    <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-full max-w-[620px] overflow-hidden" onClose={close.act}>
       <div className="flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink">
         <span className="text-muted">
           <Icon name="search" size={16} />
@@ -91,7 +91,7 @@ function Narrowing({ name, closes, presses, press: pressing }: Pick<PropsOf<type
               key={index}
               id={rowId(index)}
               icon={one.press.glyph}
-              parts={labelParts(one.press.word, one.match.ranges)}
+              parts={labelParts(one.press.press.word, one.match.ranges)}
               sub=""
               keys={null}
               selected={index === at}
@@ -106,5 +106,5 @@ function Narrowing({ name, closes, presses, press: pressing }: Pick<PropsOf<type
 }
 
 export const DrawnCombobox = drawn(Combobox, ({ props, kept, press }) => (
-  <Narrowing name={props.name} closes={props.closes} presses={kept(props.children, Press).map((one) => one.props)} press={press} />
+  <Narrowing name={props.name} close={press("closes")} presses={kept(props.children, Press).map((one) => ({ glyph: one.props.glyph, press: one.press("does") }))} />
 ))
