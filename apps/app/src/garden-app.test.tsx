@@ -1815,4 +1815,13 @@ describe("the frame round the gardens", () => {
     fireEvent.click(await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" }))
     await waitFor(() => expect(strip()?.textContent).toContain("That press is not in moss's description any more."))
   })
+
+  test("an Outlet in a Tendy's description seats nothing, so the garden is drawn once", async () => {
+    const seating = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now.")), Outlet()])'
+    mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: seating, kit: 1 }] }], script: NO_TRANSCRIPT })
+    fireEvent.click(within(await waitFor(tree)).getByRole("button", { name: "moss" }))
+    await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" })
+    expect(frameOf().querySelectorAll("[data-described]")).toHaveLength(1)
+    expect(within(frameOf()).getAllByRole("button", { name: "Ship it" })).toHaveLength(1)
+  })
 })
