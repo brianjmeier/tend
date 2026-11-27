@@ -1,0 +1,19 @@
+ID: AFTER-07
+Status: ready-for-agent
+Type: bug
+Created: 2026-11-27
+Project: upkeep
+Blocked by: the first install being tested, and Brian's word (FD-R38)
+Spec: [After the first install](../spec.md)
+
+# A setting written to a Home on another machine reads back at once on this one
+
+**Why**: When Home runs on another machine, a setting written from this machine is kept there, and this machine reads Home's settings from the listing the other machine sends. The write answers before that listing arrives, so for a moment this machine still reads the old value. Found on 27 November: the test "with Home on devbox, a Builder starts under it on each machine" failed about one run in four with "No program is chosen for this garden", right after Home's programs had been written. A bisect named `c92d26117b` (a new Home writes its Safety choice when it is started): before it the first listing that held any of Home's values already held the programs; after it a listing with only the Safety choice can arrive first. The gap itself is older than that commit.
+
+**What**: a write that crosses to the machine keeping Home answers only once this machine's listing of that machine has reached the write, so the next read here sees it. The serving side already waits this way for the caller's listing (`farServed` and `caughtUp`); the calling side does not. Until then what a person can notice: a setting changed and used within the same moment on the other machine is read as it was (a Tendy started at once after choosing a program is refused with "No program is chosen"; a Safety choice changed at Home takes a moment to judge calls elsewhere). Trying again works.
+
+**How it is proved**: with the pair's listings held, a setting written to Home from the dialing socket does not answer until they are let go, and a read right after the answer shows the new value. The wait added to `homePlacedOn` in `apps/daemon/src/compose.test.ts` on 27 November is then removed and the two "with Home on devbox" tests still pass twenty runs in a row.
+
+**Ref**: `apps/daemon/src/machines/far.ts` (`farServed`, `unreadWords`), `apps/daemon/src/machines/listings.ts` (`caughtUp`, `settings`), `apps/daemon/src/compose.ts` (`far: (garden) => farListings.settings(garden)`).
+
+## Comments
