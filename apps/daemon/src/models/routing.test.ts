@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { CardId, ModelId, ProgramName, RoleId } from "../../../../packages/protocol/src/index"
+import { CardId, ModelId, ProgramName, RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 import { ANYTHING, crossingOf as crossingOfPair, decide as decideOn, fenceRefuses, LadderName, malformed, orderOf, pairOf, REST, servingOf as servingOfPairs, walkOf as walkOfPair, type Decision, type Fence, type Ladder, type Pair, type Standing, type Walk } from "./routing"
@@ -19,7 +19,7 @@ const offLadder = route(CLAUDE, home("elsewhere"), null)
 const walkOf = (ladder: Ladder, fence: Fence, has: (account: Account) => boolean): Walk => walkOfPair(pairOf(ladder), fence, has)
 const crossingOf = (ladder: Ladder, fence: Fence): string | null => crossingOfPair(pairOf(ladder), fence)
 const itemsOf = (ladders: readonly Ladder[]) => ladders.flatMap((one) => { const pair = pairOf(one); return [pair.accounts, pair.models] })
-const servingOf = (ladders: readonly Ladder[], role: RoleId, fence: Fence): Ladder | null => ladders.find((one) => one.name === servingOfPairs(itemsOf(ladders), role, fence).accounts?.name) ?? null
+const servingOf = (ladders: readonly Ladder[], role: RoleId, fence: Fence): Ladder | null => ladders.find((one) => one.name === servingOfPairs(itemsOf(ladders), role, [], fence).accounts?.name) ?? null
 const routed = (decision: Decision): unknown => (decision.kind === "move" ? { kind: "move", to: decision.to, why: decision.why } : decision)
 const decide = (...args: Parameters<typeof decideOn>): unknown => routed(decideOn(...args))
 
@@ -278,5 +278,27 @@ describe("a ladder with two rungs on one account", () => {
     const sonnet = route(CLAUDE, home("one"), "sonnet")
     const opus = route(CLAUDE, home("one"), "opus")
     expect(decide({ route: opus, wanted: null, startedHere: true, warnedOff: null }, refused, walk([opus, third, sonnet], true), ledger(spentUntil(opus, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "move", to: third, why: { kind: "left", refusal: spent } })
+  })
+})
+
+describe("which maps a Tendy gets", () => {
+  const builder = RoleId.spelled("builder")
+  const garden = TendyId.spelled("garden")
+  const home = TendyId.spelled("home")
+  const named = (name: string, applies: Pair["accounts"]["applies"]): Pair["accounts"] => ({ ...pairOf(ladderOf([first], true)).accounts, name: LadderName.spelled(name), applies })
+  const maps = [
+    named("everything", { kind: "everything" }),
+    named("home", { kind: "gardens", gardens: [home] }),
+    named("garden", { kind: "gardens", gardens: [garden] }),
+    named("builders", { kind: "roles", roles: [builder] }),
+  ]
+  const gets = (role: RoleId, around: readonly TendyId[], fence: Fence): string | null => servingOfPairs(maps, role, around, fence).accounts?.name ?? null
+
+  test("a map for its role wins wherever it is kept, then the nearest garden's around it, then the one for everything", () => {
+    expect([gets(builder, [garden, home], ANYTHING), gets(RoleId.spelled("fixer"), [garden, home], ANYTHING), gets(RoleId.spelled("fixer"), [TendyId.spelled("sibling"), home], ANYTHING), gets(RoleId.spelled("fixer"), [TendyId.spelled("elsewhere")], ANYTHING)]).toEqual(["builders", "garden", "home", "everything"])
+  })
+
+  test("a map for everything whose cards the role's fence crosses is passed over", () => {
+    expect(gets(RoleId.spelled("fixer"), [TendyId.spelled("elsewhere")], { ...ANYTHING, programs: [PI] })).toBeNull()
   })
 })
