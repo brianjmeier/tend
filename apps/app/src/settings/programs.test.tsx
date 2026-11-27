@@ -358,17 +358,13 @@ describe("Settings › Programs", () => {
 describe("Settings › Fallbacks", () => {
   const RUNG_ONE = { program: "claude", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }
   const RUNG_TWO = { program: "work-pi", credential: { kind: "own" }, model: null, effort: null }
-  const AGENTS = { name: "agents", rungs: [RUNG_ONE, RUNG_TWO], onWarning: "stay", returnOnReset: false, onRefusal: { program: "claude", credential: null, model: "haiku-x", effort: null, back: "nextMessage" }, serves: ["builder"] }
-  const ONE = "claude · account work · Opus X · high"
-  const TWO = "work-pi · Model preview unavailable"
-  const CAREFUL_WORK = "claude · account work · Haiku X · no effort setting"
-  const CAREFUL_OWN = "claude · Haiku X · no effort setting"
-  const DRAWN = { name: "drawn", serves: ["rest"], start: "a", cards: [{ id: "a", route: RUNG_TWO, at: { x: 0, y: 0 } }, { id: "b", route: RUNG_ONE, at: { x: 192, y: 0 } }], lines: [{ from: "a", on: "rate-limited", to: "b" }] }
+  const AGENTS = { name: "agents", rungs: [RUNG_ONE, RUNG_TWO], onWarning: "stay", returnOnReset: false, onRefusal: null, serves: ["builder"] }
+  const ONE = "claude · account work"
+  const TWO = "work-pi · The machine's own sign-in"
 
-  const mapRow = (name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"]`) as HTMLElement
-  const cards = (name: string): readonly string[] => within(mapRow(name)).getAllByRole("button").filter((one) => one.hasAttribute("aria-describedby")).map((one) => one.getAttribute("aria-label")!)
+  const mapRow = (kind: string, name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"][data-kind="${kind}"]`) as HTMLElement
+  const cards = (row: HTMLElement): readonly string[] => within(row).getAllByRole("button").filter((one) => one.hasAttribute("aria-describedby")).map((one) => one.getAttribute("aria-label")!)
   const written = (shown: ReturnType<typeof daemon>): readonly Readonly<Record<string, unknown>>[] => shown.writes().at(-1)!.value as never
-  const described = (name: string, card: string): string => document.getElementById(within(mapRow(name)).getByRole("button", { name: card }).getAttribute("aria-describedby")!)!.textContent!
 
   const fromMenu = async (view: Awaited<ReturnType<typeof opened>>, trigger: HTMLElement, item: string): Promise<void> => {
     await act(async () => {
@@ -381,250 +377,48 @@ describe("Settings › Fallbacks", () => {
     })
   }
 
-  test("a kept ladder draws as its fallback map: a card per rung and per refusal route in the order a Tendy walks them, the first saying it starts there", async () => {
+  test("a kept ladder draws as its Accounts map and its Models map, each card with its program's mark", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
     await opened(shown.client)
-    await waitFor(() => expect(cards("agents")).toEqual([`Starts here: ${ONE}`, TWO, CAREFUL_WORK, CAREFUL_OWN]))
-    expect(mapRow("agents").querySelector("[data-canvas]")).not.toBeNull()
-    expect([...mapRow("agents").querySelectorAll("[data-line-label]")].map((one) => one.textContent)).toEqual(["Any refusal", "Refused the request", "Any refusal", "Refused the request", "Any refusal", "Back after the next message", "Refused the request", "Any refusal", "Back after the next message", "Refused the request"])
-    expect(markBeside(within(mapRow("agents")).getByRole("button", { name: `Starts here: ${ONE}` }))).toBe(markOf("claude-code"))
+    await waitFor(() => expect([cards(mapRow("accounts", "agents")), cards(mapRow("models", "agents"))]).toEqual([[`Starts here: ${ONE}`, TWO], ["Starts here: Opus X · high", "The program's default · default effort"]]))
+    expect(markBeside(within(mapRow("accounts", "agents")).getByRole("button", { name: `Starts here: ${ONE}` }))).toBe(markOf("claude-code"))
   })
 
-  test("each card says its lines in words to a screen reader, and its words wrap, never cut", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    await opened(shown.client)
-    await waitFor(() => expect(cards("agents")).toHaveLength(4))
-    expect(described("agents", `Starts here: ${ONE}`)).toBe(`Any refusal goes to ${TWO}. Refused the request goes to ${CAREFUL_WORK}.`)
-    expect(described("agents", CAREFUL_OWN)).toBe(`Any refusal goes to ${ONE}. Back to ${ONE} after the next message. Refused the request goes to ${CAREFUL_OWN}.`)
-    expect(mapRow("agents").querySelectorAll(".truncate")).toHaveLength(0)
-  })
-
-  test("a card changed with the picker writes the map, a kept ladder written as its map", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
+  test("a change is written to the setting as both maps in the new shape, and the daemon's refusal is said under the map", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, (choice) => ((choice.value as readonly { readonly start: string }[])[0]!.start === "account-2" ? "the daemon will not start there" : null))
     const view = await opened(shown.client)
-    await waitFor(() => expect(cards("agents")).toHaveLength(4))
-    await fromMenu(view, within(mapRow("agents")).getByRole("button", { name: `Starts here: ${ONE}` }), "Change…")
-    await press(within(view.getByRole("dialog", { name: `Change ${ONE}` })).getByRole("option", { name: "Haiku X" }))
-    const map = written(shown)[0]!
-    expect(["rungs" in map, map["start"], (map["cards"] as readonly unknown[])[0]]).toEqual([false, "rung-1", { id: "rung-1", route: { ...RUNG_ONE, model: "haiku-x", effort: null }, at: { x: 0, y: 0 } }])
-  })
-
-  test("another card made the start writes the map, and the start removed asks which card starts instead", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toEqual([`Starts here: ${TWO}`, ONE]))
-    await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: ONE }), "Make it the start")
-    expect(written(shown)[0]).toEqual({ ...DRAWN, start: "b" })
-    await waitFor(() => expect(cards("drawn")).toEqual([`Starts here: ${ONE}`, TWO]))
-    await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: `Starts here: ${ONE}` }), "Remove")
-    const asked = within(view.getByRole("group", { name: "Which card starts instead" }))
-    await press(asked.getByRole("button", { name: TWO }))
-    expect(written(shown)[0]).toEqual({ ...DRAWN, start: "a", cards: [DRAWN.cards[0]!], lines: [] })
-  })
-
-  test("a configuration added takes the first free place, and the last card removed leaves the map starting nowhere", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
-    await press(within(mapRow("drawn")).getByRole("button", { name: "Add a configuration" }))
-    await press(within(view.getByRole("dialog", { name: "New configuration of drawn" })).getByRole("option", { name: "Haiku X" }))
-    expect((written(shown)[0]!["cards"] as readonly unknown[])[2]).toEqual({ id: "card-1", route: { program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }, at: { x: 368, y: 0 } })
-    const lone = { ...DRAWN, cards: [DRAWN.cards[0]!], lines: [] }
-    const alone = daemon({ programs: [CLAUDE, PI], ladders: [lone] }, NOBODY)
-    cleanup()
-    const again = await opened(alone.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(1))
-    await fromMenu(again, within(mapRow("drawn")).getByRole("button", { name: `Starts here: ${TWO}` }), "Remove")
-    expect(written(alone)[0]).toEqual({ ...lone, start: null, cards: [] })
-  })
-
-  test("a card on a program not listed, or on an account its machine lacks, says so on the card", async () => {
-    const away = { ...DRAWN, cards: [{ ...DRAWN.cards[0]!, route: { program: "gone", credential: { kind: "own" }, model: null, effort: null } }, { ...DRAWN.cards[1]!, route: { ...RUNG_ONE, credential: { kind: "home", name: "away" } } }] }
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [away as unknown as Json] }, NOBODY)
-    await opened(shown.client)
-    await waitFor(() => expect(mapRow("drawn").querySelectorAll("[data-card-refused]")).toHaveLength(2))
-    expect([...mapRow("drawn").querySelectorAll("[data-card-refused]")].map((one) => one.textContent)).toEqual(["gone is not listed under Programs for this garden", "Home's machine has no claude account away: a start on it is refused, and a move passes it over."])
-  })
-
-  test("under 400 wide the map is a list of its cards in order, each with its lines as sentences, and the same presses", async () => {
-    const scroll = fakeScroll()
-    scroll.wide = 380
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    const view = await opened(shown.client, scroll)
-    await waitFor(() => expect(cards("agents")).toHaveLength(4))
-    expect([mapRow("agents").querySelector("[data-canvas]"), [...mapRow("agents").querySelectorAll("[data-line-sentence]")].map((one) => one.textContent)]).toEqual([
-      null,
-      [
-        `Any refusal goes to ${TWO}`,
-        `Refused the request goes to ${CAREFUL_WORK}`,
-        `Any refusal goes to ${ONE}`,
-        `Refused the request goes to ${CAREFUL_OWN}`,
-        `Any refusal goes to ${ONE}`,
-        `Back to ${ONE} after the next message`,
-        `Refused the request goes to ${CAREFUL_WORK}`,
-        `Any refusal goes to ${ONE}`,
-        `Back to ${ONE} after the next message`,
-        `Refused the request goes to ${CAREFUL_OWN}`,
-      ],
+    await waitFor(() => expect(cards(mapRow("accounts", "agents"))).toHaveLength(2))
+    await fromMenu(view, within(mapRow("accounts", "agents")).getByRole("button", { name: TWO }), "Restore here")
+    expect(written(shown).map((one) => [one["kind"], one["name"], one["applies"]])).toEqual([
+      ["accounts", "agents", { kind: "roles", roles: ["builder"] }],
+      ["models", "agents", { kind: "roles", roles: ["builder"] }],
     ])
-    await fromMenu(view, within(mapRow("agents")).getByRole("button", { name: TWO }), "Make it the start")
-    expect(written(shown)[0]!["start"]).toBe("rung-2")
+    expect((written(shown)[0]!["cards"] as readonly { readonly restore: boolean }[]).map((one) => one.restore)).toEqual([false, true])
+    await fromMenu(view, within(mapRow("accounts", "agents")).getByRole("button", { name: TWO }), "Make it the start")
+    await waitFor(() => expect(within(mapRow("accounts", "agents")).getByRole("alert").textContent).toBe("the daemon will not start there"))
   })
 
-  const grip = (card: string): HTMLElement => mapRow("drawn").querySelector(`[data-card-at="${card}"] [data-grip]`) as HTMLElement
-  const drag = async (from: HTMLElement, dx: number, dy: number): Promise<void> => {
-    await act(async () => {
-      fireEvent.pointerDown(from, { button: 0, clientX: 100, clientY: 100 })
-      fireEvent.pointerMove(window, { clientX: 100 + dx, clientY: 100 + dy })
-      fireEvent.pointerUp(window, { clientX: 100 + dx, clientY: 100 + dy })
-      await frame()
-    })
-  }
-
-  test("a card dragged by its grip is placed where it is dropped, snapped to 8; a drag of 3 is a press and moves nothing", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
+  test("a map applies to the gardens Settings knows, Home first", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
     await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
-    await drag(grip("a"), 3, 0)
-    expect(shown.writes()).toEqual([])
-    await drag(grip("a"), 61, 203)
-    expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 64, y: 200 }, { x: 192, y: 0 }])
+    await waitFor(() => expect(mapRow("models", "agents")).not.toBeNull())
+    await press(within(mapRow("models", "agents")).getByRole("radio", { name: "Gardens" }))
+    await waitFor(() => expect(within(mapRow("models", "agents")).getByRole("button", { name: "Home" })).toBeDefined())
+    await press(within(mapRow("models", "agents")).getByRole("button", { name: "Home" }))
+    expect(written(shown)[1]!["applies"]).toEqual({ kind: "gardens", gardens: [HOME] })
   })
 
-  test("Move… moves a card with the arrow keys, 8 at a time or 40 with shift, says where it is, and Enter keeps it where a drag would; Escape puts it back", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
-    const moved = async (keys: readonly { readonly key: string; readonly shiftKey: boolean }[]): Promise<HTMLElement> => {
-      await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: `Starts here: ${TWO}` }), "Move…")
-      const moving = within(mapRow("drawn")).getByRole("application", { name: `Moving ${TWO}` })
-      for (const key of keys) await act(async () => void fireEvent.keyDown(moving, key))
-      return moving
-    }
-    const moving = await moved([{ key: "ArrowRight", shiftKey: false }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowRight", shiftKey: true }, { key: "ArrowRight", shiftKey: false }, { key: "ArrowRight", shiftKey: false }])
-    expect(mapRow("drawn").querySelector("[aria-live]")?.textContent).toBe(`${TWO} is 64 across and 200 down`)
-    await act(async () => void fireEvent.keyDown(moving, { key: "Escape" }))
-    expect(shown.writes()).toEqual([])
-    const again = await moved([{ key: "ArrowRight", shiftKey: true }, { key: "ArrowRight", shiftKey: false }, { key: "ArrowRight", shiftKey: false }, { key: "ArrowRight", shiftKey: false }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }, { key: "ArrowDown", shiftKey: true }])
-    await act(async () => void fireEvent.keyDown(again, { key: "Enter" }))
-    expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[])[0]).toEqual({ ...DRAWN.cards[0], at: { x: 64, y: 200 } })
-  })
-
-  test("Tidy lays the map out from its start down, the way a kept ladder is laid out", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [{ ...DRAWN, cards: DRAWN.cards.map((one) => ({ ...one, at: { x: 400, y: 400 } })) }] }, NOBODY)
-    await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
-    await press(within(mapRow("drawn")).getByRole("button", { name: "Tidy drawn" }))
-    expect((written(shown)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 160 }])
-  })
-
-  test("a line drawn from a card's connect arrow onto another card asks when and writes the line; let go elsewhere, nothing is made", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
-    const arrow = mapRow("drawn").querySelector('[data-card-at="a"] [data-connect]') as HTMLElement
-    const pulled = async (x: number, y: number): Promise<void> => {
-      await act(async () => {
-        fireEvent.pointerDown(arrow, { button: 0, clientX: 176, clientY: 52 })
-        fireEvent.pointerMove(window, { clientX: x, clientY: y })
-        fireEvent.pointerUp(window, { clientX: x, clientY: y })
-        await frame()
-      })
-    }
-    await pulled(500, 400)
-    expect(view.queryByRole("group", { name: /^Connect / })).toBeNull()
-    await pulled(280, 52)
-    const asked = within(view.getByRole("group", { name: `Connect ${TWO} to ${ONE}` }))
-    await press(asked.getByRole("button", { name: "Overloaded (529)" }))
-    expect(written(shown)[0]!["lines"]).toEqual([...DRAWN.lines, { from: "a", on: "overloaded", to: "b" }])
-  })
-
-  test("Connect… makes a line from the keyboard alone: when, then which card by its words; a line the map has is not offered, nor a line back from the start", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
-    await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: `Starts here: ${TWO}` }), "Connect…")
-    const asked = within(view.getByRole("group", { name: `Connect ${TWO}` }))
-    expect([asked.queryByRole("button", { name: "Too many requests (429)" }), asked.queryByRole("button", { name: "Back when free again" }), asked.queryByRole("button", { name: "Back after the next message" })]).toEqual([null, null, null])
-    await press(asked.getByRole("button", { name: "Out of usage" }))
-    await press(asked.getByRole("button", { name: ONE }))
-    expect(written(shown)[0]!["lines"]).toEqual([...DRAWN.lines, { from: "a", on: "spent", to: "b" }])
-    await waitFor(() => expect(described("drawn", `Starts here: ${TWO}`)).toBe(`Too many requests (429) goes to ${ONE}. Out of usage goes to ${ONE}.`))
-  })
-
-  test("going back is a line of its own: Connect… from a fallback offers going back up to the card it came by, drawn with its own words and an open arrow", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
-    await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: ONE }), "Connect…")
-    await press(within(view.getByRole("group", { name: `Connect ${ONE}` })).getByRole("button", { name: "Back when free again" }))
-    await press(within(view.getByRole("group", { name: `Connect ${ONE}` })).getByRole("button", { name: TWO }))
-    expect(written(shown)[0]!["lines"]).toEqual([...DRAWN.lines, { from: "b", on: "free-again", to: "a" }])
-    await waitFor(() => expect([...mapRow("drawn").querySelectorAll("[data-line-label]")].map((one) => one.textContent)).toEqual(["Too many requests (429)", "Back when free again"]))
-    const ends = [...mapRow("drawn").querySelectorAll("[data-line]")].map((one) => [one.hasAttribute("data-back"), one.getAttribute("marker-end")])
-    expect([ends.map(([back]) => back), ends[0]![1] === ends[1]![1]]).toEqual([[false, true], false])
-    expect(described("drawn", ONE)).toBe(`Back to ${TWO} when it is free again.`)
-  })
-
-  test("a line back that no longer goes up the map is removed when the map is written, and the note says which and why", async () => {
-    const back = { ...DRAWN, lines: [...DRAWN.lines, { from: "b", on: "free-again", to: "a" }] }
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [back] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(2))
-    await fromMenu(view, within(mapRow("drawn")).getByRole("button", { name: ONE }), "Make it the start")
-    expect(written(shown)[0]).toEqual({ ...DRAWN, start: "b" })
-    await waitFor(() => expect(within(mapRow("drawn")).getByText(`The line back from ${ONE} to ${TWO} was removed: a Tendy no longer passes ${TWO} on its way to ${ONE}.`)).toBeDefined())
-  })
-
-  test("a line's label opens its choices: its condition is changed there, it is tried earlier or later, and removed; how it comes back is a line of its own", async () => {
-    const twice = { ...DRAWN, cards: [...DRAWN.cards, { id: "c", route: { ...RUNG_ONE, model: "haiku-x", effort: null }, at: { x: 384, y: 0 } }], lines: [...DRAWN.lines, { from: "a", on: "rate-limited", to: "c" }] }
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [twice] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards("drawn")).toHaveLength(3))
-    const label = (): HTMLElement => within(mapRow("drawn")).getByRole("button", { name: `Too many requests (429), tried second, from ${TWO} to ${CAREFUL_WORK}` })
-    await press(label())
-    await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Try it earlier" }))
-    expect(written(shown)[0]!["lines"]).toEqual([twice.lines[1], twice.lines[0]])
-    await press(within(mapRow("drawn")).getByRole("button", { name: `Too many requests (429), tried first, from ${TWO} to ${CAREFUL_WORK}` }))
-    await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Server error" }))
-    expect(written(shown)[0]!["lines"]).toEqual([{ ...twice.lines[1], on: "server-error" }, twice.lines[0]])
-    await press(within(mapRow("drawn")).getByRole("button", { name: `Server error, from ${TWO} to ${CAREFUL_WORK}` }))
-    const choices = within(view.getByRole("group", { name: /^The line from/ }))
-    expect([choices.queryByRole("group", { name: "Then" }), choices.queryByRole("button", { name: "Back when free again" })]).toEqual([null, null])
-    await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Remove this line" }))
-    expect(written(shown)[0]!["lines"]).toEqual([twice.lines[0]])
-  })
-
-  test("a kept item that reads as no map is drawn with why and can be removed", async () => {
-    const shown = daemon({ programs: [CLAUDE], ladders: [{ ...DRAWN, start: "z" }] }, NOBODY)
-    await opened(shown.client)
-    await waitFor(() => expect(document.querySelector("[data-fallback-unread]")?.textContent).toBe("This fallback map does not read: value: it starts on z, a card this map does not have"))
-    await press(within(document.querySelector("[data-fallback-unread]") as HTMLElement).getByRole("button", { name: "Remove the fallback map that does not read" }))
-    expect(shown.writes().at(-1)!.value).toEqual([])
-  })
-
-  test("a role pressed is served or no longer served, and the name is written on Enter", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [DRAWN] }, NOBODY)
-    await opened(shown.client)
-    await waitFor(() => expect(mapRow("drawn")).not.toBeNull())
-    await press(within(mapRow("drawn")).getByRole("button", { name: "Builder" }))
-    expect(written(shown)[0]).toEqual({ ...DRAWN, serves: ["rest", "builder"] })
-    const name = within(mapRow("drawn")).getByRole("textbox", { name: "Fallback map name" })
-    fireEvent.change(name, { target: { value: "team" } })
-    await act(async () => void fireEvent.keyDown(name, { key: "Enter" }))
-    expect(written(shown)[0]).toEqual({ ...DRAWN, name: "team", serves: ["rest", "builder"] })
-  })
-
-  test("Add asks for the name, where it starts and the roles it serves, and writes a map of one card", async () => {
+  test("Add an Accounts map writes one beside what is kept", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     const view = await opened(shown.client)
-    await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add a fallback map" }))
-    const form = within(view.getByRole("group", { name: "New fallback map" }))
+    await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add an Accounts map" }))
+    const form = within(view.getByRole("group", { name: "New Accounts map" }))
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
-    await press(form.getByRole("button", { name: "Choose where it starts" }))
-    await press(within(view.getByRole("dialog", { name: "Where the new fallback map starts" })).getByRole("option", { name: "Haiku X" }))
+    await press(form.getByRole("button", { name: "claude · account work" }))
     await press(form.getByRole("button", { name: "Save" }))
-    expect(shown.writes().at(-1)!.value).toEqual([{ name: "solo", serves: ["rest"], start: "card-1", cards: [{ id: "card-1", route: { program: "claude", credential: { kind: "own" }, model: "haiku-x", effort: null }, at: { x: 0, y: 0 } }], lines: [] }])
+    expect(shown.writes().at(-1)!.value).toEqual([
+      { kind: "accounts", name: "solo", applies: { kind: "everything" }, start: "account-1", cards: [{ id: "account-1", program: "claude", credential: { kind: "home", name: "work" }, serves: [{ kind: "default" }, { kind: "model", model: "opus-x" }, { kind: "model", model: "haiku-x" }], restore: true, at: { x: 184, y: 0 } }], lines: [] },
+    ])
   })
 })
 
