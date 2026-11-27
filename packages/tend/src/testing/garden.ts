@@ -320,7 +320,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       ]),
     ])
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null }])
+  const roster = fakeRoster([{ id: HOME, name: "Tendy", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null }])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
@@ -589,8 +589,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
     const who = tend.caller.who
+    if (who.kind !== "person" && entry.parent === null) return refused("denied", `${entry.name} is Home's Tendy, and is renamed by the person alone`)
     if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", `${entry.name} is renamed by the person or by the Tendy whose garden it grows in`)
-    if (entry.parent === null) return refused("denied", "Home keeps its name")
     const name = tidiedName(asked)
     const holder = tendiesNamed(name, [...roster.roster().entries, ...[...archive.values()].map((one) => one.entry)].filter((one) => one.id !== entry.id))[0]
     const held = holder === undefined ? null : (getTendy(roster.roster(), holder) ?? archive.get(holder)?.entry ?? null)
@@ -652,7 +652,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const who = tend.caller.who
     if (who.kind !== "tendy") return refused("denied", NAME_PROPOSED_BY_ITS_TENDY)
     const entry = entryOf(who.tendy)
-    if (entry.parent === null) return refused("denied", "Home's Tendy keeps its name and proposes none")
+    if (entry.parent === null) return refused("denied", "Home's Tendy is named by the person alone, and proposes no name")
     const name = tidiedName(asked)
     const others = roster.roster().entries.filter((one) => one.id !== entry.id)
     const holder = tendiesNamed(name, others)[0]

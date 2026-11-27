@@ -1827,6 +1827,16 @@ describe("the frame round the gardens", () => {
     expect(within(frameOf()).getByRole("button", { name: "Say something to juniper" })).toBeDefined()
   })
 
+  test("Home's Tendy called Tendy is Tendy wherever its own name shows, and the place stays Home in the tree, the path and the tab", async () => {
+    mounted({ stream: [{ ...fixture(), tendies: fixture().tendies.map((one) => (one.id === JUNIPER ? { ...one, name: "Tendy" } : one)) }], script: NO_TRANSCRIPT })
+    expect(await body().findByRole("navigation", { name: "Gardens" })).toBeDefined()
+    const where = within(frameOf()).getByRole("navigation", { name: "Where you are" })
+    expect([within(tree()).getAllByRole("treeitem", { name: "Home" }).length, where.textContent, within(within(frameOf()).getByRole("main")).getAllByRole("tabpanel", { name: "Home" }).length]).toEqual([1, "Home", 1])
+    fireEvent.click(within(frameOf()).getByRole("button", { name: "Say something to Tendy" }))
+    expect(body().getByRole("dialog", { name: "Talking to Tendy" })).toBeDefined()
+    expect(within(tree()).queryByRole("treeitem", { name: "Tendy" })).toBeNull()
+  })
+
   test("a garden pressed in the tree opens its tab, and the path and the bar follow it", async () => {
     mounted({})
     fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "moss" }))

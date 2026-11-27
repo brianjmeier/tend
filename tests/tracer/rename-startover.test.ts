@@ -90,7 +90,7 @@ describe("the tracer: the person renames a Builder on a real daemon and starts i
   })
 
   test("the renamed Builder answers to its new name in tendies.list", () => {
-    expect([seen.renamed, seen.names]).toEqual([{ kind: "done", done: { name: "shelf keeper" } as never }, ["home", "shelf keeper"]])
+    expect([seen.renamed, seen.names]).toEqual([{ kind: "done", done: { name: "shelf keeper" } as never }, ["Tendy", "shelf keeper"]])
   })
 
   test("a start over answers done and leaves the Started over note where the old conversation ends", () => {

@@ -409,6 +409,24 @@ const leavesOf = (given: GivenUp | null): Leaves => {
 
 export const DELETION_PROPOSED_BY_A_TENDY = "a deletion is proposed by a Tendy, for one of its own: the person deletes an archived Tendy from the archive"
 
+export const HOME_TENDY_NAME = "Tendy"
+
+const OLD_HOME_NAME = "home"
+
+const homeNamedAnew = (records: readonly Kept[]): readonly Kept[] => {
+  const home = records.find((record) => record.kind === "live" && record.parent === null && record.name === OLD_HOME_NAME)
+  const taken = tendiesNamed(HOME_TENDY_NAME, records).length > 0
+  return home === undefined || taken ? [] : [{ ...home, name: HOME_TENDY_NAME }]
+}
+
+const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<readonly Kept[]> => {
+  const renamed = homeNamedAnew(records)
+  if (renamed.length === 0) return records
+  await writer.commit(() => new Map<PartKey, Json | null>(renamed.map((record) => [keyOf(record.id), record])))
+  const byId = new Map(renamed.map((record) => [record.id, record]))
+  return records.map((record) => byId.get(record.id) ?? record)
+}
+
 export const homeRunsWords = (machine: string): string => `Home already runs on ${machine}. Moving it to another machine is not built.`
 
 export const openTendies = async (options: TendiesOptions): Promise<OpenedTendies> => {
@@ -417,7 +435,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
   const gardener = options.registry().role(GARDENER)
   if (gardener === null) return { kind: "refused", why: `the code folder holds no ${GARDENER}, so Home's Tendy has no role to wear` }
   if (read.kind === "refused") return { kind: "refused", why: `${read.why}; Tend does not open a roster whose index and records disagree` }
-  if (read.kind === "found") return { kind: "opened", tendies: roster(options, read.records, report) }
+  if (read.kind === "found") return { kind: "opened", tendies: roster(options, await keptAnew(writer, read.records), report) }
   await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [] }]]))
   return { kind: "opened", tendies: roster(options, [], report) }
 }
@@ -705,7 +723,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const home: Live = {
       kind: "live",
       id: TendyId.spelled(`t-${world.ids.mint()}`),
-      name: "home",
+      name: HOME_TENDY_NAME,
       role: GARDENER,
       parent: null,
       machine,
@@ -869,6 +887,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const mayRename = (entry: Live, by: Hand): string | null => {
     if (by.kind === "person") return null
+    if (entry.parent === null) return `${entry.name} is Home's Tendy, and is renamed by the person alone`
     if (by.kind === "tendy" && entry.helping !== null) return `${entry.name} is a helper of ${entry.helping}, and keeps the name ${entry.helping} gave it`
     if (by.kind === "tendy" && entry.parent === by.tendy) return null
     return oneLevelUp(entry, "renamed")
@@ -1030,7 +1049,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const rename = async (renaming: Renaming, by: Hand): Promise<Answer> => {
     const entry = live(renaming.tendy)
     if (!isLive(entry)) return entry
-    if (entry.parent === null) return refused("denied", "Home keeps its name")
     const denied = mayRename(entry, by)
     if (denied !== null) return refused("denied", denied)
     const name = tidiedName(renaming.name)
@@ -1099,7 +1117,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const proposeName = async (tendy: TendyId, asked: string): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    if (entry.parent === null) return refused("denied", "Home's Tendy keeps its name and proposes none")
+    if (entry.parent === null) return refused("denied", "Home's Tendy is named by the person alone, and proposes no name")
     const name = tidiedName(asked)
     const refusing = refusedName(name, entry.name, entry.id)
     if (refusing !== null) return refused("invalid", refusing)

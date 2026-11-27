@@ -1258,10 +1258,22 @@ export const naming = (make: MakeNamingBench): void => {
       expect(b.proposedName(tendyOf(worker))).toBe(null)
     })
 
-    test("Home's Tendy proposes none", async () => {
+    test("Home's Tendy is called Tendy and proposes none", async () => {
       const b = await bench()
       const home = await b.tendOf(b.home)
-      expect([ownWords(await home.proposeName("garden")), b.proposedName(b.home)]).toEqual(["Home's Tendy keeps its name and proposes none", null])
+      expect([nameOf(home), ownWords(await home.proposeName("garden")), b.proposedName(b.home)]).toEqual(["Tendy", "Home's Tendy is named by the person alone, and proposes no name", null])
+    })
+
+    test("a Tendy, Home's own among them, does not rename Home's Tendy: it is renamed by the person alone", async () => {
+      const b = await bench()
+      const home = await b.tendOf(b.home)
+      const worker = await b.wear("worker")
+      const answers = [await home.rename(b.home, "garden"), await worker.rename(b.home, "garden")]
+      expect([...answers.map((one) => [kindOf(one), ownWords(one)]), nameOf(home)]).toEqual([
+        ["denied", "Tendy is Home's Tendy, and is renamed by the person alone"],
+        ["denied", "Tendy is Home's Tendy, and is renamed by the person alone"],
+        "Tendy",
+      ])
     })
 
     test("the person, a supervisor and a toolkit's own hand propose no name: each is refused in words", async () => {
