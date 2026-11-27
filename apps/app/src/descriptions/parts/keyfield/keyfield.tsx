@@ -3,8 +3,9 @@ import type { z } from "zod/v4"
 
 import { KeyField } from "../../../../../../packages/kit/src/parts/keyfield/keyfield"
 import { Icon } from "../../../kit/icons"
-import { Kbd, pressClass } from "../../../kit/primitives"
+import { Kbd } from "../../../kit/primitives"
 import { drawn } from "../drawing"
+import { pressLook } from "../press/press"
 import { FieldRow, useHeld, useSet } from "../fields"
 
 const ALONE = ["Meta", "Control", "Alt", "Shift", "Tab"]
@@ -36,7 +37,7 @@ function Keyed({ name, keys, does }: z.infer<typeof KeyField.props>) {
           type="button"
           autoFocus
           aria-label={`Press the keys for ${name}`}
-          className={pressClass("primary")}
+          className={pressLook("primary")}
           onBlur={() => setListening(false)}
           onKeyDown={(event) => {
             const next = keysOf(event)
@@ -55,7 +56,7 @@ function Keyed({ name, keys, does }: z.infer<typeof KeyField.props>) {
   return (
     <FieldRow name={name}>
       <Kbd>{held}</Kbd>
-      <button type="button" aria-label={`Change ${name}`} className={pressClass("ghost")} onClick={() => setListening(true)}>
+      <button type="button" aria-label={`Change ${name}`} className={pressLook("ghost")} onClick={() => setListening(true)}>
         <Icon name="keyboard" size={14} />
         Change
       </button>

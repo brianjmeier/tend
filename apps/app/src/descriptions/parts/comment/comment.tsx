@@ -4,8 +4,8 @@ import type { z } from "zod/v4"
 import { Comment } from "../../../../../../packages/kit/src/parts/comment/comment"
 import { FIELD } from "../../../kit/field"
 import { cx, Icon } from "../../../kit/icons"
-import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
+import { pressLook } from "../press/press"
 import { useSet } from "../fields"
 
 export const PinNumber = createContext<number | null>(null)
@@ -50,7 +50,7 @@ function Remarked({ about, thread, does }: z.infer<typeof Comment.props>) {
         }}
       >
         <input type="text" aria-label={`Add to ${about}`} placeholder="Add to this" value={draft} className={cx(FIELD, "flex-1")} onChange={(event) => setDraft(event.currentTarget.value)} />
-        <button type="submit" className={pressClass("quiet")}>
+        <button type="submit" className={pressLook("plain")}>
           <Icon name="comment" size={14} />
           Add
         </button>

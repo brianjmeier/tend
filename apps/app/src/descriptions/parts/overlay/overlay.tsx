@@ -4,15 +4,16 @@ import type { z } from "zod/v4"
 
 import { Overlay } from "../../../../../../packages/kit/src/parts/overlay/overlay"
 import { Icon } from "../../../kit/icons"
-import { Kbd, pressClass } from "../../../kit/primitives"
+import { Kbd } from "../../../kit/primitives"
 import { Nothing, drawn } from "../drawing"
+import { pressLook } from "../press/press"
 import { Cover } from "./covering"
 
 const CLOSE = "Close"
 
 export function ClosePress({ onClose }: { readonly onClose: () => void }) {
   return (
-    <button type="button" className={pressClass("ghost")} onClick={onClose}>
+    <button type="button" className={pressLook("ghost")} onClick={onClose}>
       <Icon name="x" size={14} />
       {CLOSE}
       <span aria-hidden="true">

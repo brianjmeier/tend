@@ -51,7 +51,7 @@ const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
   danger: "bg-transparent text-red border-line-strong enabled:hover:bg-hover",
 }
 
-const STANDING_OFF_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+export const STANDING_OFF_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
 
 const PRESS_FOCUS: Readonly<Record<PressKind, string>> = { primary: STANDING_OFF_RING, quiet: FOCUS_RING, ghost: FOCUS_RING, danger: FOCUS_RING }
 

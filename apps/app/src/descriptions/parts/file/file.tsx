@@ -3,8 +3,8 @@ import type { z } from "zod/v4"
 
 import { FilePart } from "../../../../../../packages/kit/src/parts/file/file"
 import { Icon } from "../../../kit/icons"
-import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
+import { pressLook } from "../press/press"
 
 function Filed({ path, size, says, look, keep }: z.infer<typeof FilePart.props>) {
   const trigger = useTriggerAction()
@@ -17,11 +17,11 @@ function Filed({ path, size, says, look, keep }: z.infer<typeof FilePart.props>)
         <b className="break-all font-mono text-meta font-semibold text-ink">{path}</b>
         <span className="text-meta text-muted">{`${size} · ${says}`}</span>
       </div>
-      <button type="button" aria-label={`Look at ${path}`} className={pressClass("quiet")} onClick={() => void trigger("Look", undefined, look)}>
+      <button type="button" aria-label={`Look at ${path}`} className={pressLook("plain")} onClick={() => void trigger("Look", undefined, look)}>
         <Icon name="read" size={14} />
         Look
       </button>
-      <button type="button" aria-label={`Keep a copy of ${path}`} className={pressClass("ghost")} onClick={() => void trigger("Keep a copy", undefined, keep)}>
+      <button type="button" aria-label={`Keep a copy of ${path}`} className={pressLook("ghost")} onClick={() => void trigger("Keep a copy", undefined, keep)}>
         <Icon name="download" size={14} />
         Keep a copy
       </button>

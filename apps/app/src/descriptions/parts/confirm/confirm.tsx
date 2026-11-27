@@ -4,8 +4,8 @@ import type { z } from "zod/v4"
 
 import { Confirm } from "../../../../../../packages/kit/src/parts/confirm/confirm"
 import { Icon } from "../../../kit/icons"
-import { pressClass } from "../../../kit/primitives"
 import { drawn } from "../drawing"
+import { pressLook } from "../press/press"
 import { Cover } from "../overlay/covering"
 
 const NOT_NOW = "Not now"
@@ -21,11 +21,11 @@ function Asked({ question, says, yes, glyph, does, closes }: z.infer<typeof Conf
         {says}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" aria-describedby={said} className={pressClass("primary")} onClick={() => void trigger(yes, undefined, does)}>
+        <button type="button" aria-describedby={said} className={pressLook("primary")} onClick={() => void trigger(yes, undefined, does)}>
           <Icon name={glyph} size={14} />
           {yes}
         </button>
-        <button type="button" className={pressClass("quiet")} onClick={close}>
+        <button type="button" className={pressLook("plain")} onClick={close}>
           <Icon name="x" size={14} />
           {NOT_NOW}
         </button>
