@@ -56,7 +56,8 @@ import { FirstPage } from "./first-page"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
-import { alongFrom, openTalk, moveFrom, nextNeedFrom, openStop, putTalkAway, stopTheRun, toggleSidebar } from "./frame/reach"
+import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach"
+import { FrameActsIn, FrameStateIn, OwnFrameState, useFrameActs, useFrameState } from "./descriptions/frame-state"
 import { nearestWaiting, type Waiting } from "./frame/next"
 import { NextDialog } from "./frame/next-dialog"
 import { ThemePress } from "./frame/theme-press"
@@ -209,6 +210,8 @@ const ended = (called: Answer | Refused | Waits): boolean => {
 function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const { offered, tellsTheLine } = useReach()
   const frame = useMemo(() => frameFor(offered), [offered])
+  const frameState = useFrameState()
+  const frameActs = useFrameActs()
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
   const now = useNow(clock, every)
@@ -237,6 +240,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
   const board = boardFor(tabs.tabs.active)
   const onScreen = board === null ? home.id : board.of
+  const { talk: talkInFrame } = frameState
+  useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
   const renamed = renaming === null ? null : (data.tendies.find((each) => each.id === renaming) ?? null)
@@ -276,6 +281,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const after = standardAfter(found.text, boardFor(tab)?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
     return (
       <GardenOverlays text={found.text}>
+        <OwnFrameState>
         <LiveData live={{ data, now, here: tendy, act: onAct }}>
           <SeatsIn seats={INERT_SEATS}>
             <CoveredIn covered={coveredBy(found.text)}>
@@ -284,6 +290,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
             </CoveredIn>
           </SeatsIn>
         </LiveData>
+        </OwnFrameState>
       </GardenOverlays>
     )
   }
@@ -400,13 +407,13 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       if (splitting.kind === "narrow") return setRefusal(NARROW_WORDS)
       return tabs.change(() => splitting.workspace)
     }
-    if (order.kind === "talk") return openTalk()
+    if (order.kind === "talk") return board === null ? undefined : frameState.talk(true)
     if (order.kind === "start") return void onAct({ kind: "spawn", parent: onScreen })
     if (order.kind === "kit") return tabs.open({ kind: "kit" })
-    if (order.kind === "sidebar") return toggleSidebar()
+    if (order.kind === "sidebar") return frameState.turnSide()
     if (order.kind === "move") return moveFrom(target, order.direction)
-    if (order.kind === "open") return openStop(target)
-    if (order.kind === "along") return alongFrom(target)
+    if (order.kind === "open") return openStop(target, frameActs)
+    if (order.kind === "along") return alongFrom(target, frameActs)
     if (order.kind === "next") return nextThatNeedsYou(target)
     if (order.kind === "out") return stepOut()
     const tendy = tendyHere(target)
@@ -424,7 +431,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     setNexting({ kind: "open", waiting })
   }
   const stepOut = (): void => {
-    if (stopTheRun() || putTalkAway()) return
+    if (frameActs.stop !== null) return frameActs.stop()
+    if (frameState.talking) return frameState.talk(false)
     const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null
     if (around !== null) gardenOpened(around)
   }
@@ -576,7 +584,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                 <SeatsIn seats={{ ...seats, outlet: gardens }}>
                   <OverlaysIn place={IN_THE_WINDOW}>
                     <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-                      <Description text={frame} onDo={NOTHING_TOLD} />
+                      <FrameActsIn acts={frameActs}>
+                        <FrameStateIn state={frameState}>
+                          <Description text={frame} onDo={NOTHING_TOLD} />
+                        </FrameStateIn>
+                      </FrameActsIn>
                     </div>
                   </OverlaysIn>
                 </SeatsIn>

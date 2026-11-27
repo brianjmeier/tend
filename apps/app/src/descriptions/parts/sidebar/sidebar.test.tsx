@@ -17,22 +17,22 @@ test("a Sidebar is a landmark under its name, its Bar sits at its foot, and Hide
   expect(within(side).getByText("A row")).toBeTruthy()
   expect(within(side.querySelector<HTMLElement>("[data-side-foot]")!).getByText("At the foot")).toBeTruthy()
   fireEvent.click(within(side).getByRole("button", { name: "Hide" }))
-  expect(side.className).toContain("hidden")
+  expect(side.classList.contains("hidden")).toBe(true)
   fireEvent.click(view.getByRole("button", { name: "Gardens" }))
-  expect(side.className).not.toContain("hidden")
+  expect(side.classList.contains("hidden")).toBe(false)
 })
 
-test("inside a Shell a Sidebar leaves it to the Shell's width at first: open where the top bar fits beside it, folded where it does not, until the person hides or opens it", () => {
+test("inside a Shell a Sidebar leaves it to the Shell's width at first: open where the top bar fits beside it, folded where it does not; Hide and the folded press both turn it the other way, hidden where it was open and a sheet where it was folded", () => {
   const { view } = drawnLive('root = Stack("stack", [Shell([Sidebar("Gardens", [Text("A row")]), Text("Body")])])', fixture())
   const side = view.container.querySelector<HTMLElement>("[data-shell-side] [data-side]")!
   expect(side.dataset.side).toBe("by width")
   expect(view.getByRole("navigation", { name: "Gardens" }).className).toContain("@max-[720px]/shell:hidden")
   expect(view.getByRole("button", { name: "Gardens" }).closest("[data-side-folded]")!.className).toContain("@max-[720px]/shell:flex")
   fireEvent.click(view.getByRole("button", { name: "Hide" }))
-  expect(view.container.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("hidden")
+  expect(view.container.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("turned")
+  expect(view.getByRole("navigation", { name: "Gardens" }).className).toContain("@max-[720px]/shell:absolute")
   fireEvent.click(view.getByRole("button", { name: "Gardens" }))
-  expect(view.container.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("open")
-  expect(view.getByRole("navigation", { name: "Gardens" }).className).not.toContain("hidden")
+  expect(view.container.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("by width")
 })
 
 const SHELL_WITH_SIDE = 'root = Stack("stack", [Shell([Sidebar("Gardens", [Text("A row"), Open("Settings", "settings", "settings")]), Bar("top", [Path("Where you are")]), Text("Body")])])'
@@ -64,9 +64,9 @@ test("where the Shell is narrow an opened Sidebar is a sheet over the frame with
   expect(sideIs(view.container)).toBe("by width")
 })
 
-test("Hide in an opened Sidebar hides it, and a press inside it does not open it again", () => {
+test("Hide in an opened sheet puts it away, and a press inside it does not open it again", () => {
   const { view } = drawnLive(SHELL_WITH_SIDE, fixture())
   fireEvent.click(view.getByRole("button", { name: "Gardens" }))
   fireEvent.click(view.getByRole("button", { name: "Hide" }))
-  expect(sideIs(view.container)).toBe("hidden")
+  expect([sideIs(view.container), view.container.querySelector("[data-side-dim]")]).toEqual(["by width", null])
 })

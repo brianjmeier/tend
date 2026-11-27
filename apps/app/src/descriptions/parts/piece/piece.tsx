@@ -11,6 +11,7 @@ import { drawn } from "../drawing"
 import { noTendy } from "../hold/hold"
 import { MeterBar } from "../meter/meter"
 import { PressButton } from "../press/press"
+import { OpensWith } from "../../frame-state"
 
 type Holder = { readonly id: TendyId; readonly who: AskWho; readonly pose: Pose }
 
@@ -37,9 +38,9 @@ function Worked({ name, holder, live, state, reference, passed, checks, held }: 
       <p className="m-0 text-meta text-muted">{state}</p>
       {checks > 0 ? <MeterBar words={`${passed} of ${checks} checks pass`} done={passed} of={checks} /> : null}
       {held === null ? null : <div className="flex min-w-0 flex-col items-start gap-1.5 self-stretch">{held}</div>}
-      <span data-opens="" className="contents">
+      <OpensWith act={() => void openGarden(live, holder.id)}>
         <PressButton look="plain" word="Step in" glyph="chevron_r" onPress={() => void openGarden(live, holder.id)} />
-      </span>
+      </OpensWith>
     </CardFace>
   )
 }

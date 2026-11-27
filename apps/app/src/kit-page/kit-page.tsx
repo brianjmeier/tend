@@ -14,6 +14,7 @@ import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import { FoldersHere } from "../descriptions/parts/folderpick/folderpick"
 import { RoutesHere, type RoutesOffered } from "../descriptions/parts/routefield/routefield"
+import { OwnFrame } from "../descriptions/frame-state"
 
 function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (pressed: Pressed) => void }) {
   const id = useId()
@@ -27,11 +28,15 @@ function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (pressed: 
         <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{part.sample.text}</pre>
         <OverlaysIn place={IN_THE_BOX}>
           <div className="flex min-w-0 flex-col gap-4">
-            <Description text={part.sample.text} onDo={onDo} />
+            <OwnFrame>
+              <Description text={part.sample.text} onDo={onDo} />
+            </OwnFrame>
             {part.sample.narrow ? (
               <div className="flex w-full max-w-[360px] flex-col gap-1.5">
                 <p className="m-0 text-meta text-muted">The same {part.name} in 360px</p>
-                <Description text={part.sample.text} onDo={onDo} />
+                <OwnFrame>
+                  <Description text={part.sample.text} onDo={onDo} />
+                </OwnFrame>
               </div>
             ) : null}
           </div>

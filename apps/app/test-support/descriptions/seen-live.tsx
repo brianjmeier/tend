@@ -11,6 +11,7 @@ import { SeatsIn } from "../../src/descriptions/seats"
 import { WINDOW_REACH } from "../../src/kit/offered"
 import { Reached } from "../reach"
 import { Timed } from "./seen"
+import { OwnFrame } from "../../src/descriptions/frame-state"
 
 export type Seen = { readonly acts: Act[]; readonly said: string[] }
 
@@ -33,7 +34,9 @@ export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
       <LiveData live={{ data, now: FIXTURE_NOW, here, act: (act) => void seen.acts.push(act) }}>
         <SeatsIn seats={{ talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p> }}>
           <OverlaysIn place={IN_THE_WINDOW}>
-            <Description text={text} onDo={({ what }) => void seen.said.push(what)} />
+            <OwnFrame>
+              <Description text={text} onDo={({ what }) => void seen.said.push(what)} />
+            </OwnFrame>
           </OverlaysIn>
         </SeatsIn>
       </LiveData>

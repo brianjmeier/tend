@@ -1975,14 +1975,20 @@ describe("the design's keys", () => {
     expect(selected()).toBe("The kit")
   })
 
-  test("[ hides the gardens at the side and shows them again", async () => {
+  test("[ turns the gardens at the side away from what the width gives and back, as Hide and the Gardens press do", async () => {
     mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
     const side = () => frameOf().querySelector("[data-side]")!.getAttribute("data-side")
+    const seen: (string | null)[] = []
     await pressed("[", gardenOf())
-    expect(side()).toBe("hidden")
+    seen.push(side())
     await pressed("[", gardenOf())
-    expect(side()).toBe("open")
+    seen.push(side())
+    fireEvent.click(within(frameOf()).getByRole("button", { name: "Hide" }))
+    seen.push(side())
+    fireEvent.click(within(frameOf()).getByRole("button", { name: "Gardens" }))
+    seen.push(side())
+    expect(seen).toEqual(["turned", "by width", "turned", "by width"])
   })
 
   test("arrows move between the plots by where they sit, and L goes along the focused one's tie", async () => {

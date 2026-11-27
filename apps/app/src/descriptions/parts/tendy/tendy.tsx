@@ -9,6 +9,7 @@ import { KeyHint } from "../../../shell/key-hint"
 import { closesOnEscape, NOTHING_MORE } from "../../../kit/use-overlay-focus"
 import { Reading, tendyIn, whoIn, type Live } from "../../live"
 import { useSeats, type Seat } from "../../seats"
+import { useFrame } from "../../frame-state"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 import { useShellOver } from "../shell/shell"
@@ -71,18 +72,15 @@ function Talk({ here, talk, onAway }: { readonly here: Here; readonly talk: Seat
 
 function Seated({ here, live, talk, start }: { readonly here: Here; readonly live: Live; readonly talk: boolean; readonly start: boolean }) {
   const seats = useSeats()
-  const [talking, setTalking] = useState(false)
+  const { talking, talk: setTalking } = useFrame()
   const field = useRef<HTMLButtonElement | null>(null)
-  const returning = useRef(false)
+  const was = useRef(talking)
   useEffect(() => {
-    if (talking || !returning.current) return
-    returning.current = false
-    field.current?.focus()
+    const returning = was.current && !talking
+    was.current = talking
+    if (returning) field.current?.focus()
   }, [talking])
-  const away = () => {
-    returning.current = true
-    setTalking(false)
-  }
+  const away = () => setTalking(false)
   return (
     <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
       {talking && seats.talk !== null ? <Talk here={here} talk={seats.talk} onAway={away} /> : null}

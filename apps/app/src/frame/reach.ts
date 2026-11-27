@@ -1,3 +1,4 @@
+import type { FrameActs } from "../descriptions/frame-state"
 import { firstStop, nextStop, type Box, type Direction } from "../shell/move"
 
 const FRAME = "[data-frame-host] [data-shell]"
@@ -7,22 +8,6 @@ const NOT_THE_GARDEN = '[role="menu"], [role="listbox"], [role="tree"], [role="d
 const frameShell = (): HTMLElement | null => document.querySelector<HTMLElement>(FRAME)
 
 const ownBody = (shell: HTMLElement): HTMLElement | null => [...shell.querySelectorAll<HTMLElement>("[data-shell-body]")].find((each) => each.closest("[data-shell]") === shell) ?? null
-
-const owned = (selector: string): HTMLElement | null => {
-  const shell = frameShell()
-  if (shell === null) return null
-  const body = ownBody(shell)
-  return [...shell.querySelectorAll<HTMLElement>(selector)].find((each) => each.closest("[data-shell]") === shell && (body === null || !body.contains(each))) ?? null
-}
-
-const pressIn = (holder: HTMLElement | null): HTMLButtonElement | null => holder?.querySelector<HTMLButtonElement>("button:not([disabled])") ?? null
-
-const press = (holder: HTMLElement | null): boolean => {
-  const button = pressIn(holder)
-  if (button === null) return false
-  button.click()
-  return true
-}
 
 const gardenBody = (): HTMLElement | null => {
   const shell = frameShell()
@@ -50,10 +35,7 @@ export const inGardenBody = (target: EventTarget | null): boolean => {
   return body !== null && body.contains(target) && target.closest(NOT_THE_GARDEN) === null
 }
 
-export const opensOn = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement) || !target.hasAttribute("data-stop") || target.tagName === "BUTTON") return false
-  return pressIn(target.querySelector<HTMLElement>("[data-opens]")) !== null
-}
+export const opensOn = (target: EventTarget | null): boolean => target instanceof HTMLElement && target.hasAttribute("data-stop") && target.tagName !== "BUTTON" && target.querySelector("[data-opens]") !== null
 
 const restsOn = (target: EventTarget | null): boolean => target === document.body || target === gardenBody()
 
@@ -73,16 +55,14 @@ export const moveFrom = (target: EventTarget | null, direction: Direction): void
   if (to !== null) focusOn(to)
 }
 
-export const openStop = (target: EventTarget | null): void => {
-  const stop = stopAt(target)
-  if (stop === null) return
-  press(stop.querySelector<HTMLElement>("[data-opens]"))
+const actIn = (target: EventTarget | null, selector: string, acts: WeakMap<Element, () => void>): void => {
+  const holder = stopAt(target)?.querySelector(selector)
+  if (holder !== null && holder !== undefined) acts.get(holder)?.()
 }
 
-export const alongFrom = (target: EventTarget | null): void => {
-  const tie = stopAt(target)?.querySelector<HTMLButtonElement>("[data-tie]")
-  tie?.click()
-}
+export const openStop = (target: EventTarget | null, acts: FrameActs): void => actIn(target, "[data-opens]", acts.opens)
+
+export const alongFrom = (target: EventTarget | null, acts: FrameActs): void => actIn(target, "[data-tie]", acts.ties)
 
 export const nextNeedFrom = (target: EventTarget | null): boolean => {
   const needs = stopsHere().filter((stop) => stop.hasAttribute("data-need"))
@@ -92,18 +72,4 @@ export const nextNeedFrom = (target: EventTarget | null): boolean => {
   const to = needs[(at + 1) % needs.length]
   if (to !== undefined) focusOn(to)
   return true
-}
-
-export const openTalk = (): void => owned("[data-talk-field]")?.click()
-
-export const stopTheRun = (): boolean => press(owned("[data-bar-stop]"))
-
-export const putTalkAway = (): boolean => press(owned("[data-talk-away]"))
-
-export const toggleSidebar = (): void => {
-  const side = owned("[data-side]")
-  if (side === null) return
-  const nav = side.querySelector<HTMLElement>("nav")
-  const shown = side.dataset.side === "open" || (side.dataset.side === "by width" && nav !== null && getComputedStyle(nav).display !== "none")
-  press(shown ? side.querySelector<HTMLElement>("[data-side-hide]") : owned("[data-side-folded]"))
 }

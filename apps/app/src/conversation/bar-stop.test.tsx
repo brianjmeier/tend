@@ -11,6 +11,7 @@ import { OnTheMac } from "../../test-support/reach"
 import { TimersContext } from "../kit/timers"
 import { BarStop } from "./bar-stop"
 import { NOTHING_HELD, type Held } from "./conversation"
+import { OwnFrame } from "../descriptions/frame-state"
 
 afterEach(cleanup)
 
@@ -18,7 +19,9 @@ const MOSS = TendyId.spelled("t-moss")
 
 const Around = ({ children }: { readonly children: ReactNode }) => (
   <TimersContext.Provider value={manualClock(0)}>
-    <OnTheMac>{children}</OnTheMac>
+    <OnTheMac>
+      <OwnFrame>{children}</OwnFrame>
+    </OnTheMac>
   </TimersContext.Provider>
 )
 

@@ -12,6 +12,7 @@ import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { NeedBox, NeedLine } from "../need/need"
 import { noGarden } from "../tie/tie"
+import { OpensWith } from "../../frame-state"
 
 const SHOWN_NEEDS = 2
 
@@ -30,6 +31,10 @@ export const grownOf = (live: Live, id: string): Grown | null => {
 const statusOf = (grown: Grown, column: string | null): string => [...(grown.word === column ? [] : [grown.word]), ...grown.since].join(" · ")
 
 export type GrownAs = "card" | "row"
+
+function OpenPress({ grown, live }: { readonly grown: Grown; readonly live: Live }) {
+  return <button type="button" tabIndex={-1} aria-label={grown.who.name} className="absolute inset-0 cursor-pointer rounded-card border-0 bg-transparent p-0" onClick={() => void openGarden(live, grown.tendy.id)} />
+}
 
 function Face({ as, children }: { readonly as: GrownAs; readonly children: ReactNode }) {
   if (as === "card") return <CardFace stop>{children}</CardFace>
@@ -69,9 +74,13 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
           {ties}
         </div>
       ) : null}
-      <span data-opens={boxed ? undefined : ""} className="contents">
-        <button type="button" tabIndex={-1} aria-label={grown.who.name} className="absolute inset-0 cursor-pointer rounded-card border-0 bg-transparent p-0" onClick={() => void openGarden(live, grown.tendy.id)} />
-      </span>
+      {boxed ? (
+        <OpenPress grown={grown} live={live} />
+      ) : (
+        <OpensWith act={() => void openGarden(live, grown.tendy.id)}>
+          <OpenPress grown={grown} live={live} />
+        </OpensWith>
+      )}
     </Face>
   )
 }

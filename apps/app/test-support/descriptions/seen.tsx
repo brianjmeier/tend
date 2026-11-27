@@ -5,6 +5,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../../src/kit/timers"
 import { Description, type Pressed } from "../../src/descriptions/description"
 import { IN_THE_WINDOW, OverlaysIn } from "../../src/descriptions/place"
+import { OwnFrame } from "../../src/descriptions/frame-state"
 
 export function Timed({ children }: { readonly children: ReactNode }) {
   return <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
@@ -12,7 +13,9 @@ export function Timed({ children }: { readonly children: ReactNode }) {
 
 const placed = (text: string, onDo: (pressed: Pressed) => void) => (
   <OverlaysIn place={IN_THE_WINDOW}>
-    <Description text={text} onDo={onDo} />
+    <OwnFrame>
+      <Description text={text} onDo={onDo} />
+    </OwnFrame>
   </OverlaysIn>
 )
 

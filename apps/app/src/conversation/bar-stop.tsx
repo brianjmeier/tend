@@ -5,6 +5,7 @@ import { PressButton } from "../descriptions/parts/press/press"
 import { useReach } from "../kit/offered"
 import { intoBox, together, type Held } from "./conversation"
 import { useStop } from "./stop"
+import { useStopAct } from "../descriptions/frame-state"
 
 const STOP = "Stop"
 
@@ -12,5 +13,7 @@ export function BarStop({ client, tendy, working, onHeld, onRefused }: { readonl
   const { offered } = useReach()
   const stopper = useStop(client, tendy, working, (withdrawn) => onHeld((was) => intoBox(was, together(withdrawn))), onRefused)
   const word = stopper.stop.kind === "none" ? STOP : STOP_WORD[stopper.stop.kind]
-  return <PressButton look="plain" glyph="square" word={word} disabled={!working || !offered.stopTurns || stopper.stop.kind !== "none"} onPress={stopper.press} />
+  const held = !working || !offered.stopTurns || stopper.stop.kind !== "none"
+  useStopAct(held ? null : stopper.press)
+  return <PressButton look="plain" glyph="square" word={word} disabled={held} onPress={stopper.press} />
 }

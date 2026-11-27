@@ -4,6 +4,7 @@ import { neededOfAsk, ownAskIn, Reading, type Live, type Missing, type Needed } 
 import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
+import { OpensWith } from "../../frame-state"
 
 export function AlertMark({ size }: { readonly size: number }) {
   return (
@@ -62,9 +63,9 @@ export function NeedBox({ need, own, live }: { readonly need: Needed; readonly o
         </span>
       )}
       <span className="min-w-[140px] flex-1 font-semibold [overflow-wrap:anywhere]">{need.asker === own ? need.alone : need.line}</span>
-      <span data-opens="" className="contents">
+      <OpensWith act={() => void live.act(need.open)}>
         <PressButton look="plain" word="Open" glyph="chevron_r" onPress={() => void live.act(need.open)} />
-      </span>
+      </OpensWith>
     </div>
   )
 }
