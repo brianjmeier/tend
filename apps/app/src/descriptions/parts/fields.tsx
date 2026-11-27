@@ -15,12 +15,17 @@ export const useHeld = <V extends Value>(given: V): readonly [V, (next: V) => vo
   return [same ? held : given, setHeld]
 }
 
+export const useSent = <V,>(from: number, given: V): readonly [V, (next: V) => void] => {
+  const [sent, setSent] = useState<{ readonly from: number; readonly value: V } | null>(null)
+  return [sent !== null && sent.from === from ? sent.value : given, (value) => setSent({ from, value })]
+}
+
 export const useField = <V extends Value>(told: Setting, given: V): { readonly held: V; readonly write: (next: V) => void } => {
-  const [held, setHeld] = useHeld(given)
+  const [held, keep] = useSent(told.from, given)
   return {
     held,
     write: (next) => {
-      setHeld(next)
+      keep(next)
       told.set(next)
     },
   }

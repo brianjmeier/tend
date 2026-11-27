@@ -3,6 +3,7 @@ import { Comment } from "../../../../../../packages/kit/src/parts/comment/commen
 import { FIELD } from "../../../kit/field"
 import { cx } from "../../../kit/icons"
 import { drawn } from "../drawing"
+import { useSent } from "../fields"
 import { PressButton } from "../press/press"
 
 export const PinNumber = createContext<number | null>(null)
@@ -19,15 +20,13 @@ export const DrawnComment = drawn(Comment, ({ props, set }) => {
   const { about, thread } = props
   const pin = useContext(PinNumber)
   const told = set("does")
-  const on = JSON.stringify([about, thread])
-  const [kept, setKept] = useState<{ readonly on: string; readonly turns: readonly Turn[] }>({ on, turns: [] })
-  const added = kept.on === on ? kept.turns : []
+  const [added, keep] = useSent<readonly Turn[]>(told.from, [])
   const [draft, setDraft] = useState("")
   const add = (): void => {
     const said = draft.trim()
     if (said === "") return
     told.set(said)
-    setKept({ on, turns: [...added, [YOU, said]] })
+    keep([...added, [YOU, said]])
     setDraft("")
   }
   return (

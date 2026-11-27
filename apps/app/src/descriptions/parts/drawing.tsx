@@ -1,5 +1,5 @@
 import { defineComponent, useTriggerAction } from "@openuidev/react-lang"
-import { useId, type ComponentType, type ReactNode } from "react"
+import { createContext, useContext, useId, type ComponentType, type ReactNode } from "react"
 import type { z } from "zod/v4"
 
 import { drawsAs, heldBy, placedIn, actOf, toldIn, withDone, withWord, type ActionKey, type Do, type LAYOUTS, type Part, type Told, type Value } from "../../../../../packages/kit/src/index"
@@ -15,7 +15,7 @@ export type { Told }
 
 export type Acting = Told & { readonly act: () => void }
 
-export type Setting = Told & { readonly set: (value: Value) => void }
+export type Setting = Told & { readonly from: number; readonly set: (value: Value) => void }
 
 export type Pressing<S extends z.ZodObject> = (action: ActionKey<S>) => Acting
 
@@ -39,6 +39,18 @@ type Each = { readonly part: Part; readonly props: Readonly<Record<string, unkno
 
 type Acts = { readonly press: (each: Each, action: string) => Acting; readonly set: (each: Each, action: string) => Setting }
 
+export const DrawnFrom = createContext<number | null>(null)
+
+const OUTSIDE = "a part is drawn only inside a Description, which says which description it is"
+
+const useDrawnFrom = (): number => {
+  const from = useContext(DrawnFrom)
+  if (from === null) throw new Error(OUTSIDE)
+  return from
+}
+
+const fieldOf = (each: Each): string => JSON.stringify(Object.entries(each.told).flatMap(([action, { word, sentence }]) => (actOf(each.part, action).kind === "set" ? [[word, sentence]] : [])))
+
 const toldBy = ({ props, told }: Each, action: string): Told & { readonly does: Does } => {
   const { word, sentence } = told[action]!
   return { word, sentence, does: withWord(props[action] as Does, word) }
@@ -46,6 +58,7 @@ const toldBy = ({ props, told }: Each, action: string): Told & { readonly does: 
 
 const useActing = (): Acts => {
   const trigger = useTriggerAction()
+  const from = useDrawnFrom()
   const act = (does: Does) => void trigger("", undefined, does)
   return {
     press: (each, action) => {
@@ -55,7 +68,7 @@ const useActing = (): Acts => {
     set: (each, action) => {
       const { word, sentence, does } = toldBy(each, action)
       const sets = actOf(each.part, action)
-      return { word, sentence, set: (value) => act(withDone(does, sets.kind === "set" && sets.sets === "secret" ? SET_SECRET : { kind: "set", value })) }
+      return { word, sentence, from, set: (value) => act(withDone(does, sets.kind === "set" && sets.sets === "secret" ? SET_SECRET : { kind: "set", value })) }
     },
   }
 }
@@ -84,7 +97,7 @@ export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<
           const there: Each = { part: child, props: placed.props, told: childTold }
           return [{ props: placed.props as PropsOf<P>, drawn: renderNode([one]), press: (action: string) => acts.press(there, action) }]
         })
-      return <Draw props={props} held={held} kept={kept} press={(action) => acts.press(here, action)} set={(action) => acts.set(here, action)} />
+      return <Draw key={fieldOf(here)} props={props} held={held} kept={kept} press={(action) => acts.press(here, action)} set={(action) => acts.set(here, action)} />
     },
   }),
   name: part.name,

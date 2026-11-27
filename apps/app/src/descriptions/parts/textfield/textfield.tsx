@@ -7,10 +7,10 @@ import { FieldRow, useField, useHeld } from "../fields"
 
 export const DrawnTextField = drawn(TextField, ({ props, set }) => {
   const told = set("does")
-  const [typed, setTyped] = useHeld(props.value)
-  const { held: handed, write } = useField(told, props.value)
+  const { held, write } = useField(told, props.value)
+  const [typed, setTyped] = useHeld(held)
   const hand = (): void => {
-    if (typed !== handed) write(typed)
+    if (typed !== held) write(typed)
   }
   return (
     <FieldRow told={told}>

@@ -9,10 +9,11 @@ import { ON_TRACK, RAISED_WHEN_ACTIVE, TRACK } from "../../../kit/track"
 import { drawn, Nothing, type Kept } from "../drawing"
 
 function Paned({ name, tabs }: { readonly name: string; readonly tabs: readonly Kept<typeof Tab>[] }) {
-  const [open, setOpen] = useState(0)
-  const shown = Math.min(open, tabs.length - 1)
+  const [open, setOpen] = useState<string | null>(null)
+  const named = tabs.findIndex((tab) => tab.props.name === open)
+  const shown = named === -1 ? 0 : named
   return (
-    <BaseTabs.Root value={shown} onValueChange={(value) => setOpen(value as number)} className="flex min-w-0 flex-col gap-3">
+    <BaseTabs.Root value={shown} onValueChange={(value) => setOpen(tabs[value as number]?.props.name ?? null)} className="flex min-w-0 flex-col gap-3">
       <BaseTabs.List aria-label={name} className={TRACK}>
         {tabs.map((tab, at) => (
           <BaseTabs.Tab

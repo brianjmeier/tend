@@ -4,6 +4,7 @@ import { useId, useMemo, useState, type ReactNode } from "react"
 import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Piece, type Pressed, type Problem } from "../../../../packages/kit/src/index"
 import { Icon } from "../kit/icons"
 import { KIT_DRAWN } from "./drawn"
+import { DrawnFrom } from "./parts/drawing"
 
 export type { Done, Pressed } from "../../../../packages/kit/src/index"
 
@@ -37,20 +38,24 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
 
 function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (pressed: Pressed) => void; readonly read: readonly Problem[] }) {
   const [met, setMet] = useState<{ readonly text: string; readonly problems: readonly Problem[] }>({ text, problems: [] })
+  const [drawnFrom, setDrawnFrom] = useState({ text, count: 0 })
+  if (drawnFrom.text !== text) setDrawnFrom({ text, count: drawnFrom.count + 1 })
   const problems = [...read, ...(met.text === text ? met.problems : [])]
   return (
     <>
-      <Renderer
-        response={text}
-        library={KIT_DRAWN}
-        isStreaming={false}
-        publishObservability={false}
-        onAction={(event) => {
-          const pressed = pressedIn(event)
-          if (pressed !== null) onDo(pressed)
-        }}
-        onError={(errors) => setMet({ text, problems: drawnProblems(errors) })}
-      />
+      <DrawnFrom.Provider value={drawnFrom.count}>
+        <Renderer
+          response={text}
+          library={KIT_DRAWN}
+          isStreaming={false}
+          publishObservability={false}
+          onAction={(event) => {
+            const pressed = pressedIn(event)
+            if (pressed !== null) onDo(pressed)
+          }}
+          onError={(errors) => setMet({ text, problems: drawnProblems(errors) })}
+        />
+      </DrawnFrom.Provider>
       {problems.length > 0 ? <Problems problems={problems} /> : null}
     </>
   )

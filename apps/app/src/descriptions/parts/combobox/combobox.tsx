@@ -63,7 +63,10 @@ function Row({ id, row, parts, selected, onHover }: { readonly id: string; reado
 
 function Narrowing({ name, close, presses }: Pick<PropsOf<typeof Combobox>, "name"> & { readonly close: Acting; readonly presses: readonly HeldPress[] }) {
   const [query, setQuery] = useState("")
-  const [at, setAt] = useState<number | null>(null)
+  const rows = JSON.stringify(presses.map(({ press }) => [press.word, press.sentence]))
+  const [moved, setMoved] = useState<{ readonly rows: string; readonly at: number | null }>({ rows, at: null })
+  const at = moved.rows === rows ? moved.at : null
+  const setAt = (next: number | null): void => setMoved({ rows, at: next })
   const list = useId()
   const shown = narrowed(presses, query)
   const press = (one: HeldPress) => one.press.act()
