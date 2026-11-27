@@ -94,7 +94,7 @@ describe("the phone, as a machine's settings say it", () => {
     const live = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing } }, NOW).pairing
     const ended = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing: { ...pairing, ends: "2026-11-23T09:59:59.000Z" } } }, NOW).pairing
     const down = phoneView({ kind: "read", shown: { ...shown({ kind: "dialling", attempt: 2, why: "dropped" }), pairing } }, NOW).pairing
-    expect([live?.code, live?.link, live?.ends, live?.scan.kind, live?.scan.kind === "code" ? live.scan.qr.version : null, ended, down]).toEqual(["ABCD2345", LINK, "The code works for 10 more minutes.", "code", 8, null, null])
+    expect([live?.code, live?.link, live?.ends, ended, down]).toEqual(["ABCD2345", LINK, "The code works for 10 more minutes.", null, null])
   })
 
   test("a code that ended says how where the code was: used by a named phone, tried five times and not let in, or out of time; with the line down it says nothing", () => {
@@ -120,7 +120,7 @@ describe("the phone, as a machine's settings say it", () => {
   test("a link too long for a code to scan still comes as a link to copy", () => {
     const pairing = { code: "ABCD2345", link: `${LINK}&relay=${"x".repeat(120)}`, ends: "2026-11-23T10:01:00.000Z" }
     const view = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing } }, NOW).pairing
-    expect([view?.scan, view?.ends]).toEqual([{ kind: "too-long" }, "The code works for 1 more minute."])
+    expect([view?.link, view?.ends]).toEqual([pairing.link, "The code works for 1 more minute."])
   })
 })
 

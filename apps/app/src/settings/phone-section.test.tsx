@@ -102,14 +102,14 @@ describe("the phone under a machine in settings", () => {
     const view = await shownWith(calls)
     const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
     const said = [RELAY_REACH, RELAY_RUN, RELAY_HTTPS].map((words) => relay.getByText(words).textContent)
-    const line = view.container.querySelector("[data-phone-runs]")
+    const line = view.container.querySelector("[data-phone-runs] [data-code-line] code")
     await press(relay.getByRole("button", { name: "Copy the line" }))
-    expect([said, line?.textContent, line?.className.includes("select-all"), copied.at(-1), relay.getByText("Copied the line.").textContent, view.getAllByText("No relay is set.").length, view.container.textContent?.includes("repository")]).toEqual([
+    expect([said, line?.textContent, line?.className.includes("select-all"), copied.at(-1), relay.getByText("Copied.").textContent, view.getAllByText("No relay is set.").length, view.container.textContent?.includes("repository")]).toEqual([
       [RELAY_REACH, RELAY_RUN, RELAY_HTTPS],
       HERE,
       true,
       HERE,
-      "Copied the line.",
+      "Copied.",
       1,
       false,
     ])
@@ -119,10 +119,10 @@ describe("the phone under a machine in settings", () => {
     const shownOn = (machine: string): PhoneShown => ({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, runsRelay: machine === "devbox" ? DEVBOX : HERE })
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "phone.state": (input) => answered(shownOn(input.machine)) } })
     const here = await shownWith(phoneCalls(client, "local", CLIPBOARD), "local")
-    const local = here.container.querySelector("[data-phone-runs]")?.textContent
+    const local = here.container.querySelector("[data-phone-runs] [data-code-line] code")?.textContent
     cleanup()
     const there = await shownWith(phoneCalls(client, "devbox", CLIPBOARD), "devbox")
-    expect([local, there.container.querySelector("[data-phone-runs]")?.textContent, client.calls.filter((one) => one.name === "phone.state").map((one) => one.input)]).toEqual([HERE, DEVBOX, [{ machine: "local" }, { machine: "devbox" }]])
+    expect([local, there.container.querySelector("[data-phone-runs] [data-code-line] code")?.textContent, client.calls.filter((one) => one.name === "phone.state").map((one) => one.input)]).toEqual([HERE, DEVBOX, [{ machine: "local" }, { machine: "devbox" }]])
   })
 
   test("How to run a relay opens the instructions inside the app, the README's own sections and where the routes that need the repository are, opens nothing outside, and closes", async () => {
@@ -163,7 +163,7 @@ describe("the phone under a machine in settings", () => {
   test("with a relay written and dialled, nothing about running one is shown: no line, no press", async () => {
     const { calls } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
     const view = await shownWith(calls)
-    expect([view.container.querySelector("[data-phone-runs]"), view.queryByText(RELAY_RUN), view.queryByText(RELAY_REACH), view.queryByRole("button", { name: "How to run a relay" }), view.getByText("Waiting for a phone.").textContent]).toEqual([null, null, null, null, "Waiting for a phone."])
+    expect([view.container.querySelector("[data-phone-runs] [data-code-line] code"), view.queryByText(RELAY_RUN), view.queryByText(RELAY_REACH), view.queryByRole("button", { name: "How to run a relay" }), view.getByText("Waiting for a phone.").textContent]).toEqual([null, null, null, null, "Waiting for a phone."])
   })
 
   test("off with no relay written, it says the phone is off, and the relay's advice is still there to follow", async () => {
@@ -199,14 +199,14 @@ describe("the phone under a machine in settings", () => {
     await press(within(pairing).getByRole("button", { name: "Copy the link" }))
     expect([
       sent,
-      within(pairing).getByRole("img", { name: "The pairing code, to scan with the phone" }).getAttribute("data-phone-scan"),
+      within(pairing).getByRole("img", { name: "The pairing code, to scan with the phone" }).getAttribute("data-scan"),
       pairing.querySelector("[data-phone-code]")?.textContent,
-      pairing.querySelector("[data-phone-link]")?.textContent,
+      pairing.querySelector("[data-phone-link] [data-code-line] code")?.textContent,
       within(pairing).getByText("The code works for 10 more minutes.").textContent,
       copied.at(-1),
-      within(pairing).getByText("Copied the link.").textContent,
+      within(pairing).getByText("Copied.").textContent,
       view.getByRole("button", { name: "A new pairing code" }).textContent,
-    ]).toEqual([["pair"], "8", "ABCD2345", LINK, "The code works for 10 more minutes.", LINK, "Copied the link.", "A new pairing code"])
+    ]).toEqual([["pair"], "8", "ABCD2345", LINK, "The code works for 10 more minutes.", LINK, "Copied.", "A new pairing code"])
   })
 
   test("a code that ended says how where the code was, and the press beside it makes a new one", async () => {

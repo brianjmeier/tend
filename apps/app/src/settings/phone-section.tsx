@@ -6,7 +6,8 @@ import type { Client, Refused, Waits } from "../../../../packages/client/src/ind
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
 import { phoneView, RELAY_HTTPS, RELAY_REACH, RELAY_RUN, relayInstructions, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
-import type { QrCode } from "../../../../packages/view/src/qr"
+import { QrCode } from "../kit/qr-code"
+import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
@@ -22,7 +23,6 @@ export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SET
 
 export const PHONE_EVERY_MS = 1_000
 
-const QUIET_ZONE = 4
 
 export type Copy = (text: string) => Promise<void>
 
@@ -73,43 +73,15 @@ const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>): { readonly
 
 const INPUT = cx("h-6 min-w-0 flex-1 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none placeholder:text-faint", FOCUS_RING)
 
-function ScanCode({ qr, label }: { readonly qr: QrCode; readonly label: string }) {
-  const side = qr.size + QUIET_ZONE * 2
-  const path = qr.dark.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x + QUIET_ZONE} ${y + QUIET_ZONE}h1v1h-1z`] : []))).join("")
-  return (
-    <svg role="img" aria-label={label} data-phone-scan={qr.version} viewBox={`0 0 ${side} ${side}`} shapeRendering="crispEdges" className="block h-[200px] w-[200px] rounded-card bg-scan-paper">
-      <path d={path} className="fill-scan-ink" />
-    </svg>
-  )
-}
-
 function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; readonly copy: Copy }) {
-  const [said, setSaid] = useState<string | null>(null)
-  const [why, setWhy] = useState<string | null>(null)
-  const copied = (): void => {
-    copy(pairing.link).then(
-      () => {
-        setWhy(null)
-        setSaid("Copied the link.")
-      },
-      () => setWhy("The clipboard refused."),
-    )
-  }
   return (
     <div data-phone-pairing="" className="flex flex-col gap-2 py-2">
-      {pairing.scan.kind === "code" ? <ScanCode qr={pairing.scan.qr} label="The pairing code, to scan with the phone" /> : <p className="m-0 break-words text-meta text-muted">The link is too long for a code to scan: copy it to the phone instead.</p>}
+      <QrCode text={pairing.link} label="The pairing code, to scan with the phone" />
       <PairingCode code={pairing.code} />
-      <p data-phone-link="" className="m-0 select-all break-all font-mono text-meta text-ink">
-        {pairing.link}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Press kind="quiet" icon="copy" onClick={copied}>
-          Copy the link
-        </Press>
-        <span className="text-meta text-muted">{pairing.ends}</span>
+      <div data-phone-link="">
+        <CodeLine code={pairing.link} word="Copy the link" copy={copy} />
       </div>
-      <Note notice={why === null ? null : { words: why, tone: "error" }} />
-      {why === null && said !== null ? <Note notice={{ words: said, tone: "info" }} /> : null}
+      <span className="text-meta text-muted">{pairing.ends}</span>
     </div>
   )
 }
@@ -226,28 +198,10 @@ function HowTo() {
 }
 
 function RunsRelay({ runs, copy }: { readonly runs: string; readonly copy: Copy }) {
-  const [said, setSaid] = useState<string | null>(null)
-  const [why, setWhy] = useState<string | null>(null)
-  const copied = (): void => {
-    copy(runs).then(
-      () => {
-        setWhy(null)
-        setSaid("Copied the line.")
-      },
-      () => setWhy("The clipboard refused."),
-    )
-  }
   return (
-    <>
-      <code data-phone-runs="" className="block w-full select-all break-all rounded-press bg-card px-2 py-1 font-mono text-meta text-ink">
-        {runs}
-      </code>
-      <Press kind="quiet" icon="copy" onClick={copied}>
-        Copy the line
-      </Press>
-      <Note notice={why === null ? null : { words: why, tone: "error" }} />
-      {why === null && said !== null ? <Note notice={{ words: said, tone: "info" }} /> : null}
-    </>
+    <div data-phone-runs="" className="w-full">
+      <CodeLine code={runs} word="Copy the line" copy={copy} />
+    </div>
   )
 }
 

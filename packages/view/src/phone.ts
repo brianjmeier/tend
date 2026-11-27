@@ -1,14 +1,12 @@
 import { PAIRING_MINUTES, type CodeEnded, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../protocol/src/phone"
 import { ageOf } from "./age"
-import { qrCodeOf, type QrCode } from "./qr"
 
 export type PhoneReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly shown: PhoneShown } | { readonly kind: "refused"; readonly why: string }
 
 export type PhoneTone = "quiet" | "working" | "refused"
 
-export type PhoneScan = { readonly kind: "code"; readonly qr: QrCode } | { readonly kind: "too-long" }
 
-export type PhonePairingView = { readonly code: string; readonly link: string; readonly scan: PhoneScan; readonly ends: string }
+export type PhonePairingView = { readonly code: string; readonly link: string; readonly ends: string }
 
 export type PhoneDeviceView = { readonly id: string; readonly name: string; readonly seen: string; readonly paired: string }
 
@@ -102,8 +100,7 @@ const pairingView = (shown: PhoneShown, now: number): PhonePairingView | null =>
   if (pairing === null || shown.line.kind !== "up") return null
   const left = minutesLeft(pairing.ends, now)
   if (!(left > 0)) return null
-  const qr = qrCodeOf(pairing.link)
-  return { code: pairing.code, link: pairing.link, scan: qr === null ? { kind: "too-long" } : { kind: "code", qr }, ends: `The code works for ${left} more minute${left === 1 ? "" : "s"}.` }
+  return { code: pairing.code, link: pairing.link, ends: `The code works for ${left} more minute${left === 1 ? "" : "s"}.` }
 }
 
 const endedWords = (ended: CodeEnded): string => {
