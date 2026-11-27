@@ -96,7 +96,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { DESCRIBED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -826,15 +826,13 @@ export const garden = (planted: Planted): Garden => {
       tellers.set(`${drawer.board}\u0000${region}`, body.kind === "scripted" && body.tells ? page : null)
       return doneAll({ drawn: page, region })
     },
-    describe: async (tend, statements) => {
-      const who = tend.caller.who
-      if (who.kind !== "tendy") return refused("denied", DESCRIBED_BY_ITS_TENDY)
-      const kept = describedOf(who.tendy)
+    describe: async (tendy, statements) => {
+      const kept = describedOf(tendy)
       const written = merged(kept.kind === "described" ? kept.text : "", statements)
-      if (written.kind === "described") descriptions.set(who.tendy, { kind: "described", text: written.text, kit: written.kit })
+      if (written.kind === "described") descriptions.set(tendy, { kind: "described", text: written.text, kit: written.kit })
       return describedAnswer(written)
     },
-    described: (tend) => (tend.caller.who.kind === "tendy" ? describedOf(tend.caller.who.tendy) : NOT_DESCRIBED),
+    described: (tendy) => describedOf(tendy),
     propose: async (tend, edit) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", PROPOSED_BY_ITS_TENDY)

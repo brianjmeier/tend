@@ -153,8 +153,8 @@ export type Host = {
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, toolkit: ToolkitId | null, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   propose(tend: Tend, edit: BoardEdit): Promise<Answer>
-  describe(tend: Tend, statements: string): Promise<Answer>
-  described(tend: Tend): Described
+  describe(tendy: TendyId, statements: string): Promise<Answer>
+  described(tendy: TendyId): Described
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
   resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(tend: Tend): readonly Thread[]
@@ -313,7 +313,7 @@ export const openTend = (opening: Opening): Opened => {
     if (found.length > 1) return Promise.resolve(refused("invalid", `${ref} names ${found.length} Tendies you see: name one by its full id`))
     return Promise.resolve(refused({ kind: "unknown", closest: closest(ref, seen.map((entry) => entry.name)) }, unseenWords(ref)))
   }
-  const ownGarden = caller.kind === "tendy" && madeBy.kind === "caller"
+  const ownGarden = caller.kind === "tendy" && madeBy.kind === "caller" ? caller.who.tendy : null
   const tend: Tend = {
     caller,
     madeBy,
@@ -361,8 +361,8 @@ export const openTend = (opening: Opening): Opened => {
       const read = decodeWith(editCodec, edit)
       return read.kind === "decoded" ? act(() => host.propose(tend, read.value)) : Promise.resolve(refused("invalid", `a board does not take this edit: ${read.why}`))
     },
-    describe: (statements) => (ownGarden ? act(() => host.describe(tend, statements)) : Promise.resolve(refused("denied", DESCRIBED_BY_ITS_TENDY))),
-    description: () => (ownGarden ? descriptionAnswer(host.described(tend)) : refused("denied", DESCRIBED_BY_ITS_TENDY)),
+    describe: (statements) => (ownGarden === null ? Promise.resolve(refused("denied", DESCRIBED_BY_ITS_TENDY)) : act(() => host.describe(ownGarden, statements))),
+    description: () => (ownGarden === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(ownGarden))),
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),
     threads: () => host.threads(tend),
