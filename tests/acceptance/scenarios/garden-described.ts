@@ -6,9 +6,11 @@ import { done, doneAll } from "../../../packages/tend/src/answers"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, callAs, eventually, homeTendy, tendyOf, transcript, yoloAtHome } from "../steps"
 
-const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', 'ship = Press("Ship it", "play", @Do("ship"))'].join("\n")
+const SHIP = "Ship the kitchen now."
 
-const PRESSED = 'The person pressed "Ship it" in your garden, which does "ship".'
+const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', `ship = Press("Ship it", "play", @Do("${SHIP}"))`].join("\n")
+
+const PRESSED = `The person pressed "Ship it" in your garden: ${SHIP}`
 
 const toldOfThePress = (rows: readonly TranscriptRow[]): boolean => rows.some((row) => row.kind === "mail" && row.from.kind === "tend" && row.words.includes(PRESSED))
 
@@ -36,11 +38,11 @@ export const gardenDescribed: Scenario = {
     expect(await callAs(home, garden, "board.description", {})).toEqual(doneAll({ description: GARDEN, kit: KIT_VERSION }))
 
     program.play([{ kind: "say", text: "Shipping the kitchen." }])
-    expect(await home.call("gardens.press", { tendy: garden, what: "ship" }, PERSON)).toEqual(done("told", garden))
+    expect(await home.call("gardens.press", { tendy: garden, what: SHIP }, PERSON)).toEqual(done("told", garden))
     const rows = await eventually(daemons, () => transcript(home, garden), (seen) => toldOfThePress(seen) && agentSaid(seen, "Shipping the kitchen."))
     expect([toldOfThePress(rows), agentSaid(rows, "Shipping the kitchen.")]).toEqual([true, true])
 
-    const invented = await home.call("gardens.press", { tendy: garden, what: "launch" }, PERSON)
+    const invented = await home.call("gardens.press", { tendy: garden, what: "Launch the kitchen." }, PERSON)
     expect(invented).toMatchObject({ kind: "refused", refusal: { kind: { kind: "denied" } } })
   },
 }

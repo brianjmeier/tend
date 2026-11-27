@@ -3576,7 +3576,8 @@ export const programTools = (make: MakeOwnCallsBench): void => {
 
 export const describing = (make: MakeDescribingBench, board: Toolkit, kit: number): void => {
   describe("a Tendy describes its own garden, and the daemon checks and keeps it", () => {
-    const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', 'ship = Press("Ship it", "play", @Do("ship"))'].join("\n")
+    const SHIP = "Ship the kitchen to the staging machine now, and say when it is up."
+    const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', `ship = Press("Ship it", "play", @Do("${SHIP}"))`].join("\n")
     const kept = (text: string): Described => ({ kind: "described", text, kit })
     const writers = () => make([board], [plain("writer", ["board.describe", "board.description"])])
 
@@ -3637,24 +3638,38 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       expect(await b.described(own)).toEqual(kept(GARDEN))
     })
 
-    test("a press the description holds reaches its Tendy in words; one it does not hold, or on a garden with no description, is refused and tells nothing", async () => {
+    test("a press the description holds reaches its Tendy as the word the person saw and the whole sentence; one it does not hold, or on a garden with no description, is refused and tells nothing", async () => {
       const b = await writers()
       const writer = await b.wear("writer")
       const quiet = await b.wear("writer")
       const own = tendyOf(writer)
       await writer.call("board.describe", { statements: GARDEN })
-      expect([await b.pressDescribed(own, "ship"), await b.letters(own)]).toEqual([done("told", own), ['The person pressed "Ship it" in your garden, which does "ship".']])
-      const invented = await b.pressDescribed(own, "launch")
-      const unwritten = await b.pressDescribed(tendyOf(quiet), "ship")
-      expect([refusedSaying(invented, 'holds no press that does "launch"'), kindOf(unwritten), await b.letters(own), await b.letters(tendyOf(quiet))]).toEqual([["denied", true], "denied", ['The person pressed "Ship it" in your garden, which does "ship".'], []])
+      const told = `The person pressed "Ship it" in your garden: ${SHIP}`
+      expect([await b.pressDescribed(own, SHIP), await b.letters(own)]).toEqual([done("told", own), [told]])
+      const invented = await b.pressDescribed(own, "Launch the kitchen.")
+      const unwritten = await b.pressDescribed(tendyOf(quiet), SHIP)
+      expect([refusedSaying(invented, 'holds no press that tells "Launch the kitchen."'), kindOf(unwritten), await b.letters(own), await b.letters(tendyOf(quiet))]).toEqual([["denied", true], "denied", [told], []])
+    })
+
+    test("a long sentence reaches its Tendy whole, with nothing shortened", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      const long = `${"Read every migration under db/migrations, ".repeat(60)}then run the one that drops the legacy charge columns.`
+      await writer.call("board.describe", { statements: `root = Stack("stack", [Press("Run it", "play", @Do("${long}"))])` })
+      expect([await b.pressDescribed(own, long), await b.letters(own)]).toEqual([done("told", own), [`The person pressed "Run it" in your garden: ${long}`]])
     })
 
     test("a press carried by any part the description holds, not a Press alone, reaches its Tendy named by the word of the control the person saw", async () => {
       const b = await writers()
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
-      await writer.call("board.describe", { statements: 'root = Stack("stack", [Hold("Iris", "the merge", "Tests are red.", @Do("lift"), @Do("keep")), Confirm("Rest it?", "It stops.", "Rest it", "archive", @Do("rest"), @Do("stay"))])' })
-      expect([await b.pressDescribed(own, "keep"), await b.pressDescribed(own, "stay"), await b.letters(own)]).toEqual([done("told", own), done("told", own), ['The person pressed "Keep it held" in your garden, which does "keep".', 'The person pressed "Keep it" in your garden, which does "stay".']])
+      await writer.call("board.describe", { statements: 'root = Stack("stack", [Hold("Iris", "the merge", "Tests are red.", @Do("Let Iris merge now."), @Do("Keep the merge held until the tests are green.")), Confirm("Rest it?", "It stops.", "Rest it", "archive", @Do("Rest the garden."), @Do("Keep the garden running."))])' })
+      expect([await b.pressDescribed(own, "Keep the merge held until the tests are green."), await b.pressDescribed(own, "Keep the garden running."), await b.letters(own)]).toEqual([
+        done("told", own),
+        done("told", own),
+        ['The person pressed "Keep it held" in your garden: Keep the merge held until the tests are green.', 'The person pressed "Keep it" in your garden: Keep the garden running.'],
+      ])
     })
   })
 }
