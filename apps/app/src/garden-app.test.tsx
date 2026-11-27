@@ -2129,6 +2129,16 @@ describe("the design's keys", () => {
     expect(callsTo(client, "tendies.stop")).toEqual([])
   })
 
+  test("the app's own toast floats over the frame's foot and takes no room from the frame", async () => {
+    const REFUSING = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
+    mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: REFUSING, kit: 1 }] }], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not here any more." } }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "moss" }))
+    fireEvent.click(await within(gardenOf()).findByRole("button", { name: "Ship it" }))
+    await waitFor(() => expect(strip()).not.toBeNull())
+    const toast = strip()!
+    expect([toast.classList.contains("absolute"), toast.classList.contains("pointer-events-none"), toast.querySelector<HTMLElement>('[role="status"]')!.classList.contains("pointer-events-auto")]).toEqual([true, true, true])
+  })
+
   test("a toast owns Esc while it is open: Esc puts it away and stops no run", async () => {
     const REFUSING = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
     const { client } = mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: REFUSING, kit: 1 }] }], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }), "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not here any more." } }) } })

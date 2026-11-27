@@ -27,7 +27,7 @@ function Toast({ notice, press, onPress }: { readonly notice: Notice; readonly p
       role="status"
       onClick={onPress}
       title="Close"
-      className="relative flex w-max max-w-[calc(100%-32px)] min-h-8 cursor-pointer items-start gap-[10px] overflow-hidden rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
+      className="pointer-events-auto relative flex w-max max-w-[calc(100%-32px)] min-h-8 cursor-pointer items-start gap-[10px] overflow-hidden rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
     >
       <span className={`flex h-5 flex-none items-center ${TONE_LOOK[notice.tone]}`} data-tone={notice.tone}>
         <Icon name={notice.tone === "error" ? "x" : "clock"} size={14} />
@@ -74,7 +74,7 @@ export function RefusalStrip({ notice, press, onGone }: { readonly notice: Notic
   }, [notice, timers])
   if (notice === null) return null
   return (
-    <div data-board-refusal="" className="flex flex-none justify-center border-t border-line bg-surface py-1.5">
+    <div data-board-refusal="" className="pointer-events-none absolute inset-x-0 bottom-3 z-[var(--z-dialog)] flex justify-center">
       <Toast key={notice.words} notice={notice} press={press} onPress={onGone} />
     </div>
   )
