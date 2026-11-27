@@ -12,6 +12,10 @@ export const ALWAYS_ALLOW = "Always allow"
 
 export const REFUSE = "Refuse"
 
+const ANSWERS = [ALLOW_ONCE, ALWAYS_ALLOW, REFUSE]
+
+const RESTARTED = "Tend restarted since this call was refused, so it cannot be allowed from here: Refuse this ask, and the Tendy's next try will ask again."
+
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
 const PERSON: Hand = { kind: "person" }
@@ -74,6 +78,8 @@ const raisedAsk = (answer: Answer): AskId | null => {
   return answer.condition.on.asks[0] ?? null
 }
 
+const safetyRaised = (ask: Ask): boolean => ask.questions.length === 1 && JSON.stringify(ask.questions[0]?.options.map((option) => option.label)) === JSON.stringify(ANSWERS)
+
 const refusalOf = (answer: Answer): Refusal | null => (answer.kind === "refused" ? answer.refusal : null)
 
 export const refusalAsks = ({ world, name, raise, open, allowOnce, alwaysAllow, report }: RefusalAsksOptions): RefusalAsks => {
@@ -113,7 +119,8 @@ export const refusalAsks = ({ world, name, raise, open, allowOnce, alwaysAllow, 
     answering: async (ask, values) => {
       const one = raised.get(ask.id)
       const value = values[0] ?? ""
-      if (one === undefined || value === REFUSE) return null
+      if (value === REFUSE) return null
+      if (one === undefined) return safetyRaised(ask) ? refusal("invalid", RESTARTED) : null
       if (value !== ALLOW_ONCE && value !== ALWAYS_ALLOW) return refusal("invalid", `${value} is none of ${ALLOW_ONCE}, ${ALWAYS_ALLOW} or ${REFUSE}`)
       return allowing(one, value)
     },
