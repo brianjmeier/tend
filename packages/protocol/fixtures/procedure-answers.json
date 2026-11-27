@@ -1155,6 +1155,12 @@
     "kind": "current",
     "from": "handed",
     "notes": [],
+    "refused": [
+      {
+        "name": "toolkits/kettle.ts",
+        "why": "has the id shelf, as a toolkit of Tend's own does: give it an id of its own"
+      }
+    ],
     "folder": "/Users/you/tend-code",
     "roles": [
       "lighter"
