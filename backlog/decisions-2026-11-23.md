@@ -956,6 +956,83 @@ Plan: `backlog/kit-frame/spec.md`. Reviewed against the prototype in
 | KF-S3-5 | A part's verdict is checked once per props object. | Three checks per render. | `kit-FINAL-b.md` finding 2. | `toldIn` in `packages/kit/src/check.ts`. |
 | KF-S3-6 | On the desktop the sidebar does not fold, since the window never goes under 720. | Folding at 760. | FO14. | `NAV_AT`. |
 
+## The frame brought to the design, and its review (27 November)
+
+The fidelity passes are in `kit-FIDELITY-REPORT.md`, the phone width in
+`kit-PHONE-REPORT.md`, the review in `kit-FRAME-REVIEW.md` and its fixes
+in `kit-FIXES-REPORT.md`. Numbers in brackets are the review's findings.
+
+### Brought to the design
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| FD1 | The tab strip draws only for two or more tabs or a split. Split right and Open in its own window are jump actions as well as strip presses; the strip's gear is gone and its + is Start. | A strip always drawn. | The prototype shows none for one view. | `shell/` tab strip. |
+| FD2 | Stepping into a garden (sidebar row, plot, card, need, Path, Out, Next, Esc, the jump's ↵, a Tendy just started) replaces the garden in view in its tab; a garden already open is shown where it is. Back and Forward step in place too [5]. ⌘↵, Split right, ⌘\, a drag to a pane's edge and Open in its own window still give a second view. | A new tab beside Home on every step. | The prototype moves the one view; the strip came back on every garden. | `steppedTo` in `shell/layout.ts`. |
+| FD3 | No tab is permanent: a pane keeps at least one tab, and closing its last one or Close all leaves one tab on Home; Close others and Close to the right have no Home exception [5]. A split pane whose last tab closes is removed. | A Home tab that cannot close. | Out and the Path's Home bring Home back in place. | `shell/layout.ts`. |
+| FD4 | Home always says Automations on or off with Open settings; another garden says it only where its value differs from the garden above. | Saying it on every garden. | The app gets only the resolved value. A garden that sets the same value as its parent says nothing. | `packages/view/src/automations.ts`. |
+| FD5 | Automations and the repository presses sit in the head's right corner; the folder sits on the head's quiet line. | A row of their own. | The prototype's head. | The templates' `PageHead`. |
+| FD6 | A plot or card is itself the press. State lines are short; need lines and boxes carry the alert glyph, and only the sidebar's tree keeps the dot [25]. | An Open press on each. | The prototype. | `Plot`, `Piece`, `Need`. |
+| FD7 | Holds draws only a Tendy holding more than its role or with a listener, else nothing. Details leaves out its state word while its Tendy waits on you, and draws no state line when only the age is left. | Always a heading and "No Tendy here has a listener." | Weight for no news; Holds has no press, so nothing is lost. | `Holds`, `gardenFactsOf`. |
+| FD8 | While talk is open the bar draws no field; the panel opens with focus in its composer, and putting it away returns the field with focus. The panel hugs what it holds, up to `min(70vh, 640px)`. | Two fields. | One place to type. | `Tendy` in `parts/tendy`. |
+| FD9 | A name proposal, a deletion proposal and a waiting call are drawn in full only in their own Tendy's garden and as one need line further out. A waiting call not refused does not wait on you. | Drawing each everywhere. | No central inbox in the design. | `packages/view`. |
+| FD10 | "Start" is the only word for starting a Tendy; "spawn" is a search keyword. | Both words. | One word per act. | The jump's keywords. |
+| FD11 | Kanban columns are a plot wide, at the left; an empty one is not drawn. | Columns stretched across. | The prototype. | The kanban part. |
+| FD12 | Out is its own part. The top bar runs Path, Next, Out, Jump; the foot runs the field (at most 560 px), Start a Tendy, Stop. T opens talk; Esc goes run → talk → out. | Out inside Path. | The prototype's order. | `FRAME`. |
+| FD13 | Details, Holds and Running are kit parts fed by `gardenFactsOf`, used by the lead's and the worker's templates. | Old regions. | Region is left for the retire slice. | `packages/view`. |
+| FD14 | The seal's cut check ignores the words of a press that has no words inside. | Failing on icon presses. | Nothing is cut there. | The seal bed. |
+
+### The phone width
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| FP1 | The frame folds by its Shell's own width (`@max-[720px]/shell`); narrow, the sidebar is a sheet opened from the top bar's first press, and the dim, Esc or any press inside puts it away. | Reading the window's width or a phone flag. | One rule for any room the frame is given. | `NAV_AT` in `sidebar.tsx`. |
+| FP2 | A Sidebar in a Shell seats its folded press ("Gardens") at the start of the top bar at every width. | A press only on the phone. | Where the prototype puts it once the sidebar hides. | `parts/sidebar`. |
+| FP3 | Narrow, the Path shows only where you are; on touch no key hints are drawn. The top row is Gardens, where you are, Out; Next and Jump wrap after, so Out is never wrapped away. | A short word for Next to fit one row (ruled: not to build). | Every press keeps its whole word at 15 px. | `parts/path`, `parts/bar`. |
+| FP4 | The talk panel sits over the garden's body, bounded by the body and 70% of the screen's room, so it rises with the keyboard; only its transcript scrolls, so the composer stays at its foot. | Hung off the foot; the whole panel scrolling. | The keyboard took the composer away. | `parts/tendy/tendy.tsx`. |
+| FP5 | The frame is `frameFor(offered)`, resolved once where it is filled; the Tendy part takes `start` on or off as its last argument (kit 2). Template parts keep reading `useOffered()`. | A phone frame of its own. | A template is the daemon's text, the same for every client. | `frame.ts`. |
+| FP6 | The phone's one and beside layouts draw no pane bar. Back to the list is Out or the sheet's Home (two presses from any depth); the gear is the sheet's Settings; the title is the garden's head. Both layouts stay. | Keeping the bar. | It said again what the frame says. | `phone/`. |
+| FP7 | The phone is not offered Start a Tendy, Open terminal, Split right, Open in its own window, the folder's Change and Use the default, or Open settings for automations: the relay cannot do them. The kit, Settings (This phone), Next, Out, Jump, Path, Gardens and Theme stay. | Offering them and refusing. | A press that cannot work is not drawn. | `offered` at the root. |
+| FP8 | The phone's Settings is PageHead with This phone as a card, and no Appearance: the phone keeps no theme of its own (it follows the phone's light and dark, and a write is refused), so there is nothing on the device for Appearance to set. | Appearance as in the prototype. | It would need the daemon's settings, which the phone cannot read. | `startPhone` in `main.tsx`. |
+
+### The review's fixes
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| FX1 | A Tendy's description is drawn under overlays scoped to its garden's panel; Esc or a press on the dim puts its overlay away until the text changes [1]. It seats inert talk, Stop and Theme; only `FRAME` gets the real ones, and a description's Tendy draws no talk [18]. | The window's overlays and seats. | A Tendy must not cover or drive the frame. | `GardenOverlays` in `garden-app.tsx`. |
+| FX2 | A Decision and a Need draw only questions from the garden's own Tendy and its helpers [19]. | Any garden's questions. | As `Asks` does. | `ownAskIn`. |
+| FX3 | A description drawing one region's Page twice is refused at write, naming the region [29]. | Drawing it once. | The smaller fix, and the Tendy hears why. | `pagedTwiceIn`. |
+| FX4 | `read` returns what is shown (the template while nothing is kept) and a first write merges onto it [3]. | Reading empty. | A Tendy can see and extend its garden. | `shownOf` in the daemon. |
+| FX5 | What waits on you in the garden in view is always drawn: asks, name and deletion approvals, waiting calls, and layout proposals each with its words, Keep and Drop. Where a description has no such part, the standard one is drawn after it [2]. Proposals show only where the board has an asks region. | Trusting each description. | A description cannot drop your decisions. | `standardAfter`, `coveredBy`. |
+| FX6 | The Regions part draws every region the other parts do not cover, wrapping its old bodies [2]. | Leaving regions undrawn. | `board.add` and `board.show` keep working. | `parts/regions`. |
+| FX7 | A component with no template gets the worker's [14]; where that component lacks a region, the template leaves out that Page, so `board.blank` says no missing region. | An empty Stack ("nothing here"). | The smaller of the two. | `pagedOver` in `packages/tend/src/starts.ts`. |
+| FX8 | Names, deletions and refused calls from deeper Tendies count as needs in the sidebar's marks and Next, and only what is on you counts; "and N more inside" steps in [4]. | Asks only. | One meaning of "needs you". | `waitsOnYou`. |
+| FX9 | Esc stops a run only with a garden in view; on a page that is no garden the bar offers no talk or Stop, as on main where such pages drew no Tendy [6]. A toast owns Esc, in the capture phase, while open. | Stopping whatever runs. | Esc must act on what you see. | `garden-app.tsx`. |
+| FX10 | An arrow with nothing focused goes to the nearest stop that way in view; with none the page scrolls [9]. A Decision with no options is itself the need stop, and Next skips the garden in view [10]. | The first stop. | Where the eye already is. | `firstStop`, `nearestWaiting`. |
+| FX11 | The Decision leaves Enter on a press to the press, takes letters in the focused question, moves by arrows, says nothing twice. Next's hint is "↵ · Space"; "Done" says "gone" only once the ask has left; an answer waiting on the link never says "It has gone to X"; Take back only when the asker is a Tendy; no foot captions [7, 8, 16, 23, 24, 26]. | The first build. | As on main. | `parts/decision`. |
+| FX12 | Programs pickers at Home open Programs and accounts [11]; untouched long text writes nothing [12]; a refused MCP list says why [13]; lines wrap [15]; `onAct` is exhaustive [21]; Remove presses name their row and the MCP row is `aria-busy` [27]. | — | The review. | Settings parts. |
+| FX13 | The phone line in Settings hides only when it says "off" beside the switch; the Phone tab says "The phone appears when this machine answers." when no machine is known [27]. | Hiding more; an empty tab. | It restated only the switch. | `phone-section.tsx`. |
+| FX14 | An item's `from` stays `""` where none is known, resolved once in the Records drawer [28]. | `null`. | OpenUI refuses null for a required field. | `parts/records`. |
+| FX15 | The zone list is read when the zone pick draws, not at load [28]. | Injecting zones into the clock. | The smaller change; the phone's tests stay. | `ZonePick`. |
+| FX16 | GroupedMenu is folded into Menu, which holds presses, checked items, notes and groups [17]. | Two menus. | One part per job. | `parts/menu`. |
+| FX17 | The chrome ground is the token remap on the Shell's side and top; no part asks which ground it stands on. Open is a ghost press; plain presses there get a 1 px chrome-high border [17]. | `useGround()` in each part. | One owner for the ground. | `[data-ground="chrome"]` in `design-system.css`. |
+| FX18 | Talking, the side's turn, Stop, open and along live in the frame's state, which the keys and presses share; `reach.ts` clicks no button and reads no style [17]. The sidebar has two states, as the width gives it and turned by the person; the sheet reads the same state. Talking resets when the garden changes. | Keys pressing buttons. | One act per thing a person does. Cost: a sidebar hidden while wide shows as a sheet once its pane narrows. | `frame-state.tsx`. |
+| FX19 | Which garden is Home is resolved once in the view, by its having no parent; each tree and path line is handed its name, glyph and subject [17]. | Each part asking. | One owner. | `gardenLineOf` in `packages/view/src/fill.ts`. |
+| FX20 | Not fixed: 20 (sound), 30 (information only, ruled), 22 (put to you, below). | — | The lead's rulings. | — |
+
+### Waiting on you
+
+- **Stepping in place and no permanent Home tab** (FD2, FD3). The old
+  behaviour opened a tab per garden and kept Home's tab; you may want it
+  back.
+- **The root garden starts from `board.home` in core** [22], which sits
+  against "Home is not special".
+- **Kanban columns as workflow steps**: a column reads as a step, which
+  Tend does not define.
+- **A child's question in a sheet**, or only as a need line stepping in.
+- **The Theme press in the phone's sheet** is offered and refused when
+  pressed, since the phone follows its own light and dark. Leave it out on
+  the phone, or keep it.
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when
