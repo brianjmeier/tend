@@ -90,15 +90,21 @@ type PanelProps = ShellProps & {
   readonly onSeat: (key: string, seat: Seat) => void
 }
 
+const PAGE_PADDING = "px-6 py-5 @max-[560px]/shell:px-4"
+
+const GARDEN_SIDES = "px-8 @max-[560px]/shell:px-3.5"
+
+const GARDEN_BODY = cx(GARDEN_SIDES, "pt-[18px] pb-10 first:pt-7 @max-[560px]/shell:pb-7 @max-[560px]/shell:first:pt-[18px]")
+
 function Gone({ label, archived, onAct }: { readonly label: string; readonly archived: boolean; readonly onAct: Acts }) {
   if (!archived)
     return (
-      <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
+      <div role="tabpanel" className={cx("flex min-h-0 flex-1 items-center justify-center", PAGE_PADDING)}>
         <EmptyState icon="sprout">{label} has ended.</EmptyState>
       </div>
     )
   return (
-    <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
+    <div role="tabpanel" className={cx("flex min-h-0 flex-1 flex-col items-center justify-center gap-3", PAGE_PADDING)}>
       <EmptyState icon="sprout">{label} is no longer here. It may have been archived.</EmptyState>
       <Press kind="quiet" icon="archive" onClick={() => void onAct({ kind: "open", subject: ARCHIVE })}>
         Open the Archive
@@ -109,7 +115,7 @@ function Gone({ label, archived, onAct }: { readonly label: string; readonly arc
 
 function Where({ where }: { readonly where: ReactNode | null }) {
   if (where === null) return null
-  return <div className="flex-none px-6 pt-3">{where}</div>
+  return <div className={cx("flex-none pt-7 @max-[560px]/shell:pt-[18px]", GARDEN_SIDES)}>{where}</div>
 }
 
 function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presses, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
@@ -120,35 +126,35 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presse
   const key = tabKey(shownTab)
   if (shownTab.kind === "settings") {
     return (
-      <div role="tabpanel" aria-label="Settings" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
+      <div role="tabpanel" aria-label="Settings" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
         {settings}
       </div>
     )
   }
   if (shownTab.kind === "archive") {
     return (
-      <div role="tabpanel" aria-label="Archive" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
+      <div role="tabpanel" aria-label="Archive" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
         {archive}
       </div>
     )
   }
   if (shownTab.kind === "health") {
     return (
-      <div role="tabpanel" aria-label="Health" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
+      <div role="tabpanel" aria-label="Health" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
         {health}
       </div>
     )
   }
   if (shownTab.kind === "kit") {
     return (
-      <div role="tabpanel" aria-label="The kit" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
+      <div role="tabpanel" aria-label="The kit" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
         {kit}
       </div>
     )
   }
   if (shownTab.kind === "terminal") {
     return (
-      <div role="tabpanel" aria-label={label} className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
+      <div role="tabpanel" aria-label={label} className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
         {terminal(shownTab.tendy)}
       </div>
     )
@@ -158,7 +164,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presse
     return (
       <div role="tabpanel" aria-label={label} data-described="" className="relative flex min-h-0 flex-1 flex-col">
         <Where where={whereOf(shownTab, listing)} />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5">{described}</div>
+        <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto", GARDEN_BODY)}>{described}</div>
       </div>
     )
   const drawn = boardOf(shownTab)
@@ -167,9 +173,11 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presse
     return (
       <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
         <Where where={whereOf(shownTab, listing)} />
-        <Surfacing.Provider value={surfaces}>
-          <GardenBoard key={key} board={board} presses={presses} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} arranged={arranged} />
-        </Surfacing.Provider>
+        <div className={cx("flex min-h-0 flex-1 flex-col", GARDEN_BODY)}>
+          <Surfacing.Provider value={surfaces}>
+            <GardenBoard key={key} board={board} presses={presses} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} arranged={arranged} />
+          </Surfacing.Provider>
+        </div>
       </div>
     )
   }
@@ -177,7 +185,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presse
     shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy) ? (
       <Gone label={label} archived={offers.readArchive} onAct={presses.send} />
     ) : (
-      <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
+      <div role="tabpanel" className={cx("flex min-h-0 flex-1 items-center justify-center", PAGE_PADDING)}>
         <EmptyState icon="sprout">{label} has no board yet.</EmptyState>
       </div>
     )
