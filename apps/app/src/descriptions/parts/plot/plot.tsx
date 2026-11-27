@@ -19,7 +19,7 @@ type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose;
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
-export const whereWords = (live: Live, tendy: Tendy): string => [machineWords(live.data, tendy.machine), heardWords(live.data, tendy.machine, live.now)].filter((words) => words !== null).join(", ")
+const whereWords = (live: Live, tendy: Tendy): string => [machineWords(live.data, tendy.machine), heardWords(live.data, tendy.machine, live.now)].filter((words) => words !== null).join(", ")
 
 const grownOf = (live: Live, id: string): Grown | null => {
   const tendy = tendyIn(live.data, id)

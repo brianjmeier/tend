@@ -9,7 +9,7 @@ import { drawn, type Acting, type Told } from "../drawing"
 
 const PRESS_SHAPE = "inline-flex min-h-7.5 min-w-0 max-w-full cursor-pointer items-center gap-[7px] rounded-press border px-2.5 py-1 text-left text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
 
-export type PressLook = "plain" | "primary" | "ghost" | "toast" | "toast-quiet"
+type PressLook = "plain" | "primary" | "ghost" | "toast" | "toast-quiet"
 
 const TOAST_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-toast-focus focus-visible:outline-offset-0"
 
