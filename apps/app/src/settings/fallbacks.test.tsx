@@ -262,6 +262,16 @@ describe("a model card", () => {
     expect(card(row, O).querySelector("svg")).toBeNull()
   })
 
+  test("gives its title a line of its own, the card's full width, and draws the marks of every program serving it on the line after, wrapping", async () => {
+    const both = { ...DAILY, cards: DAILY.cards.map((one) => (one.id === "a" ? { ...one, serves: [...one.serves, DEFAULT] } : one)) }
+    await hosted(both, CAREFUL)
+    const face = card(mapRow("models", "careful"), P)
+    const title = face.querySelector("[data-card-title]") as HTMLElement
+    const marks = face.querySelector("[data-card-marks]") as HTMLElement
+    const column = title.parentElement!
+    expect([title.textContent, title.querySelector("svg"), column === marks.parentElement, column.className.includes("flex-col"), marks.querySelectorAll("svg").length, marks.className.includes("flex-wrap"), title.nextElementSibling === marks]).toEqual(["The program's default", null, true, true, 2, true, true])
+  })
+
   test("Change… picks its model and effort with the picker", async () => {
     const { view, writes } = await hosted(CAREFUL)
     await fromMenu(card(mapRow("models", "careful"), N), "Change…")
