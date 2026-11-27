@@ -111,16 +111,17 @@ const appliesToEverything = (item: FallbackItem): boolean => item.applies.kind =
 
 const appliesToGarden = (item: FallbackItem, garden: TendyId): boolean => item.applies.kind === "gardens" && item.applies.gardens.includes(garden)
 
-const nearest = <M extends FallbackItem>(maps: readonly M[], around: readonly TendyId[]): M | null => around.flatMap((garden) => maps.filter((map) => appliesToGarden(map, garden)))[0] ?? null
+const nearest = <M extends FallbackItem>(maps: readonly M[], around: readonly TendyId[], fits: (map: M) => boolean): M | null => around.flatMap((garden) => maps.filter((map) => appliesToGarden(map, garden) && fits(map)))[0] ?? null
 
 export type Serving = { readonly accounts: AccountsMap | null; readonly models: ModelsMap | null }
 
 export const servingOf = (items: readonly FallbackItem[], role: RoleId, around: readonly TendyId[], fence: Fence): Serving => {
   const accounts = items.filter(isAccounts)
   const models = items.filter(isModels)
+  const uncrossed = (map: AccountsMap): boolean => crossingOfAccounts(map, fence) === null
   return {
-    accounts: accounts.find((map) => appliesToRole(map, role)) ?? nearest(accounts, around) ?? accounts.find((map) => appliesToEverything(map) && crossingOfAccounts(map, fence) === null) ?? null,
-    models: models.find((map) => appliesToRole(map, role)) ?? nearest(models, around) ?? models.find(appliesToEverything) ?? null,
+    accounts: accounts.find((map) => appliesToRole(map, role)) ?? nearest(accounts, around, uncrossed) ?? accounts.find((map) => appliesToEverything(map) && uncrossed(map)) ?? null,
+    models: models.find((map) => appliesToRole(map, role)) ?? nearest(models, around, () => true) ?? models.find(appliesToEverything) ?? null,
   }
 }
 

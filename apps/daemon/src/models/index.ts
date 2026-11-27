@@ -248,8 +248,10 @@ export const models = (options: ModelsOptions): Models => {
   const maps = ladders
   const accountsNamed = (garden: TendyId, name: LadderName): AccountsMap | null => maps(garden).find((one): one is AccountsMap => one.kind === "accounts" && one.name === name) ?? null
 
-  const ladderOf = (garden: TendyId, role: RoleId, fence: Fence, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): Pair | null => {
-    const serving = servingOf(maps(garden), role, gardensAround(garden), fence)
+  const aroundOf = (tendy: TendyId): readonly TendyId[] => [tendy, ...gardensAround(gardenOf(tendy)).filter((one) => one !== tendy)]
+
+  const ladderOf = (garden: TendyId, around: readonly TendyId[], role: RoleId, fence: Fence, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): Pair | null => {
+    const serving = servingOf(maps(garden), role, around, fence)
     const accounts = pin === null ? serving.accounts : accountsNamed(garden, pin.ladder)
     if (accounts === null) return null
     const pinnedModels = pin === null ? null : (maps(garden).find((one): one is ModelsMap => one.kind === "models" && one.name === pin.ladder) ?? null)
@@ -262,7 +264,7 @@ export const models = (options: ModelsOptions): Models => {
       return refusing === null ? { kind: "route", route: pickedRoute(pin.route) } : { kind: "refused", refusal: refusing }
     }
     const fence = fenceOf(role)
-    const pair = ladderOf(garden, role, fence, pin)
+    const pair = ladderOf(garden, gardensAround(garden), role, fence, pin)
     const ladder = pair?.accounts ?? null
     if (pair === null || ladder === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
     const fenced = orderOf(walkOf(pair, fence, () => true), null)
@@ -305,7 +307,7 @@ export const models = (options: ModelsOptions): Models => {
     const fence = fenceOf(role)
     const garden = gardenOf(tendy)
     const on = kept(tendy).pin?.on ?? null
-    const map = on !== null && on.kind === "route" ? oneRung(on.route) : ladderOf(garden, role, fence, on)
+    const map = on !== null && on.kind === "route" ? oneRung(on.route) : ladderOf(garden, aroundOf(tendy), role, fence, on)
     return map === null ? NOWHERE(fence) : hereOnly(garden, role, walkOf(map, fence, has))
   }
 
@@ -348,7 +350,7 @@ export const models = (options: ModelsOptions): Models => {
   const unpin = async (tendy: TendyId, role: RoleId, by: Hand): Promise<Answer> => {
     const was = kept(tendy).pin
     if (was === null) return refused("invalid", `${tendy} is not pinned.`)
-    if (servingOf(maps(gardenOf(tendy)), role, gardensAround(gardenOf(tendy)), fenceOf(role)).accounts === null) {
+    if (servingOf(maps(gardenOf(tendy)), role, aroundOf(tendy), fenceOf(role)).accounts === null) {
       return refused("invalid", `${tendy} stays pinned: no ladder in this garden serves the role ${role}, so unpinned it would have no route. Name the role in a ladder under Models first, or pin it on another route.`)
     }
     await keep(tendy, (kept) => ({ ...kept, pin: null, wanted: null }))

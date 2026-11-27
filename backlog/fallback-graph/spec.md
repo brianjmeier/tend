@@ -284,12 +284,15 @@ today, nearest first):
 
 1. a map applying to the Tendy's role, wherever it is kept ("regardless of
    what garden they are on");
-2. otherwise a map applying to the nearest garden around it, the Tendy's own
-   first ("overrides apply downwards");
+2. otherwise a map applying to the nearest garden around it ("overrides
+   apply downwards"): a map applied to a garden applies to that garden's own
+   Tendy and to everything inside it, so the Tendy itself is tried first when
+   it is a garden, then the garden it stands in, then the gardens above;
 3. otherwise a map applying to everything, the nearest kept first.
 
-A role's fence still applies: a map for everything whose cards the fence
-crosses is passed over, as `servingOf` does. Safety's reviewer is a role like
+A role's fence still applies: a garden's map or a map for everything whose
+cards the fence crosses is passed over, as `servingOf` does, so a fenced role
+in a garden whose map it cannot use still gets the map for everything. Safety's reviewer is a role like
 any other here, and Fixers and Reviewers get their own maps by role; their
 accounts are setup. No map at all: as today, "no program chosen".
 
