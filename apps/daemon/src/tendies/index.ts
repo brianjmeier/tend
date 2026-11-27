@@ -1179,7 +1179,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await runs.end(entry.id, by)
       try {
         await keep(entry.id, (was) => ({ ...was, conversation: null, interrupted: false }))
-        await models.startedAnew(entry.id)
         return null
       } catch (error) {
         return refusal("unreachable", `${entry.name} did not go back to an earlier message: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
