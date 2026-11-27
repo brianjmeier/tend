@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import type { TendyId } from "../../../../packages/protocol/src/index"
+import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { homeOf, type Act, type Data } from "../../../../packages/view/src/index"
 import { Description } from "../../src/descriptions/description"
@@ -44,3 +44,9 @@ export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
 }
 
 export const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, homeIn(data))
+
+export const WREN = TendyId.spelled("t-tidal-wren")
+
+export const MOSS_GARDEN = TendyId.spelled("t-moss")
+
+export const wrenHelpsMoss = (data: Data): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, helping: ToolkitId.spelled("safety-rules") } : one)) })

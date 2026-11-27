@@ -9,13 +9,14 @@ import type { Ask, Question } from "../../../../../../packages/protocol/src/inde
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { Description } from "../../description"
 import { LiveData } from "../../live"
-import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { drawnLiveAt, MOSS_GARDEN, WREN, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
 import { Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
 const CAP = AskId.spelled("ask-cap")
 const answer = (label: string): Act => ({ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: [label] }] })
+const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, WREN)
 const DECIDES = 'root = Stack("stack", [Decision("ask-cap")])'
 
 const asking = (change: (ask: Ask) => Ask, data: Data = fixture()): Data => ({ ...data, asks: data.asks.map((one) => (one.id === CAP ? change(one) : one)) })
@@ -54,7 +55,7 @@ test("once the answer has gone, the Decision says what was answered, though the 
 test("a Decision whose description names a new ask starts afresh: what was answered or picked for the old ask is not carried to the new one", async () => {
   const acts: Act[] = []
   const tree = (text: string, data: Data) => (
-    <LiveData live={{ data, now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: (one) => void acts.push(one) }}>
+    <LiveData live={{ data, now: FIXTURE_NOW, here: WREN, act: (one) => void acts.push(one) }}>
       <Description text={text} onDo={() => {}} />
     </LiveData>
   )
@@ -78,7 +79,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
     return Promise.reject(new Error("refused"))
   }
   const view = render(
-    <LiveData live={{ data: asking(withOwnWords), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: refuse }}>
+    <LiveData live={{ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, act: refuse }}>
       <Description text={'root = Stack("stack", [Decision("ask-cap")])'} onDo={() => {}} />
     </LiveData>,
     { wrapper: Timed },
@@ -108,7 +109,7 @@ test("an answer that waits for its link is not told as gone: the Decision stays 
   const text = 'root = Stack("stack", [Decision("ask-cap")])'
   const waiting = (data: Data): Data => ({ ...data, waiting: [...data.waiting, { id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: "ask-cap" }, machine: "devbox", at: "2026-11-11T11:30:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] })
   const drawnWith = (data: Data) => (
-    <LiveData live={{ data, now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: () => Promise.resolve() }}>
+    <LiveData live={{ data, now: FIXTURE_NOW, here: WREN, act: () => Promise.resolve() }}>
       <Description text={text} onDo={() => {}} />
     </LiveData>
   )
@@ -207,8 +208,14 @@ test("in the asker's own garden the Decision says nothing the head says: no face
   expect(decision.firstElementChild!.textContent).toBe("Waits for your decisionasked 41m ago")
 })
 
-test("asked by a Tendy that is not the garden's own, the Decision says who asks", () => {
-  const { view } = drawnLiveAt(DECIDES, fixture(), TendyId.spelled("t-moss"))
+test("a Decision in a garden whose Tendy neither asked nor has the asker as its helper draws no question", () => {
+  const { view } = drawnLiveAt(DECIDES, fixture(), MOSS_GARDEN)
+  expect(view.queryByRole("radio")).toBeNull()
+  expect(view.getByText("That question is not waiting on you.")).toBeTruthy()
+})
+
+test("asked by a helper of the garden's own Tendy, the Decision says who asks", () => {
+  const { view } = drawnLiveAt(DECIDES, wrenHelpsMoss(fixture()), MOSS_GARDEN)
   const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
   expect([decision.querySelector("[data-sprite]") !== null, decision.textContent!.includes("tidal wren"), decision.textContent!.includes("asked 41m ago")]).toEqual([true, true, true])
 })

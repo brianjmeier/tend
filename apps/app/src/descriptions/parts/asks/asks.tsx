@@ -5,7 +5,7 @@ import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { tendyAsks } from "../../../../../../packages/view/src/asks"
 import type { AskView, Data } from "../../../../../../packages/view/src/index"
 import { StateDot } from "../../../kit/primitives"
-import { neededOfAsk, Reading, tendyIn, type Live } from "../../live"
+import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
 import { drawn } from "../drawing"
 import { NeedLine } from "../need/need"
@@ -16,8 +16,6 @@ type Reach = "own" | "inside"
 type Waiting = { readonly own: readonly AskView[]; readonly inside: readonly AskView[] }
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
-
-const helpersOf = (data: Data, tendy: TendyId): readonly TendyId[] => data.tendies.filter((one) => one.parent === tendy && one.helping !== null).map((one) => one.id)
 
 const insideOf = (data: Data, tendy: TendyId, skip: ReadonlySet<TendyId>): readonly TendyId[] =>
   data.tendies.filter((one) => one.parent === tendy && !skip.has(one.id)).flatMap((one) => [one.id, ...insideOf(data, one.id, skip)])

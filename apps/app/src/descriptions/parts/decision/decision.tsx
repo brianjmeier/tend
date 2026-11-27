@@ -10,7 +10,7 @@ import { FIELD } from "../../../kit/field"
 import { Loader } from "../../../kit/loader"
 import { RoleChip } from "../../../regions/role-chip"
 import { cx, Icon } from "../../../kit/icons"
-import { askIn, Reading, type Live } from "../../live"
+import { ownAskIn, Reading, type Live } from "../../live"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
@@ -22,7 +22,7 @@ type Asked = { readonly view: AskView; readonly why: string; readonly signIn: st
 type Answered = { readonly question: string; readonly words: string; readonly to: string }
 
 const askedOf = (live: Live, id: string): Asked | null => {
-  const view = askIn(live, id)
+  const view = ownAskIn(live, id)
   const ask = live.data.asks.find((one) => one.id === id)
   return view === null || ask === undefined ? null : { view, why: ask.context, signIn: askPage(ask.field) }
 }

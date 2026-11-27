@@ -1,6 +1,6 @@
 import { Need } from "../../../../../../packages/kit/src/parts/need/need"
 import { cx, Icon } from "../../../kit/icons"
-import { askIn, neededOfAsk, Reading, type Live, type Missing, type Needed } from "../../live"
+import { neededOfAsk, ownAskIn, Reading, type Live, type Missing, type Needed } from "../../live"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
@@ -70,7 +70,7 @@ export function NeedBox({ need, own, live }: { readonly need: Needed; readonly o
 }
 
 export const DrawnNeed = drawn(Need, ({ props }) => (
-  <Reading find={(live) => askIn(live, props.ask)} missing={noAsk(props.ask)}>
+  <Reading find={(live) => ownAskIn(live, props.ask)} missing={noAsk(props.ask)}>
     {(ask, live) => <NeedBox need={neededOfAsk(ask)} own={null} live={live} />}
   </Reading>
 ))

@@ -52,6 +52,14 @@ export const askIn = ({ data, now }: Live, id: string): AskView | null => {
   return ask === undefined || asker === null ? null : askViewOf(data, asker, ask, now)
 }
 
+export const helpersOf = (data: Data, tendy: TendyId): readonly TendyId[] => data.tendies.filter((one) => one.parent === tendy && one.helping !== null).map((one) => one.id)
+
+export const ownAskIn = (live: Live, id: string): AskView | null => {
+  const ask = live.data.asks.find((one) => one.id === id)
+  const own = ask !== undefined && (ask.from === live.here || helpersOf(live.data, live.here).includes(ask.from))
+  return own ? askIn(live, id) : null
+}
+
 const under = (data: Data, id: TendyId): readonly TendyId[] => [id, ...data.tendies.filter((tendy) => tendy.parent === id).flatMap((tendy) => under(data, tendy.id))]
 
 export const asksUnder = (live: Live, id: TendyId): readonly AskView[] => {

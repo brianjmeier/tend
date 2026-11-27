@@ -4,12 +4,12 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup } from "@testing-library/react"
 
 import { fixture } from "../../../../../packages/view/src/fake"
-import { drawnLive } from "../../../test-support/descriptions/seen-live"
+import { drawnLiveAt, MOSS_GARDEN, wrenHelpsMoss } from "../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
 const heightOf = (text: string): string => {
-  const { container } = drawnLive(`root = Stack("stack", [${text}])`, fixture()).view
+  const { container } = drawnLiveAt(`root = Stack("stack", [${text}])`, wrenHelpsMoss(fixture()), MOSS_GARDEN).view
   const height = (container.querySelector("[data-sprite]") as HTMLElement | null)?.style.height ?? "no sprite"
   cleanup()
   return height
