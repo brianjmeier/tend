@@ -32,5 +32,11 @@ test("Open terminal opens the Tendy's terminal", () => {
 test("a Tendy waiting on the person leaves its state word to the Decision below it", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Details("About tidal wren")])', fixture(), TendyId.spelled("t-tidal-wren"))
   const details = within(view.getByRole("region", { name: "About tidal wren" }))
-  expect([details.queryByText(/Needs you/), details.getByText(/^\d+h$/)].map((one) => one === null)).toEqual([true, false])
+  expect([details.queryByText(/Needs you/) === null, details.queryByText(/^\d+h$/) === null]).toEqual([true, true])
+})
+
+test("a Tendy waiting on the person with nothing but its age left to say draws no state line, and keeps Open terminal", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Details("About tidal wren")])', fixture(), TendyId.spelled("t-tidal-wren"))
+  const details = view.getByRole("region", { name: "About tidal wren" })
+  expect([details.querySelectorAll("p").length, within(details).getByRole("button", { name: "Open terminal" }) !== null]).toEqual([0, true])
 })
