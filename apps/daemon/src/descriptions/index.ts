@@ -20,9 +20,9 @@ export type Descriptions = {
   press(tendy: TendyId, what: string): Promise<Answer>
 }
 
-export const descriptionKey = (tendy: TendyId): PartKey => partKey(["descriptions", tendy])
+const descriptionKey = (tendy: TendyId): PartKey => partKey(["descriptions", tendy])
 
-export const describedIn = (doc: Doc, tendy: TendyId): Described => {
+const describedIn = (doc: Doc, tendy: TendyId): Described => {
   const part = doc.part(descriptionKey(tendy))
   if (part === null) return NOT_DESCRIBED
   const read = decodeWith(describedCodec, part)

@@ -17,7 +17,7 @@ import { openPicksOf, programToolsFor, programToolsOf, toolOfCall, type Holding 
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
-import { describedIn, descriptions } from "../../descriptions/index"
+import { descriptions } from "../../descriptions/index"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
 import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
@@ -206,6 +206,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
+  const describing = descriptions({ writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null) })
   const tending = await openTendies({
     world,
     machine,
@@ -230,7 +231,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     holds: () => HOLDS_NOTHING,
     readings: () => [],
     keptPrograms: () => [{ name: program.name, kind: program.kind }],
-    described: (tendy) => describedIn(writer.doc(), tendy),
+    described: describing.read,
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
@@ -247,7 +248,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
-  const describing = descriptions({ writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null) })
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch })
   const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })

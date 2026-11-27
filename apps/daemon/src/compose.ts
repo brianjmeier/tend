@@ -21,7 +21,7 @@ import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
 import { draws } from "./draws/index"
-import { describedIn, descriptions } from "./descriptions/index"
+import { descriptions } from "./descriptions/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
@@ -342,6 +342,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     answer: (tendy) => programToolsFor(registry(), roster.roster(), tendy),
   })
   await steps.next("the Tendies")
+  const describing = descriptions({ writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words) => toldByTend(tendy, words) })
   const opening = await openTendies({
     world,
     machine,
@@ -377,7 +378,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
     keptPrograms: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, kind: entry.kind })),
-    described: (tendy) => describedIn(writer.doc(), tendy),
+    described: describing.read,
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -428,11 +429,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     life: life.signal,
     report,
   })
+  const toldByTend = (tendy: TendyId, words: string): Promise<Answer> => letters.send(TEND, tendy, words, null, ABOUT_NOTHING)
   const tell = async (tendy: TendyId, words: string, key: string): Promise<void> => {
     const told = await letters.send(TEND, tendy, words, key, ABOUT_NOTHING)
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
-  const describing = descriptions({ writer, place: placeOf, touched: changes.touch, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING) })
   const waits = openWaits({ writer, clock: world.clock, link: machines.link, tell, touched: changes.touch, report })
   const askOpening = await openAsks({
     world,
@@ -460,7 +461,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
   })
   routed = following
-  const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, handedTo: (tendy) => roster.handedTo(tendy), missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), raise: (tendy, trouble) => asks.raiseAs(tendy, trouble), note: (tendy, words) => talks.note(tendy, words), report })
+  const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, handedTo: (tendy) => roster.handedTo(tendy), missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: toldByTend, raise: (tendy, trouble) => asks.raiseAs(tendy, trouble), note: (tendy, words) => talks.note(tendy, words), report })
   const releaser = releasing({
     world,
     turns: talks.events,
@@ -538,7 +539,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     owing: owed,
   })
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
   schedule = looking
   ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
   loaded.code.watch(() => looking.reload(), loading.signal)
