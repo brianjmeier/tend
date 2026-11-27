@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { z } from "zod/v4"
 
 import { KIT } from "./kit"
-import { part } from "./part"
+import { Do } from "./language"
+import { actionsOf, part, shown, words, type Control } from "./part"
 import { pressesIn } from "./presses"
 import { said } from "./said"
 import { signatureProblems } from "./signature"
@@ -38,9 +39,22 @@ describe("the kit's signatures", () => {
   })
 })
 
+describe("the word of each control that carries an action", () => {
+  test("every part names a word for each of its actions, and for nothing else", () => {
+    expect(KIT.filter((one) => JSON.stringify(Object.keys(one.controls)) !== JSON.stringify(actionsOf(one))).map((one) => one.name)).toEqual([])
+  })
+
+  test("a part that names a word for something that is not one of its actions, or leaves one of its actions unnamed, is refused when the part is defined", () => {
+    const named = (controls: Readonly<Record<string, Control>>) => () => part({ name: "Lamp", description: "A lamp.", props: z.object({ label: words, does: Do.ref }), controls: controls as never, sample: { text: "", narrow: false }, signed: [["label", 1], ["does", 1]] })
+    expect(named({})).toThrow("Lamp names the word of each of its actions (does) and nothing else")
+    expect(named({ does: shown("Light"), label: shown("Label") })).toThrow("Lamp names the word of each of its actions (does) and nothing else")
+    expect(named({ does: shown("Light") })).not.toThrow()
+  })
+})
+
 describe("what a part holds", () => {
   test("a children prop not made with holdsAny or holdsOnly is refused when the part is defined", () => {
-    const loose = () => part({ name: "Loose", description: "Holds things.", props: z.object({ children: z.array(z.any()) }), sample: { text: "", narrow: false }, signed: [["children", 1]] })
+    const loose = () => part({ name: "Loose", description: "Holds things.", props: z.object({ children: z.array(z.any()) }), controls: {}, sample: { text: "", narrow: false }, signed: [["children", 1]] })
     expect(loose).toThrow("Loose's children prop is made with holdsAny or holdsOnly")
   })
 })
