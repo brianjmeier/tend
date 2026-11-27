@@ -880,7 +880,7 @@ own). The rest are the builders' choices, taken to keep moving.
 | FB24 | The one-map shape built first on this branch is not read. | A conversion. | No release ever wrote it. | None needed. |
 | FB25 | "Stay on the fallback" stays at the reset's wake; a move counts as a retry, and past four in a turn the Tendy stays and says so. | 0.1.7, which climbed at the wake and could trade a Tendy between two overloaded accounts forever. | Both were bugs. | `routing.ts`, `tendies/routing.ts`. |
 | FB26 | Claude Code's `stop_reason: "refusal"` is a refused request. Codex reports none. | Guessing Codex's shape. | Claude Code's comes from the old adapter; Codex has no recording of one. | The adapters' `translate.ts`. |
-| FB27 | A security lock ends with the session: Start over, and going back to an earlier message, clear it, as do pin and unpin. | A lock for the Tendy's life. | Your "rest of the session"; both start a new conversation. | `Models.startedAnew`. |
+| FB27 | A security lock ends with the session: Start over clears it, as do pin and unpin. Going back to an earlier message does not clear a lock (ruled 27 November: "no, it does not."); starting over does. | A lock for the Tendy's life; going back clearing it, as built first. | Your "rest of the session", and your ruling on going back. | `Models.startedAnew`, called by Start over alone. |
 
 ### Waiting on you
 
@@ -896,8 +896,6 @@ own). The rest are the builders' choices, taken to keep moving.
 - **The restore words for conditions you did not name**: "Requests allowed
   again" (429), "Signed in again", "Usage limit restored", and "Back here
   once free again" on a card whose lines name no limit.
-- **Going back to an earlier message clears a security lock** (FB27), as
-  Start over does. It could keep the lock.
 - Picking only a model, or only an account, locking one position: not built,
   as the picker picks all three together.
 - Whether each ladder you keep reads exactly: they are in the installed app's
