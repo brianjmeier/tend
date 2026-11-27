@@ -109,11 +109,7 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
         </button>
       ) : null}
       <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-        {start ? (
-          <PressButton look="primary" glyph="sprout" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
-            <KeyHint command="start" />
-          </PressButton>
-        ) : null}
+        {start ? <StartPress parent={here.tendy.id} live={live} /> : null}
         {seats.stop === null ? null : (
           <span data-bar-stop="" className="contents">
             {seats.stop(here.tendy.id)}
@@ -124,8 +120,20 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
   )
 }
 
+function StartPress({ parent, live }: { readonly parent: Planted["id"]; readonly live: Live }) {
+  return (
+    <PressButton look="primary" glyph="sprout" word={START} onPress={() => void live.act({ kind: "spawn", parent })}>
+      <KeyHint command="start" />
+    </PressButton>
+  )
+}
+
+function OnAPage({ live, start }: { readonly live: Live; readonly start: boolean }) {
+  return <div className="flex w-full min-w-0 items-center justify-end gap-1.5">{start ? <StartPress parent={live.here} live={live} /> : null}</div>
+}
+
 export const DrawnTendy = drawn(Tendy, ({ props }) => (
   <Reading find={hereIn} missing={NOT_HERE}>
-    {(here, live) => <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} start={props.start === "on"} />}
+    {(here, live) => (live.inView.kind === "page" ? <OnAPage live={live} start={props.start === "on"} /> : <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} start={props.start === "on"} />)}
   </Reading>
 ))
