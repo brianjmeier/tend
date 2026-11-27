@@ -215,7 +215,7 @@ const pickedGarden = (): string => document.querySelector('[data-garden-picker] 
 describe("the tabs", () => {
   test("a title says Settings over the tabs Appearance, Keyboard, Programs and accounts, Machines, Phone and Home and gardens, with Appearance open", async () => {
     await page(atHome([], ALWAYS).client)
-    expect([document.querySelector("[data-settings] h2")?.textContent, tabNames(), openTab()]).toEqual(["Settings", ["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Home and gardens"], "Appearance"])
+    expect([document.querySelector("[data-settings] h1")?.textContent, tabNames(), openTab()]).toEqual(["Settings", ["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Home and gardens"], "Appearance"])
   })
 
   test("with an update port, Updates sits before Home and gardens", async () => {
@@ -274,12 +274,28 @@ describe("the tabs", () => {
     await page(atHome([], ALWAYS).client)
     expect(document.body.textContent).not.toMatch(/internal|For the whole app/)
   })
+
+  test("nothing is said twice: no group heading repeats its tab, no row says the same words twice, and no row at its default marks where it comes from", async () => {
+    const view = await shownOn("appearance", atHome([SOUND, RELEASE, PROGRAMS_DECLARED, REPOSITORY, DECISIONS], ALWAYS).client, STILL_PORT)
+    const leaves = (row: Element): readonly string[] => [...row.querySelectorAll("*")].filter((one) => one.children.length === 0 && (one.textContent ?? "").trim() !== "").map((one) => one.textContent!.trim())
+    const twice: string[] = []
+    for (const name of TABS) {
+      await press(view.getByRole("tab", { name }))
+      const headings = [...document.querySelectorAll("[data-settings] h3")].map((one) => one.textContent ?? "")
+      const rows = [...document.querySelectorAll("[data-settings-card] > div > *")]
+      twice.push(...headings.filter((heading) => heading === name).map((heading) => `${name}: heading ${heading}`))
+      twice.push(...rows.flatMap((row) => leaves(row).filter((words, at, all) => all.indexOf(words) !== at).map((words) => `${name}: ${words}`)))
+    }
+    await press(view.getByRole("tab", { name: "Home and gardens" }))
+    await waitFor(() => expect(row("agents.sound")).not.toBeNull())
+    expect([twice, row("agents.sound").querySelector("[data-source-mark]")]).toEqual([[], null])
+  })
 })
 
 describe("appearance", () => {
   test("Light, Dark and System, with the kept choice checked, and a choice paints and is kept", async () => {
     const { view, edge } = await page(atHome([], ALWAYS).client)
-    const group = view.getByRole("radiogroup", { name: "Appearance" })
+    const group = view.getByRole("radiogroup", { name: "Theme" })
     expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Light", "Dark", "System"])
     expect(view.getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true")
     await press(view.getByRole("radio", { name: "Dark" }))

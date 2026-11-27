@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_REACH, RELAY_RUN, RELAY_SHOWN, relayInstructions } from "./phone"
+import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_RUN, RELAY_SHOWN, relayInstructions } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
@@ -49,11 +49,10 @@ describe("the phone, as a machine's settings say it", () => {
 
   test("with no relay written, on or off, it says how a phone reaches the machine, that Tend runs no relay, the line the machine answers that runs one there, and https only", () => {
     const unset = (on: boolean) => phoneView({ kind: "read", shown: { ...shown(on ? { kind: "no-relay" } : { kind: "off" }, [], on), relay: "" } }, NOW).relay
-    expect([unset(true), unset(false), RELAY_REACH, RELAY_RUN, RELAY_HTTPS]).toEqual([
+    expect([unset(true), unset(false), RELAY_RUN, RELAY_HTTPS]).toEqual([
       { kind: "unset", runs: RUNS },
       { kind: "unset", runs: RUNS },
-      "A phone reaches this machine through a relay. Tend runs no relay for you.",
-      "This line runs one on this machine, with nothing else to install:",
+      "Tend runs no relay for you. This line runs one on this machine:",
       "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it.",
     ])
   })

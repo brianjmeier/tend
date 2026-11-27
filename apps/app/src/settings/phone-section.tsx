@@ -5,7 +5,7 @@ import README from "../../../relay/README.md?raw"
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
-import { phoneView, RELAY_HTTPS, RELAY_REACH, RELAY_RUN, relayInstructions, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
+import { phoneView, RELAY_HTTPS, RELAY_RUN, relayInstructions, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
 import { QrCode } from "../kit/qr-code"
 import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
@@ -18,6 +18,8 @@ import { Note } from "./note"
 import { PairingCode } from "./pairing-code"
 import { LABEL, MARK, ROW } from "./row"
 import { Switch } from "../kit/switch"
+
+export const PHONE_REACHES = "A phone reaches this machine"
 
 export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SETTING])
 
@@ -212,7 +214,6 @@ function Advice({ advice, refused, copy }: { readonly advice: RelayAdvice | null
     <div className="flex flex-col items-start gap-2 py-2">
       {why === null && advice?.kind === "unset" ? (
         <>
-          <p className={ADVICE}>{RELAY_REACH}</p>
           <p className={ADVICE}>{RELAY_RUN}</p>
           <RunsRelay runs={advice.runs} copy={copy} />
         </>
@@ -295,12 +296,12 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
     <section aria-label="The phone" data-phone={machine} className="pb-2">
-      {view.relay?.kind === "refused" ? null : <Said view={view} />}
+      {view.relay?.kind === "refused" || view.setting?.on === false ? null : <Said view={view} />}
       {view.setting === null ? null : (
         <>
           <div className={cx(ROW, "flex-wrap")}>
-            <span className={LABEL}>The phone</span>
-            <Switch label="The phone" on={view.setting.on} onFlip={(on) => void act(() => calls.write(PHONE_ON_SETTING, on ? "on" : "off"))} />
+            <span className={LABEL}>{PHONE_REACHES}</span>
+            <Switch label={PHONE_REACHES} on={view.setting.on} onFlip={(on) => void act(() => calls.write(PHONE_ON_SETTING, on ? "on" : "off"))} />
           </div>
           <Relay written={view.setting.relay} advice={view.relay} copy={calls.copy} onSave={saveRelay} />
         </>

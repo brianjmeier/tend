@@ -204,7 +204,7 @@ export function AccountsSection({ calls, machine, now, viewer }: { readonly call
           {listing.why}
         </p>
       ) : null}
-      {listing.kind === "read" && listing.programs.length === 0 ? <p className="m-0 py-3 text-meta text-muted">No program on this machine takes an account.</p> : null}
+      {listing.kind === "read" && listing.programs.length === 0 ? <p className="m-0 py-3 text-meta text-muted">No program here takes an account yet. Add one that does, such as Claude Code, under Programs, and its accounts show here.</p> : null}
       {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} clock={{ now, viewer }} calls={calls} reread={read} />) : null}
     </section>
   )

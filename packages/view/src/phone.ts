@@ -14,9 +14,7 @@ export type PhoneSwitch = { readonly on: boolean; readonly relay: string }
 
 export type RelayAdvice = { readonly kind: "unset"; readonly runs: string } | { readonly kind: "refused"; readonly why: string }
 
-export const RELAY_REACH = "A phone reaches this machine through a relay. Tend runs no relay for you."
-
-export const RELAY_RUN = "This line runs one on this machine, with nothing else to install:"
+export const RELAY_RUN = "Tend runs no relay for you. This line runs one on this machine:"
 
 export const RELAY_HTTPS = "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it."
 

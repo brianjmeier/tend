@@ -11,7 +11,7 @@ import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { PressMenu, type MenuItem } from "../kit/menu"
 import { TabsFace } from "../descriptions/parts/tabs/tabs"
-import { TitleWords } from "../descriptions/parts/title/title"
+import { PageHead } from "../descriptions/parts/head/head"
 import { FieldRow } from "../descriptions/parts/fields"
 import { Group, SettingsCard } from "./group"
 import { PROGRAMS } from "./programs"
@@ -258,11 +258,11 @@ function EverySetting({
       return (
         <SettingsCard>
           <AppearanceSection appearance={appearance} />
-          <FieldRow name="Every part of the kit">
+          <div className={ROW}>
             <Press kind="quiet" icon="shapes" onClick={onKit}>
               Every part of the kit
             </Press>
-          </FieldRow>
+          </div>
         </SettingsCard>
       )
     if (kind === "keyboard") return <KeyboardSection overlay={overlay} />
@@ -293,11 +293,11 @@ function EverySetting({
       )
     if (kind === "phone")
       return everyMachine.map((machine) => (
-        <Group key={machine.value} name={`The phone of ${machine.label}`}>
+        <Group key={machine.value} name={machine.label}>
           <Phone client={client} machine={machine.value} now={now} />
         </Group>
       ))
-    if (kind === "updates") return updates === null ? null : <Group name="Updates"><UpdateSettings port={updates} /></Group>
+    if (kind === "updates") return updates === null ? null : <SettingsCard><UpdateSettings port={updates} /></SettingsCard>
     return (
       <>
         <GardenPicker home={home} gardens={gardens} picked={picked} onPick={setPicked} />
@@ -319,7 +319,7 @@ function EverySetting({
   return (
     <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
       <div data-settings-measure="" className="flex w-full flex-col gap-4" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
-        <TitleWords words="Settings" />
+        <PageHead title="Settings" under={null} ends={null} />
         <TabsFace
           name="Settings"
           panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: <div data-settings-section={kind} className="flex min-w-0 flex-col gap-4">{drawnOf(kind)}</div> }))}

@@ -116,7 +116,7 @@ describe("every row of the inventory can be read and set through the tabs", () =
   test("each tab holds its rows of backlog/kit-frame/settings-inventory.md, each setting on one tab only, and none of the rows kept apart", async () => {
     const shown = daemon()
     const view = await open(shown.client)
-    const appearance = [view.getByRole("radiogroup", { name: "Appearance" }) !== null, view.getByRole("button", { name: "Every part of the kit" }) !== null]
+    const appearance = [view.getByRole("radiogroup", { name: "Theme" }) !== null, view.getByRole("button", { name: "Every part of the kit" }) !== null]
     await press(view.getByRole("tab", { name: "Keyboard" }))
     const keys = document.querySelectorAll("[data-key-row]").length
     const programs = await tab(view, "Programs and accounts", '[data-accounts="local"]')

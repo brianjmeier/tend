@@ -179,7 +179,7 @@ describe("the Settings tab", () => {
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
-    expect(within(panel).getByRole("radiogroup", { name: "Appearance" })).toBeDefined()
+    expect(within(panel).getByRole("radiogroup", { name: "Theme" })).toBeDefined()
     const tabs = within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").map((tab) => tab.textContent)
     fireEvent.click(within(panel).getByRole("tab", { name: "Home and gardens" }))
     await act(async () => openMenu(panel.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
