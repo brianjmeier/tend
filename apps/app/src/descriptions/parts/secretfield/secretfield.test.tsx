@@ -8,13 +8,21 @@ import { drawnPressing } from "../seen"
 
 afterEach(cleanup)
 
-const told = (): { readonly heard: [string, Done][]; readonly onDo: (pressed: Pressed) => void } => {
+const told = (): { readonly heard: [string, Done][]; readonly whole: string[]; readonly onDo: (pressed: Pressed) => void } => {
   const heard: [string, Done][] = []
-  return { heard, onDo: ({ what, done }) => heard.push([what, done]) }
+  const whole: string[] = []
+  return {
+    heard,
+    whole,
+    onDo: (pressed) => {
+      heard.push([pressed.what, pressed.done])
+      whole.push(JSON.stringify(pressed))
+    },
+  }
 }
 
-test("a SecretField never shows a secret back: it says one is kept, and a new one is typed hidden and handed on when saved", () => {
-  const { heard, onDo } = told()
+test("a SecretField never shows a secret back and never hands it on: it says one is kept, a new one is typed hidden, and saving it tells only that it was set", () => {
+  const { heard, whole, onDo } = told()
   const view = drawnPressing('root = Stack("stack", [SecretField("Key for Codex", true, @Do("codex-key"))])', onDo)
   expect(view.getByText("One is kept")).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Replace" }))
@@ -22,7 +30,7 @@ test("a SecretField never shows a secret back: it says one is kept, and a new on
   expect(box.type).toBe("password")
   fireEvent.change(box, { target: { value: "not-a-real-key" } })
   fireEvent.click(view.getByRole("button", { name: "Save" }))
-  expect(heard).toEqual([["codex-key", { kind: "set", value: "not-a-real-key" }]])
+  expect([heard, whole.some((one) => one.includes("not-a-real-key"))]).toEqual([[["codex-key", { kind: "set secret" }]], false])
   expect(view.container.textContent).not.toContain("not-a-real-key")
   expect(view.container.querySelector("input")).toBeNull()
 })
