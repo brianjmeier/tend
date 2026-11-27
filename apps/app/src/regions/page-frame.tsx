@@ -7,7 +7,7 @@ import { Press as PressButton } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import type { TellAnswer } from "../descriptions/acts"
 import { usePresses } from "../descriptions/presses"
-import { PressCard } from "./press"
+import { PressCard } from "../kit/press-card"
 import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../descriptions/starts"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
@@ -142,7 +142,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
   const reaches = body.presses.length > 0 || body.tells
   const cards = asked.flatMap((at) => {
     const press = shown[at]
-    return press === undefined ? [] : [<PressCard key={at} press={press} on={on} asks={null} />]
+    return press === undefined ? [] : [<PressCard key={at} press={press} on={on} />]
   })
   if (noted.kind === "unwritten") return null
   return (

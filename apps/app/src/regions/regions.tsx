@@ -44,7 +44,8 @@ import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
 import { usePresses } from "../descriptions/presses"
-import { DrawnPieces, PressCard } from "./press"
+import { ListRow } from "../kit/list-row"
+import { DrawnPieces } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type ListedLine } from "./lines"
 import { useListing } from "../descriptions/listing"
 
@@ -696,26 +697,18 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
 }
 
 function BoundList({ title, view }: { readonly title: string | null; readonly view: ListView }) {
+  const act = usePresses().send
+  if (view.items.length === 0) return null
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} voice="quiet" end={<span className={cx(FACT, "[overflow-wrap:anywhere]")}>{view.from}</span>} />
+      <RegionHeading title={title} count={view.items.length} voice="quiet" end={view.from === title ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${view.from}`}</span>} />
       {view.unpressed === null ? null : (
         <p data-unpressed className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">
           {view.unpressed}
         </p>
       )}
       {view.items.map((item) => (
-        <div key={item.id} data-list-row={item.id} className="grid grid-cols-[70px_minmax(0,1fr)_auto] items-baseline gap-x-2 border-t border-line py-2 text-ui">
-          <span className={FACT}>{item.id}</span>
-          <span className="[overflow-wrap:anywhere]">{item.title}</span>
-          <span className={FACT}>{item.end}</span>
-          {item.word === null ? null : <span className={cx("col-start-2 text-meta", TONE_TEXT[item.tone])}>{item.word}</span>}
-          {item.press === null ? null : (
-            <div className="col-span-3 col-start-1 pt-1">
-              <PressCard press={item.press} on={view.on} />
-            </div>
-          )}
-        </div>
+        <ListRow key={item.id} item={item} on={view.on} onOpen={(tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } })} />
       ))}
     </>
   )

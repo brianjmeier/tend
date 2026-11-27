@@ -82,6 +82,7 @@ const pressesWritten = (written: string): Presses => {
   return read.kind === "decoded" ? { kind: "presses", presses: read.value } : { kind: "refused", answer: refused("invalid", `presses is not a list of presses the page can ask for: ${read.why}`) }
 }
 
+// shortcut: the board and pr toolkits bind databases.leases themselves, so they load only beside the databases toolkit and a board locked before this keeps no Databases region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
 export const databasesOn = (row: number): Region => ({ id: "databases", title: "Databases", area: { column: 1, row, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") })
 
 export default defineToolkit({

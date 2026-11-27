@@ -1,0 +1,40 @@
+import type { TendyId } from "../../../../packages/protocol/src/index"
+import type { LineTone, ListItem, PressedOn } from "../../../../packages/view/src/index"
+import { cx, Icon } from "./icons"
+import { RowPress } from "./press-card"
+import { pressClass } from "./primitives"
+
+const FACT = "font-mono text-fact text-muted"
+
+const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber" }
+
+const OPENS = pressClass("ghost").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]").replace("text-muted", "text-ink")
+
+function Named({ item, onOpen }: { readonly item: ListItem; readonly onOpen: (tendy: TendyId) => void }) {
+  const opens = item.opens
+  if (opens === null)
+    return (
+      <>
+        <span className={FACT}>{item.id}</span>
+        <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{item.title}</span>
+      </>
+    )
+  return (
+    <button type="button" className={cx(OPENS, "-ml-2 font-semibold")} onClick={() => onOpen(opens)}>
+      <Icon name="sprout" size={14} />
+      <bdi>{item.title}</bdi>
+    </button>
+  )
+}
+
+export function ListRow({ item, on, onOpen }: { readonly item: ListItem; readonly on: PressedOn; readonly onOpen: (tendy: TendyId) => void }) {
+  const end = item.end === "" ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{item.end}</span>
+  return (
+    <div data-list-row={item.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-[7px] text-ui">
+      <Named item={item} onOpen={onOpen} />
+      {item.word === null ? null : <span className={cx("min-w-0 text-meta [overflow-wrap:anywhere]", TONE[item.tone])}>{item.word}</span>}
+      {item.address === null ? null : <span className={cx(FACT, "min-w-0 [overflow-wrap:anywhere]")}>{item.address}</span>}
+      {item.press === null ? <span className="ml-auto">{end}</span> : <RowPress press={item.press} on={on} asks={item.asks} before={end} />}
+    </div>
+  )
+}

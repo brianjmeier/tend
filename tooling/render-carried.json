@@ -25,7 +25,6 @@
     "apps/app/src/descriptions/parts/head/head.tsx -> apps/app/src/regions/role-chip.tsx",
     "apps/app/src/descriptions/parts/hold/hold.tsx -> apps/app/src/regions/role-chip.tsx",
     "apps/app/src/descriptions/parts/holds/holds.tsx -> apps/app/src/regions/role-chip.tsx",
-    "apps/app/src/descriptions/parts/listed/listed.tsx -> apps/app/src/regions/press.tsx",
     "apps/app/src/descriptions/parts/page/page.tsx -> apps/app/src/regions/regions.tsx",
     "apps/app/src/descriptions/parts/piece/piece.tsx -> apps/app/src/regions/role-chip.tsx",
     "apps/app/src/descriptions/parts/proposals/proposals.tsx -> apps/app/src/regions/regions.tsx",
