@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 
-import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, sameCredential, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, sameCredential, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
@@ -148,6 +148,26 @@ function ModelFace({ card, starts, seen }: { readonly card: ShownModel; readonly
 
 const pressedClass = (on: boolean): string => cx(pressClass(on ? "quiet" : "ghost"), on && "bg-selected")
 
+function ModelPicker({ title, seen, picker, onPicked, onClose }: { readonly title: string; readonly seen: Seen; readonly picker: PickerHost; readonly onPicked: (picked: Picked) => void; readonly onClose: () => void }) {
+  return (
+    <RoutePicker
+      title={title}
+      picks={seen.picks}
+      chosen={null}
+      ladders="none"
+      opens={OPENS_ON_ROUTE}
+      host={picker}
+      working={false}
+      onChoose={(choice) => {
+        onClose()
+        if (choice.kind === "picked") onPicked(choice.picked)
+      }}
+      onSettings={onClose}
+      onClose={onClose}
+    />
+  )
+}
+
 function Choices<T extends string>({ label, choices, words, chosen, onChoose }: { readonly label: string; readonly choices: readonly T[]; readonly words: (choice: T) => string; readonly chosen: T | null; readonly onChoose: (choice: T) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -240,19 +260,13 @@ function ServedPanel({ card, seen, picker, onServe, onDone }: { readonly card: S
   )
   const words = accountCardWords(card)
   const chooser = picking ? (
-    <RoutePicker
+    <ModelPicker
       title={`A model ${words} serves`}
-      picks={seen.picks}
-      chosen={null}
-      ladders="none"
-      opens={OPENS_ON_ROUTE}
-      host={picker}
-      working={false}
-      onChoose={(choice) => {
-        setPicking(false)
-        if (choice.kind === "picked" && choice.picked.model !== null) onServe([...card.serves, { kind: "model", model: choice.picked.model }])
+      seen={seen}
+      picker={picker}
+      onPicked={(picked) => {
+        if (picked.model !== null) onServe([...card.serves, { kind: "model", model: picked.model }])
       }}
-      onSettings={() => setPicking(false)}
       onClose={() => setPicking(false)}
     />
   ) : null
@@ -562,21 +576,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const modelAsked = (card: CardId | null): string => (card === null ? `New model on ${map.name}` : `Change ${words(card)}`)
   const modelPicker =
     pickedPanel === null ? null : (
-      <RoutePicker
-        title={modelAsked(pickedPanel.card)}
-        picks={seen.picks}
-        chosen={null}
-        ladders="none"
-        opens={OPENS_ON_ROUTE}
-        host={picker}
-        working={false}
-        onChoose={(choice) => {
-          setPanel(null)
-          if (choice.kind === "picked") modelPicked(pickedPanel.card, targetOf(choice.picked.model), choice.picked.effort)
-        }}
-        onSettings={() => setPanel(null)}
-        onClose={() => setPanel(null)}
-      />
+      <ModelPicker title={modelAsked(pickedPanel.card)} seen={seen} picker={picker} onPicked={(picked) => modelPicked(pickedPanel.card, targetOf(picked.model), picked.effort)} onClose={() => setPanel(null)} />
     )
   return (
     <li data-fallback-map={map.name} data-kind={map.kind} className="border-b border-line py-2 pl-3">
@@ -686,21 +686,7 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
           <ModelStart said={said} onPick={() => setPicking(true)} />
         )}
         {picking ? (
-          <RoutePicker
-            title={`Where the new ${MAP_KIND_WORDS[kind]} map starts`}
-            picks={seen.picks}
-            chosen={null}
-            ladders="none"
-            opens={OPENS_ON_ROUTE}
-            host={picker}
-            working={false}
-            onChoose={(choice) => {
-              setPicking(false)
-              if (choice.kind === "picked") setStart({ kind: "models", target: targetOf(choice.picked.model), effort: choice.picked.effort })
-            }}
-            onSettings={() => setPicking(false)}
-            onClose={() => setPicking(false)}
-          />
+          <ModelPicker title={`Where the new ${MAP_KIND_WORDS[kind]} map starts`} seen={seen} picker={picker} onPicked={(picked) => setStart({ kind: "models", target: targetOf(picked.model), effort: picked.effort })} onClose={() => setPicking(false)} />
         ) : null}
       </div>
       <AppliesPicker label="Where the new map applies" applies={applies} offers={offers} onChange={setApplies} />
