@@ -12,7 +12,6 @@ import { drawn } from "../drawing"
 import { NeedLine } from "../need/need"
 import { PressButton } from "../press/press"
 import { noGarden } from "../tie/tie"
-import { TitleWords } from "../title/title"
 
 const SHOWN_NEEDS = 2
 
@@ -38,7 +37,7 @@ function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Li
       <div className="flex min-w-0 items-center gap-2.5 self-stretch">
         <Sprite palette={grown.who.palette} size="garden" pose={grown.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <TitleWords words={grown.who.name} />
+          <h3 className="m-0 line-clamp-2 min-w-0 max-w-full break-words text-pane-title font-semibold text-ink">{grown.who.name}</h3>
           <RoleChip role={grown.who.role} palette={grown.who.palette} />
         </div>
       </div>

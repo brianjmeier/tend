@@ -11,7 +11,6 @@ import { drawn } from "../drawing"
 import { noTendy } from "../hold/hold"
 import { MeterBar } from "../meter/meter"
 import { PressButton } from "../press/press"
-import { TitleWords } from "../title/title"
 
 type Holder = { readonly id: TendyId; readonly who: AskWho; readonly pose: Pose }
 
@@ -27,7 +26,7 @@ function Worked({ name, holder, live, state, reference, passed, checks, held }: 
       <div className="flex min-w-0 items-start gap-2 self-stretch">
         <Sprite palette={holder.who.palette} size="mark" pose={holder.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <TitleWords words={name} />
+          <h3 className="m-0 line-clamp-3 min-w-0 max-w-full break-words text-ui font-semibold text-ink">{name}</h3>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-meta text-muted">
             <span className="truncate">{holder.who.name}</span>
             <RoleChip role={holder.who.role} palette={holder.who.palette} />
