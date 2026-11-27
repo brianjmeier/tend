@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 import { RoleId } from "../../../../packages/protocol/src/index"
+import { CallName } from "../../../../packages/tend/src/ids"
 import * as sdk from "../../../../packages/tend/src/index"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -411,6 +412,25 @@ describe("the real build", () => {
       `${join(root, "whened/toolkits/lamp.ts")}: toolkit "whened": settings[0].control.fields[0].when is missing: a field says when it applies, null for always, or the field and values it applies at, like when: { path: ["grants", "kind"], is: ["allow", "refuse"] }`,
       `${join(root, "trimmed/toolkits/lamp.ts")}: toolkit "trimmed": settings[0].control.fields[0].control.trims is missing: a text field says whether what is typed is trimmed, true for a name, an address or a path and false for a person's own words, like control: { kind: "text", trims: true }`,
     ])
+  })
+
+  test("your folder with one toolkit that does not build beside one that does: the one that builds serves its tool, and the other is listed refused by name with the build's words", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await mkdir(join(root, "mine/toolkits/lamp"), { recursive: true })
+    await writeFile(join(root, "mine/toolkits/lamp/index.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`)
+    await writeFile(join(root, "mine/toolkits/kettle.ts"), "export default defineToolkit({ id: \n")
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), { ...SDK, point: async () => [] }), async () => [join(root, "code"), join(root, "mine")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const line = loaded.code.state().folders[1]
+    const said = line?.kind === "current" ? line.refused.map((one) => [one.name, one.why.includes(`${join(root, "mine/toolkits/kettle.ts")}:`)]) : line?.why
+    expect([line?.kind, said, await loaded.code.now().tool(CallName.spelled("lamp.light"))?.call({} as never, {})]).toEqual(["current", [["toolkits/kettle.ts", true]], sdk.done("lit", true)] as never)
   })
 
   test("your folder beside the shipped one: broken, the shipped code loads and the refusal names the file and line; built, each folder keeps its own output", async () => {
