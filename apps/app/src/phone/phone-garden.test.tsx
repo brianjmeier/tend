@@ -91,12 +91,12 @@ const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`
 const settled = () => act(async () => frame())
 
 describe("the garden through the phone's door", () => {
-  test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, Use the default, Open settings, Split right or Open in its own window, while the talk field, Stop, Settings and the kit stay", async () => {
+  test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, Use the default, Open settings, Split right, Open in its own window, Stop or the theme, while the talk field, Settings and the kit stay", async () => {
     mountedOnPhone({ ...fixture(), descriptions: [] })
     await waitFor(() => expect(document.querySelector("[data-shell]")).not.toBeNull())
     await settled()
     const pressed = (name: RegExp) => body().queryAllByRole("button", { name }).length > 0
-    expect([/^Start a Tendy/, /^Open terminal/, /^Change$/, /^Use the default/, /^Open settings/, /^Split right/, /^Open in its own window/].filter(pressed).map(String)).toEqual([])
+    expect([/^Start a Tendy/, /^Open terminal/, /^Change$/, /^Use the default/, /^Open settings/, /^Split right/, /^Open in its own window/, /^Stop/, /^Light/, /^Dark/].filter(pressed).map(String)).toEqual([])
     expect([/^Say something to/, /^Settings/, /^The kit/].filter(pressed).map(String)).toEqual(["/^Say something to/", "/^Settings/", "/^The kit/"])
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true })

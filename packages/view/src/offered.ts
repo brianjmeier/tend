@@ -46,6 +46,7 @@ export const OFFERS = {
     "phone.rekey",
     "phone.revoke",
   ],
+  keepAppearance: ["settings.listHere", "settings.writeHere"],
   openFiles: ["machines.links"],
   reconnectMachines: ["machines.press"],
   openTerminals: ["terminals.open", "terminals.read", "terminals.write", "terminals.resize", "terminals.close"],

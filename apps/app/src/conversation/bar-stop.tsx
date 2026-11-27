@@ -15,5 +15,6 @@ export function BarStop({ client, tendy, working, onHeld, onRefused }: { readonl
   const word = stopper.stop.kind === "none" ? STOP : STOP_WORD[stopper.stop.kind]
   const held = !working || !offered.stopTurns || stopper.stop.kind !== "none"
   useStopAct(held ? null : stopper.press)
+  if (!offered.stopTurns) return null
   return <PressButton look="plain" glyph="square" word={word} disabled={held} onPress={stopper.press} />
 }

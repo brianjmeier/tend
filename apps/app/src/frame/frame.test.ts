@@ -16,3 +16,7 @@ test("Tend's own frame is a description the kit draws whole, whatever the client
 test("the frame offers Start a Tendy only to a client that may start one", () => {
   expect([frameFor(ON_THE_MAC).includes('Tendy("on", "on")'), frameFor(THROUGH_THE_RELAY).includes('Tendy("on", "off")')]).toEqual([true, true])
 })
+
+test("the frame offers the theme only to a client that keeps one", () => {
+  expect([frameFor(ON_THE_MAC).includes("Theme()"), frameFor(THROUGH_THE_RELAY).includes("Theme()")]).toEqual([true, false])
+})
