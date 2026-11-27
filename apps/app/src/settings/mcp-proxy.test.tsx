@@ -19,7 +19,7 @@ const HOME = TendyId.spelled("t-home")
 const LANDING = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in?code=c-1&state=s-1"
 const STRANGER = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in?code=c-9&state=s-other"
 
-const daemon = (first: readonly McpProxyServer[]) => {
+const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") => {
   let servers: readonly McpProxyServer[] = first
   const signed = new Set<string>()
   const listedHere = (): ListedSetting[] => [
@@ -47,7 +47,7 @@ const daemon = (first: readonly McpProxyServer[]) => {
         return answered({ kind: "done", done: { written: choice.id } })
       },
       "mcpProxy.tools": ({ server }) => (signed.has(server) ? answered(server === "shelves" ? MANY : TOOLS) : failed(400, "invalid", `The MCP server "${server}" is signed out on mac: sign in under MCP servers in mac's settings.`)),
-      "mcpProxy.list": () => answered(servers.map((one) => ({ ...one, pinned: [...one.pinned], signedIn: signed.has(one.name) }))),
+      "mcpProxy.list": () => (listing === "fails" ? failed(503, "unreachable", "The proxy is down.") : answered(servers.map((one) => ({ ...one, pinned: [...one.pinned], signedIn: signed.has(one.name) })))),
       "mcpProxy.signIn.begin": ({ server }) => answered({ key: `k-${server}`, url: `https://${server}.example.test/authorize?state=s-1` }),
       "mcpProxy.signIn.complete": ({ key, landing }) => {
         if (!landing.includes("state=s-1")) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That address belongs to another sign-in: press Sign in again." } })
@@ -87,15 +87,22 @@ const serverRow = (name: string): HTMLElement => document.querySelector(`[data-m
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
 describe("MCP servers in this machine's settings", () => {
+  test("a list the daemon refuses says why, and not that it is still reading", async () => {
+    const refusing = daemon([NOTES], "fails")
+    await opened(refusing.client)
+    await waitFor(() => expect(document.body.textContent).toContain("The proxy is down."))
+    expect(document.body.textContent).not.toContain("Reading the servers.")
+  })
+
   test("a server's row says its whole address and the tools pinned for it; one with none says nothing of them", async () => {
-    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }])
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }], "answers")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
     expect([within(serverRow("boards")).getByText("https://boards.example/mcp").className.includes("truncate"), within(serverRow("boards")).queryByText("pinned list_boards, open_board") !== null, serverRow("notes").textContent?.includes("pinned")]).toEqual([false, true, false])
   })
 
   test("a server says whether it is signed in, and its Sign in press takes the address the sign-in landed on, asked of the machine named", async () => {
-    const shown = daemon([NOTES])
+    const shown = daemon([NOTES], "answers")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
     expect([serverRow("notes").dataset.mcpProxySignedIn, within(serverRow("notes")).getByText("signed out").textContent]).toEqual(["no", "signed out"])
@@ -114,7 +121,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("an address from another sign-in is refused in the daemon's words, and the field stays open", async () => {
-    const shown = daemon([NOTES])
+    const shown = daemon([NOTES], "answers")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
     await press(within(serverRow("notes")).getByRole("button", { name: "Sign in" }))
@@ -128,7 +135,7 @@ describe("MCP servers in this machine's settings", () => {
   const entry = (): HTMLElement => document.querySelector("[data-mcp-proxy-servers] [data-list-entry]") as HTMLElement
 
   test("adding a server asks its name and address, trimmed as typed, and says its tools are pinned once it is added and signed in; a refused name is said on the form, and removing one writes the list without it", async () => {
-    const shown = daemon([NOTES])
+    const shown = daemon([NOTES], "answers")
     const view = await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
     await press(view.getByRole("button", { name: "Add a server" }))
@@ -153,7 +160,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("a new server saved with no address sends nothing, and its Address says so on that field", async () => {
-    const shown = daemon([NOTES])
+    const shown = daemon([NOTES], "answers")
     const view = await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
     await press(view.getByRole("button", { name: "Add a server" }))
@@ -165,7 +172,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("a signed-in server's tools are pinned from the tools it lists, with no name typed, and Save writes the server with them", async () => {
-    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }])
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }], "answers")
     shown.signed.add("notes")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
@@ -181,7 +188,7 @@ describe("MCP servers in this machine's settings", () => {
 
   test("a server with more tools than a screenful offers a filter as the folder picker does; the pinned stay listed first, and pins are kept in the order they were pinned", async () => {
     const SHELVES: McpProxyServer = { name: "shelves", url: "https://shelves.example/mcp", pinned: ["shelf_12"] }
-    const shown = daemon([SHELVES])
+    const shown = daemon([SHELVES], "answers")
     shown.signed.add("shelves")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("shelves")).not.toBeNull())
@@ -203,7 +210,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("a server with a screenful of tools or fewer has no filter", async () => {
-    const shown = daemon([NOTES])
+    const shown = daemon([NOTES], "answers")
     shown.signed.add("notes")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
@@ -213,7 +220,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("a signed-out server says in the daemon's words why it offers no tools, and a tool pinned before is still shown pinned", async () => {
-    const shown = daemon([{ ...NOTES, pinned: ["search"] }])
+    const shown = daemon([{ ...NOTES, pinned: ["search"] }], "answers")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
     await press(within(serverRow("notes")).getByRole("button", { name: "Edit" }))
@@ -223,7 +230,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("a saved server's name is shown, not typed, since its sign-in is kept by it: its address is edited and the server is written under the same name, still signed in", async () => {
-    const shown = daemon([NOTES])
+    const shown = daemon([NOTES], "answers")
     shown.signed.add("notes")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
@@ -239,7 +246,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("Escape closes a server's form and focus goes back to that server's Edit; Add a server gets it back after a cancel", async () => {
-    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }])
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }], "answers")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
     await press(within(serverRow("boards")).getByRole("button", { name: "Edit" }))
@@ -253,7 +260,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("every press in the rows carries a glyph", async () => {
-    const shown = daemon([NOTES])
+    const shown = daemon([NOTES], "answers")
     shown.signed.add("notes")
     const view = await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())

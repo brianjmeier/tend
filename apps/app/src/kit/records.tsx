@@ -27,7 +27,7 @@ export function RecordOpen({ marks, children }: { readonly marks: RecordMarks; r
   )
 }
 
-export function Records({ name, mark, head, rows, empty }: { readonly name: string; readonly mark: ReactNode; readonly head: ReactNode; readonly rows: readonly ReactNode[]; readonly empty: string }) {
+export function Records({ name, mark, head, rows, empty }: { readonly name: string; readonly mark: ReactNode; readonly head: ReactNode; readonly rows: readonly ReactNode[]; readonly empty: string | null }) {
   return (
     <div data-records="" className="flex min-w-0 flex-col">
       <div className={`${LINE} border-b border-line`}>
@@ -35,7 +35,7 @@ export function Records({ name, mark, head, rows, empty }: { readonly name: stri
         <span className="min-w-[180px] flex-1 break-words font-semibold">{name}</span>
         {head}
       </div>
-      {rows.length === 0 ? <p className="m-0 border-b border-line py-2 text-meta text-muted">{empty}</p> : null}
+      {rows.length === 0 && empty !== null ? <p className="m-0 border-b border-line py-2 text-meta text-muted">{empty}</p> : null}
       <ul aria-label={name} className="m-0 list-none p-0">
         {rows}
       </ul>

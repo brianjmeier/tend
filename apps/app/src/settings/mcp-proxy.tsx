@@ -135,6 +135,8 @@ function ServerEnds({ row, onSignIn, onSignOut, onEdit, onRemove }: { readonly r
   )
 }
 
+const emptyWords: Readonly<Record<"read" | "reading" | "refused", string | null>> = { read: "No server is added yet.", reading: "Reading the servers.", refused: null }
+
 export function McpProxyRows({ listed, state, calls, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls; readonly place: Place }) {
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [opened, setOpened] = useState<Opened>(CLOSED)
@@ -223,7 +225,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
             }
           />
         ))}
-        empty={rows.kind === "read" ? "No server is added yet." : "Reading the servers."}
+        empty={emptyWords[rows.kind]}
       />
       {rows.kind === "refused" ? (
         <p role="alert" className="m-0 py-1 pl-3 text-meta text-red">
