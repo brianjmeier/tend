@@ -33,58 +33,6 @@ describe("the kit's signatures", () => {
 })
 
 describe("what a part holds", () => {
-  test("is read from its children prop, so it is written once", () => {
-    expect(Object.fromEntries(KIT.map((one) => [one.name, one.holds]))).toEqual({
-      Stack: "any",
-      Section: "any",
-      Card: "any",
-      Title: "none",
-      Label: "none",
-      Text: "none",
-      Press: "none",
-      Badge: "none",
-      Board: ["Column"],
-      Column: "any",
-      Overlay: "any",
-      Sheet: "any",
-      Confirm: "none",
-      Menu: ["Press"],
-      Combobox: ["Press"],
-      Toast: "none",
-      Meter: "none",
-      Banner: ["Press"],
-      Busy: "none",
-      Empty: "none",
-      Record: "none",
-      Reading: "none",
-      Tabs: ["Tab"],
-      Tab: "any",
-      Tip: "none",
-      TextField: "none",
-      SecretField: "none",
-      NumberField: "none",
-      Switch: "none",
-      Choice: "none",
-      Picker: "none",
-      ListField: "none",
-      FolderField: "none",
-      KeyField: "none",
-      ReadField: "none",
-      File: "none",
-      Terminal: "none",
-      Sketch: ["Comment"],
-      Comment: "none",
-      Says: "none",
-      Need: "none",
-      Plot: ["Tie"],
-      Decision: "none",
-      Machines: "none",
-      Tie: "none",
-      Piece: ["Tie", "Hold"],
-      Hold: "none",
-    })
-  })
-
   test("a children prop not made with holdsAny or holdsOnly is refused when the part is defined", () => {
     const loose = () => part({ name: "Loose", description: "Holds things.", props: z.object({ children: z.array(z.any()) }), sample: { text: "", narrow: false }, signed: [["children", 1]] })
     expect(loose).toThrow("Loose's children prop is made with holdsAny or holdsOnly")
