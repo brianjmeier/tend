@@ -90,8 +90,9 @@ describe("the fallback maps kept", () => {
 
 describe("the maps as Settings writes them today", () => {
   test("are written, read, and walked on their lines: overloaded on the first account goes to the second", () => {
-    const accounts = { ...PAIR[0], applies: { kind: "everything" }, cards: [...PAIR[0].cards, { ...PAIR[0].cards[0]!, id: "b", program: "pi", at: { x: 184, y: 160 } }], lines: [{ from: "a", on: "overloaded", to: "b" }] }
-    const drawn = [accounts, { ...PAIR[1], applies: { kind: "everything" } }]
+    const first = PAIR[0]!
+    const accounts = { ...first, applies: { kind: "everything" }, cards: [...first.cards, { ...first.cards[0]!, id: "b", program: "pi", at: { x: 184, y: 160 } }], lines: [{ from: "a", on: "overloaded", to: "b" }] }
+    const drawn = [accounts, { ...PAIR[1]!, applies: { kind: "everything" } }]
     const read = readLadders(drawn)
     if (read.kind === "refused") throw new Error(read.why)
     const walk = walkOf(pairIn(read.maps), ANYTHING, () => true)

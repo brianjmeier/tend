@@ -1110,7 +1110,10 @@ describe("the garden shell on the daemon's data", () => {
       const listedAre = (programs: unknown, ladders: unknown): Script => ({ "settings.list": () => answered([keptAs("programs", programs), keptAs("models.ladders", ladders)]) })
       const ON = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }
       const LADDER = { name: "agents", rungs: [{ program: "claude-code", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
-      const mainOn = (program: string) => [{ name: "main", serves: ["rest"], start: "rung-1", cards: [{ id: "rung-1", route: { program, credential: { kind: "own" }, model: null, effort: null }, at: { x: 0, y: 0 } }], lines: [] }]
+      const mainOn = (program: string) => [
+        { kind: "accounts", name: "main", applies: { kind: "everything" }, start: "account-1", cards: [{ id: "account-1", program, credential: { kind: "own" }, serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } }], lines: [] },
+        { kind: "models", name: "main", applies: { kind: "everything" }, start: "model-1", cards: [{ id: "model-1", target: { kind: "default" }, effort: null, at: { x: 0, y: 0 } }], lines: [] },
+      ]
       const QUESTION = "Which programs should Tendies use?"
       const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
       const found = (adapter: string, path: string) => ({ kind: "found", adapter, called: adapter, path })

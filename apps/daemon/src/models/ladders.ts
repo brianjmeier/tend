@@ -1,4 +1,4 @@
-import { appliesClash, decodeWith, isKeptLadder, isKeptWithBack, keptFallbacksOf, keptLadderCodec, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
+import { appliesClash, decodeWith, isKeptLadder, isKeptWithBack, isMapOfAKind, keptFallbacksOf, keptLadderCodec, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
 import { CredentialName, sameRoute, type Credential } from "../../../../packages/programs/src/index"
 import { malformed, type FallbackItem, type Ladder } from "./routing"
 
@@ -39,21 +39,26 @@ export const readLadders = (value: Json): ReadLadders => {
 export const LADDERS_LIST: ListControl = {
   kind: "list",
   titledBy: "name",
-  starts: { name: "", serves: [], start: null, cards: [], lines: [] },
+  starts: { kind: "accounts", name: "", applies: { kind: "everything" }, start: null, cards: [], lines: [] },
   fields: [
     { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
+    { path: ["kind"], label: "Kind", control: { kind: "json" }, when: null },
+    { path: ["applies"], label: "Applies to", control: { kind: "json" }, when: null },
     { path: ["start"], label: "Starts on", control: { kind: "json" }, when: null },
     { path: ["cards"], label: "Cards", control: { kind: "json" }, when: null },
     { path: ["lines"], label: "Lines", control: { kind: "json" }, when: null },
-    { path: ["serves"], label: "Serves", control: { kind: "json" }, when: null },
   ],
 }
 
+const oldShape = (item: Json): string => {
+  if (isKeptLadder(item)) return "a ladder: write it as an Accounts map and a Models map"
+  if (isKeptWithBack(item)) return "a map with its way back on its lines: write it as an Accounts map and a Models map, with the restore mark on the account card"
+  return "one map of whole routes: write it as an Accounts map and a Models map"
+}
+
 export const laddersRefusal = (value: Json): string | null => {
-  const ladder = Array.isArray(value) ? value.findIndex(isKeptLadder) : -1
-  if (ladder !== -1) return `fallback map ${ladder + 1} is written as a ladder: write a map, with its start, cards and lines`
-  const backed = Array.isArray(value) ? value.findIndex(isKeptWithBack) : -1
-  if (backed !== -1) return `fallback map ${backed + 1} has a way back written on a line: draw each way back as a line of its own`
+  const old = Array.isArray(value) ? value.findIndex((item) => !isMapOfAKind(item)) : -1
+  if (Array.isArray(value) && old !== -1) return `fallback map ${old + 1} is written as ${oldShape(value[old]!)}`
   const read = readLadders(value)
   return read.kind === "refused" ? read.why : null
 }
