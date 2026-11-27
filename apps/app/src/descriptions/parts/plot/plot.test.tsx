@@ -23,11 +23,11 @@ test("a Plot shows its garden's Tendy, role, how long it has grown and where, an
   expect(seen.acts).toEqual([open("t-moss")])
 })
 
-test("a Plot has one line for each question waiting anywhere inside its garden, and pressing one opens the garden that asks", () => {
+test("a Plot has one line for each ask waiting anywhere inside its garden, naming who asks and what kind of ask without quoting it, and pressing one opens the garden that asks", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
-  fireEvent.click(plot.getByRole("button", { name: /calm moth asks: Let calm-moth run bun install\?/ }))
-  expect(plot.getByRole("button", { name: /tidal wren asks: Cap per endpoint, or per plan\?/ })).toBeTruthy()
+  fireEvent.click(plot.getByRole("button", { name: "calm moth needs a decision from you" }))
+  expect(plot.getByRole("button", { name: "tidal wren needs a decision from you" })).toBeTruthy()
   expect(seen.acts).toEqual([open("t-calm-moth")])
 })
 
@@ -36,7 +36,7 @@ test("past two waiting questions a Plot says how many more wait inside", () => {
   const [cap] = data.asks
   const more: Data = { ...data, asks: [...data.asks, { ...cap!, id: AskId.spelled("ask-more"), from: TendyId.spelled("t-dusk-otter") }] }
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', more)
-  expect(view.getAllByRole("button", { name: /asks:/ })).toHaveLength(2)
+  expect(view.getAllByRole("button", { name: /from you$/ })).toHaveLength(2)
   expect(view.getByText("and 1 more inside")).toBeTruthy()
 })
 
@@ -44,7 +44,7 @@ test("a Plot holds its Ties, and a garden with nothing waiting has no need lines
   const { view } = drawnLive('root = Stack("stack", [Plot("t-fern", [Tie("waits for the rate limiter to land", "t-reed")])])', fixture())
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Silent 18 min. Growing for 3h on Home's machine.")).toBeTruthy()
-  expect(plot.queryByRole("button", { name: /asks:/ })).toBeNull()
+  expect(plot.queryByRole("button", { name: /from you$/ })).toBeNull()
   expect(plot.getByRole("button", { name: "waits for the rate limiter to land reed" })).toBeTruthy()
 })
 
@@ -52,4 +52,15 @@ test("a Plot of a garden that is not here draws one plain line", () => {
   const { view } = drawnLive('root = Stack("stack", [Plot("t-nobody", [])])', fixture())
   expect(view.queryByRole("article")).toBeNull()
   expect(view.getByText('No garden called "t-nobody" is here.')).toBeTruthy()
+})
+
+const linesOf = (data: Data): readonly string[] =>
+  [...drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.container.querySelectorAll("article button")].map((line) => line.textContent ?? "").filter((words) => words.endsWith("you") || words.endsWith("sign in")).toSorted()
+
+test("a Plot's line for an ask with no options to pick says it has a question, and one for a secret or a sign-in says so", () => {
+  const data = fixture()
+  const [cap, gate] = data.asks
+  const asking: Data = { ...data, asks: [{ ...cap!, questions: cap!.questions.map((question) => ({ ...question, options: [], ownWords: "shown" })) }, { ...gate!, field: { kind: "secret", signIn: null } }] }
+  const signing: Data = { ...data, asks: [{ ...gate!, field: { kind: "signIn", url: "https://sign.invalid/" } }] }
+  expect([...linesOf(asking), ...linesOf(signing)]).toEqual(["calm moth needs a secret from you", "tidal wren has a question for you", "calm moth needs you to sign in"])
 })
