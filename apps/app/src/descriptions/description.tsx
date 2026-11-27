@@ -5,7 +5,7 @@ import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription,
 import { Icon } from "../kit/icons"
 import { KIT_DRAWN } from "./drawn"
 
-export type { Done, Value } from "../../../../packages/kit/src/index"
+export type { Done } from "../../../../packages/kit/src/index"
 
 function Laid({ piece }: { readonly piece: Piece }): ReactNode {
   if (piece.kind === "statement") return <code className="font-mono">{piece.text}</code>

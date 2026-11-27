@@ -100,6 +100,4 @@ const DRAWINGS = {
   Hold: DrawnHold,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
-export const DRAWN = Object.values(DRAWINGS)
-
-export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: DRAWN, actions: [Do] })
+export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })

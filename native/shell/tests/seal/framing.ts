@@ -3,6 +3,7 @@ import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
 import { Description } from "../../../../apps/app/src/descriptions/description"
+import { IN_THE_WINDOW, OverlaysIn } from "../../../../apps/app/src/descriptions/place"
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/regions/framing"
 
 const drawKit = (text: string) => {
@@ -10,7 +11,7 @@ const drawKit = (text: string) => {
   document.body.append(holder)
   const pressed: string[] = []
   const root = createRoot(holder)
-  flushSync(() => root.render(createElement(Description, { text, onDo: (what: string) => void pressed.push(what) })))
+  flushSync(() => root.render(createElement(OverlaysIn, { place: IN_THE_WINDOW }, createElement(Description, { text, onDo: (what: string) => void pressed.push(what) }))))
   holder.querySelector("button")?.click()
   return { holder, pressed }
 }
