@@ -768,6 +768,7 @@ describe("settings on the phone", () => {
       }),
     )
     expect([body().queryByRole("navigation", { name: "Settings sections" }), body().queryByText("Appearance"), body().getByRole("region", { name: "This phone" }).textContent?.includes("iPhone")]).toEqual([null, null, true])
+    expect([body().queryByRole("tab", { name: "Programs and accounts" }), body().queryByRole("region", { name: "Fallbacks" }), document.querySelector("[data-fallback-map]")]).toEqual([null, null, null])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     expect([forgot, client.calls]).toEqual([["forgot"], []])
   })
