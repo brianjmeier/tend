@@ -221,11 +221,11 @@ describe("an account card", () => {
     expect([missing.getByText("pi has not listed its models: pi is signed out") !== null, missing.getByRole("button", { name: "Choose a model…" }) !== null]).toEqual([true, true])
   })
 
-  test("Change account… offers each program's accounts to pick, never typed, and keeps what it serves", async () => {
+  test("Change account… offers each program's accounts no card of the map is on, to pick, never typed, and keeps what it serves", async () => {
     const { view, writes } = await hosted(DAILY)
     await fromMenu(card(mapRow("accounts", "daily"), D), "Change account…")
     const offered = within(view.getByRole("group", { name: `Which account ${D} becomes` }))
-    expect(offered.getAllByRole("button").map((one) => one.textContent)).toEqual(["claudeThe machine's own sign-in", "claudeaccount north", "claudeaccount south", "piThe machine's own sign-in", "pikey tag base", "pikey tag spare", "Cancel"])
+    expect(offered.getAllByRole("button").map((one) => one.textContent)).toEqual(["claudeThe machine's own sign-in", "piThe machine's own sign-in", "Cancel"])
     await press(offered.getByRole("button", { name: "pi · The machine's own sign-in" }))
     expect((last(writes)[0]!["cards"] as readonly Json[])[3]).toEqual({ ...DAILY.cards[3], credential: { kind: "own" } })
   })
@@ -399,6 +399,49 @@ describe("a map's name and what it applies to", () => {
     await press(within(mapRow("accounts", "spare")).getByRole("radio", { name: "Everything" }))
     expect(writes).toEqual([])
     await waitFor(() => expect(within(mapRow("accounts", "spare")).getByRole("alert").textContent).toBe("The Accounts maps daily and spare both apply to everything: one map of a kind applies to everything"))
+  })
+})
+
+describe("what the editor offers", () => {
+  test("Models served… cannot untick the last model a card serves", async () => {
+    const { view } = await hosted(DAILY)
+    await fromMenu(card(mapRow("accounts", "daily"), B), "Models served…")
+    const ticks = within(view.getByRole("group", { name: `Models ${B} serves` }))
+    expect([ticks.getByRole("button", { name: "Opus X" }).hasAttribute("disabled"), ticks.getByRole("button", { name: "Sonnet X" }).hasAttribute("disabled")]).toEqual([true, false])
+  })
+
+  test("a name no map can have, or one another map of its kind has, is said in words and nothing is written", async () => {
+    const { writes } = await hosted(DAILY, { ...DAILY, name: "spare", applies: { kind: "roles", roles: [] } })
+    const named = async (value: string): Promise<string> => {
+      const name = within(mapRow("accounts", "spare")).getByRole("textbox", { name: "Fallback map name" })
+      fireEvent.change(name, { target: { value } })
+      await act(async () => void fireEvent.keyDown(name, { key: "Enter" }))
+      return within(mapRow("accounts", "spare")).getByRole("alert").textContent!
+    }
+    expect([await named("work map"), await named("daily"), writes]).toEqual([
+      "\"work map\" cannot name a map: use 1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit",
+      "Another Accounts map is named daily: give each its own name",
+      [],
+    ])
+  })
+
+  test("a model and effort another card already has is said by its words and nothing is written", async () => {
+    const { view, writes } = await hosted(CAREFUL)
+    await fromMenu(card(mapRow("models", "careful"), N), "Change…")
+    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Opus X" }))
+    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "high" }))
+    expect([within(mapRow("models", "careful")).getByRole("alert").textContent, writes]).toEqual([`${M} is already a card on careful`, []])
+  })
+
+  test("a new map named as another of its kind is said in words and nothing is written", async () => {
+    const { view, writes } = await hosted(CAREFUL)
+    await press(within(view.getByRole("group", { name: "Models" })).getByRole("button", { name: "Add a Models map" }))
+    const form = within(view.getByRole("group", { name: "New Models map" }))
+    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "careful" } })
+    await press(form.getByRole("button", { name: "Choose the model it starts on" }))
+    await press(within(view.getByRole("dialog", { name: "Where the new Models map starts" })).getByRole("option", { name: "Sonnet X" }))
+    await press(form.getByRole("button", { name: "Save" }))
+    expect([form.getByRole("alert").textContent, writes]).toEqual(["Another Models map is named careful: give each its own name", []])
   })
 })
 
