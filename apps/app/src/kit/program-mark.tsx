@@ -16,6 +16,8 @@ const MARKS: ReadonlyMap<string, Mark> = new Map([
 
 export type ProgramKinds = ReadonlyMap<string, string>
 
+export const kindIn = (entries: readonly PickEntry[], program: string): string | null => entries.find((entry) => entry.name === program)?.kind ?? null
+
 export const kindsOf = (entries: readonly PickEntry[]): ProgramKinds => new Map(entries.map((entry) => [entry.name, entry.kind]))
 
 const NO_KINDS: ProgramKinds = new Map()

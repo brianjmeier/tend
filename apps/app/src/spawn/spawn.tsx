@@ -9,6 +9,7 @@ import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { Notice } from "../kit/refusal"
+import { kindIn, ProgramMark } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../settings/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
@@ -24,6 +25,8 @@ const choiceWords = (choice: RouteChoice | null, picks: Picks): string => {
   if (choice.kind === "picked") return pickedWords(choice.picked, picks.kind === "read" ? picks.pickable.entries : [])
   return choice.kind === "garden" ? "The garden's ladder" : choice.ladder
 }
+
+const choiceKind = (choice: RouteChoice | null, picks: Picks): string | null => (choice !== null && choice.kind === "picked" && picks.kind === "read" ? kindIn(picks.pickable.entries, choice.picked.program) : null)
 
 const routeOf = (choice: RouteChoice | null): Picked | null => (choice !== null && choice.kind === "picked" ? choice.picked : null)
 
@@ -161,7 +164,7 @@ export function SpawnTendyDialog({
                   className={cx(pressClass("quiet"), "w-full max-w-full", picking && "bg-selected", FOCUS_RING)}
                   onClick={() => setPicking((was) => !was)}
                 >
-                  <Icon name="program" size={14} />
+                  <ProgramMark kind={choiceKind(choice, picks)} size={14} />
                   <span className="truncate">{words}</span>
                 </button>
                 {picking ? (
