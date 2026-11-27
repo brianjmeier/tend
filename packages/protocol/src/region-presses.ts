@@ -3,7 +3,7 @@ import { componentsShown, shownRegions, troublesOf, type GardenBoard, type Liste
 import { coreSourceOf } from "./garden-starter-boards"
 import { bindsSource, givenIn, givenTo, inReadingOrder, shapeOfComponent, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
 import type { ComponentId } from "./ids"
-import { listed, readingOf, readsOf, type Reading } from "./readings"
+import { listed, readingOf, readsOf, rowsOf, type Reading } from "./readings"
 import type { Press } from "./view"
 
 export type BoardShown = { readonly board: GardenBoard; readonly troubles: readonly RegionTrouble[]; readonly components: readonly ListedComponent[]; readonly readings: readonly Reading[] }
@@ -27,7 +27,7 @@ const listedRows = (region: Region, given: Params, shown: BoardShown, within: re
   if (read === null || read.kind !== "read") return []
   const rows = decodeWith(listed, read.value)
   if (rows.kind === "refused") return []
-  return rows.value.items.flatMap((row, index) => (row.press === null ? [] : [{ within, row: index, source: region.source.name, press: row.press }]))
+  return (rowsOf(rows.value) ?? []).flatMap((row, index) => (row.press === null ? [] : [{ within, row: index, source: region.source.name, press: row.press }]))
 }
 
 const rowsWithin = (region: Region, given: Params, shown: BoardShown, within: readonly string[], through: readonly ComponentId[]): readonly RowPress[] => {

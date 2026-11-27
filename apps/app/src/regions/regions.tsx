@@ -700,6 +700,7 @@ const NOTHING_LISTED = "Nothing is listed here yet."
 
 function BoundList({ title, view }: { readonly title: string | null; readonly view: ListView }) {
   const act = usePresses().send
+  if (!view.here) return null
   return (
     <>
       <RegionHeading title={title} count={view.items.length} voice="quiet" end={view.from === title ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${view.from}`}</span>} />

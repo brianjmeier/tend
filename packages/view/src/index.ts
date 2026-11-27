@@ -203,7 +203,7 @@ export type RunningView = { readonly items: readonly RunningItem[] }
 
 export type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: LineTone; readonly press: PressShown | null; readonly address: string | null; readonly opens: TendyId | null; readonly asks: RowAsks | null }
 
-export type ListView = { readonly from: string; readonly items: readonly ListItem[]; readonly on: PressedOn; readonly unpressed: string | null }
+export type ListView = { readonly from: string; readonly items: readonly ListItem[]; readonly on: PressedOn; readonly unpressed: string | null; readonly here: boolean }
 
 export type Drawing =
   | { readonly kind: "view"; readonly pieces: readonly Piece[]; readonly on: PressedOn }

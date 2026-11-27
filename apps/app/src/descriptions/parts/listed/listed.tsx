@@ -9,6 +9,7 @@ const WORDS = { nothing: "Nothing is listed here yet.", region: "This garden has
 const noRegion = (region: string): Missing => ({ words: WORDS.region, id: region })
 
 function Rows({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
+  if (!view.here) return null
   return (
     <section aria-label={title} className="flex min-w-0 flex-col">
       <div className="flex flex-wrap items-baseline justify-between gap-2 pb-1">

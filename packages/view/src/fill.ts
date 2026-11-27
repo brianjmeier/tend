@@ -13,6 +13,7 @@ import {
   list,
   nullable,
   readingOf,
+  rowsOf,
   regionOf,
   RegionId,
   shownRegions,
@@ -387,9 +388,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (read === null || read.kind === "failed" || shapeOfComponent(region.component) !== "list") return null
     const decoded = decodeWith(listed, read.value)
     if (decoded.kind === "refused") return null
-    const items = decoded.value.items.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index), address: row.address, opens: row.opens, asks: row.asks }))
-    const unpressed = unpressedOf(read, decoded.value.items.some((row) => row.press !== null), place)
-    return { shape: "list", view: { from: decoded.value.from, items, on: place.on, unpressed } }
+    const rows = rowsOf(decoded.value)
+    const each = rows ?? []
+    const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index), address: row.address, opens: row.opens, asks: row.asks }))
+    const unpressed = unpressedOf(read, each.some((row) => row.press !== null), place)
+    return { shape: "list", view: { from: decoded.value.from, items, on: place.on, unpressed, here: rows !== null } }
   }
 
   const readTrouble = (region: Region, given: Params): string | null => {

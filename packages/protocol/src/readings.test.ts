@@ -55,7 +55,7 @@ describe("what a board reads of the sources toolkits publish", () => {
 
   test("a list a source says is not here reads as that, beside the rows of one that is", () => {
     const rows = { from: "Notes", items: [] }
-    const away = { from: "Notes", kind: "not here" }
+    const away = { from: "Notes", kind: "not here" } as const
     expect([decodeWith(listedValue, rows), decodeWith(listedValue, away)]).toEqual([{ kind: "decoded", value: rows }, { kind: "decoded", value: away }])
   })
 })

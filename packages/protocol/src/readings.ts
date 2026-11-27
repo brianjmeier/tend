@@ -47,7 +47,9 @@ export type ListedRow = {
   readonly asks: RowAsks | null
 }
 
-export type Listed = { readonly from: string; readonly items: readonly ListedRow[] }
+export type ListedRows = { readonly from: string; readonly items: readonly ListedRow[] }
+
+export type Listed = ListedRows | { readonly from: string; readonly kind: "not here" }
 
 const rowAsks = struct<RowAsks>({ question: text, says: text })
 
@@ -59,4 +61,10 @@ const withNoneLeftOut = (value: unknown): unknown => (isRecord(value) ? { ...Obj
 
 const listedRow: Decoder<ListedRow> = { decode: (value, where, refuse) => rowStruct.decode(withNoneLeftOut(value), where, refuse) }
 
-export const listed: Decoder<Listed> = struct<Listed>({ from: text, items: list(listedRow) })
+const listedRows = struct<ListedRows>({ from: text, items: list(listedRow) })
+
+const notHere = struct<Extract<Listed, { readonly kind: "not here" }>>({ from: text, kind: words(["not here"]) })
+
+export const listed: Decoder<Listed> = { decode: (value, where, refuse) => (isRecord(value) && value.kind === "not here" ? notHere.decode(value, where, refuse) : listedRows.decode(value, where, refuse)) }
+
+export const rowsOf = (value: Listed): readonly ListedRow[] | null => ("items" in value ? value.items : null)

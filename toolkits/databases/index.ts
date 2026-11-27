@@ -406,10 +406,12 @@ const addressOf = (held: Held): string | null => {
 
 const releaseAsked = (name: string): Json => ({ question: `Release ${name}'s database?`, says: `It is stopped and removed with all its data, and nothing of it is left. ${name} is not told; it asks for a new one when it needs one.` })
 
+const isHome = (tend: Tend): boolean => getTendy(tend.roster(), tend.caller.garden)?.parent === null
+
 const heldInTree = (tend: Tend): ((tendy: string) => boolean) => {
   const roster = tend.roster()
   const garden = tend.caller.garden
-  if (getTendy(roster, garden)?.parent === null) return () => true
+  if (isHome(tend)) return () => true
   const tree = new Set<string>([garden, ...treeBelow(roster, garden).map((entry) => entry.id)])
   return (tendy) => tree.has(tendy)
 }
@@ -436,6 +438,7 @@ const published = async (tend: Tend): Promise<Json> => {
         press: { label: "Release", tool: "databases.releaseFor", input: { tendy: one.tendy }, open: [], glyph: "trash" },
       }
     })
+  if (items.length === 0 && !isHome(tend)) return { from: DATABASES, kind: "not here" }
   return { from: DATABASES, items }
 }
 
