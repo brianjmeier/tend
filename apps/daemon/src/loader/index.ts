@@ -141,7 +141,9 @@ const joinedWith = async (files: World["files"], before: ReadonlyMap<string, unk
     const loaded = await loadRegistry(files, load, folders, provided)
     if (loaded.kind === "refused") return loaded
     const refused = new Map(loaded.refused.map((one) => [one.entry, one]))
-    const swaps = loaded.refused.filter((one) => one.needs === null && !needed.has(one.entry) && kept.has(one.entry) && !swapped.has(one.entry))
+    const own = loaded.refused.filter((one) => one.needs === null && !needed.has(one.entry) && kept.has(one.entry) && !swapped.has(one.entry))
+    const toolkits = own.filter((one) => one.name.startsWith("toolkits/"))
+    const swaps = toolkits.length > 0 ? toolkits : own
     for (const one of swaps) {
       swapped.set(one.entry, one.why)
       failing.delete(one.entry)
@@ -156,7 +158,7 @@ const joinedWith = async (files: World["files"], before: ReadonlyMap<string, unk
       needed.add(path)
     }
     if (swaps.length > 0 || needing.length > 0) return settle()
-    const running = [...swapped].filter(([path]) => !refused.has(path)).map(([path, why]) => ({ entry: path, name: entryName(folder.path, path), why: `${why}; ${KEPT}` }))
+    const running = [...swapped].filter(([path]) => !refused.has(path)).map(([path, why]) => ({ entry: path, name: entryName(folder.path, path), why: `${why.replace(/\.$/, "")}; ${KEPT}` }))
     const listed = [...loaded.refused.map((one) => ({ ...one, why: swapped.get(one.entry) ?? one.why })), ...running].filter((one) => one.entry.startsWith(`${folder.path}/`)).sort((a, b) => a.entry.localeCompare(b.entry))
     const served = new Map([...modules].filter(([path]) => !refused.has(path)))
     return { kind: "loaded", served: { registry: loaded.registry, from: loaded.from, modules: served }, refused: listed.map(({ name, why }) => ({ name, why })) }
