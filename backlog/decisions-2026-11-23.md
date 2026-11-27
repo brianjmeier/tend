@@ -911,6 +911,51 @@ own). The rest are the builders' choices, taken to keep moving.
   tried again at the end of every turn.
 - No demo video was recorded for the editor.
 
+## The app drawn from the kit: the frame (27 November)
+
+Plan: `backlog/kit-frame/spec.md`. Reviewed against the prototype in
+`kit-ALIGN-REVIEW.md`.
+
+### Your rulings of 27 November
+
+| # | You said | What it means for the build |
+|---|---|---|
+| FO1 | "when in doubt just migrate, only make sure you are not deleting features that are installed but not on the prototype and when in doubt ask." | What the prototype shows is migrated. Nothing installed goes. The old drawing retires only on the lead's go, on a list. |
+| FO2 | "for settings in particular I dont want to keep the current screens, they suck. I want the builder to rebuild them to look like the design + migrating the missing settings and adding the other things I asked for like the graph fallback" | Settings is rebuilt from kit parts in the prototype's tabs, every setting kept, with a seat for the fallback map built on `brian/fallback-graph`. |
+| FO3 | "oh, keyboard navigation! Is that included like on the design?" | A keys slice, right after the app reads descriptions. |
+| FO4 | "'Configuration of <agent>' is a weird screen. I would just have all that on the composer, like we do now." | No Configuration page or press. Program, model, effort, machine and repository stay on the composer. Rename, Role, Grows in, Start over, Downloads and Open terminal stay in the ⋯ menu. |
+| FO5 | "Description: all the time is a prototype artifact, not necessary to port" | No Description panel, no press for it, no D key. |
+| FO6 | "we dont need rest" | No Rest, no Wake, no Resting fold. Archive stays as it is. |
+| FO7 | "just list the garden's inside home as groups for now on the sidebar" | Each garden directly under Home is a heading in the sidebar with what grows inside it beneath. No group field and nothing to set. |
+| FO8 | "agree with your lean on the rest" | FO9 to FO14. |
+| FO9 | (lean) Keys | Single keys act only while the garden's body has focus: never in a text box, the terminal, a drawn page's frame or a menu. N goes to the next thing that needs you; comment mode on a page moves to M. Esc stops a live run first, then puts talk away, then steps out. |
+| FO10 | (lean) Home's needs | One line per need on the plot of the garden it arose in, plus Next that needs you; a need is answered where it arises. Home's region of full ask cards goes with the old drawing. The ask notices in the corner and the system notifications stay. |
+| FO11 | (lean) Call back and Take back | Call back on a started Tendy archives it, and the toast's undo restores it. Take back on an answer tells the Tendy the person withdrew it, as a message it acts on; nothing is rewound. |
+| FO12 | (lean) Starting a Tendy | The ready jobs the garden's Tendy offers sit on top; Something else opens today's fields (Machine, Runs on, Repository, Name, What it is for). The page never invents a job. |
+| FO13 | (lean) Settings the app lacks | Send needs to the phone, with When (Always, When the Mac is asleep). No daily dollar cap. |
+| FO14 | (lean) Tabs | The tab strip stays, with split panes and all their keys. Stop in the bar ends the run. The Tendy in the bar stays seated, and the desktop sidebar stays open in a 720 window. |
+
+### Decided while building
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| FR1 | Navigation is the page's own act through `Acts`. The frame's navigating parts are Tend's own live parts. | A `@Do` that navigates; a second action. | K1 keeps one action, told to a Tendy. | `apps/app/src/descriptions/live.tsx`. |
+| FR2 | `Live.here` names the garden in view. | Ids written in the frame. | The frame is the same text for every garden. | `Live` in `live.tsx`. |
+| FR3 | Shell, Sidebar and Bar place children by what they are. | Slot props. | A part holds others only through `children`. | `placedIn` in `parts/shell/shell.tsx`. |
+| FR4 | The talk panel's inside is a seat the page fills (`SeatsIn`). | Rebuilding talk from parts. | The app's `Talk` stays whole. | `apps/app/src/descriptions/seats.tsx`. |
+| FR5 | Jump opens the app's existing jump box. | A new Combobox. | Kept whole, with every action it offers. | `parts/jump/jump.tsx`. |
+| FR6 | "Internal" is where a description comes from: Tend ships it. Nothing on the page says so. | A tag in OpenUI Lang; a badge. | The language has no tags; you named the badge redundant. | — |
+| FR7 | The sidebar folds to hidden, never to a rail. | A rail of glyphs. | No glyph shows without its word. | `parts/sidebar/sidebar.tsx`. |
+| FR8 | The Plot sample's section is called "Growing here". | "Gardens". | "Gardens" is now a part, and the kit page names regions by part. | The kit's samples. |
+| FR9 | Stop in the bar is the conversation's own stop. Words it withdraws go back to that Tendy's box. | A second stop. | Neither Stop loses words. | `apps/app/src/conversation/bar-stop.tsx`. |
+| FR10 | Inside a Shell under 720 px the sidebar starts folded, by container query; the person's own Hide or Open wins. | Measuring in script. | The desktop page's floor is 720, so this is for the phone. | `NAV_AT` in `sidebar.tsx`. |
+| KF-S3-1 | The frame is a description Tend ships (`FRAME`), drawn with no Tendy behind it; its presses tell no one. | Drawing the frame in React. | The frame is made of the same parts a garden uses. | `apps/app/src/frame/frame.ts`. |
+| KF-S3-2 | Today's tabs and panes sit whole in the frame's body through `Outlet`. | Retiring them. | FO14. | `garden-app.tsx`. |
+| KF-S3-3 | A described garden is drawn in its own tab, read live with `here` = that garden; its presses go to its Tendy through `gardens.press`. | One description for the whole window. | Panes show several gardens at once. | `describedOf` in `garden-app.tsx`. |
+| KF-S3-4 | An `Outlet` in a Tendy's description seats nothing. | Refusing it at the daemon. | Otherwise a description draws the tabs that draw it, without end. | `describedOf` in `garden-app.tsx`. |
+| KF-S3-5 | A part's verdict is checked once per props object. | Three checks per render. | `kit-FINAL-b.md` finding 2. | `toldIn` in `packages/kit/src/check.ts`. |
+| KF-S3-6 | On the desktop the sidebar does not fold, since the window never goes under 720. | Folding at 760. | FO14. | `NAV_AT`. |
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when

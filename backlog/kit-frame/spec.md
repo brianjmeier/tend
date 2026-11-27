@@ -51,8 +51,10 @@ page; the frame itself is a description Tend ships.
 Tabs, split panes, beside and their keys stay: they sit inside the frame's
 body, which an `Outlet` seats. A garden in a tab is drawn from its Tendy's
 description, or, until it writes one, from a template its role ships.
-Settings is rebuilt from kit parts in the prototype's look, keeping every
-setting it has today. Nothing installed is removed: the old regions retire
+The design's keys work across it: arrows by position, single keys while
+the garden has focus, and every key the app has today. Settings is rebuilt
+from kit parts in the prototype's look, keeping every setting it has today.
+Every role in use gets a template, and a Tendy's drawn page gets a part. Nothing installed is removed: the old regions retire
 only once nothing reads them and only on the lead's go, against a list of
 what goes and what replaces each item.
 
@@ -129,26 +131,34 @@ Each ends green (types, deps, the tests it touched; from slice 3 the whole
 suite, the seal bed and the page build) and is looked at beside the
 prototype at 1440 and 380, light and dark.
 
-| # | Issue | Blocked by |
-| --- | --- | --- |
-| 1 | [Frame parts in the kit](issues/01-frame-parts.md) | |
-| 2 | [Talk as a kit part, kept whole](issues/02-talk-and-settings.md) | 1 |
-| 3 | [The app reads descriptions and sends presses](issues/03-descriptions-in-the-app.md) | 2 |
-| 4 | [Settings rebuilt in the design](issues/07-settings-rebuilt.md) | 3 |
-| 5 | [Home and a lead's garden from templates](issues/04-templates.md) | 3 |
-| 6 | [The old drawing retires](issues/05-old-drawing-retires.md) | 5, the lead's go |
-| 7 | [Phone width](issues/06-phone-width.md) | 3 |
+| # | Issue | Blocked by | Status |
+| --- | --- | --- | --- |
+| 1 | [Frame parts in the kit](issues/01-frame-parts.md) | | done |
+| 2 | [Talk as a kit part, kept whole](issues/02-talk-and-settings.md) | 1 | done |
+| 3 | [The app reads descriptions and sends presses](issues/03-descriptions-in-the-app.md) | 2 | done |
+| 4 | [Keys, as on the design](issues/08-keys.md) | 3 | |
+| 5 | [The frame's presses the prototype has](issues/09-frame-presses.md) | 4 | |
+| 6 | [Settings rebuilt in the design](issues/07-settings-rebuilt.md) | 5 | |
+| 7 | [Every role's garden from a template](issues/04-templates.md) | 6 | |
+| 8 | [The old drawing retires](issues/05-old-drawing-retires.md) | 7, the lead's go | |
+| 9 | [Phone width](issues/06-phone-width.md) | 8 | |
 
-## The owner's to decide (with my lean)
+## Ruled
 
-1. **A second action for the page** (`@Go`) so a description could navigate
-   by itself. Lean: no; navigation stays in Tend's own live parts (K1 keeps
-   one action).
-2. **The rail** (sidebar folded to glyphs). Lean: no rail; the sidebar is
-   open or hidden, so no press ever shows a glyph without its word.
-3. **Seated or standing Tendy in the bar.** Built seated (66 px), the
-   prototype's default.
-4. **A garden that writes no Shell carries on with its parent's.** Lean: yes;
-   a Tendy's description is the garden's body, the frame is Tend's.
-5. **The kit page in the installed app** (K17, still open). Lean: keep it,
-   opened from the sidebar foot.
+The owner ruled on 27 November: FO1 to FO14 in
+`backlog/decisions-2026-11-23.md` (migrate what the prototype shows and
+remove nothing installed; Settings rebuilt; keys; no Configuration page; no
+Description panel; no Rest; the gardens inside Home as the sidebar's groups;
+N, M and Esc; Home's needs as lines; Call back and Take back; ready jobs plus
+today's fields; Send needs to the phone without a dollar cap; the tab strip
+and panes stay; the Tendy seated; the sidebar open at 720). Also standing:
+no second action (`@Go`), no rail, the kit page kept from the sidebar's foot,
+a Tendy's description is the garden's body and the frame is Tend's.
+
+## Still open
+
+1. **"Starts work by itself"** from the prototype's Configuration. Today it
+   is a garden's automations, in Settings and the banner "Automations are
+   off"; lean: it stays there.
+2. **"Started from"** (which template a garden began from). Today's app has
+   no place for it; lean: a line in the Tendy's ⋯ menu header, or nowhere.
