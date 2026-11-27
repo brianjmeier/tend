@@ -81,7 +81,9 @@ type Shown = { readonly title: string; readonly body: Scripted; readonly nonce: 
 function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { readonly start: PageStart }) {
   const { ask } = usePresses()
   const asking = useRef(ask)
-  asking.current = ask
+  useLayoutEffect(() => {
+    asking.current = ask
+  })
   const frame = useRef<HTMLIFrameElement>(null)
   const [noted, setNoted] = useState<{ readonly kind: "unwritten" } | { readonly kind: "written" } | { readonly kind: "unkept"; readonly why: string }>({ kind: "unwritten" })
   const settling = useRef<(() => void) | null>(null)

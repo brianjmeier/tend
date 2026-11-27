@@ -18,16 +18,16 @@ export type FrameState = {
 
 const Held = createContext<FrameState | null>(null)
 
-const Acts = createContext<FrameActs | null>(null)
+const HeldActs = createContext<FrameActs | null>(null)
 
 export const useFrameActs = (): FrameActs => useRef<FrameActs>({ stop: null, opens: new WeakMap(), ties: new WeakMap() }).current
 
 export function FrameActsIn({ acts, children }: { readonly acts: FrameActs; readonly children: ReactNode }) {
-  return <Acts.Provider value={acts}>{children}</Acts.Provider>
+  return <HeldActs.Provider value={acts}>{children}</HeldActs.Provider>
 }
 
-const useActs = (): FrameActs => {
-  const held = useContext(Acts)
+const useHeldActs = (): FrameActs => {
+  const held = useContext(HeldActs)
   if (held === null) throw new Error("A press the keys reach is drawn outside the acts they share.")
   return held
 }
@@ -61,7 +61,7 @@ export const useFrame = (): FrameState => {
 }
 
 export const useActAt = (which: "opens" | "ties", act: () => void): ((element: HTMLElement | null) => void) => {
-  const acts = useActs()
+  const acts = useHeldActs()
   const latest = useRef(act)
   latest.current = act
   return useCallback((element: HTMLElement | null) => {
@@ -70,7 +70,7 @@ export const useActAt = (which: "opens" | "ties", act: () => void): ((element: H
 }
 
 export const useStopAct = (act: (() => void) | null): void => {
-  const acts = useActs()
+  const acts = useHeldActs()
   useEffect(() => {
     if (act === null) return
     acts.stop = act

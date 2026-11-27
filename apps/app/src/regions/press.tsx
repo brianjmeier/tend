@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import type { InputField, PressGlyph } from "../../../../packages/protocol/src/index"
 import { sentOf, type GridLine, type OpenFields, type Piece, type PressedOn, type PressShown, type Typed } from "../../../../packages/view/src/index"
@@ -24,7 +24,9 @@ type Fields = { readonly kind: "none" } | { readonly kind: "reading" } | { reado
 const useFields = (press: PressShown, on: PressedOn): Fields => {
   const { ask } = usePresses()
   const asking = useRef(ask)
-  asking.current = ask
+  useLayoutEffect(() => {
+    asking.current = ask
+  })
   const asked = press.open.length > 0
   const [fields, setFields] = useState<Fields>(asked ? { kind: "reading" } : { kind: "none" })
   const board = JSON.stringify(on.board)
