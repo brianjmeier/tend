@@ -686,6 +686,23 @@ you chose (FQ1), a review of the guard, and a whole run:
 | PG4 | The note is kept in the window's own storage, under the Tendy and region, and holds the page's whole text. | The daemon keeping it; or a short hash. | WebKit keeps that storage outside the frozen page: a test force-quits a frozen window 2 to 3 ms after the write and a new window reads the note. The test is Mac only. A note left by a crash on a board never shown again stays; a hash would make that small. | The same file. |
 | PG5 | Left for later, in `backlog/pages-off-thread/`: the page on its own thread, and five hardenings from the review. A sixth is added: the bed that proves the note survives a force quit builds its frame by hand, so it would pass with the guard's own wiring broken; only the DOM tests hold that. | Fixing them now. | Your word: "whatever comes out of that on the backlog for late". | — |
 
+## Program marks (26 and 27 November)
+
+Yours: each program's own mark beside its name everywhere, the real marks,
+drawn in the colour of the text beside them.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| PM1 | A mark is chosen by the program's kind (`claude-code`, `codex`, `pi`, `opencode`), in one module. A kind Tend has no mark for gets the plain program glyph. | Choosing by the name you gave the program. | Two programs of one kind share a mark, and a program you renamed keeps its own. A test holds the marks to the kinds the adapter registry has. | `apps/app/src/kit/program-mark.tsx`. |
+| PM2 | A Tendy's hosting answer lists the garden's programs by name and kind, and the conversation turns a name into a kind once. Both sides of a "switched program" row get their marks; a program the garden no longer keeps gets the plain glyph. | The daemon writing the kind into each stored switch row; a mark only for the program the Tendy runs on now. | No stored row changes shape, and a row looks the same wherever the Tendy runs now. | Write the kind into the row when it is made; old rows would need the plain glyph. |
+| PM3 | This moves the wire shape of `tendies.hosting`. A linked machine answers hosting only on the same build, so the devbox is updated in the same install as the Mac. | Tolerating a linked machine on an older build. | The rulings already hold every linked machine to one build (P16, Q7). The phone does not call hosting. | Make the field tolerant on read. |
+
+Known and left: an ended conversation reads no hosting, so its switch rows
+show the plain glyph. A program whose kind is edited while it runs shows the
+new kind's mark until it restarts. Where a program is named inside a
+sentence (the limit line, the commands menu's foot, a refusal) there is no
+mark.
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when
