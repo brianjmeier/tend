@@ -5,6 +5,7 @@ import { Gardens } from "./parts/gardens/gardens"
 import { Head } from "./parts/head/head"
 import { Jump } from "./parts/jump/jump"
 import { Next } from "./parts/next/next"
+import { Theme } from "./parts/theme/theme"
 import { Open } from "./parts/open/open"
 import { Outlet } from "./parts/outlet/outlet"
 import { Path } from "./parts/path/path"
@@ -59,7 +60,7 @@ import { Tip } from "./parts/tip/tip"
 import { Title } from "./parts/title/title"
 import { Toast } from "./parts/toast/toast"
 
-const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next] as const
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme] as const
 
 export type PartName = (typeof PARTS)[number]["name"]
 

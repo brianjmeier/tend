@@ -1,5 +1,7 @@
 import {
   Activity,
+  Moon,
+  Sun,
   AppWindow,
   Archive,
   ArrowRightToLine,
@@ -82,6 +84,8 @@ const ICONS = {
   square: Square,
   play: Play,
   circle: Circle,
+  moon: Moon,
+  sun: Sun,
   machine: Server,
   inbox: Inbox,
   pin: Pin,

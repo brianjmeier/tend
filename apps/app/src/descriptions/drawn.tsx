@@ -57,6 +57,7 @@ import { DrawnHead } from "./parts/head/head"
 import { DrawnTendy } from "./parts/tendy/tendy"
 import { DrawnJump } from "./parts/jump/jump"
 import { DrawnNext } from "./parts/next/next"
+import { DrawnTheme } from "./parts/theme/theme"
 import { DrawnOpen } from "./parts/open/open"
 import { DrawnOutlet } from "./parts/outlet/outlet"
 
@@ -117,6 +118,7 @@ const DRAWINGS = {
   Tendy: DrawnTendy,
   Jump: DrawnJump,
   Next: DrawnNext,
+  Theme: DrawnTheme,
   Open: DrawnOpen,
   Outlet: DrawnOutlet,
 } satisfies { readonly [N in PartName]: { readonly name: N } }

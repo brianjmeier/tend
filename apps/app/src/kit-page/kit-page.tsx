@@ -60,6 +60,7 @@ export const KIT_SEATS: Seats = {
   ),
   outlet: () => <p className="m-0 text-meta text-muted">In the app, the gardens in their tabs and panes, and Tend's own pages, sit here.</p>,
   stop: () => <PressButton look="plain" glyph="square" word="Stop" disabled={true} onPress={() => {}} />,
+  theme: () => <PressButton look="plain" glyph="moon" word="Dark" disabled={true} onPress={() => {}} />,
 }
 
 export function KitPage() {
