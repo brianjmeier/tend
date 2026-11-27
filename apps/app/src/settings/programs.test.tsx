@@ -440,6 +440,23 @@ describe("Settings › Models", () => {
     return within(view.getByRole("group", { name: "New ladder" }))
   }
 
+  test("each rung and the refusal fallback draw the mark of their program's kind before their words", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
+    await opened(shown.client)
+    await waitFor(() => expect(rungs()).toEqual(["claude · account work · Opus X · high", "work-pi · Model preview unavailable"]))
+    expect([...ladderRow("agents").querySelectorAll("[data-rung]")].map(markBeside)).toEqual([markOf("claude-code"), markOf("pi")])
+    expect(markBeside(within(ladderRow("agents")).getByRole("button", { name: /^Change the refusal fallback of agents/ }))).toBe(markOf("claude-code"))
+  })
+
+  test("the first rung of a new ladder draws the mark of its program's kind once it is picked", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    const view = await opened(shown.client)
+    const form = await addLadder(view)
+    await press(form.getByRole("button", { name: "Choose the first rung" }))
+    await press(within(view.getByRole("dialog", { name: "First rung of the new ladder" })).getByRole("option", { name: "Haiku X" }))
+    expect(markBeside(form.getByRole("button", { name: /^Change the first rung/ }))).toBe(markOf("claude-code"))
+  })
+
   test("Add asks in one form for the name, the first rung picked with the picker and the roles it serves, with the rules already on their usual choices; Save needs a name and a rung, and a refusal is said on the form", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, (choice) => (choice.id === "models.ladders" && JSON.stringify(choice.value).includes("taken") ? "two ladders are named taken: give each its own name" : null))
     const view = await opened(shown.client)
