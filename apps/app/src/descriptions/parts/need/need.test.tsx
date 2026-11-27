@@ -20,7 +20,7 @@ test("a Need for a program's ask says what is asked, not the program's title", (
   const shown = wrenHelpsMoss(fixture())
   const program = { ...shown, asks: shown.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, askedBy: "program" as const, context: "Pi asks", questions: [{ ...ask.questions[0]!, question: "Go on?" }] } : ask)) }
   const { view } = drawnLiveAt('root = Stack("stack", [Need("ask-cap")])', program, MOSS_GARDEN)
-  expect(view.getByText("tidal wren asks: Go on?")).toBeTruthy()
+  expect(view.getByText("Linden asks: Go on?")).toBeTruthy()
   expect(view.queryByText(/Pi asks/)).toBeNull()
 })
 

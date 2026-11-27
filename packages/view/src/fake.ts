@@ -111,7 +111,7 @@ const NAMED: Readonly<Record<string, string>> = {
   "t-reed": "Thistle",
   "t-still-sedge": "Alder",
   "t-pale-rush": "Tansy",
-  "t-hazel": "Heather",
+  "t-hazel": "Hazel",
 }
 
 export const standInName = (id: TendyId): string => {

@@ -149,7 +149,7 @@ describe("the board filled for Home", () => {
   test("a Gardener inside Home's garden has the home starter board, its corner Tendy talks with it where the board draws no conversation, it may spawn, and the Gardener is among the roles to pick", () => {
     const data = gardenerInsideFixture()
     const board = filled(data, opened(HAZEL))
-    expect([boardOf(data, opened(HAZEL)), board.tendy.name, board.tendy.talk, board.tendy.canSpawn, data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([startingBoard("home"), "Heather", { kind: "tendy", tendy: HAZEL }, true, true] as never)
+    expect([boardOf(data, opened(HAZEL)), board.tendy.name, board.tendy.talk, board.tendy.canSpawn, data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([startingBoard("home"), "Hazel", { kind: "tendy", tendy: HAZEL }, true, true] as never)
   })
 
   test("what stays of a deleted Tendy is said in words: nothing, its commits at the archive ref, or its checkout and why", () => {

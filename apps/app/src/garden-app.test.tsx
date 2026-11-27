@@ -658,12 +658,12 @@ describe("the garden shell on the daemon's data", () => {
 
   test("a Gardener inside Home's garden opens on the home starter board, and its corner Tendy's tray carries its own conversation", async () => {
     mountedOn({ stream: [gardenerInsideFixture()] }, openingOf([{ kind: "tendy", tendy: HAZEL }], { kind: "tendy", tendy: HAZEL }), { runs: [] })
-    const talk = await waitFor(() => body().getByRole("button", { name: "Talk to Heather" }))
+    const talk = await waitFor(() => body().getByRole("button", { name: "Talk to Hazel" }))
     await act(async () => {
       fireEvent.click(talk)
       await frame()
     })
-    expect([selected(), document.querySelector(`[data-chat-tray] [data-tray-conversation="${HAZEL}"]`) !== null]).toEqual(["Heather", true])
+    expect([selected(), document.querySelector(`[data-chat-tray] [data-tray-conversation="${HAZEL}"]`) !== null]).toEqual(["Hazel", true])
   })
 
   test("a refused Keep shows the daemon's words in the strip and leaves the row free to press again", async () => {
@@ -1989,7 +1989,7 @@ describe("the design's keys", () => {
   const FERN = TendyId.spelled("t-fern")
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const gardenOf = () => frameOf().querySelector("[data-shell-body]") as HTMLElement
-  const PLOTS = lines('root = Stack("stack", [Moss, Fern])', 'Moss = Plot("t-moss", [Tie("waits for the rate limiter to land", "t-reed")])', 'Fern = Plot("t-fern", [])')
+  const PLOTS = lines('root = Stack("stack", [moss, fern])', 'moss = Plot("t-moss", [Tie("waits for the rate limiter to land", "t-reed")])', 'fern = Plot("t-fern", [])')
   const plotted = (): Data => ({ ...fixture(), descriptions: [{ tendy: JUNIPER, text: PLOTS, kit: 1 }] })
   const pressed = async (key: string, target: Element = document.body) => act(async () => void fireEvent.keyDown(target, { key }))
   const placed = (element: Element, left: number, top: number) => {
@@ -2219,19 +2219,19 @@ describe("the design's keys", () => {
     const stopIn = () => within(frameOf().querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Stop" })
     const tree = () => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
     const intoWren = async () => {
-      fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "moss" }))
-      fireEvent.click(await waitFor(() => within(tree()).getByRole("treeitem", { name: "tidal wren" })))
+      fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+      fireEvent.click(await waitFor(() => within(tree()).getByRole("treeitem", { name: "Linden" })))
     }
     const { client } = mounted({ stream: [programAsked], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
     await intoWren()
-    await waitFor(() => expect(selected()).toBe("tidal wren"))
+    await waitFor(() => expect(selected()).toBe("Linden"))
     expect(stopIn().hasAttribute("disabled")).toBe(false)
     fireEvent.click(stopIn())
     await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: TendyId.spelled("t-tidal-wren") }]))
     cleanup()
     mounted({ stream: [fixture()], script: NO_TRANSCRIPT })
     await intoWren()
-    await waitFor(() => expect(selected()).toBe("tidal wren"))
+    await waitFor(() => expect(selected()).toBe("Linden"))
     expect(stopIn().hasAttribute("disabled")).toBe(true)
   })
 
@@ -2299,7 +2299,7 @@ describe("Tend goes to the next thing that needs you", () => {
   const tree = () => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
   const next = () => within(frameOf().querySelector("[data-shell-top]") as HTMLElement).getByRole("button", { name: "Tend" })
   const dialog = () => body().queryByRole("dialog", { name: "Tend" })
-  const PLOTS = lines('root = Stack("stack", [Moss])', 'Moss = Plot("t-moss", [])')
+  const PLOTS = lines('root = Stack("stack", [moss])', 'moss = Plot("t-moss", [])')
   const stepped = async (name: string) => fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name }))
 
   test("the press at the top goes to the first line that needs you in the garden in view", async () => {
