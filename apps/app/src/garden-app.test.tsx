@@ -1945,3 +1945,61 @@ describe("the design's keys", () => {
     expect(frameOf().querySelector("[data-side]")!.getAttribute("data-side")).toBe("by width")
   })
 })
+
+describe("next that needs you", () => {
+  const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
+  const gardenOf = () => frameOf().querySelector("[data-shell-body]") as HTMLElement
+  const tree = () => within(frameOf()).getByRole("list", { name: "Gardens" })
+  const next = () => within(frameOf().querySelector("[data-shell-top]") as HTMLElement).getByRole("button", { name: /^Next that needs you/ })
+  const dialog = () => body().queryByRole("dialog", { name: "Next that needs you" })
+  const PLOTS = lines('root = Stack("stack", [moss])', 'moss = Plot("t-moss", [])')
+  const stepped = async (name: string) => fireEvent.click(within(await waitFor(tree)).getByRole("button", { name }))
+
+  test("the press at the top goes to the first line that needs you in the garden in view", async () => {
+    mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: JUNIPER, text: PLOTS, kit: 1 }] }], script: NO_TRANSCRIPT })
+    await waitFor(() => expect(gardenOf().querySelectorAll("[data-need]").length).toBeGreaterThan(0))
+    await act(async () => void fireEvent.click(next()))
+    expect(document.activeElement).toBe(gardenOf().querySelector("[data-need]"))
+    expect(dialog()).toBeNull()
+  })
+
+  test("with nothing waiting in this garden it says where the nearest one is, and Go there opens it", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    await stepped("fern")
+    await act(async () => void fireEvent.click(next()))
+    expect(dialog()?.textContent).toContain("Nothing in this garden needs you.")
+    expect(dialog()?.textContent).toContain("The nearest other one is tidal wren's, in moss.")
+    await act(async () => void fireEvent.click(within(dialog()!).getByRole("button", { name: /^Go there/ })))
+    expect(dialog()).toBeNull()
+    expect(selected()).toBe("tidal wren")
+  })
+
+  test("Stay here, or Esc, leaves you where you are", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    await stepped("fern")
+    await act(async () => void fireEvent.keyDown(gardenOf(), { key: "n" }))
+    fireEvent.click(within(dialog()!).getByRole("button", { name: /^Stay here/ }))
+    expect(dialog()).toBeNull()
+    await act(async () => void fireEvent.keyDown(gardenOf(), { key: "n" }))
+    fireEvent.keyDown(within(dialog()!).getByRole("button", { name: /^Stay here/ }), { key: "Escape" })
+    expect(dialog()).toBeNull()
+    expect(selected()).toBe("fern")
+  })
+
+  test("a question waiting inside this garden but not drawn here opens where it was asked", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    await stepped("moss")
+    fireEvent.click(within(tree()).getByRole("button", { name: "quiet heron" }))
+    await act(async () => void fireEvent.click(next()))
+    expect(dialog()).toBeNull()
+    expect(selected()).toBe("calm moth")
+  })
+
+  test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
+    mounted({ stream: [{ ...fixture(), asks: [] }], script: NO_TRANSCRIPT })
+    await stepped("fern")
+    await act(async () => void fireEvent.click(next()))
+    expect(dialog()?.textContent).toContain("Nothing anywhere else does either.")
+    expect(within(dialog()!).queryByRole("button", { name: /^Go there/ })).toBeNull()
+  })
+})

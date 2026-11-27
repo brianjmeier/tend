@@ -56,6 +56,8 @@ import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
 import { alongFrom, focusTalk, moveFrom, nextNeedFrom, openStop, putTalkAway, stopTheRun, toggleSidebar } from "./frame/reach"
+import { nearestWaiting, type Waiting } from "./frame/next"
+import { NextDialog } from "./frame/next-dialog"
 import { dataOf, useDaemon } from "./use-daemon"
 import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
@@ -141,6 +143,10 @@ const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
 }
 
 const NOTHING_TOLD = (): void => {}
+
+type Nexting = { readonly kind: "closed" } | { readonly kind: "open"; readonly waiting: Waiting | null }
+
+const NOT_NEXTING: Nexting = { kind: "closed" }
 const SEATS_NOTHING = (): ReactNode => null
 
 const BESIDE_NARROW = "This pane is too narrow to open beside."
@@ -199,6 +205,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [starting, setStarting] = useState<TendyId | null>(null)
   const [renaming, setRenaming] = useState<TendyId | null>(null)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
+  const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING)
   const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
   const [aim, setAim] = useState<Aim | null>(null)
   const archived = useArchivedWhileOpen(client, jumping !== null && offered.readArchive)
@@ -274,6 +281,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       if (starting === null) toggle.current()
       return
     }
+    if (act.kind === "next") return nextThatNeedsYou(null)
     if (act.kind === "rename") return setRenaming(act.tendy)
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
@@ -294,7 +302,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const board = { kind: "tendy", tendy: act.tendy } as const
     if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed(act.tendy))
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
-    return client.call("boards.lock", { board }).then(changed(act.tendy))
+    if (act.kind === "lock") return client.call("boards.lock", { board }).then(changed(act.tendy))
   }
 
   const archive = (tendy: TendyId): Promise<void> => {
@@ -356,8 +364,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
   const nextThatNeedsYou = (target: EventTarget | null): void => {
     if (nextNeedFrom(target)) return
-    const elsewhere = data.asks.find((ask) => ask.from !== onScreen)
-    if (elsewhere !== undefined) gardenOpened(elsewhere.from)
+    const waiting = nearestWaiting(data, onScreen)
+    if (waiting !== null && waiting.inside) return gardenOpened(waiting.asker.id)
+    setNexting({ kind: "open", waiting })
   }
   const stepOut = (): void => {
     if (stopTheRun() || putTalkAway()) return
@@ -525,6 +534,16 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
             command(order, null)
           }}
           onClose={() => setJumping(null)}
+        />
+      )}
+      {nexting.kind === "closed" ? null : (
+        <NextDialog
+          waiting={nexting.waiting}
+          onGo={(waiting) => {
+            setNexting(NOT_NEXTING)
+            gardenOpened(waiting.asker.id)
+          }}
+          onStay={() => setNexting(NOT_NEXTING)}
         />
       )}
       {startingIn === null ? null : (
