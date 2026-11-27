@@ -46,3 +46,10 @@ test("Strips shows the repository the garden works in", () => {
   )
   expect(view.container.querySelector("[data-repository-line]")?.getAttribute("data-repository-line")).toBe("t-fern")
 })
+
+test("Strips lines up with the parts around it and draws the layout line in the leaf wash, not a warm one", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), FERN)
+  const strips = view.container.querySelector("[data-strips]")!.className.split(" ")
+  const layout = view.container.querySelector("[data-layout]")!.className
+  expect([strips.includes("-mx-2"), layout.includes("bg-accent-wash"), layout.includes("amber")]).toEqual([true, true, false])
+})

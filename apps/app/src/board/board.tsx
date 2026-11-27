@@ -114,9 +114,9 @@ export function Proposed({ proposal, kept, keep, drop }: { readonly proposal: Pr
 
 export function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly count: number; readonly act: Acts }) {
   return (
-    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-amber-wash pl-4 pr-[6px] touch:h-auto touch:flex-wrap touch:py-1" data-layout="changes">
-      <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-meta text-amber">
-        <span aria-hidden="true" className="inline-block size-1.5 flex-none rounded-full bg-amber" />
+    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px] touch:h-auto touch:flex-wrap touch:py-1" data-layout="changes">
+      <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-meta text-ink">
+        <span aria-hidden="true" className="inline-block size-1.5 flex-none rounded-full bg-accent" />
         {`${count} ${count === 1 ? "change" : "changes"} to this layout`}
       </span>
       <span className="flex-1" />

@@ -11,7 +11,7 @@ const NOT_HERE = { words: "The garden in view is not here.", id: null }
 function Lines({ board, live }: { readonly board: Board; readonly live: Live }) {
   const offers = useOffered()
   return (
-    <div data-strips="" className="flex min-w-0 flex-col">
+    <div data-strips="" className="-mx-2 -mt-2 flex min-w-0 flex-col empty:hidden">
       {board.layout.kind === "changes" && offers.arrangeBoards ? <LayoutChanges of={board.of} count={board.layout.count} act={live.act} /> : null}
       {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={offers.readSettings ? live.act : null} overTalk={false} />}
       {board.repository !== null && offers.readSettings ? <RepositoryLine line={board.repository} /> : null}
