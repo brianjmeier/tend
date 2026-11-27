@@ -39,6 +39,20 @@ const listed = (view: ListView, script: Script) => {
 
 const buttonNamed = (shownOn: HTMLElement, label: string): HTMLButtonElement => [...shownOn.querySelectorAll("button")].find((one) => one.textContent === label)!
 
+describe("a list a toolkit's source reads", () => {
+  test("with no rows draws nothing: no heading, no count and no source", () => {
+    const shownOn = listed(listOf([]), {})
+    expect(shownOn.textContent).toBe("")
+  })
+
+  test("names its source by the toolkit's name, and not at all when that name is the list's title", () => {
+    const named = listed({ ...listOf([{ id: "#9", press: null }]), from: "Pull requests" }, {}).textContent ?? ""
+    cleanup()
+    const titled = listed({ ...listOf([{ id: "#9", press: null }]), from: "Waiting on a review" }, {}).textContent ?? ""
+    expect([named.includes("from Pull requests"), titled.split("Waiting on a review").length - 1]).toEqual([true, 1])
+  })
+})
+
 describe("a press on a row of a list a toolkit's source reads", () => {
   test("shows the source's label and under it, in Tend's words, the tool and the input it runs; a row with no press shows none", () => {
     const shownOn = listed(listOf([{ id: "#12", press: opening(12) }, { id: "#9", press: null }, { id: "#14", press: opening(14) }]), {})

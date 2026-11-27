@@ -26,9 +26,9 @@ const look = async (g: Garden, shown: Pull): Promise<Json> => {
   return g.published(`pr.${LANDABLE}`)
 }
 
-const line = (version: number): Json => ({ from: "pr", items: [{ id: "o/r#1", title: "PR 1", end: head(1, version).slice(0, 7), word: BAR_WORDS, tone: "ok" }] })
+const line = (version: number): Json => ({ from: "Pull requests", items: [{ id: "o/r#1", title: "PR 1", end: head(1, version).slice(0, 7), word: BAR_WORDS, tone: "ok" }] })
 
-const NONE: Json = { from: "pr", items: [] }
+const NONE: Json = { from: "Pull requests", items: [] }
 
 const pushed = (version: number, approved: boolean): Pull => ({
   ...pull(1, version),

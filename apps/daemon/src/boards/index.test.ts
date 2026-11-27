@@ -530,7 +530,7 @@ describe("a region of a source or a component that takes parameters", () => {
 
 describe("the stock board a Fixer gets", () => {
   const ROOT = resolve(import.meta.dir, "../../../..")
-  const MAY_MERGE = { from: "pr", items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "every gate and merge rule holds at this head: it may merge", tone: "ok" as const }] }
+  const MAY_MERGE = { from: "Pull requests", items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "every gate and merge rule holds at this head: it may merge", tone: "ok" as const }] }
 
   test("shows the pull requests at their bar as pr lists them, with nothing set by the person", async () => {
     const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])

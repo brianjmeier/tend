@@ -22,11 +22,19 @@ const unpressed = (data: Data): Data => {
   return homeReading(data, { from: value.from, items: value.items.map((item) => ({ ...item, press: null })) })
 }
 
-test("Listed draws the rows a toolkit publishes for that region, under the region's title and who sends them, each whole: a row about a Tendy is named by it, with where it is reached", () => {
+test("Listed draws the rows a toolkit publishes for that region under the region's title, each whole on one line: the Tendy it is about, its state, where it is reached, then what it needs", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture()))
   expect(view.getByRole("heading", { name: "Databases" })).toBeTruthy()
-  expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["mossdbready127.0.0.1:54322", "fernauthwaiting for room: 8 of 8 are running"])
-  expect(view.getByText("from databases")).toBeTruthy()
+  expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["mossready127.0.0.1:54322database only", "fernwaiting for room: 8 of 8 are runningdatabase, API and sign-in"])
+})
+
+test("a list's source is not named again when its toolkit's name is the list's title, and is named by that name when it is not", () => {
+  const same = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture())).view
+  const sameSaid = same.container.querySelector("section")?.textContent ?? ""
+  cleanup()
+  const value = LEASES_VALUE as { readonly items: readonly Record<string, Json>[] }
+  const other = drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "Pull requests", items: value.items.map((item) => ({ ...item, press: null })) })).view
+  expect([sameSaid.split("Databases").length - 1, sameSaid.includes("from"), other.getByText("from Pull requests") !== null]).toEqual([1, false, true])
 })
 
 test("pressing the Tendy a row is about opens that Tendy", () => {
@@ -36,7 +44,7 @@ test("pressing the Tendy a row is about opens that Tendy", () => {
 })
 
 test("Listed of a region whose toolkit lists nothing draws nothing", () => {
-  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "databases", items: [] }))
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "Databases", items: [] }))
   expect([view.queryByRole("heading", { name: "Databases" }) === null, view.queryByText("Nothing is listed here yet.") === null]).toEqual([true, true])
 })
 

@@ -2827,7 +2827,7 @@ describe("the Databases region", () => {
   const wrenRow = {
     id: WREN,
     title: "tidal wren",
-    end: "db",
+    end: "database only",
     word: "ready",
     tone: "ok" as const,
     address: "127.0.0.1:54322",
@@ -2836,7 +2836,7 @@ describe("the Databases region", () => {
     press: releaseOf(WREN),
   }
   const holding = (tendy: TendyId, items: readonly unknown[]) => (one: Tendy): Tendy =>
-    one.id === tendy ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4)] }), readings: [{ source: leases, read: { kind: "read", value: { from: "databases", items } as never } }] } : one
+    one.id === tendy ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4)] }), readings: [{ source: leases, read: { kind: "read", value: { from: "Databases", items } as never } }] } : one
   const data = (): Data => {
     const base = fixture()
     return { ...base, tendies: base.tendies.map(holding(MOSS, [wrenRow])).map(holding(FERN, [])), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
@@ -2846,7 +2846,7 @@ describe("the Databases region", () => {
   test("a garden that holds one lists it under Databases: who holds it, its state, what it needs and where it is reached, and no id", async () => {
     mountedIn(MOSS, { stream: [data()], script: NO_TRANSCRIPT })
     const row = await waitFor(() => databases().querySelector<HTMLElement>("[data-list-row]")!)
-    expect([within(row).getByRole("button", { name: "tidal wren" }) !== null, row.textContent?.includes("ready"), row.textContent?.includes("db"), row.textContent?.includes("127.0.0.1:54322"), row.textContent?.includes(WREN)]).toEqual([true, true, true, true, false])
+    expect([within(row).getByRole("button", { name: "tidal wren" }) !== null, row.textContent?.includes("ready"), row.textContent?.includes("database only"), row.textContent?.includes("127.0.0.1:54322"), row.textContent?.includes(WREN)]).toEqual([true, true, true, true, false])
   })
 
   test("pressing its holder goes to that Tendy", async () => {

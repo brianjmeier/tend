@@ -37,7 +37,7 @@ const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone:
   press: { label: "Release", tool: "databases.releaseFor", input: { tendy }, open: [], glyph: "trash" },
 })
 
-export const LEASES_VALUE: Json = { from: "databases", items: [leaseRow(MOSS, "moss", "db", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, "fern", "auth", "waiting for room: 8 of 8 are running", "plain", null)] }
+export const LEASES_VALUE: Json = { from: "Databases", items: [leaseRow(MOSS, "moss", "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, "fern", "database, API and sign-in", "waiting for room: 8 of 8 are running", "plain", null)] }
 
 const SAFETY_RULES = ToolkitId.spelled("safety-rules")
 
