@@ -36,7 +36,7 @@ function Grows({ grown, live, ties }: { readonly grown: Grown; readonly live: Li
   return (
     <CardFace>
       <div className="flex min-w-0 items-center gap-2.5 self-stretch">
-        <Sprite palette={grown.who.palette} size="mark" pose={grown.pose} ahead={null} />
+        <Sprite palette={grown.who.palette} size="garden" pose={grown.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
           <TitleWords words={grown.who.name} />
           <RoleChip role={grown.who.role} palette={grown.who.palette} />

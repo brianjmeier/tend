@@ -25,7 +25,7 @@ function Worked({ name, holder, live, state, reference, passed, checks, held }: 
   return (
     <CardFace>
       <div className="flex min-w-0 items-start gap-2 self-stretch">
-        <Sprite palette={holder.who.palette} size="mini" pose={holder.pose} ahead={null} />
+        <Sprite palette={holder.who.palette} size="mark" pose={holder.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
           <TitleWords words={name} />
           <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-meta text-muted">

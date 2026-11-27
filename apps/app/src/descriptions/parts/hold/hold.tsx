@@ -16,7 +16,7 @@ function Holding({ who, hold }: { readonly who: AskWho; readonly hold: z.infer<t
   return (
     <section aria-label={`${who.name} is holding ${hold.what}`} className="relative z-[1] flex w-full min-w-0 flex-col gap-2 rounded-press border border-line bg-paper-deep p-2.5">
       <div className="flex min-w-0 items-center gap-2">
-        <Sprite palette={who.palette} size="mini" pose="attentive" ahead={null} />
+        <Sprite palette={who.palette} size="holder" pose="attentive" ahead={null} />
         <div className="flex min-w-0 flex-col gap-0.5 text-meta text-muted">
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <b className="font-semibold text-ink">{who.name}</b>

@@ -1,9 +1,9 @@
 import type { Palette, Pose } from "../../../../packages/view/src/index"
 import { POSES, SHEET } from "./sprite-poses"
 
-export type SpriteSize = "small" | "mini" | "mark" | "big"
+export type SpriteSize = "small" | "holder" | "mini" | "mark" | "asker" | "garden" | "big"
 
-const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.375, mini: 0.5, mark: 0.625, big: 1.5 }
+const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.375, holder: 0.46875, mini: 0.5, mark: 0.625, asker: 0.6875, garden: 0.875, big: 1.5 }
 
 export const spriteHeight = (size: SpriteSize): number => SHEET.cellHeight * SCALE[size]
 
