@@ -11,6 +11,7 @@ import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import { accountCalls, AccountsSection } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "./appearance"
+import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../packages/protocol/src/overlay"
 import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, type DaemonFacts } from "./daemon-row"
 import { DeclaredSettings, SECRETS_HERE, type Place, type SecretsOn } from "./declared"
@@ -82,7 +83,9 @@ function GardenSettings({ client, garden, place }: { readonly client: Client; re
   return <DeclaredSettings settings={useDeclared(client, write, garden.name, read)} place={place} />
 }
 
-const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANCE_SETTING || PHONE_SETTINGS.has(one.setting.id)
+const KEYBOARDS_OWN: ReadonlySet<string> = new Set([OVERLAY_ON_SETTING, OVERLAY_KEYS_SETTING])
+
+const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANCE_SETTING || PHONE_SETTINGS.has(one.setting.id) || KEYBOARDS_OWN.has(one.setting.id)
 
 const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 
