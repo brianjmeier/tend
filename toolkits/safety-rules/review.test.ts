@@ -78,6 +78,8 @@ const checkIdOf = (body: string): string => /The check's id:\n`+\n(.+)\n/.exec(b
 
 type Checking = { readonly answer: Promise<Answer>; readonly check: string; readonly reviewer: TendyId; readonly body: string }
 
+const nameOf = (g: Garden, tendy: TendyId): string => g.roster.roster().entries.find((one) => one.id === tendy)?.name ?? ""
+
 const checking = async (g: Garden, tend: Tend, item: string): Promise<Checking> => {
   const before = mailCount(g)
   const answer = tend.call("shelf.put", { item })
@@ -155,7 +157,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const first = await checking(g, planner, "cup")
     const second = await checking(g, planner, "plate")
     expect(why(await verdict(g, first.reviewer, allow(first.check, [])))).toBe(`no check ${first.check} waits for your verdict`)
-    expect(why(await polled(g, first.answer, 2))).toBe(`safety-rules refused shelf.put: Its reviewer ${first.reviewer} was handed a newer check before it answered this one, so the call is refused.`)
+    expect(why(await polled(g, first.answer, 2))).toBe(`safety-rules refused shelf.put: Its reviewer ${nameOf(g, first.reviewer)} was handed a newer check before it answered this one, so the call is refused.`)
     expect(await verdict(g, second.reviewer, allow(second.check, []))).toEqual(done("kept", second.check))
     expect(await polled(g, second.answer, 4)).toEqual(done("shelved", "plate"))
   })
@@ -164,15 +166,16 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const { g, planner } = bench()
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     const answered = await polled(g, answer, WAIT_MS / POLL_MS + 1)
-    expect(why(answered)).toBe(`safety-rules refused shelf.put: Its reviewer ${reviewer} did not answer within 40 s, so the call is refused.`)
+    expect(why(answered)).toBe(`safety-rules refused shelf.put: Its reviewer ${nameOf(g, reviewer)} did not answer within 40 s, so the call is refused.`)
     expect(why(await verdict(g, reviewer, allow(check, [])))).toBe(`no check ${check} waits for your verdict`)
   })
 
   test("a reviewer that leaves while the check waits is a refusal that says so, and the next check starts a new one", async () => {
     const { g, planner } = bench()
     const first = await checking(g, planner, "cup")
+    const named = nameOf(g, first.reviewer)
     await g.leave(first.reviewer, { kind: "person" })
-    expect(why(await polled(g, first.answer, 2))).toBe(`safety-rules refused shelf.put: Its reviewer ${first.reviewer} left before it answered, so the call is refused; the next check starts a new reviewer.`)
+    expect(why(await polled(g, first.answer, 2))).toBe(`safety-rules refused shelf.put: Its reviewer ${named} left before it answered, so the call is refused; the next check starts a new reviewer.`)
     const next = await checking(g, planner, "plate")
     expect(next.reviewer).not.toBe(first.reviewer)
   })
@@ -195,9 +198,10 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     await verdict(g, reviewer, allow(check, []))
     await polled(g, answer, 4)
+    const named = nameOf(g, id)
     await g.leave(id, { kind: "person" })
     const left = g.roster.roster().entries.some((one) => one.id === reviewer)
-    expect([g.record().ends.map((one) => one.tendy), left]).toEqual([[reviewer], false])
+    expect([g.record().ends.map((one) => [one.tendy, one.why]), left]).toEqual([[[reviewer, `${named}, whose calls it judged, ended`]], false])
   })
 })
 
