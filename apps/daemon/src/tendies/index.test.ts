@@ -258,6 +258,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     },
     holds: () => HOLDS_NOTHING,
     readings: () => [],
+    programKind: (_garden, name) => ([setup.name, ...setup.listed].includes(name) ? program.kind : null),
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`)
       setup.reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
@@ -1513,7 +1514,7 @@ describe("what hosts a Tendy is read whole", () => {
     await b.stop()
     expect(before).toEqual({
       kind: "hosting",
-      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], interrupted: false },
+      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, programKind: "claude-code", facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], interrupted: false },
     })
     expect(after.kind === "hosting" && after.hosting.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("solo") })
     expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual(["home", GARDENER, false, null])

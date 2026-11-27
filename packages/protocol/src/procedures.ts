@@ -95,6 +95,7 @@ export type TendyHosting = {
   readonly ladders: readonly LadderName[]
   readonly worktree: boolean
   readonly runsOn: RunsOn | null
+  readonly programKind: string | null
   readonly facts: readonly Fact[]
   readonly limit: LimitShown | null
   readonly can: ProgramCan
@@ -111,6 +112,7 @@ export const tendyHosting = struct<TendyHosting>({
   ladders: list(LadderName),
   worktree: flag,
   runsOn: nullable(runsOn),
+  programKind: nullable(text),
   facts: list(fact),
   limit: nullable(limitShown),
   can: programCan,

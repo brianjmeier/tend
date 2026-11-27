@@ -55,6 +55,7 @@ const HOSTING: TendyHosting = {
   facts: [],
   limit: null,
   runsOn: { program: ProgramName.spelled("claude-code"), model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
+  programKind: "claude-code",
   can: { steer: false, compact: true },
   commands: [],
   widgets: [],

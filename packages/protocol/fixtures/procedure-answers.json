@@ -635,6 +635,7 @@
       "model": "sonnet",
       "effort": "high"
     },
+    "programKind": "pi",
     "facts": [
       {
         "id": "context",
