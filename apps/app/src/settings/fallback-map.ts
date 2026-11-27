@@ -82,7 +82,7 @@ export const restoredWords = (map: ShownAccounts, id: CardId): readonly string[]
   return words.length === 0 ? [FREE_AGAIN] : words
 }
 
-export const restoreSentence = (words: readonly string[]): string => `Back here on ${words.join(" or ")}`
+export const restoreSentence = (words: readonly string[]): string => (words.length === 1 && words[0] === FREE_AGAIN ? "Back here once free again" : `Back here on ${words.join(" or ")}`)
 
 const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly string[]).includes(on)
 

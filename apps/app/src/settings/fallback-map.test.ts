@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { CardId, LadderName, ProgramName, type AccountCondition, type Place } from "../../../../packages/protocol/src/index"
-import { accountConditions, restoredWords, tidy, type ShownAccounts } from "./fallback-map"
+import { accountConditions, restoredWords, restoreSentence, tidy, type ShownAccounts } from "./fallback-map"
 
 const id = (one: string): CardId => CardId.spelled(one)
 const at = (x: number, y: number): Place => ({ x, y })
@@ -27,6 +27,10 @@ describe("a map tidied", () => {
 describe("an account card's restore mark", () => {
   test("is worded from its own lines out, each once; lines that restore at once or say nothing new add no words, and a card with none says free again", () => {
     expect(["c1", "c3", "c4", "c5"].map((one) => restoredWords(TEN, id(one)))).toEqual([["Weekly limit restored", "5h limit restored"], ["Free again"], ["Free again"], ["Free again"]])
+  })
+
+  test("reads as a sentence: the restored limits joined by or, or once free again", () => {
+    expect([restoreSentence(["Weekly limit restored", "Budget reset"]), restoreSentence(["Free again"])]).toEqual(["Back here on Weekly limit restored or Budget reset", "Back here once free again"])
   })
 })
 
