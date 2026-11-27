@@ -162,4 +162,14 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     ] as never)
   })
 
+  test("a review is posted only on the head the Reviewer read, and only while the pull request is open: otherwise it is refused in words and nothing is posted", async () => {
+    const { g, as } = await reviewerOn()
+    const unread = await as.call("review.post", { verdict: "approve", words: "Looks fine." })
+    await read(g, as, 1)
+    shownAt(g, 2, "OPEN")
+    const moved = await as.call("review.post", { verdict: "approve", words: "Looks fine." })
+    shownAt(g, 1, "MERGED")
+    const merged = await as.call("review.post", { verdict: "approve", words: "Looks fine." })
+    expect([refusal(unread), refusal(moved), refusal(merged), reviewsSent(g)]).toEqual([`invalid: ${HEAD_MOVED}`, `invalid: ${HEAD_MOVED}`, `gone: ${NOT_OPEN}`, []] as never)
+  })
 })
