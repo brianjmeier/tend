@@ -452,7 +452,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null): Promise<Spawned> => {
     const kept = repository === null ? null : await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository })
-    if (kept !== null && isWaits(kept)) return { kind: "unstarted", notice: { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: spawn it again once ${kept.machine} is linked.`, tone: "info" } }
+    if (kept !== null && isWaits(kept)) return { kind: "unstarted", notice: { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: start it again once ${kept.machine} is linked.`, tone: "info" } }
     const unkept = kept === null ? null : noticeOf(kept)
     if (unkept !== null) return { kind: "unstarted", notice: { words: unkept, tone: "error" } }
     const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route }))

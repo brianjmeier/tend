@@ -126,8 +126,8 @@ export function SpawnTendyDialog({
     >
       <div onClick={(event) => event.stopPropagation()}>
         <Intake
-          title={`Spawn a Tendy in ${garden}`}
-          submitLabel="Spawn"
+          title={`Start a Tendy in ${garden}`}
+          submitLabel="Start"
           submitIcon="plus"
           hint="start"
           canSubmit={startable}

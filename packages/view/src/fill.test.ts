@@ -581,7 +581,7 @@ describe("where a row may move", () => {
     expect(all.find((row) => row.id === MOSS)!.moves.roles).toEqual(PICKABLE)
   })
 
-  test("a board offers Spawn a Tendy only while a role may be given", () => {
+  test("a board offers Start a Tendy only while a role may be given", () => {
     const none = { ...data, roles: data.roles.map((role) => ({ ...role, pickable: false })) }
     expect([filled(none, HOME).tendy.canSpawn, filled(none, opened(MOSS)).tendy.canSpawn]).toEqual([false, false])
     expect(viewOf(filled(none, HOME), "gardens", "tendies").tendies[0]!.moves.roles).toEqual([])

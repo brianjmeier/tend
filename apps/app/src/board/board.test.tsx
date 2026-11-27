@@ -691,7 +691,7 @@ describe("a garden's board", () => {
     expect(within(region("tendy")).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open terminal"])
   })
 
-  test("the board's Tendy floats over a corner with its bubble, taking no room from the board; a press opens who it is, Spawn a Tendy and its chat, and closes again", () => {
+  test("the board's Tendy floats over a corner with its bubble, taking no room from the board; a press opens who it is, Start a Tendy and its chat, and closes again", () => {
     const { view, acts } = drawn(HOME_BOARD)
     const talk = view.getByRole("button", { name: "Talk to juniper" })
 
@@ -712,7 +712,7 @@ describe("a garden's board", () => {
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
 
     fireEvent.click(talk)
-    fireEvent.click(view.getByRole("button", { name: "Spawn a Tendy" }))
+    fireEvent.click(view.getByRole("button", { name: "Start a Tendy" }))
     expect(acts).toEqual([{ kind: "spawn", parent: HOME }])
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
   })
@@ -725,7 +725,7 @@ describe("a garden's board", () => {
     fireEvent.click(tendy)
     expect(document.querySelector("[data-chat-tray] [data-tray-conversation]")).toBeNull()
     expect(document.querySelector("[data-tendy-card]")!.textContent).toBe("Billing rewriteLeadsidle · in Home · 4 Tendies")
-    fireEvent.click(view.getByRole("button", { name: "Spawn a Tendy" }))
+    fireEvent.click(view.getByRole("button", { name: "Start a Tendy" }))
     expect(acts).toEqual([{ kind: "spawn", parent: BILLING }])
   })
 
@@ -858,7 +858,7 @@ describe("a garden's board", () => {
     fireEvent.click(view.getByRole("button", { name: "Talk to Home" }))
     const tray = document.querySelector("[data-chat-tray]") as HTMLElement
     const presses = within(tray).getAllByRole("button")
-    expect(presses.map((press) => press.textContent)).toEqual(["Spawn a Tendy", "Tuck away", "Billing rewrite", "calm-moth"])
+    expect(presses.map((press) => press.textContent)).toEqual(["Start a Tendy", "Tuck away", "Billing rewrite", "calm-moth"])
     expect(presses.every((press) => press.querySelector("svg") !== null)).toBe(true)
     fireEvent.click(presses[3]!)
     expect(acts).toEqual([opened(CALM_MOTH)])

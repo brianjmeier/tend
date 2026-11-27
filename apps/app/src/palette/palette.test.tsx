@@ -60,9 +60,9 @@ describe("the palette dialog", () => {
     const dialog = view.getByRole("dialog", { name: "Jump to a garden or a Tendy" })
     expect(dialog.getAttribute("aria-modal")).toBe("true")
     await waitFor(() => expect(document.activeElement).toBe(field()))
-    expect(within(view.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Spawn a Tendyin Home", "ArchiveRestore or delete what was archived", "HealthEach machine's build, start and what went wrong", "Split rightHome in a second pane", "Open in its own windowHome in a window of its own"])
+    expect(within(view.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Start a Tendyin Home", "ArchiveRestore or delete what was archived", "HealthEach machine's build, start and what went wrong", "Split rightHome in a second pane", "Open in its own windowHome in a window of its own"])
     expect(within(view.getByRole("group", { name: "Tendies" })).getAllByRole("option")[1]!.textContent).toBe("mossBuilder · in Home")
-    expect((field() as HTMLInputElement).placeholder).toBe("A Tendy's name, or Spawn a Tendy")
+    expect((field() as HTMLInputElement).placeholder).toBe("A Tendy's name, or Start a Tendy")
     expect(dialog.textContent!.endsWith("↑↓ move↵ run⌘↵ open besideJump to a garden or a Tendy")).toBe(true)
   })
 
@@ -81,7 +81,7 @@ describe("the palette dialog", () => {
 
   test("the first row is selected; the arrows move the selection and wrap at either end", () => {
     const { field } = shown()
-    expect(selectedText()).toBe("Spawn a Tendyin Home")
+    expect(selectedText()).toBe("Start a Tendyin Home")
     fireEvent.keyDown(field(), { key: "ArrowDown" })
     expect(selectedText()).toBe("ArchiveRestore or delete what was archived")
     fireEvent.keyDown(field(), { key: "ArrowUp" })

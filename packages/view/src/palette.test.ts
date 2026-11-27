@@ -79,7 +79,7 @@ const runs = (...records: readonly (readonly [row: string, query: string, minute
 
 describe("the palette's rows", () => {
   test("it is titled as the jump box is, and asks for a Tendy's name", () => {
-    expect(paletteView("", world())).toMatchObject({ title: "Jump to a garden or a Tendy", placeholder: "A Tendy's name, or Spawn a Tendy" })
+    expect(paletteView("", world())).toMatchObject({ title: "Jump to a garden or a Tendy", placeholder: "A Tendy's name, or Start a Tendy" })
   })
 
   test("with nothing typed: the three actions, then Home and every Tendy, each Tendy with its role and the garden it grows in", () => {
@@ -88,7 +88,7 @@ describe("the palette's rows", () => {
       [
         "Actions",
         [
-          ["Spawn a Tendy", "in Home"],
+          ["Start a Tendy", "in Home"],
           ["Archive", "Restore or delete what was archived"],
           ["Health", "Each machine's build, start and what went wrong"],
           ["Split right", "Home in a second pane"],
@@ -122,14 +122,14 @@ describe("the palette's rows", () => {
     ])
   })
 
-  test("on a garden's board, Spawn a Tendy reads in that garden and starts the Tendy there", () => {
+  test("on a garden's board, Start a Tendy reads in that garden and starts the Tendy there", () => {
     const [actions] = sectionsOf("> spawn", { ...world(), onScreen: TendyId.spelled("t-pairing") })
-    expect(actions!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Spawn a Tendy", "in Phone pairing", { kind: "spawn", parent: TendyId.spelled("t-pairing") }]])
+    expect(actions!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Start a Tendy", "in Phone pairing", { kind: "spawn", parent: TendyId.spelled("t-pairing") }]])
   })
 
-  test("Spawn a Tendy from a garden the data no longer holds reads as in Home, and starts the Tendy there", () => {
+  test("Start a Tendy from a garden the data no longer holds reads as in Home, and starts the Tendy there", () => {
     const [actions] = sectionsOf("> spawn", { ...world(), onScreen: TendyId.spelled("t-long-gone") })
-    expect(actions!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Spawn a Tendy", "in Home", { kind: "spawn", parent: HOME }]])
+    expect(actions!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Start a Tendy", "in Home", { kind: "spawn", parent: HOME }]])
   })
 
   test("Archive is an action that opens the archive in a tab", () => {
@@ -142,7 +142,7 @@ describe("the palette's rows", () => {
     expect(sectionsOf("> split", onPairing)[0]!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Split right", "Phone pairing in a second pane", { kind: "split" }]])
     expect(sectionsOf("> window", onPairing)[0]!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Open in its own window", "Phone pairing in a window of its own", { kind: "window" }]])
     expect(drawn("> split", { ...onPairing, arrange: { split: false, window: false } })).toEqual([])
-    expect(drawn("> ", { ...onPairing, arrange: { split: true, window: false } })[0]![1]).toEqual(["Spawn a Tendy", "Archive", "Health", "Split right"])
+    expect(drawn("> ", { ...onPairing, arrange: { split: true, window: false } })[0]![1]).toEqual(["Start a Tendy", "Archive", "Health", "Split right"])
   })
 
   test("Health is an action that opens the health page in a tab", () => {
@@ -210,7 +210,7 @@ describe("the palette's order", () => {
     const history = paletteHistoryOf(runs(["tendy-t-pairing", "", 30], ["tendy-t-retries", "", 5], ["tendy-t-gone", "", 1]))
     expect(drawn("", world(history))).toEqual([
       ["Recent", ["Billing retries", "Phone pairing"]],
-      ["Actions", ["Spawn a Tendy", "Archive", "Health", "Split right", "Open in its own window"]],
+      ["Actions", ["Start a Tendy", "Archive", "Health", "Split right", "Open in its own window"]],
       ["Tendies", ["Home", "Billing rewrite"]],
     ])
   })
@@ -248,7 +248,7 @@ describe("the palette's order", () => {
   test("the section with the closest match leads: a Tendy named by what was typed comes before an action that only mentions it", () => {
     expect(drawn("retries", { ...world(), onScreen: TendyId.spelled("t-retries") })).toEqual([
       ["Tendies", ["Billing retries"]],
-      ["Actions", ["Spawn a Tendy", "Split right", "Open in its own window"]],
+      ["Actions", ["Start a Tendy", "Split right", "Open in its own window"]],
     ])
   })
 
@@ -259,13 +259,13 @@ describe("the palette's order", () => {
   })
 
   test("'>' lists actions only, with the rest of what was typed", () => {
-    expect(drawn(">")).toEqual([["Actions", ["Spawn a Tendy", "Archive", "Health", "Split right", "Open in its own window"]]])
-    expect(drawn("> new")).toEqual([["Actions", ["Spawn a Tendy"]]])
+    expect(drawn(">")).toEqual([["Actions", ["Start a Tendy", "Archive", "Health", "Split right", "Open in its own window"]]])
+    expect(drawn("> new")).toEqual([["Actions", ["Start a Tendy"]]])
     expect(drawn("> billing")).toEqual([])
   })
 
   test("'>' lists actions alone, even when something was run before", () => {
-    expect(drawn(">", world(paletteHistoryOf(runs(["tendy-t-pairing", "", 1]))))).toEqual([["Actions", ["Spawn a Tendy", "Archive", "Health", "Split right", "Open in its own window"]]])
+    expect(drawn(">", world(paletteHistoryOf(runs(["tendy-t-pairing", "", 1]))))).toEqual([["Actions", ["Start a Tendy", "Archive", "Health", "Split right", "Open in its own window"]]])
   })
 })
 

@@ -77,7 +77,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], answer: Spawned, machines:
     />
   )
   const view = render(shown(offered))
-  return { view, started, placed, cancelled, routes, repositories, asked, settings, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Spawn a Tendy in Home" }) }
+  return { view, started, placed, cancelled, routes, repositories, asked, settings, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Start a Tendy in Home" }) }
 }
 
 const SERVING: Offers = () => ({ kind: "read", pickable: SERVED })
@@ -91,18 +91,18 @@ const typed = async (dialog: HTMLElement, words: string): Promise<void> => {
 
 const nameBox = (dialog: HTMLElement): HTMLInputElement => within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement
 
-describe("the Spawn a Tendy dialog", () => {
+describe("the Start a Tendy dialog", () => {
   test("asks for a role among those offered and what it is for, starts only once both are given, and every press carries a glyph", async () => {
     const { started, dialog, view } = dialogWith(roles("Builder", "Fixer"), { kind: "started" })
     expect(document.activeElement).toBe(within(dialog()).getByRole("textbox", { name: "What it is for" }))
-    expect((within(dialog()).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(dialog()).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true)
     expect(within(dialog()).getAllByRole("button").every((press) => press.querySelector("svg") !== null)).toBe(true)
 
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer"])
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Fixer" })))
     await typed(dialog(), "  Add the products test  ")
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
 
     expect(started).toEqual([{ role: RoleId.spelled("fixer"), name: null, brief: "Add the products test" }])
   })
@@ -112,7 +112,7 @@ describe("the Spawn a Tendy dialog", () => {
       const { started, dialog, view } = dialogWith(roles("Builder"), { kind: "started" })
       fireEvent.input(nameBox(dialog()), { target: { value: name } })
       await typed(dialog(), "Tidy the README")
-      await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+      await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
       view.unmount()
       return started[0]?.name
     }
@@ -134,7 +134,7 @@ describe("the Spawn a Tendy dialog", () => {
     const { dialog } = dialogWith(roles("Builder"), { kind: "unstarted", notice: { words: why, tone: "error" } })
     fireEvent.input(nameBox(dialog()), { target: { value: "shelf keeper" } })
     await typed(dialog(), "Tidy the README")
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect([within(dialog()).getByText(why) !== null, nameBox(dialog()).value]).toEqual([true, "shelf keeper"])
   })
 
@@ -148,10 +148,10 @@ describe("the Spawn a Tendy dialog", () => {
   test("a refused start stays open, says why, keeps the words, and may be tried again", async () => {
     const { started, dialog } = dialogWith(roles("Builder"), { kind: "unstarted", notice: { words: "the daemon does not serve tendies.start", tone: "error" } })
     await typed(dialog(), "Tidy the README")
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect(within(dialog()).getByText("the daemon does not serve tendies.start")).toBeDefined()
     expect((within(dialog()).getByRole("textbox", { name: "What it is for" }) as HTMLTextAreaElement).value).toBe("Tidy the README")
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect(started).toHaveLength(2)
   })
 
@@ -167,7 +167,7 @@ describe("the Spawn a Tendy dialog", () => {
     const { dialog } = dialogWith([], { kind: "started" })
     expect(within(dialog()).getByText("No role can be given to a new Tendy.")).toBeDefined()
     await typed(dialog(), "Tidy the README")
-    expect((within(dialog()).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(dialog()).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   test("falls back to the first role offered when the role it had leaves the offer", async () => {
@@ -175,7 +175,7 @@ describe("the Spawn a Tendy dialog", () => {
     rerender(roles("Builder"))
     expect(within(dialog()).getByRole("button", { name: "Builder" })).toBeDefined()
     await typed(dialog(), "Tidy the README")
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect(started.map((each) => each.role)).toEqual([RoleId.spelled("builder")])
   })
 })
@@ -185,7 +185,7 @@ describe("where the new Tendy runs", () => {
     const { placed, dialog } = dialogWith(roles("Builder"), { kind: "started" })
     expect(within(dialog()).queryByText("Machine")).toBeNull()
     await typed(dialog(), "Tidy the README")
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect(placed).toEqual(["local"])
   })
 
@@ -199,7 +199,7 @@ describe("where the new Tendy runs", () => {
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Home's machine · this machine", "devbox · last heard 5m ago"])
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Home's machine · this machine" })))
     await typed(dialog(), "Tidy the README")
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect(placed).toEqual(["local"])
   })
 
@@ -207,13 +207,13 @@ describe("where the new Tendy runs", () => {
     const why = "the link to devbox is down, so tendies.start got no answer"
     const { placed, dialog } = dialogOn(roles("Builder"), { kind: "unstarted", notice: { words: why, tone: "error" } }, TWO_MACHINES, "devbox", SERVING, IN_FOLDERS)
     await typed(dialog(), "Tidy the README")
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect([placed, within(dialog()).getByText(why) !== null]).toEqual([["devbox"], true])
   })
 })
 
 describe("what the new Tendy runs on", () => {
-  const spawnPress = (dialog: HTMLElement): HTMLButtonElement => within(dialog).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement
+  const spawnPress = (dialog: HTMLElement): HTMLButtonElement => within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement
 
   test("when a ladder serves the role, the garden's ladder is chosen and the start sends no route", async () => {
     const { dialog, routes, asked } = dialogWith(roles("Builder"), { kind: "started" })
@@ -291,7 +291,7 @@ describe("what the new Tendy runs on", () => {
 })
 
 describe("the repository the new Tendy works in", () => {
-  const spawnPress = (dialog: HTMLElement): HTMLButtonElement => within(dialog).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement
+  const spawnPress = (dialog: HTMLElement): HTMLButtonElement => within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement
 
   test("for a role that works in a worktree, where the garden has a repository, it says which repository the worktree is of and starts with nothing to keep", async () => {
     const worktree: Repositories = (role) => (role === RoleId.spelled("builder") ? { kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" } : { kind: "folder" })
@@ -307,7 +307,7 @@ describe("the repository the new Tendy works in", () => {
     expect(repositories).toEqual([null])
   })
 
-  test("where the garden has none it asks for one, Spawn waits until one is given, and the repository given goes with the start", async () => {
+  test("where the garden has none it asks for one, Start waits until one is given, and the repository given goes with the start", async () => {
     const asks: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" })
     const { dialog, view, repositories } = dialogOn(roles("Builder"), { kind: "started" }, ONE_MACHINE, "local", SERVING, asks)
     await typed(dialog(), "Tidy the README")
@@ -344,7 +344,7 @@ describe("the repository the new Tendy works in", () => {
   })
 
   test("a start answered that nothing was started because the repository waits for a link says so in the informing tone, not as a refusal, and stays open to spawn again", async () => {
-    const words = "The repository waits for the link to devbox, so nothing was started: spawn it again once devbox is linked."
+    const words = "The repository waits for the link to devbox, so nothing was started: start it again once devbox is linked."
     const { dialog, view } = dialogOn(roles("Builder"), { kind: "unstarted", notice: { words, tone: "info" } }, ONE_MACHINE, "local", SERVING, ASKS)
     await typed(dialog(), "Tidy the README")
     await given(dialog, view, "git@github.com:you/shelf.git")

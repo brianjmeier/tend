@@ -327,7 +327,7 @@ function Floating({
                     void act({ kind: "spawn", parent: of })
                   }}
                 >
-                  Spawn a Tendy
+                  Start a Tendy
                 </Press>
               ) : null}
               <Press

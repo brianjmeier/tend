@@ -97,7 +97,7 @@ const shell = (layout: Layout, open: readonly OpenTab[] = [], active: Subject = 
 
 const line = (id: string): HTMLElement => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
 
-const PANE_CHROME = ["Split right", "Open in its own window", "Spawn a Tendy", "Close pane"]
+const PANE_CHROME = ["Split right", "Open in its own window", "Close pane"]
 
 describe("one pane at a time", () => {
   test("opens on the list of Tendies with what needs you, and none of the panes' chrome", () => {

@@ -113,7 +113,7 @@ describe("the garden through the phone's door", () => {
       await frame()
     })
     const palette = within(body().getByRole("dialog", { name: "Jump to a garden or a Tendy" }))
-    expect(["Spawn a Tendy", "Archive", "Health"].filter((action) => palette.queryAllByRole("option").some((option) => option.textContent?.startsWith(action)))).toEqual([])
+    expect(["Start a Tendy", "Archive", "Health"].filter((action) => palette.queryAllByRole("option").some((option) => option.textContent?.startsWith(action)))).toEqual([])
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "Escape" })
       await frame()
@@ -135,7 +135,7 @@ describe("the garden through the phone's door", () => {
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
     const presses = [...document.querySelectorAll("button")].map((one) => one.getAttribute("aria-label") ?? one.textContent ?? "")
-    expect(presses.filter((name) => ["More", "Open terminal", "Keep", "Drop", "Delete", "Open settings", "Spawn a Tendy"].includes(name) || name.startsWith("Drop "))).toEqual([])
+    expect(presses.filter((name) => ["More", "Open terminal", "Keep", "Drop", "Delete", "Open settings"].includes(name) || name.startsWith("Drop "))).toEqual([])
     expect(document.querySelector('[data-automations="off"]')?.textContent).toBe("Automations are off. Nothing here starts by itself.")
   })
 

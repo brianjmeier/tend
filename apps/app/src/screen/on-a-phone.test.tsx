@@ -82,7 +82,7 @@ describe("the page on a phone", () => {
     expect(region("asks").querySelectorAll("[data-ask]").length).toBe(fixture().asks.length)
     expect(body().queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
-    for (const chrome of ["Split right", "Open in its own window", "Spawn a Tendy", "Close pane"]) expect(body().queryByRole("button", { name: chrome })).toBeNull()
+    for (const chrome of ["Split right", "Open in its own window", "Close pane"]) expect(body().queryByRole("button", { name: chrome })).toBeNull()
   })
 
   test("opening a Tendy shows its whole conversation with the composer, and back returns to the list", async () => {

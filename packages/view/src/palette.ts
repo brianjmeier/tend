@@ -7,7 +7,7 @@ import type { Offer, Offered } from "./offered"
 
 export const PALETTE_TITLE = "Jump to a garden or a Tendy"
 
-export const PALETTE_PLACEHOLDER = "A Tendy's name, or Spawn a Tendy"
+export const PALETTE_PLACEHOLDER = "A Tendy's name, or Start a Tendy"
 
 export type PaletteRun =
   | { readonly kind: "open"; readonly subject: Subject }
@@ -91,7 +91,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
   const shown = onScreen === home.id ? undefined : byId.get(onScreen)
   const here = shown === undefined ? { id: home.id, name: HOME_NAME } : { id: shown.id, name: shown.name }
   const actions: readonly Candidate[] = ([
-    { id: "spawn", icon: "plus", label: "Spawn a Tendy", sub: `in ${here.name}`, keywords: ["new"], identity: [], run: { kind: "spawn", parent: here.id } },
+    { id: "spawn", icon: "plus", label: "Start a Tendy", sub: `in ${here.name}`, keywords: ["new", "spawn"], identity: [], run: { kind: "spawn", parent: here.id } },
     { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", keywords: [], identity: [], run: { kind: "open", subject: { kind: "archive" } } },
     { id: "health", icon: "health", label: "Health", sub: "Each machine's build, start and what went wrong", keywords: ["daemon", "log"], identity: [], run: { kind: "open", subject: { kind: "health" } } },
   ] as const satisfies readonly (Candidate & { readonly id: keyof typeof ACTION_OFFERS })[]).filter((action) => offered[ACTION_OFFERS[action.id]])

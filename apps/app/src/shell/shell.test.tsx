@@ -75,7 +75,7 @@ describe("the garden shell", () => {
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     expect(tabNames()).toEqual([])
     expect(within(boardShown("Home")).getByRole("heading", { name: "Home" })).toBeDefined()
-    for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Spawn a Tendy$/, /^Split right$/]) expect(view.queryByRole("button", { name: doubled })).toBeNull()
+    for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Start a Tendy$/, /^Split right$/]) expect(view.queryByRole("button", { name: doubled })).toBeNull()
     expect(document.querySelector("nav, aside")).toBeNull()
   })
 
@@ -89,7 +89,7 @@ describe("the garden shell", () => {
       ["Split right", true],
       ["Open in its own window", true],
     ])
-    for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Spawn a Tendy$/]) expect(view.queryByRole("button", { name: doubled })).toBeNull()
+    for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Start a Tendy$/]) expect(view.queryByRole("button", { name: doubled })).toBeNull()
   })
 
   test("pressing a Tendy's row on Home opens its garden in a tab; pressing it again goes back to that tab, not a second one", () => {
