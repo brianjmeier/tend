@@ -17,6 +17,7 @@ import { Markdown } from "../transcript/markdown"
 import { Note } from "./note"
 import { PairingCode } from "./pairing-code"
 import { LABEL, MARK, ROW } from "./row"
+import { RecordLine, Records } from "../kit/records"
 import { Switch } from "../kit/switch"
 
 export const PHONE_REACHES = "A phone reaches this machine"
@@ -93,32 +94,42 @@ type Shown = PhoneDeviceView & { readonly revoke: () => Promise<Answer | Refused
 function Device({ device, act }: { readonly device: Shown; readonly act: (call: () => Promise<Answer | Refused | Waits>) => Promise<void> }) {
   const [asking, setAsking] = useState(false)
   return (
-    <div data-phone-device={device.id} className="border-b border-line">
-      <div className={cx(ROW, "flex-wrap border-b-0")}>
-        <span className="text-faint">
-          <Icon name="machine" size={13} />
-        </span>
-        <span className="min-w-[80px] flex-1 break-words font-medium">{device.name}</span>
-        <span className={MARK}>{device.seen}</span>
-        <span className={MARK}>{device.paired}</span>
-        {asking ? null : (
-          <Press kind="ghost" icon="trash" onClick={() => setAsking(true)}>
-            Revoke
-          </Press>
-        )}
-      </div>
-      {asking ? (
-        <div data-phone-confirm="" className="flex flex-wrap items-center gap-2 pb-2">
-          <span className="break-words text-meta text-ink">{`${device.name} will no longer reach this daemon, and its open line ends now.`}</span>
-          <Press kind="danger" icon="trash" onClick={() => void act(() => device.revoke())}>
-            {`Revoke ${device.name}`}
-          </Press>
-          <Press kind="ghost" icon="x" onClick={() => setAsking(false)}>
-            Keep it
-          </Press>
-        </div>
-      ) : null}
-    </div>
+    <RecordLine
+      marks={{ "data-phone-device": device.id }}
+      title={
+        <>
+          <span className="text-faint">
+            <Icon name="machine" size={13} />
+          </span>
+          <span className="font-medium">{device.name}</span>
+        </>
+      }
+      from={null}
+      ends={
+        <>
+          <span className={MARK}>{device.seen}</span>
+          <span className={MARK}>{device.paired}</span>
+          {asking ? null : (
+            <Press kind="ghost" icon="trash" onClick={() => setAsking(true)}>
+              Revoke
+            </Press>
+          )}
+        </>
+      }
+      under={
+        asking ? (
+          <div data-phone-confirm="" className="flex flex-wrap items-center gap-2">
+            <span className="break-words text-meta text-ink">{`${device.name} will no longer reach this daemon, and its open line ends now.`}</span>
+            <Press kind="danger" icon="trash" onClick={() => void act(() => device.revoke())}>
+              {`Revoke ${device.name}`}
+            </Press>
+            <Press kind="ghost" icon="x" onClick={() => setAsking(false)}>
+              Keep it
+            </Press>
+          </div>
+        ) : null
+      }
+    />
   )
 }
 
@@ -306,15 +317,27 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
           <Relay written={view.setting.relay} advice={view.relay} copy={calls.copy} onSave={saveRelay} />
         </>
       )}
-      {view.canPair ? (
-        <div className="flex flex-wrap items-center gap-2 py-2">
-          {view.ended === null ? (
-            <Press kind="primary" icon="plus" onClick={() => void pair()}>
-              {view.pairing === null ? "Pair a phone" : "A new pairing code"}
-            </Press>
-          ) : null}
-          {view.devices.length === 0 ? null : <Rekey act={act} rekey={calls.rekey} />}
-        </div>
+      {view.canPair || devices.length > 0 ? (
+        <Records
+          name="Paired phones"
+          mark={null}
+          head={
+            view.canPair ? (
+              <>
+                {view.ended === null ? (
+                  <Press kind="primary" icon="plus" onClick={() => void pair()}>
+                    {view.pairing === null ? "Pair a phone" : "A new pairing code"}
+                  </Press>
+                ) : null}
+                {view.devices.length === 0 ? null : <Rekey act={act} rekey={calls.rekey} />}
+              </>
+            ) : null
+          }
+          rows={devices.map((device) => (
+            <Device key={device.id} device={device} act={act} />
+          ))}
+          empty="No phone is paired yet."
+        />
       ) : null}
       <Note notice={why === null ? null : { words: why, tone: "error" }} />
       {view.pairing === null ? null : <PairingShown pairing={view.pairing} copy={calls.copy} />}
@@ -326,9 +349,6 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
           </Press>
         </div>
       ) : null}
-      {devices.map((device) => (
-        <Device key={device.id} device={device} act={act} />
-      ))}
     </section>
   )
 }
