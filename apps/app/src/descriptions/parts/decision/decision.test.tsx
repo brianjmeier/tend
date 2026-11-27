@@ -43,6 +43,26 @@ test("once the answer has gone, the Decision says what was answered, though the 
   expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
 })
 
+test("a Decision whose description names a new ask starts afresh: what was answered or picked for the old ask is not carried to the new one", async () => {
+  const acts: Act[] = []
+  const tree = (text: string, data: Data) => (
+    <LiveData live={{ data, now: FIXTURE_NOW, act: (one) => void acts.push(one) }}>
+      <Description text={text} onDo={() => {}} />
+    </LiveData>
+  )
+  const view = render(tree('root = Stack("stack", [Decision("ask-cap")])', fixture()), { wrapper: Timed })
+  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
+  const planted = fixture()
+  view.rerender(tree('root = Stack("stack", [Decision("ask-later")])', { ...planted, asks: planted.asks.filter((one) => one.id !== "ask-cap") }))
+  expect([view.queryByText("You answered: Per endpoint."), view.getByText("That question is not waiting on you.") !== null]).toEqual([null, true])
+  view.rerender(tree('root = Stack("stack", [Decision("ask-cap")])', fixture()))
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  view.rerender(tree('root = Stack("stack", [Decision("ask-cap")])', fixture()))
+  expect(view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked"))).toEqual(["false", "true"])
+})
+
 test("an answer the app refused leaves the Decision open to answer again", async () => {
   const acts: Act[] = []
   const refuse = (act: Act): Promise<void> => {
