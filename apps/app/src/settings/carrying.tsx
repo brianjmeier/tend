@@ -28,7 +28,7 @@ function Line({ line, role, onRemove }: { readonly line: CarryLine; readonly rol
   return (
     <div data-carried={line.toolkit}>
       <div className={cx(ROW, "flex-wrap pl-[24px]")}>
-        <span className="min-w-[180px] flex-1 break-words">{line.name}</span>
+        <span className="min-w-[180px] flex-1 break-words font-semibold">{line.name}</span>
         <span className="break-words text-meta text-muted">{line.words}</span>
         {removes === null ? null : (
           <button type="button" aria-label={`Remove ${line.name} from ${role}`} className={pressClass("ghost")} onClick={() => onRemove(removes)}>
@@ -102,7 +102,7 @@ export function CarryRows({ listed, state, place, garden }: { readonly listed: L
   return (
     <div ref={box} data-setting={setting.id} data-carrying="">
       <div className={cx(ROW, "flex-wrap")}>
-        <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
+        <span className="min-w-[180px] flex-1 break-words font-semibold">{setting.label}</span>
         {roleItems.length === 0 ? null : <PressMenu kind="quiet" label={ADD_TO_A_ROLE} menuLabel={ADD_TO_A_ROLE} word={ADD_TO_A_ROLE} glyph={<Icon name="plus" size={14} />} width={240} items={roleItems} />}
       </div>
       {view.kind === "reading" ? <p className="m-0 py-2 text-meta text-muted">{view.words}</p> : null}

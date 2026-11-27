@@ -267,7 +267,7 @@ describe("the tabs", () => {
     await pickGarden("builder 1")
     await waitFor(() => expect(home.gardenLists()).toEqual([BUILDER]))
     await waitFor(() => expect(ids()).toContain("programs"))
-    expect([onPrograms, onHome, ids()]).toEqual([["models.release", "programs"], ["agents.sound"], ["agents.sound", "models.release", "programs"]])
+    expect([onPrograms, onHome, ids()]).toEqual([["models.release", "programs"], ["agents.sound"], ["models.release", "programs", "agents.sound"]])
   })
 
   test("nothing on the page says internal, and no caption says who it is for", async () => {
@@ -1117,9 +1117,22 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     return view
   }
 
-  test("Machines holds This machine, then each linked machine under its name", async () => {
-    await openOn(linked("answers").client, "Machines")
-    expect([...document.querySelectorAll('[data-settings-section="machines"] > section > h3, [data-settings-section="machines"] > [data-machine-group] > section > h3')].map((heading) => heading.textContent)).toEqual(["This machine", "devbox"])
+  test("Machines holds This machine's own settings under its name, then each linked machine under its name with its own settings after it", async () => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "settings.listHere": () => answered([listedOn(SOUND, null, false), { ...listedOn(SOUND, null, false), heading: "Tend", setting: { ...listedOn(SOUND, null, false).setting, id: SettingId.spelled("agents.loud"), label: "Loud" } }]),
+        "settings.listOn": () => answered([listedOn(REPOSITORY, null, false)]),
+        "accounts.list": () => answered([]),
+        "mcpProxy.list": () => answered([]),
+      },
+    })
+    await openOn(client, "Machines")
+    await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
+    expect([...document.querySelectorAll('[data-settings-section="machines"] h3')].map((heading) => heading.textContent)).toEqual(["This machine", "Agents", "devbox", "Builder"])
   })
 
   test("one list of links answers the page: it is asked once a beat, and a linked machine's daemon row picks its own from it without asking again", async () => {

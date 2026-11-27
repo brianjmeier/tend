@@ -243,7 +243,11 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
 
 const programItems = (listing: Listing): readonly ListItem[] => (listing.kind === "read" ? (listing.listed.find((each) => each.setting.id === PROGRAMS)?.items ?? []) : [])
 
-export function DeclaredSettings({ settings, place }: { readonly settings: DeclaredState; readonly place: Place }) {
+const TENDS_OWN = "Tend"
+
+const tendFirst = <G extends { readonly name: string }>(groups: readonly G[]): readonly G[] => [...groups.filter((group) => group.name === TENDS_OWN), ...groups.filter((group) => group.name !== TENDS_OWN)]
+
+export function DeclaredSettings({ settings, place, tendIs }: { readonly settings: DeclaredState; readonly place: Place; readonly tendIs: string }) {
   const { listing } = settings
   const routed = listing.kind === "read" && listing.listed.some((each) => each.setting.id === PROGRAMS || each.setting.id === MODELS_LADDERS)
   const picks = useMachinePicks(place.readPicks, routed ? machinesNamed(place.machines.map((one) => one.value), programItems(listing)) : [], listing)
@@ -257,9 +261,9 @@ export function DeclaredSettings({ settings, place }: { readonly settings: Decla
   if (listing.listed.length === 0) return <EmptyState icon="settings">{`Nothing declares a setting for ${place.name}.`}</EmptyState>
   return (
     <>
-      {groupsOf(listing.listed).map((group) => (
+      {tendFirst(groupsOf(listing.listed)).map((group) => (
         <section key={group.name} aria-label={group.name} data-setting-group={group.name} className="flex min-w-0 flex-col gap-2">
-          <h3 className="m-0 text-row-title font-semibold text-ink">{group.name}</h3>
+          <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
           <SettingsCard>
             {group.listed.map((listed) => (
               <SettingAt key={listed.setting.id} listed={listed} state={settings} place={place} picks={picks} />

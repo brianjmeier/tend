@@ -140,7 +140,7 @@ export function StartRows({ listed, state, place, garden }: { readonly listed: L
   return (
     <div ref={box} data-setting={setting.id} data-starting-read={view.kind === "read" ? "" : undefined}>
       <div className={cx(ROW, "flex-wrap")}>
-        <span className="min-w-0 flex-1 basis-[180px] break-words">{setting.label}</span>
+        <span className="min-w-0 flex-1 basis-[180px] break-words font-semibold">{setting.label}</span>
         {roleItems.length === 0 ? null : <PressMenu kind="quiet" label={CHOOSE_FOR_A_ROLE} menuLabel={CHOOSE_FOR_A_ROLE} word={CHOOSE_FOR_A_ROLE} glyph={<Icon name="plus" size={14} />} width={240} items={roleItems} />}
       </div>
       {view.kind === "reading" ? <p className="m-0 py-2 text-meta text-muted">{view.words}</p> : null}

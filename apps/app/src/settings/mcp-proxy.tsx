@@ -193,7 +193,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
   return (
     <div ref={root} data-setting={setting.id} data-mcp-proxy-servers={calls.machine}>
       <div className={ROW}>
-        <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
+        <span className="min-w-[180px] flex-1 break-words font-semibold">{setting.label}</span>
         {opened.kind === "adding" ? null : (
           <Opener name="add">
             <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>

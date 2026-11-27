@@ -197,13 +197,13 @@ export function AccountsSection({ calls, machine, now, viewer }: { readonly call
   const { listing, read } = useAccounts(calls)
   return (
     <section aria-label="Accounts" data-accounts={machine}>
-      <h3 className="m-0 mt-2 flex h-7 items-center text-meta font-medium text-muted">Accounts</h3>
       {listing.kind === "reading" ? <p className="m-0 py-1 text-meta text-muted">Reading the accounts.</p> : null}
       {listing.kind === "refused" ? (
         <p role="alert" className="m-0 py-1 text-meta text-red">
           {listing.why}
         </p>
       ) : null}
+      {listing.kind === "read" && listing.programs.length === 0 ? <p className="m-0 py-3 text-meta text-muted">No program on this machine takes an account.</p> : null}
       {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} clock={{ now, viewer }} calls={calls} reread={read} />) : null}
     </section>
   )

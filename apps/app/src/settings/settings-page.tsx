@@ -74,6 +74,8 @@ const HOMES_PROGRAMS: ReadonlySet<string> = new Set([PROGRAMS, MODELS_LADDERS, R
 
 const THIS_MACHINE = "This machine"
 
+const TENDS_OWN = "Tend"
+
 const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] } }
 
 const MACHINE: From = { kind: "machine" }
@@ -94,7 +96,7 @@ const writtenAt =
 function GardenSettings({ client, garden, place }: { readonly client: Client; readonly garden: Garden; readonly place: Place }) {
   const read = useCallback(() => client.call("tendies.settings", { tendy: garden.id }), [client, garden.id])
   const write = useMemo(() => writtenAt(client, garden.id), [client, garden.id])
-  return <DeclaredSettings settings={useDeclared(client, write, garden.name, read)} place={place} />
+  return <DeclaredSettings settings={useDeclared(client, write, garden.name, read)} place={place} tendIs={TENDS_OWN} />
 }
 
 const KEYBOARDS_OWN: ReadonlySet<string> = new Set([OVERLAY_ON_SETTING, OVERLAY_KEYS_SETTING])
@@ -108,7 +110,7 @@ function MachineSettings({ client, place }: { readonly client: Client; readonly 
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeHere", { id, path: [], value }), [client])
   return (
     <>
-      <DeclaredSettings settings={useDeclared(client, write, THIS_MACHINE, read)} place={place} />
+      <DeclaredSettings settings={useDeclared(client, write, THIS_MACHINE, read)} place={place} tendIs={THIS_MACHINE} />
       <HandedFolder place={place.yourFolder} />
     </>
   )
@@ -130,7 +132,7 @@ function LinkedMachine({ client, links, machine, place, facts }: { readonly clie
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeOn", { machine: machine.value, id, path: [], value }), [client, machine.value])
   const settings = useDeclared(client, write, machine.label, read)
   return (
-    <div data-machine-group={machine.value} className="flex min-w-0 flex-col">
+    <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
     <Group name={machine.label}>
       <DaemonRow client={client} links={links} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
       {settings.listing.kind === "refused" ? (
@@ -145,13 +147,14 @@ function LinkedMachine({ client, links, machine, place, facts }: { readonly clie
             </span>
           </div>
         </div>
-      ) : (
-        <>
-          <DeclaredSettings settings={settings} place={place} />
-          <HandedFolder place={place.yourFolder} />
-        </>
-      )}
+      ) : null}
     </Group>
+    {settings.listing.kind === "refused" ? null : (
+      <>
+        <DeclaredSettings settings={settings} place={place} tendIs={`Settings on ${machine.label}`} />
+        <HandedFolder place={place.yourFolder} />
+      </>
+    )}
     </div>
   )
 }
@@ -253,20 +256,20 @@ function EverySetting({
   const drawnOf = (kind: TabKind): ReactNode => {
     if (kind === "appearance")
       return (
-        <Group name="Appearance">
+        <SettingsCard>
           <AppearanceSection appearance={appearance} />
           <FieldRow name="Every part of the kit">
             <Press kind="quiet" icon="shapes" onClick={onKit}>
               Every part of the kit
             </Press>
           </FieldRow>
-        </Group>
+        </SettingsCard>
       )
     if (kind === "keyboard") return <KeyboardSection overlay={overlay} />
     if (kind === "programs")
       return (
         <>
-          <DeclaredSettings settings={only(homeSettings, (id) => HOMES_PROGRAMS.has(id))} place={homePlace} />
+          <DeclaredSettings settings={only(homeSettings, (id) => HOMES_PROGRAMS.has(id))} place={homePlace} tendIs="Programs and models" />
           {everyMachine.map((machine) => (
             <Group key={machine.value} name={`Accounts on ${machine.label}`}>
               <Accounts client={client} machine={machine.value} now={now} viewer={viewer} />
@@ -282,9 +285,7 @@ function EverySetting({
               Health of every machine
             </Press>
           </p>
-          <Group name={THIS_MACHINE}>
-            <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
-          </Group>
+          <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
           {linked.map((machine) => (
             <LinkedMachine key={machine.value} client={client} links={links} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
           ))}
@@ -307,7 +308,7 @@ function EverySetting({
                 <LastHeard words={heard} className="" />
               </p>
             )}
-            <DeclaredSettings settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} />
+            <DeclaredSettings settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} tendIs={TENDS_OWN} />
           </>
         ) : (
           <GardenSettings key={garden.id} client={client} garden={garden} place={gardenPlace(garden)} />

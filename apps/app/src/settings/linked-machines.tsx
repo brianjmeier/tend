@@ -146,7 +146,7 @@ export function LinkedMachineRows({ listed, state, place, linking }: { readonly 
   return (
     <div data-setting={setting.id} data-linked-machines="">
       <div className={cx(ROW, "flex-wrap")}>
-        <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
+        <span className="min-w-[180px] flex-1 break-words font-semibold">{setting.label}</span>
         {view.changes ? <PressMenu kind="quiet" label="Add a machine" menuLabel="Add a machine" word="Add a machine" glyph={<Icon name="plus" size={14} />} width={300} items={items} /> : null}
       </div>
       {view.changes
