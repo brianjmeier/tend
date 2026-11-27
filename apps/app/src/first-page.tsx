@@ -119,7 +119,7 @@ function ProgramRow({ line, onAdd, busy }: { readonly line: ProgramLine; readonl
   return (
     <div data-program={line.key} className="flex h-11 items-center gap-[10px] border-b border-line px-3 last:border-b-0">
       <span className="flex text-ink">
-        <ProgramMark kind={line.name} size={14} />
+        <ProgramMark kind={line.adapter} size={14} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-ui text-ink">

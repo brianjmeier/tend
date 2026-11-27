@@ -44,7 +44,7 @@ export type PlacePress =
   | { readonly kind: "connect"; readonly host: string; readonly words: string }
   | { readonly kind: "wait"; readonly machine: string; readonly words: string }
 
-export type ProgramLine = { readonly key: string; readonly name: string; readonly machine: string; readonly where: string; readonly path: string; readonly added: boolean; readonly programs: Json | null; readonly ladders: Json | null }
+export type ProgramLine = { readonly key: string; readonly name: string; readonly adapter: string; readonly machine: string; readonly where: string; readonly path: string; readonly added: boolean; readonly programs: Json | null; readonly ladders: Json | null }
 
 export type SetUp =
   | { readonly kind: "place"; readonly question: string; readonly rows: readonly PlaceRow[]; readonly chosen: string; readonly press: PlacePress; readonly hostsNotes: readonly string[] }
@@ -259,7 +259,7 @@ const programsOfStep = (data: Data, home: Tendy, reads: SetUpReads): SetUp => {
     if (read.kind !== "read") return []
     return read.found.flatMap((one): readonly ProgramLine[] =>
       one.kind === "found"
-        ? [{ key: `${machine}:${one.adapter}`, name: one.adapter, machine, where: machine === here ? "this machine" : machine, path: one.path, ...lineOf(reads, one.adapter, machine, one.path) }]
+        ? [{ key: `${machine}:${one.adapter}`, name: one.adapter, adapter: one.adapter, machine, where: machine === here ? "this machine" : machine, path: one.path, ...lineOf(reads, one.adapter, machine, one.path) }]
         : [],
     )
   })
