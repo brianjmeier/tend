@@ -496,6 +496,40 @@ type Box = { readonly left: number; readonly top: number; readonly width: number
 const boxOf = (element: HTMLElement, height: number): Box => ({ left: Number.parseFloat(element.style.left), top: Number.parseFloat(element.style.top), width: Number.parseFloat(element.style.width), height })
 const crosses = (a: Box, b: Box): boolean => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height
 
+describe("every press", () => {
+  const bare = (presses: readonly Element[]): readonly string[] => presses.filter((one) => one.querySelector("svg") === null).map((one) => one.textContent!)
+
+  test("in a card's menu shows a glyph beside its word", async () => {
+    await hosted(DAILY, CAREFUL)
+    const menuOf = async (row: HTMLElement, name: string): Promise<readonly string[]> => {
+      await act(async () => {
+        openMenu(card(row, name))
+        await frame()
+      })
+      const items = [...document.querySelectorAll('[role="menuitem"]')]
+      await act(async () => {
+        fireEvent.keyDown(items[0]!, { key: "Escape" })
+        await frame()
+      })
+      return bare(items)
+    }
+    expect([await menuOf(mapRow("accounts", "daily"), B), await menuOf(mapRow("models", "careful"), N)]).toEqual([[], []])
+  })
+
+  test("on a condition, on a line's words and on a line's sentence shows a glyph beside its word", async () => {
+    const { view } = await hosted(DAILY)
+    await fromMenu(card(mapRow("accounts", "daily"), D), "Connect…")
+    const conditions = within(within(view.getByRole("group", { name: `Connect ${D}` })).getByRole("group", { name: "When" })).getAllByRole("button")
+    const labels = [...mapRow("accounts", "daily").querySelectorAll("button[data-line-label]")]
+    expect([bare(conditions), bare(labels), labels.length]).toEqual([[], [], 4])
+    cleanup()
+    hostedWith(kept(DAILY), null, sized({ ...AS_ESTIMATED, wide: 380 }))
+    await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
+    const sentences = [...mapRow("accounts", "daily").querySelectorAll("button[data-line-sentence]")]
+    expect([bare(sentences), sentences.length]).toEqual([[], 4])
+  })
+})
+
 describe("a card's restore mark", () => {
   test("comes in from the card's left as one arrow for each of its words, the words on one line at the arrow's tail", async () => {
     await hosted(DAILY)
