@@ -268,6 +268,7 @@ export const following = (): Follow => {
   const ending = (frame: Fields, read: readonly ProgramEvent[]): readonly ProgramEvent[] => {
     const failed = failedResultText(frame)
     if (failed !== null && refusal === null && EXPIRED_SIGN_IN.test(failed)) refusal = { kind: "signed-out" }
+    if (refusal === null && frame.stop_reason === "refusal") refusal = { kind: "content-refused" }
     for (const [named, usage] of Object.entries(fieldsOf(frame.modelUsage))) {
       const window = countOf(fieldsOf(usage).contextWindow)
       if (window !== null) windows.set(named, window)

@@ -78,7 +78,7 @@ the first; the second is in Later. Both are the owner's to rule.
 | `overloaded` | The provider is overloaded (HTTP 529, `overloaded_error`) | Claude Code | No mark. Moves to another free rung if there is one; otherwise stays | 15 s, doubling, up to 4 a turn |
 | `server-error` | HTTP 5xx, a model that does not exist (404), LiteLLM "no fallback model group", a dropped connection | Claude Code, Pi | As overloaded | 60 s, doubling, up to 4 a turn |
 | `signed-out` | HTTP 401, an expired or revoked sign-in | Claude Code, Pi | Marks with no end; moves; none, holds "sign in" | Never |
-| `content-refused` | The model refuses the request (`content_filter`, a refusal stop) | Pi, OpenCode. Claude Code and Codex report none | No mark. Goes to the refusal route if one is set and free; else as overloaded | Never |
+| `content-refused` | The model refuses the request (`content_filter`, a refusal stop) | Pi, OpenCode, Claude Code (a result with `stop_reason: "refusal"`). Codex reports none | No mark. Goes to the refusal route if one is set and free; else as overloaded | Never |
 | Warning (`warned`) | The account is nearly out (Claude Code `allowed_warning`, Codex under 100 %) at the end of a work turn | Claude Code, Codex | With "Write a handoff, then move": asks for a handoff, then moves to the first other free rung, unless that is the account it was warned off; otherwise stays | — |
 | Account frees | A mark's end passes | the ledger | Seen at the next wake or idle | — |
 | Wake | The timer: the reset of the account a refusal left, or a hold's end | Tend | Current spent: best free rung (or hold). Else climbs to a better free rung unless it started there or stands on the refusal route | Asks again if a turn is owed |
@@ -95,8 +95,12 @@ the first; the second is in Later. Both are the owner's to rule.
 - "Security blocked" has two readings:
   - **The model refusing the content** is `content-refused`. As a condition
     it is a line like "Refused the request → a careful model, back on the
-    next message", which is today's refusal fallback. It fires only on Pi
-    and OpenCode cards until Claude Code and Codex report refusals.
+    next message", which is today's refusal fallback. It fires on Pi,
+    OpenCode and Claude Code cards. Codex reports none: no recorded or
+    documented Codex frame tells a refused request from an ordinary error.
+    The recording needed is one Codex `turn/completed` whose turn the model
+    or its safety layer refused, showing what `error.codexErrorInfo` and
+    `misalignment` carry then.
   - **Tend's Safety holding a call** is not a model refusal. Safety refuses
     the call, warns at three refusals and stops the turn at five; routing
     hears "stopped" and settles. As a condition it would move the Tendy to
@@ -369,7 +373,7 @@ Lean: B in slice 07, C only if the owner wants the word gone everywhere.
 | What one is called in the window | "Fallbacks", one "fallback map" |
 | What happens to "ladder" in code and the setting id | B: code renames, the id and wire stay (slice 07) |
 | Fix finding 1: "Stay on the fallback" stays at the reset's wake too | Yes, slice 02 |
-| Fix finding 2: two overloaded accounts trading a Tendy | Yes, later: a move on a refusal counts toward `RETRIES_PER_TURN`, and past it the Tendy holds |
+| Fix finding 2: two overloaded accounts trading a Tendy | Yes, its own slice after 03: a move on a refusal counts toward `RETRIES_PER_TURN`, and past it the Tendy stays where it is, says so, and the person's next message is asked there (a stay, as after the last retry today, not a hold: a hold would need a new kind of "until") |
 | Safety stopping a turn as a condition | No: it would route around Safety |
 | A library for the canvas | No, drawn by hand |
 | The Tendy keeps the way it came (`came`) once a card can have two ways in | Yes, slice 03 |
@@ -378,11 +382,9 @@ Lean: B in slice 07, C only if the owner wants the word gone everywhere.
 
 ## Later
 
-- A move on a refusal counts as a retry; past `RETRIES_PER_TURN` in one turn
-  the Tendy holds (finding 2).
 - A line "after asked again N times", so an overload is retried in place
   before moving.
 - Safety stopping a turn holds the Tendy and says so on its line, if wanted.
-- Claude Code and Codex report a refusal of the request, so that condition
-  fires on their cards.
+- Codex reports a refusal of the request, once a recording shows its shape,
+  so that condition fires on its cards.
 - A map shared across gardens by name rather than copied.
