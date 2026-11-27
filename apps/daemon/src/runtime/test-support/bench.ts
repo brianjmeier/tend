@@ -31,7 +31,7 @@ import { comments } from "../../comments/index"
 import { draws } from "../../draws/index"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
-import { ANYTHING, LadderName, models, REST, type Ladder } from "../../models/index"
+import { ANYTHING, LadderName, mapOf, models, REST, type Ladder } from "../../models/index"
 import { loadedCatalogue, toolkitsInUse, type Registry } from "../../registry/index"
 import { runs } from "../../runs/index"
 import { createDaemonRuntime } from "../../scope/daemon-runtime"
@@ -203,7 +203,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const talks = conversations(world, `${UNDER}/conversations`, attached(world, `${UNDER}/conversations`).prepare, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench", () => {})
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({ world, adapters: fakeAdapters(() => program), machine, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => talks.open(tendy, running, able, limits), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy) })
-  const choices = models({ world, writer, ladders: () => [SOLO], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, credentials: () => [] })
+  const choices = models({ world, writer, ladders: () => [mapOf(SOLO)], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, credentials: () => [] })
   const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null

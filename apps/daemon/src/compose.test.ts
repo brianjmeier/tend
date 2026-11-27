@@ -1099,7 +1099,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     ])
   })
 
-  test("models.ladders refuses where typed: a value that is not a list, a ladder that does not read, two ladders with one name, and a rung or refusal route naming a program not listed for the garden", async () => {
+  test("models.ladders refuses where typed: a value that is not a list, a ladder that does not read, two of one name, and a card naming a program not listed for the garden", async () => {
     const daemon = await unprogrammed()
     const before = await write(daemon, "models.ladders", STAND_IN_LADDERS)
     const listed = await write(daemon, "programs", STAND_IN_PROGRAMS)
@@ -1113,13 +1113,13 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
       await write(daemon, "models.ladders", STAND_IN_LADDERS),
     ]
     await daemon.stop()
-    expect([before, listed]).toEqual([["refused invalid", "models.ladders cannot take that value: the ladder stand-in's rung 1 names the program stand-in, which is not listed under Programs for this garden: list it there first"], ["done"]])
+    expect([before, listed]).toEqual([["refused invalid", "models.ladders cannot take that value: the fallback map stand-in's card rung-1 names the program stand-in, which is not listed under Programs for this garden: list it there first"], ["done"]])
     expect(answers.map((one) => one.join(": "))).toEqual([
       "refused invalid: models.ladders cannot take that value: its list field cannot write it",
-      "refused invalid: models.ladders cannot take that value: ladder 1 does not read: value.rungs must be an array",
-      "refused invalid: models.ladders cannot take that value: two ladders are named stand-in: give each its own name",
-      "refused invalid: models.ladders cannot take that value: the ladder stand-in's rung 2 names the program nowhere, which is not listed under Programs for this garden: list it there first",
-      "refused invalid: models.ladders cannot take that value: the ladder stand-in's refusal route names the program nowhere, which is not listed under Programs for this garden: list it there first",
+      "refused invalid: models.ladders cannot take that value: fallback map 1 does not read: value.rungs must be an array",
+      "refused invalid: models.ladders cannot take that value: two fallback maps are named stand-in: give each its own name",
+      "refused invalid: models.ladders cannot take that value: the fallback map stand-in's card rung-2 names the program nowhere, which is not listed under Programs for this garden: list it there first",
+      "refused invalid: models.ladders cannot take that value: the fallback map stand-in's card refusal-1 names the program nowhere, which is not listed under Programs for this garden: list it there first",
       "done",
     ])
   })

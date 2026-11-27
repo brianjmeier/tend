@@ -4,7 +4,7 @@ import { CredentialName, sameRoute, WindowName, type Credential, type ModelRefus
 import { seededRandom } from "../../../../packages/world/src/fake"
 import type { Random } from "../../../../packages/world/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
-import { ANYTHING, decide, mapOf, walkOf, type Fence, type Ladder, type OnRefusal, type RoutingEvent, type Standing } from "./routing"
+import { ANYTHING, cameAfter, decide, mapOf, walkOf, type CardId, type Fence, type Ladder, type OnRefusal, type RoutingEvent, type Standing } from "./routing"
 import { decideOnLadder, ladderWalkOf } from "./test-support/ladder-oracle"
 
 const NOW_MS = Date.parse("2026-01-05T09:00:00.000Z")
@@ -90,7 +90,7 @@ const standingOf = (draw: Draw, ladder: Ladder): Standing => {
     ...(refusal === null ? [] : [{ program: refusal.program, credential: refusal.credential ?? rung.credential, model: refusal.model, effort: refusal.effort }]),
   ]
   const warnedOff = draw.coin() ? null : accountOf(routeOf(draw))
-  return { route: draw.pick(choices), startedHere: draw.coin(), warnedOff }
+  return { route: draw.pick(choices), startedHere: draw.coin(), warnedOff, came: null }
 }
 
 const fenceOf = (draw: Draw): Fence => draw.pick<Fence>([ANYTHING, ANYTHING, { ...ANYTHING, denyProviders: ["acme"] }, { ...ANYTHING, kinds: [{ program: PI, kinds: ["tag"] }] }])
@@ -119,6 +119,41 @@ describe("a ladder walked as a fallback map", () => {
       const was = decideOnLadder(standing, event, old, ledger)
       const now = decide(standing, event, walk, ledger)
       if (!aside && JSON.stringify(was) !== JSON.stringify(now)) differ.push({ at, ladder, fence, standing, event, ledger, was, now })
+    }
+    expect(differ).toEqual([])
+  })
+})
+
+const stillWarnedOff = (off: Account | null, to: Route): Account | null => (off !== null && sameAccount(off, accountOf(to)) ? null : off)
+
+const STEPS = 12
+const WALKS = 3_000
+
+describe("a ladder walked step by step as a fallback map, the way it came kept on every move", () => {
+  test(`decides as the ladder did on each of ${STEPS} events, over ${WALKS} seeded walks from the first rung`, () => {
+    const draw = drawing(seededRandom(SEED + 1n))
+    const differ: unknown[] = []
+    for (let at = 0; at < WALKS && differ.length === 0; at += 1) {
+      const ladder = ladderOf(draw)
+      const fence = fenceOf(draw)
+      const has = hasOf(draw)
+      const old = ladderWalkOf(ladder, fence, has)
+      const walk = walkOf(mapOf(ladder), fence, has)
+      const start = old.rungs[0]
+      let standing: Standing | null = start === undefined ? null : { route: start, startedHere: true, warnedOff: null, came: [] }
+      for (let step = 0; step < STEPS && standing !== null && differ.length === 0; step += 1) {
+        const event = eventOf(draw)
+        const ledger = ledgerOf(draw)
+        const was = decideOnLadder(standing, event, old, ledger)
+        const now = decide(standing, event, walk, ledger)
+        if (JSON.stringify(was) !== JSON.stringify(now)) differ.push({ at, step, ladder, fence, standing, event, ledger, was, now })
+        if (was.kind === "move") {
+          const from: Standing = standing
+          const warnedOff = was.why.kind === "warned" ? accountOf(from.route) : stillWarnedOff(from.warnedOff, was.to)
+          const came: readonly CardId[] = cameAfter(walk, from.came ?? [], from.route, was.to)
+          standing = { route: was.to, startedHere: false, warnedOff, came }
+        }
+      }
     }
     expect(differ).toEqual([])
   })

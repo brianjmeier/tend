@@ -1,16 +1,31 @@
 import { describe, expect, test } from "bun:test"
-import { fieldsRefusal, kindRefusal, type Json } from "../../../../packages/protocol/src/index"
-import { LADDERS_LIST, readLadders } from "./ladders"
+import { fieldsRefusal, kindRefusal, ProgramName, type Json } from "../../../../packages/protocol/src/index"
+import { LADDERS_LIST, laddersIn, readLadders, unlistedRefusal } from "./ladders"
 
 const RUNG = { program: "stand-in", credential: { kind: "own" }, model: null, effort: null }
 const WHOLE = { name: "main", rungs: [RUNG], onWarning: "handOff", returnOnReset: false, onRefusal: { ...RUNG, credential: null, back: "stay" }, serves: ["rest"] }
+const MAP = {
+  name: "branching",
+  serves: ["builder"],
+  start: "a",
+  cards: [
+    { id: "a", route: RUNG, at: { x: 0, y: 0 } },
+    { id: "b", route: { ...RUNG, program: "pi" }, at: { x: 192, y: 0 } },
+  ],
+  lines: [{ from: "a", on: "rate-limited", to: "b", back: "whenFree" }],
+}
 
 const without = (field: string): Json => Object.fromEntries(Object.entries(WHOLE).filter(([key]) => key !== field)) as Json
 
+const whyOf = (value: Json): string => {
+  const read = readLadders(value)
+  return read.kind === "refused" ? read.why : "read"
+}
+
 describe("a kept ladder", () => {
-  test("reads exactly as written, every rule as chosen", () => {
+  test("reads as its fallback map, every rule as chosen on its lines", () => {
     const read = readLadders([WHOLE])
-    expect(read.kind === "read" ? read.ladders.map((one) => [one.onWarning, one.returnOnReset, one.onRefusal?.back]) : read).toEqual([["handOff", false, "stay"]])
+    expect((read.kind === "read" ? read.maps.map((one) => [one.name, one.lines.map((line) => [line.on, line.back])]) : read) as unknown).toEqual([["main", [["content-refused", "stays"]]]])
   })
 
   test("is refused when a rule is not chosen: the warning, the return, or where a refusal route goes after", () => {
@@ -19,15 +34,40 @@ describe("a kept ladder", () => {
   })
 })
 
-describe("a ladder's fields", () => {
-  test("are drawable, its name typed and the rest kept as JSON for the ladders' own editor, and take every ladder kept before they were declared", () => {
+describe("a kept fallback map", () => {
+  test("reads as written beside a kept ladder", () => {
+    const read = readLadders([WHOLE, MAP])
+    expect((read.kind === "read" ? read.maps.map((one) => [one.name, one.start, one.cards.length]) : read) as unknown).toEqual([
+      ["main", "rung-1", 1],
+      ["branching", "a", 2],
+    ])
+  })
+
+  test("that does not read is refused naming which and why, and two of one name are refused", () => {
+    expect(whyOf([WHOLE, { ...MAP, start: "c" }])).toBe("fallback map 2 does not read: value: it starts on c, a card this map does not have")
+    expect(whyOf([MAP, { ...MAP }])).toBe("two fallback maps are named branching: give each its own name")
+  })
+
+  test("is read by routing whole, and one that does not read is passed over", () => {
+    expect(laddersIn([MAP, { ...MAP, name: "broken", lines: [{ from: "a", on: "spent", to: "z", back: "stays" }] }, WHOLE]).map((one) => one.name) as unknown).toEqual(["branching", "main"])
+  })
+
+  test("naming a program not listed for the garden is refused naming its card", () => {
+    expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in")])).toBe("the fallback map branching's card b names the program pi, which is not listed under Programs for this garden: list it there first")
+    expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in"), ProgramName.spelled("pi")])).toBeNull()
+  })
+})
+
+describe("a fallback map's fields", () => {
+  test("are drawable, its name typed and the rest kept as JSON for the maps' own editor, and take every ladder and map kept", () => {
     expect(fieldsRefusal(LADDERS_LIST)).toBeNull()
     expect(LADDERS_LIST.fields.map((field) => [field.path.join("."), field.control.kind])).toEqual([
       ["name", "text"],
-      ["rungs", "json"],
-      ["onRefusal", "json"],
+      ["start", "json"],
+      ["cards", "json"],
+      ["lines", "json"],
       ["serves", "json"],
     ])
-    expect(kindRefusal(LADDERS_LIST, [WHOLE])).toBeNull()
+    expect(kindRefusal(LADDERS_LIST, [WHOLE, MAP])).toBeNull()
   })
 })

@@ -6,7 +6,7 @@ import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } fro
 import { localMachine } from "../../../../packages/world/src/index"
 import { CONVERSATION_HANDED, CredentialName, NONE, WindowName, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { ANYTHING, LadderName, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type Ladder, type Models } from "../models/index"
+import { ANYTHING, LadderName, mapOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type Ladder, type Models } from "../models/index"
 import { runs, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
@@ -57,7 +57,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   runtime.scope("runs").own(() => life.abort())
   const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
-  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => credentials })
+  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders.map(mapOf), gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => credentials })
   const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why

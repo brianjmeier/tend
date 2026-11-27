@@ -10,7 +10,7 @@ import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseBranch, parseRefName, type Branch, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
-import { ANYTHING, LadderName, models, NO_PROGRAM_CHOSEN, REST, type CredentialSetup, type Fence, type Ladder, type Models } from "../models/index"
+import { ANYTHING, LadderName, mapOf, models, NO_PROGRAM_CHOSEN, REST, type CredentialSetup, type Fence, type Ladder, type Models } from "../models/index"
 import { loadRegistry, type Registry } from "../registry/index"
 import { runs, type Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
@@ -218,7 +218,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   runtime.scope("runs").own(() => life.abort())
   const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, touched, async () => "no move in this test", (what, error) => { throw new Error(`${what}: ${String(error)}`) })
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: setup.machine, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => { kept.open(tendy, running, able, limits) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder), answer: (tendy) => (opened.kind === "opened" ? programToolsFor(setup.registry, opened.tendies.roster(), tendy) : "none") })
-  const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
+  const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.map(mapOf), gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
   const forgotten: TendyId[] = []
   const repinned: TendyId[] = []
   const trees = worktrees(setup.repo, TREES)

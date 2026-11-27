@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { mapOfLadder, type FallbackMap, type KeptLadder, type Line } from "./fallbacks"
+import { decodeWith } from "./decode"
+import { fallbackMapCodec, mapOfLadder, type FallbackMap, type KeptLadder, type Line } from "./fallbacks"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId } from "./ids"
-import { REST, type Picked, type PickedCredential } from "./picks"
+import { pickedCredential, REST, type Picked, type PickedCredential } from "./picks"
 
 const CLAUDE = ProgramName.spelled("claude-code")
 const PI = ProgramName.spelled("pi")
@@ -88,5 +89,55 @@ describe("a ladder read as a fallback map", () => {
       { x: 192, y: 0 },
       { x: 192, y: 128 },
     ])
+  })
+})
+
+describe("a kept fallback map", () => {
+  const codec = fallbackMapCodec(pickedCredential)
+  const ROUTE = { program: "pi", credential: { kind: "own" }, model: null, effort: null }
+  const MAP = {
+    name: "main",
+    serves: ["rest"],
+    start: "a",
+    cards: [
+      { id: "a", route: ROUTE, at: { x: 0, y: 0 } },
+      { id: "b", route: { ...ROUTE, model: "acme/large" }, at: { x: 192, y: 0 } },
+    ],
+    lines: [
+      { from: "a", on: "rate-limited", to: "b", back: "whenFree" },
+      { from: "a", on: "content-refused", to: "a", back: "stays" },
+    ],
+  }
+  const why = (value: unknown): string => {
+    const read = decodeWith(codec, value)
+    return read.kind === "refused" ? read.why : "read"
+  }
+
+  test("reads as written, a line back to its own card included", () => {
+    expect(decodeWith(codec, MAP)).toEqual({ kind: "decoded", value: MAP as never })
+  })
+
+  test("is refused in words naming the card or the line: two cards with one name, a line to a card it lacks, a start it lacks, no start with cards, a line twice, a place that is not whole, a condition there is not", () => {
+    expect([
+      why({ ...MAP, cards: [MAP.cards[0], { ...MAP.cards[1], id: "a" }] }),
+      why({ ...MAP, lines: [{ from: "a", on: "spent", to: "c", back: "stays" }] }),
+      why({ ...MAP, start: "c" }),
+      why({ ...MAP, start: null }),
+      why({ ...MAP, lines: [MAP.lines[0], MAP.lines[0]] }),
+      why({ ...MAP, cards: [{ ...MAP.cards[0], at: { x: 1.5, y: 0 } }, MAP.cards[1]] }),
+      why({ ...MAP, lines: [{ from: "a", on: "tired", to: "b", back: "stays" }] }),
+    ]).toEqual([
+      "value: two cards are named a: give each its own name",
+      "value: the line from a on spent goes to c, a card this map does not have",
+      "value: it starts on c, a card this map does not have",
+      "value: a map with cards starts on one of them",
+      "value: the line from a on rate-limited to b is there twice",
+      "value.cards[0].at.x must be a non-negative integer",
+      "value.lines[0].on is unknown",
+    ])
+  })
+
+  test("with no card starts nowhere", () => {
+    expect(why({ ...MAP, start: null, cards: [], lines: [] })).toBe("read")
   })
 })
