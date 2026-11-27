@@ -66,7 +66,14 @@ describe("a garden's description, merged by statement name", () => {
   })
 
   test("a description longer than a garden keeps is refused, with the length it would have", () => {
-    const long = `root = Stack("stack", [note])\nnote = Text("${"a".repeat(DESCRIPTION_CHARS)}")`
-    expect(merged("", long)).toEqual({ kind: "refused", reasons: [`the description would hold ${long.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`] })
+    const kept = `root = Stack("stack", [note])\nnote = Text("${"a".repeat(DESCRIPTION_CHARS - 60)}")`
+    const sent = `root = Stack("stack", [note, more])\nmore = Text("${"b".repeat(80)}")`
+    const text = `root = Stack("stack", [note, more])\nnote = Text("${"a".repeat(DESCRIPTION_CHARS - 60)}")\nmore = Text("${"b".repeat(80)}")`
+    expect(merged(kept, sent)).toEqual({ kind: "refused", reasons: [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`] })
+  })
+
+  test("statements longer than a garden keeps are refused before they are read, with their length", () => {
+    const sent = `note = Text("${"a".repeat(20 * DESCRIPTION_CHARS)}`
+    expect(merged("", sent)).toEqual({ kind: "refused", reasons: [`the statements sent hold ${sent.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: say it in fewer or shorter statements`] })
   })
 })
