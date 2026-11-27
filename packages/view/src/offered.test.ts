@@ -91,7 +91,7 @@ test("an act is let through only when what it needs is offered; opening, answeri
     { kind: "answer", ask: AskId.spelled("a-1"), replies: [] },
     { kind: "jump", tendy },
     { kind: "spawn", parent: tendy },
-    { kind: "rename", tendy },
+    { kind: "rename", tendy, spot: "head" },
     { kind: "archive", tendy },
     { kind: "dropWaiting", waiting: "w-1" },
     { kind: "lock", tendy },

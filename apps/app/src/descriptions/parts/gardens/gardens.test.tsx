@@ -89,7 +89,7 @@ test("a garden's ⋯ menu offers what the app's tree offers, and acts through th
   await act(async () => openMenu(within(moss).getByRole("button", { name: "More" })))
   expect(view.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Open terminal", "RenameR", expect.stringMatching(/^Role/), expect.stringMatching(/^Grows in/), "Start over", "Archive"])
   await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Rename" })))
-  expect(seen.acts).toEqual([{ kind: "rename", tendy: at("t-moss") }])
+  expect(seen.acts).toEqual([{ kind: "rename", tendy: at("t-moss"), spot: "side:t-moss" }])
   expect(within(tree(view).getByRole("treeitem", { name: "Home" })).queryByRole("button", { name: "More" })).toBeNull()
 })
 

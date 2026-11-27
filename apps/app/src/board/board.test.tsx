@@ -232,7 +232,7 @@ describe("a garden's board", () => {
     await chosen("dusk-otter", "Rename")
     await chosen("billing", "Open terminal")
 
-    expect(acts).toEqual([{ kind: "archive", tendy: BILLING }, { kind: "rename", tendy: DUSK_OTTER }, { kind: "open", subject: { kind: "terminal", tendy: BILLING } }])
+    expect(acts).toEqual([{ kind: "archive", tendy: BILLING }, { kind: "rename", tendy: DUSK_OTTER, spot: `line:${DUSK_OTTER}` }, { kind: "open", subject: { kind: "terminal", tendy: BILLING } }])
     expect(view.queryByRole("menu")).toBeNull()
   })
 
@@ -603,7 +603,7 @@ describe("a garden's board", () => {
     await pressed("Archive")
 
     expect(acts).toEqual([
-      { kind: "rename", tendy: QUIET_HERON },
+      { kind: "rename", tendy: QUIET_HERON, spot: `line:${QUIET_HERON}` },
       { kind: "move", tendy: QUIET_HERON, role: RoleId.spelled("planners") },
       { kind: "adopt", tendy: QUIET_HERON, parent: HOME },
       { kind: "restart", tendy: QUIET_HERON },

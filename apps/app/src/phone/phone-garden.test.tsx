@@ -96,7 +96,7 @@ describe("the garden through the phone's door", () => {
     const head = await waitFor(() => document.querySelector<HTMLElement>("[data-shell-body] header")!)
     await settled()
     await act(async () => void fireEvent.keyDown(document.querySelector<HTMLElement>("[data-shell-body]")!, { key: "r" }))
-    expect([within(head).queryByRole("button", { name: "Rename" }) === null, body().queryByRole("dialog", { name: "Rename Tendy" }) === null]).toEqual([true, true])
+    expect([within(head).queryByRole("button", { name: "Rename" }) === null, body().queryByRole("textbox", { name: "Tendy name" }) === null]).toEqual([true, true])
   })
 
   test("a toast sits in the frame just above its foot bar, inside the phone's safe edges", async () => {
