@@ -1,53 +1,125 @@
-import { backLineRefusal, CARD_STEP_X, CARD_STEP_Y, CardId, isBack, keptMapOf, onTheWayTo, pickedCredential, samePicked, type Card, type FallbackMap, type Json, type Line, type MapCondition, type Picked, type PickedCredential, type Place } from "../../../../packages/protocol/src/index"
+import {
+  ACCOUNT_CONDITIONS,
+  CARD_STEP_X,
+  CARD_STEP_Y,
+  CardId,
+  keptFallbacksOf,
+  LIMIT_KINDS,
+  limitsReportedBy,
+  pickedCredential,
+  samePicked,
+  type AccountCard,
+  type AccountCondition,
+  type AccountsMap,
+  type FallbackItem,
+  type Json,
+  type LineOn,
+  type ModelCondition,
+  type ModelsMap,
+  type ModelTarget,
+  type PickedCredential,
+  type Place,
+} from "../../../../packages/protocol/src/index"
 
-export type ShownMap = FallbackMap<PickedCredential>
+export type ShownAccounts = AccountsMap<PickedCredential>
 
-export type ShownCard = Card<PickedCredential>
+export type ShownModels = ModelsMap
+
+export type ShownItem = FallbackItem<PickedCredential>
+
+export type ShownAccount = AccountCard<PickedCredential>
+
+export type ShownModel = ModelsMap["cards"][number]
+
+export type Condition = AccountCondition | ModelCondition
+
+export type ShownLine = LineOn<Condition>
 
 export const CARD_WIDTH = 160
 export const CARD_HEIGHT = 104
 export const KEPT_WIDTH = 528
 export const ACROSS = 3
 
-export const mapOfItem = keptMapOf(pickedCredential, samePicked)
+export const readKept = keptFallbacksOf(pickedCredential, samePicked)
 
-export const itemOf = (map: ShownMap): Json => map as unknown as Json
+export const itemOf = (map: ShownItem): Json => map as unknown as Json
 
-export const CONDITION_WORDS: Readonly<Record<MapCondition, string>> = {
-  spent: "Out of usage",
-  warned: "Nearly out of usage",
+export const CONDITION_WORDS: Readonly<Record<Condition, string>> = {
+  "five-hour": "5h limit reached",
+  weekly: "Weekly limit reached",
+  budget: "Budget reached",
+  usage: "Usage limit reached",
   "rate-limited": "Too many requests (429)",
   overloaded: "Overloaded (529)",
   "server-error": "Server error",
   "signed-out": "Signed out",
-  "spend-limit": "Spend limit reached",
-  "content-refused": "Refused the request",
+  warned: "Nearly at a limit",
   "any-refusal": "Any refusal",
-  "free-again": "Back when free again",
-  "next-message": "Back after the next message",
+  "security-blocker": "Security blocker",
 }
 
-export const CONDITIONS_OFFERED: readonly MapCondition[] = ["spent", "warned", "rate-limited", "overloaded", "server-error", "signed-out", "spend-limit", "content-refused", "any-refusal", "free-again", "next-message"]
-
-const BACK_SENTENCES: Readonly<Record<"free-again" | "next-message", (to: string) => string>> = {
-  "free-again": (to) => `Back to ${to} when it is free again`,
-  "next-message": (to) => `Back to ${to} after the next message`,
+const RESTORED_WORDS: Readonly<Record<AccountCondition, string | null>> = {
+  "five-hour": "5h limit restored",
+  weekly: "Weekly limit restored",
+  budget: "Budget reset",
+  usage: "Usage limit restored",
+  "rate-limited": "Requests allowed again",
+  "signed-out": "Signed in again",
+  overloaded: null,
+  "server-error": null,
+  warned: null,
+  "any-refusal": null,
 }
 
-const ORDINALS = ["first", "second", "third", "fourth", "fifth"]
+const FREE_AGAIN = "Free again"
 
-const ordinal = (at: number): string => ORDINALS[at] ?? `number ${at + 1}`
+export const restoredWords = (map: ShownAccounts, id: CardId): readonly string[] => {
+  const said = map.lines.flatMap((line) => {
+    const words = line.from === id ? RESTORED_WORDS[line.on] : null
+    return words === null ? [] : [words]
+  })
+  const words = said.filter((one, at) => said.indexOf(one) === at)
+  return words.length === 0 ? [FREE_AGAIN] : words
+}
 
-export const cardOf = (map: ShownMap, id: CardId): ShownCard | null => map.cards.find((one) => one.id === id) ?? null
+export const restoreSentence = (words: readonly string[]): string => `Back here on ${words.join(" or ")}`
 
-const reachedFrom = (map: ShownMap, follows: (line: Line) => boolean): readonly (readonly CardId[])[] => {
-  if (map.start === null || cardOf(map, map.start) === null) return []
-  const seen = new Set<CardId>([map.start])
-  const levels: CardId[][] = [[map.start]]
-  let level: readonly CardId[] = levels[0]!
+const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly string[]).includes(on)
+
+export const accountConditions = (kind: string): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => !isLimit(on) || (limitsReportedBy(kind) as readonly string[]).includes(on))
+
+export const sameTarget = (a: ModelTarget, b: ModelTarget): boolean => a.kind === b.kind && (a.kind === "default" || (b.kind === "model" && a.model === b.model))
+
+type Placed = { readonly id: CardId; readonly at: Place }
+
+const placedOf = (map: ShownItem): readonly Placed[] => map.cards
+
+const linesIn = (map: ShownItem): readonly ShownLine[] => map.lines
+
+export const cardAt = (map: ShownItem, id: CardId): Placed | null => placedOf(map).find((one) => one.id === id) ?? null
+
+const withCards = <M extends ShownItem>(map: M, cards: readonly Placed[]): M => ({ ...map, cards }) as M
+
+const withLines = <M extends ShownItem>(map: M, lines: readonly ShownLine[]): M => ({ ...map, lines }) as M
+
+const touched = (map: ShownItem, id: CardId): boolean => linesIn(map).some((line) => line.from === id || line.to === id)
+
+const tops = (map: ShownItem): readonly CardId[] => {
+  const ids = placedOf(map).map((one) => one.id)
+  const start = map.start !== null && ids.includes(map.start) ? [map.start] : []
+  const roots = ids.filter((id) => id !== map.start && touched(map, id) && !linesIn(map).some((line) => line.to === id))
+  return [...start, ...roots]
+}
+
+const levelsOf = (map: ShownItem): readonly (readonly CardId[])[] => {
+  const first = tops(map)
+  if (first.length === 0) return []
+  const seen = new Set<CardId>(first)
+  const levels: CardId[][] = [[...first]]
+  let level: readonly CardId[] = first
   while (level.length > 0) {
-    const next = level.flatMap((from) => map.lines.filter((line) => line.from === from && follows(line)).map((line) => line.to))
-    const fresh = next.filter((to, at) => !seen.has(to) && next.indexOf(to) === at && cardOf(map, to) !== null)
+    const next = level.flatMap((from) => linesIn(map).filter((line) => line.from === from).map((line) => line.to))
+    const fresh = next.filter((to, at) => !seen.has(to) && next.indexOf(to) === at && cardAt(map, to) !== null)
     for (const one of fresh) seen.add(one)
     if (fresh.length > 0) levels.push(fresh)
     level = fresh
@@ -55,122 +127,89 @@ const reachedFrom = (map: ShownMap, follows: (line: Line) => boolean): readonly 
   return levels
 }
 
-export const cardsInOrder = (map: ShownMap): readonly ShownCard[] => {
-  const reached = reachedFrom(map, () => true).flat()
-  const rest = map.cards.filter((one) => !reached.includes(one.id)).map((one) => one.id)
-  return [...reached, ...rest].flatMap((id) => cardOf(map, id) ?? [])
+export const idsInOrder = (map: ShownItem): readonly CardId[] => {
+  const reached = levelsOf(map).flat()
+  return [...reached, ...placedOf(map).map((one) => one.id).filter((id) => !reached.includes(id))]
 }
 
-export type LineShown = { readonly line: Line; readonly at: number; readonly rank: string | null; readonly words: (named: (route: Picked) => string) => string }
+const ORDINALS = ["first", "second", "third", "fourth", "fifth"]
 
-export const rankOf = (map: ShownMap, at: number): string | null => {
-  const line = map.lines[at]!
-  const same = map.lines.flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
-  return same.length < 2 ? null : ordinal(same.indexOf(at))
+export const rankOf = (map: ShownItem, at: number): string | null => {
+  const line = linesIn(map)[at]!
+  const same = linesIn(map).flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
+  return same.length < 2 ? null : (ORDINALS[same.indexOf(at)] ?? `number ${same.indexOf(at) + 1}`)
 }
 
-export const linesOf = (map: ShownMap, from: CardId): readonly LineShown[] =>
-  map.lines.flatMap((line, at) => {
-    if (line.from !== from) return []
-    const rank = rankOf(map, at)
-    const to = cardOf(map, line.to)
-    const target = (named: (route: Picked) => string): string => (to === null ? line.to : named(to.route))
-    const tried = rank === null ? "" : `, tried ${rank}`
-    const on = line.on
-    const words = (named: (route: Picked) => string): string => (isBack(on) ? `${BACK_SENTENCES[on](target(named))}${tried}` : `${CONDITION_WORDS[on]}${tried}${rank === null ? "" : ","} goes to ${target(named)}`)
-    return [{ line, at, rank, words }]
-  })
+export const lineAt = (map: ShownItem, at: number): ShownLine => linesIn(map)[at]!
 
-export const lineAt = (map: ShownMap, at: number): Line => map.lines[at]!
+export const linesFrom = (map: ShownItem, from: CardId): readonly number[] => linesIn(map).flatMap((line, at) => (line.from === from ? [at] : []))
 
-const overlaps = (a: Place, b: Place): boolean => Math.abs(a.x - b.x) < CARD_WIDTH && Math.abs(a.y - b.y) < CARD_HEIGHT
+export const freeSpot = (map: ShownItem): Place => ({ x: CARD_STEP_X, y: placedOf(map).length === 0 ? 0 : Math.max(...placedOf(map).map((one) => one.at.y)) + CARD_STEP_Y })
 
-const spot = (row: number, column: number): Place => ({ x: column * CARD_STEP_X, y: row * CARD_STEP_Y })
-
-export const freeSpot = (map: ShownMap): Place => {
-  for (let at = 0; ; at += 1) {
-    const place = spot(Math.floor(at / ACROSS), at % ACROSS)
-    if (!map.cards.some((one) => overlaps(one.at, place))) return place
-  }
-}
-
-const freshId = (map: ShownMap): CardId => {
+const freshId = (map: ShownItem, prefix: string): CardId => {
   for (let n = 1; ; n += 1) {
-    const id = CardId.spelled(`card-${n}`)
-    if (cardOf(map, id) === null) return id
+    const id = CardId.spelled(`${prefix}-${n}`)
+    if (cardAt(map, id) === null) return id
   }
 }
 
-export const addCard = (map: ShownMap, route: Picked): ShownMap => {
-  const id = freshId(map)
-  return { ...map, start: map.start ?? id, cards: [...map.cards, { id, route, at: freeSpot(map) }] }
+export const addAccount = (map: ShownAccounts, program: ShownAccount["program"], credential: PickedCredential, serves: readonly ModelTarget[]): ShownAccounts => {
+  const id = freshId(map, "account")
+  return { ...map, start: map.start ?? id, cards: [...map.cards, { id, program, credential, serves, restore: true, at: freeSpot(map) }] }
 }
 
-export const changeCard = (map: ShownMap, id: CardId, route: Picked): ShownMap => ({ ...map, cards: map.cards.map((one) => (one.id === id ? { ...one, route } : one)) })
+export const addModel = (map: ShownModels, target: ModelTarget, effort: ShownModel["effort"]): ShownModels => {
+  const id = freshId(map, "model")
+  return { ...map, start: map.start ?? id, cards: [...map.cards, { id, target, effort, at: freeSpot(map) }] }
+}
 
-export const placeCard = (map: ShownMap, id: CardId, at: Place): ShownMap => ({ ...map, cards: map.cards.map((one) => (one.id === id ? { ...one, at } : one)) })
+export const changeAccount = (map: ShownAccounts, id: CardId, change: Partial<Omit<ShownAccount, "id" | "at">>): ShownAccounts => ({ ...map, cards: map.cards.map((one) => (one.id === id ? { ...one, ...change } : one)) })
 
-export const removeCard = (map: ShownMap, id: CardId, nextStart: CardId | null): ShownMap => ({
-  ...map,
-  start: map.start === id ? nextStart : map.start,
-  cards: map.cards.filter((one) => one.id !== id),
-  lines: map.lines.filter((line) => line.from !== id && line.to !== id),
-})
+export const changeModel = (map: ShownModels, id: CardId, change: Pick<ShownModel, "target" | "effort">): ShownModels => ({ ...map, cards: map.cards.map((one) => (one.id === id ? { ...one, ...change } : one)) })
 
-export const addLine = (map: ShownMap, line: Line): ShownMap => ({ ...map, lines: [...map.lines, line] })
+export const placeCard = <M extends ShownItem>(map: M, id: CardId, at: Place): M => withCards(map, placedOf(map).map((one) => (one.id === id ? { ...one, at } : one)))
 
-export const withLine = (map: ShownMap, at: number, line: Line): ShownMap => ({ ...map, lines: map.lines.map((one, index) => (index === at ? line : one)) })
+export const removeCard = <M extends ShownItem>(map: M, id: CardId, nextStart: CardId | null): M =>
+  withLines(
+    withCards({ ...map, start: map.start === id ? nextStart : map.start }, placedOf(map).filter((one) => one.id !== id)),
+    linesIn(map).filter((line) => line.from !== id && line.to !== id),
+  )
 
-export const removeLine = (map: ShownMap, at: number): ShownMap => ({ ...map, lines: map.lines.filter((_, index) => index !== at) })
+export const addLine = <M extends ShownItem>(map: M, line: ShownLine): M => withLines(map, [...linesIn(map), line])
 
-export const retimed = (map: ShownMap, at: number, step: -1 | 1): ShownMap => {
+export const withLine = <M extends ShownItem>(map: M, at: number, line: ShownLine): M => withLines(map, linesIn(map).map((one, index) => (index === at ? line : one)))
+
+export const removeLine = <M extends ShownItem>(map: M, at: number): M => withLines(map, linesIn(map).filter((_, index) => index !== at))
+
+export const retimed = <M extends ShownItem>(map: M, at: number, step: -1 | 1): M => {
   const line = lineAt(map, at)
-  const same = map.lines.flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
+  const same = linesIn(map).flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
   const other = same[same.indexOf(at) + step]
   if (other === undefined) return map
-  const swapped: Readonly<Record<number, Line>> = { [at]: map.lines[other]!, [other]: line }
-  return { ...map, lines: map.lines.map((one, index) => swapped[index] ?? one) }
+  const swapped: Readonly<Record<number, ShownLine>> = { [at]: linesIn(map)[other]!, [other]: line }
+  return withLines(map, linesIn(map).map((one, index) => swapped[index] ?? one))
 }
 
-const fits = (map: ShownMap, line: Line): boolean => backLineRefusal(map, line, samePicked) === null
+const hasLine = (map: ShownItem, line: ShownLine): boolean => linesIn(map).some((one) => one.from === line.from && one.on === line.on && one.to === line.to)
 
-export const offeredTargets = (map: ShownMap, from: CardId, on: MapCondition): readonly ShownCard[] => {
-  const above = onTheWayTo(map, from)
-  return cardsInOrder(map).filter((one) => {
-    const line = { from, on, to: one.id }
-    const fresh = one.id !== from && !map.lines.some((other) => other.from === from && other.on === on && other.to === one.id)
-    return fresh && (!isBack(on) || (above.includes(one.id) && fits(map, line)))
-  })
-}
+export const offeredTargets = (map: ShownItem, from: CardId, on: Condition): readonly CardId[] => idsInOrder(map).filter((to) => to !== from && !hasLine(map, { from, on, to }))
 
-export const conditionsBetween = (map: ShownMap, at: number): readonly MapCondition[] => {
+export const conditionsBetween = (map: ShownItem, at: number, offered: readonly Condition[]): readonly Condition[] => {
   const line = lineAt(map, at)
-  return CONDITIONS_OFFERED.filter((on) => on === line.on || (!map.lines.some((other) => other.from === line.from && other.on === on && other.to === line.to) && fits(map, { ...line, on })))
+  return offered.filter((on) => on === line.on || !hasLine(map, { ...line, on }))
 }
 
-export type Pruned = { readonly map: ShownMap; readonly removed: readonly Line[] }
+const spot = (row: number, column: number, across: number): Place => ({ x: ((ACROSS - across) * CARD_STEP_X) / 2 + column * CARD_STEP_X, y: row * CARD_STEP_Y })
 
-export const pruned = (map: ShownMap): Pruned => {
-  const removed = map.lines.filter((line) => !fits(map, line))
-  return { map: removed.length === 0 ? map : { ...map, lines: map.lines.filter((line) => fits(map, line)) }, removed }
-}
-
-export const tidy = (map: ShownMap): ShownMap => {
-  const rows: CardId[][] = []
-  for (const level of reachedFrom(map, (line) => line.on !== "content-refused" && !isBack(line.on))) {
-    for (let at = 0; at < level.length; at += ACROSS) rows.push(level.slice(at, at + ACROSS))
+export const tidy = <M extends ShownItem>(map: M): M => {
+  const reached = levelsOf(map)
+  const left = idsInOrder(map).filter((id) => !reached.flat().includes(id))
+  const rows = [...reached, left].flatMap((level) => Array.from({ length: Math.ceil(level.length / ACROSS) }, (_, at) => level.slice(at * ACROSS, at * ACROSS + ACROSS)))
+  const placeOf = (id: CardId): Place => {
+    const row = rows.findIndex((one) => one.includes(id))
+    return spot(row, rows[row]!.indexOf(id), rows[row]!.length)
   }
-  const rowOf = (id: CardId): number => rows.findIndex((row) => row.includes(id))
-  const besides = map.lines.filter((line) => line.on === "content-refused" && cardOf(map, line.to) !== null)
-  for (const line of besides) {
-    const row = rowOf(line.from)
-    const beside = row !== -1 && rowOf(line.to) === -1
-    if (beside && rows[row]!.length < ACROSS) rows[row]!.push(line.to)
-    if (beside && rowOf(line.to) === -1) rows.push([line.to])
-  }
-  const left = map.cards.map((one) => one.id).filter((id) => rowOf(id) === -1)
-  for (let at = 0; at < left.length; at += ACROSS) rows.push(left.slice(at, at + ACROSS))
-  return { ...map, cards: map.cards.map((one) => ({ ...one, at: spot(rowOf(one.id), rows[rowOf(one.id)]!.indexOf(one.id)) })) }
+  return withCards(map, placedOf(map).map((one) => ({ ...one, at: placeOf(one.id) })))
 }
 
 export const shownPlace = (at: Place, width: number): Place => (width >= KEPT_WIDTH ? at : { x: Math.round((at.x * Math.max(0, width - CARD_WIDTH)) / (KEPT_WIDTH - CARD_WIDTH)), y: at.y })
@@ -180,5 +219,3 @@ export const keptPlace = (shown: Place, width: number): Place => {
   const x = width >= KEPT_WIDTH ? shown.x : (shown.x * (KEPT_WIDTH - CARD_WIDTH)) / Math.max(1, width - CARD_WIDTH)
   return { x: snapped(x), y: snapped(shown.y) }
 }
-
-export const canvasHeight = (map: ShownMap): number => Math.max(0, ...map.cards.map((one) => one.at.y)) + CARD_STEP_Y + CARD_HEIGHT

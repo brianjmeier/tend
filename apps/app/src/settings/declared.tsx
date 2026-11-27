@@ -43,6 +43,7 @@ export type Place = {
   readonly secretsOn: SecretsOn
   readonly machines: readonly Choice<string>[]
   readonly roles: readonly Choice<RoleId>[]
+  readonly gardens: readonly Choice<TendyId>[]
   readonly now: number
   readonly viewer: ViewerClock
   readonly recents: Recents
@@ -210,7 +211,7 @@ function FallbackSetting({ listed, state, place, picks }: { readonly listed: Lis
       <div className={ROW}>
         <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
       </div>
-      <FallbackMaps maps={maps} offers={{ picks, machines: place.machines, roles: place.roles }} picker={{ now: place.now, viewer: place.viewer, recents: place.recents }} write={(own) => state.save(setting, own)} />
+      <FallbackMaps maps={maps} offers={{ picks, machines: place.machines, roles: place.roles, gardens: place.gardens }} picker={{ now: place.now, viewer: place.viewer, recents: place.recents }} write={(own) => state.save(setting, own)} />
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )

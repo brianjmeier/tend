@@ -259,7 +259,7 @@ describe("a line", () => {
     await fromMenu(card(mapRow("accounts", "daily"), D), "Connect…")
     const asked = within(view.getByRole("group", { name: `Connect ${D}` }))
     await press(asked.getByRole("button", { name: "Signed out" }))
-    await press(asked.getByRole("button", { name: `Starts here: ${A}` }))
+    await press(asked.getByRole("button", { name: A }))
     expect(last(writes)[0]!["lines"]).toEqual([...DAILY.lines, { from: "d", on: "signed-out", to: "a" }])
   })
 
