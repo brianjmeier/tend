@@ -10,12 +10,13 @@ import { drawn } from "../drawing"
 
 const noRegion = (region: string): Missing => ({ words: "This garden has no region by that name.", id: region })
 
-function Changes({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
+export function Changes({ shown, live, named }: { readonly shown: BoardRegion; readonly live: Live; readonly named: boolean }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const offers = useOffered()
   if (shown.proposals.length === 0 || !offers.arrangeBoards) return null
   return (
-    <div className="flex flex-col gap-1 rounded-card bg-accent-wash py-[6px] pl-4 pr-[6px]" data-proposals="">
+    <div className="flex flex-col gap-1 rounded-card bg-accent-wash py-[6px] pl-4 pr-[6px]" data-proposals={shown.region.id}>
+      {named ? <span className="text-meta font-medium text-ink [overflow-wrap:anywhere]">{shown.region.title ?? shown.region.id}</span> : null}
       {shown.proposals.map((proposal) => (
         <Proposed
           key={proposal.id}
@@ -29,11 +30,11 @@ function Changes({ shown, live }: { readonly shown: BoardRegion; readonly live: 
   )
 }
 
-function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
+export function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   return (
     <Acting.Provider value={live.act}>
       <section data-region-part={shown.region.id} data-component={shown.region.component} className="flex min-w-0 flex-col gap-2">
-        <Changes shown={shown} live={live} />
+        <Changes shown={shown} live={live} named={false} />
         <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />
       </section>
     </Acting.Provider>

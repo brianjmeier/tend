@@ -19,6 +19,7 @@ import { KitPage } from "./kit-page/kit-page"
 import { LiveData } from "./descriptions/live"
 import { type Seats, SeatsIn } from "./descriptions/seats"
 import { Description, type Pressed } from "./descriptions/description"
+import { CoveredIn, coveredBy, standardAfter } from "./descriptions/covered"
 import { GardenOverlays, IN_THE_WINDOW, OverlaysIn } from "./descriptions/place"
 import { frameFor } from "./frame/frame"
 import { BarStop } from "./conversation/bar-stop"
@@ -154,6 +155,8 @@ type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly 
 type Toasted = { readonly notice: Notice; readonly undo: Undo | null }
 const SEATS_NOTHING = (): ReactNode => null
 
+const ASKS_REGION = "asks"
+
 const INERT_SEATS: Seats = { talk: SEATS_NOTHING, stop: SEATS_NOTHING, outlet: SEATS_NOTHING, theme: SEATS_NOTHING }
 
 const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
@@ -270,11 +273,15 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const [tendy] = shownTendy(tab, home.id)
     const found = tendy === undefined ? undefined : data.descriptions.find((one) => one.tendy === tendy)
     if (tendy === undefined || found === undefined) return null
+    const after = standardAfter(found.text, boardFor(tab)?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
     return (
       <GardenOverlays text={found.text}>
         <LiveData live={{ data, now, here: tendy, act: onAct }}>
           <SeatsIn seats={INERT_SEATS}>
-            <Description text={found.text} onDo={(pressed) => press(tendy, pressed)} />
+            <CoveredIn covered={coveredBy(found.text)}>
+              <Description text={found.text} onDo={(pressed) => press(tendy, pressed)} />
+              {after === null ? null : <Description text={after} onDo={NOTHING_TOLD} />}
+            </CoveredIn>
           </SeatsIn>
         </LiveData>
       </GardenOverlays>

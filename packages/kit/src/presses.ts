@@ -24,3 +24,5 @@ const pressesOf = (placed: Placed): readonly Pressable[] => {
 }
 
 export const pressesIn = (text: string): readonly Pressable[] => placedDeepIn(KIT_LANGUAGE.parse(text).root).flatMap(pressesOf)
+
+export const partsIn = (text: string): readonly Placed[] => placedDeepIn(KIT_LANGUAGE.parse(text).root)

@@ -1,0 +1,27 @@
+import { Regions } from "../../../../../../packages/kit/src/parts/regions/regions"
+import type { Board } from "../../../../../../packages/view/src/index"
+import { useCovered, type Covered } from "../../covered"
+import { boardIn, Reading, type Live } from "../../live"
+import { drawn } from "../drawing"
+import { Changes, Shown } from "../region/region"
+
+const NOT_HERE = { words: "The garden in view is not here.", id: null }
+
+const coveredHere = (covered: Covered, shown: Board["regions"][number]): boolean => covered.named.has(shown.region.id) || covered.kinds.has(shown.region.component)
+
+function Every({ board, live }: { readonly board: Board; readonly live: Live }) {
+  const covered = useCovered()
+  const left = board.regions.filter((shown) => !covered.drawn.has(shown.region.id) && (!coveredHere(covered, shown) || shown.proposals.length > 0))
+  if (left.length === 0) return null
+  return (
+    <section data-regions-part="" className="flex min-w-0 flex-col gap-4">
+      {left.map((shown) => (coveredHere(covered, shown) ? <Changes key={shown.region.id} shown={shown} live={live} named={true} /> : <Shown key={shown.region.id} shown={shown} live={live} />))}
+    </section>
+  )
+}
+
+export const DrawnRegions = drawn(Regions, () => (
+  <Reading find={boardIn} missing={NOT_HERE}>
+    {(board, live) => <Every board={board} live={live} />}
+  </Reading>
+))

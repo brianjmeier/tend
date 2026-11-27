@@ -2,11 +2,11 @@ import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, 
 
 const lines = (...statements: readonly string[]): string => statements.join("\n")
 
-export const HOME_TEMPLATE = lines('root = Stack("stack", [head, asks, waiting, gardens])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")')
+export const HOME_TEMPLATE = lines('root = Stack("stack", [head, asks, waiting, gardens, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', "regions = Regions()")
 
-export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, details, asks, waiting, work, running, held])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'work = Tendies("Working here")', 'running = Running("Always running")', 'held = Holds("Held here")')
+export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, details, asks, waiting, work, running, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'work = Tendies("Working here")', 'running = Running("Always running")', 'held = Holds("Held here")', "regions = Regions()")
 
-export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, details, asks, page, waiting, held])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("inside")', 'page = Page("canvas")', 'waiting = Proposals("asks")', 'held = Holds("Held here")')
+export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, details, asks, page, waiting, held, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("inside")', 'page = Page("canvas")', 'waiting = Proposals("asks")', 'held = Holds("Held here")', "regions = Regions()")
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }

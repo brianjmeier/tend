@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
+import { GARDEN_TEMPLATE, HOME_TEMPLATE } from "../../../toolkits/board/index"
 import { AskId, GIVE_CALL, HOLDS_NOTHING, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
@@ -1888,6 +1889,38 @@ describe("the frame round the gardens", () => {
     await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" })
     expect(frameOf().querySelectorAll("[data-described]")).toHaveLength(1)
     expect(within(frameOf()).getAllByRole("button", { name: "Ship it" })).toHaveLength(1)
+  })
+})
+
+describe("what waits on the person in the garden in view is always drawn", () => {
+  const FERN = TendyId.spelled("t-fern")
+  const WREN = TendyId.spelled("t-tidal-wren")
+  const main = () => within(document.querySelector<HTMLElement>("[data-shell]")!).getByRole("main")
+  const shown = (data: Data, descriptions: Data["descriptions"]): Data => ({ ...data, descriptions })
+
+  test("the templates draw every region nothing else in them draws: Home's Databases and moss's Plan", async () => {
+    mounted({ stream: [shown(fixture(), [{ tendy: JUNIPER, text: HOME_TEMPLATE, kit: 1 }, { tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }])] })
+    await waitFor(() => expect(main().querySelector('[data-region-part="databases"]')).not.toBeNull())
+    cleanup()
+    mountedIn(MOSS, { stream: [shown(fixture(), [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }])] })
+    await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
+  })
+
+  test("a change proposed to a region a template's own part draws says what it changes, and its own Drop drops that one change", async () => {
+    const { client } = mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.drop": () => answered({ kind: "done", done: { dropped: "p-pairing-1" } }) } })
+    const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
+    expect(change.textContent).toContain("Proposed by fern · removes this")
+    fireEvent.click(within(change).getByRole("button", { name: /Drop/ }))
+    await waitFor(() => expect(callsTo(client, "boards.drop")).toEqual([{ board: { kind: "tendy", tendy: FERN }, proposal: "p-pairing-1" }]))
+  })
+
+  test("a description that draws only its own words still draws its garden's question, the name its Tendy proposes, and its regions after it", async () => {
+    const data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WREN ? { ...one, proposedName: "wren-two" } : one)) }
+    mountedIn(WREN, { stream: [shown(data, [{ tendy: WREN, text: 'root = Stack("stack", [Markdown("My PR dashboard")])', kit: 1 }])] })
+    expect(await within(main()).findByText("My PR dashboard")).toBeDefined()
+    expect(within(main()).getByRole("heading", { name: "Cap per endpoint, or per plan?" })).toBeDefined()
+    expect(within(main()).getByText("Proposes the name “wren-two”")).toBeDefined()
+    expect(within(main()).getAllByRole("button", { name: /Keep/ }).length).toBeGreaterThan(0)
   })
 })
 

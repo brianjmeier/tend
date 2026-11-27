@@ -79,6 +79,7 @@ import { DrawnProgramMark } from "./parts/programmark/programmark"
 import { DrawnRouteField } from "./parts/routefield/routefield"
 import { DrawnMarkdown } from "./parts/markdown/markdown"
 import { DrawnItem, DrawnRecords } from "./parts/records/records"
+import { DrawnRegions } from "./parts/regions/regions"
 import { DrawnPlots } from "./parts/plots/plots"
 import { DrawnTendies } from "./parts/tendies/tendies"
 import { DrawnPage } from "./parts/page/page"
@@ -176,6 +177,7 @@ const DRAWINGS = {
   Details: DrawnDetails,
   Holds: DrawnHolds,
   Running: DrawnRunning,
+  Regions: DrawnRegions,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })
