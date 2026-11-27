@@ -27,10 +27,11 @@ export function RecordOpen({ marks, children }: { readonly marks: RecordMarks; r
   )
 }
 
-export function Records({ name, head, rows, empty }: { readonly name: string; readonly head: ReactNode; readonly rows: readonly ReactNode[]; readonly empty: string }) {
+export function Records({ name, mark, head, rows, empty }: { readonly name: string; readonly mark: ReactNode; readonly head: ReactNode; readonly rows: readonly ReactNode[]; readonly empty: string }) {
   return (
     <div data-records="" className="flex min-w-0 flex-col">
       <div className={`${LINE} border-b border-line`}>
+        {mark}
         <span className="min-w-[180px] flex-1 break-words font-semibold">{name}</span>
         {head}
       </div>

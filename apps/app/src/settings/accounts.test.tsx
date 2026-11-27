@@ -148,7 +148,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("the trash press removes an account and the list is read again", async () => {
     const fake = kept()
     await shown(fake.calls)
-    await press(within(program("claude-code")).getByRole("button", { name: "Remove night" }))
+    await press(within(program("claude-code").querySelector(`[data-account-row="claude-code/night"]`) as HTMLElement).getByRole("button", { name: "Remove" }))
     await waitFor(() => expect(rowsOf("claude-code")).toEqual(["The machine's own sign-in"]))
     expect(fake.sent).toEqual(["remove claude-code night"])
   })

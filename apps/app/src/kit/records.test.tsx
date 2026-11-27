@@ -11,6 +11,7 @@ test("records are a named list: the name with what stands beside it, then a row 
   const view = render(
     <Records
       name="MCP servers"
+      mark={null}
       head={<button type="button">Add a server</button>}
       rows={[
         <RecordLine key="notes" marks={{ "data-server": "notes" }} title="notes" from="Set here" ends={<button type="button">Remove</button>} under={<p>https://notes.example</p>} />,
@@ -35,6 +36,6 @@ test("records are a named list: the name with what stands beside it, then a row 
 })
 
 test("with no record it says so under its name", () => {
-  const view = render(<Records name="MCP servers" head={null} rows={[]} empty="No server yet." />)
+  const view = render(<Records name="MCP servers" mark={null} head={null} rows={[]} empty="No server yet." />)
   expect([view.getByText("No server yet.").textContent, view.queryAllByRole("listitem")]).toEqual(["No server yet.", []])
 })

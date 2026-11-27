@@ -12,6 +12,7 @@ export const DrawnItem = drawn(Item, ({ props, held }) => <span className="inlin
 export const DrawnRecords = drawn(Records, ({ props, kept }) => (
   <RecordsFace
     name={props.name}
+    mark={null}
     head={kept(props.children, Press).map((one, at) => (
       <PressButton key={at} look="plain" glyph={one.props.glyph} tells={one.press("does")} />
     ))}

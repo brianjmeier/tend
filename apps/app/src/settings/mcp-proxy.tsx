@@ -191,6 +191,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
     <div ref={root} data-setting={setting.id} data-mcp-proxy-servers={calls.machine}>
       <Records
         name={setting.label}
+        mark={null}
         head={
           opened.kind === "adding" ? null : (
             <Opener name="add">

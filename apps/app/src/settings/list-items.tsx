@@ -58,6 +58,7 @@ export function ListRows({ label, titledBy, starts, fields, offers, items, isOwn
     <div ref={root} className="contents">
       <Records
         name={label}
+        mark={null}
         head={
           opened.kind === "adding" ? null : (
             <Opener name="add">
@@ -133,6 +134,7 @@ export function AddableRows({ listed, state, place, addLabel, emptyWords, row, a
     <div ref={root} data-setting={setting.id}>
       <Records
         name={setting.label}
+        mark={null}
         head={
           open ? null : (
             <Opener name="add">

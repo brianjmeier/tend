@@ -12,6 +12,7 @@ import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
 import { ProgramMark } from "../kit/program-mark"
+import { RecordLine, Records } from "../kit/records"
 import { useAccounts } from "./use-accounts"
 
 export type AccountCalls = {
@@ -95,28 +96,20 @@ function Schedule({ name, reset, onSave, onCancel }: { readonly name: string; re
   )
 }
 
-function AddRow({ program, kind, onAdd }: { readonly program: ProgramName; readonly kind: string; readonly onAdd: (name: string) => Promise<string | null> }) {
-  const [name, setName] = useState<string | null>(null)
+function AddForm({ program, kind, onAdd, onClose }: { readonly program: ProgramName; readonly kind: string; readonly onAdd: (name: string) => Promise<string | null>; readonly onClose: () => void }) {
+  const [name, setName] = useState("")
   const [why, setWhy] = useState<string | null>(null)
   const close = (): void => {
-    setName(null)
     setWhy(null)
+    onClose()
   }
   const add = async (): Promise<void> => {
-    const typed = (name ?? "").trim()
+    const typed = name.trim()
     if (typed === "") return
     const refused = await onAdd(typed)
     if (refused === null) return close()
     setWhy(refused)
   }
-  if (name === null)
-    return (
-      <div className={cx(ROW, "border-b-0 pl-[22px]")}>
-        <Press kind="quiet" icon="plus" onClick={() => setName("")}>
-          {`Add ${kind}`}
-        </Press>
-      </div>
-    )
   return (
     <div className="pl-[22px]">
       <div className={cx(ROW, "border-b-0")}>
@@ -147,39 +140,44 @@ function AddRow({ program, kind, onAdd }: { readonly program: ProgramName; reado
 function Account({ row, program, clock, calls, act }: { readonly row: AccountRow; readonly program: ProgramName; readonly clock: Clock; readonly calls: AccountCalls; readonly act: (call: () => Promise<Answer | Refused | Waits>) => Promise<string | null> }) {
   const [scheduling, setScheduling] = useState(false)
   const spent = row.spent === null ? null : <Said words={spentWords(row.spent, clock)} className="-mt-1 block truncate pb-1 text-meta text-amber" />
-  if (row.kind === "own")
-    return (
-      <div data-account-row={`${program}/own`} className="border-b border-line pl-[22px]">
-        <div className={cx(ROW, "border-b-0")}>
-          <Said words={OWN_SIGN_IN_WORDS} className="min-w-0 flex-1 truncate" />
-        </div>
-        {spent}
-      </div>
-    )
+  if (row.kind === "own") return <RecordLine marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={null} under={spent} />
   const scheduled = async (reset: DailyReset | null): Promise<void> => {
     if ((await act(() => calls.schedule(program, row.name, reset))) === null) setScheduling(false)
   }
   return (
-    <div data-account-row={`${program}/${row.name}`} className="border-b border-line pl-[22px]">
-      <div className={cx(ROW, "border-b-0")}>
-        <Said words={row.name} className="min-w-[80px] flex-1 truncate font-mono" />
-        {row.kind === "home" ? <Said words={row.home} className={cx(MARK, "min-w-0 max-w-[200px] truncate")} /> : null}
-        <Said words={row.kind === "home" ? STATE_WORDS[row.state] : CREDENTIAL_WORDS.tag} className={cx(MARK, "flex-none whitespace-nowrap")} />
-        {row.kind === "tag" ? (
-          <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
-            <Said words={resetWords(row.reset)} className="" />
+    <RecordLine
+      marks={{ "data-account-row": `${program}/${row.name}` }}
+      title={<Said words={row.name} className="min-w-[80px] font-mono" />}
+      from={null}
+      ends={
+        <>
+          {row.kind === "home" ? <Said words={row.home} className={cx(MARK, "min-w-0 max-w-[200px] truncate")} /> : null}
+          <Said words={row.kind === "home" ? STATE_WORDS[row.state] : CREDENTIAL_WORDS.tag} className={cx(MARK, "flex-none whitespace-nowrap")} />
+          {row.kind === "tag" ? (
+            <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
+              <Said words={resetWords(row.reset)} className="" />
+            </Press>
+          ) : null}
+          <Press kind="ghost" icon="trash" onClick={() => void act(() => calls.remove(program, row.name))}>
+            Remove
           </Press>
-        ) : null}
-        <IconButton name="trash" label={`Remove ${row.name}`} size={13} box={24} className="" onClick={() => void act(() => calls.remove(program, row.name))} />
-      </div>
-      {spent}
-      {row.kind === "tag" && scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
-    </div>
+        </>
+      }
+      under={
+        spent === null && !(row.kind === "tag" && scheduling) ? null : (
+          <>
+            {spent}
+            {row.kind === "tag" && scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
+          </>
+        )
+      }
+    />
   )
 }
 
 function Program({ accounts, clock, calls, reread }: { readonly accounts: ProgramAccounts; readonly clock: Clock; readonly calls: AccountCalls; readonly reread: () => Promise<void> }) {
   const [why, setWhy] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const act = async (call: () => Promise<Answer | Refused | Waits>): Promise<string | null> => {
     const refused = noticeOf(await call())
     setWhy(refused)
@@ -189,18 +187,27 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
   const { program, adapter, takes } = accounts
   return (
     <section aria-label={`${program} accounts`} data-account-program={program}>
-      <div className={ROW}>
-        <ProgramMark kind={adapter} size={14} />
-        <span className="min-w-0 flex-1 truncate font-medium">{program}</span>
-        {adapter === program ? null : <span className={MARK}>{adapter}</span>}
-      </div>
-      {accounts.accounts.map((row) => (
-        <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} clock={clock} calls={calls} act={act} />
-      ))}
-      {takes === "none" ? (
-        <p className="m-0 py-1 pl-[22px] text-meta text-muted">{`${program} takes no accounts: it runs on the machine's own sign-in.`}</p>
-      ) : (
-        <AddRow
+      <Records
+        name={program}
+        mark={<ProgramMark kind={adapter} size={14} />}
+        head={
+          <>
+            {adapter === program ? null : <span className={MARK}>{adapter}</span>}
+            {takes === "none" || adding ? null : (
+              <Press kind="quiet" icon="plus" onClick={() => setAdding(true)}>
+                {`Add ${CREDENTIAL_WORDS[takes]}`}
+              </Press>
+            )}
+          </>
+        }
+        rows={accounts.accounts.map((row) => (
+          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} clock={clock} calls={calls} act={act} />
+        ))}
+        empty="No account is added yet."
+      />
+      {takes === "none" ? <p className="m-0 py-1 pl-3 text-meta text-muted">{`${program} takes no accounts: it runs on the machine's own sign-in.`}</p> : null}
+      {takes !== "none" && adding ? (
+        <AddForm
           program={program}
           kind={CREDENTIAL_WORDS[takes]}
           onAdd={async (name) => {
@@ -208,9 +215,10 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
             if (refused === null) await reread()
             return refused
           }}
+          onClose={() => setAdding(false)}
         />
-      )}
-      <div className="pl-[22px]">
+      ) : null}
+      <div className="pl-3">
         <Note notice={why === null ? null : { words: why, tone: "error" }} />
       </div>
     </section>
