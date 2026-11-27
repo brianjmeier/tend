@@ -16,9 +16,7 @@ import type { PrintLine } from "./print-line"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
-export type RouteSaid = { readonly program: string; readonly model: string | null; readonly effort: string | null }
-
-export type Route = RouteSaid & { readonly kind: string | null }
+export type Route = { readonly program: string; readonly model: string | null; readonly effort: string | null; readonly kind: string | null }
 
 export type Commands = { readonly tend: readonly CommandRow[]; readonly program: readonly CommandRow[]; readonly foot: string | null }
 
@@ -163,7 +161,7 @@ function BoxFiles({ files, onRemove }: { readonly files: readonly Slot[]; readon
 
 const NO_ROUTE = "Choose a program"
 
-export const routeWords = (route: RouteSaid | null): string => {
+export const routeWords = (route: Omit<Route, "kind"> | null): string => {
   if (route === null) return NO_ROUTE
   const model = route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(route.model)
   return [route.program, model, ...(route.effort === null ? [] : [route.effort])].join(" · ")

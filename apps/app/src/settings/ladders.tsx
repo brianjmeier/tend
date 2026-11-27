@@ -219,6 +219,7 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
   const pickingRoute = picking === null ? null : picking.kind === "refusal" ? onRefusal : picking.at === null ? null : (rungs[picking.at] ?? null)
   const chosenPick = pickingRoute === null ? null : pickedOf(pickingRoute)
   const refusalShown = pendingRefusal ?? (onRefusal === null ? null : pickedOf(onRefusal))
+  const refusalKind = refusalShown === null ? null : kindIn(entries, refusalShown.program)
   const missing = (picked: Picked | null): readonly string[] => missingAccounts(picked, held, place.machines)
   return (
     <li data-ladder={name} className="border-b border-line py-2 pl-3">
@@ -236,19 +237,22 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
       <ol aria-label={`Rungs of ${name}`} className="m-0 list-none p-0 pt-1">
         {rungs.map((rung, index) => {
           const said = rungWords(rung, entries)
+          const kind = rungKind(rung, entries)
           return (
             <li key={index} data-rung="">
               <div className="flex min-h-7 items-center gap-2 text-ui text-ink">
                 <span className="w-5 flex-none text-right font-mono text-fact text-faint">{index + 1}</span>
-                {at === null ? <ProgramMark kind={rungKind(rung, entries)} size={14} /> : null}
                 {at === null ? (
-                  <span data-rung-words="" className="min-w-0 flex-1 truncate">
-                    {said}
-                  </span>
+                  <>
+                    <ProgramMark kind={kind} size={14} />
+                    <span data-rung-words="" className="min-w-0 flex-1 truncate">
+                      {said}
+                    </span>
+                  </>
                 ) : (
                   <>
                     <button type="button" aria-label={`Change rung ${index + 1}: ${said}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ kind: "rung", at: index })}>
-                      <ProgramMark kind={rungKind(rung, entries)} size={14} />
+                      <ProgramMark kind={kind} size={14} />
                       <span data-rung-words="" className="truncate">
                         {said}
                       </span>
@@ -279,16 +283,18 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
         <div data-rule="onRefusal" className={RULE_ROW}>
           <span className={RULE_LABEL}>Refused</span>
           {refusalShown === null ? <span className="min-w-0 flex-1 truncate text-muted">{NO_REFUSAL}</span> : null}
-          {refusalShown !== null && at === null ? <ProgramMark kind={kindIn(entries, refusalShown.program)} size={14} /> : null}
           {refusalShown !== null && at === null ? (
-            <span data-rule-words="" className="min-w-0 flex-1 truncate">
-              {pickedWords(refusalShown, entries)}
-            </span>
+            <>
+              <ProgramMark kind={refusalKind} size={14} />
+              <span data-rule-words="" className="min-w-0 flex-1 truncate">
+                {pickedWords(refusalShown, entries)}
+              </span>
+            </>
           ) : null}
           {refusalShown !== null && at !== null ? (
             <>
               <button type="button" aria-label={`Change the refusal fallback of ${name}: ${pickedWords(refusalShown, entries)}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ kind: "refusal" })}>
-                <ProgramMark kind={kindIn(entries, refusalShown.program)} size={14} />
+                <ProgramMark kind={refusalKind} size={14} />
                 <span data-rule-words="" className="truncate">
                   {pickedWords(refusalShown, entries)}
                 </span>
