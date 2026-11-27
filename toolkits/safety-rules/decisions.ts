@@ -24,7 +24,9 @@ export const UNTIL_OPTIONS = [
   { value: "never", words: "Does not end, until you remove it" },
 ]
 
-const NEEDS_TIME = "until needs a date and time, like 2027-01-31T17:00:00Z"
+const NEEDS_TIME = "choose the time it ends, or that it does not end until you remove it"
+
+const NO_END = "choose when it ends: at a set time, or not until you remove it"
 
 export type Read = { readonly decisions: readonly Decision[]; readonly skipped: readonly string[] }
 
@@ -49,7 +51,7 @@ const untilOf = (value: Json | undefined): Until | string => {
   if (isStamp(value)) return { kind: "at", at: value }
   if (!isFields(value)) return NEEDS_TIME
   if (value.kind === "never") return { kind: "never" }
-  if (value.kind !== "at") return "until is neither a time it ends at nor never"
+  if (value.kind !== "at") return NO_END
   return isStamp(value.at) ? { kind: "at", at: value.at } : NEEDS_TIME
 }
 
