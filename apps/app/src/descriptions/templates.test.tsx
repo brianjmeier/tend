@@ -17,11 +17,11 @@ const wrenHolding = (data: Data): Data => ({ ...data, tendies: data.tendies.map(
 
 const regionsIn = (container: HTMLElement): readonly string[] => [...container.querySelectorAll("section[aria-label], section[aria-labelledby]")].map((one) => one.getAttribute("aria-label") ?? document.getElementById(one.getAttribute("aria-labelledby") ?? "")?.textContent ?? "")
 
-test("a lead's template says its Tendy's details under the head, then what always runs and what its Tendies hold after its work", () => {
+test("a lead's template says its Tendy's details under the head and what its Tendies hold after its work, and counts them by role nowhere", () => {
   const { view } = drawnLiveAt(LEAD_TEMPLATE, wrenHolding(fixture()), TendyId.spelled("t-moss"))
   const regions = regionsIn(view.container)
   expect(regions[0]).toBe("Details")
-  expect(regions.slice(-2)).toEqual(["Always running", "Held here"])
+  expect([regions.includes("Working here"), regions.includes("Always running"), regions.at(-1)]).toEqual([true, false, "Held here"])
 })
 
 test("a worker's template says its Tendy's details under the head and what it holds last", () => {
