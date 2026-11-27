@@ -2,7 +2,7 @@ import type { z } from "zod/v4"
 
 import { KIT_LANGUAGE, KIT_ROOT, partNamed } from "./kit"
 import { depthOf, doesIn, Do, placedIn, saidIn, type Parsed, type Said } from "./language"
-import { actionsOf, type Holds, type Part } from "./part"
+import { actionsOf, wordOf, type Holds, type Part } from "./part"
 
 export const DEEPEST = 64
 
@@ -68,6 +68,8 @@ const actionWrong = (part: Part, key: string, value: unknown): readonly string[]
   return [`"${key}": only @${Do.name}("sentence") is the kit's own, so ${named} does nothing here and this ${part.name} is left out`]
 }
 
+const wordless = (part: Part, props: Readonly<Record<string, unknown>>, key: string): readonly string[] => (wordOf(part, props, key) === null ? [`"${key}": this ${part.name} gives the person no word to press, so it is left out`] : [])
+
 const valueWrong = (key: string, value: unknown): readonly string[] => {
   const values = Array.isArray(value) ? value : [value]
   return values.flatMap((each) => [saidIn(each)].filter((said) => said !== null)).map((said) => `"${key}" ${whatSaid(said)}; ${LITERAL}`)
@@ -87,11 +89,15 @@ const leaves = (problem: Problem): Found => ({ problem, spoils: false })
 
 const spoils = (problem: Problem): Found => ({ problem, spoils: true })
 
-const foundIn = (part: Part, props: Readonly<Record<string, unknown>>, at: (message: string) => Problem): readonly Found[] => [
-  ...wordsWrong(part, props).map((message) => leaves(at(message))),
-  ...Object.entries(props).flatMap(([key, value]) => (isAction(part, key) ? actionWrong(part, key, value) : valueWrong(key, value))).map((message) => spoils(at(message))),
-  ...childrenWrong(part, props).map((message) => leaves(at(message))),
-]
+const foundIn = (part: Part, props: Readonly<Record<string, unknown>>, at: (message: string) => Problem): readonly Found[] => {
+  const words = wordsWrong(part, props)
+  const named = (key: string): readonly string[] => (words.length === 0 ? wordless(part, props, key) : [])
+  return [
+    ...words.map((message) => leaves(at(message))),
+    ...Object.entries(props).flatMap(([key, value]) => (isAction(part, key) ? [...actionWrong(part, key, value), ...named(key)] : valueWrong(key, value))).map((message) => spoils(at(message))),
+    ...childrenWrong(part, props).map((message) => leaves(at(message))),
+  ]
+}
 
 const walked = (value: unknown, statement: string): readonly Found[] => {
   if (Array.isArray(value)) return value.flatMap((each) => walked(each, statement))
@@ -161,8 +167,20 @@ export const readDescription = (text: string): Reading => {
 
 export const problemsIn = (text: string): readonly Problem[] => readDescription(text).problems
 
-export const drawable = (part: Part, props: Readonly<Record<string, unknown>>): boolean =>
-  wordsWrong(part, props).length === 0 && Object.keys(shapeOf(part)).every((key) => !isAction(part, key) || doesIn(props[key]) !== null)
+export type Told = { readonly word: string; readonly sentence: string }
+
+export const toldIn = (part: Part, props: Readonly<Record<string, unknown>>): Readonly<Record<string, Told>> | null => {
+  if (wordsWrong(part, props).length > 0) return null
+  const actions = actionsOf(part)
+  const told = actions.flatMap((key) => {
+    const word = wordOf(part, props, key)
+    const sentence = doesIn(props[key])
+    return word === null || sentence === null ? [] : [[key, { word, sentence }] as const]
+  })
+  return told.length === actions.length ? Object.fromEntries(told) : null
+}
+
+export const drawable = (part: Part, props: Readonly<Record<string, unknown>>): boolean => toldIn(part, props) !== null
 
 export const drawsAs = (child: unknown): boolean => {
   const placed = placedIn(child)

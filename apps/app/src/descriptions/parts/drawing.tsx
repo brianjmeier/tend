@@ -2,7 +2,7 @@ import { defineComponent, useTriggerAction } from "@openuidev/react-lang"
 import { useId, type ComponentType, type ReactNode } from "react"
 import type { z } from "zod/v4"
 
-import { doesIn, drawable, drawsAs, heldBy, placedIn, actOf, withDone, withWord, wordOf, type ActionKey, type Do, type LAYOUTS, type Part, type Value } from "../../../../../packages/kit/src/index"
+import { drawsAs, heldBy, placedIn, actOf, toldIn, withDone, withWord, type ActionKey, type Do, type LAYOUTS, type Part, type Told, type Value } from "../../../../../packages/kit/src/index"
 import { cx } from "../../kit/icons"
 
 const NOTHING_HERE = "Nothing here."
@@ -11,7 +11,7 @@ export type Does = z.infer<typeof Do.ref>
 
 export type PropsOf<P extends Part> = z.infer<P["props"]>
 
-export type Told = { readonly word: string; readonly sentence: string }
+export type { Told }
 
 export type Acting = Told & { readonly act: () => void }
 
@@ -35,14 +35,12 @@ const PRESSED = { kind: "pressed" } as const
 
 const SET_SECRET = { kind: "set secret" } as const
 
-const UNDRAWN = "a part is drawn only when each of its actions has a word and a sentence"
+type Each = { readonly part: Part; readonly props: Readonly<Record<string, unknown>>; readonly told: Readonly<Record<string, Told>> }
 
-type Acts = { readonly press: (part: Part, props: Readonly<Record<string, unknown>>, action: string) => Acting; readonly set: (part: Part, props: Readonly<Record<string, unknown>>, action: string) => Setting }
+type Acts = { readonly press: (each: Each, action: string) => Acting; readonly set: (each: Each, action: string) => Setting }
 
-const toldBy = (part: Part, props: Readonly<Record<string, unknown>>, action: string): Told & { readonly does: Does } => {
-  const word = wordOf(part, props, action)
-  const sentence = doesIn(props[action])
-  if (word === null || sentence === null) throw new Error(UNDRAWN)
+const toldBy = ({ props, told }: Each, action: string): Told & { readonly does: Does } => {
+  const { word, sentence } = told[action]!
   return { word, sentence, does: withWord(props[action] as Does, word) }
 }
 
@@ -50,13 +48,13 @@ const useActing = (): Acts => {
   const trigger = useTriggerAction()
   const act = (does: Does) => void trigger("", undefined, does)
   return {
-    press: (part, props, action) => {
-      const { word, sentence, does } = toldBy(part, props, action)
+    press: (each, action) => {
+      const { word, sentence, does } = toldBy(each, action)
       return { word, sentence, act: () => act(withDone(does, PRESSED)) }
     },
-    set: (part, props, action) => {
-      const { word, sentence, does } = toldBy(part, props, action)
-      const sets = actOf(part, action)
+    set: (each, action) => {
+      const { word, sentence, does } = toldBy(each, action)
+      const sets = actOf(each.part, action)
       return { word, sentence, set: (value) => act(withDone(does, sets.kind === "set" && sets.sets === "secret" ? SET_SECRET : { kind: "set", value })) }
     },
   }
@@ -70,7 +68,9 @@ export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<
     component: ({ props, renderNode }) => {
       const acts = useActing()
       const own = props as Readonly<Record<string, unknown>>
-      if (!drawable(part, own)) return null
+      const told = toldIn(part, own)
+      if (told === null) return null
+      const here: Each = { part, props: own, told }
       const keeps = (child: unknown): boolean => heldBy(part.holds, child) && drawsAs(child)
       const held = (children: readonly unknown[]): ReactNode => {
         const shown = children.filter(keeps)
@@ -79,9 +79,12 @@ export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<
       const kept = <P extends Part>(children: readonly unknown[], child: P): readonly Kept<P>[] =>
         children.flatMap((one) => {
           const placed = placedIn(one)
-          return placed !== null && placed.part === child.name && keeps(one) ? [{ props: placed.props as PropsOf<P>, drawn: renderNode([one]), press: (action: string) => acts.press(child, placed.props, action) }] : []
+          const childTold = placed === null || placed.part !== child.name || !heldBy(part.holds, one) ? null : toldIn(child, placed.props)
+          if (placed === null || childTold === null) return []
+          const there: Each = { part: child, props: placed.props, told: childTold }
+          return [{ props: placed.props as PropsOf<P>, drawn: renderNode([one]), press: (action: string) => acts.press(there, action) }]
         })
-      return <Draw props={props} held={held} kept={kept} press={(action) => acts.press(part, own, action)} set={(action) => acts.set(part, own, action)} />
+      return <Draw props={props} held={held} kept={kept} press={(action) => acts.press(here, action)} set={(action) => acts.set(here, action)} />
     },
   }),
   name: part.name,
