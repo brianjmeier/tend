@@ -427,7 +427,7 @@ function NameField({ value, onCommit }: { readonly value: string; readonly onCom
   )
 }
 
-type MapRowData = { readonly map: ShownItem; readonly at: number | null; readonly keptAbove: string | null; readonly inexact: string | null }
+type MapRowData = { readonly map: ShownItem; readonly at: number | null; readonly keptAbove: string | null; readonly inexact: string | null; readonly clash: string | null }
 
 type RowProps = { readonly row: MapRowData; readonly offers: MapOffers; readonly picker: PickerHost; readonly seen: Seen; readonly save: (at: number, next: ShownItem | null) => Promise<Notice | null> }
 
@@ -545,6 +545,7 @@ function MapRow({ row, offers, picker, seen, save }: RowProps) {
       </div>
       {editable ? <AppliesPicker label={`Where ${map.name} applies`} applies={map.applies} offers={offers} onChange={(applies) => void written({ ...map, applies })} /> : <p className="m-0 pt-1 text-meta text-muted">{appliedWords(map.applies, offers)}</p>}
       {map.start === null && map.cards.length > 0 ? <p className="m-0 pt-1 text-meta text-red">No card starts this map</p> : null}
+      {row.clash === null ? null : <Note notice={{ tone: "error", words: row.clash }} />}
       {row.inexact === null ? null : <Note notice={{ tone: "info", words: `Read from the ladder ${map.name}: ${row.inexact}. Check it.` }} />}
       <MapDrawing drawing={drawing} acts={acts} onWidth={onWidth} />
       {panel?.kind === "connect" ? (
@@ -685,11 +686,24 @@ const readRows = (maps: readonly KeptMap[]): { readonly read: readonly Read[]; r
       kind: "maps",
       rows: decoded.value.maps.map((map) => {
         if (mine) own.push(itemOf(map))
-        return { map, at: mine ? own.length - 1 : null, keptAbove: kept.keptAbove, inexact: decoded.value.inexact }
+        return { map, at: mine ? own.length - 1 : null, keptAbove: kept.keptAbove, inexact: decoded.value.inexact, clash: null }
       }),
     }
   })
-  return { read, own }
+  return { read: withClashes(read), own }
+}
+
+const withClashes = (read: readonly Read[]): readonly Read[] => {
+  const earlier: ShownItem[] = []
+  return read.map((one) => {
+    if (one.kind === "unread") return one
+    const rows = one.rows.map((row) => {
+      const clash = earlier.map((other) => appliesClash([other, row.map])).find((words) => words !== null) ?? null
+      earlier.push(row.map)
+      return { ...row, clash: clash === null ? null : capital(clash) }
+    })
+    return { ...one, rows }
+  })
 }
 
 const mapsIn = (items: readonly Json[]): readonly ShownItem[] =>

@@ -315,8 +315,13 @@ and `applies` from its `serves` (`REST` is everything):
   model to it; its account, if on no rung, a card of its own serving its
   model.
 
-**It behaves exactly as the ladder when** no two rungs share an account and
-it has no refusal route. The class that does not:
+**It behaves exactly as the ladder when** no two rungs share an account, it
+has no refusal route, and it serves every other role alone or roles alone. The
+class that does not:
+
+- a ladder serving roles and every other role reads as two pairs: the map of
+  its own name for those roles, and the map `<name>-everything` for
+  everything, said in words on the map;
 
 - two rungs on one account (a model change within an account on a usage
   refusal) cannot be drawn as two maps: the account is one card. Read as one
