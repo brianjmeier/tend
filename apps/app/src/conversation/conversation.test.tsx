@@ -22,7 +22,7 @@ import { pickingNothing } from "../../test-support/files"
 import { UNSAID } from "../../test-support/picker"
 import { VisibilityContext } from "../transcript/visibility"
 import { fakeVisibility } from "../../test-support/visibility"
-import { markBeside, PLAIN } from "../../test-support/program-marks"
+import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 
 afterEach(cleanup)
 
@@ -1258,20 +1258,21 @@ describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted t
   })
 })
 
-describe("the conversation names the program its Tendy runs on beside the plain glyph, since it holds no kinds without asking the daemon", () => {
-  const ON_DEVBOX: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code-devbox"), model: null, effort: null } }
+describe("the conversation draws the mark of the program its Tendy runs on, from the kind its hosting says", () => {
+  const ON_PI: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: null, effort: null }, programKind: "pi" }
   const on = (program: string) => ({ program: ProgramName.spelled(program), model: null, effort: null })
 
-  test("the route press draws the plain glyph before the program's name and is still read by it, and opening the conversation asks for no picks", async () => {
-    const { client } = talking(hostingScript(ON_DEVBOX), REED, fixture(), [])
-    const press = await body().findByRole("button", { name: /^Runs on: claude-code-devbox/ })
-    expect(markBeside(press)).toBe(PLAIN)
+  test("the route press draws the mark of the hosting's kind before the program's name and is still read by it, and opening the conversation asks for no picks", async () => {
+    const { client } = talking(hostingScript(ON_PI), REED, fixture(), [])
+    const press = await body().findByRole("button", { name: /^Runs on: work-pi/ })
+    await waitFor(() => expect(markBeside(press)).toBe(markOf("pi")))
     expect(client.calls.filter((call) => call.name === "tendies.picks")).toEqual([])
   })
 
-  test("a switch in the transcript draws the plain glyph before the programs it names", async () => {
-    talking(hostingScript(ON_DEVBOX), REED, fixture(), [{ kind: "switched", from: on("claude-code-devbox"), to: on("codex"), caveats: [] }])
+  test("a switch in the transcript draws the mark on the side naming the program the Tendy runs on now, and the plain glyph on a side naming another", async () => {
+    talking(hostingScript(ON_PI), REED, fixture(), [{ kind: "switched", from: on("old-claude"), to: on("work-pi"), caveats: [] }])
     await waitFor(() => expect(document.querySelector("[data-switch-routes]")).not.toBeNull())
-    expect(markBeside(document.querySelector("[data-switch-routes]")!)).toBe(PLAIN)
+    await waitFor(() => expect([...document.querySelectorAll("[data-switch-routes] [data-route-said]")].map(markBeside)).toEqual([PLAIN, markOf("pi")]))
+    expect(document.querySelector("[data-switch-routes]")?.textContent).toContain("old-claude")
   })
 })
