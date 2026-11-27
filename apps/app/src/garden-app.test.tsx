@@ -1136,6 +1136,11 @@ describe("the garden shell on the daemon's data", () => {
         { kind: "models", name: "main", applies: { kind: "everything" }, start: "model-1", cards: [{ id: "model-1", target: { kind: "default" }, effort: null, at: { x: 0, y: 0 } }], lines: [] },
       ]
       const QUESTION = "Which programs should Tendies use?"
+      const SAFETY_QUESTION = "Should Safety check each call?"
+      const GO_ON = "Go on to Safety"
+      const SAYS = "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it."
+      const SKIPPED = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Home and gardens."
+      const safetyQuestion = () => body().findByRole("heading", { name: SAFETY_QUESTION })
       const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
       const found = (adapter: string, path: string) => ({ kind: "found", adapter, called: adapter, path })
       const missing = (adapter: string) => ({ kind: "missing", adapter, called: adapter })
@@ -1175,16 +1180,80 @@ describe("the garden shell on the daemon's data", () => {
         await waitFor(() => expect(inputsOf(client.calls, "settings.write")).toEqual([{ tendy: "t-juniper", id: "programs", path: [], value: [...listed, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }] }]))
       })
 
-      test("the page stays on the programs step after Home is known, until Open Home leaves it for the board", async () => {
+      test("the page stays on the programs step after Home is known, until Go on to Safety leaves it for the Safety step", async () => {
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([missing("claude-code")]) } })
         await startedThen(client, fixture())
         expect(await body().findByText("No program Tend has an adapter for was found on this machine.")).toBeDefined()
         expect(document.querySelector('[data-region="gardens"]')).toBeNull()
-        const open = body().getByRole("button", { name: "Open Home" })
-        expect(open.querySelector("svg")).not.toBeNull()
-        await act(async () => void fireEvent.click(open))
-        await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-        expect(body().queryByRole("heading", { name: "Which programs should Tendies use?" })).toBeNull()
+        const next = body().getByRole("button", { name: GO_ON })
+        expect(next.querySelector("svg")).not.toBeNull()
+        await act(async () => void fireEvent.click(next))
+        expect(await safetyQuestion()).toBeDefined()
+        expect([body().queryByRole("heading", { name: QUESTION }), document.querySelector('[data-region="gardens"]')]).toEqual([null, null])
+      })
+
+      describe("then the Safety step", () => {
+        const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
+        const PICKS = { entries: [{ name: "claude-code", kind: "claude-code", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }], ladders: [] }
+        const REVIEWER_MAPS = ["accounts", "models"].map((kind) => ({ kind, name: "safety-reviewer", applies: { kind: "roles", roles: ["safety-reviewer"] } }))
+        const setUpPress = () => body().getByRole("button", { name: "Set up Safety" })
+        const skipPress = () => body().getByRole("button", { name: "Skip Safety" })
+        const onSafety = async (script: Script) => {
+          const mounting = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([ON], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "tendies.picks": () => answered(PICKS), "settings.write": WRITTEN, ...script } })
+          await startedThen(mounting.client, homeOn("local"))
+          await act(async () => void fireEvent.click(body().getByRole("button", { name: GO_ON })))
+          await safetyQuestion()
+          return mounting
+        }
+
+        test("comes after the programs step and says what Safety is, with nothing chosen and nothing written", async () => {
+          const { client } = await onSafety({})
+          const step = document.querySelector("[data-first-page]") as HTMLElement
+          expect(step.getAttribute("data-first-page")).toBe("safety")
+          expect(within(step).getByText(SAYS).tagName).toBe("P")
+          expect(within(step).getByText("Nothing is chosen yet.")).toBeDefined()
+          expect([setUpPress().hasAttribute("disabled"), skipPress().hasAttribute("disabled"), body().getByText("Choose what the reviewer runs on first.").tagName]).toEqual([true, false, "P"])
+          expect([setUpPress(), skipPress(), body().getByRole("button", { name: "Choose what the reviewer runs on" })].map((press) => press.querySelector("svg") !== null)).toEqual([true, true, true])
+          expect([document.querySelectorAll('[aria-checked="true"], [aria-pressed="true"]').length, inputsOf(client.calls, "settings.write")]).toEqual([0, []])
+        })
+
+        test("Set up Safety, once the reviewer's program and model are picked, writes the reviewer's map and Reviews each call, then opens Home", async () => {
+          const { client } = await onSafety({})
+          await act(async () => void fireEvent.click(body().getByRole("button", { name: "Choose what the reviewer runs on" })))
+          const picker = await body().findByRole("dialog", { name: "What the reviewer runs on" })
+          await act(async () => void fireEvent.click(within(picker).getByRole("option", { name: /^claude-code/ })))
+          await act(async () => void fireEvent.click(within(picker).getByRole("option", { name: "Fern Large" })))
+          expect(body().getByText("claude-code · Fern Large · no effort setting")).toBeDefined()
+          await act(async () => void fireEvent.click(setUpPress()))
+          await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+          expect(inputsOf(client.calls, "tendies.picks")[0]).toEqual({ kind: "garden", garden: "t-juniper", machine: "local" })
+          expect(inputsOf(client.calls, "settings.write")).toEqual([
+            { tendy: "t-juniper", id: "models.ladders", path: [], value: REVIEWER_MAPS.map((map) => expect.objectContaining(map)) },
+            { tendy: "t-juniper", id: "gate.safety", path: [], value: "reviewing" },
+          ])
+        })
+
+        test("Skip says beforehand that every call runs unchecked and where to turn Safety on, writes Lets every call through, then opens Home", async () => {
+          const { client } = await onSafety({})
+          expect(body().getByText(SKIPPED).tagName).toBe("P")
+          await act(async () => void fireEvent.click(skipPress()))
+          await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+          expect([inputsOf(client.calls, "settings.write"), body().queryByRole("heading", { name: SAFETY_QUESTION })]).toEqual([[{ tendy: "t-juniper", id: "gate.safety", path: [], value: "yolo" }], null])
+        })
+
+        test("a refused write stays on the step and says the daemon's words", async () => {
+          const why = "gate.safety is chosen in Home's settings, on the machine Home runs on"
+          await onSafety({ "settings.write": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) })
+          await act(async () => void fireEvent.click(skipPress()))
+          expect((await body().findByRole("alert")).textContent).toBe(why)
+          expect(body().getByRole("heading", { name: SAFETY_QUESTION })).toBeDefined()
+        })
+
+        test("Back returns to the programs step", async () => {
+          await onSafety({})
+          await act(async () => void fireEvent.click(body().getByRole("button", { name: "Back to programs" })))
+          expect(await programsQuestion()).toBeDefined()
+        })
       })
 
       test("until Home's settings are read no program is offered, so a press never writes over what Home keeps", async () => {
@@ -1192,7 +1261,7 @@ describe("the garden shell on the daemon's data", () => {
         await startedThen(client, homeOn("local"))
         await waitFor(() => expect(inputsOf(client.calls, "machines.programs")).toHaveLength(1))
         await act(async () => frame())
-        expect([programRows(), body().getByRole("status").textContent, body().getByRole("button", { name: "Open Home" }).tagName]).toEqual([[], "Looking for programs.", "BUTTON"])
+        expect([programRows(), body().getByRole("status").textContent, body().getByRole("button", { name: GO_ON }).tagName]).toEqual([[], "Looking for programs.", "BUTTON"])
       })
 
       test("a press, where Home keeps no fallback map, adds the program and then the map main that serves every role on it", async () => {
@@ -1223,11 +1292,12 @@ describe("the garden shell on the daemon's data", () => {
         expect((await body().findByRole("alert")).textContent).toBe(why)
       })
 
-      test("a window opened on a Home with no program on opens on the programs step until Open Home", async () => {
+      test("a window opened on a Home with no program on opens on the programs step until Safety is skipped", async () => {
         for (const [programs, ladders] of [[[], [LADDER]], [[{ ...ON, on: false }], [LADDER]]] as const) {
-          mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, ...listedAre(programs, ladders), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]) } })
+          mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, ...listedAre(programs, ladders), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": WRITTEN } })
           expect(await programsQuestion()).toBeDefined()
-          await act(async () => void fireEvent.click(body().getByRole("button", { name: "Open Home" })))
+          await act(async () => void fireEvent.click(body().getByRole("button", { name: GO_ON })))
+          await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Skip Safety" })))
           await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
           expect(body().queryByRole("heading", { name: QUESTION })).toBeNull()
           cleanup()
