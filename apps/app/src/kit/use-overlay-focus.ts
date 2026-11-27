@@ -73,19 +73,21 @@ export type Covered = {
   readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
 }
 
+export const NOTHING_MORE = (): void => {}
+
+export const closesOnEscape = (onClose: () => void, more: (event: KeyboardEvent<HTMLElement>) => void) => (event: KeyboardEvent<HTMLElement>) => {
+  if (event.key !== "Escape") return more(event)
+  event.preventDefault()
+  event.stopPropagation()
+  onClose()
+}
+
+export const closesOnDim = (onClose: () => void) => (event: MouseEvent<HTMLElement>) => {
+  if (event.target === event.currentTarget) onClose()
+}
+
 export const useCover = (into: string, onClose: () => void): Covered => {
   const ref = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(ref, into, ALWAYS_RETURNS_FOCUS)
-  return {
-    ref,
-    onClick: (event) => {
-      if (event.target === event.currentTarget) onClose()
-    },
-    onKeyDown: (event) => {
-      if (event.key !== "Escape") return trap(event)
-      event.preventDefault()
-      event.stopPropagation()
-      onClose()
-    },
-  }
+  return { ref, onClick: closesOnDim(onClose), onKeyDown: closesOnEscape(onClose, trap) }
 }

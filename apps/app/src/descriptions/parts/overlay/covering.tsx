@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { cx } from "../../../kit/icons"
 import { useCover } from "../../../kit/use-overlay-focus"
@@ -13,20 +13,6 @@ export type Covering = {
 }
 
 export const SURFACE = "flex min-w-0 flex-col rounded-palette bg-card shadow-pop outline-none ring-1 ring-overlay-edge"
-
-export const closesOnEscape = (onClose: () => void, more: (event: KeyboardEvent<HTMLElement>) => void) => (event: KeyboardEvent<HTMLElement>) => {
-  if (event.key === "Escape") {
-    event.preventDefault()
-    event.stopPropagation()
-    onClose()
-    return
-  }
-  more(event)
-}
-
-export const closesOnDim = (onClose: () => void) => (event: MouseEvent<HTMLElement>) => {
-  if (event.target === event.currentTarget) onClose()
-}
 
 export function WindowCover({ name, role, into, surface, onClose, children }: Covering) {
   const cover = useCover(into, onClose)

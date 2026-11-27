@@ -3,7 +3,8 @@ import { ITEM, POPUP } from "../kit/menu"
 import type { Place } from "../descriptions/place"
 import { Heading, Word, type Listed } from "../descriptions/parts/menu/listed"
 import { Sentence } from "../descriptions/parts/press/press"
-import { closesOnDim, closesOnEscape, SURFACE, type Covering } from "../descriptions/parts/overlay/covering"
+import { SURFACE, type Covering } from "../descriptions/parts/overlay/covering"
+import { closesOnDim, closesOnEscape, NOTHING_MORE } from "../kit/use-overlay-focus"
 
 function BoxCover({ name, role, surface, onClose, children }: Covering) {
   return (
@@ -21,11 +22,7 @@ function BoxMenu({ name, rows, close }: Listed) {
       role="menu"
       aria-label={name}
       className={cx(POPUP, "w-max min-w-[200px] max-w-full self-start bg-surface")}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return
-        event.stopPropagation()
-        close.act()
-      }}
+      onKeyDown={closesOnEscape(close.act, NOTHING_MORE)}
     >
       <Heading name={name} />
       {rows.map((row, index) => (
