@@ -179,7 +179,7 @@ describe("the fallback editor hosted on its own", () => {
     hostedWith(
       [
         { value: DAILY as unknown as Json, keptAbove: "from Home" },
-        { value: { ...DAILY, cards: [DAILY.cards[0]] } as unknown as Json, keptAbove: "from Shop" },
+        { value: { ...DAILY, start: "b" } as unknown as Json, keptAbove: "from Shop" },
       ],
       null,
       sized(AS_ESTIMATED),

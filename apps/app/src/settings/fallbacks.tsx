@@ -770,6 +770,10 @@ const mapsIn = (items: readonly Json[]): readonly ShownItem[] =>
     return read.kind === "decoded" ? read.value.maps : []
   })
 
+const placeOf = (row: MapRowData): string => (row.at === null ? `above ${row.keptAbove}` : `here ${row.at}`)
+
+const rowKey = (row: MapRowData): string => `${row.map.kind} ${placeOf(row)} ${row.map.name}`
+
 function Group({ kind, rows, offers, picker, measure, seen, everythingTaken, save, add }: { readonly kind: Kind; readonly rows: readonly MapRowData[]; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly everythingTaken: boolean; readonly save: RowProps["save"]; readonly add: (map: ShownItem) => Promise<Notice | null> }) {
   const [adding, setAdding] = useState(false)
   const { root, backTo } = useFocusBack()
@@ -782,7 +786,7 @@ function Group({ kind, rows, offers, picker, measure, seen, everythingTaken, sav
       <p className="m-0 pb-1 text-meta font-medium text-muted">{MAP_KIND_WORDS[kind]}</p>
       <ul className="m-0 list-none p-0">
         {rows.map((row) => (
-          <MapRow key={`${row.at ?? "above"}-${row.map.name}`} row={row} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />
+          <MapRow key={rowKey(row)} row={row} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />
         ))}
       </ul>
       {adding ? (
