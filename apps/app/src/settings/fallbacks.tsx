@@ -215,13 +215,19 @@ const accountChoices = (entries: readonly PickEntry[]): readonly AccountChoice[]
 
 const sameChoice = (a: AccountChoice, b: AccountChoice): boolean => a.program === b.program && sameCredential(a.credential, b.credential)
 
-function AccountButtons({ seen, taken, chosen, onChoose }: { readonly seen: Seen; readonly taken: readonly AccountChoice[]; readonly chosen: AccountChoice | null; readonly onChoose: (choice: AccountChoice) => void }) {
+type AccountPick = { readonly kind: "adds" } | { readonly kind: "chooses"; readonly chosen: AccountChoice | null }
+
+const chosenIn = (pick: AccountPick, choice: AccountChoice): boolean | undefined => (pick.kind === "adds" ? undefined : pick.chosen !== null && sameChoice(choice, pick.chosen))
+
+const choiceClass = (on: boolean | undefined): string => (on === undefined ? pressedClass(false) : cx(pressClass("quiet"), on && "bg-selected"))
+
+function AccountButtons({ seen, taken, pick, onChoose }: { readonly seen: Seen; readonly taken: readonly AccountChoice[]; readonly pick: AccountPick; readonly onChoose: (choice: AccountChoice) => void }) {
   return (
     <>
       {accountChoices(seen.entries).filter((choice) => !taken.some((one) => sameChoice(one, choice))).map((choice) => {
-        const on = chosen !== null && sameChoice(choice, chosen)
+        const on = chosenIn(pick, choice)
         return (
-          <button key={accountCardWords(choice)} type="button" aria-label={accountCardWords(choice)} aria-pressed={chosen === null ? undefined : on} className={pressedClass(on)} onClick={() => onChoose(choice)}>
+          <button key={accountCardWords(choice)} type="button" aria-label={accountCardWords(choice)} aria-pressed={on} className={choiceClass(on)} onClick={() => onChoose(choice)}>
             <ProgramMark kind={kindIn(seen.entries, choice.program)} size={12} />
             {choice.program}
             <span className="text-muted">{credentialWords(choice.credential)}</span>
@@ -235,7 +241,7 @@ function AccountButtons({ seen, taken, chosen, onChoose }: { readonly seen: Seen
 function AccountPanel({ label, seen, taken, onChoose, onCancel }: { readonly label: string; readonly seen: Seen; readonly taken: readonly AccountChoice[]; readonly onChoose: (choice: AccountChoice) => void; readonly onCancel: () => void }) {
   return (
     <div role="group" aria-label={label} className={cx(PANEL, "flex-row flex-wrap items-center")}>
-      <AccountButtons seen={seen} taken={taken} chosen={null} onChoose={onChoose} />
+      <AccountButtons seen={seen} taken={taken} pick={{ kind: "adds" }} onChoose={onChoose} />
       <Cancel onCancel={onCancel} />
     </div>
   )
@@ -650,6 +656,15 @@ const newMap = (name: LadderName, applies: MapApplies, start: Start, entries: re
   return start.target === null ? null : addModel({ ...empty, kind: "models", cards: [] }, start.target, start.effort)
 }
 
+const STARTS_ON: Readonly<Record<Kind, string>> = { accounts: "the account it starts on", models: "the model it starts on" }
+
+const saveWhy = (named: boolean, start: Start): string | null => {
+  const started = start.kind === "accounts" ? start.account !== null : start.target !== null
+  if (named && started) return null
+  if (started) return "Give it a name."
+  return named ? `Choose ${STARTS_ON[start.kind]}.` : `Give it a name and choose ${STARTS_ON[start.kind]}.`
+}
+
 function ModelStart({ said, onPick }: { readonly said: string | null; readonly onPick: () => void }) {
   if (said === null)
     return (
@@ -676,7 +691,7 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
     const made = newMap(parsed.name, applies, start, seen.entries)
     if (made !== null) void onSave(made).then(setNotice)
   }
-  const ready = name.trim() !== "" && (start.kind === "accounts" ? start.account !== null : start.target !== null)
+  const why = saveWhy(name.trim() !== "", start)
   const said = start.kind === "models" && start.target !== null ? modelCardWords({ target: start.target, effort: start.effort }, seen.entries) : null
   return (
     <div role="group" aria-label={`New ${MAP_KIND_WORDS[kind]} map`} className="flex flex-col gap-2 border-b border-line py-2 pl-3">
@@ -687,7 +702,7 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
       <div className="relative flex min-h-7 flex-wrap items-center gap-1 text-ui text-ink">
         <span className="w-28 flex-none text-meta text-muted">Starts on</span>
         {start.kind === "accounts" ? (
-          <AccountButtons seen={seen} taken={[]} chosen={start.account} onChoose={(account) => setStart({ kind: "accounts", account })} />
+          <AccountButtons seen={seen} taken={[]} pick={{ kind: "chooses", chosen: start.account }} onChoose={(account) => setStart({ kind: "accounts", account })} />
         ) : (
           <ModelStart said={said} onPick={() => setPicking(true)} />
         )}
@@ -697,12 +712,17 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
       </div>
       <AppliesPicker label="Where the new map applies" applies={applies} offers={offers} onChange={setApplies} />
       <Note notice={notice} />
-      <div className="flex items-center gap-2">
-        <button type="button" className={pressClass("primary")} disabled={!ready} onClick={save}>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={pressClass("primary")} disabled={why !== null} onClick={save}>
           <Icon name="check" size={14} />
           Save
         </button>
         <Cancel onCancel={onCancel} />
+        {why === null ? null : (
+          <span data-save-why="" className="min-w-0 text-meta text-muted [overflow-wrap:anywhere]">
+            {why}
+          </span>
+        )}
       </div>
     </div>
   )

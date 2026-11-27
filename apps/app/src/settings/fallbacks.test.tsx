@@ -543,6 +543,28 @@ describe("a new map", () => {
     expect(last(writes)).toEqual([CAREFUL, { kind: "accounts", name: "solo", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("oak"), model("elm")], true, 184, 0)], lines: [] }])
   })
 
+  test("of accounts offers each account as a choice not yet pressed, and while Save cannot be pressed says beside it what is missing", async () => {
+    const { view } = await hosted(CAREFUL)
+    await press(within(view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
+    const form = within(view.getByRole("group", { name: "New Accounts map" }))
+    const south = form.getByRole("button", { name: "claude · account south" })
+    const save = form.getByRole("button", { name: "Save" })
+    const why = (): string | null => save.parentElement!.querySelector("[data-save-why]")?.textContent ?? null
+    expect([south.getAttribute("aria-pressed"), south.className.includes("bg-selected"), save.hasAttribute("disabled"), why()]).toEqual(["false", false, true, "Give it a name and choose the account it starts on."])
+    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
+    expect(why()).toBe("Choose the account it starts on.")
+    await press(south)
+    expect([south.getAttribute("aria-pressed"), south.className.includes("bg-selected"), save.hasAttribute("disabled"), why()]).toEqual(["true", true, false, null])
+  })
+
+  test("of models says beside its Save that it needs the model it starts on", async () => {
+    const { view } = await hosted(CAREFUL)
+    await press(within(view.getByRole("group", { name: "Models" })).getByRole("button", { name: "Add a Models map" }))
+    const form = within(view.getByRole("group", { name: "New Models map" }))
+    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "quick" } })
+    expect(form.getByRole("button", { name: "Save" }).parentElement!.querySelector("[data-save-why]")?.textContent).toBe("Choose the model it starts on.")
+  })
+
   test("of models asks its name and the model it starts on, and applies to roles when a map of its kind already applies to everything", async () => {
     const { view, writes } = await hosted(CAREFUL)
     await press(within(view.getByRole("group", { name: "Models" })).getByRole("button", { name: "Add a Models map" }))
