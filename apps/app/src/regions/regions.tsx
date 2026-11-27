@@ -166,7 +166,7 @@ function ProposalCard({ marks, who, words, under, presses }: { readonly marks: R
   )
 }
 
-function NameCard({ name }: { readonly name: NameView }) {
+export function NameCard({ name }: { readonly name: NameView }) {
   const offers = useOffered()
   return (
     <ProposalCard
@@ -182,7 +182,7 @@ function NameCard({ name }: { readonly name: NameView }) {
   )
 }
 
-function DeletionCard({ deletion }: { readonly deletion: DeletionView }) {
+export function DeletionCard({ deletion }: { readonly deletion: DeletionView }) {
   const offers = useOffered()
   return (
     <ProposalCard
@@ -198,7 +198,7 @@ function DeletionCard({ deletion }: { readonly deletion: DeletionView }) {
   )
 }
 
-function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
+export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
   const act = useAct()
   const offers = useOffered()
   const latch = useRef(false)

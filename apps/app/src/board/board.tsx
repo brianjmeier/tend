@@ -52,7 +52,7 @@ const InsideComponent = createContext(false)
 
 const leftToTheBoard = (inside: boolean, view: SourceView | null): string | null => (inside && view !== null && view.shape !== "component" ? onlyOnTheBoard(view.shape) : null)
 
-function RegionBody({ region, view, trouble }: { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null }) {
+export function RegionBody({ region, view, trouble }: { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null }) {
   const name = region.title ?? region.id
   const left = leftToTheBoard(useContext(InsideComponent), view)
   if (trouble !== null) return <RegionTrouble words={`${name} cannot be drawn: ${trouble}`} />
@@ -94,7 +94,7 @@ function RegionBody({ region, view, trouble }: { readonly region: Region; readon
 
 const CHANGE_WORDS: Readonly<Record<ProposalView["change"], string>> = { add: "adds this", move: "moves this here", remove: "removes this" }
 
-function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly drop: () => void }) {
+export function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly drop: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2" data-proposal={proposal.id}>
       <span className="mr-2 min-w-0 text-meta text-muted">
@@ -112,7 +112,7 @@ function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalV
   )
 }
 
-function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly count: number; readonly act: Acts }) {
+export function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly count: number; readonly act: Acts }) {
   return (
     <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-amber-wash pl-4 pr-[6px] touch:h-auto touch:flex-wrap touch:py-1" data-layout="changes">
       <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-meta text-amber">
@@ -130,7 +130,7 @@ function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly coun
   )
 }
 
-function AutomationsOff({ of, act, overTalk }: { readonly of: TendyId; readonly act: Acts | null; readonly overTalk: boolean }) {
+export function AutomationsOff({ of, act, overTalk }: { readonly of: TendyId; readonly act: Acts | null; readonly overTalk: boolean }) {
   return (
     <div className={cx("mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px] touch:h-auto touch:py-1", overTalk && "phone:hidden")} data-automations="off">
       <span className="min-w-0 flex-1 truncate text-meta text-muted touch:whitespace-normal">Automations are off. Nothing here starts by itself.</span>

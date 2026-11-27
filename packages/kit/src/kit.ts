@@ -80,8 +80,11 @@ import { Plots } from "./parts/plots/plots"
 import { Tendies } from "./parts/tendies/tendies"
 import { Page } from "./parts/page/page"
 import { Listed } from "./parts/listed/listed"
+import { Region } from "./parts/region/region"
+import { Proposals } from "./parts/proposals/proposals"
+import { Strips } from "./parts/strips/strips"
 
-const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, GroupedMenu, ProgramMark, RouteField, Markdown, Records, Item, Plots, Tendies, Page, Listed] as const
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, GroupedMenu, ProgramMark, RouteField, Markdown, Records, Item, Plots, Tendies, Page, Listed, Region, Proposals, Strips] as const
 
 export type PartName = (typeof PARTS)[number]["name"]
 

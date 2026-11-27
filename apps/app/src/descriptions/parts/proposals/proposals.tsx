@@ -1,0 +1,38 @@
+import { Proposals } from "../../../../../../packages/kit/src/parts/proposals/proposals"
+import type { AsksView } from "../../../../../../packages/view/src/index"
+import { Acting } from "../../../regions/acting"
+import { DeletionCard, NameCard, WaitingCallLine } from "../../../regions/regions"
+import { Reading, regionIn, type Live, type Missing } from "../../live"
+import { drawn } from "../drawing"
+
+const noRegion = (region: string): Missing => ({ words: "This garden has no region by that name.", id: region })
+
+const asksIn = (live: Live, region: string): AsksView | null => {
+  const view = regionIn(live, region)?.view
+  return view?.shape === "asks" ? view.view : null
+}
+
+function Proposed({ asks, live }: { readonly asks: AsksView; readonly live: Live }) {
+  if (asks.names.length + asks.deletions.length + asks.waiting.length === 0) return null
+  return (
+    <Acting.Provider value={live.act}>
+      <section data-proposals-part="" className="flex min-w-0 flex-col divide-y divide-line">
+        {asks.names.map((name) => (
+          <NameCard key={name.key} name={name} />
+        ))}
+        {asks.deletions.map((deletion) => (
+          <DeletionCard key={deletion.key} deletion={deletion} />
+        ))}
+        {asks.waiting.map((line) => (
+          <WaitingCallLine key={line.key} line={line} />
+        ))}
+      </section>
+    </Acting.Provider>
+  )
+}
+
+export const DrawnProposals = drawn(Proposals, ({ props }) => (
+  <Reading find={(live) => asksIn(live, props.region)} missing={noRegion(props.region)}>
+    {(asks, live) => <Proposed asks={asks} live={live} />}
+  </Reading>
+))

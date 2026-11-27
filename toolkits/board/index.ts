@@ -2,11 +2,11 @@ import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, 
 
 const lines = (...statements: readonly string[]): string => statements.join("\n")
 
-export const HOME_TEMPLATE = lines('root = Stack("stack", [head, gardens])', "head = Head([])", 'gardens = Plots("Growing here", "cards")')
+export const HOME_TEMPLATE = lines('root = Stack("stack", [head, strips, waiting, gardens])', "head = Head([])", "strips = Strips()", 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")')
 
-export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, work])', "head = Head([])", 'work = Tendies("Working here")')
+export const LEAD_TEMPLATE = lines('root = Stack("stack", [head, strips, waiting, work])', "head = Head([])", "strips = Strips()", 'waiting = Proposals("asks")', 'work = Tendies("Working here")')
 
-export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, page])', "head = Head([])", 'page = Page("canvas")')
+export const GARDEN_TEMPLATE = lines('root = Stack("stack", [head, strips, page, needs])', "head = Head([])", "strips = Strips()", 'page = Page("canvas")', 'needs = Region("asks")')
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
