@@ -2,8 +2,8 @@ import { createContext, useContext, type ReactNode } from "react"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
-import { fillBoard } from "../../../../packages/view/src/fill"
-import { HOME_NAME, type Act, type Acts, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { fillBoard, gardenLineOf, gardenPathOf, type GardenLine } from "../../../../packages/view/src/fill"
+import { homeOf, type Act, type Acts, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 
 export type Live = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly act: Acts }
@@ -99,8 +99,8 @@ export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
 export const waitsOnYou = (live: Live, id: TendyId): boolean => needsUnder(live, id).some((need) => need.on === "you")
 
 export const waitersIn = (live: Live): readonly TendyId[] => {
-  const home = live.data.tendies.find((one) => one.parent === null)
-  if (home === undefined) return []
+  const home = homeOf(live.data)
+  if (home === null) return []
   return [...new Set(needsUnder(live, home.id).flatMap((need) => (need.on === "you" ? [TendyId.spelled(need.asker)] : [])))]
 }
 
@@ -112,15 +112,15 @@ export const pathTo = (data: Data, id: TendyId): readonly Tendy[] => {
   return tendy.parent === null ? [tendy] : [...pathTo(data, tendy.parent), tendy]
 }
 
-export const gardenNameOf = (tendy: Tendy): string => (tendy.parent === null ? HOME_NAME : tendy.name)
+export const linesTo = (data: Data, id: TendyId): readonly GardenLine[] => gardenPathOf(data, id)
 
-export const stepInto = (live: Live, tendy: Tendy) => live.act({ kind: "open", subject: tendy.parent === null ? { kind: "home" } : { kind: "tendy", tendy: tendy.id } })
+export const stepInto = (live: Live, line: GardenLine) => live.act({ kind: "open", subject: line.subject })
 
-export const subjectOf = (tendy: Tendy): Subject => (tendy.parent === null ? { kind: "home" } : { kind: "tendy", tendy: tendy.id })
+export const subjectOf = (data: Data, tendy: Tendy): Subject => gardenLineOf(data, tendy).subject
 
 export const boardIn = (live: Live): Board | null => {
   const tendy = tendyIn(live.data, live.here)
-  return tendy === null ? null : fillBoard(subjectOf(tendy), tendy.board, live.data, live.now)
+  return tendy === null ? null : fillBoard(subjectOf(live.data, tendy), tendy.board, live.data, live.now)
 }
 
 export const regionIn = (live: Live, region: string): BoardRegion | null => boardIn(live)?.regions.find((shown) => shown.region.id === region) ?? null

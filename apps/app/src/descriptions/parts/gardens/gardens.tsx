@@ -15,8 +15,6 @@ const NO_HOME = { words: "No garden is here yet.", id: null }
 
 const WAITS = ", waits on you"
 
-const HOME_WORD = "Home"
-
 const STEP = 16
 
 const REACHED = "opacity-0 group-hover/line:opacity-100 group-focus-within/line:opacity-100 group-has-[[data-popup-open]]/line:opacity-100 [@media(hover:none)]:opacity-100"
@@ -31,28 +29,26 @@ const MARK: Readonly<Record<Palette, string>> = {
   home: "text-home-mark",
 }
 
-type Seen = { readonly live: Live; readonly path: ReadonlySet<TendyId>; readonly home: TendyId }
+type Seen = { readonly live: Live; readonly path: ReadonlySet<TendyId>; readonly tree: GardenTree }
 
 const parentOf = (seen: Seen, tendy: TendyId): TendyId | null => seen.live.data.tendies.find((one) => one.id === tendy)?.parent ?? null
 
 const marked = (seen: Seen, { row, depth }: ListedLine): boolean =>
   depth > 0 && row.id !== seen.live.here && parentOf(seen, row.id) !== seen.live.here && !seen.path.has(row.id) && waitsOnYou(seen.live, row.id)
 
-const opened = (seen: Seen, tendy: TendyId) => seen.live.act({ kind: "open", subject: tendy === seen.home ? { kind: "home" } : { kind: "tendy", tendy } })
+const opened = (seen: Seen, row: TendyRowView) => seen.live.act({ kind: "open", subject: seen.tree.lineOf(row).subject })
 
 const homeLine = (tree: GardenTree): ListedLine => ({ kind: "tendy", row: tree.home, depth: 0, fold: "leaf", hides: [] })
 
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
-
-const nameOf = (seen: Seen, row: TendyRowView): string => (row.id === seen.home ? HOME_WORD : row.name)
 
 type LineProps = { readonly seen: Seen; readonly line: ListedLine; readonly stop: boolean; readonly onStop: (tendy: TendyId) => void; readonly onFold: (tendy: TendyId, folded: boolean) => void }
 
 function Line({ seen, line, stop, onStop, onFold }: LineProps) {
   const { row, depth, fold } = line
   const here = row.id === seen.live.here
-  const name = nameOf(seen, row)
-  const isHome = row.id === seen.home
+  const said = seen.tree.lineOf(row)
+  const name = said.name
   const waits = marked(seen, line)
   const ground = "text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus"
   const chosen = "bg-selected font-semibold"
@@ -68,12 +64,12 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${8 + Math.max(0, depth - 1) * STEP}px` }}
       className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-row py-1 pr-1 text-left text-ui", depth === 1 && "mt-2 font-semibold", ground, here && chosen)}
-      onClick={() => opened(seen, row.id)}
+      onClick={() => opened(seen, row)}
       onFocus={() => onStop(row.id)}
     >
       {fold === "leaf" ? (
         <span className={cx("flex flex-none", MARK[row.palette])}>
-          <Icon name={isHome ? "home" : "leaf"} size={14} />
+          <Icon name={said.glyph} size={14} />
         </span>
       ) : (
         <button
@@ -92,7 +88,7 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</span>
       <WaitingCount row={row} />
       {waits ? <span aria-hidden="true" className="size-2 flex-none rounded-full bg-waits" /> : null}
-      {isHome ? null : (
+      {said.subject.kind === "home" ? null : (
         <span className={cx("flex flex-none", REACHED)} onClick={keep} onKeyDown={keep}>
           <RowMenu row={row} box={20} />
         </span>
@@ -104,7 +100,7 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
 function Tree({ name, tree, live }: { readonly name: string; readonly tree: GardenTree; readonly live: Live }) {
   const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
   const [cursor, setCursor] = useState<TendyId | null>(null)
-  const seen: Seen = { live, path: new Set(pathTo(live.data, live.here).map((one) => one.id)), home: tree.home.id }
+  const seen: Seen = { live, path: new Set(pathTo(live.data, live.here).map((one) => one.id)), tree }
   const folds = { current: live.here, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
   const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds)]
   const stop = [cursor, live.here].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
@@ -117,7 +113,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
     event.preventDefault()
     if (step.kind === "go") items[step.to]?.focus()
     if (step.kind === "fold") fold(step.tendy, step.folded)
-    if (step.kind === "open") opened(seen, lines[at]!.row.id)
+    if (step.kind === "open") opened(seen, lines[at]!.row)
   }
   return (
     <Acting.Provider value={live.act}>

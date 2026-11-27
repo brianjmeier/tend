@@ -10,7 +10,7 @@ const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
 const holdsIn = (live: Live) => {
   const tendy = tendyIn(live.data, live.here)
-  return tendy === null ? null : gardenFactsOf(subjectOf(tendy), live.data, live.now).holds
+  return tendy === null ? null : gardenFactsOf(subjectOf(live.data, tendy), live.data, live.now).holds
 }
 
 function Held({ held }: { readonly held: HeldView }) {

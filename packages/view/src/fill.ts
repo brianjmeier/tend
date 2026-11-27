@@ -219,13 +219,28 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, lineOf, rowOf, pickable }
 }
 
-export type GardenTree = { readonly home: TendyRowView; readonly gardens: readonly TendyRowView[] }
+export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "leaf"; readonly subject: Subject }
+
+type Named = { readonly id: TendyId; readonly name: string }
+
+const lineIn = (home: TendyId | null, garden: Named): GardenLine =>
+  garden.id === home ? { id: garden.id, name: HOME_NAME, glyph: "home", subject: { kind: "home" } } : { id: garden.id, name: garden.name, glyph: "leaf", subject: { kind: "tendy", tendy: garden.id } }
+
+export const gardenLineOf = (data: Data, garden: Named): GardenLine => lineIn(homeOf(data)?.id ?? null, garden)
+
+export const gardenPathOf = (data: Data, here: TendyId): readonly GardenLine[] => {
+  const tendy = data.tendies.find((one) => one.id === here)
+  if (tendy === undefined) return []
+  return [...(tendy.parent === null ? [] : gardenPathOf(data, tendy.parent)), gardenLineOf(data, tendy)]
+}
+
+export type GardenTree = { readonly home: TendyRowView; readonly gardens: readonly TendyRowView[]; readonly lineOf: (row: Named) => GardenLine }
 
 export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
   const home = homeOf(data)
   if (home === null) return null
   const { startedOf, rowOf } = lookupsOf(data, now, home)
-  return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf) }
+  return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf), lineOf: (row) => lineIn(home.id, row) }
 }
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)

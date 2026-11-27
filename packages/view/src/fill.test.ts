@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE } from "./fake"
 import { piecesOf, type Piece } from "./press"
-import { fillBoard, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
+import { fillBoard, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
 import { boardOf, restingPose, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
@@ -1063,5 +1063,24 @@ describe("a region of a source or a component that takes parameters", () => {
     }
     expect([page("shelves"), page("todo")]).toEqual([daemon("shelves"), daemon("todo")])
     expect(daemon("shelves").map(([, label]) => label)).toEqual(["Open top/a", "Open top/c", "Open low/a", "Open low/c"])
+  })
+})
+
+describe("which garden is Home, said once for every line that names a garden", () => {
+  test("the path from Home to a garden two deep names Home as Home with its glyph and opens Home, and each garden under it by name with a leaf, opening that Tendy", () => {
+    const data = fixture()
+    const deep = data.tendies.find((one) => one.parent !== null && data.tendies.find((up) => up.id === one.parent)?.parent !== null)!
+    const lines = gardenPathOf(data, deep.id)
+    const root = data.tendies.find((one) => one.parent === null)!
+    expect(lines[0]).toEqual({ id: root.id, name: "Home", glyph: "home", subject: { kind: "home" } })
+    expect(lines.slice(1).every((line) => line.glyph === "leaf" && line.subject.kind === "tendy" && line.name === data.tendies.find((one) => one.id === line.id)?.name)).toBe(true)
+    expect(lines.at(-1)?.id).toBe(deep.id)
+  })
+
+  test("the tree hands its Home row and every other row the same line the path does", () => {
+    const data = fixture()
+    const tree = gardenTreeOf(data, FIXTURE_NOW)!
+    const first = tree.gardens[0]!
+    expect([tree.lineOf(tree.home), tree.lineOf(first)]).toEqual([gardenPathOf(data, tree.home.id)[0]!, gardenPathOf(data, first.id).at(-1)!])
   })
 })

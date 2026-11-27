@@ -10,7 +10,7 @@ const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "tex
 
 const runningIn = (live: Live) => {
   const tendy = tendyIn(live.data, live.here)
-  return tendy === null ? null : gardenFactsOf(subjectOf(tendy), live.data, live.now).running
+  return tendy === null ? null : gardenFactsOf(subjectOf(live.data, tendy), live.data, live.now).running
 }
 
 export const DrawnRunning = drawn(Running, ({ props }) => (

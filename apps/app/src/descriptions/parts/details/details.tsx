@@ -10,7 +10,7 @@ const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
 const detailsIn = (live: Live): DetailsView | null => {
   const tendy = tendyIn(live.data, live.here)
-  return tendy === null ? null : gardenFactsOf(subjectOf(tendy), live.data, live.now).details
+  return tendy === null ? null : gardenFactsOf(subjectOf(live.data, tendy), live.data, live.now).details
 }
 
 function Shown({ name, details, live }: { readonly name: string; readonly details: DetailsView; readonly live: Live }) {

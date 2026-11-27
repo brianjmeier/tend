@@ -6,7 +6,8 @@ import { repositoryLineOf } from "../../../../../../packages/view/src/repository
 import { useOffered } from "../../../kit/offered"
 import { useCorner } from "../../corner"
 import { RoleChip } from "../../../regions/role-chip"
-import { gardenNameOf, Reading, tendyIn, whoIn } from "../../live"
+import { Reading, tendyIn, whoIn } from "../../live"
+import { gardenLineOf } from "../../../../../../packages/view/src/fill"
 import { drawn } from "../drawing"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
@@ -45,7 +46,7 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
       const who = whoIn(live.data, tendy.id)
       return (
         <PageHead
-          title={gardenNameOf(tendy)}
+          title={gardenLineOf(live.data, tendy).name}
           under={
             <p className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
               <span>{tendy.name}</span>

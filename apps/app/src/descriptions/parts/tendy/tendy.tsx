@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef } from "react"
 import { createPortal } from "react-dom"
 
 import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
