@@ -1,7 +1,7 @@
 #![cfg(target_os = "macos")]
 #![allow(clippy::expect_used, reason = "a test stops at the line whose setup failed")]
 
-use tend_window::overlay::{AT_REST, Area, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Tray, ends_app, keys_of, pressed, read_seat, seat_of, shown_of, write_seat};
+use tend_window::overlay::{AT_REST, Area, Holds, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Tray, ends_app, keys_of, pressed, read_seat, seat_of, shown_of, size_of, write_seat};
 
 const BUILT_IN: Area = Area { x: 0.0, y: 25.0, width: 1512.0, height: 920.0 };
 const BESIDE: Area = Area { x: 1512.0, y: -300.0, width: 1920.0, height: 1080.0 };
@@ -39,11 +39,11 @@ fn a_seat_half_off_the_edge_is_kept_while_its_middle_is_on_a_screen() {
 #[test]
 fn the_tray_opens_toward_the_middle_of_the_screen_it_stands_on() {
     let corner = seat_of(None, BUILT_IN, &[BUILT_IN]);
-    let shown = shown_of(corner, &[BUILT_IN]);
+    let shown = shown_of(corner, &[BUILT_IN], TRAY);
     assert_eq!(shown.toward, Shown::Open { left: true, up: true });
     assert_eq!((shown.frame.x + shown.frame.width, shown.frame.y + shown.frame.height), (corner.x + AT_REST.width, corner.y + AT_REST.height));
     let top_left = Point { x: 40.0, y: 60.0 };
-    let opened = shown_of(top_left, &[BUILT_IN]);
+    let opened = shown_of(top_left, &[BUILT_IN], TRAY);
     assert_eq!(opened.toward, Shown::Open { left: false, up: false });
     assert_eq!((opened.frame.x, opened.frame.y, opened.frame.width, opened.frame.height), (40.0, 60.0, TRAY.width, TRAY.height));
 }
@@ -52,7 +52,7 @@ fn the_tray_opens_toward_the_middle_of_the_screen_it_stands_on() {
 fn the_tray_stays_on_its_screen_and_no_taller_than_it() {
     let small = Area { x: 0.0, y: 0.0, width: 800.0, height: 500.0 };
     let near_top = Point { x: 600.0, y: 10.0 };
-    let opened = shown_of(near_top, &[small]);
+    let opened = shown_of(near_top, &[small], TRAY);
     assert_eq!(opened.toward, Shown::Open { left: true, up: false });
     assert_eq!((opened.frame.x, opened.frame.y, opened.frame.width, opened.frame.height), (600.0 + AT_REST.width - TRAY.width, 0.0, TRAY.width, 500.0));
 }
@@ -99,4 +99,12 @@ fn a_new_seat_is_written_beside_the_old_and_swapped_in_whole_leaving_only_the_se
     assert_eq!((read_seat(&file), kept), (Some(Point { x: 300.0, y: 80.0 }), vec![SEAT_FILE.to_owned()]));
     std::fs::write(&file, &br#"{"x": 300.0, "y"#[..]).expect("a half-written file");
     assert_eq!(read_seat(&file), None);
+}
+
+#[test]
+fn with_nothing_to_talk_with_the_tray_opens_only_as_big_as_its_one_line() {
+    let corner = seat_of(None, BUILT_IN, &[BUILT_IN]);
+    let opened = shown_of(corner, &[BUILT_IN], size_of(Holds::Line));
+    assert_eq!((size_of(Holds::Talk), opened.frame.width, opened.frame.height), (TRAY, LINE.width, LINE.height));
+    assert_eq!((opened.frame.x + opened.frame.width, opened.frame.y + opened.frame.height), (corner.x + AT_REST.width, corner.y + AT_REST.height));
 }

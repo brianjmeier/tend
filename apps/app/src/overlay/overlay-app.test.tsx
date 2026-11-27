@@ -32,17 +32,18 @@ const fakeTray = () => {
     press: () => void asked.push("press"),
     putAway: () => void asked.push("put away"),
     drag: () => void asked.push("drag"),
+    holds: (kind) => void asked.push(`holds ${kind}`),
   }
   return { tray, asked, told: (shown: TrayShown) => act(() => heard.forEach((each) => each(shown))) }
 }
 
 const calm = (data: Data): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.state.kind === "waitingOnYou" ? { ...tendy, state: { kind: "idle" } } : tendy)) })
 
-const mounted = (data: Data) => {
+const mounted = (data: Data | null) => {
   const client = fakeClient({
     live: [{ kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }],
-    reachable: true,
-    stream: [data],
+    reachable: data !== null,
+    stream: data === null ? [] : [data],
     script: { "tendies.say": () => answered({ kind: "done", done: { said: true } }), "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }) },
   })
   const { tray, asked, told } = fakeTray()
@@ -77,8 +78,26 @@ describe("Home's Tendy over your other windows", () => {
 
   test("a press asks the shell to open the tray, and nothing opens until the shell says it is open", async () => {
     const { asked } = mounted(fixture())
+    await waitFor(() => expect(asked).toContain("holds talk"))
     fireEvent.click(body().getByRole("button", { name: "Talk to Home" }))
-    expect([asked, body().queryByRole("textbox", { name: "Message" })]).toEqual([["press"], null])
+    expect([asked.filter((one) => !one.startsWith("holds")), body().queryByRole("textbox", { name: "Message" })]).toEqual([["press"], null])
+  })
+
+  test("with no Home yet, open it holds one plain line saying so, tells the shell it holds a line, and Escape still puts it away", async () => {
+    const { asked, told } = mounted({ ...fixture(), tendies: [] })
+    await sprite()
+    told({ kind: "open", left: true, up: true })
+    const line = await body().findByText("Home has not started yet")
+    await waitFor(() => expect(document.activeElement).toBe(body().getByRole("button", { name: "Talk to Home" })))
+    fireEvent.keyDown(line, { key: "Escape", code: "Escape" })
+    expect([asked, body().queryByRole("textbox", { name: "Message" })]).toEqual([["holds line", "put away"], null])
+  })
+
+  test("with the daemon not answering, open it says that in its one line", async () => {
+    const { asked, told } = mounted(null)
+    await sprite()
+    told({ kind: "open", left: false, up: false })
+    expect([(await body().findByText("Tend's daemon is not answering")).tagName, asked]).toEqual(["P", ["holds line"]])
   })
 
   test("open, it holds Home's conversation with the keyboard in its field, and what you send reaches Home", async () => {
@@ -98,9 +117,22 @@ describe("Home's Tendy over your other windows", () => {
     told({ kind: "open", left: false, up: false })
     const field = await body().findByRole("textbox", { name: "Message" })
     fireEvent.keyDown(field, { key: "Escape", code: "Escape" })
-    expect(asked).toEqual(["put away"])
+    expect(asked.filter((one) => one === "put away")).toEqual(["put away"])
     told({ kind: "away" })
     expect(body().queryByRole("textbox", { name: "Message" })).toBeNull()
+  })
+
+  test("Escape with the route picker open closes the picker and leaves the tray open; the next Escape puts it away", async () => {
+    const { asked, told } = mounted(fixture())
+    await sprite()
+    told({ kind: "open", left: false, up: false })
+    fireEvent.click(await body().findByRole("button", { name: /^Runs on:/ }))
+    const picker = await body().findByRole("dialog", { name: "What juniper runs on" })
+    fireEvent.keyDown(picker, { key: "Escape", code: "Escape" })
+    await waitFor(() => expect(body().queryByRole("dialog", { name: "What juniper runs on" })).toBeNull())
+    expect(asked.filter((one) => one === "put away")).toEqual([])
+    fireEvent.keyDown(body().getByRole("textbox", { name: "Message" }), { key: "Escape", code: "Escape" })
+    expect(asked.filter((one) => one === "put away")).toEqual(["put away"])
   })
 
   test("carried past a few points it asks the shell to drag the window and is not pressed", async () => {
@@ -111,6 +143,6 @@ describe("Home's Tendy over your other windows", () => {
     fireEvent.pointerMove(press, { clientX: 30, clientY: 10 })
     fireEvent.pointerMove(press, { clientX: 40, clientY: 10 })
     fireEvent.click(press)
-    expect(asked).toEqual(["drag"])
+    expect(asked.filter((one) => !one.startsWith("holds"))).toEqual(["drag"])
   })
 })
