@@ -1,27 +1,14 @@
 import { NumberField } from "../../../../../../packages/kit/src/parts/numberfield/numberfield"
 import { NumberField as Counted } from "../../../kit/number-field"
-import { drawn, type PropsOf, type Setter } from "../drawing"
-import { FieldRow, useHeld } from "../fields"
+import { drawn } from "../drawing"
+import { FieldRow, useField } from "../fields"
 
-function Counting({ name, value, least, most, unit, set: setting }: Omit<PropsOf<typeof NumberField>, "does"> & { readonly set: Setter<typeof NumberField.props> }) {
-  const told = setting("does")
-  const set = told.set
-  const [held, setHeld] = useHeld(value)
+export const DrawnNumberField = drawn(NumberField, ({ props, set }) => {
+  const told = set("does")
+  const { held, write } = useField(told, props.value)
   return (
     <FieldRow told={told}>
-      <Counted
-        label={name}
-        value={held}
-        least={least}
-        most={most}
-        unit={unit}
-        onCommit={(next) => {
-          setHeld(next)
-          set(next)
-        }}
-      />
+      <Counted label={props.name} value={held} least={props.least} most={props.most} unit={props.unit} onCommit={write} />
     </FieldRow>
   )
-}
-
-export const DrawnNumberField = drawn(NumberField, ({ props, set }) => <Counting {...props} set={set} />)
+})

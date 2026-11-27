@@ -1,22 +1,21 @@
 import { useState } from "react"
 import { SecretField } from "../../../../../../packages/kit/src/parts/secretfield/secretfield"
-import { Press } from "../../../kit/primitives"
 import { SecretEntry } from "../../../kit/secret-entry"
-import { drawn, type PropsOf, type Setter } from "../drawing"
+import { drawn } from "../drawing"
 import { FieldRow, useHeld } from "../fields"
+import { PressButton } from "../press/press"
 
-function Hidden({ name, kept, set: setting }: Omit<PropsOf<typeof SecretField>, "does"> & { readonly set: Setter<typeof SecretField.props> }) {
-  const told = setting("does")
-  const set = told.set
-  const [isKept, setKept] = useHeld(kept)
+export const DrawnSecretField = drawn(SecretField, ({ props, set }) => {
+  const told = set("does")
+  const [isKept, setKept] = useHeld(props.kept)
   const [typing, setTyping] = useState(false)
   if (typing)
     return (
       <FieldRow told={told}>
         <SecretEntry
-          label={name}
+          label={props.name}
           onSave={async (words) => {
-            set(words)
+            told.set(words)
             setKept(true)
             setTyping(false)
           }}
@@ -27,11 +26,7 @@ function Hidden({ name, kept, set: setting }: Omit<PropsOf<typeof SecretField>, 
   return (
     <FieldRow told={told}>
       <span className="text-ui text-muted">{isKept ? "One is kept" : "None kept"}</span>
-      <Press kind="quiet" icon={isKept ? "pencil" : "plus"} onClick={() => setTyping(true)}>
-        {isKept ? "Replace" : "Add"}
-      </Press>
+      <PressButton look="ghost" glyph={isKept ? "pencil" : "plus"} word={isKept ? "Replace" : "Add"} onPress={() => setTyping(true)} />
     </FieldRow>
   )
-}
-
-export const DrawnSecretField = drawn(SecretField, ({ props, set }) => <Hidden {...props} set={set} />)
+})

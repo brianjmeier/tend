@@ -1,24 +1,14 @@
 import { Switch } from "../../../../../../packages/kit/src/parts/switch/switch"
 import { Switch as Flip } from "../../../kit/switch"
-import { drawn, type PropsOf, type Setter } from "../drawing"
-import { FieldRow, useHeld } from "../fields"
+import { drawn } from "../drawing"
+import { FieldRow, useField } from "../fields"
 
-function Flipped({ name, on, set: setting }: Omit<PropsOf<typeof Switch>, "does"> & { readonly set: Setter<typeof Switch.props> }) {
-  const told = setting("does")
-  const set = told.set
-  const [held, setHeld] = useHeld(on)
+export const DrawnSwitch = drawn(Switch, ({ props, set }) => {
+  const told = set("does")
+  const { held, write } = useField(told, props.on)
   return (
     <FieldRow told={told}>
-      <Flip
-        label={name}
-        on={held}
-        onFlip={(next) => {
-          setHeld(next)
-          set(next)
-        }}
-      />
+      <Flip label={props.name} on={held} onFlip={write} />
     </FieldRow>
   )
-}
-
-export const DrawnSwitch = drawn(Switch, ({ props, set }) => <Flipped {...props} set={set} />)
+})

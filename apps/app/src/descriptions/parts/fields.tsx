@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react"
 
 import type { Value } from "../../../../../packages/kit/src/index"
-import type { Told } from "./drawing"
+import type { Setting, Told } from "./drawing"
 import { Sentence } from "./press/press"
 
 export const useHeld = <V extends Value>(given: V): readonly [V, (next: V) => void] => {
@@ -13,6 +13,17 @@ export const useHeld = <V extends Value>(given: V): readonly [V, (next: V) => vo
     setHeld(given)
   }
   return [same ? held : given, setHeld]
+}
+
+export const useField = <V extends Value>(told: Setting, given: V): { readonly held: V; readonly write: (next: V) => void } => {
+  const [held, setHeld] = useHeld(given)
+  return {
+    held,
+    write: (next) => {
+      setHeld(next)
+      told.set(next)
+    },
+  }
 }
 
 export function FieldRow(given: ({ readonly name: string } | { readonly told: Told }) & { readonly children: ReactNode }) {

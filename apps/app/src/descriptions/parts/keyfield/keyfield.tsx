@@ -1,9 +1,9 @@
 import { useState, type KeyboardEvent } from "react"
 import { KeyField } from "../../../../../../packages/kit/src/parts/keyfield/keyfield"
 import { Kbd } from "../../../kit/primitives"
-import { drawn, type PropsOf, type Setter } from "../drawing"
+import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
-import { FieldRow, useHeld } from "../fields"
+import { FieldRow, useField } from "../fields"
 
 const ALONE = ["Meta", "Control", "Alt", "Shift", "Tab"]
 
@@ -23,10 +23,10 @@ const keysOf = (event: KeyboardEvent): string | null => {
   return `${held}${key}`
 }
 
-function Keyed({ name, keys, set: setting }: Omit<PropsOf<typeof KeyField>, "does"> & { readonly set: Setter<typeof KeyField.props> }) {
-  const told = setting("does")
-  const set = told.set
-  const [held, setHeld] = useHeld(keys)
+export const DrawnKeyField = drawn(KeyField, ({ props, set }) => {
+  const { name } = props
+  const told = set("does")
+  const { held, write } = useField(told, props.keys)
   const [listening, setListening] = useState(false)
   if (listening)
     return (
@@ -44,8 +44,7 @@ function Keyed({ name, keys, set: setting }: Omit<PropsOf<typeof KeyField>, "doe
             if (next === null) return
             event.preventDefault()
             setListening(false)
-            setHeld(next)
-            set(next)
+            write(next)
           }}
         />
       </FieldRow>
@@ -56,6 +55,4 @@ function Keyed({ name, keys, set: setting }: Omit<PropsOf<typeof KeyField>, "doe
       <PressButton look="ghost" glyph="keyboard" word="Change" aria-label={`Change ${name}`} onPress={() => setListening(true)} />
     </FieldRow>
   )
-}
-
-export const DrawnKeyField = drawn(KeyField, ({ props, set }) => <Keyed {...props} set={set} />)
+})

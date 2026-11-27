@@ -1,25 +1,14 @@
 import { Choice } from "../../../../../../packages/kit/src/parts/choice/choice"
 import { Segmented } from "../../../kit/segmented"
-import { drawn, type PropsOf, type Setter } from "../drawing"
-import { FieldRow, useHeld } from "../fields"
+import { drawn } from "../drawing"
+import { FieldRow, useField } from "../fields"
 
-function Chosen({ name, value, options, set: setting }: Omit<PropsOf<typeof Choice>, "does"> & { readonly set: Setter<typeof Choice.props> }) {
-  const told = setting("does")
-  const set = told.set
-  const [held, setHeld] = useHeld(value)
+export const DrawnChoice = drawn(Choice, ({ props, set }) => {
+  const told = set("does")
+  const { held, write } = useField(told, props.value)
   return (
     <FieldRow told={told}>
-      <Segmented
-        label={name}
-        value={held}
-        options={options.map((option) => ({ value: option, label: option }))}
-        onChange={(next) => {
-          setHeld(next)
-          set(next)
-        }}
-      />
+      <Segmented label={props.name} value={held} options={props.options.map((option) => ({ value: option, label: option }))} onChange={write} />
     </FieldRow>
   )
-}
-
-export const DrawnChoice = drawn(Choice, ({ props, set }) => <Chosen {...props} set={set} />)
+})

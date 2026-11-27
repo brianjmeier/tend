@@ -2,25 +2,22 @@ import { TextField } from "../../../../../../packages/kit/src/parts/textfield/te
 import { FIELD } from "../../../kit/field"
 import { cx } from "../../../kit/icons"
 import { TYPED } from "../../../kit/primitives"
-import { drawn, type PropsOf, type Setter } from "../drawing"
-import { FieldRow, useHeld } from "../fields"
+import { drawn } from "../drawing"
+import { FieldRow, useField, useHeld } from "../fields"
 
-function Typed({ name, value, set: setting }: Omit<PropsOf<typeof TextField>, "does"> & { readonly set: Setter<typeof TextField.props> }) {
-  const told = setting("does")
-  const set = told.set
-  const [typed, setTyped] = useHeld(value)
-  const [handed, setHanded] = useHeld(value)
+export const DrawnTextField = drawn(TextField, ({ props, set }) => {
+  const told = set("does")
+  const [typed, setTyped] = useHeld(props.value)
+  const { held: handed, write } = useField(told, props.value)
   const hand = (): void => {
-    if (typed === handed) return
-    setHanded(typed)
-    set(typed)
+    if (typed !== handed) write(typed)
   }
   return (
     <FieldRow told={told}>
       <input
         type="text"
         {...TYPED}
-        aria-label={name}
+        aria-label={props.name}
         value={typed}
         className={cx(FIELD, "w-[220px] max-w-full")}
         onChange={(event) => setTyped(event.currentTarget.value)}
@@ -31,6 +28,4 @@ function Typed({ name, value, set: setting }: Omit<PropsOf<typeof TextField>, "d
       />
     </FieldRow>
   )
-}
-
-export const DrawnTextField = drawn(TextField, ({ props, set }) => <Typed {...props} set={set} />)
+})

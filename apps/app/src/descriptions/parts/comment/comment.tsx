@@ -2,7 +2,7 @@ import { createContext, useContext, useState } from "react"
 import { Comment } from "../../../../../../packages/kit/src/parts/comment/comment"
 import { FIELD } from "../../../kit/field"
 import { cx } from "../../../kit/icons"
-import { drawn, type PropsOf, type Setter } from "../drawing"
+import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 
 export const PinNumber = createContext<number | null>(null)
@@ -15,10 +15,10 @@ type Turn = readonly [who: string, said: string]
 
 const turnsIn = (thread: unknown): readonly Turn[] => (Comment.props.shape.thread.safeParse(thread).success ? (thread as readonly Turn[]) : [])
 
-function Remarked({ about, thread, set: setting }: Omit<PropsOf<typeof Comment>, "does"> & { readonly set: Setter<typeof Comment.props> }) {
+export const DrawnComment = drawn(Comment, ({ props, set }) => {
+  const { about, thread } = props
   const pin = useContext(PinNumber)
-  const told = setting("does")
-  const set = told.set
+  const told = set("does")
   const on = JSON.stringify([about, thread])
   const [kept, setKept] = useState<{ readonly on: string; readonly turns: readonly Turn[] }>({ on, turns: [] })
   const added = kept.on === on ? kept.turns : []
@@ -26,7 +26,7 @@ function Remarked({ about, thread, set: setting }: Omit<PropsOf<typeof Comment>,
   const add = (): void => {
     const said = draft.trim()
     if (said === "") return
-    set(said)
+    told.set(said)
     setKept({ on, turns: [...added, [YOU, said]] })
     setDraft("")
   }
@@ -54,6 +54,4 @@ function Remarked({ about, thread, set: setting }: Omit<PropsOf<typeof Comment>,
       </form>
     </div>
   )
-}
-
-export const DrawnComment = drawn(Comment, ({ props, set }) => <Remarked {...props} set={set} />)
+})
