@@ -1,0 +1,388 @@
+# Fallbacks as a map you connect by hand
+
+Written 27 November 2026 against `origin/main` at `554c87a35e`. The build is
+in [`issues/`](issues/), one slice per file. Nothing here is built.
+
+## Why
+
+Brian, 27 November: "put an agent to work on them on the settings, I want
+them to be set up with a graph you move connect manually. Because there are
+many conditions, like 429s, out of usage, security blocked, is not linear, so
+i want a better ui for it with a mini canvas in settings that you have the
+configurations and you connect through conditions to set them up."
+
+"Them" is model and program fallbacks, which Tend keeps today as ladders.
+
+## What
+
+A garden's fallbacks become maps. A map is a set of cards, each a
+configuration (a program with an account, model and effort), and lines
+between them. A line leaves one card on a condition ("Out of usage",
+"Too many requests (429)", "Refused the request"…), arrives at another, and
+says whether the Tendy comes back. One card is where the map starts. A map
+serves roles, as a ladder does.
+
+Settings › Models draws each map on a small canvas: cards placed by dragging,
+lines made by dragging from one card to another and choosing the condition
+from a menu. Everything the drag does is also a press, reachable from the
+keyboard and by a screen reader, and the map is kept data an agent writes
+through `settings.write`.
+
+Every ladder kept today reads as a map that behaves the same. There is one
+mechanism: `decide` walks a map, and a ladder is read as one.
+
+## What exists
+
+| Where | What it does today |
+| --- | --- |
+| `apps/daemon/src/models/routing.ts` | `Ladder` (ordered `rungs`, `onWarning`, `returnOnReset`, one `onRefusal` route with its `back`, `serves`), `Walk` (the rungs this role may use here), `decide(standing, event, walk, ledger)`: stay, move or hold. Fences, `servingOf`, `crossingOf`, `malformed`. |
+| `apps/daemon/src/models/retry.ts` | `retryOf`: which refusals are asked again in place and when. |
+| `apps/daemon/src/models/ledger.ts` | Marks per account (`markOf`), `freeAt`, `isFree`. A refusal of the request, an overload and a server error leave no mark. |
+| `apps/daemon/src/models/ladders.ts` | The `models.ladders` setting: decoder, refusals, `LADDERS_LIST` (name typed, the rest JSON for the ladders' own editor), `unlistedRefusal`. |
+| `apps/daemon/src/models/index.ts` | `resolveSpawn` (first rung usable here), `decide` (pin, fence, `hereOnly`, warned-off account), kept per-Tendy part (`pin`, `retry`, `landing`, `warnedOff`). |
+| `apps/daemon/src/tendies/routing.ts` | Hears turn events, marks the ledger, asks `retry` then `decide`, acts: switch, hand off, hold, set the wake. |
+| `apps/daemon/src/settings/tend.ts` | `MODELS_LADDERS = "models.ladders"`; a write naming a program not under Programs is refused. |
+| `packages/view/src/set-up.ts` | `laddersFor`: "Add" on a found program writes the ladder `main` (FX2). |
+| `packages/protocol/src/picks.ts` | `PinnedOn` is `ladder` (a `LadderName`) or `route`; the phone and the route picker offer ladders by name. |
+| `apps/app/src/settings/ladders.tsx` | Today's editor: name, Serves chips, numbered rungs with up/down/remove, "Refused" fallback, Warning, Return and Back rules. |
+| `apps/app/src/kit/route-picker.tsx` | `RoutePicker`: program, account, model, effort; `pickedWords`, `accountWords`. |
+| `apps/app/src/kit/program-mark.tsx` | `ProgramMark` by kind, `kindIn`. |
+| `apps/app/src/board/board.tsx` | The only drag in the app: a Tendy carried to a corner (`lift`: window `pointermove`/`pointerup`, `CARRY_SLOP`). Nothing in the app draws lines; `mermaid` is a dependency but draws static pictures. |
+| `apps/daemon/src/gate/index.ts` | Safety: refuses calls, warns at 3 refusals, stops the turn at 5. Routing hears only "stopped". |
+
+### Two things today's ladders do that their words do not say
+
+1. **"Stay on the fallback" goes back at the reset anyway.** A move on a
+   refusal sets a wake at the reset of the account it left
+   (`tendies/routing.ts`, `landed`). On that wake `decide` climbs whenever a
+   better rung is free, whatever `returnOnReset` says; only the climb at the
+   end of a turn reads it. The test covers the idle only.
+2. **Two free accounts can trade a Tendy back and forth.** An overload or a
+   server error marks nothing, and a refusal moves to the first other free
+   rung, so a two-rung ladder whose providers are both overloaded moves the
+   Tendy 1, 2, 1, 2 on every turn asked again. `RETRIES_PER_TURN` counts the
+   refusals but gates only asking again in place, never a move.
+
+Slice 01 keeps both exactly, so it can prove nothing changed. Slice 02 fixes
+the first; the second is in Later. Both are the owner's to rule.
+
+## How and why this way
+
+### 1. Every condition, from the code
+
+| Event | What causes it in the world | Which adapter says it | `decide` now | `retryOf` now |
+| --- | --- | --- | --- | --- |
+| `spent` | A usage window is used up: Claude Code's five-hour or weekly limit (`rate_limit_info` rejected, or the `rate_limit` error), Codex's usage limit, LiteLLM's "budget exceeded" 429 | Claude Code, Codex, Pi | Marks the account until its reset (or the declared reset time, or unknown). Moves to the first other free rung; none, holds until the earliest reset | Asks again after the reset plus jitter when one is named; otherwise never |
+| `rate-limited` | An HTTP 429 that is not a budget; also Tend's own mark when a switch fails to launch (`LAUNCH_REFUSED`) | Pi only | Marks for 5 minutes or until the named reset; moves as above | Asks again at the reset, or in 5 minutes |
+| `spend-limit` | A credit or spend limit | No adapter yet (read from records only) | Marks with no end; moves as above | Never |
+| `overloaded` | The provider is overloaded (HTTP 529, `overloaded_error`) | Claude Code | No mark. Moves to another free rung if there is one; otherwise stays | 15 s, doubling, up to 4 a turn |
+| `server-error` | HTTP 5xx, a model that does not exist (404), LiteLLM "no fallback model group", a dropped connection | Claude Code, Pi | As overloaded | 60 s, doubling, up to 4 a turn |
+| `signed-out` | HTTP 401, an expired or revoked sign-in | Claude Code, Pi | Marks with no end; moves; none, holds "sign in" | Never |
+| `content-refused` | The model refuses the request (`content_filter`, a refusal stop) | Pi, OpenCode. Claude Code and Codex report none | No mark. Goes to the refusal route if one is set and free; else as overloaded | Never |
+| Warning (`warned`) | The account is nearly out (Claude Code `allowed_warning`, Codex under 100 %) at the end of a work turn | Claude Code, Codex | With "Write a handoff, then move": asks for a handoff, then moves to the first other free rung, unless that is the account it was warned off; otherwise stays | — |
+| Account frees | A mark's end passes | the ledger | Seen at the next wake or idle | — |
+| Wake | The timer: the reset of the account a refusal left, or a hold's end | Tend | Current spent: best free rung (or hold). Else climbs to a better free rung unless it started there or stands on the refusal route | Asks again if a turn is owed |
+| Idle | A turn ended with no warning | Tend | After a refusal route with "next message": back to the best free rung. Else climbs only if `returnOnReset` or it stands off the ladder | — |
+| Pin | The person or an agent pins or unpins | Tend | Moves to the best free rung if it ranks above; none free, holds | — |
+
+**The owner's three.**
+
+- "429s" is `rate-limited` on Pi. On Claude Code a 429 arrives as `spent`
+  (its `rate_limit` error is the usage limit). `overloaded` (529) is its
+  cousin and has its own condition.
+- "Out of usage" is `spent`, and `spend-limit` when an adapter reports one.
+  The warning before it is its own condition, "Nearly out of usage".
+- "Security blocked" has two readings:
+  - **The model refusing the content** is `content-refused`. As a condition
+    it is a line like "Refused the request → a careful model, back on the
+    next message", which is today's refusal fallback. It fires only on Pi
+    and OpenCode cards until Claude Code and Codex report refusals.
+  - **Tend's Safety holding a call** is not a model refusal. Safety refuses
+    the call, warns at three refusals and stops the turn at five; routing
+    hears "stopped" and settles. As a condition it would move the Tendy to
+    another configuration and ask again, which routes around Safety's
+    decision with a different model making the same calls. Lean: it is
+    not a condition. If the owner wants one, the honest version holds the
+    Tendy and says so, and is in Later.
+
+### 2. The map
+
+**Kept shape** (`models.ladders`, a list; protocol codec so the app and the
+daemon read the same thing):
+
+```ts
+type CardId = Id<"CardId">                       // the common id grammar, unique in its map
+type Place = { readonly x: number; readonly y: number }   // whole numbers ≥ 0, canvas units of a 560-wide canvas
+type Card = { readonly id: CardId; readonly route: Picked; readonly at: Place }
+
+type Condition =
+  | "spent" | "spend-limit" | "rate-limited" | "overloaded" | "server-error" | "signed-out" | "content-refused"
+  | "any-refusal"                                // every refusal no line on its own kind catches
+  | "warned"
+type Back = "whenFree" | "nextMessage" | "stays"
+type Line = { readonly from: CardId; readonly on: Condition; readonly to: CardId; readonly back: Back }
+
+type FallbackMap = {
+  readonly name: LadderName
+  readonly serves: readonly RoleId[]             // role ids and REST, as today
+  readonly start: CardId | null                  // null only when cards is empty
+  readonly cards: readonly Card[]
+  readonly lines: readonly Line[]                // list order is the order lines are tried
+}
+```
+
+Every field is required. A map is refused (in words, naming the card or
+line) when two cards share an id, a line names a card the map lacks, a line
+leaves and arrives at one card, `start` is null with cards or names no card,
+two lines are the same from, on and to, or a place is not a whole number ≥ 0.
+A program not under Programs is refused as today.
+
+**Where a Tendy starts**: the first card usable here, in the map's order
+from the start (the start, then depth first along its lines in list order;
+cards no line reaches come last, in list order). That is today's "first
+walked rung".
+
+**Which roles**: `serves`, unchanged: a map naming the role wins, then a map
+serving "Every other role" whose fence it does not cross.
+
+**The walk.** Words used below: a card is *free* when it is usable here (in
+the role's fence, its account on this machine, its program here, its tools
+fit) and its account is free in the ledger. The *way back* of the current
+card is the cards on the path it came by, from the start, earliest first.
+*Walking on* a condition from a card tries its lines on that condition in
+list order; a target that is not free is passed through, its own lines on
+the same condition tried in turn; each card is tried once per decision.
+
+- **A refusal** at card X:
+  1. On a refusal of the request: X's lines on `content-refused` first,
+     because it is about what was asked, not the account.
+  2. The way back: the first free card on it not on the refusing account,
+     because a card it came from that is free again is better.
+  3. X's lines on the refusal's own kind, then on `any-refusal`.
+  4. A Tendy on no card walks from the start.
+
+  A move never lands on the account that refused. With nowhere to go: if
+  X's own account is free it stays, and `retryOf` decides when it is asked
+  again; if not, it holds until the earliest free time of the cards on the
+  map (cards a refusal of the request leads to are not waited for) and its
+  own.
+- **A warning** at X, only if X has a line on `warned`: the first free card
+  on another account, on the way back, then walking on `warned`. If that is
+  the account it was warned off, it stays. A card with no `warned` line
+  stays until the limit is spent.
+- **Coming back** (a wake or the end of a turn): the target is the first
+  free card on the way back that is not the account it was warned off.
+  - The line it arrived by says when: `whenFree` at the end of a turn and
+    at the wake; `nextMessage` at the end of the next turn, and if nothing
+    on the way back is free it walks on from the card it came from as on
+    `any-refusal`; `stays` never by itself.
+  - A Tendy that started where it stands never comes back by itself.
+  - On a wake with its own card spent, it walks as on `any-refusal`.
+  - Slice 01 keeps today's wake rule exactly (it climbs unless it arrived by
+    a refusal of the request); slice 02 makes the wake read the line too.
+- **A pin**: the first free card in the map's order from the start; it moves
+  there if that is on its way back or it stands on no card, else stays;
+  nothing free, it holds.
+
+**A condition with no line** does what a ladder does now when nothing else
+is free: stay and let `retryOf` ask again in place, or hold until the
+earliest free time. Nothing is guessed.
+
+**Cycles** are allowed (A → B on 429, B → A on 429). A walk tries each card
+once per decision, so one decision always ends. Over time, a card left on a
+refusal that marks its account is not free until the mark ends, so the walk
+passes it and holds. The case that can still trade back and forth is two
+free accounts both overloaded, which ladders do today too (finding 2).
+
+**Retrying beside moving**: unchanged. On a refusal Tend asks `retryOf`, then
+`decide`. A move asks the turn again on the new card at once. A stay asks
+again when `retryOf` says, or never. A hold waits for the wake.
+
+**The way back** in slice 01 is the first path from the start to the card,
+in line order. That is exact for a ladder, where there is one path. Slice 03
+lets a map have two ways into a card, so from then on the Tendy's kept part
+records the cards it came by (`came: readonly CardId[] | null`; null for a
+part written before, which reads as the first path).
+
+**`decide` stays one pure function**, with the same signature:
+
+```ts
+type WalkCard = { readonly id: CardId; readonly route: Route; readonly usable: boolean }
+type Walk = { readonly start: CardId | null; readonly cards: readonly WalkCard[]; readonly lines: readonly Line[]; readonly fence: Fence }
+type Standing = { readonly route: Route; readonly startedHere: boolean; readonly warnedOff: Account | null }   // + came from slice 03
+export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledger: Ledger): Decision
+```
+
+`walkOf(map, fence, has)` marks cards unusable instead of dropping them, and
+`hereOnly` in `models/index.ts` does the same, so a walk passes through a
+card that cannot run here exactly as a ladder skipped its rung.
+
+**The proof**: `routing.test.ts` keeps every test body. Its helpers
+`walk(rungs, returnOnReset)` and `walkOf(ladder…)` read the ladder as a map
+first. A second test moves today's `decide` into
+`apps/daemon/src/models/test-support/ladder-oracle.ts` and compares it with
+the map's on seeded cases (ladders of one to five rungs over two programs,
+every rule, standings on and off the ladder, every event, ledgers with
+marks), from `world`'s controlled random, so a failure prints its seed.
+
+### 3. Nothing kept is lost
+
+**One mechanism, one setting.** The setting changes shape: it reads old,
+writes new. An item with `rungs` is a ladder and is read as a map; an item
+with `cards` is a map. From slice 04 the app writes maps only, and the
+daemon refuses a write of a ladder shape ("write a map: cards, lines,
+start"). A kept ladder is rewritten as a map the first time its row is
+changed. No second kind of thing lives beside ladders.
+
+**The translation** (`mapOfLadder`, in protocol, pure):
+
+| Ladder | Map |
+| --- | --- |
+| `name`, `serves` | the same |
+| rung *i* | card `rung-i`, its route |
+| first rung | `start` (null for a ladder with no rung) |
+| rungs in order | a line `rung-i → rung-(i+1)` on `any-refusal` |
+| "Go back when the limit resets" / "Stay on the fallback" | those lines' `back`: `whenFree` / `stays` |
+| "Write a handoff, then move" | a line on `warned` from each rung to the next, and from the last to the first, with the same `back` (the way back already holds every rung above; the line says this card hands off) |
+| "Stay until the limit is spent" | no `warned` line |
+| refusal fallback | for each rung, its route made concrete (the rung's own account when the fallback names none), one card per distinct route (`refusal-i`), a line `rung-i → refusal-i` on `content-refused`; a fallback equal to a rung points at that rung |
+| its "Back" | that line's `back`: `nextMessage` / `stays` |
+| positions | laid out by the same Tidy as the editor: rungs down the first column, refusal cards beside them |
+
+The pin `{ kind: "ladder", ladder }` keeps naming a map by its name.
+
+### 4. The editor: a mini canvas in Settings
+
+Each map is a row in Settings › Models, as each ladder is now
+(`AddableRows`): its name, the Serves chips and Remove above, the canvas
+below, the refusal note under it. A map kept in a garden above is drawn the
+same, with no presses, and its "from" words.
+
+**Cards**, 176 wide, so three sit across the 560 measure. Top line: the
+program's mark in the text's colour and the program's name. Then the account
+(`accountWords`), then the model and effort. Every line wraps. The start
+card's top line also says "Starts here" beside a play glyph. A card is one
+press: its menu holds Change… (the `RoutePicker`), Connect…, Move…, Make it
+the start, Remove.
+
+**Lines** are solid, with an arrowhead, drawn in SVG from edge to edge.
+Their words sit on the line in a small label that wraps: the condition
+("Out of usage"), and under it when the Tendy comes back ("back when it
+frees", "back on the next message", "stays there"). When one card has two
+lines on the same condition, the words say which is tried first ("Out of
+usage, tried first"). Two lines between the same two cards, one each way,
+bend apart. The label is the line's press: change the condition, change when
+it comes back, try it earlier or later, remove.
+
+**Condition words**, in the menu and on the lines: Out of usage · Nearly out
+of usage · Too many requests (429) · Overloaded (529) · Server error ·
+Signed out · Spend limit reached · Refused the request · Any refusal. Back
+words: Comes back when it frees · Comes back on the next message · Stays
+there.
+
+**By hand**: drag a card to place it (snaps to 8). Drag from a card's
+Connect press (a small arrow glyph on its right edge) to another card; on
+release over a card the condition menu opens, then the back menu. Release
+anywhere else and nothing is made.
+
+**By keyboard and screen reader**: the cards are buttons in the map's order
+from the start, so Tab reads the map as it is walked; each card's accessible
+description names its lines in words ("Out of usage goes to Pi, work key,
+kimi; comes back when it frees"). Connect… opens the condition menu, then a
+menu of the other cards by their words, then the back menu. Move… lets the
+arrow keys move the card by 8 (shift: 40) until Enter or Escape; the new
+place is said. A line's label is in the Tab order after its card.
+
+**By an agent**: the map is kept data. `settings.write` on `models.ladders`
+with a whole map or a path into one; every refusal comes back in words.
+
+**Width**: places are kept for a 560-wide canvas. Narrower, places compress
+across (cards keep their size and their words never shrink). Under 400 the
+canvas gives way to its list form: each card as a row in the map's order,
+its lines as sentences under it, with the same presses. The canvas is as tall
+as its lowest card plus a row; dropping a card low grows it.
+
+**Ten cards**: a Tidy press lays the map out from the start down, one row per
+step from the start, three across, lines that go back up bending to the side.
+Kept places are the owner's until he presses it. Nothing pans or zooms;
+nothing moves at rest.
+
+**A refused map**: a card whose program is not under Programs says so in its
+body ("pi is not listed under Programs for this garden") in the refusal
+colour, as a missing account does today; a card whose account a machine lacks
+says which machine. A map with no start says "No card starts this map" above
+the canvas with Make it the start on each card. A kept item that does not
+read at all draws as an empty frame with the refusal words and Remove, never
+dropped silently as `laddersIn` does now.
+
+### 5. Drawn by hand or with a library
+
+**React Flow (`@xyflow/react` 12)**, MIT. From memory, not fetched (the
+brief forbids sending anything out): roughly 50–60 KB min+gzip with its
+`@xyflow/system`, `d3-zoom`, `d3-drag`, `d3-selection`, `zustand` and
+`classcat`. It would save dragging, connecting by handles, edge paths and
+labels, and arrow-key moving of a focused node. For this use it costs as much
+as it saves: pan, zoom, the dotted background, animated edges and its own CSS
+all have to be turned off or overridden; connections start from handle dots,
+not from a press; its edge labels do not wrap or take a press of ours; and a
+dozen cards need none of its viewport work.
+
+**By hand**, reusing `board.tsx`'s carry, `PressMenu`, `RoutePicker`,
+`ProgramMark` and `Note`: a canvas of absolutely placed card buttons over one
+SVG of lines, about 350 lines; connect by drag and by menu, about 120; Tidy,
+about 80; the list form, about 100; with tests about 500 more.
+
+**Lean: by hand.** No dependency is added.
+
+### 6. Words
+
+A map is not a ladder. In the window: the section is **Fallbacks**, one is a
+**fallback map** ("Add a fallback map", "Pin on the fallback map main").
+
+The code and the kept id can follow or stay:
+
+| Choice | Cost |
+| --- | --- |
+| A. New words in the window only; `models.ladders`, `LadderName`, `PinnedOn.kind: "ladder"` stay | Nothing moves. The code says ladder for a thing that is not one; agents reading settings see the id. |
+| B. A, and the code renames (`Ladder` → `FallbackMap`, `ladders.ts` → `fallbacks.ts`, helpers) | One mechanical slice over about 40 files; no kept data moves. |
+| C. B, and the id becomes `models.fallbacks` and the pin kind `map` | The settings store reads the old id once and writes the new one; kept pins in every Tendy's part read old and write new; the phone app and the wire change together, so the phone is built with the same install. |
+
+Lean: B in slice 07, C only if the owner wants the word gone everywhere.
+
+## Rulings this changes
+
+- **P17** "The ladders keep their own editor": the maps keep their own
+  editor, the canvas.
+- **FX2** "Add" on a found program writes the map `main`: one card on that
+  program with the machine's own sign-in and its own model, the start,
+  serving every role, no lines.
+- **FX8** a new ladder is saved with a name and a first rung, Warning and
+  Return chosen: a new map is saved with a name and its first card; the rules
+  live on lines.
+- **Ladder Warning, Return, Back rows**: gone; they are lines and their
+  words.
+
+## The owner's to decide
+
+| Question | Lean |
+| --- | --- |
+| What one is called in the window | "Fallbacks", one "fallback map" |
+| What happens to "ladder" in code and the setting id | B: code renames, the id and wire stay (slice 07) |
+| Fix finding 1: "Stay on the fallback" stays at the reset's wake too | Yes, slice 02 |
+| Fix finding 2: two overloaded accounts trading a Tendy | Yes, later: a move on a refusal counts toward `RETRIES_PER_TURN`, and past it the Tendy holds |
+| Safety stopping a turn as a condition | No: it would route around Safety |
+| A library for the canvas | No, drawn by hand |
+| The Tendy keeps the way it came (`came`) once a card can have two ways in | Yes, slice 03 |
+| Under 400 wide the canvas becomes a list | Yes |
+| A condition "after it was asked again N times" (retry in place, then move) | Later |
+
+## Later
+
+- A move on a refusal counts as a retry; past `RETRIES_PER_TURN` in one turn
+  the Tendy holds (finding 2).
+- A line "after asked again N times", so an overload is retried in place
+  before moving.
+- Safety stopping a turn holds the Tendy and says so on its line, if wanted.
+- Claude Code and Codex report a refusal of the request, so that condition
+  fires on their cards.
+- A map shared across gardens by name rather than copied.

@@ -61,6 +61,20 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 | [MR-01 — An agent mails only a session it shares a ref with](mail-reach/issues/01-send-reach-by-shared-ref.md) | task | needs-triage |
 | [CA-01 — Claude Code: account fallbacks and sign-in again when auth expires](claude-accounts/issues/01-account-fallbacks-and-relogin.md) | task | ready-for-agent |
 
+## Fallbacks as a map — 2026-11-27
+
+Brian asked for model and program fallbacks (today's ladders) set up as a map he connects by hand on a small canvas in Settings, through conditions such as 429s, out of usage and a refused request. [Spec](fallback-graph/spec.md): the conditions from the code, the kept shape, how every ladder reads as a map, the editor, and the questions for Brian.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [FG-01 — Every kept ladder is read as a map, and `decide` walks the map](fallback-graph/issues/01-ladders-are-read-and-walked-as-maps.md) | task | ready-for-agent |
+| [FG-02 — "Stay on the fallback" stays at the reset's wake too](fallback-graph/issues/02-stay-on-the-fallback-stays-at-the-wake.md) | bug | needs-info |
+| [FG-03 — `models.ladders` takes a map, and a Tendy comes back the way it came](fallback-graph/issues/03-a-map-is-kept-and-written-as-a-map.md) | task | ready-for-agent |
+| [FG-04 — Settings › Models draws each map on a canvas, and its cards are changed from their menus](fallback-graph/issues/04-settings-draws-each-map-on-a-canvas.md) | task | ready-for-agent |
+| [FG-05 — Cards are placed by dragging or from the keyboard, and Tidy lays a map out](fallback-graph/issues/05-cards-move-by-hand-and-by-keyboard.md) | task | ready-for-agent |
+| [FG-06 — Lines are made by dragging from one card to another, or by Connect…, and changed from their label](fallback-graph/issues/06-lines-are-made-by-hand-and-by-menu.md) | task | ready-for-agent |
+| [FG-07 — The window says "fallback map", and the code says what it is](fallback-graph/issues/07-the-word-ladder-leaves-the-code.md) | task | needs-info |
+
 ## Agent spend — 2026-10-21 budget-out
 
 Both $400 LiteLLM keys ran out on 2026-10-21. Turns woken by mail between agents were 76% of Pi cost; Leads themselves were 11%. [Review and debate](https://claude.ai/artifact/Wz8vSRjnzNHmVfCFzMuk4q).
