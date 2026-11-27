@@ -51,11 +51,11 @@ test("with talk off a Tendy has no talk field", () => {
   expect(view.getByRole("button", { name: "Start a Tendy" })).toBeTruthy()
 })
 
-test("where the Shell is narrow the bar's Tendy stacks: its face and name, then Start a Tendy and Stop, then the talk field on a row of its own", () => {
+test("where the Shell is narrow the bar's Tendy stacks: its face and name with Start a Tendy and Stop beside them where they fit, then the talk field on a row of its own", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Tendy("on", "on")])', fixture(), at("t-moss"))
   const field = view.getByRole("button", { name: "Say something to moss" })
   const presses = view.getByRole("button", { name: "Start a Tendy" }).parentElement!
-  expect([field.className.includes("@max-[720px]/shell:order-last"), field.className.includes("@max-[720px]/shell:basis-full"), presses.className.includes("@max-[720px]/shell:basis-full")]).toEqual([true, true, true])
+  expect([field.className.includes("@max-[720px]/shell:order-last"), field.className.includes("@max-[720px]/shell:basis-full"), presses.className.includes("ml-auto")]).toEqual([true, true, true])
 })
 
 test("inside a Shell the talk panel sits over the garden's body, as wide as the body allows up to its measure, and no taller than a share of the screen's room or the body itself, so it rises with the keyboard and is never cut by it", () => {

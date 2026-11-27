@@ -88,7 +88,7 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
     <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
       {talking ? <Talk here={here} onAway={away} /> : null}
       <Sprite palette={here.who.palette} size="seated" pose={faceOf(here.tendy.state).pose} ahead={null} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-col @max-[720px]/shell:flex-1 @max-[720px]/shell:basis-32">
         <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{here.tendy.name}</b>
         <span className="text-meta text-muted">{here.who.role}</span>
       </div>
@@ -106,7 +106,7 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
           <KeyHint command="talk" />
         </button>
       ) : null}
-      <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @max-[720px]/shell:basis-full">
+      <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
         {start ? (
           <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
             <KeyHint command="start" />
