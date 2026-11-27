@@ -8,14 +8,29 @@ import { problemsIn } from "../../packages/kit/src/check"
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
 import databases from "../databases/index"
-import board, { componentText, databasesOn, DRAWN_BY_A_TENDY } from "./index"
+import board, { componentText, databasesOn, DRAWN_BY_A_TENDY, SAFETY_ON_HOME } from "./index"
 
 const MINUTE = 60_000
 
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
-const planted = () => garden({ toolkits: [board, databases], roles: [role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"]), role("blind", [])] })
+const refusedListed = defineToolkit({
+  id: "safety-rules",
+  name: "Safety rules",
+  settings: [],
+  secrets: [],
+  tools: {},
+  listens: [],
+  publishes: { refused: { shape: "list", every: 60_000, params: [], read: async () => ({ from: "Safety", items: [] }) } },
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+
+const planted = () => garden({ toolkits: [board, databases, refusedListed], roles: [role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -437,12 +452,12 @@ describe("admission", () => {
 })
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below, and a lead's, whose regions are Home's", () => {
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, and a lead's, whose regions are Home's but for those", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
-    const held = { home: [databasesOn(2)], garden: [databasesOn(4)], blank: [], agent: [], "code-tendy": [] } as const
+    const held = { home: [databasesOn(2), SAFETY_ON_HOME], garden: [databasesOn(4)], blank: [], agent: [], "code-tendy": [] } as const
     expect(Object.keys(board.components)).toEqual([...names, "lead"])
     names.forEach((name) => expect([name, board.components[name]?.regions]).toEqual([name, [...MAIN_REGIONS[name], ...held[name]]] as never))
-    expect(board.components.lead?.regions).toEqual(board.components.home?.regions as never)
+    expect(board.components.lead?.regions).toEqual([...MAIN_REGIONS.home, databasesOn(2)] as never)
   })
 
   test("ships a template for Home, a lead and a garden, each a description the kit draws with no problems", () => {

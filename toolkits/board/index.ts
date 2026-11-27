@@ -85,7 +85,7 @@ const pressesWritten = (written: string): Presses => {
 // shortcut: the board and pr toolkits bind databases.leases and safety-rules.refused themselves, so they load only beside the databases and safety-rules toolkits and a board locked before this keeps no Databases or Safety region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
 export const databasesOn = (row: number): Region => ({ id: "databases", title: "Databases", area: { column: 1, row, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") })
 
-const SAFETY_ON_HOME: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
+export const SAFETY_ON_HOME: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
 
 export default defineToolkit({
   id: "board",
