@@ -51,7 +51,7 @@ export const dataContract = (name: string, make: () => Data): void => {
     })
 
     test("holds what the page draws and nothing more: a value a toolkit publishes reaches the page only as a reading of the Tendy whose board shows it", () => {
-      expect(Object.keys(data).sort()).toEqual(["asks", "automations", "deletions", "drawn", "machines", "pages", "repositories", "roles", "tendies", "threads", "waiting"])
+      expect(Object.keys(data).sort()).toEqual(["asks", "automations", "deletions", "descriptions", "drawn", "machines", "pages", "repositories", "roles", "tendies", "threads", "waiting"])
     })
 
     test("no role, Tendy, ask, page, draw on a region or thread is held twice", () => {
@@ -62,6 +62,7 @@ export const dataContract = (name: string, make: () => Data): void => {
       expect(repeated(data.threads.map((each) => each.id))).toEqual([])
       expect(repeated(data.drawn.map((drawn) => `${drawn.by} ${drawn.region}`))).toEqual([])
       expect(repeated(data.waiting.map((one) => one.id))).toEqual([])
+      expect(repeated(data.descriptions.map((one) => one.tendy))).toEqual([])
     })
 
     test("every record is what the wire carries", () => {

@@ -21,7 +21,7 @@ describe("what a call's status and body come back as", () => {
 describe("a line of the data stream", () => {
   const frame = (data: unknown): string => JSON.stringify({ kind: "whole", sequence: 3, data })
   const lineOf = (line: string) => dataReader()(line)
-  const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], waiting: [], repositories: [], deletions: [] }
+  const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], waiting: [], repositories: [], deletions: [], descriptions: [] }
   const machines = [
     { kind: "here", machine: "devbox" },
     { kind: "notConnected", machine: "local", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "it has not reached this machine again", alerting: true }, redials: false },
@@ -75,6 +75,13 @@ describe("a line of the data stream", () => {
     const line = lineOf(frame({ ...empty, machines, automations: [], deletions }))
     const { deletions: _left, ...without } = empty
     expect([line.kind === "data" ? line.data.deletions : line.why, lineOf(frame({ ...without, machines, automations: [] })).kind]).toEqual([deletions as never, "broken"])
+  })
+
+  test("decodes each garden's description in a list of its own, and is broken without the list", () => {
+    const descriptions = [{ tendy: "t-home", text: 'root = Stack("stack", [Press("Ship it", "play", @Do("Ship the kitchen now."))])', kit: 1 }]
+    const line = lineOf(frame({ ...empty, machines, automations: [], descriptions }))
+    const { descriptions: _left, ...without } = empty
+    expect([line.kind === "data" ? line.data.descriptions : line.why, lineOf(frame({ ...without, machines, automations: [] })).kind]).toEqual([descriptions as never, "broken"])
   })
 
   test("is broken when it does not name the machines", () => {

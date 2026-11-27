@@ -150,12 +150,7 @@
               }
             }
           }
-        ],
-        "description": {
-          "kind": "described",
-          "text": "root = Stack(\"stack\", [title, ship])\ntitle = Title(\"The kitchen\")\nship = Press(\"Ship it\", \"play\", @Do(\"ship\"))",
-          "kit": 1
-        }
+        ]
       },
       {
         "id": "t-moss",
@@ -251,10 +246,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-tidal-wren",
@@ -334,10 +326,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-quiet-heron",
@@ -416,10 +405,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-calm-moth",
@@ -499,10 +485,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-dusk-otter",
@@ -580,10 +563,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-fern",
@@ -675,10 +655,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-ember",
@@ -837,10 +814,7 @@
             "garden": "t-fern"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-reed",
@@ -952,10 +926,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-still-sedge",
@@ -1034,10 +1005,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       },
       {
         "id": "t-pale-rush",
@@ -1115,10 +1083,7 @@
             "kind": "looks"
           }
         },
-        "readings": [],
-        "description": {
-          "kind": "none"
-        }
+        "readings": []
       }
     ],
     "asks": [
@@ -1520,6 +1485,13 @@
         }
       }
     ],
-    "deletions": []
+    "deletions": [],
+    "descriptions": [
+      {
+        "tendy": "t-juniper",
+        "text": "root = Stack(\"stack\", [ship])\nship = Press(\"Ship it\", \"play\", @Do(\"Ship the kitchen now.\"))",
+        "kit": 1
+      }
+    ]
   }
 ]
