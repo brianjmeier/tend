@@ -3765,6 +3765,30 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       expect(await b.letters(own)).toEqual([])
     })
 
+    test("a Choice and a Picker take only one of the options their description gives: another is refused naming them, and tells nothing", async () => {
+      const THEME = "Use the theme the person chose."
+      const MODEL = "Run the migration on the model the person picked."
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", {
+        statements: [`root = Stack("stack", [theme, model])`, `theme = Choice("Theme", "Light", ["Light", "Dark"], @Do("${THEME}"))`, `model = Picker("Model", "", ["Opus", "Haiku", "Sonnet"], @Do("${MODEL}"))`].join("\n"),
+      })
+      const tries = [
+        [{ word: "Theme", what: THEME, done: setTo("Purple") }, '"Theme" is set to one of "Light" and "Dark", and "Purple" is not one of them'],
+        [{ word: "Model", what: MODEL, done: setTo("") }, '"Model" is set to one of "Opus", "Haiku" and "Sonnet", and "" is not one of them'],
+        [{ word: "Model", what: MODEL, done: setTo(["Opus"]) }, '"Model" is set to one of "Opus", "Haiku" and "Sonnet", and ["Opus"] is not one of them'],
+      ] as const
+      const answers = await Promise.all(tries.map(([press]) => b.pressDescribed({ tendy: own, ...press })))
+      expect(answers.map((answer, at) => refusedSaying(answer, tries[at]![1]))).toEqual(tries.map(() => ["invalid", true]))
+      expect(await b.letters(own)).toEqual([])
+      expect([await b.pressDescribed({ tendy: own, word: "Theme", what: THEME, done: setTo("Dark") }), await b.pressDescribed({ tendy: own, word: "Model", what: MODEL, done: setTo("Haiku") }), await b.letters(own)]).toEqual([
+        done("told", own),
+        done("told", own),
+        [`The person set "Theme" to "Dark" in your garden: ${THEME}`, `The person set "Model" to "Haiku" in your garden: ${MODEL}`],
+      ])
+    })
+
     test("a secret's value never travels: a press carrying one is refused without naming it, and a secret set is told with no value", async () => {
       const b = await writers()
       const writer = await b.wear("writer")
