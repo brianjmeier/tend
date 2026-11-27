@@ -2863,6 +2863,24 @@ describe("each pane says where it is, under its tabs", () => {
     expect(wordsIn(topOf())).toEqual(["Gardens", "Jump⌘K"])
   })
 
+  const footOf = () => frameOf().querySelector<HTMLElement>("[data-shell-foot]")
+
+  test("a garden's foot holds, in order, its Tendy, the talk field, Tend, Start a Tendy and Stop, and Tend there does what T does", async () => {
+    mountedOn(described, openingOf([FERN_TAB], FERN_TAB), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Fern"))
+    await act(async () => {})
+    const foot = within(footOf()!)
+    const held = [footOf()!.querySelector("[data-sprite]")!, foot.getByText("Fern"), foot.getByRole("button", { name: "Say something to Fern" }), foot.queryByRole("button", { name: "Tend" }), foot.getByRole("button", { name: "Start a Tendy" }), footOf()!.querySelector("[data-bar-stop]")!]
+    expect(held.map((one) => one !== null)).toEqual([true, true, true, true, true, true])
+    expect(held.slice(1).map((one, at) => before(held[at]!, one!))).toEqual([true, true, true, true, true])
+    const tendDialog = () => body().queryByRole("dialog", { name: "Tend" })?.textContent ?? null
+    await act(async () => void fireEvent.click(foot.getByRole("button", { name: "Tend" })))
+    const pressed = tendDialog()
+    fireEvent.click(within(body().getByRole("dialog", { name: "Tend" })).getByRole("button", { name: /^Stay here/ }))
+    await act(async () => void fireEvent.keyDown(frameOf().querySelector("[data-shell-body]")!, { key: "t" }))
+    expect([pressed?.includes("Nothing in this garden needs you."), pressed === tendDialog(), selected()]).toEqual([true, true, "Fern"])
+  })
+
 })
 
 describe("the Databases region", () => {
