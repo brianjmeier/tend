@@ -198,6 +198,8 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const graph = new Map<string, string[]>()
   const carried = await renderCarriedIn(root, files)
   const crossed: Record<RenderRule, Set<string>> = { drawings: new Set(), oldDrawing: new Set(), host: new Set() }
+  const relays = new Map<string, string[]>()
+  const described: (readonly [string, string])[] = []
   for (const file of [...sources, ...runtimeOnly]) {
     const name = relative(root, file)
     const text = await files.readFile(file, "utf8")
@@ -227,6 +229,8 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (isDrawing(name) && kitInside(targetName)) violations.push(drawingTakes(name, targetName))
       for (const rule of RENDER_RULES) if (RENDER_BREAKS[rule](name, targetName)) crossed[rule].add(`${name} -> ${targetName}`)
       if (reexported.has(specifier) && relaysDrawing(name, targetName)) crossed.drawings.add(`${name} -> ${targetName}`)
+      if (reexported.has(specifier) && !name.startsWith(DESCRIPTIONS)) relays.set(name, [...(relays.get(name) ?? []), targetName])
+      if (name.startsWith(DESCRIPTIONS)) described.push([name, targetName])
       if (name.startsWith("packages/") && targetName.startsWith("apps/")) violations.push(`${name}: shared code imports application ${targetName}`)
       if (name.startsWith("packages/kit/") && targetName.startsWith("packages/renderer/")) violations.push(`${name}: public kit imports application renderer ${targetName}`)
       if (name.startsWith("apps/daemon/") && /^apps\/(desktop|mobile|relay)\//.test(targetName)) violations.push(`${name}: daemon imports another runtime ${targetName}`)
@@ -249,6 +253,9 @@ for (const file of sources) {
   }
   if (!PROGRAM_VOCABULARY_CARRIED.has(name)) violations.push(`${name}: names an agent program's vocabulary (${words.join(", ")}); a program's words belong in its transport adapter`)
 }
+  const relayedFrom = (start: string, seen: ReadonlySet<string>): readonly string[] =>
+    (relays.get(start) ?? []).filter((next) => !seen.has(next)).flatMap((next) => [next, ...relayedFrom(next, new Set([...seen, next]))])
+  for (const [name, target] of described) for (const through of relayedFrom(target, new Set([target]))) if (RENDER_BREAKS.oldDrawing(name, through)) crossed.oldDrawing.add(`${name} -> ${through}`)
   for (const rule of RENDER_RULES) {
     const listed = new Set(carried[rule])
     for (const [from, to] of [...crossed[rule]].filter((one) => !listed.has(one)).map((one) => one.split(" -> "))) violations.push(`${from}: ${RENDER_SAYS[rule]}, and this imports ${to}`)
