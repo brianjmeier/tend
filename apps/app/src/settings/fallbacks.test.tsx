@@ -317,6 +317,13 @@ describe("a line", () => {
     expect(last(writes)[1]!["lines"]).toEqual([...CAREFUL.lines, { from: "n", on: "security-blocker", to: "p" }])
   })
 
+  test("drawn onto a card it already goes to on every condition it can take, says so and writes nothing", async () => {
+    const { writes } = await hosted(CAREFUL)
+    const arrow = mapRow("models", "careful").querySelector('[data-card-at="m"] [data-connect]') as HTMLElement
+    await drag(arrow, { x: 172, y: 104 }, { x: 264, y: 210 })
+    expect([within(mapRow("models", "careful")).getByRole("alert").textContent, writes]).toEqual([`${M} already goes to ${O} on Security blocker`, []])
+  })
+
   test("its label opens its choices: its condition is changed, and it is removed", async () => {
     const { view, writes } = await hosted(DAILY)
     const label = (words: string): HTMLElement => within(mapRow("accounts", "daily")).getByRole("button", { name: words })
@@ -363,7 +370,7 @@ describe("a card's place", () => {
       fireEvent.pointerUp(window, { clientX: 260, clientY: 40 })
       await frame()
     })
-    expect([writes, view.queryByRole("group", { name: /^Connect / })]).toEqual([[], null])
+    expect([writes, view.queryByRole("group", { name: /^Connect / }) === null]).toEqual([[], true])
   })
 
   test("Move… moves it with the arrow keys, 8 at a time or 40 with shift, says where, and Enter keeps it where a drag would; Escape puts it back", async () => {
@@ -381,6 +388,15 @@ describe("a card's place", () => {
     expect(writes).toEqual([])
     await act(async () => void fireEvent.keyDown(await moved(keys), { key: "Enter" }))
     expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[])[3]!.at).toEqual({ x: 120, y: 456 })
+  })
+
+  test("Move… ends as Escape does when focus leaves the card, and nothing is written", async () => {
+    const { writes } = await hosted(DAILY)
+    await fromMenu(card(mapRow("accounts", "daily"), D), "Move…")
+    const moving = within(mapRow("accounts", "daily")).getByRole("application", { name: `Moving ${D}` })
+    await act(async () => void fireEvent.keyDown(moving, { key: "ArrowLeft", shiftKey: false }))
+    await act(async () => void fireEvent.blur(moving))
+    expect([within(mapRow("accounts", "daily")).queryByRole("application") === null, writes]).toEqual([true, []])
   })
 
   test("Tidy lays a map out in layers from its start, the start and any card nothing leads to on the top row, each layer centred", async () => {
