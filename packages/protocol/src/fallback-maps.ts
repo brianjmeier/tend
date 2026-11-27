@@ -141,7 +141,9 @@ export const CONDITION_WORDS: Readonly<Record<AccountCondition | ModelCondition,
 
 export const sameTarget = (a: ModelTarget, b: ModelTarget): boolean => a.kind === b.kind && (a.kind === "default" || (b.kind === "model" && a.model === b.model))
 
-const targetOf = (model: ModelId | null): ModelTarget => (model === null ? { kind: "default" } : { kind: "model", model })
+export const targetOf = (model: ModelId | null): ModelTarget => (model === null ? { kind: "default" } : { kind: "model", model })
+
+export const modelOfTarget = (target: ModelTarget): ModelId | null => (target.kind === "model" ? target.model : null)
 
 const accountOnly = <C>(route: RouteOf<C>): RouteOf<C> => ({ program: route.program, credential: route.credential, model: null, effort: null })
 

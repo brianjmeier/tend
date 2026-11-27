@@ -1,4 +1,4 @@
-import { CardId, LadderName, LIMIT_KINDS, limitOf, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { CardId, LadderName, LIMIT_KINDS, limitOf, modelOfTarget, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 
@@ -89,7 +89,7 @@ const servedRoute = (card: AccountCard, model: ModelId | null, effort: Effort | 
 export const crossingOfAccounts = (accounts: AccountsMap, fence: Fence): string | null => {
   const crossings = accounts.cards.flatMap((card) =>
     card.serves.flatMap((target) => {
-      const why = fenceRefuses(fence, servedRoute(card, target.kind === "model" ? target.model : null, null))
+      const why = fenceRefuses(fence, servedRoute(card, modelOfTarget(target), null))
       return why === null ? [] : [`the card ${card.id} (${card.program}): ${why}`]
     }),
   )
@@ -198,7 +198,7 @@ const runner = (walk: Walk) => {
     if (!card.usable) return null
     if (models.cards.length === 0 || want === null) {
       const target = card.serves[0] ?? null
-      const route = target === null ? null : servedRoute(card, target.kind === "model" ? target.model : null, null)
+      const route = target === null ? null : servedRoute(card, modelOfTarget(target), null)
       return route !== null && allowed(route) ? route : null
     }
     const below = walkedFrom(want.card, models.lines)
@@ -206,7 +206,7 @@ const runner = (walk: Walk) => {
     const routes = order.flatMap((id) => {
       const model = cardOf(id)
       if (model === null || !card.serves.some((target) => sameTarget(target, model.target))) return []
-      const route = servedRoute(card, model.target.kind === "model" ? model.target.model : null, model.effort)
+      const route = servedRoute(card, modelOfTarget(model.target), model.effort)
       return allowed(route) ? [route] : []
     })
     return routes[0] ?? null

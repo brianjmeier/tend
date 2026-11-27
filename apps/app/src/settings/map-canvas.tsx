@@ -209,7 +209,7 @@ function MapCanvas({ drawing, width, acts, measure, onGutters }: { readonly draw
       () => setPulling(null),
     )
   }
-  const movable = acts === null ? null : (card: CanvasCard) => () => setMoving({ card, at: card.at })
+  const moveOf = (card: CanvasCard): (() => void) | null => (acts === null ? null : () => setMoving({ card, at: card.at }))
   return (
     <div data-canvas-scroll="" className="overflow-x-auto">
       <div ref={setFrame} data-canvas="" role="group" aria-label={`Fallback map ${drawing.name}`} className="relative select-none" style={{ width: laid.width, height: laid.height }}>
@@ -242,7 +242,7 @@ function MapCanvas({ drawing, width, acts, measure, onGutters }: { readonly draw
                   }}
                 />
               ) : (
-                <CardPress drawing={drawing} card={card} move={movable === null ? null : movable(card)} />
+                <CardPress drawing={drawing} card={card} move={moveOf(card)} />
               )}
               {acts === null ? null : (
                 <>
