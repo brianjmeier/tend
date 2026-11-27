@@ -205,6 +205,27 @@ describe("a refused turn is asked again", () => {
     await b.stop()
   })
 
+  test(`refused on two free accounts in turn, it moves at most ${RETRIES_PER_TURN} times in one turn, then stays and says so, and the person's next words start again`, async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    for (let turn = 0; turn < RETRIES_PER_TURN + 3; turn += 1) b.program.play([refusedBy({ kind: "overloaded" })])
+    await b.say("build it")
+    for (let wait = 0; wait < 3; wait += 1) {
+      b.fake.clock.advance(HOUR_MS)
+      await settle()
+    }
+    const notes = (await b.rows()).filter((row) => row.kind === "note").map(said)
+    expect([routes(b.program).length, b.program.deliveries().length, notes.at(-1), b.held()]).toEqual([
+      RETRIES_PER_TURN + 1,
+      RETRIES_PER_TURN + 1,
+      `Tend stopped moving this conversation: it was refused ${RETRIES_PER_TURN + 1} times this turn. Your next message is asked where it is now.`,
+      null,
+    ])
+    b.program.play([{ kind: "say", text: "it went through" }])
+    await b.say("again")
+    expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "it went through", ended: { kind: "whole" } })
+    await b.stop()
+  })
+
   test("the person's own words call a waiting retry off", async () => {
     const b = await bench([ladder("own", [OWN], [BUILDER])], [])
     b.program.play([refusedBy({ kind: "overloaded" })])
