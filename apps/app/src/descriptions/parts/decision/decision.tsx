@@ -183,4 +183,4 @@ function Decided({ ask }: { readonly ask: string }) {
   )
 }
 
-export const DrawnDecision = drawn(Decision, ({ props }) => <Decided ask={props.ask} />)
+export const DrawnDecision = drawn(Decision, ({ props }) => <Decided key={props.ask} ask={props.ask} />)
