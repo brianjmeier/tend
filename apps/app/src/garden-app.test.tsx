@@ -2900,6 +2900,15 @@ describe("each pane says where it is, under its tabs", () => {
     expect(body().queryByRole("dialog", { name: "Start a Tendy in Linden" }) === null ? "not in Linden" : "in Linden").toBe("in Linden")
   })
 
+  test("with a split, the foot is the focused pane's, and moves with the focus", async () => {
+    mountedOn(described, splitOpening(LINDEN_TAB, MOSS_TAB), { runs: [] })
+    await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]))
+    await act(async () => {})
+    const named = () => [within(footOf()!).queryByRole("button", { name: "Say something to Linden" }) !== null, within(footOf()!).queryByRole("button", { name: "Say something to Moss" }) !== null]
+    const first = [selected(), ...named()]
+    await pressedIn(panes()[0]!)
+    expect([first, [selected(), ...named()]]).toEqual([["Moss", false, true], ["Linden", true, false]])
+  })
 })
 
 describe("the Databases region", () => {
