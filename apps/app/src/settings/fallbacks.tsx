@@ -27,7 +27,7 @@ import {
   readKept,
   removeCard,
   removeLine,
-  restoredWords,
+  restoreOf,
   retimed,
   sameTarget,
   tidy,
@@ -42,6 +42,7 @@ import {
 import { Opener, useFocusBack } from "./focus-back"
 import { allPicks, type MachinePicks } from "./machine-picks"
 import { MapDrawing, type CanvasCard, type CanvasLine, type DrawActs, type Drawing } from "./map-canvas"
+import { restoreGutter } from "./map-layout"
 import { Note } from "./note"
 import { MARK } from "./row"
 
@@ -497,7 +498,7 @@ function MapRow({ row, offers, picker, seen, save }: RowProps) {
           starting(id),
           removing(id),
         )
-      return [{ id, at: card.at, words: accountCardWords(card), face: <AccountFace card={card} starts={accounts.start === id} seen={seen} />, menu: editable ? menu : null, restore: card.restore ? restoredWords(accounts, id) : [] }]
+      return [{ id, at: card.at, words: accountCardWords(card), face: <AccountFace card={card} starts={accounts.start === id} seen={seen} />, menu: editable ? menu : null, restore: restoreOf(accounts, id) }]
     })
   const modelCards = (models: ShownModels): readonly CanvasCard[] =>
     ordered.flatMap((id) => {
@@ -535,7 +536,7 @@ function MapRow({ row, offers, picker, seen, save }: RowProps) {
         {editable ? <NameField value={map.name} onCommit={(next) => void written({ ...map, name: next as never })} /> : <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{map.name}</span>}
         <span className="flex-1" />
         {!editable || map.cards.length < 2 || listed ? null : (
-          <button type="button" aria-label={`Tidy ${map.name}`} className={pressClass("ghost")} onClick={() => void written(tidy(map))}>
+          <button type="button" aria-label={`Tidy ${map.name}`} className={pressClass("ghost")} onClick={() => void written(tidy(map, (id) => restoreGutter(restoreOf(map, id))))}>
             <Icon name="shapes" size={14} />
             Tidy
           </button>

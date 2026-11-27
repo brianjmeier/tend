@@ -37,8 +37,7 @@ export type ShownLine = LineOn<Condition>
 
 export const CARD_WIDTH = 160
 export const CARD_HEIGHT = 104
-export const KEPT_WIDTH = 528
-export const ACROSS = 3
+export const LANE = 48
 
 export const readKept = keptFallbacksOf(pickedCredential, samePicked)
 
@@ -81,6 +80,8 @@ export const restoredWords = (map: ShownAccounts, id: CardId): readonly string[]
   const words = said.filter((one, at) => said.indexOf(one) === at)
   return words.length === 0 ? [FREE_AGAIN] : words
 }
+
+export const restoreOf = (map: ShownItem, id: CardId): readonly string[] => (map.kind === "accounts" && map.cards.some((one) => one.id === id && one.restore) ? restoredWords(map, id) : [])
 
 export const restoreSentence = (words: readonly string[]): string => (words.length === 1 && words[0] === FREE_AGAIN ? "Back here once free again" : `Back here on ${words.join(" or ")}`)
 
@@ -199,23 +200,23 @@ export const conditionsBetween = (map: ShownItem, at: number, offered: readonly 
   return offered.filter((on) => on === line.on || !hasLine(map, { ...line, on }))
 }
 
-const spot = (row: number, column: number, across: number): Place => ({ x: ((ACROSS - across) * CARD_STEP_X) / 2 + column * CARD_STEP_X, y: row * CARD_STEP_Y })
+const SNAP = 8
 
-export const tidy = <M extends ShownItem>(map: M): M => {
+const down = (value: number): number => Math.floor(value / SNAP) * SNAP
+
+const rowAcross = (row: readonly CardId[], gutterOf: (id: CardId) => number): readonly number[] =>
+  row.reduce<number[]>((xs, id, at) => [...xs, at === 0 ? 0 : xs[at - 1]! + CARD_WIDTH + LANE + gutterOf(id)], [])
+
+export const tidy = <M extends ShownItem>(map: M, gutterOf: (id: CardId) => number): M => {
   const reached = levelsOf(map)
   const left = idsInOrder(map).filter((id) => !reached.flat().includes(id))
-  const rows = [...reached, left].flatMap((level) => Array.from({ length: Math.ceil(level.length / ACROSS) }, (_, at) => level.slice(at * ACROSS, at * ACROSS + ACROSS)))
-  const placeOf = (id: CardId): Place => {
-    const row = rows.findIndex((one) => one.includes(id))
-    return spot(row, rows[row]!.indexOf(id), rows[row]!.length)
-  }
-  return withCards(map, placedOf(map).map((one) => ({ ...one, at: placeOf(one.id) })))
+  const rows = [...reached, ...(left.length === 0 ? [] : [left])]
+  const across = rows.map((row) => rowAcross(row, gutterOf))
+  const spans = across.map((xs) => xs.at(-1)! + CARD_WIDTH)
+  const widest = Math.max(0, ...spans)
+  const places = new Map(rows.flatMap((row, at) => row.map((id, column) => [id, { x: down((widest - spans[at]!) / 2) + across[at]![column]!, y: at * CARD_STEP_Y }] as const)))
+  const shift = Math.ceil(Math.max(0, ...[...places.entries()].map(([id, at]) => gutterOf(id) - at.x)) / SNAP) * SNAP
+  return withCards(map, placedOf(map).map((one) => ({ ...one, at: { x: places.get(one.id)!.x + shift, y: places.get(one.id)!.y } })))
 }
 
-export const shownPlace = (at: Place, width: number): Place => (width >= KEPT_WIDTH ? at : { x: Math.round((at.x * Math.max(0, width - CARD_WIDTH)) / (KEPT_WIDTH - CARD_WIDTH)), y: at.y })
-
-export const keptPlace = (shown: Place, width: number): Place => {
-  const snapped = (value: number): number => Math.max(0, Math.round(value / 8) * 8)
-  const x = width >= KEPT_WIDTH ? shown.x : (shown.x * (KEPT_WIDTH - CARD_WIDTH)) / Math.max(1, width - CARD_WIDTH)
-  return { x: snapped(x), y: snapped(shown.y) }
-}
+export const keptPlace = (shown: Place): Place => ({ x: Math.max(0, Math.round(shown.x / SNAP) * SNAP), y: Math.max(0, Math.round(shown.y / SNAP) * SNAP) })

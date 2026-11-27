@@ -5,7 +5,7 @@ import { cx, Icon } from "../kit/icons"
 import { MenuPress, type MenuEntry } from "../kit/menu"
 import { CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
 import { useScroll } from "../transcript/scroll"
-import { CARD_HEIGHT, CARD_WIDTH, keptPlace, restoreSentence, shownPlace } from "./fallback-map"
+import { CARD_HEIGHT, CARD_WIDTH, keptPlace, restoreSentence } from "./fallback-map"
 import { layout, stretchOf } from "./map-layout"
 
 export const LIST_UNDER = 400
@@ -73,14 +73,14 @@ const following = (onMove: (event: PointerEvent) => void, onLand: (event: Pointe
   window.addEventListener("pointerup", land)
 }
 
-const useCarry = (width: number, shownOf: (card: CanvasCard) => Place, onPlace: (card: CanvasCard, at: Place) => void) => {
+const useCarry = (shownOf: (card: CanvasCard) => Place, onPlace: (card: CanvasCard, at: Place) => void) => {
   const [carry, setCarry] = useState<Moving | null>(null)
   const lift = (card: CanvasCard, event: Pointer): void => {
     if (event.button !== 0) return
     const from = { x: event.clientX, y: event.clientY }
     const shown = shownOf(card)
     const placed = (to: Pointer): Place => ({ x: shown.x + to.clientX - from.x, y: shown.y + to.clientY - from.y })
-    const kept = (to: Pointer): Place => keptPlace({ x: shown.x + to.clientX - from.x, y: card.at.y + to.clientY - from.y }, width)
+    const kept = (to: Pointer): Place => keptPlace({ x: shown.x + to.clientX - from.x, y: card.at.y + to.clientY - from.y })
     const far = (to: Pointer): boolean => Math.hypot(to.clientX - from.x, to.clientY - from.y) >= CARRY_SLOP
     following(
       (moved) => {
@@ -140,17 +140,17 @@ const RESTORE_LABEL = "flex h-full w-full items-center justify-center px-1 text-
 function MapCanvas({ drawing, width, acts }: { readonly drawing: Drawing; readonly width: number; readonly acts: DrawActs }) {
   const marker = useId()
   const [moving, setMoving] = useState<Moving | null>(null)
-  const keptCards = drawing.cards.map((card) => ({ id: card.id, at: { x: shownPlace(card.at, width).x, y: card.at.y } }))
+  const keptCards = drawing.cards.map((card) => ({ id: card.id, at: card.at }))
   const laidLines = drawing.lines.map((line) => ({ from: line.from, to: line.to, words: line.words }))
   const restores = drawing.cards.map((card) => ({ card: card.id, words: card.restore }))
   const shape = JSON.stringify([keptCards, laidLines, restores, width])
   const extra = useMemo(() => stretchOf(keptCards, laidLines, restores, width), [shape])
-  const placedCards = moving === null ? keptCards : keptCards.map((card) => (card.id === moving.card.id ? { id: card.id, at: { x: shownPlace(moving.at, width).x, y: moving.at.y } } : card))
+  const placedCards = moving === null ? keptCards : keptCards.map((card) => (card.id === moving.card.id ? { id: card.id, at: moving.at } : card))
   const still = layout(placedCards, laidLines, restores, width, null, extra)
-  const shownOf = (card: CanvasCard): Place => still.cards.get(card.id) ?? shownPlace(card.at, width)
-  const { carry, lift } = useCarry(width, shownOf, (card, at) => acts?.place(card.id, at))
+  const shownOf = (card: CanvasCard): Place => still.cards.get(card.id) ?? card.at
+  const { carry, lift } = useCarry(shownOf, (card, at) => acts?.place(card.id, at))
   const laid = carry === null ? still : layout(placedCards, laidLines, restores, width, { id: carry.card.id, at: carry.at }, extra)
-  const shownAt = (card: CanvasCard): Place => laid.cards.get(card.id) ?? shownPlace(card.at, width)
+  const shownAt = (card: CanvasCard): Place => laid.cards.get(card.id) ?? card.at
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const [pulling, setPulling] = useState<{ readonly from: Place; readonly to: Place } | null>(null)
   const pull = (card: CanvasCard, event: Pointer): void => {
@@ -174,63 +174,65 @@ function MapCanvas({ drawing, width, acts }: { readonly drawing: Drawing; readon
   }
   const movable = acts === null ? null : (card: CanvasCard) => () => setMoving({ card, at: card.at })
   return (
-    <div ref={setFrame} data-canvas="" role="group" aria-label={`Fallback map ${drawing.name}`} className="relative select-none" style={{ height: laid.height }}>
-      <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-muted" width="100%" height={laid.height}>
-        <defs>
-          <marker id={marker} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 8 4 L 0 8 z" fill="currentColor" />
-          </marker>
-          <marker id={`${marker}-in`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
-            <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          </marker>
-        </defs>
-        {laid.lines.map((one, at) => (one === null ? null : <path key={at} data-line={at} d={one.path} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker})`} />))}
+    <div data-canvas-scroll="" className="overflow-x-auto overflow-y-hidden">
+      <div ref={setFrame} data-canvas="" role="group" aria-label={`Fallback map ${drawing.name}`} className="relative select-none" style={{ width: laid.width, height: laid.height }}>
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-muted" width={laid.width} height={laid.height}>
+          <defs>
+            <marker id={marker} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M 0 0 L 8 4 L 0 8 z" fill="currentColor" />
+            </marker>
+            <marker id={`${marker}-in`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+              <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </marker>
+          </defs>
+          {laid.lines.map((one, at) => (one === null ? null : <path key={at} data-line={at} d={one.path} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker})`} />))}
+          {laid.restores.map((one) => (
+            <path key={`${one.card}-${one.words}`} data-restore={one.card} d={one.path} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker}-in)`} />
+          ))}
+          {pulling === null ? null : <path d={`M ${pulling.from.x} ${pulling.from.y} L ${pulling.to.x} ${pulling.to.y}`} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker})`} />}
+        </svg>
+        {drawing.cards.map((card) => {
+          const at = shownAt(card)
+          return (
+            <div key={card.id} data-card-at={card.id} className="absolute [&>button]:min-h-26 [&>div]:min-h-26" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
+              {moving !== null && moving.card.id === card.id ? (
+                <MovingCard
+                  moving={moving}
+                  onMove={(next) => setMoving({ card, at: next })}
+                  onDone={(keep) => {
+                    setMoving(null)
+                    if (keep) acts?.place(card.id, moving.at)
+                  }}
+                />
+              ) : (
+                <CardPress drawing={drawing} card={card} move={movable === null ? null : movable(card)} />
+              )}
+              {acts === null ? null : (
+                <>
+                  <span data-grip="" aria-hidden="true" className="absolute bottom-1 right-1 cursor-grab touch-none rounded-press p-0.5 text-faint hover:bg-hover" onPointerDown={(event) => lift(card, event)}>
+                    <Icon name="grip" size={12} />
+                  </span>
+                  <span data-connect="" aria-hidden="true" className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 cursor-crosshair touch-none rounded-full border border-line bg-paper p-1 text-muted hover:bg-hover" onPointerDown={(event) => pull(card, event)}>
+                    <Icon name="down" size={10} />
+                  </span>
+                </>
+              )}
+            </div>
+          )
+        })}
         {laid.restores.map((one) => (
-          <path key={`${one.card}-${one.words}`} data-restore={one.card} d={one.path} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker}-in)`} />
+          <div key={`${one.card}-${one.words}`} data-label-at="" data-restore-label={one.card} className={cx("absolute", RESTORE_LABEL)} style={{ left: one.spot.x, top: one.spot.y, width: one.spot.width, height: one.spot.height }}>
+            {one.words}
+          </div>
         ))}
-        {pulling === null ? null : <path d={`M ${pulling.from.x} ${pulling.from.y} L ${pulling.to.x} ${pulling.to.y}`} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker})`} />}
-      </svg>
-      {drawing.cards.map((card) => {
-        const at = shownAt(card)
-        return (
-          <div key={card.id} data-card-at={card.id} className="absolute [&>button]:min-h-26 [&>div]:min-h-26" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
-            {moving !== null && moving.card.id === card.id ? (
-              <MovingCard
-                moving={moving}
-                onMove={(next) => setMoving({ card, at: next })}
-                onDone={(keep) => {
-                  setMoving(null)
-                  if (keep) acts?.place(card.id, moving.at)
-                }}
-              />
-            ) : (
-              <CardPress drawing={drawing} card={card} move={movable === null ? null : movable(card)} />
-            )}
-            {acts === null ? null : (
-              <>
-                <span data-grip="" aria-hidden="true" className="absolute bottom-1 right-1 cursor-grab touch-none rounded-press p-0.5 text-faint hover:bg-hover" onPointerDown={(event) => lift(card, event)}>
-                  <Icon name="list" size={12} />
-                </span>
-                <span data-connect="" aria-hidden="true" className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 cursor-crosshair touch-none rounded-full border border-line bg-paper p-1 text-muted hover:bg-hover" onPointerDown={(event) => pull(card, event)}>
-                  <Icon name="down" size={10} />
-                </span>
-              </>
-            )}
-          </div>
-        )
-      })}
-      {laid.restores.map((one) => (
-        <div key={`${one.card}-${one.words}`} data-label-at="" data-restore-label={one.card} className={cx("absolute", RESTORE_LABEL)} style={{ left: one.spot.x, top: one.spot.y, width: one.spot.width, height: one.spot.height }}>
-          {one.words}
-        </div>
-      ))}
-      {laid.lines.map((one, at) =>
-        one === null ? null : (
-          <div key={at} data-label-at="" className="absolute" style={{ left: one.spot.x, top: one.spot.y, width: one.spot.width, height: one.spot.height }}>
-            <LineLabel line={drawing.lines[at]!} />
-          </div>
-        ),
-      )}
+        {laid.lines.map((one, at) =>
+          one === null ? null : (
+            <div key={at} data-label-at="" className="absolute" style={{ left: one.spot.x, top: one.spot.y, width: one.spot.width, height: one.spot.height }}>
+              <LineLabel line={drawing.lines[at]!} />
+            </div>
+          ),
+        )}
+      </div>
     </div>
   )
 }
