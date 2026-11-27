@@ -2297,6 +2297,10 @@ const HELD = "merges are held in this garden"
 
 const unstamped = (kept: readonly PressKept[]) => kept.map(({ pressed: { at: _at, ...rest }, ended }) => ({ ...rest, ended }))
 
+const PRESSED = { kind: "pressed" } as const
+
+const SET_SECRET = { kind: "set secret" } as const
+
 const refusedSaying = (answer: Answer, words: string): readonly [string, boolean] => [kindOf(answer), answer.kind === "refused" && answer.refusal.why.includes(words)]
 
 export const pressing = (make: MakePressingBench): void => {
@@ -3645,9 +3649,9 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const own = tendyOf(writer)
       await writer.call("board.describe", { statements: GARDEN })
       const told = `The person pressed "Ship it" in your garden: ${SHIP}`
-      expect([await b.pressDescribed({ tendy: own, word: "Ship it", what: SHIP }), await b.letters(own)]).toEqual([done("told", own), [told]])
-      const invented = await b.pressDescribed({ tendy: own, word: "Ship it", what: "Launch the kitchen." })
-      const unwritten = await b.pressDescribed({ tendy: tendyOf(quiet), word: "Ship it", what: SHIP })
+      expect([await b.pressDescribed({ tendy: own, word: "Ship it", what: SHIP, done: PRESSED }), await b.letters(own)]).toEqual([done("told", own), [told]])
+      const invented = await b.pressDescribed({ tendy: own, word: "Ship it", what: "Launch the kitchen.", done: PRESSED })
+      const unwritten = await b.pressDescribed({ tendy: tendyOf(quiet), word: "Ship it", what: SHIP, done: PRESSED })
       expect([refusedSaying(invented, 'holds no press "Ship it" that tells "Launch the kitchen."'), kindOf(unwritten), await b.letters(own), await b.letters(tendyOf(quiet))]).toEqual([["denied", true], "denied", [told], []])
     })
 
@@ -3657,7 +3661,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const own = tendyOf(writer)
       const long = `${"Read every migration under db/migrations, ".repeat(60)}then run the one that drops the legacy charge columns.`
       await writer.call("board.describe", { statements: `root = Stack("stack", [Press("Run it", "play", @Do("${long}"))])` })
-      expect([await b.pressDescribed({ tendy: own, word: "Run it", what: long }), await b.letters(own)]).toEqual([done("told", own), [`The person pressed "Run it" in your garden: ${long}`]])
+      expect([await b.pressDescribed({ tendy: own, word: "Run it", what: long, done: PRESSED }), await b.letters(own)]).toEqual([done("told", own), [`The person pressed "Run it" in your garden: ${long}`]])
     })
 
     test("a press names the word and the sentence, so two controls that share a sentence are told apart, and a word the description does not give that sentence is refused and tells nothing", async () => {
@@ -3666,9 +3670,9 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const own = tendyOf(writer)
       const ask = "Ask Iris what she wants done with the merge."
       await writer.call("board.describe", { statements: `root = Stack("stack", [Hold("Iris", "the merge", "Tests are red.", @Do("${ask}"), @Do("${ask}"))])` })
-      const kept = await b.pressDescribed({ tendy: own, word: "Keep it held", what: ask })
-      const lifted = await b.pressDescribed({ tendy: own, word: "Let it go ahead", what: ask })
-      const madeUp = await b.pressDescribed({ tendy: own, word: "Merge it", what: ask })
+      const kept = await b.pressDescribed({ tendy: own, word: "Keep it held", what: ask, done: PRESSED })
+      const lifted = await b.pressDescribed({ tendy: own, word: "Let it go ahead", what: ask, done: PRESSED })
+      const madeUp = await b.pressDescribed({ tendy: own, word: "Merge it", what: ask, done: PRESSED })
       expect([kept, lifted, refusedSaying(madeUp, `holds no press "Merge it" that tells ${JSON.stringify(ask)}`), await b.letters(own)]).toEqual([
         done("told", own),
         done("told", own),
@@ -3682,11 +3686,103 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
       await writer.call("board.describe", { statements: 'root = Stack("stack", [Hold("Iris", "the merge", "Tests are red.", @Do("Let Iris merge now."), @Do("Keep the merge held until the tests are green.")), Confirm("Rest it?", "It stops.", "Rest it", "archive", @Do("Rest the garden."), @Do("Keep the garden running."))])' })
-      expect([await b.pressDescribed({ tendy: own, word: "Keep it held", what: "Keep the merge held until the tests are green." }), await b.pressDescribed({ tendy: own, word: "Keep it", what: "Keep the garden running." }), await b.letters(own)]).toEqual([
+      expect([await b.pressDescribed({ tendy: own, word: "Keep it held", what: "Keep the merge held until the tests are green.", done: PRESSED }), await b.pressDescribed({ tendy: own, word: "Keep it", what: "Keep the garden running.", done: PRESSED }), await b.letters(own)]).toEqual([
         done("told", own),
         done("told", own),
         ['The person pressed "Keep it held" in your garden: Keep the merge held until the tests are green.', 'The person pressed "Keep it" in your garden: Keep the garden running.'],
       ])
+    })
+
+    const TABLE = "Use this table for the migration."
+    const RETRIES = "Retry the migration this many times before you stop."
+    const ALONE = "Start work by yourself, or wait to be asked."
+    const REVIEWERS = "Ask these Tendies to review the migration."
+    const REMARK = "Answer the remark on the folder box."
+    const KEY = "Keep the new key for Codex in place of the old one."
+    const FIELDS = [
+      "root = Stack(\"stack\", [table, retries, alone, reviewers, key, sketch])",
+      `table = TextField("Table", "", @Do("${TABLE}"))`,
+      `retries = NumberField("Retries", 2, 0, 9, "tries", @Do("${RETRIES}"))`,
+      `alone = Switch("Starts work by itself", false, @Do("${ALONE}"))`,
+      `reviewers = ListField("Reviewers", [], ["reed", "moss", "iris"], @Do("${REVIEWERS}"))`,
+      `key = SecretField("Key for Codex", false, @Do("${KEY}"))`,
+      `sketch = Sketch("One question", [Comment("The folder box", 62, 46, [], @Do("${REMARK}"))])`,
+    ].join("\n")
+    const setTo = (value: string | number | boolean | readonly string[]) => ({ kind: "set", value }) as const
+
+    test("what the person sets in a field reaches its Tendy whole, in plain words for each kind of field", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      expect(await writer.call("board.describe", { statements: FIELDS })).toEqual(doneAll({ statements: ["root", "table", "retries", "alone", "reviewers", "key", "sketch"], dropped: [] }))
+      const sets = [
+        { word: "Table", what: TABLE, done: setTo("charges") },
+        { word: "Table", what: TABLE, done: setTo("") },
+        { word: "Retries", what: RETRIES, done: setTo(3) },
+        { word: "Starts work by itself", what: ALONE, done: setTo(true) },
+        { word: "Starts work by itself", what: ALONE, done: setTo(false) },
+        { word: "Reviewers", what: REVIEWERS, done: setTo(["reed", "moss", "iris"]) },
+        { word: "Reviewers", what: REVIEWERS, done: setTo(["reed"]) },
+        { word: "Reviewers", what: REVIEWERS, done: setTo([]) },
+        { word: "Add", what: REMARK, done: setTo("Yes, tonight") },
+      ]
+      const answers: Answer[] = []
+      for (const one of sets) answers.push(await b.pressDescribed({ tendy: own, ...one }))
+      expect([answers.map(kindOf), await b.letters(own)]).toEqual([
+        sets.map(() => "done"),
+        [
+          `The person set "Table" to "charges" in your garden: ${TABLE}`,
+          `The person emptied "Table" in your garden: ${TABLE}`,
+          `The person set "Retries" to 3 in your garden: ${RETRIES}`,
+          `The person turned "Starts work by itself" on in your garden: ${ALONE}`,
+          `The person turned "Starts work by itself" off in your garden: ${ALONE}`,
+          `The person set "Reviewers" to "reed", "moss" and "iris" in your garden: ${REVIEWERS}`,
+          `The person set "Reviewers" to "reed" in your garden: ${REVIEWERS}`,
+          `The person emptied "Reviewers" in your garden: ${REVIEWERS}`,
+          `The person wrote "Yes, tonight" and pressed "Add" in your garden: ${REMARK}`,
+        ],
+      ])
+    })
+
+    test("a set sent for a press, a press sent for a set, and a value of the wrong kind are each refused in plain words, and tell nothing", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", { statements: FIELDS })
+      await writer.call("board.describe", { statements: `root = Stack("stack", [table, retries, alone, reviewers, key, sketch, ship])\nship = Press("Ship it", "play", @Do("${SHIP}"))` })
+      const tries = [
+        [{ word: "Ship it", what: SHIP, done: setTo("now") }, '"Ship it" is pressed, not set'],
+        [{ word: "Table", what: TABLE, done: PRESSED }, '"Table" is set to words, and this press carries none'],
+        [{ word: "Retries", what: RETRIES, done: setTo("three") }, '"Retries" is set to a whole number, and "three" is not one'],
+        [{ word: "Retries", what: RETRIES, done: setTo(2.5) }, '"Retries" is set to a whole number, and 2.5 is not one'],
+        [{ word: "Starts work by itself", what: ALONE, done: setTo("yes") }, '"Starts work by itself" is turned on or off, and "yes" is neither'],
+        [{ word: "Reviewers", what: REVIEWERS, done: setTo("reed") }, '"Reviewers" is set to a list of words, and "reed" is not one'],
+        [{ word: "Add", what: REMARK, done: setTo("   ") }, '"Add" sends the words the person wrote, and none were written'],
+        [{ word: "Table", what: TABLE, done: SET_SECRET }, '"Table" is set to words, and this press carries none'],
+      ] as const
+      const answers = await Promise.all(tries.map(([press]) => b.pressDescribed({ tendy: own, ...press })))
+      expect([answers.map((answer, at) => refusedSaying(answer, tries[at]![1])), await b.letters(own)]).toEqual([tries.map(() => ["invalid", true]), []])
+    })
+
+    test("a secret's value never travels: a press carrying one is refused without naming it, and a secret set is told with no value", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", { statements: FIELDS })
+      const leaked = await b.pressDescribed({ tendy: own, word: "Key for Codex", what: KEY, done: setTo("sk-live-hunter2") })
+      const words = leaked.kind === "refused" ? leaked.refusal.why : ""
+      expect([refusedSaying(leaked, '"Key for Codex" is a secret, and a secret\'s value never leaves the page'), words.includes("hunter2"), await b.letters(own)]).toEqual([["denied", true], false, []])
+      expect([await b.pressDescribed({ tendy: own, word: "Key for Codex", what: KEY, done: SET_SECRET }), await b.letters(own)]).toEqual([done("told", own), [`The person set "Key for Codex" in your garden, and its value is kept from you: ${KEY}`]])
+    })
+
+    test("a value longer than a description may be is refused whole, saying the limit, and tells nothing", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      await writer.call("board.describe", { statements: FIELDS })
+      const long = await b.pressDescribed({ tendy: own, word: "Table", what: TABLE, done: setTo("x".repeat(131_073)) })
+      const listed = await b.pressDescribed({ tendy: own, word: "Reviewers", what: REVIEWERS, done: setTo(["y".repeat(70_000), "z".repeat(70_000)]) })
+      expect([refusedSaying(long, 'the value set for "Table" is 131073 characters, and a value holds at most 131072'), refusedSaying(listed, 'the value set for "Reviewers" is 140000 characters'), await b.letters(own)]).toEqual([["invalid", true], ["invalid", true], []])
     })
   })
 }

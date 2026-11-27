@@ -903,6 +903,6 @@ describe("a fake garden made with no kit, as a toolkit in a person's folder make
     const tend = g.wear("writer")
     const answer = await tend.call("writing.describe", { statements: 'root = Stack("stack", [Press("Ship it", "play", @Do("Ship the kitchen now."))])' })
     const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
-    expect([answer.kind === "refused" && answer.refusal.why.includes(KEEPS_NO_DESCRIPTION), g.described(own), (await g.pressDescribed({ tendy: own, word: "Ship it", what: "Ship the kitchen now." })).kind]).toEqual([true, { kind: "none" }, "refused"])
+    expect([answer.kind === "refused" && answer.refusal.why.includes(KEEPS_NO_DESCRIPTION), g.described(own), (await g.pressDescribed({ tendy: own, word: "Ship it", what: "Ship the kitchen now.", done: { kind: "pressed" } })).kind]).toEqual([true, { kind: "none" }, "refused"])
   })
 })
