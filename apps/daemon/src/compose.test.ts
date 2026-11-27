@@ -1211,7 +1211,7 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
   type Listed = readonly { readonly setting: { readonly id: string; readonly value: Json }; readonly from: { readonly kind: string } }[]
   const overlayIn = (body: unknown) => (body as Listed).filter((one) => one.setting.id.startsWith("overlay.")).map((one) => [one.setting.id, one.setting.value, one.from.kind])
 
-  test("it is off with Control, Option and Space until changed, takes only on or off and a combination with a modifier, and is never a garden's", async () => {
+  test("it is off with Control, Option and Space until changed, takes only on or off and a combination with a modifier that is not the Mac's own, and is never a garden's", async () => {
     const daemon = await posted(POST_TOOL)
     const home = await homeOf(daemon)
     const before = overlayIn((await rpc(daemon, "settings.listHere", daemon.app, {})).body)
@@ -1220,13 +1220,14 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
       rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.keys", path: [], value: "Command+Shift+KeyK" }),
       rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.on", path: [], value: "yes" }),
       rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.keys", path: [], value: "Space" }),
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.keys", path: [], value: "Command+KeyQ" }),
       rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "overlay.on", path: [], value: "on" }),
     ])
     const after = overlayIn((await rpc(daemon, "settings.listHere", daemon.app, {})).body)
     await daemon.stop()
     expect([before, written.map((one) => kindOfBody(one.body)), after]).toEqual([
       [["overlay.on", "off", "default"], ["overlay.keys", "Control+Option+Space", "default"]],
-      ["done", "done", "refused invalid", "refused invalid", "refused invalid"],
+      ["done", "done", "refused invalid", "refused invalid", "refused invalid", "refused invalid"],
       [["overlay.on", "on", "machine"], ["overlay.keys", "Command+Shift+KeyK", "machine"]],
     ])
   })

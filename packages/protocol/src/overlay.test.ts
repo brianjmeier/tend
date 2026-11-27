@@ -3,8 +3,20 @@ import { describe, expect, test } from "bun:test"
 import { keysOf, keysRefusal, OVERLAY_KEYS_DEFAULT, overlayOnRefusal, pressedKeys, spelledKeys } from "./overlay"
 
 describe("the overlay's key combination", () => {
-  test("the default is Control, Option and Space, and reads back as itself", () => {
-    expect([OVERLAY_KEYS_DEFAULT, keysOf(OVERLAY_KEYS_DEFAULT), keysRefusal(OVERLAY_KEYS_DEFAULT)]).toEqual(["Control+Option+Space", { modifiers: ["Control", "Option"], key: "Space" }, null])
+  test("the default is Control, Option and Space, and its spelling reads back as itself and is taken", () => {
+    const spelled = spelledKeys(OVERLAY_KEYS_DEFAULT)
+    expect([spelled, keysOf(spelled), keysRefusal(spelled)]).toEqual(["Control+Option+Space", OVERLAY_KEYS_DEFAULT, null])
+  })
+
+  test("the Mac's own combinations are refused, each saying whole why, while others with the same keys are taken", () => {
+    expect(["Command+KeyQ", "Command+Tab", "Command+Space", "Command+KeyW", "Shift+Command+Digit4"].map((value) => keysRefusal(value))).toEqual([
+      "Command+KeyQ is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key",
+      "Command+Tab is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key",
+      "Command+Space is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key",
+      "Command+KeyW is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key",
+      "Shift+Command+Digit4 is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key",
+    ])
+    expect(["Option+Command+KeyW", "Control+Shift+Space"].map((value) => keysRefusal(value))).toEqual([null, null])
   })
 
   test("modifiers are spelled in one order whatever order they were pressed in", () => {
@@ -14,7 +26,7 @@ describe("the overlay's key combination", () => {
   test("a combination needs a modifier, one key the shortcut reader knows, and each modifier once", () => {
     const refused = ["Space", "Control+Option", "Control+Option+Hyper", "Control+Control+Space", "Option+Space+KeyA", "Control+Option+Fn", "", 7, null].map((value) => keysRefusal(value))
     expect(refused.every((why) => why !== null)).toBe(true)
-    expect(["Command+KeyA", "Shift+F5", "Option+Digit3", "Control+ArrowLeft", "Control+Shift+Slash"].map((value) => keysRefusal(value))).toEqual([null, null, null, null, null])
+    expect(["Command+KeyA", "Shift+F5", "Option+Digit3", "Control+Option+ArrowLeft", "Control+Shift+Slash"].map((value) => keysRefusal(value))).toEqual([null, null, null, null, null])
   })
 
   test("a key press reads as a combination only once a key that is not a modifier is down with at least one modifier", () => {
