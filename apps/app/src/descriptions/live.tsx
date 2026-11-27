@@ -3,9 +3,10 @@ import { createContext, useContext, type ReactNode } from "react"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenLineOf, gardenPathOf, type GardenLine } from "../../../../packages/view/src/fill"
-import { homeOf, type Act, type Acts, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { IconName } from "../kit/icons"
+import type { Acts } from "./acts"
 
 export type InView = { readonly kind: "garden" } | { readonly kind: "page"; readonly word: string; readonly glyph: IconName }
 

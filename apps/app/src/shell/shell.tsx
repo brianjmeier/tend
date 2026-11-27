@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { useOffered } from "../kit/offered"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
-import type { Acts, Board } from "../../../../packages/view/src/index"
+import type { Board } from "../../../../packages/view/src/index"
+import type { Acts } from "../descriptions/acts"
 import type { Layout } from "../screen/screen"
 import { GardenBoard, type Arranged, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"

@@ -12,7 +12,7 @@ import { useSeats, type Seat } from "../../seats"
 import { useFrame } from "../../frame-state"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
-import { FOOT_SPOT, NameInPlace } from "../../../rename/name-in-place"
+import { FOOT_SPOT, NameInPlace } from "../../name-in-place"
 import { useShellOver } from "../shell/shell"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }

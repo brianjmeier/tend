@@ -3,7 +3,8 @@ import { useId, useMemo, useState, type ReactNode } from "react"
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
-import type { Act, Data } from "../../../../packages/view/src/index"
+import type { Data } from "../../../../packages/view/src/index"
+import { actsOf, type Act, type Acts, type Answering } from "../descriptions/acts"
 import { Description, type Pressed } from "../descriptions/description"
 import { GARDEN_IN_VIEW, LiveData } from "../descriptions/live"
 import { OverlaysIn } from "../descriptions/place"
@@ -102,11 +103,29 @@ const holdingMore = (data: Data): Data => ({
 
 const kitData = (): Data => holdingMore(linkDownFixture())
 
+const KIT_ANSWERS: Answering = {
+  pressBoard: async () => ({ kind: "ran" }),
+  readFields: async () => ({ kind: "fields", fields: [] }),
+  tellBoard: async ({ words }) => ({ kind: "sent", words }),
+  setRepository: async () => null,
+  browseFolders: ({ at }) => KIT_FOLDERS.browse(at),
+}
+
+const KIT_ANSWERED = actsOf(() => undefined, KIT_ANSWERS)
+
+const kitActs =
+  (said: (act: Act) => void): Acts =>
+  (act) => {
+    said(act)
+    return KIT_ANSWERED(act)
+  }
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
+  const acts = kitActs((act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`))
   return (
-    <LiveData live={{ data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: (act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`) }}>
+    <LiveData live={{ data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: acts }}>
       <SeatsIn seats={KIT_SEATS}>
       <KitStandIns>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

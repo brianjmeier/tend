@@ -17,15 +17,11 @@ export const lineSpot = (tendy: TendyId): string => `line:${tendy}`
 
 export type Renaming = { readonly tendy: TendyId; readonly spot: string; readonly refusal: string | null }
 
-export type Naming = { readonly renaming: Renaming | null; readonly keep: (name: string) => void; readonly close: () => void }
+export const NamingContext = createContext<Renaming | null>(null)
 
-const NOBODY_RENAMES: Naming = { renaming: null, keep: () => {}, close: () => {} }
-
-export const NamingContext = createContext<Naming>(NOBODY_RENAMES)
-
-const useRenamingAt = (tendy: TendyId, spot: string): boolean => {
-  const { renaming } = useContext(NamingContext)
-  return renaming !== null && renaming.tendy === tendy && renaming.spot === spot
+const useRenamingAt = (tendy: TendyId, spot: string): Renaming | null => {
+  const renaming = useContext(NamingContext)
+  return renaming !== null && renaming.tendy === tendy && renaming.spot === spot ? renaming : null
 }
 
 const stopped = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
@@ -34,21 +30,20 @@ const noWordPicked = (event: MouseEvent) => {
   if (event.detail > 1) event.preventDefault()
 }
 
-function NameField({ name }: { readonly name: string }) {
-  const { renaming, keep, close } = useContext(NamingContext)
+function NameField({ tendy, name, renaming, act }: { readonly tendy: TendyId; readonly name: string; readonly renaming: Renaming; readonly act: Acts }) {
   const [value, setValue] = useState(name)
   const box = useRef<HTMLInputElement | null>(null)
   useEffect(() => {
     box.current?.focus()
     box.current?.select()
   }, [])
-  const kept = () => (value.trim() === name ? close() : keep(value.trim()))
+  const named = (kept: string) => void act({ kind: "name", tendy, name: kept })
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     stopped(event)
-    if (event.key === "Enter") kept()
-    if (event.key === "Escape") close()
+    if (event.key === "Enter") named(value.trim())
+    if (event.key === "Escape") named(name)
   }
-  const refusal = renaming?.refusal ?? null
+  const refusal = renaming.refusal
   return (
     <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-2">
       <input
@@ -62,7 +57,7 @@ function NameField({ name }: { readonly name: string }) {
         onKeyDown={onKeyDown}
         onClick={stopped}
         onDoubleClick={stopped}
-        onBlur={() => (LEAVING_KEEPS ? kept() : close())}
+        onBlur={() => named(LEAVING_KEEPS ? value.trim() : name)}
       />
       {refusal === null ? null : (
         <span role="alert" className="text-meta font-normal text-red [overflow-wrap:anywhere]">
@@ -75,9 +70,9 @@ function NameField({ name }: { readonly name: string }) {
 
 export function NameInPlace({ tendy, name, spot, act, children }: { readonly tendy: TendyId; readonly name: string; readonly spot: string; readonly act: Acts; readonly children: ReactNode }) {
   const offers = useOffered()
-  const open = useRenamingAt(tendy, spot)
+  const renaming = useRenamingAt(tendy, spot)
   if (!offers.tendTendies) return <span>{children}</span>
-  if (open) return <NameField name={name} />
+  if (renaming !== null) return <NameField tendy={tendy} name={name} renaming={renaming} act={act} />
   return (
     <span
       data-name-in-place={spot}

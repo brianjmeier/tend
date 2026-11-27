@@ -41,7 +41,7 @@ function Lines({ board, live }: { readonly board: Board; readonly live: Live }) 
       )}
       {board.repository !== null && offers.readSettings ? (
         <span data-repository-line={board.repository.garden} className="flex flex-wrap items-center gap-2">
-          <RepositoryPresses line={board.repository} />
+          <RepositoryPresses line={board.repository} act={live.act} />
         </span>
       ) : null}
     </div>

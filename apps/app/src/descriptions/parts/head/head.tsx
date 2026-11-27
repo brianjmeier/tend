@@ -10,7 +10,7 @@ import { Reading, tendyIn, whoIn } from "../../live"
 import { gardenLineOf } from "../../../../../../packages/view/src/fill"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
-import { HEAD_SPOT, NameInPlace } from "../../../rename/name-in-place"
+import { HEAD_SPOT, NameInPlace } from "../../name-in-place"
 import { KeyHint } from "../../../shell/key-hint"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }

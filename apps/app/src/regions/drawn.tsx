@@ -11,7 +11,7 @@ import { LABELLED_PRESS, StateDot } from "../kit/primitives"
 import { TimeLeft } from "../kit/time-left"
 import { TAB_ICON, TAB_LABEL } from "../shell/tabs"
 import { Markdown } from "../transcript/markdown"
-import { Acting } from "./acting"
+import { useActs } from "./acting"
 import { ROW_STATE } from "./lines"
 
 export type LeafShown = Leaf | Extract<Piece, { readonly kind: "undrawn" }>
@@ -82,7 +82,7 @@ const destinationOf = (subject: Subject, nameOf: (tendy: TendyId) => string): st
 }
 
 function Opens({ label, subject }: { readonly label: string; readonly subject: Subject }) {
-  const act = useContext(Acting)
+  const act = useActs()
   const { whoOf } = useCommenting()
   const opening: Act = { kind: "open", subject }
   if (!actOffered(opening, useOffered())) return <span className={cx(WORDS, "text-ui text-ink")}>{label}</span>

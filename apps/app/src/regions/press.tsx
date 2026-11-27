@@ -1,11 +1,12 @@
-import { createContext, useContext, useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
-import { isRefused, isWaits, type Call, type Called } from "../../../../packages/client/src/index"
 import type { InputField, PressGlyph } from "../../../../packages/protocol/src/index"
-import { openFieldsOf, sentOf, type GridLine, type OpenFields, type Piece, type PressedOn, type PressShown, type Typed } from "../../../../packages/view/src/index"
+import { sentOf, type GridLine, type OpenFields, type Piece, type PressedOn, type PressShown, type Typed } from "../../../../packages/view/src/index"
+import { asking, type PressAnswer } from "../descriptions/acts"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, IconButton, LABELLED_PRESS, pressClass } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
+import { useActs } from "./acting"
 import { DrawnLeaf } from "./drawn"
 
 export const RAN_MS = 2_500
@@ -16,37 +17,14 @@ const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px
 
 const RUNS = "m-0 min-w-0 break-all font-mono text-fact text-muted"
 
-type Outcome = { readonly kind: "idle" } | { readonly kind: "pressing" } | { readonly kind: "ran" } | { readonly kind: "waits"; readonly waitsFor: string } | { readonly kind: "refused"; readonly words: string }
-
-export const PressCallContext = createContext<Call | null>(null)
-
-const usePressCall = (): Call => {
-  const call = useContext(PressCallContext)
-  if (call === null) throw new Error("A press is sent through the call handed in at the app's root.")
-  return call
-}
-
-
-const outcomeOf = (called: Called<"boards.press">): Outcome => {
-  if (isRefused(called)) return { kind: "refused", words: called.why }
-  if (isWaits(called)) return { kind: "refused", words: `It waits until ${called.machine} can be reached, and did not run.` }
-  if (called.kind === "refused") return { kind: "refused", words: called.refusal.why }
-  if (called.kind === "queued") return { kind: "waits", waitsFor: called.condition.waitsFor }
-  return { kind: "ran" }
-}
+type Outcome = { readonly kind: "idle" } | { readonly kind: "pressing" } | PressAnswer
 
 type Fields = { readonly kind: "none" } | { readonly kind: "reading" } | { readonly kind: "read"; readonly fields: OpenFields }
 
-const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
-
-const fieldsOf = (press: PressShown, read: Called<"boards.fields">): OpenFields => {
-  if (isRefused(read)) return { kind: "unread", words: unreadWords(press.tool, read.why) }
-  if (isWaits(read)) return { kind: "unread", words: unreadWords(press.tool, `it waits until ${read.machine} can be reached`) }
-  return openFieldsOf(press, read)
-}
-
 const useFields = (press: PressShown, on: PressedOn): Fields => {
-  const call = usePressCall()
+  const act = useActs()
+  const acting = useRef(act)
+  acting.current = act
   const asked = press.open.length > 0
   const [fields, setFields] = useState<Fields>(asked ? { kind: "reading" } : { kind: "none" })
   const board = JSON.stringify(on.board)
@@ -54,13 +32,13 @@ const useFields = (press: PressShown, on: PressedOn): Fields => {
   useEffect(() => {
     if (!asked) return
     let live = true
-    void call("boards.fields", { board: on.board, tool: press.tool }).then((read) => {
-      if (live) setFields({ kind: "read", fields: fieldsOf(press, read) })
+    void asking(acting.current, { kind: "readFields", on, press }).then((read) => {
+      if (live) setFields({ kind: "read", fields: read })
     })
     return () => {
       live = false
     }
-  }, [call, board, shown])
+  }, [board, shown])
   return fields
 }
 
@@ -119,7 +97,7 @@ function OpenInputs({ fields, typed, onType }: { readonly fields: Fields; readon
 }
 
 export function PressCard({ press, on }: { readonly press: PressShown; readonly on: PressedOn }) {
-  const call = usePressCall()
+  const act = useActs()
   const timers = useTimers()
   const fields = useFields(press, on)
   const [typed, setTyped] = useState<Typed>({})
@@ -133,7 +111,7 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
     const sendable = sentOf(press, fields.kind === "read" ? fields.fields : { kind: "fields", fields: [] }, typed)
     if (sendable.kind === "unready") return setOutcome({ kind: "refused", words: sendable.words })
     setOutcome({ kind: "pressing" })
-    setOutcome(outcomeOf(await call("boards.press", { board: on.board, region: on.region, at: press.at, label: press.label, tool: press.tool, input: sendable.input })))
+    setOutcome(await asking(act, { kind: "pressBoard", on, press, input: sendable.input }))
   }
   const ran = outcome.kind === "ran"
   return (

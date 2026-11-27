@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { AskId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Act as Acted } from "../descriptions/acts"
 import type { Act, AskQuestionView, AsksView, AskView, DeletionView, NameView, WaitingLine } from "../../../../packages/view/src/index"
 import { drawnWith } from "../../test-support/boards"
 import { Acting } from "./acting"
@@ -53,14 +54,14 @@ const SPLIT_ASK: AskView = {
 
 const picked = (ask: AskId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, replies: labels.map((label) => ({ kind: "picked", labels: [label] })) })
 
-const labelOf = (each: Act): string => (each.kind === "answer" && each.replies[0]?.kind === "picked" ? each.replies[0].labels.join(", ") : each.kind)
+const labelOf = (each: Acted): string => (each.kind === "answer" && each.replies[0]?.kind === "picked" ? each.replies[0].labels.join(", ") : each.kind)
 
 type Pending = { readonly settle: () => void; readonly refuse: () => void }
 
 const drawn = (view: AsksView) => {
-  const acts: Act[] = []
+  const acts: Acted[] = []
   const pending: Pending[] = []
-  const onAct = (each: Act): Promise<void> => {
+  const onAct = (each: Acted): Promise<void> => {
     acts.push(each)
     return new Promise<void>((resolve, reject) => pending.push({ settle: resolve, refuse: () => reject(new Error("refused")) }))
   }
@@ -350,7 +351,7 @@ describe("Needs you, an ask whose answer waits", () => {
     })
     const redraw = (ask: AskView) =>
       rendered.rerender(
-        <Acting.Provider value={(each: Act) => void acts.push(each)}>
+        <Acting.Provider value={(each: Acted) => void acts.push(each)}>
           <section data-region="asks">
             <NeedsYouOf view={{ asks: [ask], troubles: [], names: [], deletions: [], waiting: [] }} />
           </section>

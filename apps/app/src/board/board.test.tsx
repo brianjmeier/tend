@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import { fakeClient } from "../../../../packages/client/src/fake"
 import { AskId, own, PageId, RegionId, RoleId, TendyId, type Download, type Region, type Template } from "../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, ProposalView, SourceView, TendyRowView } from "../../../../packages/view/src/index"
+import type { Act as Acted } from "../descriptions/acts"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import {
@@ -42,7 +43,7 @@ const grid = (): HTMLElement => region(regionIds()[0]!).parentElement as HTMLEle
 const NO_SEAT = () => {}
 
 const drawnFrom = (board: Board, last: TendyId | null) => {
-  const acts: Act[] = []
+  const acts: Acted[] = []
   const { view } = drawnWith(
     <ListingKept current={last}>
       <GardenBoard board={board} onAct={(act) => void acts.push(act)} seat={null} onSeat={NO_SEAT} arranged="grid" />

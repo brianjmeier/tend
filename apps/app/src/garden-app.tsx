@@ -6,7 +6,7 @@ import { fillBoard } from "../../../packages/view/src/fill"
 import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/view/src/offered"
-import { boardOf, HOME_NAME, homeOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import { boardOf, HOME_NAME, homeOf, type Act, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
@@ -28,8 +28,9 @@ import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
 import { StartNotesContext } from "./regions/page-frame"
-import { PressCallContext } from "./regions/press"
 import type { StartNotes } from "./regions/starts"
+import { actsOf, type Acts } from "./descriptions/acts"
+import { answersOn } from "./answers"
 import { PagesContext, usePageBook } from "./pages/context"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { restoreTendy } from "./archive/restore"
@@ -49,7 +50,7 @@ import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
-import { FOOT_SPOT, HEAD_SPOT, NamingContext, type Renaming } from "./rename/name-in-place"
+import { FOOT_SPOT, HEAD_SPOT, NamingContext, type Renaming } from "./descriptions/name-in-place"
 import { daemonFactsOf } from "./settings/daemon-row"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { foldersOfGarden } from "./kit/folder-picker"
@@ -320,7 +321,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     (called: BoardChanged | Refused | Waits): void =>
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)))
 
-  const onAct: Acts = (act) => {
+  const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_MAC)
     if (act.kind === "open") return tabs.open(act.subject)
     if (act.kind === "close") return tabs.close(act.subject)
@@ -332,6 +333,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     }
     if (act.kind === "next") return nextThatNeedsYou(null)
     if (act.kind === "rename") return setRenaming({ tendy: act.tendy, spot: act.spot, refusal: null })
+    if (act.kind === "name") return nameTendy(act.tendy, act.name)
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
@@ -350,6 +352,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     act.kind satisfies "lock"
     return client.call("boards.lock", { board }).then(changed(act.tendy))
   }
+
+  const onAct: Acts = actsOf(doing, answersOn(client.call))
 
   const settingsOn = (first: FirstSection): void => {
     setSettingsAt((was) => ({ first, times: was.times + 1 }))
@@ -538,10 +542,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return null
   }
 
-  const keepName = async (name: string): Promise<void> => {
-    if (renaming === null || sendingName.current) return
+  const nameTendy = async (tendy: TendyId, name: string): Promise<void> => {
+    if (renaming === null || renaming.tendy !== tendy || sendingName.current) return
+    if (data.tendies.some((one) => one.id === tendy && one.name === name)) return setRenaming(null)
     sendingName.current = true
-    const called = await client.call("tendies.rename", { tendy: renaming.tendy, name })
+    const called = await client.call("tendies.rename", { tendy, name })
     sendingName.current = false
     const refusal = refusalOf(called)
     if (refusal !== null) return setRenaming({ ...renaming, refusal })
@@ -614,26 +619,24 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
-          <PressCallContext.Provider value={client.call}>
-            <DownloadsShelf.Provider value={downloads}>
-              <NamingContext.Provider value={{ renaming, keep: (name) => void keepName(name), close: () => setRenaming(null) }}>
-              <LiveData live={{ data, now, here: onScreen, inView, act: onAct }}>
-                <SeatsIn seats={{ ...seats, outlet: gardens }}>
-                  <OverlaysIn place={IN_THE_WINDOW}>
-                    <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-                      <FrameActsIn acts={frameActs}>
-                        <FrameStateIn state={frameState}>
-                          <Description text={frame} onDo={NOTHING_TOLD} />
-                        </FrameStateIn>
-                      </FrameActsIn>
-                    </div>
-                  </OverlaysIn>
-                </SeatsIn>
-              </LiveData>
-              </NamingContext.Provider>
-              <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
-            </DownloadsShelf.Provider>
-          </PressCallContext.Provider>
+          <DownloadsShelf.Provider value={downloads}>
+            <NamingContext.Provider value={renaming}>
+            <LiveData live={{ data, now, here: onScreen, inView, act: onAct }}>
+              <SeatsIn seats={{ ...seats, outlet: gardens }}>
+                <OverlaysIn place={IN_THE_WINDOW}>
+                  <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
+                    <FrameActsIn acts={frameActs}>
+                      <FrameStateIn state={frameState}>
+                        <Description text={frame} onDo={NOTHING_TOLD} />
+                      </FrameStateIn>
+                    </FrameActsIn>
+                  </div>
+                </OverlaysIn>
+              </SeatsIn>
+            </LiveData>
+            </NamingContext.Provider>
+            <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
+          </DownloadsShelf.Provider>
         </CommentsContext.Provider>
       </WordsContext.Provider>
       {jumping === null ? null : (

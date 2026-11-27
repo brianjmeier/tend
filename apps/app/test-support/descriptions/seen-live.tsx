@@ -3,7 +3,11 @@ import type { ReactNode } from "react"
 
 import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
-import { homeOf, type Act, type Data } from "../../../../packages/view/src/index"
+import type { Call } from "../../../../packages/client/src/index"
+import { fakeClient } from "../../../../packages/client/src/fake"
+import { homeOf, type Data } from "../../../../packages/view/src/index"
+import { actsOf, type Act, type Acts } from "../../src/descriptions/acts"
+import { answersOn } from "../../src/answers"
 import { Description } from "../../src/descriptions/description"
 import { GARDEN_IN_VIEW, LiveData } from "../../src/descriptions/live"
 import { IN_THE_WINDOW, OverlaysIn } from "../../src/descriptions/place"
@@ -23,15 +27,30 @@ const homeIn = (data: Data): TendyId => {
   return home.id
 }
 
+export const recordedActs = (call: Call): { readonly acts: Acts; readonly seen: Act[] } => {
+  const seen: Act[] = []
+  const answered = actsOf(() => undefined, answersOn(call))
+  return {
+    seen,
+    acts: (act) => {
+      seen.push(act)
+      return answered(act)
+    },
+  }
+}
+
+const UNSCRIPTED = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
+
 export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
 
 export const stopShownFor = (tendy: TendyId): ReactNode => <p data-stop-seat={tendy}>Stop {tendy}</p>
 
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
-  const seen: Seen = { acts: [], said: [] }
+  const recorded = recordedActs(UNSCRIPTED)
+  const seen: Seen = { acts: recorded.seen, said: [] }
   const view = render(
     <Reached reach={WINDOW_REACH}>
-      <LiveData live={{ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: (act) => void seen.acts.push(act) }}>
+      <LiveData live={{ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: recorded.acts }}>
         <SeatsIn seats={{ talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, toast: () => null }}>
           <OverlaysIn place={IN_THE_WINDOW}>
             <OwnFrame>

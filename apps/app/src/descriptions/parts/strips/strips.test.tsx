@@ -1,17 +1,16 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { Description } from "../../description"
 import { GARDEN_IN_VIEW, LiveData } from "../../live"
-import { PressCallContext } from "../../../regions/press"
 import { WINDOW_REACH } from "../../../kit/offered"
 import { Reached } from "../../../../test-support/reach"
 import { Timed } from "../../../../test-support/descriptions/seen"
-import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { drawnLiveAt, recordedActs } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -50,11 +49,9 @@ test("Strips says nothing of automations in a garden that only inherits them", (
 test("Strips offers to change the garden's repository as presses, no card: the folder itself is the Head's", () => {
   const view = render(
     <Reached reach={WINDOW_REACH}>
-      <PressCallContext.Provider value={() => Promise.resolve({ kind: "done" } as never)}>
-        <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW, act: () => {} }}>
-          <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
-        </LiveData>
-      </PressCallContext.Provider>
+      <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW, act: recordedActs(() => Promise.resolve({ kind: "done" } as never)).acts }}>
+        <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
+      </LiveData>
     </Reached>,
     { wrapper: Timed },
   )
@@ -68,11 +65,9 @@ test("at Home, where the repository is chosen, Strips offers Change and Use the 
   const written: unknown[] = []
   const view = render(
     <Reached reach={WINDOW_REACH}>
-      <PressCallContext.Provider value={(name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))}>
-        <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: () => {} }}>
-          <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
-        </LiveData>
-      </PressCallContext.Provider>
+      <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: recordedActs((name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))).acts }}>
+        <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
+      </LiveData>
     </Reached>,
     { wrapper: Timed },
   )
@@ -86,4 +81,10 @@ test("Strips sits as one wrapping row of quiet words and presses, never a full-w
   const strips = view.container.querySelector("[data-strips]")!.className.split(" ")
   const layout = view.container.querySelector("[data-layout]")!.className
   expect([strips.includes("flex-wrap"), strips.includes("-mx-2"), layout.includes("amber"), layout.includes("rounded-pane")]).toEqual([true, false, false, false])
+})
+
+test("Strips' Use the default sends the garden's repository, emptied, as an act", async () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-juniper"))
+  await act(async () => fireEvent.click(view.getByRole("button", { name: "Use the default" })))
+  expect(seen.acts.map((one) => (one.kind === "setRepository" ? [one.garden, one.value] : one.kind))).toEqual([["t-juniper", null]])
 })

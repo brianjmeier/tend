@@ -10,7 +10,7 @@ import { stepOf, treeLines, type ListedLine } from "../../../regions/lines"
 import { RowMenu, WaitingCount } from "../../../regions/regions"
 import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live"
 import { drawn } from "../drawing"
-import { NameInPlace, sideSpot } from "../../../rename/name-in-place"
+import { NameInPlace, sideSpot } from "../../name-in-place"
 
 const NO_HOME = { words: "No garden is here yet.", id: null }
 

@@ -276,6 +276,7 @@ export type Act =
   | { readonly kind: "answer"; readonly ask: AskId; readonly replies: readonly AskReply[] }
   | { readonly kind: "dismiss"; readonly ask: AskId }
   | { readonly kind: "rename"; readonly tendy: TendyId; readonly spot: string }
+  | { readonly kind: "name"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "keepName"; readonly tendy: TendyId }
   | { readonly kind: "dropName"; readonly tendy: TendyId }
   | { readonly kind: "forget"; readonly tendy: TendyId }

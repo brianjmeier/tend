@@ -5,7 +5,7 @@ import { cleanup, render } from "@testing-library/react"
 
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
-import type { Act } from "../../../../packages/view/src/index"
+import type { Act } from "./acts"
 import { askIn, asksUnder, GARDEN_IN_VIEW, type Live, LiveData, NO_LIVE_DATA, openGarden, Reading, tendyIn } from "./live"
 import { drawnLiveAt, MOSS_GARDEN, wrenHelpsMoss } from "../../test-support/descriptions/seen-live"
 

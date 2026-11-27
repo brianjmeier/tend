@@ -1,22 +1,18 @@
-import { useContext, useState } from "react"
+import { useState } from "react"
 
-import { REPOSITORY } from "../../../../packages/protocol/src/index"
 import type { RepositoryLine as Line } from "../../../../packages/view/src/repository"
+import { asking, type Acts } from "../descriptions/acts"
 import { cx } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal"
-import { toldOf } from "../outcome"
-import { PressCallContext } from "../regions/press"
-import { FolderPicker, foldersOfGarden } from "../kit/folder-picker"
+import { FolderPicker } from "../kit/folder-picker"
 
-export function RepositoryPresses({ line }: { readonly line: Line }) {
-  const call = useContext(PressCallContext)
+export function RepositoryPresses({ line, act }: { readonly line: Line; readonly act: Acts }) {
   const [picking, setPicking] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
-  if (call === null) return null
   const write = async (value: string | null): Promise<void> => {
     setNotice(null)
-    setNotice(toldOf(await call("settings.write", { tendy: line.garden, id: REPOSITORY, path: [], value }), "The repository"))
+    setNotice(await asking(act, { kind: "setRepository", garden: line.garden, value }))
   }
   return (
     <>
@@ -38,7 +34,7 @@ export function RepositoryPresses({ line }: { readonly line: Line }) {
           title={line.title}
           value={line.value}
           takes="repository"
-          place={foldersOfGarden(call, line.garden, line.where)}
+          place={{ kind: "on", where: line.where, browse: (at) => asking(act, { kind: "browseFolders", garden: line.garden, at }) }}
           onTake={(path) => {
             setPicking(false)
             if (path !== line.value || line.back === null) void write(path)
@@ -50,9 +46,7 @@ export function RepositoryPresses({ line }: { readonly line: Line }) {
   )
 }
 
-export function RepositoryLine({ line }: { readonly line: Line }) {
-  const call = useContext(PressCallContext)
-  if (call === null) return null
+export function RepositoryLine({ line, act }: { readonly line: Line; readonly act: Acts }) {
   return (
     <div className="mx-2 mt-2 flex flex-none flex-wrap items-center gap-x-2 gap-y-1 rounded-pane border border-line bg-card py-[6px] pl-4 pr-[6px]" data-repository-line={line.garden}>
       <span className="flex-none text-meta text-muted">Repository</span>
@@ -61,7 +55,7 @@ export function RepositoryLine({ line }: { readonly line: Line }) {
       </span>
       {line.from === null ? null : <span className="flex-none text-meta text-faint">{line.from}</span>}
       <span className="flex-1" />
-      <RepositoryPresses line={line} />
+      <RepositoryPresses line={line} act={act} />
     </div>
   )
 }

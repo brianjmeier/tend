@@ -1,12 +1,13 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
-import { isRefused, isWaits, type Call, type Called } from "../../../../packages/client/src/index"
 import type { PageBody, Press } from "../../../../packages/protocol/src/index"
 import { presser, type PressedOn, type PressShown } from "../../../../packages/view/src/index"
 import { asksOf, scriptedFraming, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
 import { Press as PressButton } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
-import { PressCallContext, PressCard } from "./press"
+import { asking, type TellAnswer } from "../descriptions/acts"
+import { useActs } from "./acting"
+import { PressCard } from "./press"
 import { markOf, type PageStart, type Scripted, type StartNotes } from "./starts"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
@@ -37,15 +38,7 @@ const labelsWords = (presses: readonly Press[]): string => (presses.length === 0
 
 const notDeclared = (label: string, presses: readonly Press[]): string => `The page asked for a press "${label}", and it was drawn with ${labelsWords(presses)}: nothing was shown.`
 
-type Told = { readonly kind: "none" } | { readonly kind: "sent"; readonly words: string } | { readonly kind: "waiting"; readonly words: string; readonly waitsFor: string } | { readonly kind: "refused"; readonly why: string }
-
-const toldOf = (called: Called<"boards.tell">, words: string): Told => {
-  if (isRefused(called)) return { kind: "refused", why: called.why }
-  if (isWaits(called)) return { kind: "refused", why: `It waits until ${called.machine} can be reached, and was not sent.` }
-  if (called.kind === "refused") return { kind: "refused", why: called.refusal.why }
-  if (called.kind === "queued") return { kind: "waiting", words, waitsFor: called.condition.waitsFor }
-  return { kind: "sent", words }
-}
+type Told = { readonly kind: "none" } | TellAnswer
 
 const refusalOf = (told: Told): string | null => (told.kind === "refused" ? told.why : null)
 
@@ -79,12 +72,6 @@ function AsksArea({ children }: { readonly children: ReactNode }) {
   )
 }
 
-const useCall = (): Call => {
-  const call = useContext(PressCallContext)
-  if (call === null) throw new Error("A page's asks are sent through the call handed in at the app's root.")
-  return call
-}
-
 const useStartNotes = (): StartNotes => {
   const notes = useContext(StartNotesContext)
   if (notes === null) throw new Error("A scripted page's start notes are kept through the store handed in at the app's root.")
@@ -94,7 +81,9 @@ const useStartNotes = (): StartNotes => {
 type Shown = { readonly title: string; readonly body: Scripted; readonly nonce: string; readonly on: PressedOn; readonly tendyName: string }
 
 function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { readonly start: PageStart }) {
-  const call = useCall()
+  const act = useActs()
+  const acting = useRef(act)
+  acting.current = act
   const frame = useRef<HTMLIFrameElement>(null)
   const [noted, setNoted] = useState<{ readonly kind: "unwritten" } | { readonly kind: "written" } | { readonly kind: "unkept"; readonly why: string }>({ kind: "unwritten" })
   const settling = useRef<(() => void) | null>(null)
@@ -134,7 +123,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
       if (!body.tells) return NO_TELLS
       if (telling.current) return TELL_PENDING
       telling.current = true
-      const outcome = toldOf(await call("boards.tell", { board: on.board, region: on.region, words }).finally(() => (telling.current = false)), words)
+      const outcome = await asking(acting.current, { kind: "tellBoard", on, words }).finally(() => (telling.current = false))
       setTold(outcome)
       return refusalOf(outcome)
     }
@@ -148,7 +137,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
     }
     window.addEventListener("message", heard)
     return () => window.removeEventListener("message", heard)
-  }, [call, body, on.board, on.region])
+  }, [body, on.board, on.region])
 
   const reaches = body.presses.length > 0 || body.tells
   const cards = asked.flatMap((at) => {

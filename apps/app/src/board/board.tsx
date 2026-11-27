@@ -2,13 +2,14 @@ import { Popover } from "@base-ui/react/popover"
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { bindsSource, COMPONENTS, declaredIn, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
-import { restingPose, type Acts, type Board, type BoardRegion, type FloatingTendy, type ProposalView, type SourceView, type Talk } from "../../../../packages/view/src/index"
+import { restingPose, type Board, type BoardRegion, type FloatingTendy, type ProposalView, type SourceView, type Talk } from "../../../../packages/view/src/index"
 import { onlyOnTheBoard } from "../../../../packages/view/src/fill"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { BackPress, CARRY_SLOP, FOCUS_RING, Press } from "../kit/primitives"
 import { Acting } from "../regions/acting"
+import type { Acts } from "../descriptions/acts"
 import { RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 import { following } from "../kit/follow"
 import { useScroll } from "../transcript/scroll"
@@ -510,7 +511,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
         <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", GROUND_UNDER_HOME_BAR, arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
           {board.layout.kind === "changes" && offers.arrangeBoards ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
           {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={offers.readSettings ? onAct : null} overTalk={talksHere} />}
-          {board.repository !== null && offers.readSettings ? <RepositoryLine line={board.repository} /> : null}
+          {board.repository !== null && offers.readSettings ? <RepositoryLine line={board.repository} act={onAct} /> : null}
           <div ref={setScroller} className={placing.scroller} data-board-scroller="">
             <div ref={setContent} className={cx(placing.content, "min-h-full")} style={placing.contentStyle}>
               {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}

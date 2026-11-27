@@ -5,7 +5,8 @@ import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import { AskId, PageId, RegionId, TendyId, type Json, type PageBody, type Subject, type View } from "../../../../packages/protocol/src/index"
-import { piecesOf, type Act, type Drawing, type DrawingView } from "../../../../packages/view/src/index"
+import { piecesOf, type Drawing, type DrawingView } from "../../../../packages/view/src/index"
+import type { Act } from "../descriptions/acts"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
@@ -16,7 +17,7 @@ import { answersBodies, namedBy } from "../../test-support/pages"
 import { Reached } from "../../test-support/reach"
 import { voicesOf } from "../../test-support/voices"
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered"
-import { PressCallContext } from "./press"
+import { recordedActs } from "../../test-support/descriptions/seen-live"
 import { Acting } from "./acting"
 import { RENDERS } from "./regions"
 
@@ -187,9 +188,9 @@ const pressedWith = (view: View, script: Script) => {
   const Drawn = RENDERS.drawn
   const shown = (drawn: View) => (
     <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-      <PressCallContext.Provider value={call}>
+      <Acting.Provider value={recordedActs(call).acts}>
         <Drawn title="Plan" view={{ by: "dusk otter", maker: "dusk otter", drawing: viewed(drawn) }} />
-      </PressCallContext.Provider>
+      </Acting.Provider>
     </CommentsGiven>
   )
   const { container, rerender } = drawnWith(shown(view)).view
@@ -299,11 +300,9 @@ const drawnOnTheBoard = (view: View, acts: Act[], reach: GardenReach) => {
   return drawnWith(
     <Reached reach={reach}>
       <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-        <PressCallContext.Provider value={call}>
-          <Acting.Provider value={(act) => void acts.push(act)}>
-            <Drawn title="Plan" view={{ by: "dusk otter", maker: "dusk otter", drawing: viewed(view) }} />
-          </Acting.Provider>
-        </PressCallContext.Provider>
+        <Acting.Provider value={(act) => void acts.push(act)}>
+          <Drawn title="Plan" view={{ by: "dusk otter", maker: "dusk otter", drawing: viewed(view) }} />
+        </Acting.Provider>
       </CommentsGiven>
     </Reached>,
   ).view.container.querySelector("[data-drawn]")!
