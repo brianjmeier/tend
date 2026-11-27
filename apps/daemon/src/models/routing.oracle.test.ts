@@ -123,7 +123,7 @@ const READINGS: readonly (readonly [string, (ladder: Ladder) => Pair])[] = [
 ]
 
 describe.each(READINGS)("%s", (_, read) => {
-  test(`decides as the ladder did, on ${CASES} seeded cases (a Tendy on no rung's account warned or refused for its request aside: today it invents a route there; and one standing on a route its fence or machine no longer allows)`, () => {
+  test(`decides as 0.1.7's walk did with the fix that holds a Tendy at its reset's wake when the ladder does not return on reset, on ${CASES} seeded cases; set aside, as changed on purpose: a Tendy on no rung's account that is warned, which 0.1.7 moved to the first free rung on a hand-off ladder and the map keeps where it is, or refused for its request, where 0.1.7 invented a route; and one standing on a route its fence or machine no longer allows`, () => {
     const draw = drawing(seededRandom(SEED))
     const differ: unknown[] = []
     for (let at = 0; at < CASES && differ.length === 0; at += 1) {
@@ -152,7 +152,7 @@ const STEPS = 12
 const WALKS = 3_000
 
 describe("a ladder walked step by step as a fallback map", () => {
-  test(`decides as the ladder did on each of ${STEPS} events, over ${WALKS} seeded walks from the first rung`, () => {
+  test(`decides as 0.1.7's walk did with the reset-wake fix, on each of ${STEPS} events, over ${WALKS} seeded walks from the first rung`, () => {
     const draw = drawing(seededRandom(SEED + 1n))
     const differ: unknown[] = []
     for (let at = 0; at < WALKS && differ.length === 0; at += 1) {
