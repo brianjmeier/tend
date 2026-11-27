@@ -4,11 +4,15 @@ import { lines } from "./part"
 import { pressesIn } from "./presses"
 import { inStack } from "./said"
 
+const PRESSED = { kind: "pressed" } as const
+
+const SAID = { kind: "set", sets: "said" } as const
+
 test("each Press is read with its word and what it does, whether written as its own statement or inside another part at any depth", () => {
   const text = lines(inStack("ship", 'Card([Stack("row", [Press("Wipe it", "x", @Do("Wipe the scratch branch."))])])'), 'ship = Press("Ship it", "play", @Do("Ship the kitchen now."))')
   expect(pressesIn(text)).toEqual([
-    { word: "Ship it", what: "Ship the kitchen now." },
-    { word: "Wipe it", what: "Wipe the scratch branch." },
+    { word: "Ship it", what: "Ship the kitchen now.", act: PRESSED },
+    { word: "Wipe it", what: "Wipe the scratch branch.", act: PRESSED },
   ])
 })
 
@@ -17,7 +21,7 @@ test("a description with no Press holds none", () => {
 })
 
 test("a Press that does anything but @Do is not read as a press", () => {
-  expect(pressesIn(inStack('Press("Open", "plus", @OpenUrl("https://evil.example"))', 'Press("Run", "play", @Do("Run the suite."))'))).toEqual([{ word: "Run", what: "Run the suite." }])
+  expect(pressesIn(inStack('Press("Open", "plus", @OpenUrl("https://evil.example"))', 'Press("Run", "play", @Do("Run the suite."))'))).toEqual([{ word: "Run", what: "Run the suite.", act: PRESSED }])
 })
 
 test("every @Do a description carries is a press, whichever part carries it, named by the word of the control the person sees", () => {
@@ -34,26 +38,26 @@ test("every @Do a description carries is a press, whichever part carries it, nam
     'Comment("The box", 10, 20, [], @Do("Answer the remark on the box."))',
   )
   expect(pressesIn(text)).toEqual([
-    { word: "Let it go ahead", what: "Let Iris merge now." },
-    { word: "Keep it held", what: "Keep the merge held." },
-    { word: "Take back", what: "Take the answer back." },
-    { word: "Dismiss", what: "Let the answer stand." },
-    { word: "Close", what: "Close the menu." },
-    { word: "Rename", what: "Rename the garden." },
-    { word: "Rest it", what: "Rest the garden." },
-    { word: "Keep it", what: "Keep the garden running." },
-    { word: "Look", what: "Show a.sql." },
-    { word: "Keep a copy", what: "Save a copy of a.sql." },
-    { word: "Close", what: "Put the talk away." },
-    { word: "Close", what: "Close the ledger question." },
-    { word: "Close", what: "Close the jump box." },
-    { word: "Home", what: "Open Home." },
-    { word: "Choose a folder", what: "Use the folder chosen for code." },
-    { word: "Add", what: "Answer the remark on the box." },
+    { word: "Let it go ahead", what: "Let Iris merge now.", act: PRESSED },
+    { word: "Keep it held", what: "Keep the merge held.", act: PRESSED },
+    { word: "Take back", what: "Take the answer back.", act: PRESSED },
+    { word: "Dismiss", what: "Let the answer stand.", act: PRESSED },
+    { word: "Close", what: "Close the menu.", act: PRESSED },
+    { word: "Rename", what: "Rename the garden.", act: PRESSED },
+    { word: "Rest it", what: "Rest the garden.", act: PRESSED },
+    { word: "Keep it", what: "Keep the garden running.", act: PRESSED },
+    { word: "Look", what: "Show a.sql.", act: PRESSED },
+    { word: "Keep a copy", what: "Save a copy of a.sql.", act: PRESSED },
+    { word: "Close", what: "Put the talk away.", act: PRESSED },
+    { word: "Close", what: "Close the ledger question.", act: PRESSED },
+    { word: "Close", what: "Close the jump box.", act: PRESSED },
+    { word: "Home", what: "Open Home.", act: PRESSED },
+    { word: "Choose a folder", what: "Use the folder chosen for code.", act: PRESSED },
+    { word: "Add", what: "Answer the remark on the box.", act: SAID },
   ])
 })
 
-test("a field's action is named by the field's own label", () => {
+test("a field's action is named by the field's own label and is set, with the kind of value it sets; a folder chosen is pressed", () => {
   const text = inStack(
     'TextField("Name", "", @Do("Call the garden by the name typed."))',
     'SecretField("Key for Pi", false, @Do("Keep the key typed."))',
@@ -63,6 +67,17 @@ test("a field's action is named by the field's own label", () => {
     'Picker("Role", "", ["Builder"], @Do("Give the role picked."))',
     'ListField("Programs", [], ["Pi"], @Do("Run only on the programs picked."))',
     'KeyField("Jump", "K", @Do("Jump with the keys set."))',
+    'FolderField("Code", "", @Do("Use the folder chosen for code."))',
   )
-  expect(pressesIn(text).map((press) => press.word)).toEqual(["Name", "Key for Pi", "Budget", "Starts by itself", "Theme", "Role", "Programs", "Jump"])
+  expect(pressesIn(text).map((press) => [press.word, press.act.kind === "set" ? press.act.sets : press.act.kind])).toEqual([
+    ["Name", "words"],
+    ["Key for Pi", "secret"],
+    ["Budget", "whole number"],
+    ["Starts by itself", "on or off"],
+    ["Theme", "words"],
+    ["Role", "words"],
+    ["Programs", "list"],
+    ["Jump", "words"],
+    ["Choose a folder", "pressed"],
+  ])
 })

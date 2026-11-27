@@ -3761,7 +3761,8 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
         [{ word: "Table", what: TABLE, done: SET_SECRET }, '"Table" is set to words, and this press carries none'],
       ] as const
       const answers = await Promise.all(tries.map(([press]) => b.pressDescribed({ tendy: own, ...press })))
-      expect([answers.map((answer, at) => refusedSaying(answer, tries[at]![1])), await b.letters(own)]).toEqual([tries.map(() => ["invalid", true]), []])
+      expect(answers.map((answer, at) => refusedSaying(answer, tries[at]![1]))).toEqual(tries.map(() => ["invalid", true]))
+      expect(await b.letters(own)).toEqual([])
     })
 
     test("a secret's value never travels: a press carrying one is refused without naming it, and a secret set is told with no value", async () => {
