@@ -5,7 +5,7 @@ export const frameFor = (offered: Offered): string =>
   lines(
     'root = Stack("stack", [frame])',
     "frame = Shell([side, top, Outlet(), foot])",
-    'side = Sidebar("Gardens", [Title("Tend"), Gardens("Gardens"), sideFoot])',
+    'side = Sidebar("Gardens", [Wordmark("Tend", "leaf"), Gardens("Gardens"), sideFoot])',
     `sideFoot = Bar("foot", [Machines("line"), Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")${offered.keepAppearance ? ", Theme()" : ""}])`,
     'top = Bar("top", [Path("Where you are"), Next("Next that needs you"), Out("Out"), Jump("Jump")])',
     `foot = Bar("foot", [Tendy("on", "${offered.startTendies ? "on" : "off"}")])`,
