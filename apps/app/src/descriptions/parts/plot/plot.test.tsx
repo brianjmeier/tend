@@ -89,3 +89,9 @@ test("a call that only waits for a machine's link is a quiet line, not one that 
   const line = within(view.getByRole("article")).getByRole("button", { name: "Words to reed waits for the link to devbox" })
   expect(line.className.includes("text-waits-text")).toBe(false)
 })
+
+test("a need line carries the alert glyph in the colour that means waits on you, not a small dot", () => {
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
+  const line = within(view.getByRole("article")).getByRole("button", { name: "tidal wren asks: Cap per endpoint, or per plan?" })
+  expect([line.querySelector("[data-alert-mark]")?.className.includes("bg-waits"), line.querySelector("[data-state]")]).toEqual([true, null])
+})

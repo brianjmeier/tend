@@ -35,7 +35,7 @@ test("a Hold by a reviewer who is not here draws one plain line", () => {
 test("a Hold waits on the person, so it carries the waits mark once, and a Piece holding it adds none", () => {
   const { view } = drawnLive('root = Stack("stack", [Piece("Drop legacy charge columns", "t-moss", "Written.", "", 0, 0, [Hold("t-pale-rush", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))])])', fixture())
   const marks = [...view.container.querySelectorAll('[data-waits-mark]')]
-  expect(marks.map((mark) => [mark.textContent, mark.className.includes("text-waits-text"), mark.querySelector('[data-state="needs"]') !== null])).toEqual([["Waits for your permission", true, true]])
+  expect(marks.map((mark) => [mark.textContent, mark.className.includes("text-waits-text"), mark.querySelector('[data-alert-mark]') !== null])).toEqual([["Waits for your permission", true, true]])
 })
 
 test("each of a Hold's presses is described by the whole sentence its Tendy is told", () => {

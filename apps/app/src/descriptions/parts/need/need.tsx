@@ -1,14 +1,24 @@
 import { Need } from "../../../../../../packages/kit/src/parts/need/need"
 import { cx, Icon } from "../../../kit/icons"
 import { askIn, neededOfAsk, Reading, type Live, type Missing, type Needed } from "../../live"
-import { FOCUS_RING, StateDot } from "../../../kit/primitives"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
+
+export function AlertMark({ size }: { readonly size: number }) {
+  return (
+    <span aria-hidden="true" data-alert-mark="" className="inline-flex flex-none items-center justify-center rounded-full bg-waits text-paper" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 16 16" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+        <path d="M8 3.5v5.5M8 11.8v.4" />
+      </svg>
+    </span>
+  )
+}
 
 export function WaitsMark({ words }: { readonly words: string }) {
   return (
     <p data-waits-mark="" className="m-0 flex items-center gap-2 text-meta font-semibold text-waits-text">
-      <StateDot state="needs" size={8} className="" />
+      <AlertMark size={15} />
       {words}
     </p>
   )
@@ -27,7 +37,9 @@ export function NeedLine({ need, live }: { readonly need: Needed; readonly live:
       onClick={() => void live.act(need.open)}
     >
       {onYou ? (
-        <StateDot state="needs" size={8} className="mt-[6px]" />
+        <span className="mt-[2px] flex-none">
+          <AlertMark size={15} />
+        </span>
       ) : (
         <span className="mt-[3px] flex-none">
           <Icon name="clock" size={13} />
@@ -43,7 +55,7 @@ export function NeedBox({ need, own, live }: { readonly need: Needed; readonly o
   return (
     <div data-stop="" data-need={need.on} tabIndex={0} className={cx("relative z-[1] flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press px-2.5 py-2 text-ui text-ink", onYou ? "bg-waits-wash" : "bg-paper-deep", FOCUS_RING)}>
       {onYou ? (
-        <StateDot state="needs" size={8} className="" />
+        <AlertMark size={15} />
       ) : (
         <span className="flex-none text-muted">
           <Icon name="clock" size={13} />

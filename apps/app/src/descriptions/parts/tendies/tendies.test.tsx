@@ -60,3 +60,9 @@ test("a garden with no Tendy working in it says so", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), TendyId.spelled("t-reed"))
   expect(view.getByText("No Tendy works here yet.")).toBeTruthy()
 })
+
+test("a card's need box carries the alert glyph, not a small dot", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const box = view.getAllByRole("article")[0]!.querySelector("[data-need]")!
+  expect([box.querySelector("[data-alert-mark]") !== null, box.querySelector("[data-state]")]).toEqual([true, null])
+})
