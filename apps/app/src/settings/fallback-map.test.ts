@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { CardId, LadderName, mapOfLadder, ModelId, ProgramName, REST, samePicked, type Json, type Line, type Picked } from "../../../../packages/protocol/src/index"
-import { addCard, addLine, cameWords, cardsInOrder, freeSpot, lineAt, linesOf, mapOfItem, offeredTargets, removeCard, removeLine, retimed, shownPlace, tidy, withLine, type ShownMap } from "./fallback-map"
+import { CardId, isBack, LadderName, mapOfLadder, ModelId, ProgramName, REST, samePicked, type Json, type Line, type Picked } from "../../../../packages/protocol/src/index"
+import { addCard, addLine, cardsInOrder, conditionsBetween, freeSpot, lineAt, linesOf, mapOfItem, offeredTargets, pruned, removeCard, removeLine, retimed, shownPlace, tidy, withLine, type ShownMap } from "./fallback-map"
 
 const route = (program: string, model: string | null): Picked => ({ program: ProgramName.spelled(program), credential: { kind: "own" }, model: model === null ? null : ModelId.spelled(model), effort: null })
 const id = (one: string): CardId => CardId.spelled(one)
-const line = (from: string, on: Line["on"], to: string): Line => ({ from: id(from), on, to: id(to), back: "whenFree" })
+const line = (from: string, on: Line["on"], to: string): Line => ({ from: id(from), on, to: id(to) })
 const card = (one: string, x: number, y: number) => ({ id: id(one), route: route("pi", one), at: { x, y } })
 
 const BRANCHING: ShownMap = {
@@ -31,15 +31,15 @@ describe("a map's cards", () => {
     expect(cardsInOrder(loose).map((one) => String(one.id))).toEqual(["a", "b", "c", "d"])
   })
 
-  test("each say their lines in words, which is tried first on one condition, and how the Tendy comes back", () => {
-    const twice = { ...BRANCHING, lines: [...BRANCHING.lines, line("a", "rate-limited", "c")] }
+  test("each say their lines in words, which is tried first on one condition, and a line back as going back to its card", () => {
+    const twice = { ...BRANCHING, lines: [...BRANCHING.lines, line("a", "rate-limited", "c"), line("b", "free-again", "a"), line("c", "next-message", "a")] }
     const named = (picked: Picked): string => `pi ${picked.model}`
     expect(linesOf(twice, id("a")).map((one) => one.words(named))).toEqual([
-      "Too many requests (429), tried first, goes to pi b; comes back when it frees",
-      "Out of usage goes to pi c; comes back when it frees",
-      "Too many requests (429), tried second, goes to pi c; comes back when it frees",
+      "Too many requests (429), tried first, goes to pi b",
+      "Out of usage goes to pi c",
+      "Too many requests (429), tried second, goes to pi c",
     ])
-    expect(cameWords("nextMessage")).toBe("back on the next message")
+    expect([...linesOf(twice, id("b")), ...linesOf(twice, id("c"))].map((one) => one.words(named))).toEqual(["Back to pi a when it is free again", "Back to pi a after the next message"])
   })
 })
 
@@ -61,9 +61,23 @@ describe("a map changed", () => {
     const more = addLine(BRANCHING, line("a", "rate-limited", "c"))
     expect(more.lines.map((one) => `${one.on} ${one.to}`)).toEqual(["rate-limited b", "spent c", "rate-limited c"])
     expect(retimed(more, 2, -1).lines.map((one) => `${one.on} ${one.to}`)).toEqual(["rate-limited c", "spent c", "rate-limited b"])
-    expect(withLine(more, 1, { ...lineAt(more, 1), back: "stays" }).lines[1]!.back).toBe("stays")
+    expect(withLine(more, 1, { ...lineAt(more, 1), on: "overloaded" }).lines[1]!.on).toBe("overloaded")
     expect(removeLine(more, 0).lines).toHaveLength(2)
     expect(offeredTargets(BRANCHING, id("a"), "rate-limited").map((one) => String(one.id))).toEqual(["c"])
+  })
+
+  test("a line back is offered only up to a card passed on the way there, on another account, and a line's condition only as one the map takes", () => {
+    const other = { ...BRANCHING, cards: BRANCHING.cards.map((one) => (one.id === id("a") ? { ...one, route: route("claude", "a") } : one)) }
+    expect([offeredTargets(other, id("b"), "free-again"), offeredTargets(other, id("a"), "free-again"), offeredTargets(BRANCHING, id("b"), "free-again"), offeredTargets(BRANCHING, id("b"), "next-message")].map((cards) => cards.map((one) => String(one.id)))).toEqual([["a"], [], [], ["a"]])
+    const back = addLine(other, line("b", "next-message", "a"))
+    expect([conditionsBetween(back, 2).filter(isBack), conditionsBetween(back, 0).filter(isBack)]).toEqual([["free-again", "next-message"], []])
+  })
+
+  test("a line back that no longer goes up the map is taken out when the map is written, and said", () => {
+    const other = { ...BRANCHING, cards: BRANCHING.cards.map((one) => (one.id === id("a") ? { ...one, route: route("claude", "a") } : one)) }
+    const back = addLine(other, line("b", "free-again", "a"))
+    expect(pruned(back)).toEqual({ map: back, removed: [] })
+    expect(pruned(removeLine(back, 0))).toEqual({ map: { ...removeLine(back, 0), lines: [line("a", "spent", "c")] }, removed: [line("b", "free-again", "a")] })
   })
 })
 
