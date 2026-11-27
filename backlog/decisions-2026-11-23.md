@@ -703,6 +703,86 @@ new kind's mark until it restarts. Where a program is named inside a
 sentence (the limit line, the commands menu's foot, a refusal) there is no
 mark.
 
+## The kit, and gardens drawn from a description (26 and 27 November)
+
+Yours, not mine, and so not in the table: gardens are described in OpenUI
+Lang and drawn by its React renderer; the app keeps its own typefaces; the
+work ran in parallel lanes joined by rebase; every action carries a clear,
+whole message to its Tendy, shown in the window and never cut short. You
+said "Build!", so the rest below are choices I took to keep moving.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| K1 | A description is literal: parts, text, numbers, yes/no, lists, references to other statements, and the kit's one action. Variables, queries, conditions and expressions are refused. | OpenUI's whole language, which can compute and can call tools from the page. | The first review showed the check passing computed values that then drew nothing. A literal text can be checked whole by the daemon and cannot run anything in your window. | Loosen `packages/kit`'s check; each part would then need to handle values that change. |
+| K2 | A description is refused whole when it is over 131,072 characters, 500 statements, 2,000 parts, 32 parts deep or 64 brackets deep. | No limits. | A runaway Tendy should get a refusal, not freeze your window. The numbers are far above any garden drawn so far. | Five constants in `packages/kit`. |
+| K3 | A part's arguments are required and in a fixed order, and a part may only gain arguments at the end. A test holds each part to its recorded history. | Optional arguments and defaults. | OpenUI Lang reads arguments by position, so a stored description breaks if an argument moves. | None cheap: this follows from the language you ruled. |
+| K4 | A stored description that an updated kit no longer reads is not migrated. It shows what is wrong with it, and its Tendy rewrites it. | A migration for every change to a part. | A Tendy can rewrite its garden in one call; migrations for 47 parts are code nobody would exercise. | Write migrations keyed on the kit version, which is stored with each description. |
+| K5 | A part adapts to the room its own container gives it. A description never mentions width. | Parts that adapt to the window. | The same part sits in a wide garden, a narrow column and the phone. Neither OpenUI nor A2UI does this for you. | Per part. |
+| K6 | Live things (a Tendy, a question, a machine, a hold) are Tend's own parts that name an id. The page reads the rest live, through one seam. | The description holding a copy of the data, or a query the page runs. | A copy goes stale; a query is the logic K1 refuses. | `apps/app/src/descriptions/live.tsx`. |
+| K7 | Tend's own parts are built from the generic ones (a Plot is a Card holding a Title, lines and a press). | Each drawn by hand. | One look for a card, a press and a badge everywhere. | Per part. |
+| K8 | A covering part (Overlay, Sheet, Confirm, Menu, Toast) is open while it is in the description. | An "open" argument a Tendy flips. | A Tendy opens a thing by writing it and closes it by taking it out; there is no second state to disagree with the text. | Would need parts to hold state the daemon cannot see. |
+| K9 | Each kind of field is its own part (text, secret, number, switch, choice, picker, list, folder, key, read-only). | One Field part with a kind. | With required arguments (K3), one part with a kind would carry arguments that mean nothing for most kinds. | Add a part. |
+| K10 | A part's own buttons carry words the kit fixes ("Close", "Keep it", "Let it go ahead"). | The Tendy writing every word. | They are the part's own controls and should read the same in every garden. | Each part declares them in `packages/kit`, one word per action, so the daemon says the same word the window shows (K18). |
+| K11 | A Plot and a Piece carry an explicit "Step in" press. | The whole card being one press. | A card that is one press cannot also hold the presses inside it (a hold's two buttons, a tie). | Per part. |
+| K12 | Only a garden's own Tendy writes or reads its description, in its own call. A press is taken only from your own machine. A refused description changes nothing: the garden keeps showing what it did. | A supervisor or a toolkit writing another garden. | It matches who may draw a garden today. | `packages/tend/src/tend.ts`, one place. |
+| K13 | The SDK that Tend puts in your folder does not hold the kit. A toolkit's test there runs in a fake garden that refuses every description and says why. | Putting the kit in your folder, which adds about 9.5 MB and 970 files of outside code (zod, OpenUI's parser, its telemetry dependency). | The whole suite showed a toolkit in your folder no longer type-checked. Tests inside the repository still run the real kit. | Add the kit and its two libraries to the list in `apps/pack/src/index.ts`. |
+| K14 | OpenUI's parser may be imported by one file in the kit and by the app's drawing code, and nowhere else. A check holds the repository to it. | Any module reading OpenUI's shapes. | Five places read them in four different ways, and one of them was wrong (K15). | `tooling/check-boundaries.ts`. |
+| K15 | A press on any part reaches its Tendy. | Only a press on a Press part doing so, which is what the first build did. | A test showed the daemon refusing a hold's and a confirm's buttons. | None wanted. |
+| K16 | OpenUI's developer tools, which load from a CDN in any build not marked production, are replaced by an empty stand-in, and a build check refuses a page that names that CDN. Its install-time telemetry is switched off, and its install script is not run. | Leaving the library's defaults. | The window loads nothing from the network. | `apps/app/vite.config.ts`, `tooling/check-built.ts`, `.env`. |
+| K17 | The kit page ("Every part of the kit", from Settings, Appearance) is in the app as a tab, drawn from each part's own sample. | Keeping it to `bun run dev:kit`. | It is how you and I look at every part in the real window. It is yours to keep or drop: see below. | Remove the tab's wiring; the page still runs from `dev:kit`. |
+| K18 | An action holds the whole sentence its Tendy is told: `@Do("Let reed run the migration of the charges table now.")`. A press tells the Tendy the word you saw and that sentence, whole: `The person pressed "Let it go ahead" in your garden: Let reed run the migration of the charges table now.` An action with no words is refused by the check. | A code word such as `lift-migration`, and the part's first text as the word, which is what the first build told. | Your ruling of 27 November. | `packages/tend/src/describe.ts` holds the wording. |
+| K19 | A press on the wire names the word and the sentence, says whether the control was pressed or set, and the daemon tells the Tendy only a pair the kept description really holds. | The sentence alone. | Two controls that share a sentence stay apart, and a page cannot make up a word. | `packages/protocol/src/described.ts`. |
+| K20 | The control keeps its short word. The whole sentence shows in the app's tooltip when you rest on the control or reach it from the keyboard, and a screen reader is told it as the control's description. | The sentence always written beside each button. | A garden with many presses stays readable. It is yours to turn the other way: see below. | `PressButton` and `useActing`, one place. |
+| K21 | Nothing in a part is cut: words, names and menu rows wrap. A check in the seal bed draws every part at 360 and 200 px in a real WebKit window and fails on any control wider than its box or any cut text. Tooltips everywhere in the app now wrap at 320 px, and rows of the app's menus wrap. | Ellipses, which the first build used in seven places. | Your ruling. The two shared pieces changed because the parts are built on them. | Per part; the check is `bun run test:seal`. |
+| K22 | What you set in a field reaches the Tendy whole, in plain words for each kind: `The person set "Table" to "charges" in your garden: …`, `turned "Starts work by itself" on`, `set "Retries" to 3`, `set "Reviewers" to "reed", "moss" and "iris"`, `emptied "Table"`, `wrote "Yes, tonight" and pressed "Add"`. A value of the wrong kind, one over 131,072 characters, or a Choice's or Picker's value that is not one of the options its description gives, is refused in plain words and the Tendy is told nothing. | Telling the Tendy only that a field was pressed, which is what the first build did. | A field told without its value is not a clear message. | `packages/tend/src/describe.ts` and each part's `controls`. |
+| K23 | A secret's value never leaves the page. The Tendy is told `The person set "Key for Codex" in your garden, and its value is kept from you: …`. The kit declares it, so the page cannot send one, and the daemon refuses a value sent anyway without quoting it. | Sending it like any other value. | A secret in a Tendy's prompt is in its transcript, its provider's logs and its memory. | None wanted. Nothing stores the secret yet either: that comes with the slice that wires a secret field to where secrets are kept. |
+| K24 | Descriptions travel in a list of their own on the stream, sent when one is written. | Inside each Tendy's item, which is sent again on every change of its state, several times a turn. | At the size limit that was about a megabyte per turn per Tendy to the window, the phone relay and linked machines. Moved now so the wire changes once. | `packages/protocol`, `packages/view`, the daemon's stream. |
+| K25 | The description is the only truth for a field's value. What you typed and have not sent stays while the field is the same field. What you sent shows as yours only until the next description arrives, then the field shows what that description gives. A place that now holds a different field starts fresh. | Each field remembering what you last did. | A reviewer found a refused change staying on screen in seven fields, and a secret typed for one field that could be saved under another. | `useField` and `drawn()`, one place. |
+
+### Waiting on you
+
+- **How a press's sentence shows before you press** (K20): on rest or
+  focus, as built, or always beside each button.
+- **The wording of a set** (K22). The sentences are mine and the builder's.
+- **A Menu and a Combobox close with no visible "Close" control**, so the
+  sentence their closing tells the Tendy cannot be seen first. Give them a
+  visible close press, or tell the Tendy nothing when they close.
+- **Moving through a Combobox with the arrow keys shows no tooltip** (resting
+  the pointer does, and a screen reader is told). Show the sentence under
+  the highlighted row, or leave it.
+- **A folder field's word is its button, "Choose a folder"**, not its label.
+- **The kit page as a tab in the app you install** (K17), or only for
+  development.
+- **An answered question cannot be undone**: the daemon refuses every undo.
+- **No call lets you lift or keep a Safety hold** from a garden. The Hold
+  part is drawn and its buttons tell the Tendy, but nothing acts on Safety.
+- **The phone cannot press a description**: a press is taken only from your
+  own machine (K12).
+- **Whether a Decision keeps showing "Answered"** after the question is gone.
+- **A Need in dark sits on a dark red wash.** It is the "waits on you"
+  colour, but it reads close to an error.
+- The designer's nine questions in the prototype's report and its three own
+  ideas, none of which I took.
+
+### Known and left
+
+- The page checks each part about three times per render, and a write reads
+  the text four times. Harmless on the kit page; the slice that draws a live
+  garden takes it.
+- After the kit's version first moves, a press is still found in a
+  description written against the older kit.
+- The Combobox copies most of the app's palette, the kit's press sits beside
+  the app's older one (84 uses), and closing an overlay is written more than
+  once.
+- A folder field is told as a press, not as a set with the folder.
+
+### Not built yet
+
+The frame (shell, sidebar, head, path, tree), talk (transcript, composer,
+the Tendy bar), and Home and a lead's garden drawn from a description in the
+running app: the app does not yet read a garden's description or send a
+press. Then the old way of drawing a garden is retired.
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when
