@@ -14,7 +14,7 @@ export type ReviewerPlace = { readonly served: (garden: TendyId) => Promise<Pick
 
 const READING: Picks = { kind: "reading" }
 
-const noneStartsWords = (name: string): string => `No reviewer can start for ${name}, so every call Safety judges is refused. Choose what the reviewer runs on, or let every call through.`
+const offWords = (name: string): string => `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`
 
 export function SafetyRow({ listed, state, place, row }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly row: (below: ReactNode) => ReactNode }) {
   const garden = place.here.kind === "chosen" ? place.here.at : null
@@ -41,7 +41,7 @@ export function SafetyRow({ listed, state, place, row }: { readonly listed: List
   return row(
     none ? (
       <div data-reviewer-missing="" className="flex flex-col gap-2 pb-2">
-        <p className="m-0 text-meta text-red">{noneStartsWords(place.name)}</p>
+        <p className="m-0 text-meta text-amber">{offWords(place.name)}</p>
         <ReviewerPick picks={picks} host={{ now: place.now, viewer: place.viewer, recents: place.recents }} chosen={null} onChoose={(picked) => void keep(picked)} />
       </div>
     ) : null,
