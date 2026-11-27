@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
-import { KIT } from "../../../../packages/kit/src/kit"
+import { KIT } from "../../../../packages/kit/src/index"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import { Description, type Pressed } from "../../../../apps/app/src/descriptions/description"
 import { LiveData } from "../../../../apps/app/src/descriptions/live"

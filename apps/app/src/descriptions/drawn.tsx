@@ -1,7 +1,6 @@
 import { createLibrary } from "@openuidev/react-lang"
 
-import { Do, KIT_ROOT } from "../../../../packages/kit/src/index"
-import type { PartName } from "../../../../packages/kit/src/kit"
+import { Do, KIT_ROOT, type PartName } from "../../../../packages/kit/src/index"
 import { DrawnBadge } from "./parts/badge/badge"
 import { DrawnBanner } from "./parts/banner/banner"
 import { DrawnBoard } from "./parts/board/board"

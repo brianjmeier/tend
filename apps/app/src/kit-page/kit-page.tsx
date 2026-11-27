@@ -1,8 +1,6 @@
 import { useId, useMemo, useState } from "react"
 
-import { KIT_DESCRIBER, KIT_VERSION } from "../../../../packages/kit/src/index"
-import { KIT } from "../../../../packages/kit/src/kit"
-import type { Part } from "../../../../packages/kit/src/part"
+import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import type { Act } from "../../../../packages/view/src/index"
