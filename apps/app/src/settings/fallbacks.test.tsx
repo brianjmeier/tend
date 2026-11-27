@@ -718,6 +718,21 @@ describe("no words cover a card's words or each other", () => {
     expect([label.style.width, label.style.height]).toEqual(["168px", "66px"])
   })
 
+  test("Move… draws the card where Enter writes it, even where rows stretch for their words", async () => {
+    const { writes } = await hosted(TEN)
+    const row = mapRow("accounts", "dense")
+    const topOf = (id: string): number => Number.parseFloat((row.querySelector(`[data-card-at="${id}"]`) as HTMLElement).style.top)
+    const before = topOf("c2")
+    const name = (row.querySelector('[data-card-at="c2"] [aria-describedby]') as HTMLElement).getAttribute("aria-label")!
+    await fromMenu(card(row, name), "Move…")
+    const moving = within(row).getByRole("application", { name: `Moving ${name}` })
+    await act(async () => void fireEvent.keyDown(moving, { key: "ArrowDown", shiftKey: false }))
+    const drawn = topOf("c2")
+    await act(async () => void fireEvent.keyDown(moving, { key: "Enter" }))
+    const written = (last(writes)[0]!["cards"] as readonly { readonly id: string; readonly at: { readonly y: number } }[]).find((one) => one.id === "c2")!.at.y
+    expect([drawn - before, written]).toEqual([8, 8])
+  })
+
   test("at 380 the same map is sentences under each card, none drawn over another", async () => {
     hostedWith(kept(TEN), null, sized({ ...AS_ESTIMATED, wide: 380 }))
     await waitFor(() => expect(mapRow("accounts", "dense")).not.toBeNull())
