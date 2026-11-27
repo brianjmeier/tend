@@ -3,8 +3,11 @@ import { describe, expect, test } from "bun:test"
 import type { Answer, Ask, Json, TendyId } from "../../../../packages/protocol/src/index"
 import { doneAll } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
+import type { Tend } from "../../../../packages/tend/src/tend"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
 import safetyRules from "../../../../toolkits/safety-rules/index"
+import safetyReviewer from "../../../../roles/safety-reviewer/index"
+import { POLL_MS, WAIT_MS } from "../../../../toolkits/safety-rules/review"
 import { safetyDaemon } from "../runtime/test-support/bench"
 
 const SHELF = defineToolkit({
@@ -12,7 +15,10 @@ const SHELF = defineToolkit({
   name: "Shelf",
   settings: [],
   secrets: [],
-  tools: { put: { says: "Puts one item on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ put: input.item }) } },
+  tools: {
+    put: { says: "Puts one item on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ put: input.item }) },
+    take: { says: "Takes one item off the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ taken: input.item }) },
+  },
   listens: [],
   publishes: {},
   base: false,
@@ -22,7 +28,7 @@ const SHELF = defineToolkit({
   ended: async () => {},
 })
 
-const BUILDER = defineRole({ id: "builder", tools: ["shelf.put", "safety-rules.decisions"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const BUILDER = defineRole({ id: "builder", tools: ["shelf.put", "shelf.take", "safety-rules.decisions"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const TIERS = { allow: [], deny: [], check: [], denyAbsolute: [] }
 
@@ -31,7 +37,7 @@ const RULES = { bash: TIERS, tend: { edit: TIERS, read: TIERS, mcp: TIERS, web: 
 const ANSWERS = ["Allow once", "Always allow", "Refuse"]
 
 const planted = async () => {
-  const b = await safetyDaemon([safetyRules, SHELF], [BUILDER])
+  const b = await safetyDaemon([safetyRules, SHELF], [BUILDER, safetyReviewer])
   b.choose("safety-rules.rules", RULES)
   b.env.set("HOME", "/Users/person")
   const tend = await b.wear("builder")
@@ -39,6 +45,20 @@ const planted = async () => {
   const tendy: TendyId = tend.caller.who.tendy
   const name = tend.roster().entries.find((entry) => entry.id === tendy)?.name ?? ""
   return { b, tend, tendy, name }
+}
+
+const asksOn = async (b: Awaited<ReturnType<typeof planted>>["b"]): Promise<readonly Ask[]> => {
+  await b.acted()
+  return b.asks()
+}
+
+const unreviewed = async (b: Awaited<ReturnType<typeof planted>>["b"], tend: Tend, item: string): Promise<Answer | null> => {
+  const seen: { answer: Answer | null } = { answer: null }
+  void tend.call("shelf.take", { item }).then((answer) => {
+    seen.answer = answer
+  })
+  for (let waited = 0; waited <= WAIT_MS + POLL_MS && seen.answer === null; waited += POLL_MS) await b.advance(POLL_MS)
+  return seen.answer
 }
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
@@ -53,7 +73,7 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
   test("its one line names the call and that Safety refused it, and its words carry the whole call and Safety's reason, answered with allow once, always allow or refuse", async () => {
     const { b, tend, tendy, name } = await planted()
     const put = await tend.call("shelf.put", { item: "jam" })
-    expect([kindOf(put), b.asks().map(said)]).toEqual([
+    expect([kindOf(put), (await asksOn(b)).map(said)]).toEqual([
       "denied",
       [
         {
@@ -69,15 +89,15 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     const { b, tend } = await planted()
     await tend.call("shelf.put", { item: "jam" })
     await tend.call("shelf.put", { item: "jam" })
-    const once = b.asks().length
+    const once = (await asksOn(b)).length
     await tend.call("shelf.put", { item: "fig" })
-    expect([once, b.asks().length]).toEqual([1, 2])
+    expect([once, (await asksOn(b)).length]).toEqual([1, 2])
   })
 
   test("Allow once lets that call run once more exactly as made, tells the Tendy, and the next identical call is judged again", async () => {
     const { b, tend, tendy } = await planted()
     await tend.call("shelf.put", { item: "jam" })
-    const [ask] = b.asks()
+    const [ask] = await asksOn(b)
     const answered = await b.answer(ask!.id, "Allow once")
     const again = await tend.call("shelf.put", { item: "jam" })
     const third = await tend.call("shelf.put", { item: "jam" })
@@ -87,29 +107,37 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
 
   test("Always allow keeps that exact call as the person's decision in Safety's settings, then lets it run, and it runs again after", async () => {
     const { b, tend } = await planted()
-    await tend.call("shelf.put", { item: "jam" })
-    const [ask] = b.asks()
+    const refused = await unreviewed(b, tend, "jam")
+    const [ask] = await asksOn(b)
     const answered = await b.answer(ask!.id, "Always allow")
     const decisions = decisionsOf(await tend.call("safety-rules.decisions", {})) as readonly { readonly grants: Json; readonly role: Json }[]
-    const again = [await tend.call("shelf.put", { item: "jam" }), await tend.call("shelf.put", { item: "jam" })]
-    expect([kindOf(answered), decisions.map((one) => [one.grants, one.role]), again.map(kindOf), b.asks()]).toEqual(["done", [[{ kind: "allow", on: "tool", pattern: 'shelf.put {"item":"jam"}' }, null]], ["done", "done"], []])
+    const again = [await tend.call("shelf.take", { item: "jam" }), await tend.call("shelf.take", { item: "jam" })]
+    expect([refused === null ? null : kindOf(refused), kindOf(answered), decisions.map((one) => [one.grants, one.role]), again.map(kindOf), await asksOn(b)]).toEqual(["denied", "done", [[{ kind: "allow", on: "tool", pattern: 'shelf.take {"item":"jam"}' }, null]], ["done", "done"], []])
+  })
+
+  test("Always allow is refused, saying why, for a call a rule denies, since a decision does not outweigh a deny: nothing is kept and the ask still waits", async () => {
+    const { b, tend } = await planted()
+    await tend.call("shelf.put", { item: "jam" })
+    const [ask] = await asksOn(b)
+    const answered = await b.answer(ask!.id, "Always allow")
+    expect([kindOf(answered), whyOf(answered), decisionsOf(await tend.call("safety-rules.decisions", {})), (await asksOn(b)).map((one) => one.id)]).toEqual(["invalid", "A decision cannot let this exact call through (Matched shelf.put *), so nothing was kept. Allow it once instead.", [], [ask!.id]])
   })
 
   test("Always allow is refused, saying why, when the call's words would read as a pattern: nothing is kept and the ask still waits", async () => {
     const { b, tend } = await planted()
     await tend.call("shelf.put", { item: "j*m" })
-    const [ask] = b.asks()
+    const [ask] = await asksOn(b)
     const answered = await b.answer(ask!.id, "Always allow")
     const again = await tend.call("shelf.put", { item: "j*m" })
-    expect([kindOf(answered), whyOf(answered).includes("would read as a pattern"), decisionsOf(await tend.call("safety-rules.decisions", {})), b.asks().map((one) => one.id), kindOf(again)]).toEqual(["invalid", true, [], [ask!.id], "denied"])
+    expect([kindOf(answered), whyOf(answered).includes("would read as a pattern"), decisionsOf(await tend.call("safety-rules.decisions", {})), (await asksOn(b)).map((one) => one.id), kindOf(again)]).toEqual(["invalid", true, [], [ask!.id], "denied"])
   })
 
   test("Refuse answers the ask and leaves the refusal as it was", async () => {
     const { b, tend } = await planted()
     await tend.call("shelf.put", { item: "jam" })
-    const [ask] = b.asks()
+    const [ask] = await asksOn(b)
     const answered = await b.answer(ask!.id, "Refuse")
     const again = await tend.call("shelf.put", { item: "jam" })
-    expect([kindOf(answered), b.asks(), kindOf(again), decisionsOf(await tend.call("safety-rules.decisions", {}))]).toEqual(["done", [], "denied", []])
+    expect([kindOf(answered), (await asksOn(b)), kindOf(again), decisionsOf(await tend.call("safety-rules.decisions", {}))]).toEqual(["done", [], "denied", []])
   })
 })
