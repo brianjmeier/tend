@@ -59,6 +59,13 @@ describe("a description drawn with the kit", () => {
     expect(document.querySelector("[data-problems]")).toBeNull()
   })
 
+  test("the list of problems sits on the card surface, not a red wash, under a red heading with a glyph beside it", () => {
+    const view = drawnFrom('root = Stack("stack", [Gauge("x")])')
+    const box = view.getByRole("region", { name: "One thing in this description is not drawn as written" })
+    const heading = within(box).getByRole("heading")
+    expect([box.className.split(" ").includes("bg-card"), box.className.includes("bg-red-wash"), heading.className.split(" ").includes("text-red"), heading.querySelector("svg[aria-hidden='true']") !== null]).toEqual([true, false, true, true])
+  })
+
   test("a description refused as a whole is not drawn, and says why", () => {
     const fanned = lines('root = Stack("stack", [s0])', ...Array.from({ length: 10 }, (_, at) => `s${at} = Stack("row", [s${at + 1}, s${at + 1}, s${at + 1}, s${at + 1}])`), 's10 = Text("x")')
     const view = drawnFrom(fanned)
