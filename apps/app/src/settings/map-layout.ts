@@ -254,7 +254,7 @@ const bandsOf = (cards: readonly LaidCard[], tall: Measured["tall"]): Bands => {
 }
 
 const offsetOf = (bands: Bands, extra: readonly number[]) => (y: number): number =>
-  bands.ys.slice(1).reduce((sum, band, at) => (band <= y ? sum + Math.max(0, bands.tallest[at]! - CARD_HEIGHT) + (extra[at] ?? 0) : sum), 0)
+  bands.ys.slice(1).reduce((sum, band, at) => (band <= y ? sum + bands.tallest[at]! - CARD_HEIGHT + (extra[at] ?? 0) : sum), 0)
 
 const pass = (cards: readonly LaidCard[], lines: readonly LaidLine[], restores: readonly LaidRestore[], wide: number, held: Held, extra: readonly number[], measured: Measured): Pass => {
   const offset = offsetOf(bandsOf(cards, measured.tall), extra)

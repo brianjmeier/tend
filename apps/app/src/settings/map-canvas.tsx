@@ -137,7 +137,7 @@ const UNMEASURED: Sizes = { cards: new Map(), words: new Map() }
 
 const NO_SIZE: Size = { width: 0, height: 0 }
 
-const measuredOf = (sizes: Sizes): Measured => ({ tall: (id) => Math.max(CARD_HEIGHT, sizes.cards.get(id) ?? CARD_HEIGHT), words: (text) => sizes.words.get(text) ?? NO_SIZE })
+const measuredOf = (sizes: Sizes): Measured => ({ tall: (id) => sizes.cards.get(id) ?? CARD_HEIGHT, words: (text) => sizes.words.get(text) ?? NO_SIZE })
 
 const sizesIn = (frame: HTMLElement, measure: Measure): Sizes => ({
   cards: new Map([...frame.querySelectorAll<HTMLElement>("[data-card-at]")].map((one) => [one.getAttribute("data-card-at") as CardId, measure.size(one).height])),
@@ -232,7 +232,7 @@ function MapCanvas({ drawing, width, acts, measure, onGutters }: { readonly draw
         {drawing.cards.map((card) => {
           const at = shownAt(card)
           return (
-            <div key={card.id} data-card-at={card.id} className="absolute [&>button]:min-h-26 [&>div]:min-h-26" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
+            <div key={card.id} data-card-at={card.id} className="absolute" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
               {moving !== null && moving.card.id === card.id ? (
                 <MovingCard
                   moving={moving}
