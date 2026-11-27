@@ -181,9 +181,9 @@ function MapCanvas({ drawing, width, acts, measure, onGutters }: { readonly draw
   const measured = measuredOf(sizes)
   const shape = JSON.stringify([keptCards, laidLines, restores, width, [...sizes.cards], [...sizes.words]])
   const extra = useMemo(() => stretchOf(keptCards, laidLines, restores, width, measured), [shape])
-  const gutters = JSON.stringify([...guttersOf(restores, measured)])
-  useEffect(() => onGutters(new Map(JSON.parse(gutters))), [gutters, onGutters])
-  const still = layout(keptCards, laidLines, restores, width, null, extra, measured)
+  const gutters = useMemo(() => guttersOf(restores, measured), [shape])
+  useEffect(() => onGutters(gutters), [gutters, onGutters])
+  const still = useMemo(() => layout(keptCards, laidLines, restores, width, null, extra, measured), [shape])
   const shownOf = (card: CanvasCard): Place => still.cards.get(card.id) ?? card.at
   const { carry, lift } = useCarry(shownOf, (card, at) => acts?.place(card.id, at))
   const held = heldOf(carry, moving, shownOf)
