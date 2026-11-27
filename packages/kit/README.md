@@ -25,7 +25,9 @@ Say the part is `Gauge`.
      Press's word, a Confirm's yes). A control the person sets rather than
      presses says the kind of value it sets: `sets(namedBy("name"), "words")`,
      with `"words"`, `"whole number"`, `"on or off"`, `"list"`, `"said"`
-     (words written, then a press) or `"secret"`. A field is named by its
+     (words written, then a press) or `"secret"`. A field whose value must be
+     one of its options says where they are: `oneOf(namedBy("name"), "options")`,
+     and the daemon refuses a value that is not one of them. A field is named by its
      label. A part with no action has `controls: {}`. The daemon tells a Tendy
      this word, and the drawing shows it; neither keeps a copy.
    - What the Tendy is told, word for word:
@@ -34,6 +36,7 @@ Say the part is `Gauge`.
      | --- | --- |
      | a press | `The person pressed "Ship it" in your garden: Ship the kitchen now.` |
      | words | `The person set "Table" to "charges" in your garden: Use this table for the migration.` |
+     | one of | `The person set "Theme" to "Dark" in your garden: Use the theme the person chose.` |
      | words, emptied | `The person emptied "Table" in your garden: Use this table for the migration.` |
      | whole number | `The person set "Retries" to 3 in your garden: Retry the migration this many times.` |
      | on or off | `The person turned "Starts work by itself" off in your garden: Start work by yourself, or wait to be asked.` |

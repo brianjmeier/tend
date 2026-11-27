@@ -19,7 +19,7 @@ const pressesOf = (placed: Placed): readonly Pressable[] => {
   if (part === undefined) return []
   return actionsOf(part).flatMap((key) => {
     const word = wordOf(part, placed.props, key)
-    return word === null ? [] : doesOf(placed.props[key]).map((what) => ({ word, what, act: actOf(part, key) }))
+    return word === null ? [] : doesOf(placed.props[key]).map((what) => ({ word, what, act: actOf(part, placed.props, key) }))
   })
 }
 

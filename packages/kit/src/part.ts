@@ -10,7 +10,9 @@ export type Sample = { readonly text: string; readonly narrow: boolean }
 
 type Word<K extends string> = { readonly kind: "shown"; readonly word: string } | { readonly kind: "named by"; readonly prop: K }
 
-export type Control<K extends string = string> = { readonly word: Word<K>; readonly act: Act }
+type Declared = Exclude<Act, { readonly sets: "one of" }> | { readonly kind: "set"; readonly sets: "one of"; readonly from: string }
+
+export type Control<K extends string = string> = { readonly word: Word<K>; readonly act: Declared }
 
 const PRESSED: Act = { kind: "pressed" }
 
@@ -18,7 +20,9 @@ export const shown = (word: string): Control<never> => ({ word: { kind: "shown",
 
 export const namedBy = <K extends string>(prop: K): Control<K> => ({ word: { kind: "named by", prop }, act: PRESSED })
 
-export const sets = <K extends string>(control: Control<K>, value: Sets): Control<K> => ({ word: control.word, act: { kind: "set", sets: value } })
+export const sets = <K extends string>(control: Control<K>, value: Exclude<Sets, "one of">): Control<K> => ({ word: control.word, act: { kind: "set", sets: value } })
+
+export const oneOf = <K extends string>(control: Control<K>, from: string): Control<K> => ({ word: control.word, act: { kind: "set", sets: "one of", from } })
 
 type Shape<S extends z.ZodObject> = S["shape"]
 
@@ -81,7 +85,12 @@ export const wordOf = (one: Part, props: Readonly<Record<string, unknown>>, acti
   return typeof word === "string" && word.length > 0 ? word : null
 }
 
-export const actOf = (one: Part, action: string): Act => one.controls[action]?.act ?? PRESSED
+const optionsIn = (given: unknown): readonly string[] => (Array.isArray(given) ? given.filter((option): option is string => typeof option === "string") : [])
+
+export const actOf = (one: Part, props: Readonly<Record<string, unknown>>, action: string): Act => {
+  const act = one.controls[action]?.act ?? PRESSED
+  return act.kind === "set" && act.sets === "one of" ? { kind: "set", sets: "one of", options: optionsIn(props[act.from]) } : act
+}
 
 export const words = z.string().min(1)
 

@@ -49,7 +49,7 @@ const useDrawnFrom = (): number => {
   return from
 }
 
-const fieldOf = (each: Each): string => JSON.stringify(Object.entries(each.told).flatMap(([action, { word, sentence }]) => (actOf(each.part, action).kind === "set" ? [[word, sentence]] : [])))
+const fieldOf = (each: Each): string => JSON.stringify(Object.entries(each.told).flatMap(([action, { word, sentence }]) => (actOf(each.part, each.props, action).kind === "set" ? [[word, sentence]] : [])))
 
 const toldBy = ({ props, told }: Each, action: string): Told & { readonly does: Does } => {
   const { word, sentence } = told[action]!
@@ -67,7 +67,7 @@ const useActing = (): Acts => {
     },
     set: (each, action) => {
       const { word, sentence, does } = toldBy(each, action)
-      const sets = actOf(each.part, action)
+      const sets = actOf(each.part, each.props, action)
       return { word, sentence, from, set: (value) => act(withDone(does, sets.kind === "set" && sets.sets === "secret" ? SET_SECRET : { kind: "set", value })) }
     },
   }

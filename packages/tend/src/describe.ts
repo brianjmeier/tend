@@ -5,9 +5,11 @@ export type Merged =
   | { readonly kind: "described"; readonly text: string; readonly kit: number; readonly statements: readonly string[]; readonly dropped: readonly string[] }
   | { readonly kind: "refused"; readonly reasons: readonly string[] }
 
-export type Sets = "words" | "whole number" | "on or off" | "list" | "said" | "secret"
+export type Sets = "words" | "one of" | "whole number" | "on or off" | "list" | "said" | "secret"
 
-export type Act = { readonly kind: "pressed" } | { readonly kind: "set"; readonly sets: Sets }
+export type Act = { readonly kind: "pressed" } | { readonly kind: "set"; readonly sets: Exclude<Sets, "one of"> } | { readonly kind: "set"; readonly sets: "one of"; readonly options: readonly string[] }
+
+type Setting = Extract<Act, { readonly kind: "set" }>
 
 export type Pressable = { readonly word: string; readonly what: string; readonly act: Act }
 
@@ -32,6 +34,7 @@ const quoted = (words: string): string => JSON.stringify(words)
 
 const listed = (items: readonly string[]): string => {
   const said = items.map(quoted)
+  if (said.length === 0) return "nothing"
   if (said.length === 1) return said[0]!
   return `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]!}`
 }
@@ -51,7 +54,7 @@ const toldWords = (press: Pressable, done: PressDone): string => {
   return `The person ${setWords(word, press.act.sets, done.value)} in your garden: ${press.what}`
 }
 
-const SETS_WORDS: Readonly<Record<Sets, string>> = {
+const SETS_WORDS: Readonly<Record<Exclude<Sets, "one of">, string>> = {
   words: "is set to words",
   "whole number": "is set to a whole number",
   "on or off": "is turned on or off",
@@ -66,8 +69,12 @@ const charsOf = (value: SetValue): number => {
   return String(value).length
 }
 
-const wrongValue = (sets: Sets, value: SetValue): string | null => {
+const setsWords = (act: Setting): string => (act.sets === "one of" ? `is set to one of ${listed(act.options)}` : SETS_WORDS[act.sets])
+
+const wrongValue = (act: Setting, value: SetValue): string | null => {
   const shown = JSON.stringify(value)
+  const sets = act.sets
+  if (sets === "one of") return typeof value === "string" && act.options.includes(value) ? null : `${shown} is not one of them`
   if (sets === "words") return typeof value === "string" ? null : `${shown} is not words`
   if (sets === "whole number") return typeof value === "number" && Number.isInteger(value) && value >= 0 ? null : `${shown} is not one`
   if (sets === "on or off") return typeof value === "boolean" ? null : `${shown} is neither`
@@ -81,14 +88,15 @@ const NOTHING_TOLD = "nothing was told"
 const refusedPress = (press: Pressable, done: PressDone, most: number): Answer | null => {
   const word = quoted(press.word)
   if (press.act.kind === "pressed") return done.kind === "pressed" ? null : refused("invalid", `${word} is pressed, not set, so it carries no value: ${NOTHING_TOLD}`)
-  const sets = press.act.sets
+  const act = press.act
+  const sets = act.sets
   if (sets === "secret" && done.kind === "set") return refused("denied", `${word} is a secret, and a secret's value never leaves the page: ${NOTHING_TOLD}`)
   if (sets === "secret") return done.kind === "set secret" ? null : refused("invalid", `${word} ${SETS_WORDS.secret}, and this press does not say it was set: ${NOTHING_TOLD}`)
-  if (done.kind !== "set") return refused("invalid", `${word} ${SETS_WORDS[sets]}, and this press carries none: ${NOTHING_TOLD}`)
+  if (done.kind !== "set") return refused("invalid", `${word} ${setsWords(act)}, and this press carries none: ${NOTHING_TOLD}`)
   const chars = charsOf(done.value)
   if (chars > most) return refused("invalid", `the value set for ${word} is ${chars} characters, and a value holds at most ${most}, so ${NOTHING_TOLD}`)
-  const wrong = wrongValue(sets, done.value)
-  return wrong === null ? null : refused("invalid", `${word} ${SETS_WORDS[sets]}, and ${wrong}: ${NOTHING_TOLD}`)
+  const wrong = wrongValue(act, done.value)
+  return wrong === null ? null : refused("invalid", `${word} ${setsWords(act)}, and ${wrong}: ${NOTHING_TOLD}`)
 }
 
 export type PressFound = { readonly kind: "told"; readonly words: string } | { readonly kind: "refused"; readonly answer: Answer }
