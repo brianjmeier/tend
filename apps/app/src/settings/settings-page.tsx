@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { SettingId, type From, type ListedSetting, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
@@ -13,7 +13,7 @@ import { PressMenu, type MenuItem } from "../kit/menu"
 import { TabsFace } from "../descriptions/parts/tabs/tabs"
 import { PageHead } from "../descriptions/parts/head/head"
 import { FieldRow } from "../descriptions/parts/fields"
-import { Group, SettingsCard } from "./group"
+import { Group, GroupHeading, SettingsCard } from "./group"
 import { PROGRAMS } from "./programs"
 import { MODELS_LADDERS } from "./ladders"
 import { accountCalls, AccountsSection } from "./accounts"
@@ -167,10 +167,18 @@ export function SettingsPage(props: SettingsProps) {
 }
 
 function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
+  const heading = useId()
   return (
-    <div className="min-h-0 w-full flex-1 overflow-y-auto px-2 py-3" data-settings-section="phone">
-      <h2 className="m-0 flex h-7 items-center px-[10px] text-meta font-medium text-muted">{phone.words.title}</h2>
-      <ThisPhoneSection phone={phone} />
+    <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
+      <div className="flex w-full flex-col gap-4">
+        <PageHead title="Settings" under={null} ends={null} />
+        <div data-settings-section="phone" className="flex min-w-0 flex-col gap-2">
+          <GroupHeading id={heading}>{phone.words.title}</GroupHeading>
+          <SettingsCard>
+            <ThisPhoneSection phone={phone} />
+          </SettingsCard>
+        </div>
+      </div>
     </div>
   )
 }

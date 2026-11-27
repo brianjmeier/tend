@@ -7,7 +7,7 @@ import type { Layout } from "../screen/screen"
 import { GardenBoard, type Arranged, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"
 import type { MenuEntry } from "../kit/menu"
-import { BackPress, EmptyState, IconButton, Press, TOUCHED } from "../kit/primitives"
+import { EmptyState, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, Surfacing, type Surfaces } from "../regions/regions"
 import { dropWords, washRectOf } from "./drag-target"
@@ -39,12 +39,10 @@ import {
   type Workspace,
 } from "./layout"
 import { TAB_ICON, type HeldTabs } from "./tabs"
-import { backHome, shownIn } from "./shown"
+import { shownIn } from "./shown"
 import { withoutTree } from "./tree"
 import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
 import { GROUND_UNDER_HOME_BAR, SAFE_BOTTOM } from "../screen/ground"
-
-const SETTINGS: Subject = { kind: "settings" }
 
 const ARCHIVE: Subject = { kind: "archive" }
 
@@ -357,38 +355,24 @@ const treeRowAt = (target: Element): TendyId | null => {
   return parsed.kind === "id" ? parsed.id : null
 }
 
-function Bar({ title, back, end }: { readonly title: string; readonly back: (() => void) | null; readonly end: ReactNode }) {
-  return (
-    <header className="flex h-12 flex-none items-center gap-1 border-b border-line bg-paper px-1">
-      {back === null ? <span className="w-3 flex-none" /> : <BackPress onBack={back} />}
-      <h1 className="m-0 min-w-0 flex-1 truncate text-pane-title font-semibold text-ink">{title}</h1>
-      {end}
-    </header>
-  )
-}
-
-const settingsPress = (onAct: Acts): ReactNode => <IconButton name="settings" label="Settings" size={16} box={TOUCHED} className="" onClick={() => void onAct({ kind: "open", subject: SETTINGS })} />
-
 export const SAFE_EDGES = `pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] ${SAFE_BOTTOM} pl-[env(safe-area-inset-left)]`
 
 type Seated = { readonly seats: ReadonlyMap<string, Seat>; readonly onSeat: (key: string, seat: Seat) => void }
 
-function OnePane(props: ShellProps & Seated & { readonly shown: Subject; readonly back: boolean }) {
-  const { held, onAct, shown, back } = props
+function OnePane(props: ShellProps & Seated & { readonly shown: Subject }) {
+  const { shown } = props
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink" data-layout="one">
-      <Bar title={held.tabs.labelOf(shown)} back={back ? () => held.change(backHome) : null} end={back ? null : settingsPress(onAct)} />
       <Panel {...props} shownTab={shown} arranged="list" />
     </div>
   )
 }
 
 function Beside(props: ShellProps & Seated & { readonly shown: Subject | null }) {
-  const { held, onAct, shown } = props
+  const { shown } = props
   return (
     <div className="flex h-full min-h-0 flex-1 bg-paper text-ink" data-layout="beside">
       <div className="relative flex w-[380px] flex-none flex-col border-r border-line">
-        <Bar title={held.tabs.labelOf(HOME)} back={null} end={settingsPress(onAct)} />
         <Panel {...props} shownTab={HOME} arranged="list" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -397,10 +381,7 @@ function Beside(props: ShellProps & Seated & { readonly shown: Subject | null })
             <EmptyState icon="leaf">Open a Tendy from the list.</EmptyState>
           </div>
         ) : (
-          <>
-            <Bar title={held.tabs.labelOf(shown)} back={null} end={null} />
-            <Panel {...props} shownTab={shown} arranged="list" />
-          </>
+          <Panel {...props} shownTab={shown} arranged="list" />
         )}
       </div>
     </div>
@@ -453,7 +434,7 @@ export function GardenShell(props: ShellProps) {
   if (shown.kind === "one")
     return (
       <ListingKept current={lastIn}>
-        <OnePane {...props} {...seated} shown={shown.shown} back={shown.back} />
+        <OnePane {...props} {...seated} shown={shown.shown} />
       </ListingKept>
     )
   if (shown.kind === "beside")

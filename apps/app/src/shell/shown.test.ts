@@ -25,16 +25,16 @@ describe("what the shell shows at each layout", () => {
   })
 
   test("one pane at a time opens on the list, with no way back because the list is where back leads", () => {
-    expect(shownIn(atHome, "one")).toEqual({ kind: "one", shown: HOME, back: false })
+    expect(shownIn(atHome, "one")).toEqual({ kind: "one", shown: HOME})
   })
 
   test("one pane at a time shows the Tendy that was opened, with a way back", () => {
-    expect(shownIn(opened(atHome, MOSS), "one")).toEqual({ kind: "one", shown: MOSS, back: true })
-    expect(shownIn(opened(atHome, SETTINGS), "one")).toEqual({ kind: "one", shown: SETTINGS, back: true })
+    expect(shownIn(opened(atHome, MOSS), "one")).toEqual({ kind: "one", shown: MOSS})
+    expect(shownIn(opened(atHome, SETTINGS), "one")).toEqual({ kind: "one", shown: SETTINGS})
   })
 
   test("panes held from a wider screen show one at a time: the one in focus", () => {
-    expect(shownIn(splitOpen(), "one")).toEqual({ kind: "one", shown: REED, back: true })
+    expect(shownIn(splitOpen(), "one")).toEqual({ kind: "one", shown: REED})
   })
 
   test("beside the list, the Tendy in focus is shown, and nothing while the list itself is in focus", () => {
@@ -47,13 +47,13 @@ describe("what the shell shows at each layout", () => {
 describe("going back", () => {
   test("back leads to the list and keeps what was open, so a wider screen still finds its tabs", () => {
     const back = backHome(opened(atHome, MOSS))
-    expect(shownIn(back, "one")).toEqual({ kind: "one", shown: HOME, back: false })
+    expect(shownIn(back, "one")).toEqual({ kind: "one", shown: HOME})
     expect(tabsOf(back)).toEqual([HOME, MOSS])
   })
 
   test("back from a pane that does not hold the list leads to the pane that does", () => {
     const back = backHome(splitOpen())
-    expect(shownIn(back, "one")).toEqual({ kind: "one", shown: HOME, back: false })
+    expect(shownIn(back, "one")).toEqual({ kind: "one", shown: HOME})
     expect(tabsOf(back)).toEqual([HOME, MOSS, REED])
   })
 
@@ -65,7 +65,7 @@ describe("going back", () => {
 describe("what a page shows when it starts", () => {
   test("one pane at a time starts on the list, keeping what was open", () => {
     const start = startedIn(opened(atHome, MOSS), "one")
-    expect(shownIn(start, "one")).toEqual({ kind: "one", shown: HOME, back: false })
+    expect(shownIn(start, "one")).toEqual({ kind: "one", shown: HOME})
     expect(tabsOf(start)).toEqual([HOME, MOSS])
   })
 

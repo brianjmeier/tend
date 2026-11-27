@@ -109,8 +109,7 @@ describe("one pane at a time", () => {
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     expect(view.queryByRole("button", { name: /Jump to a garden or a Tendy/ })).toBeNull()
     for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
-    expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
-    expect(view.getByRole("heading", { name: "Home" })).toBeDefined()
+    expect([view.queryByRole("button", { name: "Back to the list" }) === null, view.queryByRole("button", { name: "Settings" }) === null]).toEqual([true, true])
   })
 
   test("Home is first in the list, with what waits on it, and opens Home's own conversation", () => {
@@ -128,19 +127,14 @@ describe("one pane at a time", () => {
     expect(line(BILLING)).not.toBeNull()
   })
 
-  test("pressing a Tendy shows its conversation alone, with a way back to the list", () => {
+  test("pressing a Tendy shows its conversation alone, the way back being the frame's", () => {
     const { view } = shell("one")
 
     fireEvent.click(line(BILLING))
     expect(line(BILLING)).toBeNull()
-    expect(view.getByRole("heading", { name: "Billing rewrite" })).toBeDefined()
     expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText(`Talking with ${BILLING}`)).toBeDefined()
     expect(view.queryByRole("tablist")).toBeNull()
     expect(view.queryByRole("button", { name: "Talk to Billing rewrite" })).toBeNull()
-
-    fireEvent.click(view.getByRole("button", { name: "Back to the list" }))
-    expect(line(BILLING)).not.toBeNull()
-    expect(view.queryByText(`Talking with ${BILLING}`)).toBeNull()
   })
 
   test("opens on the list even when a Tendy was open when the page was left, and that Tendy is still a press away", () => {
@@ -169,7 +163,7 @@ describe("one pane at a time", () => {
     fireEvent.click(line(BILLING))
 
     drawnAgain()
-    expect(view.getByRole("heading", { name: "Billing rewrite" })).toBeDefined()
+    expect(view.getByText(`Talking with ${BILLING}`)).toBeDefined()
     expect(line(BILLING)).toBeNull()
   })
 
@@ -290,16 +284,6 @@ describe("one pane at a time", () => {
     expect(line(BILLING).classList.contains("touch:pr-11")).toBe(true)
     expect([slot.classList.contains("touch:w-0"), slot.classList.contains("touch:ml-0")]).toEqual([true, true])
   })
-
-  test("settings are reached from the list, and back leads to the list again", () => {
-    const { view } = shell("one")
-
-    fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    expect(view.getByText("What can be set")).toBeDefined()
-    expect(view.getByRole("heading", { name: "Settings" })).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Back to the list" }))
-    expect(line(BILLING)).not.toBeNull()
-  })
 })
 
 describe("the list beside the conversation", () => {
@@ -395,7 +379,7 @@ describe("the app's edges on a touch screen", () => {
     const column = box[0] as HTMLElement
     const reaches = (element: Element | null): boolean => element !== null && ["after:bg-inherit", "after:h-[var(--safe-bottom"].every((part) => element.className.includes(part))
     const board = document.querySelector("[data-board]")
-    fireEvent.click(within(document.querySelector("header") as HTMLElement).getByRole("button", { name: "Settings" }))
+    fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
     await act(async () => frame())
     const settings = document.querySelector('[role="tabpanel"][aria-label="Settings"]')
     expect([column.className.split(" ").filter((name) => name.startsWith("bg-")), reaches(board), reaches(settings), settings?.className.includes("bg-paper")]).toEqual([[], true, true, true])

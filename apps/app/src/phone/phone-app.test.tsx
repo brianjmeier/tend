@@ -775,7 +775,7 @@ describe("settings on the phone", () => {
   test("on a phone, settings is headed once, and its one section is a single column as wide as the screen", async () => {
     await mounted(true)
     await waitFor(() => expect(gardenShown()).toBe(true))
-    fireEvent.click(within(document.querySelector("header") as HTMLElement).getByRole("button", { name: "Settings" }))
+    fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
     await waitFor(() => expect(body().getByRole("region", { name: "This phone" })).toBeDefined())
     const panel = document.querySelector('[role="tabpanel"][aria-label="Settings"]') as HTMLElement
     const sized = [panel, ...panel.querySelectorAll<HTMLElement>("*")].filter((one) => /(^|\s)(min-|max-)?w-\[/.test(one.className) || one.style.maxWidth !== "" || one.style.width !== "")

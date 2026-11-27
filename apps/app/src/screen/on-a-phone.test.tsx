@@ -85,7 +85,7 @@ describe("the page on a phone", () => {
     for (const chrome of ["Split right", "Open in its own window", "Close pane"]) expect(body().queryByRole("button", { name: chrome })).toBeNull()
   })
 
-  test("opening a Tendy shows its whole conversation with the composer, and back returns to the list", async () => {
+  test("opening a Tendy shows its whole conversation with the composer, and Out returns to the list", async () => {
     mountedAt("phone", "one")
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
@@ -95,7 +95,7 @@ describe("the page on a phone", () => {
     expect(within(talk).getByRole("textbox", { name: "Message" })).toBeDefined()
     expect(gardenLine(MOSS)).toBeNull()
 
-    fireEvent.click(body().getByRole("button", { name: "Back to the list" }))
+    fireEvent.click(body().getByRole("button", { name: /^Out/ }))
     expect(gardenLine(MOSS)).not.toBeNull()
   })
 

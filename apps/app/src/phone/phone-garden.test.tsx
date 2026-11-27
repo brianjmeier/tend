@@ -5,7 +5,9 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, failed, fakeClient, type FakeClient, type Script } from "../../../../packages/client/src/fake"
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
-import { PROCEDURES, TendyId, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { KIT_VERSION } from "../../../../packages/kit/src/index"
+import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
+import { GARDENER, PROCEDURES, TendyId, type ProcedureName } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -78,6 +80,12 @@ const mountedAs = ({ data, opening, screens }: OnPhone) => {
 }
 
 const body = () => within(document.body)
+
+const templated = (data: Data): Data => ({
+  ...data,
+  tendies: data.tendies.map((one) => (one.id === MOSS ? { ...one, role: GARDENER } : one)),
+  descriptions: data.tendies.map((one) => ({ tendy: one.id, kit: KIT_VERSION, text: one.parent === null ? HOME_TEMPLATE : one.id === MOSS ? LEAD_TEMPLATE : GARDEN_TEMPLATE })),
+})
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
 const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`)
 const settled = () => act(async () => frame())
@@ -120,7 +128,7 @@ describe("the garden through the phone's door", () => {
       fireEvent.keyDown(box, { key: "Enter" })
       await frame()
     })
-    fireEvent.click(body().getByRole("button", { name: "Back to the list" }))
+    fireEvent.click(body().getByRole("button", { name: /^Out/ }))
     await settled()
 
     await act(async () => {
@@ -143,6 +151,37 @@ describe("the garden through the phone's door", () => {
     expect(client.calls.filter((call) => call.name === "asks.answer").length).toBe(1)
     expect([...new Set(outsideOf(client))]).toEqual([])
     expect(document.body.textContent?.includes(REFUSED_WORDS)).toBe(false)
+  })
+
+  test("on the phone Settings is the design's page: its title, then This phone as a card holding Paired as, Through and Forget this pairing", async () => {
+    mountedOnPhone(fixture())
+    await waitFor(() => expect(document.querySelector("[data-shell-side]")).not.toBeNull())
+    await settled()
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: "Settings" }))
+    await settled()
+    const page = document.querySelector<HTMLElement>("[data-settings]")!
+    expect(within(page).getByRole("heading", { level: 1 }).textContent).toBe("Settings")
+    const group = within(page).getByRole("region", { name: "This phone" })
+    expect([group.closest("[data-settings-card]") !== null, within(group).getByText("Paired as") !== null, within(group).getByRole("button", { name: "Forget this pairing" }) !== null]).toEqual([true, true, true])
+  })
+
+  test("nothing is cut on the phone, alone or beside on a tablet: no word ends in an ellipsis or is clamped to a few lines, on Home, in a garden, and in Settings", async () => {
+    const cut = (): readonly string[] => [...document.querySelectorAll<HTMLElement>("[data-app] *")].filter((one) => /(^|\s)(touch:|phone:)?(truncate|text-ellipsis|line-clamp-\d)(\s|$)/.test(one.className)).map((one) => one.textContent ?? "")
+    const seen: (readonly string[])[] = []
+    for (const screens of [heldScreens("phone", "one"), heldScreens("tablet", "beside")]) {
+      mountedAs({ ...ON_A_PHONE, data: templated(fixture()), screens })
+      await waitFor(() => expect(document.querySelector("[data-shell]")).not.toBeNull())
+      await settled()
+      seen.push(cut())
+      fireEvent.click(document.querySelector<HTMLElement>('[role="treeitem"][data-garden="t-moss"]')!)
+      await settled()
+      seen.push(cut())
+      fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: "Settings" }))
+      await settled()
+      seen.push(cut())
+      cleanup()
+    }
+    expect(seen).toEqual([[], [], [], [], [], []])
   })
 
   test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the Mac's settings", async () => {
@@ -227,7 +266,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     const client = mountedOnPhone(withPlanPress(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "moss")
-    fireEvent.click(body().getByRole("button", { name: "Back to the list" }))
+    fireEvent.click(body().getByRole("button", { name: /^Out/ }))
     await settled()
     fireEvent.click(gardenLine(DUSK_OTTER)!)
     await settled()
