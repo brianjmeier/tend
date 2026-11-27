@@ -16,7 +16,7 @@ export const drawnLive = (text: string, data: Data) => {
     <TimersContext.Provider value={manualClock(0)}>
       <LiveData live={{ data, now: FIXTURE_NOW, act: (act) => void seen.acts.push(act) }}>
         <OverlaysIn place={IN_THE_WINDOW}>
-          <Description text={text} onDo={(what) => void seen.said.push(what)} />
+          <Description text={text} onDo={({ what }) => void seen.said.push(what)} />
         </OverlaysIn>
       </LiveData>
     </TimersContext.Provider>,

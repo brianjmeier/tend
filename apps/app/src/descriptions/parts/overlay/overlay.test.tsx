@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
-import { drawnFrom, drawnPressing, problemsOf } from "../seen"
+import { drawnFrom, drawnPressing, problemsOf, Timed } from "../seen"
 import { IN_THE_BOX } from "../../../kit-page/box"
 import { OverlaysIn } from "../../place"
 import { Opening } from "./opening"
@@ -25,7 +25,7 @@ test("an Overlay dims the whole window, holds its parts on one surface, and take
 
 test("Esc, its Close press and pressing the dimmed page each report what closing does, and pressing on the surface does not", () => {
   const pressed: string[] = []
-  const view = drawnPressing(TALK, (what) => pressed.push(what))
+  const view = drawnPressing(TALK, ({ what }) => pressed.push(what))
   const talk = view.getByRole("dialog", { name: "Talking to Fern" })
   fireEvent.click(talk)
   fireEvent.keyDown(talk, { key: "Escape" })
@@ -47,7 +47,7 @@ test("Tab and Shift+Tab from the surface stay inside the Overlay", () => {
 test("when the page takes the Overlay away, focus goes back to the press that opened it", async () => {
   const shut = 'root = Stack("stack", [Press("Talk", "users", @Do("open"))])'
   const open = 'root = Stack("stack", [Press("Talk", "users", @Do("open")), Overlay("Talking to Fern", @Do("put away"), [Text("Here.")])])'
-  const view = render(<Opening shut={shut} open={open} onDo={() => {}} />)
+  const view = render(<Opening shut={shut} open={open} onDo={() => {}} />, { wrapper: Timed })
   view.getByRole("button", { name: "Talk" }).focus()
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Talk" }))
@@ -66,8 +66,9 @@ test("in the kit page's box an Overlay dims only its box and leaves focus where 
   const pressed: string[] = []
   const view = render(
     <OverlaysIn place={IN_THE_BOX}>
-      <Description text={TALK} onDo={(what) => pressed.push(what)} />
+      <Description text={TALK} onDo={({ what }) => pressed.push(what)} />
     </OverlaysIn>,
+    { wrapper: Timed },
   )
   const talk = view.getByRole("dialog", { name: "Talking to Fern" })
   expect(talk.closest("[data-dimmed]")?.getAttribute("data-dimmed")).toBe("box")
@@ -91,7 +92,7 @@ test("an Overlay shows its name in its top row, beside its Close press", () => {
 })
 
 test("an Overlay drawn where nobody said where overlays mount is not drawn, and says so under the description", () => {
-  const view = render(<Description text={TALK} onDo={() => {}} />)
+  const view = render(<Description text={TALK} onDo={() => {}} />, { wrapper: Timed })
   expect(view.queryByRole("dialog")).toBeNull()
   expect(problemsOf(view).some((problem) => problem.includes("Overlay"))).toBe(true)
 })

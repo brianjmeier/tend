@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
 import { Opening } from "../overlay/opening"
-import { drawnFrom, drawnPressing } from "../seen"
+import { drawnFrom, drawnPressing, Timed } from "../seen"
 
 afterEach(cleanup)
 
@@ -20,7 +20,7 @@ test("a Toast says what just happened, read aloud as it arrives, and does not ta
 
 test("its press takes back what happened, and Dismiss or Esc in it reports closing", () => {
   const pressed: string[] = []
-  const view = drawnPressing(ANSWERED, (what) => pressed.push(what))
+  const view = drawnPressing(ANSWERED, ({ what }) => pressed.push(what))
   const take = view.getByRole("button", { name: "Take back" })
   expect(take.querySelector("svg")).not.toBeNull()
   fireEvent.click(take)
@@ -32,7 +32,7 @@ test("its press takes back what happened, and Dismiss or Esc in it reports closi
 test("when the page takes the Toast away while the person is in it, focus goes back to where they were", async () => {
   const shut = 'root = Stack("stack", [Press("Answer", "check", @Do("open"))])'
   const open = 'root = Stack("stack", [Press("Answer", "check", @Do("open")), Toast("Answered.", "Take back", "retry", @Do("take back"), @Do("dismiss"))])'
-  const view = render(<Opening shut={shut} open={open} onDo={() => {}} />)
+  const view = render(<Opening shut={shut} open={open} onDo={() => {}} />, { wrapper: Timed })
   view.getByRole("button", { name: "Answer" }).focus()
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Answer" }))

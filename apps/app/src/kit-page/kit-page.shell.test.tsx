@@ -20,6 +20,7 @@ import { GardenApp, HOME_OPENING } from "../garden-app"
 import { NOWHERE, openingOf, type Opening } from "../shell/tabs"
 import { fakeVisibility } from "../../test-support/visibility"
 import { memoryNotes } from "../../test-support/starts"
+import { Timed } from "../descriptions/parts/seen"
 
 afterEach(cleanup)
 
@@ -57,6 +58,7 @@ const mountedOn = (opening: Opening) =>
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
     />,
+    { wrapper: Timed },
   )
 
 const body = () => within(document.body)

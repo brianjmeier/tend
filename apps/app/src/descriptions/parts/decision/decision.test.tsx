@@ -9,6 +9,7 @@ import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { Description } from "../../description"
 import { LiveData } from "../../live"
 import { drawnLive } from "../seen-live"
+import { Timed } from "../seen"
 
 afterEach(cleanup)
 
@@ -52,6 +53,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
     <LiveData live={{ data: fixture(), now: FIXTURE_NOW, act: refuse }}>
       <Description text={'root = Stack("stack", [Decision("ask-cap")])'} onDo={() => {}} />
     </LiveData>,
+    { wrapper: Timed },
   )
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
@@ -82,7 +84,7 @@ test("an answer that waits for its link is not told as gone: the Decision stays 
       <Description text={text} onDo={() => {}} />
     </LiveData>
   )
-  const view = render(drawnWith(fixture()))
+  const view = render(drawnWith(fixture()), { wrapper: Timed })
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
   view.rerender(drawnWith(waiting(fixture())))

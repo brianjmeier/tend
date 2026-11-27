@@ -23,7 +23,7 @@ test("a Confirm asks its question, names what will happen, and offers the press 
 
 test("neither press is picked for the person: focus sits on the question, and Enter there presses nothing", () => {
   const pressed: string[] = []
-  const view = drawnPressing(REST, (what) => pressed.push(what))
+  const view = drawnPressing(REST, ({ what }) => pressed.push(what))
   const asked = view.getByRole("alertdialog")
   expect(document.activeElement).toBe(asked)
   fireEvent.keyDown(asked, { key: "Enter" })
@@ -32,7 +32,7 @@ test("neither press is picked for the person: focus sits on the question, and En
 
 test("its yes reports what it does; Keep it, Esc and pressing the dimmed page report closing", () => {
   const pressed: string[] = []
-  const view = drawnPressing(REST, (what) => pressed.push(what))
+  const view = drawnPressing(REST, ({ what }) => pressed.push(what))
   const asked = view.getByRole("alertdialog")
   fireEvent.click(within(asked).getByRole("button", { name: "Rest it" }))
   fireEvent.click(within(asked).getByRole("button", { name: "Keep it" }))

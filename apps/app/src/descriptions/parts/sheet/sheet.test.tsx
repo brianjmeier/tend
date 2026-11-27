@@ -20,7 +20,7 @@ test("a Sheet is one card over the dimmed window, named at its top, and takes fo
 
 test("Close, Esc and pressing the dimmed page report what closing does; the presses it holds report their own", () => {
   const pressed: string[] = []
-  const view = drawnPressing(SHEET, (what) => pressed.push(what))
+  const view = drawnPressing(SHEET, ({ what }) => pressed.push(what))
   const sheet = view.getByRole("dialog")
   fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
   fireEvent.keyDown(sheet, { key: "Escape" })

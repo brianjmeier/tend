@@ -1,7 +1,11 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+
+import { manualClock } from "../../../../../../packages/world/src/fake"
+import { TimersContext, TIP_DELAY_MS } from "../../../kit/tip"
+import { Timed } from "../seen"
 
 import { PressButton } from "./press"
 
@@ -51,4 +55,37 @@ test("a press can carry a name of its own, a description, and be held back while
 test("a press on a toast reads as a press of its own: a glyph beside its word", () => {
   const view = render(<PressButton look="toast-quiet" glyph="x" word="Dismiss" onPress={() => {}} />)
   expect(view.getByRole("button", { name: "Dismiss" }).querySelector("svg")).not.toBeNull()
+})
+
+const LONG = `${"Read every migration under db/migrations before you touch the table, ".repeat(6)}then run the one that drops the legacy charge columns.`
+
+test("a press that tells its Tendy keeps its short word, is described by the whole sentence, and shows it whole once reached from the keyboard or rested on", async () => {
+  const clock = manualClock(0)
+  const pressed: string[] = []
+  const view = render(
+    <TimersContext.Provider value={clock}>
+      <PressButton look="plain" glyph="play" tells={{ word: "Run it", sentence: LONG, act: () => pressed.push("run") }} />
+    </TimersContext.Provider>,
+  )
+  const press = view.getByRole("button", { name: "Run it", description: LONG })
+  await act(async () => press.focus())
+  expect((await view.findByRole("tooltip")).textContent).toBe(LONG)
+  await act(async () => press.blur())
+  await waitFor(() => expect(view.queryByRole("tooltip")).toBeNull())
+  fireEvent.pointerEnter(press, { pointerType: "mouse" })
+  fireEvent.mouseEnter(press)
+  await act(async () => clock.advance(TIP_DELAY_MS))
+  expect((await view.findByRole("tooltip")).textContent).toBe(LONG)
+  fireEvent.click(press)
+  expect(pressed).toEqual(["run"])
+})
+
+test("a press that submits a form for its Tendy is described by its sentence too", () => {
+  const view = render(
+    <form onSubmit={(event) => event.preventDefault()}>
+      <PressButton look="plain" glyph="comment" submits={{ word: "Add", sentence: "Answer the remark on the folder box." }} />
+    </form>,
+    { wrapper: Timed },
+  )
+  expect(view.getByRole("button", { name: "Add", description: "Answer the remark on the folder box." })).toBeTruthy()
 })

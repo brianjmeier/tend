@@ -8,7 +8,7 @@ import { Description } from "../../description"
 import { IN_THE_BOX } from "../../../kit-page/box"
 import { OverlaysIn } from "../../place"
 import { Opening } from "../overlay/opening"
-import { drawnFrom, drawnPressing, problemsOf } from "../seen"
+import { drawnFrom, drawnPressing, problemsOf, Timed } from "../seen"
 
 afterEach(cleanup)
 
@@ -37,7 +37,7 @@ test("a Menu lists its presses, each a glyph beside a word, and nothing in it is
 
 test("the arrow keys move to an item, and pressing one reports what that press does", async () => {
   const pressed: string[] = []
-  const view = drawnPressing(PROGRAMS, (what) => pressed.push(what))
+  const view = drawnPressing(PROGRAMS, ({ what }) => pressed.push(what))
   await settled()
   await act(async () => {
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
@@ -52,7 +52,7 @@ test("Esc reports closing, and focus goes back to the press that opened the Menu
   const pressed: string[] = []
   const shut = 'root = Stack("row", [Press("Program", "terminal", @Do("open"))])'
   const open = 'root = Stack("row", [Press("Program", "terminal", @Do("open")), Menu("Program", @Do("close"), [Press("Pi", "terminal", @Do("pi"))])])'
-  const view = render(<Opening shut={shut} open={open} onDo={(what) => pressed.push(what)} />)
+  const view = render(<Opening shut={shut} open={open} onDo={({ what }) => pressed.push(what)} />, { wrapper: Timed })
   view.getByRole("button", { name: "Program" }).focus()
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Program" }))
@@ -74,8 +74,9 @@ test("in the kit page's box a Menu sits in place and leaves focus where it was",
   const pressed: string[] = []
   const view = render(
     <OverlaysIn place={IN_THE_BOX}>
-      <Description text={PROGRAMS} onDo={(what) => pressed.push(what)} />
+      <Description text={PROGRAMS} onDo={({ what }) => pressed.push(what)} />
     </OverlaysIn>,
+    { wrapper: Timed },
   )
   const menu = view.getByRole("menu", { name: "Program" })
   expect(document.activeElement).toBe(document.body)
@@ -88,4 +89,10 @@ test("a Menu holds only presses: anything else is left out and reported", () => 
   const view = drawnFrom('root = Stack("stack", [Menu("Program", @Do("close"), [Text("Pi")])])')
   expect(view.queryByRole("menu")).toBeNull()
   expect(problemsOf(view).some((problem) => problem.startsWith("In root, Menu"))).toBe(true)
+})
+
+test("each press in a Menu is described by the whole sentence its Tendy is told", async () => {
+  const view = drawnPressing('root = Stack("stack", [Menu("Program", @Do("Close the menu."), [Press("Pi", "terminal", @Do("Run this Tendy on Pi from now on."))])])', () => {})
+  await settled()
+  expect(within(view.getByRole("menu")).getByRole("menuitem", { name: "Pi", description: "Run this Tendy on Pi from now on." })).toBeTruthy()
 })

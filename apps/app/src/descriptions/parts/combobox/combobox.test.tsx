@@ -22,7 +22,7 @@ test("a Combobox takes focus into its box and lists every press, none of them pi
 
 test("Enter presses nothing until the person moves to a row, then presses only that row", () => {
   const pressed: string[] = []
-  const view = drawnPressing(JUMP, (what) => pressed.push(what))
+  const view = drawnPressing(JUMP, ({ what }) => pressed.push(what))
   const box = view.getByRole("combobox")
   fireEvent.keyDown(box, { key: "Enter" })
   expect(pressed).toEqual([])
@@ -35,7 +35,7 @@ test("Enter presses nothing until the person moves to a row, then presses only t
 
 test("typing narrows the list and forgets where the person had moved to", () => {
   const pressed: string[] = []
-  const view = drawnPressing(JUMP, (what) => pressed.push(what))
+  const view = drawnPressing(JUMP, ({ what }) => pressed.push(what))
   const box = view.getByRole("combobox")
   fireEvent.keyDown(box, { key: "ArrowUp" })
   expect(view.getByRole("option", { selected: true }).textContent).toBe("Settings")
@@ -50,7 +50,7 @@ test("typing narrows the list and forgets where the person had moved to", () => 
 
 test("pressing a row reports it; Esc and pressing the dimmed page report closing", () => {
   const pressed: string[] = []
-  const view = drawnPressing(JUMP, (what) => pressed.push(what))
+  const view = drawnPressing(JUMP, ({ what }) => pressed.push(what))
   fireEvent.click(view.getByRole("option", { name: "Settings" }))
   fireEvent.keyDown(view.getByRole("combobox"), { key: "Escape" })
   fireEvent.click(view.getByRole("dialog").closest("[data-dimmed]")!)

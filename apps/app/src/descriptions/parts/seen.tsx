@@ -1,17 +1,21 @@
 import { render } from "@testing-library/react"
+import type { ReactNode } from "react"
 
 import { manualClock } from "../../../../../packages/world/src/fake"
 import { TimersContext } from "../../kit/timers"
-import { Description, type Done } from "../description"
+import { Description, type Pressed } from "../description"
 import { IN_THE_WINDOW, OverlaysIn } from "../place"
 
-export const drawnPressing = (text: string, onDo: (what: string, done: Done) => void) =>
+export function Timed({ children }: { readonly children: ReactNode }) {
+  return <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
+}
+
+export const drawnPressing = (text: string, onDo: (pressed: Pressed) => void) =>
   render(
-    <TimersContext.Provider value={manualClock(0)}>
-      <OverlaysIn place={IN_THE_WINDOW}>
-        <Description text={text} onDo={onDo} />
-      </OverlaysIn>
-    </TimersContext.Provider>,
+    <OverlaysIn place={IN_THE_WINDOW}>
+      <Description text={text} onDo={onDo} />
+    </OverlaysIn>,
+    { wrapper: Timed },
   )
 
 export const drawnFrom = (text: string) => drawnPressing(text, () => {})

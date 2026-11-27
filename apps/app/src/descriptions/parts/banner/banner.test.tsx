@@ -9,7 +9,7 @@ afterEach(cleanup)
 
 test("a Banner says what happened and why, and its presses answer it", () => {
   const pressed: string[] = []
-  const view = drawnPressing('root = Stack("stack", [Banner("An update is ready", "Nothing running gets interrupted.", "update", [Press("Restart to update", "retry", @Do("restart"))])])', (what) => pressed.push(what))
+  const view = drawnPressing('root = Stack("stack", [Banner("An update is ready", "Nothing running gets interrupted.", "update", [Press("Restart to update", "retry", @Do("restart"))])])', ({ what }) => pressed.push(what))
   expect(view.getByText("An update is ready")).toBeTruthy()
   expect(view.getByText("Nothing running gets interrupted.", { exact: false })).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Restart to update" }))

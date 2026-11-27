@@ -3,14 +3,14 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
-import type { Done } from "../../description"
+import type { Done, Pressed } from "../../description"
 import { drawnPressing } from "../seen"
 
 afterEach(cleanup)
 
-const told = (): { readonly heard: [string, Done][]; readonly onDo: (what: string, done: Done) => void } => {
+const told = (): { readonly heard: [string, Done][]; readonly onDo: (pressed: Pressed) => void } => {
   const heard: [string, Done][] = []
-  return { heard, onDo: (what, done) => heard.push([what, done]) }
+  return { heard, onDo: ({ what, done }) => heard.push([what, done]) }
 }
 
 test("a SecretField never shows a secret back: it says one is kept, and a new one is typed hidden and handed on when saved", () => {

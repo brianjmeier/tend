@@ -9,6 +9,7 @@ import { Description } from "../../description"
 import { LiveData } from "../../live"
 import { IN_THE_BOX } from "../../../kit-page/box"
 import { OverlaysIn } from "../../place"
+import { Timed } from "../seen"
 
 afterEach(cleanup)
 
@@ -24,6 +25,7 @@ const pressesOf = (name: string): readonly { readonly part: string; readonly wor
         <Description text={part.sample.text} onDo={() => {}} />
       </OverlaysIn>
     </LiveData>,
+    { wrapper: Timed },
   )
   const presses = [...container.querySelectorAll("button")].filter((button) => button.querySelector("svg") !== null && !button.matches(NOT_PRESSES))
   const seen = presses.map((button) => ({ part: name, word: button.textContent ?? "", look: button.className }))
