@@ -384,16 +384,18 @@ describe("writing, per control", () => {
     expect((field as HTMLInputElement).value).toBe("/srv/other.git")
   })
 
-  test("json is a textarea, and what does not parse is refused before anything is sent", async () => {
+  test("json is many lines saved with Save, and what does not parse is refused before anything is sent", async () => {
     const home = atHome([LAYOUT], ALWAYS)
     await openHome(home.client)
     const area = within(row(LAYOUT.id)).getByRole("textbox", { name: "Layout" })
     fireEvent.change(area, { target: { value: "{ columns: " } })
     await act(async () => void fireEvent.blur(area))
+    const leftAlone = home.writes().length
+    await press(within(row(LAYOUT.id)).getByRole("button", { name: "Save" }))
     expect(within(row(LAYOUT.id)).getByRole("alert").textContent).toStartWith("This is not JSON, so nothing was sent")
-    expect(home.writes()).toEqual([])
+    expect([leftAlone, home.writes()]).toEqual([0, []])
     fireEvent.change(area, { target: { value: '{ "columns": 3 }' } })
-    await act(async () => void fireEvent.blur(area))
+    await press(within(row(LAYOUT.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(mark(LAYOUT.id)).toBe("chosen here"))
     expect(home.writes().map((write) => write.value)).toEqual([{ columns: 3 }])
     expect(within(row(LAYOUT.id)).queryByRole("alert")).toBeNull()

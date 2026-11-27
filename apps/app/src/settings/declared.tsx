@@ -15,13 +15,14 @@ import type { ViewerClock } from "../transcript/turn-time"
 import { groupsOf, isHere, shown, shownItems, type Shown } from "./edits"
 import { FallbackMaps, MODELS_LADDERS } from "./fallbacks"
 import { ListRows } from "./list-items"
-import { fieldPlaceOf, offersOf, parsed } from "./item-entry"
+import { fieldPlaceOf, offersOf } from "./item-entry"
 import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
 import { ProgramRows, PROGRAMS } from "./programs"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
 import { SourceMark } from "../kit/source-mark"
+import { LongText } from "../kit/long-text"
 import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
 import type { FolderPlace } from "../kit/folder-picker"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "./linked-machines"
@@ -89,33 +90,11 @@ function TextField({ setting, control, value, onCommit }: { readonly setting: Se
   )
 }
 
-function JsonField({ setting, value, onCommit, onBroken }: { readonly setting: Setting; readonly value: Json; readonly onCommit: (value: Json) => void; readonly onBroken: (why: string) => void }) {
-  const written = JSON.stringify(value, null, 2)
-  const [draft, setDraft] = useState<string | null>(null)
-  const commit = (): void => {
-    if (draft === null || draft === written) return setDraft(null)
-    const read = parsed(draft)
-    if (read.kind === "broken") return onBroken(read.why)
-    onCommit(read.value)
-    setDraft(null)
-  }
-  return (
-    <textarea
-      aria-label={setting.label}
-      className={cx("basis-full resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 font-mono text-meta text-ink outline-none", FOCUS_RING)}
-      rows={4}
-      value={draft ?? written}
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onBlur={commit}
-    />
-  )
-}
-
 function Field({ setting, now, state, place }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly place: Place }): ReactNode {
   const choose = (value: Json): void => state.write(setting, { kind: "value", value })
   const control = setting.control
   if (control.kind === "secret" || control.kind === "list") return null
-  if (control.kind === "json") return <JsonField setting={setting} value={now.value} onCommit={choose} onBroken={(why) => state.refuse(setting, why)} />
+  if (control.kind === "json") return <LongText label={setting.label} value={JSON.stringify(now.value, null, 2)} json={true} onSave={(text) => choose(JSON.parse(text) as Json)} onCancel={() => {}} />
   return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), onChoose: choose }) ?? <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
 }
 
