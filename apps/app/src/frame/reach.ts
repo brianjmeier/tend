@@ -86,7 +86,7 @@ export const nextNeedFrom = (target: EventTarget | null): boolean => {
   return true
 }
 
-export const focusTalk = (): void => owned("[data-talk-field]")?.focus()
+export const openTalk = (): void => owned("[data-talk-field]")?.click()
 
 export const stopTheRun = (): boolean => press(owned("[data-bar-stop]"))
 

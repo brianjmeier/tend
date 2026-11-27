@@ -55,7 +55,7 @@ import { FirstPage } from "./first-page"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
-import { alongFrom, focusTalk, moveFrom, nextNeedFrom, openStop, putTalkAway, stopTheRun, toggleSidebar } from "./frame/reach"
+import { alongFrom, openTalk, moveFrom, nextNeedFrom, openStop, putTalkAway, stopTheRun, toggleSidebar } from "./frame/reach"
 import { nearestWaiting, type Waiting } from "./frame/next"
 import { NextDialog } from "./frame/next-dialog"
 import { ThemePress } from "./frame/theme-press"
@@ -379,7 +379,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       if (splitting.kind === "narrow") return setRefusal(NARROW_WORDS)
       return tabs.change(() => splitting.workspace)
     }
-    if (order.kind === "talk") return focusTalk()
+    if (order.kind === "talk") return openTalk()
     if (order.kind === "start") return void onAct({ kind: "spawn", parent: onScreen })
     if (order.kind === "kit") return tabs.open({ kind: "kit" })
     if (order.kind === "sidebar") return toggleSidebar()

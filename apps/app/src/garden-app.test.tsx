@@ -1855,11 +1855,13 @@ describe("the design's keys", () => {
     return { moss: moss!, fern: fern! }
   }
 
-  test("T goes to the talk field, C opens the start, K the kit and / the jump", async () => {
+  test("T opens the talk panel as pressing the field does, C opens the start, K the kit and / the jump", async () => {
     mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
     await pressed("t")
-    expect(document.activeElement?.textContent).toBe("Say something to juniperT")
+    const talk = body().getByRole("dialog", { name: "Talking to juniper" })
+    fireEvent.click(within(talk).getByRole("button", { name: /^Put away/ }))
+    expect(body().queryByRole("dialog", { name: "Talking to juniper" })).toBeNull()
     await pressed("c", gardenOf())
     expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
     fireEvent.click(within(body().getByRole("dialog", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
@@ -1987,6 +1989,18 @@ describe("the design's keys", () => {
     await pressed("Escape", box)
     await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
     expect(body().queryByRole("dialog", { name: "Talking to moss" })).not.toBeNull()
+  })
+
+  test("with nothing running, Esc in the garden puts talk away first and steps out to the garden around after", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "fern" }))
+    await pressed("t", gardenOf())
+    expect(body().getByRole("dialog", { name: "Talking to fern" })).toBeDefined()
+    await pressed("Escape", gardenOf())
+    expect(body().queryByRole("dialog", { name: "Talking to fern" })).toBeNull()
+    expect(selected()).toBe("fern")
+    await pressed("Escape", gardenOf())
+    expect(selected()).toBe("Home")
   })
 
   test("the jump offers the garden's keys as actions", async () => {
