@@ -10,27 +10,32 @@ import { PressButton } from "../press/press"
 
 const HIDE = "Hide"
 
+type Shown = "by width" | "open" | "hidden"
+
+const NAV_AT: Readonly<Record<Shown, string>> = { "by width": "@max-[720px]/shell:hidden", open: "", hidden: "hidden" }
+
+const FOLDED_AT: Readonly<Record<Shown, string>> = { "by width": "@min-[720px]/shell:hidden", open: "hidden", hidden: "" }
+
 const isBar = (child: unknown): boolean => placedIn(child)?.part === Bar.name
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
-  const [open, setOpen] = useState(true)
+  const [shown, setShown] = useState<Shown>("by width")
   const chrome = useGround() === "chrome"
   const quiet = chrome ? "chrome-quiet" : "ghost"
-  if (!open)
-    return (
-      <div data-side-folded="" className="flex flex-none flex-col items-start p-2">
-        <PressButton look={quiet} glyph="tree" word={props.name} onPress={() => setOpen(true)} />
-      </div>
-    )
   return (
-    <nav aria-label={props.name} className={cx("flex min-h-0 w-[248px] flex-none flex-col gap-2 py-2 pl-2.5 pr-2", chrome ? "text-chrome-ink" : "text-ink")}>
-      <div className="flex justify-end">
-        <PressButton look={quiet} glyph="tree" word={HIDE} onPress={() => setOpen(false)} />
+    <div data-side={shown} className="flex min-h-0 flex-none">
+      <div data-side-folded="" className={cx("flex flex-none flex-col items-start p-2", FOLDED_AT[shown])}>
+        <PressButton look={quiet} glyph="tree" word={props.name} onPress={() => setShown("open")} />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">{held(props.children.filter((child) => !isBar(child))) ?? <Nothing />}</div>
-      <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2", chrome ? "border-chrome-high" : "border-line")}>
-        {held(props.children.filter(isBar))}
-      </div>
-    </nav>
+      <nav aria-label={props.name} className={cx("flex min-h-0 w-[248px] flex-none flex-col gap-2 py-2 pl-2.5 pr-2", chrome ? "text-chrome-ink" : "text-ink", NAV_AT[shown])}>
+        <div className="flex justify-end">
+          <PressButton look={quiet} glyph="tree" word={HIDE} onPress={() => setShown("hidden")} />
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">{held(props.children.filter((child) => !isBar(child))) ?? <Nothing />}</div>
+        <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2", chrome ? "border-chrome-high" : "border-line")}>
+          {held(props.children.filter(isBar))}
+        </div>
+      </nav>
+    </div>
   )
 })

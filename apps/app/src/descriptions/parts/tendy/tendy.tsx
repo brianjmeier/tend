@@ -43,7 +43,7 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
         aria-labelledby={name}
         tabIndex={-1}
         onKeyDown={closesOnEscape(onAway, NOTHING_MORE)}
-        className={cx("flex max-h-[min(70vh,640px)] min-h-0 w-full max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "" : "absolute bottom-full left-2 mb-2")}
+        className={cx("flex h-[min(70vh,640px)] min-h-0 w-full max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "" : "absolute bottom-full left-2 mb-2")}
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h2 id={name} className="m-0 text-row-title font-semibold text-ink">
@@ -62,6 +62,7 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
 }
 
 function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live; readonly talk: boolean }) {
+  const seats = useSeats()
   const [talking, setTalking] = useState(false)
   const field = useRef<HTMLButtonElement | null>(null)
   const away = () => {
@@ -71,7 +72,7 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
   return (
     <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
       {talking ? <Talk here={here} onAway={away} /> : null}
-      <Sprite palette={here.who.palette} size="asker" pose={faceOf(here.tendy.state).pose} ahead={null} />
+      <Sprite palette={here.who.palette} size="seated" pose={faceOf(here.tendy.state).pose} ahead={null} />
       <div className="flex min-w-0 flex-col">
         <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{here.tendy.name}</b>
         <span className="text-meta text-muted">{here.who.role}</span>
@@ -90,6 +91,7 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
       ) : (
         <span className="flex-1" />
       )}
+      {seats.stop(here.tendy.id)}
       <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })} />
     </div>
   )

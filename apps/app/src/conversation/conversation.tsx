@@ -80,7 +80,7 @@ export const NOTHING_HELD: Held = { draft: "", files: [], sends: [], takenBack: 
 
 const joined = (parts: readonly string[]): string => parts.filter((part) => part.trim() !== "").join("\n\n")
 
-const together = (taken: readonly Returned[]): Returned => ({ words: joined(taken.map((one) => one.words)), files: taken.flatMap((one) => one.files) })
+export const together = (taken: readonly Returned[]): Returned => ({ words: joined(taken.map((one) => one.words)), files: taken.flatMap((one) => one.files) })
 
 export const intoBox = (held: Held, taken: Returned): Held => {
   if (held.draft.trim() === "") return { ...held, draft: taken.words, files: [...held.files, ...keptSlots(taken.files)] }

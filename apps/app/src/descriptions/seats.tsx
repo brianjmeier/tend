@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
 
-export type Seats = { readonly talk: (tendy: TendyId) => ReactNode }
+export type Seats = { readonly talk: (tendy: TendyId) => ReactNode; readonly stop: (tendy: TendyId) => ReactNode }
 
 const Seated = createContext<Seats | null>(null)
 

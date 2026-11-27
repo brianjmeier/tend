@@ -8,6 +8,7 @@ import { Description, type Pressed } from "../descriptions/description"
 import { LiveData } from "../descriptions/live"
 import { OverlaysIn } from "../descriptions/place"
 import { SeatsIn, type Seats } from "../descriptions/seats"
+import { PressButton } from "../descriptions/parts/press/press"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { IN_THE_BOX } from "./box"
 
@@ -57,6 +58,7 @@ const STAND_IN: Seats = {
       In the app, what was said with <code className="font-mono">{tendy}</code> and the field to say more sit here.
     </p>
   ),
+  stop: () => <PressButton look="plain" glyph="square" word="Stop" disabled={true} onPress={() => {}} />,
 }
 
 export function KitPage() {

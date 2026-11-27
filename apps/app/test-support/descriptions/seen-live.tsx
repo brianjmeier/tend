@@ -22,11 +22,13 @@ const homeIn = (data: Data): TendyId => {
 
 export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
 
+export const stopShownFor = (tendy: TendyId): ReactNode => <p data-stop-seat={tendy}>Stop {tendy}</p>
+
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
   const seen: Seen = { acts: [], said: [] }
   const view = render(
     <LiveData live={{ data, now: FIXTURE_NOW, here, act: (act) => void seen.acts.push(act) }}>
-      <SeatsIn seats={{ talk: talkShownFor }}>
+      <SeatsIn seats={{ talk: talkShownFor, stop: stopShownFor }}>
         <OverlaysIn place={IN_THE_WINDOW}>
           <Description text={text} onDo={({ what }) => void seen.said.push(what)} />
         </OverlaysIn>

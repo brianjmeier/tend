@@ -18,6 +18,7 @@ import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
 import { LiveData } from "./descriptions/live"
 import { SeatsIn } from "./descriptions/seats"
+import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
@@ -420,7 +421,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           <PressCallContext.Provider value={client.call}>
             <DownloadsShelf.Provider value={downloads}>
               <LiveData live={{ data, now, here: onScreen, act: onAct }}>
-                <SeatsIn seats={{ talk: (tendy) => conversation(tendy, null) }}>
+                <SeatsIn seats={{ talk: (tendy) => conversation(tendy, null), stop: (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} /> }}>
                 <GardenShell
                   layout={layout}
                   held={tabs}

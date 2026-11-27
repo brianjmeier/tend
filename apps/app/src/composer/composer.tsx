@@ -30,7 +30,7 @@ export const FORK_LIST = "Fork from a message"
 
 export type Stop = { readonly kind: "none" } | { readonly kind: "stopping" } | { readonly kind: "stillStopping" }
 
-const STOP_WORD: Readonly<Record<Exclude<Stop["kind"], "none">, string>> = { stopping: "Stopping…", stillStopping: "Still stopping…" }
+export const STOP_WORD: Readonly<Record<Exclude<Stop["kind"], "none">, string>> = { stopping: "Stopping…", stillStopping: "Still stopping…" }
 
 export type CarryOn = { readonly kind: "none" } | { readonly kind: "offered"; readonly onContinue: () => void } | { readonly kind: "going" }
 
