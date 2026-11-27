@@ -155,6 +155,7 @@ function Choices<T extends string>({ label, choices, words, chosen, onChoose }: 
       <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
         {choices.map((choice) => (
           <button key={choice} type="button" aria-pressed={chosen === choice} className={cx(pressClass(chosen === choice ? "quiet" : "ghost"), chosen === choice && "bg-selected")} onClick={() => onChoose(choice)}>
+            <Icon name={chosen === choice ? "check" : "down"} size={12} />
             {words(choice)}
           </button>
         ))}
@@ -435,9 +436,9 @@ const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${wo
 
 const cardMenu = (move: (() => void) | null, own: readonly MenuEntry[], connect: () => void, start: (() => void) | null, remove: () => void): readonly MenuEntry[] => [
   ...own,
-  { kind: "item", label: "Connect…", onSelect: connect },
-  ...(move === null ? [] : [{ kind: "item", label: "Move…", onSelect: move } as const]),
-  ...(start === null ? [] : [{ kind: "item", label: "Make it the start", onSelect: start } as const]),
+  { kind: "glyph", label: "Connect…", icon: "down", onSelect: connect },
+  ...(move === null ? [] : [{ kind: "glyph", label: "Move…", icon: "grip", onSelect: move } as const]),
+  ...(start === null ? [] : [{ kind: "glyph", label: "Make it the start", icon: "play", onSelect: start } as const]),
   { kind: "danger", label: "Remove", icon: "trash", onSelect: remove },
 ]
 
@@ -490,8 +491,8 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
         cardMenu(
           move,
           [
-            { kind: "item", label: "Change account…", onSelect: () => setPanel({ kind: "account", card: id }) },
-            { kind: "item", label: "Models served…", onSelect: () => setPanel({ kind: "served", card: id }) },
+            { kind: "glyph", label: "Change account…", icon: "pencil", onSelect: () => setPanel({ kind: "account", card: id }) },
+            { kind: "glyph", label: "Models served…", icon: "check", onSelect: () => setPanel({ kind: "served", card: id }) },
             { kind: "marked", label: "Restore here", mark: <Icon name="up" size={13} />, chosen: card.restore, onSelect: () => void written(changeAccount(accounts, id, { restore: !card.restore })) },
           ],
           () => connect(id, null),
@@ -504,7 +505,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     ordered.flatMap((id) => {
       const card = models.cards.find((one) => one.id === id)
       if (card === undefined) return []
-      const menu = (move: (() => void) | null): readonly MenuEntry[] => cardMenu(move, [{ kind: "item", label: "Change…", onSelect: () => setPanel({ kind: "model", card: id }) }], () => connect(id, null), starting(id), removing(id))
+      const menu = (move: (() => void) | null): readonly MenuEntry[] => cardMenu(move, [{ kind: "glyph", label: "Change…", icon: "pencil", onSelect: () => setPanel({ kind: "model", card: id }) }], () => connect(id, null), starting(id), removing(id))
       return [{ id, at: card.at, words: modelCardWords(card, entries), face: <ModelFace card={card} starts={models.start === id} seen={seen} />, menu: editable ? menu : null, restore: [] }]
     })
   const lines: readonly CanvasLine[] = map.lines.map((line, index) => {
