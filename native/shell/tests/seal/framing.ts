@@ -58,8 +58,9 @@ const cutControls = (box: HTMLElement, where: string): readonly string[] => {
     const text = document.createRange()
     text.selectNodeContents(control)
     const words = text.getBoundingClientRect()
-    const wider = control.scrollWidth > control.clientWidth + 1 || words.left < rect.left - 1 || words.right > rect.right + 1
-    const outside = words.left < edge.left - 1 || words.right > edge.right + 1
+    const worded = text.getClientRects().length > 0
+    const wider = control.scrollWidth > control.clientWidth + 1 || (worded && (words.left < rect.left - 1 || words.right > rect.right + 1))
+    const outside = worded && (words.left < edge.left - 1 || words.right > edge.right + 1)
     if (wider) return [`${where}: ${saidBy(control)} is wider than its box`]
     return outside ? [`${where}: ${saidBy(control)} reaches past its part's box`] : []
   })
