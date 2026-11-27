@@ -2,8 +2,8 @@ ID: FG-07
 Status: needs-info
 Type: task
 Created: 2026-11-27
-Blocked by: FG-06, the owner's choice of words
-Spec: [Fallbacks as a map you connect by hand](../spec.md), section 6
+Blocked by: FG-12, the owner's choice of words
+Spec: [Fallbacks are two kinds of map](../spec.md), "The owner's to decide"
 
 # The window says "fallback map", and the code says what it is
 

@@ -1,5 +1,5 @@
 ID: FG-02
-Status: needs-info
+Status: done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12)
 Type: bug
 Created: 2026-11-27
 Blocked by: FG-01, the owner's yes
