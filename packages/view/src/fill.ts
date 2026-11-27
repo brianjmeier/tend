@@ -223,14 +223,21 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, lineOf, rowOf, pickable }
 }
 
-export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly subject: Subject }
+export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly palette: Palette; readonly subject: Subject }
 
-type Named = { readonly id: TendyId; readonly name: string }
+type Named = { readonly id: TendyId; readonly name: string; readonly palette: Palette }
 
 const lineIn = (home: TendyId | null, garden: Named): GardenLine =>
-  garden.id === home ? { id: garden.id, name: HOME_NAME, glyph: "home", subject: { kind: "home" } } : { id: garden.id, name: garden.name, glyph: "sprout", subject: { kind: "tendy", tendy: garden.id } }
+  garden.id === home
+    ? { id: garden.id, name: HOME_NAME, glyph: "home", palette: garden.palette, subject: { kind: "home" } }
+    : { id: garden.id, name: garden.name, glyph: "sprout", palette: garden.palette, subject: { kind: "tendy", tendy: garden.id } }
 
-export const gardenLineOf = (data: Data, garden: Named): GardenLine => lineIn(homeOf(data)?.id ?? null, garden)
+const paletteIn = (data: Data, tendy: Tendy): Palette => {
+  const role = data.roles.find((one) => one.id === tendy.role)
+  return role === undefined ? "home" : paletteOf(role)
+}
+
+export const gardenLineOf = (data: Data, garden: Tendy): GardenLine => lineIn(homeOf(data)?.id ?? null, { id: garden.id, name: garden.name, palette: paletteIn(data, garden) })
 
 export const gardenPathOf = (data: Data, here: TendyId): readonly GardenLine[] => {
   const tendy = data.tendies.find((one) => one.id === here)
@@ -238,7 +245,7 @@ export const gardenPathOf = (data: Data, here: TendyId): readonly GardenLine[] =
   return [...(tendy.parent === null ? [] : gardenPathOf(data, tendy.parent)), gardenLineOf(data, tendy)]
 }
 
-export type GardenTree = { readonly home: TendyRowView; readonly gardens: readonly TendyRowView[]; readonly lineOf: (row: Named) => GardenLine }
+export type GardenTree = { readonly home: TendyRowView; readonly gardens: readonly TendyRowView[]; readonly lineOf: (row: TendyRowView) => GardenLine }
 
 export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
   const home = homeOf(data)

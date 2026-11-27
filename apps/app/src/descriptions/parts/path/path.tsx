@@ -2,6 +2,7 @@ import { Fragment } from "react"
 
 import { Path } from "../../../../../../packages/kit/src/parts/path/path"
 import type { GardenLine } from "../../../../../../packages/view/src/fill"
+import type { Palette } from "../../../../../../packages/view/src/index"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { linesTo, Reading, stepInto, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -10,6 +11,16 @@ import { PressButton } from "../press/press"
 const NOT_HERE = "The garden in view is not here."
 
 const FOLDS = "@max-[720px]/shell:hidden"
+
+const GLYPH_MARK: Readonly<Record<Palette, string>> = {
+  "role-1": "[&_svg]:text-role-1-mark",
+  "role-2": "[&_svg]:text-role-2-mark",
+  "role-3": "[&_svg]:text-role-3-mark",
+  "role-4": "[&_svg]:text-role-4-mark",
+  "role-5": "[&_svg]:text-role-5-mark",
+  "role-6": "[&_svg]:text-role-6-scarf",
+  home: "[&_svg]:text-home-mark",
+}
 
 const pathIn = (live: Live): readonly GardenLine[] | null => {
   const path = linesTo(live.data, live.here)
@@ -26,7 +37,7 @@ function Steps({ name, path, live }: { readonly name: string; readonly path: rea
               <Icon name="chevron_r" size={14} />
             </span>
           ) : null}
-          <span className={cx("flex min-w-0", at < path.length - 1 && FOLDS)}>
+          <span className={cx("flex min-w-0", GLYPH_MARK[line.palette], at < path.length - 1 && FOLDS)}>
             <PressButton look="ghost" glyph={line.glyph} word={line.name} aria-current={at === path.length - 1 ? "page" : undefined} onPress={() => void stepInto(live, line)} />
           </span>
         </Fragment>
