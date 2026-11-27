@@ -8,7 +8,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, State, WebviewWindow, WebviewWindowBuilder, Window, Wry, ipc::Channel};
-use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt, tauri_panel};
+use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt, objc2_app_kit::NSWindowCollectionBehavior, tauri_panel};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 use crate::window::{self, Shell};
@@ -31,6 +31,7 @@ pub const TRAY: Size = Size { width: 480.0, height: 640.0 };
 
 const TITLE: &str = "Home's Tendy";
 const MARGIN: f64 = 24.0;
+const STILL_IN_MISSION_CONTROL: NSWindowCollectionBehavior = NSWindowCollectionBehavior(1 << 4);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Size {
@@ -214,7 +215,7 @@ pub fn floated(window: &WebviewWindow) -> Result<(), String> {
     let panel = window.to_panel::<OverlayPanel>().map_err(|error| format!("Home's Tendy's window could not float: {error}"))?;
     panel.set_level(PanelLevel::Floating.value());
     panel.set_style_mask(StyleMask::empty().nonactivating_panel().value()).map_err(|error| format!("Home's Tendy's window could not be kept from taking the keyboard: {error}"))?;
-    panel.set_collection_behavior(CollectionBehavior::new().can_join_all_spaces().stationary().full_screen_auxiliary().ignores_cycle().value());
+    panel.set_collection_behavior(CollectionBehavior::new().can_join_all_spaces().full_screen_auxiliary().ignores_cycle().value() | STILL_IN_MISSION_CONTROL);
     panel.set_hides_on_deactivate(false);
     panel.set_becomes_key_only_if_needed(true);
     panel.set_has_shadow(false);

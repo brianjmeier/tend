@@ -446,6 +446,10 @@
   :root:not([data-appearance]) body {
     background: transparent;
   }
+  :root[data-overlay],
+  :root[data-overlay] body {
+    background: transparent;
+  }
   @media (prefers-reduced-motion: reduce) {
     :root {
       --animate-working: none;

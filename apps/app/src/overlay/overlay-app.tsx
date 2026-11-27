@@ -1,0 +1,175 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+
+import type { Client } from "../../../../packages/client/src/index"
+import { homePoseOf } from "../../../../packages/view/src/fill"
+import { homeOf, type Acts } from "../../../../packages/view/src/index"
+import type { Clock, Ids } from "../../../../packages/world/src/index"
+import type { FilePorts } from "../composer/attachments"
+import { NOTHING_HELD, Talk, type Held } from "../conversation/conversation"
+import type { Boxes } from "../conversation/use-box-commands"
+import { Sprite } from "../face/sprite"
+import { ReachContext, WINDOW_REACH } from "../kit/offered"
+import type { Notice } from "../kit/refusal"
+import { everyOf, TimersContext } from "../kit/timers"
+import { cx } from "../kit/icons"
+import { FOCUS_RING } from "../kit/primitives"
+import { outcomeOf } from "../outcome"
+import type { Stashes } from "../composer/stash"
+import { WordsContext, type Outside } from "../transcript/markdown"
+import { ScrollContext, type Scroll } from "../transcript/scroll"
+import type { Leaves } from "../transcript/tail-loader"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
+import type { ViewerClock } from "../transcript/turn-time"
+import { VisibilityContext, type Visibility } from "../transcript/visibility"
+import { dataOf, useDaemon } from "../use-daemon"
+import { useNow } from "../use-now"
+import type { TrayPort, TrayShown } from "./tray"
+
+const CARRY_SLOP = 4
+
+const FROM_TEND = "This opens from Tend's own window."
+
+const NO_BOXES: Boxes = { hold: () => () => {} }
+
+export type OverlayProps = {
+  readonly client: Client
+  readonly clock: Clock
+  readonly ids: Ids
+  readonly viewer: ViewerClock
+  readonly leaves: Leaves
+  readonly scroll: Scroll
+  readonly visibility: Visibility
+  readonly files: FilePorts
+  readonly stashes: Stashes
+  readonly tray: TrayPort
+}
+
+const useTray = (tray: TrayPort): TrayShown => {
+  const [shown, setShown] = useState<TrayShown>({ kind: "away" })
+  useEffect(() => tray.watch(setShown), [tray])
+  return shown
+}
+
+const useCarry = (tray: TrayPort) => {
+  const from = useRef<{ readonly x: number; readonly y: number } | null>(null)
+  const carried = useRef(false)
+  return {
+    down: (event: PointerEvent<HTMLElement>) => {
+      carried.current = false
+      from.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
+    },
+    move: (event: PointerEvent<HTMLElement>) => {
+      const at = from.current
+      if (at === null || carried.current || Math.hypot(event.clientX - at.x, event.clientY - at.y) < CARRY_SLOP) return
+      carried.current = true
+      from.current = null
+      tray.drag()
+    },
+    pressed: () => {
+      from.current = null
+      if (carried.current) {
+        carried.current = false
+        return
+      }
+      tray.press()
+    },
+  }
+}
+
+const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
+  open: () => notice({ words: FROM_TEND, tone: "info" }),
+  copy: (text) => navigator.clipboard.writeText(text),
+  file: async () => ({ kind: "refused", why: FROM_TEND }),
+})
+
+export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, files, stashes, tray }: OverlayProps) {
+  const { daemon } = useDaemon(client, clock)
+  const data = dataOf(daemon)
+  const shown = useTray(tray)
+  const carry = useCarry(tray)
+  const every = useMemo(() => everyOf(clock), [clock])
+  const now = useNow(clock, every)
+  const [held, setHeld] = useState<Held>(NOTHING_HELD)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const surface = useRef<HTMLDivElement>(null)
+  const home = data === null ? null : homeOf(data)
+  const talking = shown.kind === "open" && data !== null && home !== null ? { data, home } : null
+  const open = talking !== null
+  const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), [])
+
+  useEffect(() => {
+    if (open) surface.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')?.focus()
+  }, [open])
+
+  const onAct: Acts = async (act) => {
+    if (act.kind === "answer" || act.kind === "dismiss") {
+      const called = act.kind === "answer" ? await client.call("asks.answer", { ask: act.ask, replies: act.replies }) : await client.call("asks.dismiss", { ask: act.ask })
+      const outcome = outcomeOf(called)
+      if (outcome.kind === "refused") throw new Error(outcome.why)
+      return
+    }
+    setNotice({ words: FROM_TEND, tone: "info" })
+  }
+
+  const putAway = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== "Escape" || event.currentTarget.querySelector("[data-menu]") !== null) return
+    event.preventDefault()
+    event.stopPropagation()
+    tray.putAway()
+  }
+
+  const toward = shown.kind === "open" ? shown : { left: false, up: false }
+
+  return (
+    <ReachContext.Provider value={WINDOW_REACH}>
+      <TimersContext.Provider value={clock}>
+        <ScrollContext.Provider value={scroll}>
+          <VisibilityContext.Provider value={visibility}>
+            <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
+              <div data-overlay={shown.kind} className={cx("flex h-dvh w-dvw gap-2 bg-transparent", toward.up ? "flex-col-reverse" : "flex-col", toward.left ? "items-end" : "items-start")} onKeyDownCapture={putAway}>
+                <button
+                  type="button"
+                  aria-label="Talk to Home"
+                  className={cx("flex-none cursor-pointer touch-none rounded-card border-0 bg-transparent p-2", FOCUS_RING)}
+                  onPointerDown={carry.down}
+                  onPointerMove={carry.move}
+                  onClick={carry.pressed}
+                >
+                  <Sprite palette="home" size="big" pose={data === null ? "quiet" : homePoseOf(data)} ahead={0} />
+                </button>
+                {talking !== null ? (
+                  <div ref={surface} data-overlay-tray="" className="flex min-h-0 w-full flex-1 flex-col gap-2 rounded-palette border border-line-strong bg-card px-3 py-3 shadow-pop">
+                    <Talk
+                      client={client}
+                      ids={ids}
+                      data={talking.data}
+                      tendy={talking.home}
+                      started={null}
+                      now={now}
+                      viewer={viewer}
+                      outside={outside}
+                      leaves={leaves}
+                      notice={setNotice}
+                      held={held}
+                      onHeld={(change) => setHeld(change)}
+                      onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
+                      stashAt={stashes(talking.home.id)}
+                      boxes={NO_BOXES}
+                      onAct={onAct}
+                      files={files}
+                    />
+                    {notice === null ? null : (
+                      <p role="status" className="m-0 text-meta text-muted">
+                        {notice.words}
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            </WordsContext.Provider>
+          </VisibilityContext.Provider>
+        </ScrollContext.Provider>
+      </TimersContext.Provider>
+    </ReachContext.Provider>
+  )
+}

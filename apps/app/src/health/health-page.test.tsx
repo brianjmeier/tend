@@ -81,7 +81,7 @@ const mountedOn = (data: Data, script: Script, opening: Opening) => {
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
-      updates={null}
+      updates={null} overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
     />,

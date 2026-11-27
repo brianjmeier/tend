@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 
+import type { TrayPort, TrayShown } from "../../app/src/overlay/tray"
 import type { Heard, Shell } from "../../app/src/shell-bridge"
 import type { ShellCommands } from "../../app/src/updates/updates"
 
@@ -23,5 +24,22 @@ export const shellCommandsIn = (scope: object): ShellCommands | null =>
     ? {
         invoke: (command, args) => invoke(command, args),
         listen: (event, heard) => listen<unknown>(event, (message) => heard(message.payload)),
+      }
+    : null
+
+export const trayIn = (scope: object, said: (why: unknown) => void): TrayPort | null =>
+  SHELL_MARK in scope
+    ? {
+        watch: (shown) => {
+          const channel = new Channel<TrayShown>()
+          channel.onmessage = shown
+          invoke("overlay_watch", { shown: channel }).catch(said)
+          return () => {
+            channel.onmessage = () => {}
+          }
+        },
+        press: () => void invoke("overlay_press").catch(said),
+        putAway: () => void invoke("overlay_put_away").catch(said),
+        drag: () => void invoke("overlay_drag").catch(said),
       }
     : null

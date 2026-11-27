@@ -96,7 +96,7 @@ const garden = (client: Client, reach: GardenReach) => (
     files={pickingNothing}
     reveal={revealInBrowser}
     alerts={NO_ALERTS}
-    updates={null}
+    updates={null} overlay={null}
     screens={heldScreens("phone", "one")}
     reach={reach}
   />
@@ -710,11 +710,21 @@ describe("the page in the phone app's shell", () => {
     const pages = {
       phone: (links: Links) => handed.push(links === PHONE_LINKS ? "phone" : "other links"),
       window: (shell: Shell | null, reach: GardenReach) => handed.push(`${shell === null ? "browser" : "window"} ${reach === WINDOW_REACH ? "window's reach" : "other reach"}`),
+      overlay: () => handed.push("overlay"),
     }
-    pageFor({ kind: "phone", links: PHONE_LINKS }, pages)
-    pageFor({ kind: "window", shell: { invoke: async () => null, lines: () => ({ id: 0, channel: null }) } }, pages)
-    pageFor({ kind: "browser" }, pages)
+    pageFor({ kind: "phone", links: PHONE_LINKS }, pages, "")
+    pageFor({ kind: "window", shell: { invoke: async () => null, lines: () => ({ id: 0, channel: null }) } }, pages, "")
+    pageFor({ kind: "browser" }, pages, "")
     expect(handed).toEqual(["phone", "window window's reach", "browser window's reach"])
+  })
+
+  test("only a window on the Mac takes the overlay's page; the phone and a browser asked for it get their own page", () => {
+    const handed: string[] = []
+    const pages = { phone: () => handed.push("phone"), window: () => handed.push("window"), overlay: () => handed.push("overlay") }
+    pageFor({ kind: "phone", links: PHONE_LINKS }, pages, "?overlay")
+    pageFor({ kind: "window", shell: { invoke: async () => null, lines: () => ({ id: 0, channel: null }) } }, pages, "?overlay")
+    pageFor({ kind: "browser" }, pages, "?overlay")
+    expect(handed).toEqual(["phone", "overlay", "window"])
   })
 
   test("the phone shell for trying it out is made only when the build says it is the dev server", () => {
@@ -737,7 +747,7 @@ describe("settings on the phone", () => {
       <Reached reach={reach}>
         <TimersContext.Provider value={manualClock(0)}>
           <>
-            <SettingsPage first="appearance" client={client} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} />
+            <SettingsPage first="appearance" client={client} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
           </>
         </TimersContext.Provider>
       </Reached>,

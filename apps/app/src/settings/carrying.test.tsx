@@ -110,7 +110,7 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}
-          updates={null}
+          updates={null} overlay={null}
         />
       </TimersContext.Provider>,
     ),

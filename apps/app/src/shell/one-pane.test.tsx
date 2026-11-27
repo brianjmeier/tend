@@ -360,7 +360,7 @@ describe("the app's edges on a touch screen", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
-        updates={null}
+        updates={null} overlay={null}
         screens={heldScreens(layout === "panes" ? "desktop" : "phone", layout)}
         reach={WINDOW_REACH}
       />,

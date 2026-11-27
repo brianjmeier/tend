@@ -114,7 +114,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
-      updates={null}
+      updates={null} overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
     />,
@@ -172,7 +172,7 @@ describe("the Settings tab", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
-        updates={null}
+        updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={WINDOW_REACH}
       />,
@@ -256,7 +256,7 @@ describe("the Archive tab", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
-        updates={null}
+        updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={WINDOW_REACH}
       />,
@@ -1474,7 +1474,7 @@ describe("a question from a Tendy you are not looking at", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={alerts(world)}
-        updates={null}
+        updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={WINDOW_REACH}
       />,
@@ -1592,7 +1592,7 @@ describe("an ended Tendy's conversation", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
-        updates={null}
+        updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={WINDOW_REACH}
       />,

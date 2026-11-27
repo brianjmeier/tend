@@ -19,6 +19,7 @@ import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
 import { UpdateSettings } from "../updates/update-settings"
 import type { UpdatesPort } from "../updates/updates"
+import type { OverlaySwitch } from "../overlay/switch"
 import type { ReadMachinePicks } from "./machine-picks"
 import { mcpProxyCalls, type McpProxyPlace } from "./mcp-proxy"
 import { ROW } from "./row"
@@ -194,6 +195,7 @@ function EverySetting({
   onKit,
   viewer,
   updates,
+  overlay,
 }: {
   readonly first: FirstSection
   readonly client: Client
@@ -211,6 +213,7 @@ function EverySetting({
   readonly onKit: () => void
   readonly viewer: ViewerClock
   readonly updates: UpdatesPort | null
+  readonly overlay: OverlaySwitch | null
 }) {
   const [chosen, setChosen] = useState<string>(first)
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
@@ -282,7 +285,7 @@ function EverySetting({
                 <AppearanceSection appearance={appearance} />
               </>
             ) : null}
-            {section.kind === "keyboard" ? <KeyboardSection /> : null}
+            {section.kind === "keyboard" ? <KeyboardSection overlay={overlay} /> : null}
             {section.kind === "updates" ? <UpdateSettings port={section.port} /> : null}
             {section.kind === "machine" ? (
               <>

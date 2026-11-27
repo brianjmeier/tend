@@ -1,6 +1,7 @@
 import type { Shell } from "../shell-bridge"
 import { WINDOW_REACH, type GardenReach } from "../kit/offered"
 import type { Links } from "./phone-app"
+import { overlaidIn } from "../overlay/tray"
 
 export const PHONE_SHELL = "phone"
 
@@ -43,9 +44,10 @@ export const shownIn =
     }
   }
 
-export type Pages<P> = { readonly phone: (links: Links) => P; readonly window: (shell: Shell | null, reach: GardenReach) => P }
+export type Pages<P> = { readonly phone: (links: Links) => P; readonly window: (shell: Shell | null, reach: GardenReach) => P; readonly overlay: (shell: Shell) => P }
 
-export const pageFor = <P>(start: Start, pages: Pages<P>): P => {
+export const pageFor = <P>(start: Start, pages: Pages<P>, search: string): P => {
   if (start.kind === "phone") return pages.phone(start.links)
+  if (start.kind === "window" && overlaidIn(search)) return pages.overlay(start.shell)
   return pages.window(start.kind === "window" ? start.shell : null, WINDOW_REACH)
 }

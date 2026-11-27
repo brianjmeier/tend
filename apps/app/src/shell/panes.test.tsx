@@ -72,7 +72,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
-      updates={null}
+      updates={null} overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
     />,
@@ -215,7 +215,7 @@ describe("every key of the table, answered in the app", () => {
 
 describe("one table, read three times", () => {
   test("the Keyboard section lists every row of the table, grouped, in the table's order", () => {
-    render(<KeyboardSection />)
+    render(<KeyboardSection overlay={null} />)
     for (const group of KEY_GROUPS) {
       const listed = [...document.querySelectorAll(`[data-key-group="${group}"] [data-key-row]`)].map((row) => [row.getAttribute("data-key-row"), row.lastElementChild!.textContent])
       expect(listed).toEqual(KEY_ROWS.filter((each) => each.group === group).map((each) => [each.keys.printed, each.words]))
@@ -224,7 +224,7 @@ describe("one table, read three times", () => {
   })
 
   test("⇧↵ New line and / Commands are listed under Composer (from packages/renderer/src/shell/SettingsPage.tsx:222, 229), and neither is offered in the palette nor answered by any key handler", () => {
-    render(<KeyboardSection />)
+    render(<KeyboardSection overlay={null} />)
     const composer = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => [row.getAttribute("data-key-row"), row.lastElementChild!.textContent])
     expect(composer.slice(-2)).toEqual([["⇧↵", "New line"], ["/", "Commands"]])
     expect(SHORTCUTS.filter((each) => ["New line", "Commands"].includes(each.words))).toEqual([])
@@ -244,7 +244,7 @@ describe("one table, read three times", () => {
   })
 
   test("each of the composer's keys is listed on the Keyboard page and offered in the palette, and runs as a composer command", () => {
-    render(<KeyboardSection />)
+    render(<KeyboardSection overlay={null} />)
     const composerRows = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => row.getAttribute("data-key-row"))
     expect(composerRows).toEqual(["↵", "⌘↵", "Tab", "⌘S", "↑", "↓", "⌥↑", "⌥↓", "Esc", "⇧↵", "/"])
     cleanup()

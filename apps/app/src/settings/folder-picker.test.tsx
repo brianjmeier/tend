@@ -88,7 +88,7 @@ const opened = async (client: ReturnType<typeof page>["client"], first: FirstSec
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}
-          updates={null}
+          updates={null} overlay={null}
         />
       </TimersContext.Provider>,
     ),

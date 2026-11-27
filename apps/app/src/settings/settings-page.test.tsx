@@ -145,7 +145,7 @@ const pageSaying = async (client: Client, secrets: SecretWords) => {
   const view = await act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} />
+        <SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
       </TimersContext.Provider>,
     ),
   )
@@ -1036,7 +1036,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 
   const openOn = async (client: Client, section: string) => {
     const view = await act(async () =>
-      renderOnTheMac(timed(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} />)),
+      renderOnTheMac(timed(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />)),
     )
     await press(view.getByRole("button", { name: section }))
     return view
@@ -1141,7 +1141,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(asked()).toEqual([{ machine: "devbox" }]))
     const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
     const again = (now: number) =>
-      act(async () => void view.rerender(timed(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} />)))
+      act(async () => void view.rerender(timed(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />)))
     await again(1_000)
     await again(2_000)
     expect(asked()).toEqual([{ machine: "devbox" }])

@@ -1,14 +1,14 @@
 import "./design-system.css"
 import "@xterm/xterm/css/xterm.css"
 
-import { StrictMode } from "react"
+import { StrictMode, type ReactElement } from "react"
 import { createRoot } from "react-dom/client"
 
 import type { Client } from "../../../packages/client/src/index"
 import { realClient } from "../../../packages/client/src/real"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { deviceNameOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
-import { shellCommandsIn, shellIn } from "../../desktop/src/shell"
+import { shellCommandsIn, shellIn, trayIn } from "../../desktop/src/shell"
 import { systemCryptography } from "../../../packages/world/src/crypto"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { realLines } from "../../../packages/world/src/real-line"
@@ -35,6 +35,8 @@ import { revealInBrowser } from "./files/downloads"
 import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
 import { updatesPortOf } from "./updates/updates"
+import { keptOverlay, overlayKept, overlayShellOf, type OverlaySwitch } from "./overlay/switch"
+import { OverlayApp } from "./overlay/overlay-app"
 import type { Scroll } from "./transcript/scroll"
 import type { Visibility } from "./transcript/visibility"
 import { screensOf, type ScreenWindow } from "./screen/screen"
@@ -195,7 +197,7 @@ const paintedOn = (shownAgain: Links["shown"]) => ({
 
 const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
-const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, reach: GardenReach) => (
+const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach) => (
   <GardenApp
     stashes={stashes}
     starts={starts}
@@ -214,19 +216,32 @@ const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, u
     reveal={bindings.reveal}
     alerts={alertsOf(bindings.notifier)}
     updates={updates}
+    overlay={overlay}
     screens={screens}
     reach={reach}
   />
 )
 
-const drawn = (page: ReturnType<typeof garden>): void => createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>)
+const drawn = (page: ReactElement): void => createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>)
 
 const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<void> => {
   const bindings = bindingsOf(shell, browserBindings(realClient(window.location.origin)), (why) => console.error(why))
   const commands = shell === null ? null : shellCommandsIn(window)
-  const updates = commands === null || boardOfQuery(window.location.search) !== null ? null : updatesPortOf(commands)
+  const main = shell !== null && boardOfQuery(window.location.search) === null
+  const updates = commands === null || !main ? null : updatesPortOf(commands)
   const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn(shownIn(window, WINDOW_SHOWN)) })
-  drawn(garden(bindings, openingFor(bindings.windows), appearance, updates, reach))
+  const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellOf(shell), onShown: (shown) => void shownIn(window, WINDOW_SHOWN)(shown) })
+  drawn(garden(bindings, openingFor(bindings.windows), appearance, updates, overlay, reach))
+}
+
+const startOverlay = async (shell: Shell): Promise<void> => {
+  const said = (why: unknown): void => console.error(why)
+  const client = bindingsOf(shell, browserBindings(realClient(window.location.origin)), said).client
+  const tray = trayIn(window, said)
+  await keptAppearance({ ...appearanceKept(client.call), ...paintedOn(shownIn(window, WINDOW_SHOWN)) })
+  if (tray === null) return
+  document.documentElement.dataset.overlay = ""
+  drawn(<OverlayApp client={client} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} files={files} stashes={stashes} tray={tray} />)
 }
 
 const startPhone = async (links: Links): Promise<void> => {
@@ -243,11 +258,11 @@ const startPhone = async (links: Links): Promise<void> => {
       links={links}
       clock={clock}
       every={every}
-      garden={(client, reach) => garden(browserBindings(client), opening, appearance, null, reach)}
+      garden={(client, reach) => garden(browserBindings(client), opening, appearance, null, null, reach)}
     />,
   )
 }
 
 const devServer = (import.meta as ImportMeta & { readonly env?: { readonly DEV?: boolean } }).env?.DEV === true
 
-void startOf(shellIn(window) ?? devPhoneShell(window.location.search, devServer), shownIn(window, PHONE_SHOWN)).then((start) => pageFor(start, { phone: startPhone, window: startWindow }))
+void startOf(shellIn(window) ?? devPhoneShell(window.location.search, devServer), shownIn(window, PHONE_SHOWN)).then((start) => pageFor(start, { phone: startPhone, window: startWindow, overlay: startOverlay }, window.location.search))

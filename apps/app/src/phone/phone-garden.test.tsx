@@ -69,7 +69,7 @@ const mountedAs = ({ data, opening, screens }: OnPhone) => {
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
-      updates={null}
+      updates={null} overlay={null}
       screens={screens}
       reach={RELAY}
     />,
@@ -335,7 +335,7 @@ describe("the garden's opening", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
-        updates={null}
+        updates={null} overlay={null}
         screens={heldScreens("phone", "one")}
         reach={RELAY}
       />

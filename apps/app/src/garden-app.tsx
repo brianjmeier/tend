@@ -71,6 +71,7 @@ import { VisibilityContext, type Visibility } from "./transcript/visibility"
 import type { Layout, Screens } from "./screen/screen"
 import { BuildsGate, UpdateSlot } from "./updates/update-settings"
 import type { UpdatesPort } from "./updates/updates"
+import type { OverlaySwitch } from "./overlay/switch"
 
 export { NOW_EVERY_MS } from "./use-now"
 
@@ -115,6 +116,7 @@ export type GardenAppProps = {
   readonly reveal: Reveal
   readonly alerts: Alerts
   readonly updates: UpdatesPort | null
+  readonly overlay: OverlaySwitch | null
   readonly screens: Screens
   readonly reach: GardenReach
 }
@@ -177,7 +179,7 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const { offered, tellsTheLine } = useReach()
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
@@ -426,7 +428,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   onWindow={openWindow}
                   onNotice={setRefusal}
                   surfaces={{ conversation }}
-                  settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} onKit={() => tabs.open({ kind: "kit" })} updates={updates} />}
+                  settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} onKit={() => tabs.open({ kind: "kit" })} updates={updates} overlay={overlay} />}
                   archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
                   ended={(tendy, gone) => (
                     <EndedOr
