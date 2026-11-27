@@ -18,10 +18,20 @@ export const titleOf = (item: Json, field: string): string => {
   return typeof titled === "string" && titled.trim() !== "" ? titled : JSON.stringify(item)
 }
 
-const shownWords = (item: Json, shows: readonly (readonly string[])[], fields: readonly ItemField[]): readonly string[] =>
+const DAY = { day: "numeric", month: "short", year: "numeric" } as const
+
+const TIME = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const
+
+const momentWords = (value: Json | undefined, timeZone: string): readonly string[] => {
+  const at = typeof value === "string" ? Date.parse(value) : Number.NaN
+  return Number.isNaN(at) ? [] : [`${new Intl.DateTimeFormat("en-GB", { ...DAY, timeZone }).format(at)}, ${new Intl.DateTimeFormat("en-GB", { ...TIME, timeZone }).format(at)}`]
+}
+
+const shownWords = (item: Json, shows: readonly (readonly string[])[], fields: readonly ItemField[], timeZone: string): readonly string[] =>
   shows.flatMap((path) => {
     const control = fields.find((field) => field.path.join(".") === path.join("."))?.control
     const value = valueAt(item, path)
+    if (control?.kind === "moment") return momentWords(value, timeZone)
     const option = control?.kind === "select" ? control.options.find((one) => one.value === value) : undefined
     return option === undefined ? [] : [option.words]
   })
@@ -110,7 +120,7 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
                   </Press>
                 ) : null
               }
-              under={<Shown words={shownWords(item.value, shows, fields)} />}
+              under={<Shown words={shownWords(item.value, shows, fields, offers.timeZone)} />}
             />
           ),
         )}

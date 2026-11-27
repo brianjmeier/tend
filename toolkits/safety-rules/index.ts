@@ -49,7 +49,7 @@ const ALLOWS_OR_REFUSES = { path: ["grants", "kind"], is: ["allow", "refuse"] }
 const DECISIONS_LIST: ListControl = {
   kind: "list",
   titledBy: "says",
-  shows: [["until", "kind"]],
+  shows: [["until", "kind"], ["until", "at"]],
   starts: { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: { kind: "at", at: "" } },
   fields: [
     { path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null },
