@@ -4,7 +4,6 @@ import { isRecord, SettingId, type ItemField, type Json, type ListedSetting, typ
 import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
-import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
 import { IconButton, Press, pressClass } from "../kit/primitives"
@@ -21,7 +20,6 @@ import { Note } from "./note"
 import { MARK } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
-
 
 export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
 

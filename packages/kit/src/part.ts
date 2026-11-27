@@ -32,7 +32,7 @@ export type ActionKey<S extends z.ZodObject> = { [K in Keys<S>]: IsAny<z.infer<S
 
 type WordKey<S extends z.ZodObject> = { [K in Keys<S>]: IsAny<z.infer<Shape<S>[K]>> extends true ? never : z.infer<Shape<S>[K]> extends string ? K : never }[Keys<S>]
 
-export type Controls<S extends z.ZodObject> = { readonly [K in ActionKey<S>]: Control<WordKey<S>> }
+type Controls<S extends z.ZodObject> = { readonly [K in ActionKey<S>]: Control<WordKey<S>> }
 
 export type Part<S extends z.ZodObject = z.ZodObject, N extends string = string> = Component<S> & { readonly name: N; readonly holds: Holds; readonly controls: Readonly<Record<string, Control>>; readonly sample: Sample; readonly signed: Signed }
 
