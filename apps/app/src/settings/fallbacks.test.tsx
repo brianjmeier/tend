@@ -172,6 +172,23 @@ describe("the fallback editor hosted on its own", () => {
     expect(shown.writes).toEqual([])
   })
 
+  test("two maps of one kind and name kept at two places each keep their own row", async () => {
+    const said: string[] = []
+    const error = console.error
+    console.error = (...words: readonly unknown[]) => void said.push(words.map(String).join(" "))
+    hostedWith(
+      [
+        { value: DAILY as unknown as Json, keptAbove: "from Home" },
+        { value: { ...DAILY, cards: [DAILY.cards[0]] } as unknown as Json, keptAbove: "from Shop" },
+      ],
+      null,
+      sized(AS_ESTIMATED),
+    )
+    await waitFor(() => expect(document.querySelectorAll('[data-fallback-map="daily"]').length).toBe(2))
+    console.error = error
+    expect([said.filter((one) => one.includes("same key")), [...document.querySelectorAll('[data-fallback-map="daily"]')].map((one) => within(one as HTMLElement).getByText(/^from /).textContent)]).toEqual([[], ["from Home", "from Shop"]])
+  })
+
   test("a write refused says its words under the map", async () => {
     hostedWith(kept(DAILY), { tone: "error", words: "the daemon refused it" }, sized(AS_ESTIMATED))
     await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
