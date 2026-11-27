@@ -15,6 +15,11 @@ const DESKTOP: &[&str] = &[
     "native_update_install",
     "native_update_cancel",
     "native_update_switch_now",
+    "overlay_set",
+    "overlay_press",
+    "overlay_put_away",
+    "overlay_drag",
+    "overlay_watch",
 ];
 
 const PHONE: &[&str] = &["shell_kind", "opened_link"];

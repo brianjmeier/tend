@@ -23,6 +23,9 @@ use crate::{
     updates,
 };
 
+#[cfg(target_os = "macos")]
+use crate::overlay;
+
 const TITLE: &str = "Tend";
 const MAIN_SIZE: (f64, f64) = (1280.0, 820.0);
 const SMALLEST: (f64, f64) = (780.0, 560.0);
@@ -207,9 +210,13 @@ fn shell() -> Result<Shell, String> {
 }
 
 pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_notification::init()).plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .plugin(tauri_nspanel::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, shortcut, event| overlay::heard_keys(app, shortcut, &event)).build())
+        .manage(overlay::Overlay::kept_in(&shell.data));
+    builder
         .manage(shell)
         .invoke_handler(tauri::generate_handler![
             daemon_call,
@@ -225,17 +232,32 @@ pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
             updates::native_update_check,
             updates::native_update_install,
             updates::native_update_cancel,
-            updates::native_update_switch_now
+            updates::native_update_switch_now,
+            #[cfg(target_os = "macos")]
+            overlay::overlay_set,
+            #[cfg(target_os = "macos")]
+            overlay::overlay_press,
+            #[cfg(target_os = "macos")]
+            overlay::overlay_put_away,
+            #[cfg(target_os = "macos")]
+            overlay::overlay_drag,
+            #[cfg(target_os = "macos")]
+            overlay::overlay_watch
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
                 webview.state::<Arc<Shell>>().stop_all(webview.label());
             }
         })
-        .on_window_event(|window, event| {
-            if matches!(event, WindowEvent::Destroyed) {
+        .on_window_event(|window, event| match event {
+            WindowEvent::Destroyed => {
                 window.state::<Arc<Shell>>().stop_all(window.label());
+                #[cfg(target_os = "macos")]
+                overlay::closed(window.app_handle(), window.label());
             }
+            #[cfg(target_os = "macos")]
+            WindowEvent::Moved(_) if window.label() == overlay::OVERLAY => overlay::moved(window),
+            _ => {}
         })
 }
 
