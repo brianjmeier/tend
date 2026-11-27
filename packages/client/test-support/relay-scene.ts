@@ -167,7 +167,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     held: () => heldBack.length,
     quiet: (stage) => {
       silent = stage
-      if (stage === null) heldBack.splice(0).forEach((again) => void again())
+      if (stage === null) void heldBack.splice(0).reduce((before, again) => before.then(again), Promise.resolve())
     },
   }
 }

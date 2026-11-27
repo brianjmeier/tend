@@ -243,6 +243,7 @@ describe("the phone with no pairing", () => {
     await waitFor(() => expect(offer()).not.toBeNull())
     fireEvent.click(offer()!.getByRole("button", { name: "Pair with this instead" }))
     await waitFor(() => expect(fake.lines.dialed().length).toBe(2))
+    await waitFor(() => expect(daemon.held()).toBe(2))
     act(() => daemon.quiet(null))
     await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then This machine, then The phone, and make a new pairing code."))
     expect([offer(), keep.text(), gardenShown()]).toEqual([null, null, false])
