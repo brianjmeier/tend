@@ -143,7 +143,7 @@ describe("MCP servers in this machine's settings", () => {
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
     expect(entry()).toBeNull()
-    await press(within(serverRow("notes")).getByRole("button", { name: "Remove notes" }))
+    await press(within(serverRow("notes")).getByRole("button", { name: "Remove" }))
     await waitFor(() => expect(serverRow("notes")).toBeNull())
     expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([
       [NOTES, { name: "shelf", url: "https://boards.example/mcp", pinned: [] }],

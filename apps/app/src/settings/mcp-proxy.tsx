@@ -13,7 +13,8 @@ import type { Place } from "./declared"
 import { ItemEntry, NOTHING_FIXED, offersOf, toolsRead, type Fixed } from "./item-entry"
 import { Opener, useFocusBack } from "./focus-back"
 import { Note } from "./note"
-import { MARK, ROW } from "./row"
+import { MARK } from "./row"
+import { RecordLine, Records } from "../kit/records"
 import { useMcpProxyRows } from "./use-mcp-proxy-rows"
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
@@ -110,15 +111,9 @@ function Landing({ server, started, onLanded, onCancel }: { readonly server: str
   )
 }
 
-function ServerRow({ row, busy, onSignIn, onSignOut, onEdit, onRemove }: { readonly row: McpProxyServerRow; readonly busy: boolean; readonly onSignIn: () => void; readonly onSignOut: () => void; readonly onEdit: () => void; readonly onRemove: () => void }) {
+function ServerEnds({ row, onSignIn, onSignOut, onEdit, onRemove }: { readonly row: McpProxyServerRow; readonly onSignIn: () => void; readonly onSignOut: () => void; readonly onEdit: () => void; readonly onRemove: () => void }) {
   return (
-    <div className={cx(ROW, "pl-3")} aria-busy={busy}>
-      <StateDot state={row.signedIn ? "resting" : "needs"} size={6} className="" />
-      <span className="font-mono">{row.name}</span>
-      <span className={cx(MARK, "flex min-w-0 flex-1 flex-col")}>
-        <span className="break-words">{row.url}</span>
-        {row.pinned.length === 0 ? null : <span className="break-words">pinned {row.pinned.join(", ")}</span>}
-      </span>
+    <>
       <span className={cx(MARK, "whitespace-nowrap")}>{row.signedIn ? "signed in" : "signed out"}</span>
       <Press kind="ghost" icon="external" onClick={onSignIn}>
         {row.signedIn ? "Sign in again" : "Sign in"}
@@ -133,8 +128,10 @@ function ServerRow({ row, busy, onSignIn, onSignOut, onEdit, onRemove }: { reado
           Edit
         </Press>
       </Opener>
-      <IconButton name="trash" label={`Remove ${row.name}`} size={13} box={24} className="" onClick={onRemove} />
-    </div>
+      <Press kind="ghost" icon="trash" onClick={onRemove}>
+        Remove
+      </Press>
+    </>
   )
 }
 
@@ -192,30 +189,46 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
     control.kind === "list" ? <ItemEntry label={label} fields={control.fields} fixed={fixed} start={start} offers={offers} onSave={onSave} onCancel={close} /> : null
   return (
     <div ref={root} data-setting={setting.id} data-mcp-proxy-servers={calls.machine}>
-      <div className={ROW}>
-        <span className="min-w-[180px] flex-1 break-words font-semibold">{setting.label}</span>
-        {opened.kind === "adding" ? null : (
-          <Opener name="add">
-            <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
-              Add a server
-            </Press>
-          </Opener>
-        )}
-      </div>
+      <Records
+        name={setting.label}
+        head={
+          opened.kind === "adding" ? null : (
+            <Opener name="add">
+              <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
+                Add a server
+              </Press>
+            </Opener>
+          )
+        }
+        rows={(rows.kind === "read" ? rows.rows : []).map((row) => (
+          <RecordLine
+            key={row.name}
+            marks={{ "data-mcp-proxy-server": row.name, "data-mcp-proxy-signed-in": row.signedIn ? "yes" : "no", "data-busy": String(busy === row.name) }}
+            title={
+              <>
+                <StateDot state={row.signedIn ? "resting" : "needs"} size={6} className="" />
+                <span className="font-mono">{row.name}</span>
+              </>
+            }
+            from={null}
+            ends={<ServerEnds row={row} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onEdit={() => setOpened({ kind: "editing", server: row.name })} onRemove={() => void remove(row.name)} />}
+            under={
+              <>
+                <span className={cx(MARK, "break-words")}>{row.url}</span>
+                {row.pinned.length === 0 ? null : <span className={cx(MARK, "break-words")}>{`pinned ${row.pinned.join(", ")}`}</span>}
+                {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
+                {opened.kind === "editing" && opened.server === row.name ? entry(row.name, NAMED, own.find((one) => nameOf(one) === row.name) ?? null, (server) => saved(own.map((one) => (nameOf(one) === row.name ? server : one)))) : null}
+              </>
+            }
+          />
+        ))}
+        empty={rows.kind === "read" ? "No server is added yet." : "Reading the servers."}
+      />
       {rows.kind === "refused" ? (
         <p role="alert" className="m-0 py-1 pl-3 text-meta text-red">
           {rows.why}
         </p>
       ) : null}
-      <ul aria-label={setting.label} className="m-0 list-none p-0">
-        {(rows.kind === "read" ? rows.rows : []).map((row) => (
-          <li key={row.name} data-mcp-proxy-server={row.name} data-mcp-proxy-signed-in={row.signedIn ? "yes" : "no"}>
-            <ServerRow row={row} busy={busy === row.name} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onEdit={() => setOpened({ kind: "editing", server: row.name })} onRemove={() => void remove(row.name)} />
-            {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
-            {opened.kind === "editing" && opened.server === row.name ? entry(row.name, NAMED, own.find((one) => nameOf(one) === row.name) ?? null, (server) => saved(own.map((one) => (nameOf(one) === row.name ? server : one)))) : null}
-          </li>
-        ))}
-      </ul>
       <Note notice={notice ?? state.notes.get(setting.id) ?? null} />
       {opened.kind === "adding" ? entry("New MCP server", NOTHING_FIXED, control.kind === "list" ? control.starts : null, (server) => saved([...own, server])) : null}
     </div>
