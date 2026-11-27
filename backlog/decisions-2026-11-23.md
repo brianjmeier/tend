@@ -1055,6 +1055,7 @@ From the render layer plan (`render-PLAN.md`, "The owner's rulings"):
 | RL-3 | Home resolved once inside the app, the wire keeping its kind | "agree" | Home is resolved once in the app; the wire is unchanged. |
 | RL-4 | The mid-width layout pinning Home on the left | "no" | The "beside" layout goes; a wide tablet draws one pane inside the frame, whose sidebar lists the gardens (slice 11). |
 | RL-5 | Whether navigation is lost | "Are we loosing navigation because of it? I want to keep it" | Kept whole: tabs, split panes, stepping in place, Back and Forward, the tree, the Path, Jump, Next that needs you, Out, own windows and every key, with their state in the host. |
+| RL-6 | Whether the render layer waits for slice 7 before it joins the frame's branch | "that's ok" (to: once the review is in and its findings are fixed, move the joined branch up to the render layer's slice 2) | `brian/frame-joined` moved up to the slice 2 boundary after its independent review and fixes, so every later builder draws through `Surface` and under the import gate; slices 3 to 7 land on top at each boundary. Nothing reaches main before slice 7. |
 
 ### Next, not built yet
 
