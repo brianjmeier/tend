@@ -1,7 +1,7 @@
 import type { Answer, At, CheckId, Hand, Refusal, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { nowAt, type World } from "../../../../packages/world/src/index"
 
@@ -35,6 +35,15 @@ export type Decided =
   | { readonly kind: "dismissed"; readonly reason: string; readonly by: ToolkitId | null }
 
 export type Check = { readonly check: CheckId; readonly call: GatedCall; readonly decided: Decided; readonly at: At }
+
+export const refusedSeen = (journal: readonly Check[], seen: Roster): readonly RefusedCall[] => {
+  const ids = new Set(seen.entries.map((entry) => entry.id))
+  return journal.flatMap((one) => {
+    const who = one.call.caller.who
+    if (one.decided.kind !== "refused" || who.kind !== "tendy" || !ids.has(who.tendy)) return []
+    return [{ tendy: who.tendy, call: gatedWords(one.call.gated), reason: one.decided.reason, at: one.at }]
+  })
+}
 
 export type Refusing = { readonly check: CheckId; readonly tendy: TendyId; readonly call: GatedCall; readonly key: string; readonly reason: string }
 

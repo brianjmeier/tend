@@ -37,7 +37,7 @@ import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTe
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
-import { gate, type Check, type GateTurns, type Refusing, type Safety } from "../gate/index"
+import { gate, refusedSeen, type Check, type GateTurns, type Refusing, type Safety } from "../gate/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../state/index"
@@ -498,7 +498,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),
-    refused: () => [],
+    refused: (tend) => refusedSeen(judged.journal(), seenBy(lookup.now(), tend.caller.who)),
   }
 
   const pressedOf = (madeBy: MadeBy): Pressed | null => (madeBy.kind === "pressed" ? madeBy.pressed : null)

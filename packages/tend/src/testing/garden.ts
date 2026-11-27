@@ -73,6 +73,7 @@ import { toolOf, callName, sourceName, toolkitOf, CallName, type ToolName, type 
 import {
   coveredFor,
   gardensAbove,
+  gatedWords,
   getTendy,
   judgedAs,
   actsFor,
@@ -89,6 +90,7 @@ import {
   voiceOf,
   weigh,
   type ArchivedEntry,
+  type RefusedCall,
   type Allowed,
   type Caller,
   type Gated,
@@ -337,6 +339,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const automated = new Map<TendyId, Automations>()
   const automationsIn = (garden: TendyId): Json | null => automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? null
   const openAsks = new Map<AskId, Hand>()
+  const refusals: RefusedCall[] = []
+  const refusedAt = (call: GatedCall, reason: string): void => {
+    if (call.caller.who.kind === "tendy") refusals.push({ tendy: call.caller.who.tendy, call: gatedWords(call.gated), reason, at: call.at })
+  }
   const sources = new Map<string, Listened>()
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])
   const lastLook = new Map<string, number>()
@@ -691,7 +697,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (over.length === 0) return release(held)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: found.tool.onlyReads }, at: at(), madeBy }
     const weighed = weigh(await hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, machine), [], one.toolkit, machine)))
-    if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
+    if (weighed.kind === "refused") {
+      refusedAt(gated, weighed.reason)
+      return refusedBy(weighed.by, call, weighed.reason)
+    }
     return release({ ...held, allowed: weighed.allowed })
   }
 
@@ -705,6 +714,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const heard = await hear(over, call, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, entry.machine), [], one.toolkit, entry.machine))
     if (heard.length === 0) return { kind: "refuse", reason: nobodyRuled(over, entry.name) }
     const weighed = weigh(heard)
+    if (weighed.kind === "refused") refusedAt(call, weighed.reason)
     return weighed.kind === "refused" ? { kind: "refuse", reason: `${weighed.by} refused it: ${weighed.reason}` } : stillHeld(code, roster.roster(), tendy, gated)
   }
 
@@ -914,7 +924,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
     covered: (tend) => coveredFor(roster.roster(), tend.caller),
     told: (tendy) => words.told(tendy),
-    refused: () => [],
+    refused: (tend) => {
+      const seen = new Set(seenBy(roster.roster(), tend.caller.who).entries.map((entry) => entry.id))
+      return refusals.filter((one) => seen.has(one.tendy))
+    },
   }
 
   const heldPages = (tendy: TendyId): HeldPage[] => {
@@ -1287,6 +1300,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       turnOwed(entry)
     },
     restart: () => {
+      refusals.length = 0
       running.clear()
       made.clear()
     },
