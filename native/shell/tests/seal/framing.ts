@@ -15,6 +15,7 @@ import { scriptedFraming, windowNonce } from "../../../../apps/app/src/regions/f
 import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { TimersContext } from "../../../../apps/app/src/kit/timers"
 import { ReachContext, WINDOW_REACH } from "../../../../apps/app/src/kit/offered"
+import { OwnFrame } from "../../../../apps/app/src/descriptions/frame-state"
 
 const timers = browserClock
 
@@ -118,7 +119,7 @@ const measureKit = async () => {
           createElement(
             OverlaysIn,
             { place: IN_THE_BOX },
-            boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(Description, { text: box.text, onDo: () => {} }))),
+            boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(OwnFrame, null, createElement(Description, { text: box.text, onDo: () => {} })))),
           ),
         ),
       ),
