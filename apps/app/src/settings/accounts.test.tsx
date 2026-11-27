@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { refusal } from "../../../../packages/client/src/index"
 import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts } from "../../../../packages/protocol/src/index"
 import { TEST_VIEWER } from "../../test-support/picker"
+import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { AccountsSection, type AccountCalls } from "./accounts"
 
 afterEach(cleanup)
@@ -170,5 +171,19 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     const calls: AccountCalls = { ...kept().calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
     const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" now={NOW} viewer={TEST_VIEWER} />))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the link to devbox is down, so accounts.list got no answer"))
+  })
+})
+
+describe("a machine's accounts draw each program's mark", () => {
+  test("each program's part is headed by its name with the mark of its kind, and a kind Tend has no mark for the plain glyph", async () => {
+    const listed: readonly ProgramAccounts[] = [
+      ...STARTING,
+      { program: ProgramName.spelled("codex"), adapter: "codex", takes: "none", accounts: [{ kind: "own", spent: null }] },
+      { program: ProgramName.spelled("mine"), adapter: "my-own-agent", takes: "none", accounts: [{ kind: "own", spent: null }] },
+    ]
+    await shown({ ...kept().calls, list: async () => listed })
+    const heads = ["claude-code", "work-pi", "opencode", "codex", "mine"].map((name) => program(name).firstElementChild!)
+    expect(heads.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode"), markOf("codex"), PLAIN])
+    expect(within(program("work-pi")).getByText("work-pi")).toBeDefined()
   })
 })
