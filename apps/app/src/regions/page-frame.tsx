@@ -142,7 +142,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
   const reaches = body.presses.length > 0 || body.tells
   const cards = asked.flatMap((at) => {
     const press = shown[at]
-    return press === undefined ? [] : [<PressCard key={at} press={press} on={on} />]
+    return press === undefined ? [] : [<PressCard key={at} press={press} on={on} asks={null} />]
   })
   if (noted.kind === "unwritten") return null
   return (

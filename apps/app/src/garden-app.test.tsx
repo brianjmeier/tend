@@ -2028,9 +2028,10 @@ describe("what waits on the person in the garden in view is always drawn", () =>
   const main = () => within(document.querySelector<HTMLElement>("[data-shell]")!).getByRole("main")
   const shown = (data: Data, descriptions: Data["descriptions"]): Data => ({ ...data, descriptions })
 
-  test("the templates draw every region nothing else in them draws: Home's Databases and Moss's Plan", async () => {
+  test("the templates draw every region: Home's Databases by the Listed they hold for it, and Moss's Plan that nothing else in them draws", async () => {
     mounted({ stream: [shown(fixture(), [{ tendy: JUNIPER, text: HOME_TEMPLATE, kit: 1 }, { tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }])] })
-    await waitFor(() => expect(main().querySelector('[data-region-part="databases"]')).not.toBeNull())
+    await waitFor(() => expect(within(main()).queryByRole("region", { name: "Databases" }) === null).toBe(false))
+    expect(main().querySelector('[data-region-part="databases"]') === null).toBe(true)
     cleanup()
     mountedIn(MOSS, { stream: [shown(fixture(), [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }])] })
     await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())

@@ -1,5 +1,6 @@
 import {
   type ArchivedLine,
+  type RowAsks,
   type At,
   type Ask,
   type AskReply,
@@ -199,7 +200,7 @@ export type RunningItem = { readonly name: string; readonly line: string; readon
 
 export type RunningView = { readonly items: readonly RunningItem[] }
 
-export type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: LineTone; readonly press: PressShown | null }
+export type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: LineTone; readonly press: PressShown | null; readonly address: string | null; readonly opens: TendyId | null; readonly asks: RowAsks | null }
 
 export type ListView = { readonly from: string; readonly items: readonly ListItem[]; readonly on: PressedOn; readonly unpressed: string | null }
 

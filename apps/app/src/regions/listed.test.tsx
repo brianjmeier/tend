@@ -21,7 +21,7 @@ const listOf = (rows: readonly { readonly id: string; readonly press: Press | nu
   const numbered = presser()
   return {
     from: "made up for the example",
-    items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press) })),
+    items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press), address: null, opens: null, asks: null })),
     on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
     unpressed: null,
   }

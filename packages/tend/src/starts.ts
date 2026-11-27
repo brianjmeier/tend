@@ -84,7 +84,7 @@ const declaredTemplate = (code: Pick<Code, "toolkit">, id: ComponentId): string 
   return toolkit === null ? null : declaredIn(toolkit.templates, nameOfComponent(id))
 }
 
-const PAGED = /^\s*(\w+)\s*=\s*Page\("([^"]*)"\)\s*$/
+const PAGED = /^\s*(\w+)\s*=\s*(?:Page|Listed)\("([^"]*)"\)\s*$/
 
 const LIST = /\[([^[\]]*)\]/g
 
