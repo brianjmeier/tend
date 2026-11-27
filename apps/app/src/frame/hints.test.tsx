@@ -26,3 +26,10 @@ test("each of the frame's presses shows its key as the keys' one table prints it
   ])
   expect([printedFor("talk"), printedFor("start"), printedFor("kit"), printedFor("out")]).toEqual(["T", "C", "K", "Esc"])
 })
+
+test("on a touch screen the frame's presses show no keys, since nothing there has them", () => {
+  const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"))
+  const hints = [...view.container.querySelectorAll("kbd")].map((kbd) => kbd.parentElement!.className)
+  expect(hints.length).toBeGreaterThan(0)
+  expect(hints.every((held) => held.includes("touch:hidden"))).toBe(true)
+})

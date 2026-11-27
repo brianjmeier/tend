@@ -34,3 +34,39 @@ test("inside a Shell a Sidebar leaves it to the Shell's width at first: open whe
   expect(view.container.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("open")
   expect(view.getByRole("navigation", { name: "Gardens" }).className).not.toContain("hidden")
 })
+
+const SHELL_WITH_SIDE = 'root = Stack("stack", [Shell([Sidebar("Gardens", [Text("A row"), Open("Settings", "settings", "settings")]), Bar("top", [Path("Where you are")]), Text("Body")])])'
+
+const sideIs = (container: HTMLElement): string | undefined => container.querySelector<HTMLElement>("[data-side]")!.dataset.side
+
+test("inside a Shell a Sidebar's press that opens it sits at the start of the Shell's top bar, in the same row as the bar", () => {
+  const { view } = drawnLive(SHELL_WITH_SIDE, fixture())
+  const top = view.container.querySelector<HTMLElement>("[data-shell-top]")!
+  expect(within(top).getByRole("button", { name: "Gardens" })).toBeTruthy()
+  expect(top.querySelector("[data-shell-unfold]")!.compareDocumentPosition(within(top).getByRole("navigation", { name: "Where you are" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test("where the Shell is narrow an opened Sidebar is a sheet over the frame with a dim behind it, and the dim, Esc or a press inside it puts it away", () => {
+  const { view } = drawnLive(SHELL_WITH_SIDE, fixture())
+  const open = () => fireEvent.click(view.getByRole("button", { name: "Gardens" }))
+  open()
+  expect(view.getByRole("navigation", { name: "Gardens" }).className).toContain("@max-[720px]/shell:absolute")
+  const dim = view.container.querySelector<HTMLElement>("[data-side-dim]")!
+  expect([dim.className.includes("hidden"), dim.className.includes("@max-[720px]/shell:block")]).toEqual([true, true])
+  fireEvent.click(dim)
+  expect([sideIs(view.container), view.container.querySelector("[data-side-dim]")]).toEqual(["by width", null])
+  open()
+  fireEvent.keyDown(within(view.getByRole("navigation", { name: "Gardens" })).getByText("A row"), { key: "Escape" })
+  expect(sideIs(view.container)).toBe("by width")
+  expect(document.activeElement).toBe(view.getByRole("button", { name: "Gardens" }))
+  open()
+  fireEvent.click(within(view.getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: "Settings" }))
+  expect(sideIs(view.container)).toBe("by width")
+})
+
+test("Hide in an opened Sidebar hides it, and a press inside it does not open it again", () => {
+  const { view } = drawnLive(SHELL_WITH_SIDE, fixture())
+  fireEvent.click(view.getByRole("button", { name: "Gardens" }))
+  fireEvent.click(view.getByRole("button", { name: "Hide" }))
+  expect(sideIs(view.container)).toBe("hidden")
+})

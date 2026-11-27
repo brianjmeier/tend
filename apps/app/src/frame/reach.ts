@@ -97,5 +97,5 @@ export const toggleSidebar = (): void => {
   if (side === null) return
   const nav = side.querySelector<HTMLElement>("nav")
   const shown = side.dataset.side === "open" || (side.dataset.side === "by width" && nav !== null && getComputedStyle(nav).display !== "none")
-  press(side.querySelector<HTMLElement>(shown ? "[data-side-hide]" : "[data-side-folded]"))
+  press(shown ? side.querySelector<HTMLElement>("[data-side-hide]") : owned("[data-side-folded]"))
 }

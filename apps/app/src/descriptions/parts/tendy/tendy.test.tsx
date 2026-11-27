@@ -50,3 +50,10 @@ test("with talk off a Tendy has no talk field", () => {
   expect(view.queryByRole("button", { name: /^Say something/ })).toBeNull()
   expect(view.getByRole("button", { name: "Start a Tendy" })).toBeTruthy()
 })
+
+test("where the Shell is narrow the bar's Tendy stacks: its face and name, then Start a Tendy and Stop, then the talk field on a row of its own", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendy("on")])', fixture(), at("t-moss"))
+  const field = view.getByRole("button", { name: "Say something to moss" })
+  const presses = view.getByRole("button", { name: "Start a Tendy" }).parentElement!
+  expect([field.className.includes("@max-[720px]/shell:order-last"), field.className.includes("@max-[720px]/shell:basis-full"), presses.className.includes("@max-[720px]/shell:basis-full")]).toEqual([true, true, true])
+})

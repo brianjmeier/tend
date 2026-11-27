@@ -22,3 +22,10 @@ test("a Path steps from Home to the garden in view, each step pressed to go ther
   const moss: Act = { kind: "open", subject: { kind: "tendy", tendy: at("t-moss") } }
   expect(seen.acts).toEqual([moss, { kind: "open", subject: { kind: "home" } }])
 })
+
+test("where the Shell is narrow a Path shows only where you are: the steps before it and their marks fold away", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Path("Where you are")])', fixture(), at("t-quiet-heron"))
+  const path = view.getByRole("navigation", { name: "Where you are" })
+  const folds = [...path.children].map((child) => child.className.includes("@max-[720px]/shell:hidden"))
+  expect(folds).toEqual([true, true, true, true, false])
+})

@@ -15,36 +15,44 @@ const partOf = (child: unknown): string => placedIn(child)?.part ?? ""
 
 const ShellOver = createContext<HTMLElement | null>(null)
 
+const ShellUnfold = createContext<HTMLElement | null>(null)
+
 export const useShellOver = (): HTMLElement | null => useContext(ShellOver)
+
+export const useShellUnfold = (): HTMLElement | null => useContext(ShellUnfold)
 
 function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; readonly top: ReactNode; readonly body: ReactNode; readonly foot: ReactNode; readonly over: ReactNode }) {
   const [dim, setDim] = useState<HTMLElement | null>(null)
+  const [unfold, setUnfold] = useState<HTMLElement | null>(null)
   return (
     <div className="@container/shell h-full min-w-0">
-    <div data-shell="" className="flex h-full min-h-[480px] min-w-0 bg-chrome text-chrome-ink @max-[480px]/shell:flex-col">
-      <GroundIs.Provider value="chrome">
-        <div data-shell-side="" data-ground="chrome" className="flex min-h-0 min-w-0 flex-none">
-          {side}
-        </div>
-      </GroundIs.Provider>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-shell="" className="relative flex h-full min-w-0 bg-chrome text-chrome-ink">
         <GroundIs.Provider value="chrome">
-          <div data-shell-top="" data-ground="chrome" className="flex min-w-0 flex-col gap-1 px-3 py-2">
-            {top}
-          </div>
-        </GroundIs.Provider>
-        <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 @max-[480px]/shell:ml-1.5 flex-col overflow-hidden rounded-pane bg-paper text-ink">
-          <main data-shell-body="" className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
-          <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[1] [&>*]:pointer-events-auto" />
-          <ShellOver.Provider value={dim}>
-            <div data-shell-foot="" className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5">
-              {foot}
+          <ShellUnfold.Provider value={unfold}>
+            <div data-shell-side="" data-ground="chrome" className="flex min-h-0 min-w-0 flex-none">
+              {side}
             </div>
-          </ShellOver.Provider>
+          </ShellUnfold.Provider>
+        </GroundIs.Provider>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <GroundIs.Provider value="chrome">
+            <div data-shell-top="" data-ground="chrome" className="flex min-w-0 items-start gap-2 px-3 py-2 @max-[720px]/shell:flex-wrap @max-[720px]/shell:items-center @max-[720px]/shell:gap-1.5 @max-[720px]/shell:px-1.5">
+              <div ref={setUnfold} data-shell-unfold="" className="flex flex-none empty:hidden" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1 @max-[720px]/shell:contents">{top}</div>
+            </div>
+          </GroundIs.Provider>
+          <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink @max-[720px]/shell:ml-1.5">
+            <main data-shell-body="" className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
+            <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[1] [&>*]:pointer-events-auto" />
+            <ShellOver.Provider value={dim}>
+              <div data-shell-foot="" className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5 @max-[560px]/shell:px-3">
+                {foot}
+              </div>
+            </ShellOver.Provider>
+          </div>
         </div>
+        {over}
       </div>
-      {over}
-    </div>
     </div>
   )
 }
