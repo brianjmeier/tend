@@ -2195,7 +2195,7 @@ describe("the person starts a Tendy over", () => {
   })
 })
 
-describe("a security blocker's lock on a Tendy's model lasts its program session", () => {
+describe("a security blocker's lock on a Tendy's model lasts until the Tendy is started over", () => {
   const account = (name: string): Route => ({ program: STAND_IN, credential: { kind: "home", name: CredentialName.spelled(name) }, model: null, effort: null })
   const FIRST = account("first")
   const SECOND = account("second")
@@ -2227,7 +2227,7 @@ describe("a security blocker's lock on a Tendy's model lasts its program session
     await b.stop()
   })
 
-  test("going back to an earlier message keeps it, and the Tendy still wants the careful model after it relaunches", async () => {
+  test("going back to an earlier message keeps it: the Tendy relaunches and Models still wants the careful model for it", async () => {
     const b = await bench(fakeWorld(FAKE_START), GUARDED)
     const { tendy, second, locked } = await blocked(b)
     const back = await b.roster.goBack(tendy, second, PERSON)
