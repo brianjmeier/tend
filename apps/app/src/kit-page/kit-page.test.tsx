@@ -74,4 +74,10 @@ describe("the kit page", () => {
     fireEvent.click(plot.getAllByRole("button", { name: "Step in" })[0]!)
     expect(view.getByRole("status").textContent).toContain('"open t-moss"')
   })
+
+  test("a part that reaches the page's folders browses the kit page's stand-in folders", () => {
+    const view = render(<KitPage />)
+    const pick = within(view.getByRole("region", { name: "FolderPick" }))
+    expect(pick.getAllByRole("button", { name: "Browse" }).length).toBeGreaterThan(0)
+  })
 })

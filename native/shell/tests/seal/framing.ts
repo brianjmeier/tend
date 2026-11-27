@@ -7,7 +7,7 @@ import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake
 import { Description, type Pressed } from "../../../../apps/app/src/descriptions/description"
 import { LiveData } from "../../../../apps/app/src/descriptions/live"
 import { SeatsIn } from "../../../../apps/app/src/descriptions/seats"
-import { KIT_HERE, KIT_SEATS } from "../../../../apps/app/src/kit-page/kit-page"
+import { KIT_HERE, KIT_SEATS, KitStandIns } from "../../../../apps/app/src/kit-page/kit-page"
 import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box"
 import { IN_THE_WINDOW, OverlaysIn } from "../../../../apps/app/src/descriptions/place"
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/regions/framing"
@@ -109,9 +109,13 @@ const measureKit = async () => {
         SeatsIn,
         { seats: KIT_SEATS },
         createElement(
-          OverlaysIn,
-          { place: IN_THE_BOX },
-          boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px` } }, createElement(Description, { text: box.text, onDo: () => {} }))),
+          KitStandIns,
+          null,
+          createElement(
+            OverlaysIn,
+            { place: IN_THE_BOX },
+            boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px` } }, createElement(Description, { text: box.text, onDo: () => {} }))),
+          ),
         ),
       ),
     ),

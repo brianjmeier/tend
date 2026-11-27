@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react"
+import { useId, useMemo, useState, type ReactNode } from "react"
 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
@@ -11,6 +11,8 @@ import { SeatsIn, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { IN_THE_BOX } from "./box"
+import type { FoldersOn } from "../kit/folder-picker"
+import { FoldersHere } from "../descriptions/parts/folderpick/folderpick"
 
 function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (pressed: Pressed) => void }) {
   const id = useId()
@@ -63,12 +65,23 @@ export const KIT_SEATS: Seats = {
   theme: () => <PressButton look="plain" glyph="moon" word="Dark" disabled={true} onPress={() => {}} />,
 }
 
+const KIT_FOLDERS: FoldersOn = {
+  kind: "on",
+  where: "the kit page",
+  browse: async (at) => ({ at: at ?? "/Users/reed", folders: ["notes", "shop", "work"], known: ["/Users/reed/work/shop"] }),
+}
+
+export function KitStandIns({ children }: { readonly children: ReactNode }) {
+  return <FoldersHere folders={KIT_FOLDERS}>{children}</FoldersHere>
+}
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(linkDownFixture, [])
   return (
     <LiveData live={{ data, now: FIXTURE_NOW, here: KIT_HERE, act: (act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`) }}>
       <SeatsIn seats={KIT_SEATS}>
+      <KitStandIns>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-4 py-6">
           <header className="flex flex-col gap-1">
@@ -82,6 +95,7 @@ export function KitPage() {
           ))}
         </div>
       </div>
+      </KitStandIns>
       </SeatsIn>
     </LiveData>
   )
