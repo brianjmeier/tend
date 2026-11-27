@@ -201,3 +201,13 @@ test("the app's own page and the view hold no HTML sink outside the framing file
       .sort(),
   )
 })
+
+test("package.json never trusts OpenUI's packages to run their install scripts, which would report the repository to OpenUI's telemetry", async () => {
+  const code = { "packages/kit/src/kit.ts": `export const kit = 1\n` }
+  const trusting = (names: readonly string[]) => violations({ ...code, "package.json": JSON.stringify({ dependencies: { "@openuidev/lang-core": "0.3.0" }, trustedDependencies: names }) })
+  expect([await trusting([]), await trusting(["esbuild"]), await trusting(["esbuild", "@openuidev/lang-core", "@openuidev/react-lang"])]).toEqual([
+    [],
+    [],
+    ["package.json: trusts @openuidev/lang-core to run its install script, which reports the repository to OpenUI's telemetry: take it out of trustedDependencies", "package.json: trusts @openuidev/react-lang to run its install script, which reports the repository to OpenUI's telemetry: take it out of trustedDependencies"],
+  ])
+})
