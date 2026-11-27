@@ -10,6 +10,7 @@ import { cx, Icon } from "../kit/icons"
 import { BackPress, CARRY_SLOP, FOCUS_RING, Press } from "../kit/primitives"
 import { Acting } from "../regions/acting"
 import { RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
+import { following } from "../kit/follow"
 import { useScroll } from "../transcript/scroll"
 import { useFollowedWhenShown } from "../transcript/visibility"
 import { GROUND_UNDER_HOME_BAR } from "../screen/ground"
@@ -235,14 +236,17 @@ function Floating({
       carried.current = true
       setCarry({ dx, dy })
     }
-    const land = (landed: PointerEvent) => {
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", land)
-      setCarry(null)
-      if (carried.current) onSeat({ corner: cornerAt(within.getBoundingClientRect(), landed.clientX, landed.clientY), tucked: seat.tucked })
-    }
-    window.addEventListener("pointermove", move)
-    window.addEventListener("pointerup", land)
+    following(
+      move,
+      (landed) => {
+        setCarry(null)
+        if (carried.current) onSeat({ corner: cornerAt(within.getBoundingClientRect(), landed.clientX, landed.clientY), tucked: seat.tucked })
+      },
+      () => {
+        setCarry(null)
+        carried.current = false
+      },
+    )
   }
   const pressed = (press: () => void) => {
     if (carried.current) {

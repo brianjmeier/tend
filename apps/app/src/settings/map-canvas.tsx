@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } 
 
 import type { CardId, Place } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
+import { following } from "../kit/follow"
 import type { Measure, Size } from "../kit/measure"
 import { MenuPress, type MenuEntry } from "../kit/menu"
 import { CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
@@ -63,16 +64,6 @@ const ARROWS: Readonly<Record<string, Place>> = { ArrowLeft: { x: -1, y: 0 }, Ar
 
 type Pointer = { readonly button: number; readonly clientX: number; readonly clientY: number }
 
-const following = (onMove: (event: PointerEvent) => void, onLand: (event: PointerEvent) => void): void => {
-  const land = (landed: PointerEvent): void => {
-    window.removeEventListener("pointermove", onMove)
-    window.removeEventListener("pointerup", land)
-    onLand(landed)
-  }
-  window.addEventListener("pointermove", onMove)
-  window.addEventListener("pointerup", land)
-}
-
 const useCarry = (shownOf: (card: CanvasCard) => Place, onPlace: (card: CanvasCard, at: Place) => void) => {
   const [carry, setCarry] = useState<Moving | null>(null)
   const lift = (card: CanvasCard, event: Pointer): void => {
@@ -90,6 +81,7 @@ const useCarry = (shownOf: (card: CanvasCard) => Place, onPlace: (card: CanvasCa
         setCarry(null)
         if (far(landed)) onPlace(card, kept(landed))
       },
+      () => setCarry(null),
     )
   }
   return { carry, lift }
@@ -214,6 +206,7 @@ function MapCanvas({ drawing, width, acts, measure, onGutters }: { readonly draw
         })
         if (onto !== undefined) acts.connect(card.id, onto.id)
       },
+      () => setPulling(null),
     )
   }
   const movable = acts === null ? null : (card: CanvasCard) => () => setMoving({ card, at: card.at })
