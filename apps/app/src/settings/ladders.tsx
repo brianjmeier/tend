@@ -12,6 +12,7 @@ import { AddableRows } from "./list-items"
 import { allPicks, textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { FIELD } from "./programs"
+import { kindIn, ProgramMark } from "../kit/program-mark"
 import { MARK } from "./row"
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
@@ -130,6 +131,11 @@ const rungWords = (rung: Json, entries: readonly PickEntry[]): string => {
   return picked === null ? JSON.stringify(rung) : pickedWords(picked, entries)
 }
 
+const rungKind = (rung: Json, entries: readonly PickEntry[]): string | null => {
+  const picked = pickedOf(rung)
+  return picked === null ? null : kindIn(entries, picked.program)
+}
+
 const entriesOf = (picks: Picks): readonly PickEntry[] => (picks.kind === "read" ? picks.pickable.entries : [])
 
 const moved = <T,>(list: readonly T[], from: number, to: number): readonly T[] => {
@@ -234,6 +240,7 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
             <li key={index} data-rung="">
               <div className="flex min-h-7 items-center gap-2 text-ui text-ink">
                 <span className="w-5 flex-none text-right font-mono text-fact text-faint">{index + 1}</span>
+                {at === null ? <ProgramMark kind={rungKind(rung, entries)} size={14} /> : null}
                 {at === null ? (
                   <span data-rung-words="" className="min-w-0 flex-1 truncate">
                     {said}
@@ -241,6 +248,7 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
                 ) : (
                   <>
                     <button type="button" aria-label={`Change rung ${index + 1}: ${said}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ kind: "rung", at: index })}>
+                      <ProgramMark kind={rungKind(rung, entries)} size={14} />
                       <span data-rung-words="" className="truncate">
                         {said}
                       </span>
@@ -271,6 +279,7 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
         <div data-rule="onRefusal" className={RULE_ROW}>
           <span className={RULE_LABEL}>Refused</span>
           {refusalShown === null ? <span className="min-w-0 flex-1 truncate text-muted">{NO_REFUSAL}</span> : null}
+          {refusalShown !== null && at === null ? <ProgramMark kind={kindIn(entries, refusalShown.program)} size={14} /> : null}
           {refusalShown !== null && at === null ? (
             <span data-rule-words="" className="min-w-0 flex-1 truncate">
               {pickedWords(refusalShown, entries)}
@@ -279,6 +288,7 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
           {refusalShown !== null && at !== null ? (
             <>
               <button type="button" aria-label={`Change the refusal fallback of ${name}: ${pickedWords(refusalShown, entries)}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ kind: "refusal" })}>
+                <ProgramMark kind={kindIn(entries, refusalShown.program)} size={14} />
                 <span data-rule-words="" className="truncate">
                   {pickedWords(refusalShown, entries)}
                 </span>
@@ -358,6 +368,7 @@ function NewLadder({ starts, place, picks, restServed, onSave, onCancel }: { rea
           </Press>
         ) : (
           <button type="button" aria-label={`Change the first rung: ${said}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking(true)}>
+            <ProgramMark kind={rung === null ? null : kindIn(entriesOf(picks), rung.program)} size={14} />
             <span data-rung-words="" className="truncate">
               {said}
             </span>
