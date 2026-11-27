@@ -201,6 +201,34 @@ Paths are from the root of the repository. To use an example, you copy it into y
 
 **Know before you rely on it.** The queue is the toolkit's own, and nothing is filed in Linear. A done Builder that fixed part of its batch loses the rest. A quiet day starts a Builder only while a Fixer of that garden still looks, and each machine keeps its own queue.
 
+## Reviewers: pull requests other people opened
+
+**The situation.** Brian's own pull requests stay in their project's garden, and "There will a reviewers garden for prs from others". Asked in prose to watch a repository and review what others open, an agent forgets to look, reviews one pull request twice, or keeps reviewing one that merged.
+
+**What code decides.**
+- The listener `look` in `tests/own/toolkits/reviewers/index.ts` runs as the head of the garden every five minutes. It lists the open pull requests of the garden's repository with `github.pulls` and keeps those whose author is neither the login the token signs in as nor a bot.
+- For each, it starts one Reviewer inside the head's garden, once by a key made of the pull request and its head commit, holding the part `reviewer`. The brief names the pull request and nothing else.
+- When the head moves and that Reviewer is still alive, it is told the work changed. When the Reviewer has ended, the next new head starts a new one. A pull request no longer open starts nothing, and its living Reviewer is ended.
+- The part fills `review.work`, which reads the pull request with `pr.view` and `pr.diff`, and `review.post`, which posts the review only on the head the Reviewer read and only while the pull request is open.
+- The words are in `tests/own/toolkits/reviewers/words.ts`, from Tend, naming no Tendy and no role to send work to.
+
+**What an agent still does.** Each Reviewer, `roles/reviewer`, reads its pull request and posts approve or ask for changes. The head takes no turn for it.
+
+**How to put it in your folder.**
+1. Copy `tests/own/toolkits/reviewers` into the `toolkits` folder of your folder.
+2. Point Tend at your folder.
+3. Make a garden for the reviews, and choose its repository on the line at the top of its board.
+4. In the garden's settings, under "Toolkits each role carries here", add "Reviewers", "Pull requests" and "GitHub" to the role that heads the garden. Without "Pull requests" no review can be posted, and without "GitHub" the listener cannot list the pull requests.
+5. Turn the garden's Automations on. Each pull request somebody else opens shows a Reviewer among the garden's Tendies.
+
+**Know before you rely on it.**
+- A review it posts goes on a pull request somebody else opened, recorded on GitHub under the login the token signs in as. It is always a comment whose first line says the verdict, never an approval and never a request for changes.
+- With Automations off in the garden, the listener does not look and asks nothing of GitHub.
+- A pull request somebody else opened that a Tendy of yours took with `pr.take` still gets a Reviewer, because no tool says which pull requests `pr` holds; a read tool `pr.holders` in `toolkits/pr` would lift this.
+- A Reviewer stays alive until its pull request merges or closes, or you end it. One you end is not started again until the head moves.
+- Each look costs one GitHub list read, and a detail read for each pull request that changed or was read ten minutes ago or more.
+- `pulls.reviews` from `tests/own/toolkits/pulls` lists made-up rows and starts nothing. This garden's list is its Tendies, so it needs no second list.
+
 ## The reader: comments read before the Fixer is told
 
 This one ships with Tend, in `toolkits/pr` and `roles/reader`.
