@@ -145,18 +145,16 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(fake.sent).toEqual(["remove claude-code night"])
   })
 
-  test("a key tag's daily reset opens with its time and zone, Save sets it, No daily reset clears it, and a refused time is said in words", async () => {
+  test("a key tag's daily reset opens with its time and zone, Save sets it, No daily reset clears it, and the time is picked as a time of day", async () => {
     const fake = kept()
     await shown(fake.calls)
     await press(within(program("work-pi")).getByRole("button", { name: "Set daily reset" }))
     const panel = within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement)
     expect(panel.getByText("Budget resets daily at")).toBeDefined()
-    const at = panel.getByRole("textbox", { name: "spare resets daily at" }) as HTMLInputElement
+    const at = panel.getByLabelText("spare resets daily at") as HTMLInputElement
     const zone = panel.getByRole("textbox", { name: "spare reset time zone" }) as HTMLInputElement
     expect([at.value, zone.value, panel.queryByRole("button", { name: "No daily reset" })]).toEqual(["00:00", "UTC", null])
-    fireEvent.change(at, { target: { value: "9am" } })
-    await press(panel.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(within(program("work-pi")).getByRole("alert").textContent).toBe('The reset time "9am" must be HH:MM, 00:00 to 23:59.'))
+    expect(at.getAttribute("type")).toBe("time")
     fireEvent.change(at, { target: { value: "06:30" } })
     fireEvent.change(zone, { target: { value: "Asia/Tokyo" } })
     await press(panel.getByRole("button", { name: "Save" }))
@@ -164,7 +162,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     await press(within(program("work-pi")).getByRole("button", { name: "Resets daily 09:00 Europe/Berlin" }))
     await press(within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement).getByRole("button", { name: "No daily reset" }))
     await waitFor(() => expect(rowsOf("work-pi")[1]).toBe("team | key tag | Set daily reset"))
-    expect(fake.sent).toEqual(["schedule work-pi spare 9am UTC", "schedule work-pi spare 06:30 Asia/Tokyo", "schedule work-pi team none"])
+    expect(fake.sent).toEqual(["schedule work-pi spare 06:30 Asia/Tokyo", "schedule work-pi team none"])
   })
 
   test("a list the machine does not answer says why", async () => {

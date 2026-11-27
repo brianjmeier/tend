@@ -2,6 +2,7 @@ import { useState } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
+import { TimeOfDay } from "../kit/time-field"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press, TYPED } from "../kit/primitives"
 import { noticeOf } from "../outcome"
@@ -56,7 +57,7 @@ function Schedule({ name, reset, onSave, onCancel }: { readonly name: string; re
   return (
     <div data-account-schedule="" className="flex flex-wrap items-center gap-2 py-1 pl-[22px]">
       <span className="text-meta text-muted">Budget resets daily at</span>
-      <input type="text" {...TYPED} aria-label={`${name} resets daily at`} placeholder="HH:MM" value={draft.at} className={cx(INPUT, "w-[64px]")} onChange={(event) => setDraft({ ...draft, at: event.currentTarget.value })} />
+      <TimeOfDay label={`${name} resets daily at`} value={draft.at} onSet={(at) => setDraft({ ...draft, at })} />
       <input type="text" {...TYPED} aria-label={`${name} reset time zone`} placeholder="UTC" value={draft.zone} className={cx(INPUT, "w-[180px]")} onChange={(event) => setDraft({ ...draft, zone: event.currentTarget.value })} />
       <Press kind="quiet" icon="check" onClick={() => onSave({ at: draft.at.trim(), zone: draft.zone.trim() })}>
         Save
