@@ -11,8 +11,7 @@ afterEach(cleanup)
 
 test("a Need shows the question its ask holds, and its Open press opens the garden that asks", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Need("ask-cap")])', fixture())
-  expect(view.getByText("Cap per endpoint, or per plan?")).toBeTruthy()
-  expect(view.getByText("tidal wren asks")).toBeTruthy()
+  expect(view.getByText("tidal wren asks: Cap per endpoint, or per plan?")).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Open" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-tidal-wren") } }])
 })

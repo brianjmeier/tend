@@ -34,7 +34,7 @@ test("a Plot has one line for each ask waiting anywhere inside its garden, namin
 test("past two waiting questions a Plot says how many more wait inside", () => {
   const data = fixture()
   const [cap] = data.asks
-  const more: Data = { ...data, asks: [...data.asks, { ...cap!, id: AskId.spelled("ask-more"), from: TendyId.spelled("t-dusk-otter") }] }
+  const more: Data = { ...data, asks: [...data.asks, { ...cap!, id: AskId.spelled("ask-more"), from: TendyId.spelled("t-dusk-otter") }], tendies: data.tendies.map((tendy) => ({ ...tendy, proposedName: null })), waiting: [] }
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', more)
   expect(view.getAllByRole("button", { name: / asks: / })).toHaveLength(2)
   expect(view.getByText("and 1 more inside")).toBeTruthy()
@@ -69,4 +69,22 @@ test("a Plot names its Tendy's role in quiet words under its name, with no colou
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = view.getByRole("article")
   expect([plot.querySelector("[data-role-chip]"), plot.querySelector("[data-plot-who]")?.textContent]).toEqual([null, "Builder"])
+})
+
+test("a name proposed and a call that waits inside a garden are one line each on its plot, not drawn there in full, and each steps into the garden it is about", () => {
+  const data = fixture()
+  const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [] })
+  const plot = within(view.getByRole("article"))
+  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "Step in")).toEqual(["reed proposes the name “rate limiter”", "Rename reed was refused on devbox: t-reed has ended on devbox"])
+  expect(plot.getByText("and 1 more inside")).toBeTruthy()
+  expect(view.queryByRole("button", { name: "Keep" })).toBeNull()
+  fireEvent.click(plot.getByRole("button", { name: "reed proposes the name “rate limiter”" }))
+  expect(seen.acts).toEqual([open("t-reed")])
+})
+
+test("a call that only waits for a machine's link is a quiet line, not one that waits on you", () => {
+  const data = fixture()
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [], tendies: data.tendies.map((tendy) => ({ ...tendy, proposedName: null })), waiting: data.waiting.slice(0, 1) })
+  const line = within(view.getByRole("article")).getByRole("button", { name: "Words to reed waits for the link to devbox" })
+  expect(line.className.includes("text-waits-text")).toBe(false)
 })

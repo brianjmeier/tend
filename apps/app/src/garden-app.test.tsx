@@ -84,6 +84,8 @@ const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [],
 
 const mounted = (scene: Partial<Scene>) => mountedOn(scene, HOME_OPENING, { runs: [] })
 
+const mountedIn = (tendy: TendyId, scene: Partial<Scene>) => mountedOn(scene, openingOf([{ kind: "tendy", tendy }], { kind: "tendy", tendy }), { runs: [] })
+
 type KeptRuns = { runs: readonly PaletteRunRecord[] }
 
 const paletteKept = (kept: KeptRuns, now: () => number): Script => ({
@@ -459,7 +461,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined()
     expect(selected()).toBe("Home")
     expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
-    expect(region("asks").textContent).toContain("Needs you4")
+    expect(region("asks").textContent).toContain("Needs you2")
     expect(region("databases").textContent).toContain("db-2")
     expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens", "Where you are"])
   })
@@ -600,8 +602,8 @@ describe("the garden shell on the daemon's data", () => {
     expect([within(dialog).getByText(why) !== null, name.value]).toEqual([true, "reed"])
   })
 
-  test("a name a Tendy proposed is a row in Needs you whose Keep sends tendies.keepName and whose Drop sends tendies.dropName, and the row leaves once the data holds no proposal", async () => {
-    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "done", done: { name: "rate limiter" } }), "tendies.dropName": () => answered({ kind: "done", done: { dropped: "rate limiter" } }) } })
+  test("a name a Tendy proposed is a row in Needs you in its own garden whose Keep sends tendies.keepName and whose Drop sends tendies.dropName, and the row leaves once the data holds no proposal", async () => {
+    const { client } = mountedIn(REED, { script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "done", done: { name: "rate limiter" } }), "tendies.dropName": () => answered({ kind: "done", done: { dropped: "rate limiter" } }) } })
     const row = await waitFor(() => region("asks").querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
     expect(within(row).getByText("Proposes the name “rate limiter”")).toBeDefined()
     await act(async () => {
@@ -621,9 +623,9 @@ describe("the garden shell on the daemon's data", () => {
     expect(callsTo(client, "tendies.dropName")).toEqual([{ tendy: REED }])
   })
 
-  test("a deletion a Tendy proposed is a row in Needs you whose Delete sends tendies.forget and whose Keep sends tendies.dropDeletion, and the row leaves once the data holds no proposal", async () => {
+  test("a deletion a Tendy proposed is a row in Needs you in the proposer's garden whose Delete sends tendies.forget and whose Keep sends tendies.dropDeletion, and the row leaves once the data holds no proposal", async () => {
     const clover = TendyId.spelled("t-clover")
-    const { client } = mounted({ stream: [deletionsFixture()], script: { ...NO_TRANSCRIPT, "tendies.forget": () => answered({ kind: "done", done: { forgotten: clover } }), "tendies.dropDeletion": () => answered({ kind: "done", done: { dropped: clover } }) } })
+    const { client } = mountedIn(MOSS, { stream: [deletionsFixture()], script: { ...NO_TRANSCRIPT, "tendies.forget": () => answered({ kind: "done", done: { forgotten: clover } }), "tendies.dropDeletion": () => answered({ kind: "done", done: { dropped: clover } }) } })
     const row = await waitFor(() => region("asks").querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
     expect([within(row).getByText("moss proposes deleting clover for good") !== null, within(row).getByText("Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.") !== null]).toEqual([true, true])
     await act(async () => {
@@ -655,7 +657,7 @@ describe("the garden shell on the daemon's data", () => {
 
   test("a refused Keep shows the daemon's words in the strip and leaves the row free to press again", async () => {
     const why = "rate limiter is taken by fern: type a name no other Tendy here goes by."
-    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
+    const { client } = mountedIn(REED, { script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
     const row = await waitFor(() => region("asks").querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(row).getByRole("button", { name: "Keep" }))
@@ -761,8 +763,8 @@ describe("the garden shell on the daemon's data", () => {
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, replies: [{ kind: "picked", labels: ["Per endpoint"] }] }])
   })
 
-  test("Needs you on Home lists each call that waits and each refused when it landed, and Drop sends waiting.drop with its id", async () => {
-    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "waiting.drop": () => answered({ kind: "done", done: { dropped: true } }) } })
+  test("Needs you in the garden of the Tendy a call is about lists each call that waits and each refused when it landed, and Drop sends waiting.drop with its id", async () => {
+    const { client } = mountedIn(REED, { script: { ...NO_TRANSCRIPT, "waiting.drop": () => answered({ kind: "done", done: { dropped: true } }) } })
     const line = await waitFor(() => region("asks").querySelector('[data-waiting-call="call-1"]') as HTMLElement)
     expect(line.textContent).toContain("Words to reed")
     expect(within(region("asks").querySelector('[data-waiting-call="call-2"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: t-reed has ended on devbox")
@@ -775,7 +777,7 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a refused drop shows the daemon's words in the strip as an error and leaves the line free to press again", async () => {
-    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "waiting.drop": () => failed(404, "unknown", "nothing waits as call-1") } })
+    const { client } = mountedIn(REED, { script: { ...NO_TRANSCRIPT, "waiting.drop": () => failed(404, "unknown", "nothing waits as call-1") } })
     const line = await waitFor(() => region("asks").querySelector('[data-waiting-call="call-1"]') as HTMLElement)
     await act(async () => {
       fireEvent.click(within(line).getByRole("button", { name: "Drop Words to reed" }))
@@ -810,7 +812,6 @@ describe("the garden shell on the daemon's data", () => {
     act(() => client.show(answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })))
     expect(within(card()).queryByRole("status")).toBeNull()
     expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
-    expect(within(region("asks").querySelector('[data-waiting-call="call-9"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: the ask was withdrawn")
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, replies: [{ kind: "picked", labels: ["Per endpoint"] }] }])
   })
 

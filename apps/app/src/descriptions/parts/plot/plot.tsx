@@ -2,12 +2,12 @@ import type { ReactNode } from "react"
 
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
 import { ageOf } from "../../../../../../packages/view/src/age"
-import { faceOf, type AskView, type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
+import { faceOf, type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
 import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
 import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { asksUnder, openGarden, Reading, tendyIn, whoIn, type Live } from "../../live"
+import { needsUnder, openGarden, Reading, tendyIn, whoIn, type Live, type Needed } from "../../live"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { NeedBox, NeedLine } from "../need/need"
@@ -16,7 +16,7 @@ import { noGarden } from "../tie/tie"
 
 const SHOWN_NEEDS = 2
 
-export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly status: string; readonly needs: readonly AskView[] }
+export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly status: string; readonly needs: readonly Needed[] }
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
@@ -27,7 +27,7 @@ export const grownOf = (live: Live, id: string): Grown | null => {
   const who = whoIn(live.data, id)
   if (tendy === null || who === null) return null
   const face = faceOf(tendy.state)
-  return { tendy, who, pose: face.pose, status: `${capital(face.word)}. Growing for ${ageOf(tendy.startedAt, live.now)} on ${whereWords(live, tendy)}.`, needs: asksUnder(live, tendy.id) }
+  return { tendy, who, pose: face.pose, status: `${capital(face.word)}. Growing for ${ageOf(tendy.startedAt, live.now)} on ${whereWords(live, tendy)}.`, needs: needsUnder(live, tendy.id) }
 }
 
 export type GrownAs = "card" | "row"
@@ -47,7 +47,6 @@ export function Grows({ grown, live, ties, as, needs }: { readonly grown: Grown;
   const more = grown.needs.length - SHOWN_NEEDS
   const lower = grown.needs.length > 0 || ties !== null
   const boxed = needs === "boxes" && grown.needs.length > 0
-  const Need = needs === "boxes" ? NeedBox : NeedLine
   return (
     <Face as={as}>
       <div className={cx("flex min-w-0 items-center gap-2.5", as === "card" ? "self-stretch" : "")}>
@@ -60,8 +59,8 @@ export function Grows({ grown, live, ties, as, needs }: { readonly grown: Grown;
       <p className={cx("m-0 text-meta text-muted", as === "row" ? "min-w-0 flex-1" : "")}>{grown.status}</p>
       {lower ? (
         <div className={cx("flex min-w-0 flex-col items-start gap-0.5", as === "card" ? "self-stretch border-t border-line pt-2" : "")}>
-          {grown.needs.slice(0, SHOWN_NEEDS).map((ask) => (
-            <Need key={ask.key} ask={ask} live={live} />
+          {grown.needs.slice(0, SHOWN_NEEDS).map((need) => (
+            needs === "boxes" ? <NeedBox key={need.key} need={need} own={grown.tendy.id} live={live} /> : <NeedLine key={need.key} need={need} live={live} />
           ))}
           {more > 0 ? <p className="m-0 px-0 py-1 text-meta text-muted">and {more} more inside</p> : null}
           {ties}

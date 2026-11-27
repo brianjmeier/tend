@@ -10,7 +10,7 @@ import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/se
 afterEach(cleanup)
 
 test("Region draws one region of the garden in view as its board draws it: Needs you with its names and waiting calls", () => {
-  const { view } = drawnLive('root = Stack("stack", [Region("asks")])', fixture())
+  const { view } = drawnLiveAt('root = Stack("stack", [Region("asks")])', fixture(), TendyId.spelled("t-reed"))
   expect(view.getByRole("heading", { name: /Needs you/ })).toBeTruthy()
   expect([view.container.querySelectorAll("[data-name]").length, view.container.querySelectorAll("[data-waiting-call]").length]).toEqual([1, 2])
 })

@@ -18,26 +18,32 @@ test("Tendies sets each Tendy working directly inside the garden in view in the 
   const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
   expect(view.getByRole("heading", { name: "Working here" })).toBeTruthy()
   expect(columns(view)).toEqual([
-    ["needs", ["tidal wren", "quiet heron"]],
-    ["idle", ["dusk otter", "reed"]],
+    ["needs", ["tidal wren", "quiet heron", "reed"]],
+    ["idle", ["dusk otter"]],
   ])
-  expect(within(view.container.querySelector('[data-column="needs"]') as HTMLElement).getByRole("heading", { name: "Needs you 2" })).toBeTruthy()
+  expect(within(view.container.querySelector('[data-column="needs"]') as HTMLElement).getByRole("heading", { name: "Needs you 3" })).toBeTruthy()
 })
 
-test("a card that holds a question carries it in a need box whose Open goes to where it arose, with no Step in beside it", () => {
+test("a card that holds a question from a Tendy inside it carries it in a need box saying who asks, whose Open goes to where it arose, with no Step in beside it", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
   const heron = within(view.getAllByRole("article")[1]!)
-  const need = heron.getByText("Let calm-moth run bun install?").closest("[data-need]") as HTMLElement
-  expect([within(need).getByText("calm moth asks") !== null, heron.queryByRole("button", { name: "Step in" })]).toEqual([true, null])
+  const need = heron.getByText("calm moth asks: Let calm-moth run bun install?").closest("[data-need]") as HTMLElement
+  expect(heron.queryByRole("button", { name: "Step in" })).toBeNull()
   fireEvent.click(within(need).getByRole("button", { name: "Open" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-calm-moth") } }])
 })
 
 test("a card with nothing waiting keeps its Step in", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
-  const otter = within(view.getAllByRole("article")[2]!)
+  const otter = within(view.getAllByRole("article")[3]!)
   fireEvent.click(otter.getByRole("button", { name: "Step in" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-dusk-otter") } }])
+})
+
+test("a card's own question is the box's whole text, without its own name again; a name it proposes is a box too", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const boxes = (at: number) => [...view.getAllByRole("article")[at]!.querySelectorAll("[data-need]")].map((box) => box.textContent)
+  expect([boxes(0), boxes(2)]).toEqual([["Cap per endpoint, or per plan?Open"], ["Proposes the name “rate limiter”Open", "Rename reed was refused on devbox: t-reed has ended on devboxOpen"]])
 })
 
 test("a garden with no Tendy working in it says so", () => {

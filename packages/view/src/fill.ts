@@ -235,17 +235,18 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const isHome = owner.id === homeId
   const members = isHome ? data.tendies : [owner, ...insideOf(owner.id)]
   const nameViewOf = (tendy: Tendy, proposed: string): NameView => ({ key: `name-${tendy.id}`, who: whoOf(tendy), proposed, keep: { kind: "keepName", tendy: tendy.id }, drop: { kind: "dropName", tendy: tendy.id } })
-  const names: readonly NameView[] = members.flatMap((tendy) => (tendy.proposedName === null ? [] : [nameViewOf(tendy, tendy.proposedName)]))
-  const memberIds = new Set<string>(members.map((tendy) => tendy.id))
+  const own = [owner, ...helpersOf(owner.id)]
+  const names: readonly NameView[] = own.flatMap((tendy) => (tendy.proposedName === null ? [] : [nameViewOf(tendy, tendy.proposedName)]))
+  const ownIds = new Set<string>(own.map((tendy) => tendy.id))
   const deletionViewOf = (line: ArchivedLine, deletion: Deletion): readonly DeletionView[] => {
-    const proposer = members.find((tendy) => tendy.id === deletion.by)
+    const proposer = own.find((tendy) => tendy.id === deletion.by)
     if (proposer === undefined) return []
     return [{ key: `deletion-${line.id}`, who: whoOf(proposer), name: line.name, why: deletion.why, stays: staysWords(line.leaves), remove: { kind: "forget", tendy: line.id }, keep: { kind: "dropDeletion", tendy: line.id } }]
   }
   const deletions: readonly DeletionView[] = data.deletions.flatMap((line) => (line.deletion === null ? [] : deletionViewOf(line, line.deletion)))
   const inGarden = (call: WaitingCall): boolean => {
     const tendy = tendyOfCall(data, call)
-    return isHome || (tendy !== null && memberIds.has(tendy))
+    return tendy === null || byId.get(tendy) === undefined ? isHome : ownIds.has(tendy)
   }
   const lineOfCall = (call: WaitingCall): WaitingLine => ({
     key: call.id,

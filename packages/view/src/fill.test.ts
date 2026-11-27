@@ -76,7 +76,7 @@ describe("the board filled for Home", () => {
     ])
   })
 
-  test("lists every Tendy's asks, keyed by ask, with lettered options; a Tendy's own one-question ask sends on a pick and cannot be dismissed", () => {
+  test("lists every Tendy's asks, keyed by ask, with lettered options, and none of the names or calls of Tendies further in; a Tendy's own one-question ask sends on a pick and cannot be dismissed", () => {
     expect(viewOf(home, "asks", "asks")).toEqual({
       asks: [
         {
@@ -105,23 +105,15 @@ describe("the board filled for Home", () => {
         expect.objectContaining({ key: "ask-gate", who: expect.objectContaining({ id: CALM_MOTH, garden: "quiet heron" }), at: "2h" }),
       ],
       troubles: [],
-      waiting: [expect.objectContaining({ key: "call-1" }), expect.objectContaining({ key: "call-2" })],
-      names: [
-        {
-          key: `name-${REED}`,
-          who: { id: REED, name: "reed", role: "Builder", palette: "role-1", garden: "moss" },
-          proposed: "rate limiter",
-          keep: { kind: "keepName", tendy: REED },
-          drop: { kind: "dropName", tendy: REED },
-        },
-      ],
+      waiting: [],
+      names: [],
       deletions: [],
     })
   })
 
-  test("a name a Tendy proposed is shown in the garden it stands in and not outside it, and a Tendy with none shows no row", () => {
-    const names = (garden: TendyId): readonly string[] => viewOf(filled(data, opened(garden)), "asks", "asks").names.map((one) => one.key)
-    expect([names(MOSS), names(FERN)]).toEqual([[`name-${REED}`], []])
+  test("a name a Tendy proposed is shown in its own garden and nowhere further out, and a Tendy with none shows no row", () => {
+    const names = (subject: Subject): readonly string[] => viewOf(filled(data, subject), "asks", "asks").names.map((one) => one.key)
+    expect([names(opened(REED)), names(opened(MOSS)), names(HOME), names(opened(FERN))]).toEqual([[`name-${REED}`], [], [], []])
   })
 
   test("a deletion a Tendy proposed for an ended one of its own is a row in the proposer's garden: who proposes it, the ended Tendy's name, why, what stays, Delete and Keep", () => {
@@ -148,9 +140,9 @@ describe("the board filled for Home", () => {
     ])
   })
 
-  test("a proposed deletion shows in the proposer's garden and on Home's board, not in a garden the proposer stands outside, and an ended Tendy nobody proposed deleting shows no row", () => {
+  test("a proposed deletion shows in the proposer's garden only, not further out on Home's board nor in a garden the proposer stands outside, and an ended Tendy nobody proposed deleting shows no row", () => {
     const keys = (subject: Subject): readonly string[] => viewOf(filled(deletionsFixture(), subject), "asks", "asks").deletions.map((one) => one.key)
-    expect([keys(opened(MOSS)), keys(HOME), keys(opened(FERN)), viewOf(filled(data, HOME), "asks", "asks").deletions]).toEqual([[`deletion-${CLOVER}`, `deletion-${SORREL}`], [`deletion-${CLOVER}`, `deletion-${SORREL}`], [], []])
+    expect([keys(opened(MOSS)), keys(HOME), keys(opened(FERN)), viewOf(filled(data, HOME), "asks", "asks").deletions]).toEqual([[`deletion-${CLOVER}`, `deletion-${SORREL}`], [], [], []])
   })
 
   test("a Gardener inside Home's garden has the home starter board, its corner Tendy talks with it where the board draws no conversation, it may spawn, and the Gardener is among the roles to pick", () => {
@@ -672,16 +664,16 @@ describe("calls that wait for a link", () => {
   }
 
   test("Needs you lists each call in plain words, the machine it waits for, how long, why it was refused if it was, and a press that drops it", () => {
-    expect(waitingIn(data, HOME)).toEqual([
+    expect(waitingIn(data, opened(REED))).toEqual([
       { key: SAY.id, what: "Words to reed", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: SAY.id } },
       { key: RENAME.id, what: "Rename reed", machine: "devbox", since: "4m", refused: "t-reed has ended on devbox", drop: { kind: "dropWaiting", waiting: RENAME.id } },
     ])
   })
 
-  test("is scoped to a garden as asks are, and a call whose Tendy the data does not know is listed at Home only", () => {
+  test("is listed once, in the garden of the Tendy it is about, and a call whose Tendy the data does not know is listed at Home only", () => {
     const shown = { ...data, waiting: [...data.waiting, unknown] }
     const keys = (subject: Subject) => waitingIn(shown, subject).map((line) => line.key)
-    expect([keys(HOME), keys(opened(MOSS)), keys(opened(REED)), keys(opened(FERN))]).toEqual([[SAY.id, RENAME.id, unknown.id], [SAY.id, RENAME.id], [SAY.id, RENAME.id], []])
+    expect([keys(HOME), keys(opened(MOSS)), keys(opened(REED)), keys(opened(FERN))]).toEqual([[unknown.id], [], [SAY.id, RENAME.id], []])
   })
 
   test("a Tendy's row carries the words of each change that waits for it, and none for one refused", () => {

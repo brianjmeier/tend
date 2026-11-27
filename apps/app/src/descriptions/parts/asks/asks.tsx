@@ -5,7 +5,7 @@ import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { tendyAsks } from "../../../../../../packages/view/src/asks"
 import type { AskView, Data } from "../../../../../../packages/view/src/index"
 import { StateDot } from "../../../kit/primitives"
-import { Reading, tendyIn, type Live } from "../../live"
+import { neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
 import { drawn } from "../drawing"
 import { NeedLine } from "../need/need"
@@ -53,7 +53,7 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
       {waiting.inside.length === 0 ? null : (
         <div className="flex min-w-0 flex-col">
           {waiting.inside.map((ask) => (
-            <NeedLine key={ask.key} ask={ask} live={live} />
+            <NeedLine key={ask.key} need={neededOfAsk(ask)} live={live} />
           ))}
         </div>
       )}

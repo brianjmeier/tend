@@ -13,7 +13,7 @@ const COLUMNS: readonly { readonly state: FaceState; readonly name: string }[] =
 
 const WORDS = { none: "No Tendy works here yet.", away: "The garden in view is not here." } as const
 
-const stateOf = (grown: Grown): FaceState => (grown.needs.length > 0 ? "needs" : faceOf(grown.tendy.state).state)
+const stateOf = (grown: Grown): FaceState => (grown.needs.some((need) => need.on === "you") ? "needs" : faceOf(grown.tendy.state).state)
 
 function Kanban({ name, live }: { readonly name: string; readonly live: Live }) {
   const grown = growingIn(live, live.here).flatMap((tendy) => grownOf(live, tendy.id) ?? [])

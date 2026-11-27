@@ -3,7 +3,8 @@ import { createContext, useContext, type ReactNode } from "react"
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard } from "../../../../packages/view/src/fill"
-import { HOME_NAME, type Acts, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { HOME_NAME, type Act, type Acts, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 
 export type Live = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly act: Acts }
 
@@ -56,6 +57,35 @@ const under = (data: Data, id: TendyId): readonly TendyId[] => [id, ...data.tend
 export const asksUnder = (live: Live, id: TendyId): readonly AskView[] => {
   const inside = new Set<string>(under(live.data, id))
   return live.data.asks.filter((ask) => inside.has(ask.from)).flatMap((ask) => askIn(live, ask.id) ?? [])
+}
+
+export type Needed = { readonly key: string; readonly asker: string; readonly line: string; readonly alone: string; readonly on: "you" | "link"; readonly open: Act }
+
+export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask.who.id, line: `${ask.who.name} asks: ${ask.title}`, alone: ask.title, on: "you", open: ask.open })
+
+export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
+  const { data } = live
+  const inside = under(data, id)
+  const held = new Set<string>(inside)
+  const stepIn = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
+  const named = inside.flatMap((tendy): readonly Needed[] => {
+    const proposed = tendyIn(data, tendy)?.proposedName ?? null
+    return proposed === null ? [] : [{ key: `name-${tendy}`, asker: tendy, line: `${nameIn(data, tendy)} proposes the name “${proposed}”`, alone: `Proposes the name “${proposed}”`, on: "you", open: stepIn(tendy) }]
+  })
+  const deleting = data.deletions.flatMap((line): readonly Needed[] => {
+    if (line.deletion === null || !held.has(line.deletion.by)) return []
+    const words = `proposes deleting ${line.name} for good`
+    return [{ key: `deletion-${line.id}`, asker: line.deletion.by, line: `${nameIn(data, line.deletion.by)} ${words}`, alone: `${words.charAt(0).toUpperCase()}${words.slice(1)}`, on: "you", open: stepIn(line.deletion.by) }]
+  })
+  const calls = data.waiting.flatMap((call): readonly Needed[] => {
+    const tendy = tendyOfCall(data, call)
+    if (tendy === null || !held.has(tendy)) return []
+    const what = waitingWords(data, call)
+    const words = call.refused === null ? waitsWords(what, call.machine) : `${what} was refused on ${call.machine}: ${call.refused.why}`
+    return [{ key: call.id, asker: tendy, line: words, alone: words, on: call.refused === null ? "link" : "you", open: stepIn(tendy) }]
+  })
+  const waits = calls.filter((need) => need.on === "you")
+  return [...asksUnder(live, id).map(neededOfAsk), ...named, ...deleting, ...waits, ...calls.filter((need) => need.on === "link")]
 }
 
 export const openGarden = (live: Live, tendy: TendyId) => live.act({ kind: "open", subject: { kind: "tendy", tendy } })
