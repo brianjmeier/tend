@@ -3,6 +3,7 @@ import { z } from "zod/v4"
 
 import { KIT } from "./kit"
 import { part } from "./part"
+import { pressesIn } from "./presses"
 import { said } from "./said"
 import { signatureProblems } from "./signature"
 import { KIT_VERSION } from "./version"
@@ -23,6 +24,11 @@ describe("the part list", () => {
   test("each part's sample is a description of that part with no problems", () => {
     expect(KIT.filter((part) => !part.sample.text.includes(`${part.name}(`)).map((part) => part.name)).toEqual([])
     expect(KIT.flatMap((part) => said(part.sample.text).map((problem) => `${part.name}'s sample: ${problem}`))).toEqual([])
+  })
+
+  test("every action in a part's sample is a whole sentence a Tendy could act on", () => {
+    const sentence = /^[A-Z][^]* [^]*[.?!]$/
+    expect(KIT.flatMap((part) => pressesIn(part.sample.text).filter((press) => !sentence.test(press.what)).map((press) => `${part.name}'s sample: ${press.what}`))).toEqual([])
   })
 })
 
