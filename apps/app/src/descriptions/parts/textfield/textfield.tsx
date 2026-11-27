@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { TextField } from "../../../../../../packages/kit/src/parts/textfield/textfield"
 import { FIELD } from "../../../kit/field"
 import { cx } from "../../../kit/icons"
@@ -10,7 +9,7 @@ function Typed({ name, value, set: setting }: Omit<PropsOf<typeof TextField>, "d
   const told = setting("does")
   const set = told.set
   const [typed, setTyped] = useHeld(value)
-  const [handed, setHanded] = useState(value)
+  const [handed, setHanded] = useHeld(value)
   const hand = (): void => {
     if (typed === handed) return
     setHanded(typed)
