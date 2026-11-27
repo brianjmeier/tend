@@ -339,7 +339,7 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
   }
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
-    <section aria-label="The phone" data-phone={machine} className="px-[10px]">
+    <section aria-label="The phone" data-phone={machine} className="pb-2">
       <h3 className="m-0 mt-2 flex h-7 items-center text-meta font-medium text-muted">The phone</h3>
       {view.relay?.kind === "refused" ? null : <Said view={view} />}
       {view.setting === null ? null : (

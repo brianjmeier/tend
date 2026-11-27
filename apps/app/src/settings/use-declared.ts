@@ -76,3 +76,6 @@ export const useDeclared = (client: Client, writeSetting: WriteSetting, name: st
     refuse: (setting, why) => note(setting, { words: why, tone: "error" }),
   }
 }
+
+export const only = (state: DeclaredState, keeps: (id: SettingId) => boolean): DeclaredState =>
+  state.listing.kind === "read" ? { ...state, listing: { kind: "read", listed: state.listing.listed.filter((listed) => keeps(listed.setting.id)) } } : state

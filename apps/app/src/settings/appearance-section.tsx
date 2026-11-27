@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from "react"
 
 import { Segmented, type SegmentedOption } from "../kit/segmented"
 import type { Appearance, Appearances } from "./appearance"
-import { SECTION_BODY } from "./row"
+import { FieldRow } from "../descriptions/parts/fields"
 
 const APPEARANCE_OPTIONS: readonly SegmentedOption<Appearance>[] = [
   { value: "light", label: "Light" },
@@ -14,7 +14,7 @@ export function AppearanceSection({ appearance }: { readonly appearance: Appeara
   const chosen = useSyncExternalStore(appearance.watch, appearance.chosen)
   const [refusal, setRefusal] = useState<string | null>(null)
   return (
-    <div className={`flex flex-col gap-2 ${SECTION_BODY}`}>
+    <FieldRow name="Appearance">
       <Segmented
         label="Appearance"
         value={chosen}
@@ -25,10 +25,10 @@ export function AppearanceSection({ appearance }: { readonly appearance: Appeara
         }}
       />
       {refusal === null ? null : (
-        <p role="alert" className="m-0 text-meta text-red">
+        <p role="alert" className="m-0 basis-full text-meta text-red">
           {refusal}
         </p>
       )}
-    </div>
+    </FieldRow>
   )
 }

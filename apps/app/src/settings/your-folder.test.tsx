@@ -21,6 +21,8 @@ const FOLDER = "/Users/you/tend-code"
 const OLDER = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
 const SHIPPED = { roles: ["builder", "fixer", "gardener", "reviewer"], toolkits: ["GitHub", "Pull requests", "Safety rules"] }
 
+const NOTHING_HANDED = { kind: "unnamed", from: "handed" }
+
 type Answers = { readonly [machine: string]: readonly unknown[] }
 
 const daemonWith = (control: Control, named: string | null, answers: Answers) => {
@@ -54,7 +56,7 @@ const daemonWith = (control: Control, named: string | null, answers: Answers) =>
         const each = answers[machine] ?? []
         const at = asked.get(machine) ?? 0
         asked.set(machine, at + 1)
-        return answered(each[Math.min(at, each.length - 1)])
+        return answered(each.length === 0 ? NOTHING_HANDED : each[Math.min(at, each.length - 1)])
       },
     },
   })
@@ -175,18 +177,19 @@ describe("your folder in this machine's settings", () => {
 })
 
 describe("your folder on a linked machine", () => {
+  const onDevboxGroup = (): HTMLElement => document.querySelector('[data-machine-group="devbox"]') as HTMLElement
+
   const onDevbox = async (answer: unknown) => {
     const shown = daemon(FOLDER, { mac: [{ kind: "unnamed", from: "here" }], devbox: [answer] })
     const opening = await opened(shown.client)
     const macBefore = shown.called("mac")
-    await act(async () => void fireEvent.click(within(opening.view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
     return { ...opening, shown, macBefore }
   }
 
   test("its section says what it was handed from the machine you sit at, under the path named there, asking that machine alone, and holds no field to type a folder in", async () => {
     const { view, shown, macBefore } = await onDevbox({ kind: "current", from: "handed", notes: [], folder: FOLDER, roles: ["lighter"], toolkits: [] })
     const folder = await said("devbox", "Loaded.")
-    expect([within(folder).getByText("Your folder").textContent, linesIn("devbox"), within(folder).queryByRole("textbox"), within(folder).queryByRole("button"), view.queryByRole("textbox", { name: LABEL }), view.queryByRole("button", { name: "Browse" }), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
+    expect([within(folder).getByText("Your folder").textContent, linesIn("devbox"), within(folder).queryByRole("textbox"), within(folder).queryByRole("button"), within(onDevboxGroup()).queryByRole("textbox", { name: LABEL }), within(onDevboxGroup()).queryByRole("button", { name: "Browse" }), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
       "Your folder",
       [
         ["Handed from the machine you sit at", FOLDER],
@@ -247,6 +250,6 @@ describe("your folder on a linked machine's own page, as an app talking straight
     await said("mac", "Loaded.")
     await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
     await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
-    expect([document.querySelectorAll("[data-your-folder]").length, view.queryByText("Handed from the machine you sit at"), view.getAllByRole("button", { name: "Browse" }).length]).toEqual([1, null, 1])
+    expect([document.querySelectorAll(`[data-your-folder="mac"]`).length, view.queryByText("Handed from the machine you sit at"), view.getAllByRole("button", { name: "Browse" }).length]).toEqual([1, null, 1])
   })
 })

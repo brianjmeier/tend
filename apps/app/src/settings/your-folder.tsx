@@ -85,7 +85,7 @@ function HandedRows({ place }: { readonly place: Extract<YourFolderPlace, { kind
   if (reading.kind === "reading" || (reading.kind === "read" && reading.folder.from === "here")) return null
   const view = yourFolderView(reading)
   return (
-    <section aria-label="Your folder" data-your-folder={place.machine} className="flex flex-col gap-1 px-[10px]">
+    <section aria-label="Your folder" data-your-folder={place.machine} className="flex flex-col gap-1 py-2">
       <div className={ROW}>
         <span className="font-medium">Your folder</span>
       </div>

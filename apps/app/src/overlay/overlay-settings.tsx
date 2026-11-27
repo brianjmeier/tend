@@ -3,9 +3,13 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import { pressedKeys, type Keys } from "../../../../packages/protocol/src/overlay"
 import { Kbd, Press } from "../kit/primitives"
 import { Switch } from "../kit/switch"
+import { FieldRow } from "../descriptions/parts/fields"
+import { SettingsCard } from "../settings/group"
 import { keysPrinted, keysSaid, type OverlaySwitch } from "./switch"
 
 const TITLE = "Home's Tendy over your other windows"
+
+const KEYS_TITLE = "The keys that open and put away Home's Tendy from any app"
 
 const useNextKeys = (listening: boolean, heard: (keys: Keys | null) => void): void => {
   useEffect(() => {
@@ -32,36 +36,36 @@ export function OverlaySettings({ overlay }: { readonly overlay: OverlaySwitch }
     if (keys !== null) choose({ ...chosen, keys })
   })
   return (
-    <section aria-label={TITLE} data-overlay-settings="" className="flex flex-col gap-1 px-[10px] pb-3">
-      <h3 className="m-0 pb-1 pt-[6px] text-eyebrow uppercase text-faint">On the Mac</h3>
-      <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
-        <Switch label={TITLE} on={chosen.on} onFlip={(on) => choose({ ...chosen, on })} />
-        <span aria-hidden="true">{TITLE}</span>
-      </div>
-      <div className="flex min-h-7 flex-wrap items-center gap-3 text-ui">
-        <span className="inline-flex gap-1" aria-label={keysSaid(chosen.keys)}>
-          {keysPrinted(chosen.keys).map((part) => (
-            <span key={part} data-testid="overlay-key">
-              <Kbd>{part}</Kbd>
-            </span>
-          ))}
-        </span>
-        <span className="text-muted">opens and puts away Home's Tendy from any app</span>
-        {listening ? (
-          <>
-            <span className="text-ink" role="status">
-              Press the new keys
-            </span>
-            <Press kind="quiet" icon="x" onClick={() => setListening(false)}>
-              Keep these
+    <section aria-label={TITLE} data-overlay-settings="" className="flex min-w-0 flex-col gap-2">
+      <h3 className="m-0 text-row-title font-semibold text-ink">On the Mac</h3>
+      <SettingsCard>
+        <FieldRow name={TITLE}>
+          <Switch label={TITLE} on={chosen.on} onFlip={(on) => choose({ ...chosen, on })} />
+        </FieldRow>
+        <FieldRow name={KEYS_TITLE}>
+          <span className="inline-flex gap-1" aria-label={keysSaid(chosen.keys)}>
+            {keysPrinted(chosen.keys).map((part) => (
+              <span key={part} data-testid="overlay-key">
+                <Kbd>{part}</Kbd>
+              </span>
+            ))}
+          </span>
+          {listening ? (
+            <>
+              <span className="text-ui text-ink" role="status">
+                Press the new keys
+              </span>
+              <Press kind="quiet" icon="x" onClick={() => setListening(false)}>
+                Keep these
+              </Press>
+            </>
+          ) : (
+            <Press kind="quiet" icon="keyboard" onClick={() => setListening(true)}>
+              Change the keys
             </Press>
-          </>
-        ) : (
-          <Press kind="quiet" icon="keyboard" onClick={() => setListening(true)}>
-            Change the keys
-          </Press>
-        )}
-      </div>
+          )}
+        </FieldRow>
+      </SettingsCard>
       <p className="m-0 text-meta text-muted">If nothing happens when you press them, another app may hold them: change them here.</p>
       {refusal === null ? null : (
         <p role="alert" className="m-0 text-meta text-red">

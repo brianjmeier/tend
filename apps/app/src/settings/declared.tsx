@@ -29,7 +29,8 @@ import { ROLES_BOARD, StartRows, type ReadStarts } from "./starting"
 import type { ReadHosts } from "./use-hosts"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
-import { MARK, ROW, SECTION_BODY } from "./row"
+import { LABEL, MARK, ROW } from "./row"
+import { SettingsCard } from "./group"
 
 export type SecretsOn = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string }
 
@@ -134,7 +135,7 @@ function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; r
   return (
     <div data-setting={setting.id}>
       <div className={ROW}>
-        <span className="min-w-0 flex-1 break-words">{setting.label}</span>
+        <span className={LABEL}>{setting.label}</span>
         <span className={MARK}>{given ? place.secrets.given : place.secrets.notGiven}</span>
         {place.secretsOn.kind === "away" ? null : (
           <SecretPresses given={given} entering={entering} onClear={() => void give(null)} onEnter={() => setEntering(true)} />
@@ -170,7 +171,7 @@ function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; 
   return (
     <div data-setting={setting.id}>
       <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
-        <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
+        <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
         <span className={MARK}>{fromWords(now.from, place)}</span>
         {isHere(now.from, place.here) ? (
           <Press kind="ghost" icon="undo" onClick={() => state.write(setting, { kind: "default" })}>
@@ -249,21 +250,23 @@ export function DeclaredSettings({ settings, place }: { readonly settings: Decla
   if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${place.name}'s settings.`}</EmptyState>
   if (listing.kind === "refused")
     return (
-      <p role="alert" className="m-0 px-[10px] py-1 text-meta text-red">
+      <p role="alert" className="m-0 py-1 text-meta text-red">
         {listing.why}
       </p>
     )
   if (listing.listed.length === 0) return <EmptyState icon="settings">{`Nothing declares a setting for ${place.name}.`}</EmptyState>
   return (
-    <div className={SECTION_BODY}>
+    <>
       {groupsOf(listing.listed).map((group) => (
-        <section key={group.name} aria-label={group.name} data-setting-group={group.name}>
-          <h3 className="m-0 mt-2 flex h-7 items-center px-[10px] text-meta font-medium text-muted">{group.name}</h3>
-          {group.listed.map((listed) => (
-            <SettingAt key={listed.setting.id} listed={listed} state={settings} place={place} picks={picks} />
-          ))}
+        <section key={group.name} aria-label={group.name} data-setting-group={group.name} className="flex min-w-0 flex-col gap-2">
+          <h3 className="m-0 text-row-title font-semibold text-ink">{group.name}</h3>
+          <SettingsCard>
+            {group.listed.map((listed) => (
+              <SettingAt key={listed.setting.id} listed={listed} state={settings} place={place} picks={picks} />
+            ))}
+          </SettingsCard>
         </section>
       ))}
-    </div>
+    </>
   )
 }

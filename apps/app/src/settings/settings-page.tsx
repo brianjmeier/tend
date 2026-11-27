@@ -1,21 +1,28 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useState, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import type { From, ListedSetting, RoleId, TendyId } from "../../../../packages/protocol/src/index"
+import { SettingId, type From, type ListedSetting, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME, type Choice } from "../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import { picksOf, recentsOf } from "../outcome"
 import type { ViewerClock } from "../transcript/turn-time"
 import { LastHeard } from "../kit/heard"
-import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, Press } from "../kit/primitives"
+import { Icon } from "../kit/icons"
+import { Press } from "../kit/primitives"
+import { PressMenu, type MenuItem } from "../kit/menu"
+import { TabsFace } from "../descriptions/parts/tabs/tabs"
+import { TitleWords } from "../descriptions/parts/title/title"
+import { FieldRow } from "../descriptions/parts/fields"
+import { Group, SettingsCard } from "./group"
+import { PROGRAMS } from "./programs"
+import { MODELS_LADDERS } from "./ladders"
 import { accountCalls, AccountsSection } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "./appearance"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../packages/protocol/src/overlay"
 import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, type DaemonFacts } from "./daemon-row"
 import { DeclaredSettings, SECRETS_HERE, type Place, type SecretsOn } from "./declared"
-import { useDeclared, type WriteSetting } from "./use-declared"
+import { only, useDeclared, type WriteSetting } from "./use-declared"
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
 import { UpdateSettings } from "../updates/update-settings"
@@ -23,7 +30,7 @@ import type { UpdatesPort } from "../updates/updates"
 import type { OverlaySwitch } from "../overlay/switch"
 import type { ReadMachinePicks } from "./machine-picks"
 import { mcpProxyCalls, type McpProxyPlace } from "./mcp-proxy"
-import { ROW } from "./row"
+import { MARK, ROW } from "./row"
 import { PHONE_SETTINGS, PhoneSection, phoneCalls } from "./phone-section"
 import { useWords } from "../transcript/markdown"
 import { HandedFolder, yourFolderOn, type YourFolderPlace } from "./your-folder"
@@ -37,26 +44,33 @@ import { useReach, type ThisPhone } from "../kit/offered"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
-type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "updates"; readonly port: UpdatesPort } | { readonly kind: "machine" } | { readonly kind: "linked"; readonly machine: Choice<string> } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
+type TabKind = "appearance" | "keyboard" | "programs" | "machines" | "phone" | "updates" | "gardens"
 
-const SETTINGS_MEASURE_PX = 560
+const TAB_WORDS: Readonly<Record<TabKind, string>> = {
+  appearance: "Appearance",
+  keyboard: "Keyboard",
+  programs: "Programs and accounts",
+  machines: "Machines",
+  phone: "Phone",
+  updates: "Updates",
+  gardens: "Home and gardens",
+}
+
+const tabOf = (first: FirstSection): TabKind => {
+  if (first === "appearance") return "appearance"
+  if (first === "keyboard") return "keyboard"
+  return first === "machine" ? "machines" : "gardens"
+}
+
+const gardenOf = (first: FirstSection, home: TendyId): TendyId => (first === "appearance" || first === "keyboard" || first === "machine" || first === "home" ? home : first)
+
+const SETTINGS_MEASURE_PX = 780
 
 const ALWAYS = (): boolean => true
 
-const keyOf = (section: Section): string => {
-  if (section.kind === "garden") return section.garden.id
-  return section.kind === "linked" ? `machine:${section.machine.value}` : section.kind
-}
+const RELEASE = SettingId.spelled("models.release")
 
-const nameOf = (section: Section): string => {
-  if (section.kind === "appearance") return "Appearance"
-  if (section.kind === "keyboard") return "Keyboard"
-  if (section.kind === "updates") return "Updates"
-  if (section.kind === "machine") return THIS_MACHINE
-  if (section.kind === "home") return HOME_NAME
-  if (section.kind === "linked") return section.machine.label
-  return section.garden.name
-}
+const HOMES_PROGRAMS: ReadonlySet<string> = new Set([PROGRAMS, MODELS_LADDERS, RELEASE])
 
 const THIS_MACHINE = "This machine"
 
@@ -102,11 +116,7 @@ function MachineSettings({ client, place }: { readonly client: Client; readonly 
 
 function Accounts({ client, machine, now, viewer }: { readonly client: Client; readonly machine: string; readonly now: number; readonly viewer: ViewerClock }) {
   const calls = useMemo(() => accountCalls(client, machine), [client, machine])
-  return (
-    <div className="px-[10px]">
-      <AccountsSection calls={calls} machine={machine} now={now} viewer={viewer} />
-    </div>
-  )
+  return <AccountsSection calls={calls} machine={machine} now={now} viewer={viewer} />
 }
 
 function Phone({ client, machine, now }: { readonly client: Client; readonly machine: string; readonly now: number }) {
@@ -119,33 +129,30 @@ function LinkedMachine({ client, links, machine, place, facts }: { readonly clie
   const read = useCallback(async () => withoutShownApart(await client.call("settings.listOn", { machine: machine.value })), [client, machine.value])
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeOn", { machine: machine.value, id, path: [], value }), [client, machine.value])
   const settings = useDeclared(client, write, machine.label, read)
-  const daemon = <DaemonRow client={client} links={links} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
-  if (settings.listing.kind === "refused")
-    return (
-      <>
-      {daemon}
-      <section aria-label={machine.label} data-machine-waiting={machine.value} className="px-[10px]">
-        <div className={ROW}>
-          <span className="text-faint">
-            <Icon name="circle" size={8} />
-          </span>
-          <span className="min-w-0 flex-1 truncate font-mono font-medium">{machine.label}</span>
-          <span className="font-mono text-fact text-muted" title={settings.listing.why}>
-            waiting
-          </span>
-        </div>
-        <p className="m-0 py-1 text-meta text-muted">Its settings appear when it answers.</p>
-      </section>
-      </>
-    )
   return (
-    <>
-      {daemon}
-      <DeclaredSettings settings={settings} place={place} />
-      <HandedFolder place={place.yourFolder} />
-      <Accounts client={client} machine={machine.value} now={place.now} viewer={place.viewer} />
-      <Phone client={client} machine={machine.value} now={place.now} />
-    </>
+    <div data-machine-group={machine.value} className="flex min-w-0 flex-col">
+    <Group name={machine.label}>
+      <DaemonRow client={client} links={links} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
+      {settings.listing.kind === "refused" ? (
+        <div aria-label={machine.label} data-machine-waiting={machine.value}>
+          <div className={ROW}>
+            <span className="text-faint">
+              <Icon name="circle" size={8} />
+            </span>
+            <span className="min-w-0 flex-1 break-words font-semibold">Its settings appear when it answers.</span>
+            <span className={MARK} title={settings.listing.why}>
+              waiting
+            </span>
+          </div>
+        </div>
+      ) : (
+        <>
+          <DeclaredSettings settings={settings} place={place} />
+          <HandedFolder place={place.yourFolder} />
+        </>
+      )}
+    </Group>
+    </div>
   )
 }
 
@@ -154,22 +161,6 @@ type SettingsProps = Parameters<typeof EverySetting>[0]
 export function SettingsPage(props: SettingsProps) {
   const held = useReach().settings
   return held.kind === "every" ? <EverySetting {...props} /> : <OwnSettings phone={held.phone} />
-}
-
-function SettingsHeader({ shown }: { readonly shown: string }) {
-  return (
-    <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
-      <div className="min-w-0">
-        <div data-page-title="" className="truncate text-pane-title font-semibold text-ink">
-          Settings
-        </div>
-        <div className="flex items-center gap-[6px] truncate text-meta text-muted">
-          <span className="truncate">{shown}</span>
-        </div>
-      </div>
-      <span className="flex-1" />
-    </div>
-  )
 }
 
 function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
@@ -218,14 +209,14 @@ function EverySetting({
   readonly updates: UpdatesPort | null
   readonly overlay: OverlaySwitch | null
 }) {
-  const [chosen, setChosen] = useState<string>(first)
+  const [tab, setTab] = useState<TabKind>(tabOf(first))
+  const [picked, setPicked] = useState<TendyId>(gardenOf(first, home))
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
   const writeHome = useMemo(() => writtenAt(client, home), [client, home])
   const homeSettings = useDeclared(client, writeHome, HOME_NAME, readHome)
-  const linked = machines.filter((machine) => machine.value !== here).map((machine): Section => ({ kind: "linked", machine }))
-  const updating: readonly Section[] = updates === null ? [] : [{ kind: "updates", port: updates }]
-  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, ...updating, { kind: "machine" }, ...linked, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
-  const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
+  const linked = machines.filter((machine) => machine.value !== here)
+  const tabs: readonly TabKind[] = ["appearance", "keyboard", "programs", "machines", "phone", ...(updates === null ? [] : ["updates" as const]), "gardens"]
+  const garden = gardens.find((one) => one.id === picked) ?? null
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const gardenChoices = [{ value: home, label: HOME_NAME }, ...gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
   const recents = useMemo(() => recentsOf(client.call), [client])
@@ -256,68 +247,100 @@ function EverySetting({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),
     secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
   })
-  return (
-    <>
-      <SettingsHeader shown={nameOf(section)} />
-      <div className="grid min-h-0 flex-1 grid-cols-[200px_1fr]">
-        <nav aria-label="Settings sections" className="min-h-0 overflow-y-auto border-r border-line bg-paper p-2">
-          {sections.map((each) => (
-            <button
-              key={keyOf(each)}
-              type="button"
-              aria-current={section === each ? "page" : undefined}
-              className={cx(
-                "flex h-7 w-full cursor-pointer items-center truncate rounded-press border-0 px-[10px] text-left text-ui",
-                section === each ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover",
-                FOCUS_RING,
-              )}
-              onClick={() => setChosen(keyOf(each))}
-            >
-              {nameOf(each)}
-            </button>
+  const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, HOME_NAME), SECRETS_HERE, LINKING_NONE)
+  const thisMachine = machines.find((machine) => machine.value === here) ?? null
+  const everyMachine = thisMachine === null ? linked : [thisMachine, ...linked]
+  const drawnOf = (kind: TabKind): ReactNode => {
+    if (kind === "appearance")
+      return (
+        <Group name="Appearance">
+          <AppearanceSection appearance={appearance} />
+          <FieldRow name="Every part of the kit">
+            <Press kind="quiet" icon="shapes" onClick={onKit}>
+              Every part of the kit
+            </Press>
+          </FieldRow>
+        </Group>
+      )
+    if (kind === "keyboard") return <KeyboardSection overlay={overlay} />
+    if (kind === "programs")
+      return (
+        <>
+          <DeclaredSettings settings={only(homeSettings, (id) => HOMES_PROGRAMS.has(id))} place={homePlace} />
+          {everyMachine.map((machine) => (
+            <Group key={machine.value} name={`Accounts on ${machine.label}`}>
+              <Accounts client={client} machine={machine.value} now={now} viewer={viewer} />
+            </Group>
           ))}
-        </nav>
-        <div className="min-h-0 overflow-y-auto px-2 py-3" data-settings-section={keyOf(section)}>
-          <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
-            {section.kind === "appearance" ? (
-              <>
-                <p className="m-0 px-[10px] pb-2">
-                  <Press kind="quiet" icon="shapes" onClick={onKit}>
-                    Every part of the kit
-                  </Press>
-                </p>
-                <AppearanceSection appearance={appearance} />
-              </>
-            ) : null}
-            {section.kind === "keyboard" ? <KeyboardSection overlay={overlay} /> : null}
-            {section.kind === "updates" ? <UpdateSettings port={section.port} /> : null}
-            {section.kind === "machine" ? (
-              <>
-                <p className="m-0 px-[10px] pb-2">
-                  <Press kind="quiet" icon="health" onClick={onHealth}>
-                    Health of every machine
-                  </Press>
-                </p>
-                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
-                {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
-                {here === null ? null : <Phone client={client} machine={here} now={now} />}
-              </>
-            ) : null}
-            {section.kind === "linked" ? <LinkedMachine key={section.machine.value} client={client} links={links} machine={section.machine} place={linkedPlace(section.machine)} facts={daemons.get(section.machine.value) ?? UNHEARD} /> : null}
-            {section.kind === "home" ? (
-              <>
-                {heard === null ? null : (
-                  <p role="status" className="m-0 px-[10px] pb-2">
-                    <LastHeard words={heard} className="" />
-                  </p>
-                )}
-                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, HOME_NAME), SECRETS_HERE, LINKING_NONE)} />
-              </>
-            ) : null}
-            {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={gardenPlace(section.garden)} /> : null}
-          </div>
-        </div>
+        </>
+      )
+    if (kind === "machines")
+      return (
+        <>
+          <p className="m-0">
+            <Press kind="quiet" icon="health" onClick={onHealth}>
+              Health of every machine
+            </Press>
+          </p>
+          <Group name={THIS_MACHINE}>
+            <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
+          </Group>
+          {linked.map((machine) => (
+            <LinkedMachine key={machine.value} client={client} links={links} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
+          ))}
+        </>
+      )
+    if (kind === "phone")
+      return everyMachine.map((machine) => (
+        <Group key={machine.value} name={`The phone of ${machine.label}`}>
+          <Phone client={client} machine={machine.value} now={now} />
+        </Group>
+      ))
+    if (kind === "updates") return updates === null ? null : <Group name="Updates"><UpdateSettings port={updates} /></Group>
+    return (
+      <>
+        <GardenPicker home={home} gardens={gardens} picked={picked} onPick={setPicked} />
+        {garden === null ? (
+          <>
+            {heard === null ? null : (
+              <p role="status" className="m-0">
+                <LastHeard words={heard} className="" />
+              </p>
+            )}
+            <DeclaredSettings settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} />
+          </>
+        ) : (
+          <GardenSettings key={garden.id} client={client} garden={garden} place={gardenPlace(garden)} />
+        )}
+      </>
+    )
+  }
+  return (
+    <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
+      <div data-settings-measure="" className="flex w-full flex-col gap-4" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
+        <TitleWords words="Settings" />
+        <TabsFace
+          name="Settings"
+          panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: <div data-settings-section={kind} className="flex min-w-0 flex-col gap-4">{drawnOf(kind)}</div> }))}
+          open={Math.max(0, tabs.indexOf(tab))}
+          onOpen={(at) => setTab(tabs[at] ?? "appearance")}
+        />
       </div>
-    </>
+    </div>
+  )
+}
+
+function GardenPicker({ home, gardens, picked, onPick }: { readonly home: TendyId; readonly gardens: readonly Garden[]; readonly picked: TendyId; readonly onPick: (garden: TendyId) => void }) {
+  const every = [{ id: home, name: HOME_NAME }, ...gardens]
+  const shown = every.find((one) => one.id === picked)?.name ?? HOME_NAME
+  const items = every.map((one): MenuItem => (one.id === picked ? { kind: "glyph", label: one.name, icon: "check", onSelect: () => onPick(one.id) } : { kind: "item", label: one.name, onSelect: () => onPick(one.id) }))
+  return (
+    <div data-garden-picker="">
+      <SettingsCard>
+        <FieldRow name="Garden">
+          <PressMenu kind="quiet" label="Garden" menuLabel="Garden" word={shown} glyph={<Icon name="chevron_d" size={14} />} width={240} items={items} />
+        </FieldRow>
+      </SettingsCard>
+    </div>
   )
 }

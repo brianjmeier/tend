@@ -1,3 +1,4 @@
+import { openMenu } from "../../test-support/dom"
 import "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
@@ -328,8 +329,11 @@ describe("the board each role starts from is picked from what loaded toolkits de
     await section()
     await pick("Choose a board for a role", "Builder")
     await waitFor(() => expect(document.querySelector('[data-starts="builder"]')).not.toBeNull())
-    await act(async () => void fireEvent.click(within(within(document.body).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Inner" })))
-    await waitFor(() => expect(document.querySelector(`[data-settings-section="${INNER}"] [data-setting="${BOARD}"][data-starting-read]`)).not.toBeNull())
+    await act(async () => openMenu(document.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
+    const inner = await waitFor(() => [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === "Inner") as HTMLElement)
+    await act(async () => void fireEvent.click(inner))
+    await waitFor(() => expect(shown.client.calls.filter((call) => call.name === "tendies.starts").map((call) => (call.input as { readonly tendy: TendyId }).tendy)).toContain(INNER))
+    await waitFor(() => expect(document.querySelector(`[data-setting="${BOARD}"][data-starting-read]`)).not.toBeNull())
     expect(document.querySelector('[data-starts="builder"]')).toBeNull()
   })
 

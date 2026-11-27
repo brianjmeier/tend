@@ -105,7 +105,7 @@ export function DaemonRow({ client, links, machine, name, entry, atWork, now, vi
 
   const view = daemonView(name, entry, link, now, viewer)
   return (
-    <section aria-label={`${name}'s daemon`} data-daemon-row={machine} className="px-[10px] pb-2">
+    <section aria-label={`${name}'s daemon`} data-daemon-row={machine} className="pb-2">
       <div className={ROW}>
         <span className="text-muted">
           <Icon name="machine" size={14} />

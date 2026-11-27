@@ -785,6 +785,6 @@ describe("settings on the phone", () => {
 
   test("on the Mac there is no section for this phone", () => {
     settingsAs(WINDOW_REACH)
-    expect(within(body().getByRole("navigation", { name: "Settings sections" })).queryByRole("button", { name: "This phone" })).toBeNull()
+    expect([body().getAllByRole("tab").length > 0, body().queryByRole("tab", { name: "This phone" })]).toEqual([true, null])
   })
 })

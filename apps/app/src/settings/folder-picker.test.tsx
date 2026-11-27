@@ -142,8 +142,9 @@ describe("a folder is browsed, on the machine it is on", () => {
   test("on a linked machine the list is that machine's, and the picker opens at the folder now set", async () => {
     const shown = page({ mac: TREE, devbox: { "/home/you/work": ["tend-code"] } }, [{ ...OWN, value: "/home/you/work" }], [], [])
     const view = await opened(shown.client, "machine")
-    await act(async () => void fireEvent.click(within(view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
-    const dialog = await browse(OWN.id)
+    await waitFor(() => expect(document.querySelector('[data-machine-group="devbox"] [data-setting]')).not.toBeNull())
+    await act(async () => void fireEvent.click(within(document.querySelector('[data-machine-group="devbox"]') as HTMLElement).getByRole("button", { name: "Browse" })))
+    const dialog = within(document.body).getByRole("dialog")
     await listed(dialog, "tend-code")
     expect(shown.asked.at(-1)).toEqual({ on: { kind: "machine", machine: "devbox" }, at: "/home/you/work" })
   })

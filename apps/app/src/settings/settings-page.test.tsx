@@ -17,7 +17,8 @@ import { TEST_VIEWER } from "../../test-support/picker"
 import { keptAppearance } from "./appearance"
 import type { SecretWords } from "../../../../packages/view/src/fill"
 import { LINKS_EVERY_MS } from "../use-machine-links"
-import { SettingsPage } from "./settings-page"
+import { SettingsPage, type FirstSection } from "./settings-page"
+import type { UpdatesPort } from "../updates/updates"
 
 afterEach(cleanup)
 
@@ -156,9 +157,32 @@ const page = (client: Client) => pageSaying(client, PLAIN)
 
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
+const TABS = ["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Updates", "Home and gardens"]
+
+const MACHINES_TAB: ReadonlySet<string> = new Set(["This machine", "devbox"])
+
+const tabNames = (): readonly string[] => [...document.querySelectorAll('[role="tablist"][aria-label="Settings"] [role="tab"]')].map((tab) => tab.textContent ?? "")
+
+const pickGarden = async (name: string): Promise<void> => {
+  await act(async () => openMenu(document.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
+  const item = await waitFor(() => {
+    const found = [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === name)
+    expect(found).toBeDefined()
+    return found as HTMLElement
+  })
+  await press(item)
+}
+
+const go = async (view: { readonly getByRole: (role: string, options: { readonly name: string }) => HTMLElement }, place: string): Promise<void> => {
+  if (TABS.includes(place)) return press(view.getByRole("tab", { name: place }))
+  if (MACHINES_TAB.has(place)) return press(view.getByRole("tab", { name: "Machines" }))
+  await press(view.getByRole("tab", { name: "Home and gardens" }))
+  if (pickedGarden() !== place) await pickGarden(place)
+}
+
 const openSection = async (client: Client, name: string) => {
   const shown = await page(client)
-  await press(shown.view.getByRole("button", { name }))
+  await go(shown.view, name)
   await waitFor(() => expect(document.querySelector("[data-setting]")).not.toBeNull())
   return shown
 }
@@ -169,35 +193,86 @@ const row = (id: string): HTMLElement => document.querySelector(`[data-setting="
 
 const mark = (id: string): string => within(row(id)).getByText(/^(chosen here|default|from .+|given|not given)$/).textContent!
 
-describe("the frame", () => {
-  test("a header says Settings and the section, beside a list of sections: Appearance, Keyboard, This machine, Home, then each garden by its name", async () => {
-    const { view } = await page(atHome([], ALWAYS).client)
-    const header = document.querySelector("[data-page-header]") as HTMLElement
-    expect(within(header).getByText("Settings")).toBeDefined()
-    expect(within(header).getByText("Appearance")).toBeDefined()
-    const nav = view.getByRole("navigation", { name: "Settings sections" })
-    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Keyboard", "This machine", "Home", "builder 1", "fixer 2"])
-    expect(within(nav).getByRole("button", { name: "Appearance" }).getAttribute("aria-current")).toBe("page")
-  })
+const PROGRAMS_DECLARED: Declared = { id: "programs", heading: "Tend", label: "Programs", control: { kind: "list", titledBy: "name", starts: { name: "", kind: "claude", machine: "local", path: "", on: true }, fields: [] }, default: [] }
 
-  test("the list of sections scrolls in its own column when there are more than fit", async () => {
-    const { view } = await page(atHome([], ALWAYS).client)
-    expect(view.getByRole("navigation", { name: "Settings sections" }).className.split(" ")).toEqual(expect.arrayContaining(["min-h-0", "overflow-y-auto"]))
-  })
+const NEVER = new Promise<never>(() => {})
 
-  test("choosing a section marks it, names it in the header and shows it", async () => {
-    const { view } = await page(atHome([SOUND], ALWAYS).client)
-    await press(view.getByRole("button", { name: "Home" }))
-    expect(view.getByRole("button", { name: "Home" }).getAttribute("aria-current")).toBe("page")
-    expect(view.getByRole("button", { name: "Appearance" }).getAttribute("aria-current")).toBeNull()
-    expect(within(document.querySelector("[data-page-header]") as HTMLElement).getByText("Home")).toBeDefined()
-    await waitFor(() => expect(row("agents.sound")).not.toBeNull())
-    expect(view.queryByRole("radiogroup", { name: "Appearance" })).toBeNull()
-  })
+const STILL_PORT: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER }
 
-  test("the content is held to a 560px measure", async () => {
+const shownOn = (first: FirstSection, client: Client, updates: UpdatesPort | null) =>
+  act(async () =>
+    renderOnTheMac(
+      <TimersContext.Provider value={manualClock(0)}>
+        <SettingsPage first={first} client={client} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={updates} overlay={null} />
+      </TimersContext.Provider>,
+    ),
+  )
+
+const openTab = (): string => document.querySelector('[role="tablist"][aria-label="Settings"] [role="tab"][aria-selected="true"]')?.textContent ?? ""
+
+const pickedGarden = (): string => document.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? ""
+
+describe("the tabs", () => {
+  test("a title says Settings over the tabs Appearance, Keyboard, Programs and accounts, Machines, Phone and Home and gardens, with Appearance open", async () => {
     await page(atHome([], ALWAYS).client)
-    expect((document.querySelector("[data-settings-measure]") as HTMLElement).style.maxWidth).toBe("560px")
+    expect([document.querySelector("[data-settings] h2")?.textContent, tabNames(), openTab()]).toEqual(["Settings", ["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Home and gardens"], "Appearance"])
+  })
+
+  test("with an update port, Updates sits before Home and gardens", async () => {
+    await shownOn("appearance", atHome([], ALWAYS).client, STILL_PORT)
+    expect(tabNames()).toEqual(["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Updates", "Home and gardens"])
+  })
+
+  test("the page opens on the tab it is sent to: This machine on Machines, Home and a garden on Home and gardens with that garden picked", async () => {
+    const opened: (readonly string[])[] = []
+    for (const first of ["keyboard", "machine", "home", BUILDER] as const) {
+      await shownOn(first, atHome([SOUND], ALWAYS).client, null)
+      opened.push([openTab(), pickedGarden()])
+      cleanup()
+    }
+    expect(opened).toEqual([
+      ["Keyboard", ""],
+      ["Machines", ""],
+      ["Home and gardens", "Home"],
+      ["Home and gardens", "builder 1"],
+    ])
+  })
+
+  test("Home and gardens picks Home first, then each garden by its name, and a garden picked is read and shown", async () => {
+    const home = atHome([SOUND], ALWAYS)
+    const { view } = await page(home.client)
+    await go(view, "Home and gardens")
+    await act(async () => openMenu(document.querySelector('[data-garden-picker] button[aria-label="Garden"]') as HTMLElement))
+    const offered = await waitFor(() => {
+      const found = [...document.querySelectorAll("[role=menuitem]")].map((one) => one.textContent)
+      expect(found.length).toBe(3)
+      return found
+    })
+    await press([...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === "fixer 2") as HTMLElement)
+    await waitFor(() => expect(home.gardenLists()).toEqual([INNER]))
+    await waitFor(() => expect(mark("agents.sound")).toBe("default"))
+    expect([offered, pickedGarden()]).toEqual([["Home", "builder 1", "fixer 2"], "fixer 2"])
+  })
+
+  test("Home's programs, models and when a rested Tendy's program stops sit under Programs and accounts, not again under Home; a garden picked shows its own", async () => {
+    const home = atHome([SOUND, RELEASE, PROGRAMS_DECLARED], ALWAYS)
+    const { view } = await page(home.client)
+    const ids = (): readonly string[] => [...document.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting") ?? "")
+    await go(view, "Programs and accounts")
+    await waitFor(() => expect(row("models.release")).not.toBeNull())
+    const onPrograms = ids()
+    await go(view, "Home")
+    await waitFor(() => expect(row("agents.sound")).not.toBeNull())
+    const onHome = ids()
+    await pickGarden("builder 1")
+    await waitFor(() => expect(home.gardenLists()).toEqual([BUILDER]))
+    await waitFor(() => expect(ids()).toContain("programs"))
+    expect([onPrograms, onHome, ids()]).toEqual([["models.release", "programs"], ["agents.sound"], ["agents.sound", "models.release", "programs"]])
+  })
+
+  test("nothing on the page says internal, and no caption says who it is for", async () => {
+    await page(atHome([], ALWAYS).client)
+    expect(document.body.textContent).not.toMatch(/internal|For the whole app/)
   })
 })
 
@@ -237,9 +312,9 @@ describe("Home's settings, as they are declared", () => {
 
   test("the list is read once when the page opens, and nothing polls", async () => {
     const home = atHome([SOUND], ALWAYS)
-    await openHome(home.client)
-    fireEvent.click(document.querySelector('nav button') as HTMLElement)
-    fireEvent.click(within(document.querySelector("nav") as HTMLElement).getByRole("button", { name: "Home" }))
+    const { view } = await openHome(home.client)
+    await go(view, "Appearance")
+    await go(view, "Home")
     await act(async () => {})
     expect(home.lists()).toBe(1)
   })
@@ -247,7 +322,7 @@ describe("Home's settings, as they are declared", () => {
   test("a list the daemon refuses says why", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => failed(401, "unauthorized", "the app's credential is not this daemon's") } })
     const { view } = await page(client)
-    await press(view.getByRole("button", { name: "Home" }))
+    await go(view, "Home")
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the app's credential is not this daemon's"))
   })
 })
@@ -271,7 +346,7 @@ describe("writing, per control", () => {
 
   test("Release shows the words it declares: Never by default, and choosing After 15 minutes idle writes 15", async () => {
     const home = atHome([RELEASE], ALWAYS)
-    await openHome(home.client)
+    await openSection(home.client, "Programs and accounts")
     const trigger = within(row("models.release")).getByRole("button", { name: "Stop a rested Tendy's program" })
     const shown = trigger.textContent
     openMenu(trigger)
@@ -372,7 +447,7 @@ const typeInto = async (id: string, words: string): Promise<void> => {
 }
 
 const goTo = async (view: Awaited<ReturnType<typeof page>>["view"], name: string): Promise<void> => {
-  await press(view.getByRole("button", { name }))
+  await go(view, name)
   await waitFor(() => expect(document.querySelector("[data-setting]")).not.toBeNull())
 }
 
@@ -548,10 +623,10 @@ describe("a garden's settings", () => {
   test("its section lists the garden's settings, read when the section opens and again each time it opens, and never polled", async () => {
     const shown = atHome([REPOSITORY], ALWAYS)
     const { view } = await openSection(shown.client, "builder 1")
-    expect(within(document.querySelector("[data-page-header]") as HTMLElement).getByText("builder 1")).toBeDefined()
+    expect(pickedGarden()).toBe("builder 1")
     expect(shown.gardenLists()).toEqual([BUILDER])
-    await press(view.getByRole("button", { name: "Appearance" }))
-    await goTo(view, "builder 1")
+    await go(view, "Appearance")
+    await go(view, "Home and gardens")
     await act(async () => {})
     expect(shown.gardenLists()).toEqual([BUILDER, BUILDER])
   })
@@ -615,7 +690,7 @@ describe("a secret", () => {
   test("with more than one machine, its row says the machine it is given on, before and after it is given", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS)
     const { view } = await pageSaying(shown.client, { given: "given on devbox", notGiven: "not given on devbox" })
-    await press(view.getByRole("button", { name: "Home" }))
+    await go(view, "Home")
     await waitFor(() => expect(within(row(TOKEN.id)).getByText("not given on devbox")).toBeDefined())
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
@@ -1038,13 +1113,13 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const view = await act(async () =>
       renderOnTheMac(timed(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />)),
     )
-    await press(view.getByRole("button", { name: section }))
+    await go(view, section)
     return view
   }
 
-  test("each linked machine has a section after This machine, by its name", async () => {
-    const view = await openOn(linked("answers").client, "Appearance")
-    expect(within(view.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Keyboard", "This machine", "devbox", "Home"])
+  test("Machines holds This machine, then each linked machine under its name", async () => {
+    await openOn(linked("answers").client, "Machines")
+    expect([...document.querySelectorAll('[data-settings-section="machines"] > section > h3, [data-settings-section="machines"] > [data-machine-group] > section > h3')].map((heading) => heading.textContent)).toEqual(["This machine", "devbox"])
   })
 
   test("one list of links answers the page: it is asked once a beat, and a linked machine's daemon row picks its own from it without asking again", async () => {
@@ -1067,7 +1142,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(document.querySelector('[data-linked-machine="devbox"]')?.textContent).toContain("connected"))
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(2))
-    await press(view.getByRole("button", { name: "devbox" }))
+    expect(view.getByRole("tab", { name: "Machines" }).getAttribute("aria-selected")).toBe("true")
     const daemon = document.querySelector('[data-daemon-row="devbox"]') as HTMLElement
     expect([within(daemon).getAllByRole("button").map((one) => one.textContent), asked()]).toEqual([["Stop", "Restart"], 2])
     await act(async () => clock.advance(LINKS_EVERY_MS))
@@ -1095,11 +1170,11 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect(view.queryByRole("button", { name: "Add a machine" })).toBeNull()
   })
 
-  test("This machine shows its own accounts after its settings, asked of this machine", async () => {
+  test("Programs and accounts shows the accounts of each machine, each asked of its own machine", async () => {
     const shown = linked("answers")
-    await openOn(shown.client, "This machine")
-    await waitFor(() => expect(document.querySelector('[data-accounts="local"]')).not.toBeNull())
-    expect(shown.called("accounts.list")).toEqual([{ machine: "local" }])
+    await openOn(shown.client, "Programs and accounts")
+    await waitFor(() => expect(document.querySelector('[data-accounts="devbox"]')).not.toBeNull())
+    expect([document.querySelector('[data-accounts="local"]') !== null, shown.called("accounts.list")]).toEqual([true, [{ machine: "local" }, { machine: "devbox" }]])
   })
 
   test("Home's Tendy's switch and keys are this Mac's own and kept to Keyboard: neither This machine nor a linked machine lists them", async () => {
@@ -1121,16 +1196,14 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const view = await openOn(client, "This machine")
     await waitFor(() => expect(row(SOUND.id)).not.toBeNull())
     const listed = (): readonly boolean[] => ["overlay.on", "overlay.keys"].map((id) => document.querySelector(`[data-setting="${id}"]`) !== null)
-    const here = listed()
-    await press(view.getByRole("button", { name: "devbox" }))
     await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
-    expect([here, listed()]).toEqual([[false, false], [false, false]])
+    expect([view.getByRole("tab", { name: "Machines" }).getAttribute("aria-selected"), listed()]).toEqual(["true", [false, false]])
   })
 
   test("a linked machine's section shows that machine's own settings and accounts, read and written across the link; a secret there has no press and says where it is entered", async () => {
     const shown = linked("answers")
     const view = await openOn(shown.client, "devbox")
-    await waitFor(() => expect(document.querySelector('[data-account-program="far-pi"]')).not.toBeNull())
+    await waitFor(() => expect(row(TOKEN.id)).not.toBeNull())
     expect(within(row(TOKEN.id)).queryByRole("button")).toBeNull()
     expect(within(row(TOKEN.id)).getByText("given on devbox")).toBeDefined()
     expect(within(row(TOKEN.id)).getByText("Entered on devbox itself; only whether each is entered reaches here.")).toBeDefined()
@@ -1139,11 +1212,13 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await act(async () => void fireEvent.blur(text))
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
     expect(shown.called("settings.writeOn")).toEqual([{ machine: "devbox", id: REPOSITORY.id, path: [], value: "/work/tend" }])
+    await go(view, "Programs and accounts")
+    await waitFor(() => expect(document.querySelector('[data-account-program="far-pi"]')).not.toBeNull())
     await press(view.getByRole("button", { name: "Add key tag" }))
     const field = view.getByRole("textbox", { name: "New far-pi key tag name" })
     fireEvent.change(field, { target: { value: "night" } })
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
-    expect([shown.called("settings.listOn")[0], shown.called("accounts.list")[0], shown.called("accounts.add")]).toEqual([{ machine: "devbox" }, { machine: "devbox" }, [{ machine: "devbox", program: "far-pi", name: "night" }]])
+    expect([shown.called("settings.listOn")[0], shown.called("accounts.list").slice(0, 2), shown.called("accounts.add")]).toEqual([{ machine: "devbox" }, [{ machine: "local" }, { machine: "devbox" }], [{ machine: "devbox", program: "far-pi", name: "night" }]])
   })
 
   test("a linked machine's MCP servers are its own rows, asked of that machine once however often the app draws the page again", async () => {
