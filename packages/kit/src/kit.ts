@@ -64,8 +64,9 @@ import { QrCode } from "./parts/qrcode/qrcode"
 import { CodeLine } from "./parts/codeline/codeline"
 import { TimeField } from "./parts/timefield/timefield"
 import { MomentField } from "./parts/momentfield/momentfield"
+import { LongText } from "./parts/longtext/longtext"
 
-const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField] as const
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText] as const
 
 export type PartName = (typeof PARTS)[number]["name"]
 
