@@ -413,7 +413,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
   const unkept = await keptReviewing(world.files, under, roster.homeOn() === machine ? roster.root() : null, settings)
-  if (unkept !== null) report("keeping Safety on for a Home that ran before it was asked in first run", new Error(unkept))
+  if (unkept !== null) return { kind: "refused", why: `Home ran before Safety was asked in first run, and keeping it reviewing each call was refused: ${unkept}` }
   catalogued = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
   const lookingFor = (tendy: TendyId): Looking => {
     const entry = getTendy(showing.roster(), tendy)
