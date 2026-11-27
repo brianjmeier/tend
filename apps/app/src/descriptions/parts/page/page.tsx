@@ -8,7 +8,7 @@ import { useCorner } from "../../corner"
 import { Reading, regionIn, Unread, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"
 
-const WORDS = { nothing: "Nothing is drawn here yet.", blank: "This Tendy has no canvas yet.", region: "This garden has no region by that name." } as const
+const WORDS = { nothing: "Nothing is drawn here yet.", region: "This garden has no region by that name." } as const
 
 const noRegion = (region: string): Missing => ({ words: WORDS.region, id: region })
 
@@ -22,7 +22,6 @@ function Drawing({ shown }: { readonly shown: BoardRegion }) {
     </>
   )
   if (view === null) return <Unread missing={{ words: shown.trouble ?? WORDS.nothing, id: null }} />
-  if (view.shape === "canvas" && view.view.drawn === null) return <p className="m-0 text-meta text-muted">{WORDS.blank}</p>
   if (view.shape === "canvas") return <CanvasShown view={view.view} bar={bar} padded={false} />
   if (view.shape === "drawing") return <RENDERS.drawn title={shown.region.title} view={view.view} />
   return <Unread missing={noRegion(shown.region.id)} />

@@ -37,7 +37,7 @@ import { cx, Icon } from "../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../kit/menu"
 import { DownloadsDialog, downloadsOf, useDownloads } from "../files/downloads"
 import { Loader } from "../kit/loader"
-import { EmptyState, FOCUS_RING, IconButton, pressClass, StateDot } from "../kit/primitives"
+import { FOCUS_RING, IconButton, pressClass, StateDot } from "../kit/primitives"
 import { useOffered } from "../kit/offered"
 import type { Offered } from "../../../../packages/view/src/offered"
 import { Tip } from "../kit/tip"
@@ -892,18 +892,15 @@ function Conversation({ view }: { readonly view: ConversationView }) {
   )
 }
 
+const NO_CANVAS = "This Tendy has no canvas yet."
+
 function Canvas({ view }: { readonly view: CanvasView }) {
   return <CanvasShown view={view} bar={pageBar} padded />
 }
 
 export function CanvasShown({ view, bar, padded }: { readonly view: CanvasView; readonly bar: PageBar; readonly padded: boolean }) {
   const drawn = view.drawn
-  if (drawn === null)
-    return (
-      <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col items-center justify-center" data-canvas={view.tendy}>
-        <EmptyState icon="shapes">This Tendy has no canvas yet.</EmptyState>
-      </div>
-    )
+  if (drawn === null) return <p className="m-0 text-meta text-muted">{NO_CANVAS}</p>
   const drawing = drawn.drawing
   if (drawing.kind === "page" && drawing.format !== "markdown")
     return (
