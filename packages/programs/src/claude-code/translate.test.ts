@@ -390,6 +390,15 @@ describe("Claude Code's usage limits", () => {
     expect(refusalOf("invalid_request", "API Error: 400 prompt is too long")).toEqual([])
     expect(refusalOf("unknown", "Could not refresh your login because another Claude Code process is refreshing it (or exited mid-refresh) · Try again in a minute")).toEqual([])
   })
+
+  test("a result whose stop reason is a refusal is a refused request (no recording holds one: built from the result frame the old Claude Code adapter read, stop_reason \"refusal\"), and one that ended its turn refuses nothing", () => {
+    expect(refusalsIn([ended({ stop_reason: "refusal", result: "" })])).toEqual([{ kind: "model-refused", refusal: { kind: "content-refused" } }, { kind: "turn-ended" }])
+    expect(refusalsIn([ended({ stop_reason: "end_turn" })])).toEqual([{ kind: "turn-ended" }])
+  })
+
+  test("a refused request that was also spent says spent, the limit being what moves it first", () => {
+    expect(refusalsIn([REJECTED, ended({ stop_reason: "refusal" })])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason: null } })
+  })
 })
 
 describe("Claude Code's compaction summary", () => {
