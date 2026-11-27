@@ -51,7 +51,7 @@ test("a Plot holds its Ties, and a garden with nothing waiting has no need lines
 test("a Plot of a garden that is not here draws one plain line", () => {
   const { view } = drawnLive('root = Stack("stack", [Plot("t-nobody", [])])', fixture())
   expect(view.queryByRole("article")).toBeNull()
-  expect(view.getByText('No garden called "t-nobody" is here.')).toBeTruthy()
+  expect([view.getByText("That garden is not here.").tagName, view.getByText("t-nobody").tagName]).toEqual(["SPAN", "CODE"])
 })
 
 const linesOf = (data: Data): readonly string[] =>

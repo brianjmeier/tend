@@ -14,7 +14,7 @@ afterEach(cleanup)
 const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, act: (act) => void acts.push(act) })
 
 const named = (id: string) => (
-  <Reading find={({ data }) => tendyIn(data, id)} missing={`No Tendy called "${id}" is here.`}>
+  <Reading find={({ data }) => tendyIn(data, id)} missing={{ words: "That Tendy is not here.", id }}>
     {(tendy) => <b>{tendy.name}</b>}
   </Reading>
 )
@@ -24,9 +24,9 @@ test("a reading part draws what the live data holds under the name it was given"
   expect(view.getByText("moss").tagName).toBe("B")
 })
 
-test("a name the live data does not hold draws one plain line saying so", () => {
+test("a name the live data does not hold draws one plain line saying so, with the name it was given beside it", () => {
   const view = render(<LiveData live={liveOf([])}>{named("nobody")}</LiveData>)
-  expect(view.container.textContent).toBe('No Tendy called "nobody" is here.')
+  expect(view.container.textContent).toBe("That Tendy is not here. nobody")
 })
 
 test("with no live data above it, a reading part says so and draws nothing invented", () => {

@@ -20,5 +20,5 @@ test("a Need shows the question its ask holds, and its Open press opens the gard
 test("a Need whose ask is not waiting draws one plain line and nothing to press", () => {
   const { view } = drawnLive('root = Stack("stack", [Need("ask-gone")])', fixture())
   expect(view.queryByRole("button")).toBeNull()
-  expect(view.getByText('No question called "ask-gone" waits on you.')).toBeTruthy()
+  expect([view.getByText("That question is not waiting on you.").tagName, view.getByText("ask-gone").tagName]).toEqual(["SPAN", "CODE"])
 })

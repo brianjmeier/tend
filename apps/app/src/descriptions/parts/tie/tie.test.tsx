@@ -19,5 +19,5 @@ test("a Tie says why, ends in the live name of the garden it points at, and pres
 test("a Tie to a garden that is not here draws one plain line", () => {
   const { view } = drawnLive('root = Stack("stack", [Tie("would break it", "t-nobody")])', fixture())
   expect(view.queryByRole("button")).toBeNull()
-  expect(view.getByText('No garden called "t-nobody" is here.')).toBeTruthy()
+  expect([view.getByText("That garden is not here.").tagName, view.getByText("t-nobody").tagName]).toEqual(["SPAN", "CODE"])
 })

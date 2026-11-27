@@ -34,5 +34,5 @@ test("a Piece with no reference and no checks draws neither, and holds its Ties 
 test("a Piece whose Tendy is not here draws one plain line", () => {
   const { view } = drawnLive('root = Stack("stack", [Piece("Rate limiter", "t-nobody", "Written.", "", 0, 0, [])])', fixture())
   expect(view.queryByRole("article")).toBeNull()
-  expect(view.getByText('No Tendy called "t-nobody" is here.')).toBeTruthy()
+  expect([view.getByText("That Tendy is not here.").tagName, view.getByText("t-nobody").tagName]).toEqual(["SPAN", "CODE"])
 })
