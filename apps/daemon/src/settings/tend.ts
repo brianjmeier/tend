@@ -178,6 +178,10 @@ export const rolesStartedOf = (registry: Registry, yours: readonly ToolkitId[], 
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 
+export type Reviewer = { readonly kind: "set" } | { readonly kind: "unset" } | { readonly kind: "unheard" }
+
+export const safetyWith = (chosen: Safety, reviewer: Reviewer): Safety => (chosen === "yolo" || reviewer.kind === "unset" ? "yolo" : "reviewing")
+
 export const automationsOf = (value: SettingValue | null): Automations => ((value?.chosen ?? value?.default) === "on" ? "on" : "off")
 
 export const valueOf = (read: SettingValue | null): Json => (read === null ? {} : (read.chosen ?? read.default))
