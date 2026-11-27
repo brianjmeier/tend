@@ -1,7 +1,7 @@
 import { Item } from "../../../../../../packages/kit/src/parts/item/item"
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { Records } from "../../../../../../packages/kit/src/parts/records/records"
-import { Records as RecordsFace } from "../../../kit/records"
+import { RecordLine, Records as RecordsFace } from "../../../kit/records"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 
@@ -15,13 +15,9 @@ export const DrawnRecords = drawn(Records, ({ props, kept }) => (
     head={kept(props.children, Press).map((one, at) => (
       <PressButton key={at} look="plain" glyph={one.props.glyph} tells={one.press("does")} />
     ))}
-    rows={kept(props.children, Item).map((one, at) => ({
-      key: String(at),
-      title: one.props.title,
-      from: one.props.from === "" ? null : one.props.from,
-      ends: one.drawn,
-      open: null,
-    }))}
+    rows={kept(props.children, Item).map((one, at) => (
+      <RecordLine key={at} marks={{}} title={one.props.title} from={one.props.from === "" ? null : one.props.from} ends={one.drawn} under={null} />
+    ))}
     empty={NOTHING_HERE}
   />
 ))

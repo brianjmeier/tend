@@ -834,7 +834,7 @@ describe("a list", () => {
   const items = (id: string): readonly HTMLElement[] => within(row(id)).queryAllByRole("listitem")
 
   const seen = (id: string): readonly (readonly [string, string, boolean])[] =>
-    items(id).map((item) => [item.firstElementChild!.textContent!, item.querySelector("[data-source-mark] > span")?.textContent ?? "", within(item).queryByRole("button", { name: "Remove" }) !== null])
+    items(id).map((item) => [item.querySelector("[data-record-title]")?.textContent ?? "", item.querySelector("[data-source-mark] > span")?.textContent ?? "", within(item).queryByRole("button", { name: "Remove" }) !== null])
 
   const sent = (shown: Daemon, before: number): readonly Json[] => shown.writes().slice(before).map((write) => write.value)
 

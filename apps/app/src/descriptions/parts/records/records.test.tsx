@@ -13,7 +13,7 @@ test("Records draws its name with its presses beside it and a row per Item, each
   const rows = within(view.getByRole("list", { name: "Servers" })).getAllByRole("listitem")
   fireEvent.click(within(rows[0]!).getByRole("button", { name: "Remove", description: "Remove the notes server." }))
   fireEvent.click(view.getByRole("button", { name: "Add a server" }))
-  expect([rows.map((row) => row.firstElementChild?.textContent), view.getByText("Set here").textContent, pressed]).toEqual([["notes", "mail"], "Set here", ["Remove the notes server.", "Add an MCP server."]])
+  expect([rows.map((row) => row.querySelector("[data-record-title]")?.textContent), view.getByText("Set here").textContent, pressed]).toEqual([["notes", "mail"], "Set here", ["Remove the notes server.", "Add an MCP server."]])
 })
 
 test("Records with no Item says there is nothing here", () => {
