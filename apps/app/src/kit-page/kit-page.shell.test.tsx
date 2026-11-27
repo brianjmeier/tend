@@ -55,6 +55,7 @@ const mountedOn = (opening: Opening) =>
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
       updates={null}
+      overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
     />,

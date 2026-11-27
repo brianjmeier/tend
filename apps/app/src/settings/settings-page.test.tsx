@@ -1186,7 +1186,7 @@ describe("the kit", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage first="appearance" client={atHome([], ALWAYS).client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => asked.push("kit")} updates={null} />
+          <SettingsPage first="appearance" client={atHome([], ALWAYS).client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => asked.push("kit")} updates={null} overlay={null} />
         </TimersContext.Provider>,
       ),
     )
