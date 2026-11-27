@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react"
 
 import type { CardId, Place } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
@@ -6,7 +6,7 @@ import { MenuPress, type MenuEntry } from "../kit/menu"
 import { CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
 import { useScroll } from "../transcript/scroll"
 import { CARD_HEIGHT, CARD_WIDTH, keptPlace, restoreSentence, shownPlace } from "./fallback-map"
-import { layout } from "./map-layout"
+import { layout, stretchOf } from "./map-layout"
 
 export const LIST_UNDER = 400
 
@@ -73,13 +73,14 @@ const following = (onMove: (event: PointerEvent) => void, onLand: (event: Pointe
   window.addEventListener("pointerup", land)
 }
 
-const useCarry = (width: number, onPlace: (card: CanvasCard, at: Place) => void) => {
+const useCarry = (width: number, shownOf: (card: CanvasCard) => Place, onPlace: (card: CanvasCard, at: Place) => void) => {
   const [carry, setCarry] = useState<Moving | null>(null)
   const lift = (card: CanvasCard, event: Pointer): void => {
     if (event.button !== 0) return
     const from = { x: event.clientX, y: event.clientY }
-    const shown = shownPlace(card.at, width)
+    const shown = shownOf(card)
     const placed = (to: Pointer): Place => ({ x: shown.x + to.clientX - from.x, y: shown.y + to.clientY - from.y })
+    const kept = (to: Pointer): Place => keptPlace({ x: shown.x + to.clientX - from.x, y: card.at.y + to.clientY - from.y }, width)
     const far = (to: Pointer): boolean => Math.hypot(to.clientX - from.x, to.clientY - from.y) >= CARRY_SLOP
     following(
       (moved) => {
@@ -87,7 +88,7 @@ const useCarry = (width: number, onPlace: (card: CanvasCard, at: Place) => void)
       },
       (landed) => {
         setCarry(null)
-        if (far(landed)) onPlace(card, keptPlace(placed(landed), width))
+        if (far(landed)) onPlace(card, kept(landed))
       },
     )
   }
@@ -139,22 +140,24 @@ const RESTORE_LABEL = "flex h-full w-full items-center justify-center px-1 text-
 function MapCanvas({ drawing, width, acts }: { readonly drawing: Drawing; readonly width: number; readonly acts: DrawActs }) {
   const marker = useId()
   const [moving, setMoving] = useState<Moving | null>(null)
-  const { carry, lift } = useCarry(width, (card, at) => acts?.place(card.id, at))
-  const held = carry ?? (moving === null ? null : { card: moving.card, at: shownPlace(moving.at, width) })
-  const shownAt = (card: CanvasCard): Place => (held !== null && held.card.id === card.id ? held.at : shownPlace(card.at, width))
-  const laid = layout(
-    drawing.cards.map((card) => ({ id: card.id, at: shownAt(card) })),
-    drawing.lines,
-    drawing.cards.map((card) => ({ card: card.id, words: card.restore })),
-    width,
-  )
+  const keptCards = drawing.cards.map((card) => ({ id: card.id, at: { x: shownPlace(card.at, width).x, y: card.at.y } }))
+  const laidLines = drawing.lines.map((line) => ({ from: line.from, to: line.to, words: line.words }))
+  const restores = drawing.cards.map((card) => ({ card: card.id, words: card.restore }))
+  const shape = JSON.stringify([keptCards, laidLines, restores, width])
+  const extra = useMemo(() => stretchOf(keptCards, laidLines, restores, width), [shape])
+  const placedCards = moving === null ? keptCards : keptCards.map((card) => (card.id === moving.card.id ? { id: card.id, at: { x: shownPlace(moving.at, width).x, y: moving.at.y } } : card))
+  const still = layout(placedCards, laidLines, restores, width, null, extra)
+  const shownOf = (card: CanvasCard): Place => still.cards.get(card.id) ?? shownPlace(card.at, width)
+  const { carry, lift } = useCarry(width, shownOf, (card, at) => acts?.place(card.id, at))
+  const laid = carry === null ? still : layout(placedCards, laidLines, restores, width, { id: carry.card.id, at: carry.at }, extra)
+  const shownAt = (card: CanvasCard): Place => laid.cards.get(card.id) ?? shownPlace(card.at, width)
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const [pulling, setPulling] = useState<{ readonly from: Place; readonly to: Place } | null>(null)
   const pull = (card: CanvasCard, event: Pointer): void => {
     if (event.button !== 0 || frame === null || acts === null) return
     const box = frame.getBoundingClientRect()
     const within = (at: Pointer): Place => ({ x: at.clientX - box.left, y: at.clientY - box.top })
-    const shown = shownPlace(card.at, width)
+    const shown = shownAt(card)
     const from = { x: shown.x + CARD_WIDTH / 2, y: shown.y + CARD_HEIGHT }
     following(
       (moved) => setPulling({ from, to: within(moved) }),
@@ -162,7 +165,7 @@ function MapCanvas({ drawing, width, acts }: { readonly drawing: Drawing; readon
         setPulling(null)
         const at = within(landed)
         const onto = drawing.cards.find((one) => {
-          const place = shownPlace(one.at, width)
+          const place = shownAt(one)
           return one.id !== card.id && at.x >= place.x && at.x <= place.x + CARD_WIDTH && at.y >= place.y && at.y <= place.y + CARD_HEIGHT
         })
         if (onto !== undefined) acts.connect(card.id, onto.id)
