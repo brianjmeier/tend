@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
 import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
+import { FOUR_KINDS, markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { modelMatches, OPENS_ON_ROUTE, pickedWords, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice } from "./route-picker"
 
 afterEach(cleanup)
@@ -406,5 +407,32 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
   test("a pick on an account names it after the program; on the machine's own sign-in it names none", () => {
     const words = [onAccount("work-pi", { kind: "tag", name: "team" }, "opus-x", "high"), picked("work-pi", "opus-x", "high")].map((one) => (one.kind === "picked" ? pickedWords(one.picked, ACCOUNTED.entries) : ""))
     expect(words).toEqual(["work-pi · key tag team · Opus X · high", "work-pi · Opus X · high"])
+  })
+})
+
+describe("the route picker draws each program's mark", () => {
+  const MARKED: Pickable = {
+    entries: [
+      { ...entry("claude-code-devbox", true, listed([OPUS])), kind: "claude-code" },
+      { ...entry("codex", true, null), kind: "codex" },
+      { ...entry("pi", true, null), kind: "pi" },
+      { ...entry("opencode", true, null), kind: "opencode" },
+      { ...entry("my-own", true, null), kind: "my-own-agent" },
+    ],
+    ladders: [],
+  }
+
+  test("beside each program's name, the mark of its kind, and the plain glyph for a kind Tend has no mark for, while the row is still read by its name", () => {
+    const { group } = shown(READ(MARKED), picked("claude-code-devbox", null, null), "none")
+    const rows = within(group("Programs")).getAllByRole("option")
+    expect(rows.map(markBeside)).toEqual([...FOUR_KINDS.map(markOf), PLAIN])
+    expect(new Set(FOUR_KINDS.map(markOf)).has(PLAIN)).toBe(false)
+    expect(within(group("Programs")).getByRole("option", { name: /^claude-code-devbox/ })).toBeDefined()
+  })
+
+  test("the chosen program's models are headed by its name with its mark", () => {
+    const { dialog } = shown(READ(MARKED), picked("claude-code-devbox", null, null), "none")
+    const heading = within(dialog).getByText("Models of claude-code-devbox")
+    expect(markBeside(heading.parentElement ?? heading)).toBe(markOf("claude-code"))
   })
 })
