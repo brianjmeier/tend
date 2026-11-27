@@ -19,6 +19,14 @@ export function WaitsMark({ words }: { readonly words: string }) {
 
 export const noAsk = (ask: string): string => `No question called "${ask}" waits on you.`
 
+const needOf = (live: Live, ask: AskView): string => {
+  const field = live.data.asks.find((one) => one.id === ask.ask)?.field
+  if (field === undefined) return "asks you something"
+  if (field.kind === "secret") return "needs a secret from you"
+  if (field.kind === "signIn") return "needs you to sign in"
+  return ask.questions.some((question) => question.options.length > 0) ? "needs a decision from you" : "has a question for you"
+}
+
 export function NeedLine({ ask, live }: { readonly ask: AskView; readonly live: Live }) {
   return (
     <button
@@ -28,7 +36,7 @@ export function NeedLine({ ask, live }: { readonly ask: AskView; readonly live: 
     >
       <StateDot state="needs" size={8} className="mt-[6px]" />
       <span className="min-w-0">
-        {ask.who.name} asks: {firstLine(ask)}
+        {ask.who.name} {needOf(live, ask)}
       </span>
     </button>
   )
