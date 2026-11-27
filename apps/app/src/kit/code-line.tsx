@@ -17,12 +17,14 @@ export function CodeLine({ code, word, copy }: { readonly code: string; readonly
     )
   }
   return (
-    <div data-code-line="" className="flex min-w-0 max-w-full flex-col items-start gap-1.5">
-      <code className="block w-full select-all break-all rounded-press bg-card px-2 py-1 font-mono text-meta text-ink">{code}</code>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Press kind="quiet" icon="copy" onClick={copied}>
+    <div data-code-line="" className="flex w-full min-w-0 max-w-full flex-col items-start gap-1.5">
+      <div className="flex w-full min-w-0 flex-wrap items-start gap-2 rounded-press border border-line bg-card py-1 pl-2 pr-1">
+        <code className="min-w-0 flex-1 basis-[200px] select-all break-all py-1 font-mono text-meta text-ink">{code}</code>
+        <Press kind="ghost" icon="copy" onClick={copied}>
           {word}
         </Press>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         {said?.kind === "copied" ? (
           <span role="status" className="break-words text-meta text-muted">
             {COPIED}
