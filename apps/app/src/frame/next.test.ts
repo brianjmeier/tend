@@ -26,6 +26,11 @@ describe("the nearest thing that waits on you", () => {
     expect(nearest === null ? null : nearest.asker.name).toBe("calm moth")
   })
 
+  test("what waits in the garden in view is not the next elsewhere", () => {
+    const own = { ...fixture(), asks: fixture().asks.filter((ask) => ask.from === at("t-tidal-wren")), waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null })) }
+    expect(nearestWaiting(own, at("t-tidal-wren"))).toBeNull()
+  })
+
   test("with nothing waiting anywhere, none", () => {
     expect(nearestWaiting({ ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null })) }, at("t-fern"))).toBeNull()
   })

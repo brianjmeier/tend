@@ -13,7 +13,7 @@ const shared = (one: readonly Tendy[], other: readonly Tendy[]): number => {
 export const nearestWaiting = (live: Live): Waiting | null => {
   const { data } = live
   const from = pathTo(data, live.here)
-  const placed = waitersIn(live).flatMap((waiter): readonly Placed[] => {
+  const placed = waitersIn(live).filter((waiter) => waiter !== live.here).flatMap((waiter): readonly Placed[] => {
     const to = pathTo(data, waiter)
     const asker = to.at(-1)
     const top = to[1] ?? to[0]

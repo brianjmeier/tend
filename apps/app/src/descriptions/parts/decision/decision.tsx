@@ -146,7 +146,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   }
   return (
     <CardFace stop={false}>
-      <section aria-labelledby={heading} className="@container/decision flex w-full min-w-0 flex-col gap-3" onKeyDown={onKeyDown}>
+      <section aria-labelledby={heading} data-stop={written(view) ? "" : undefined} data-need={written(view) ? "" : undefined} tabIndex={written(view) ? -1 : undefined} className={cx("@container/decision flex w-full min-w-0 flex-col gap-3", written(view) ? FOCUS_RING : "")} onKeyDown={onKeyDown}>
         {view.who.id === live.here ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />

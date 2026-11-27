@@ -2213,6 +2213,17 @@ describe("next that needs you", () => {
     expect(within(foot).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(expect.arrayContaining(["Settings", "The kitK", "Dark"]))
   })
 
+  test("N in a garden whose own question has no options goes to that question", async () => {
+    const WREN = TendyId.spelled("t-tidal-wren")
+    const written = { ...fixture(), asks: fixture().asks.map((ask) => (ask.from === WREN ? { ...ask, questions: ask.questions.map((question) => ({ ...question, options: [], ownWords: "shown" as const })) } : ask)), descriptions: [{ tendy: WREN, text: GARDEN_TEMPLATE, kit: 1 }] }
+    mountedIn(WREN, { stream: [written], script: NO_TRANSCRIPT })
+    const garden = await waitFor(() => document.querySelector<HTMLElement>("[data-shell] [data-shell-body]")!)
+    await within(garden).findByRole("heading", { name: "Cap per endpoint, or per plan?" })
+    await act(async () => void fireEvent.keyDown(garden, { key: "n" }))
+    expect(document.activeElement?.closest("[data-need]")).not.toBeNull()
+    expect(dialog()).toBeNull()
+  })
+
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
     mounted({ stream: [{ ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null })) }], script: NO_TRANSCRIPT })
     await stepped("fern")
