@@ -6,7 +6,10 @@ import { cleanup } from "@testing-library/react"
 import { fixture } from "../../../../packages/view/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { drawnLiveAt } from "../../test-support/descriptions/seen-live"
-import { FRAME } from "./frame"
+import { frameFor } from "./frame"
+import { WINDOW_REACH } from "../kit/offered"
+
+const FRAME = frameFor(WINDOW_REACH.offered)
 
 afterEach(cleanup)
 

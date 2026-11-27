@@ -3,7 +3,7 @@ import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
 import { KIT } from "../../../../packages/kit/src/index"
-import { FRAME } from "../../../../apps/app/src/frame/frame"
+import { frameFor } from "../../../../apps/app/src/frame/frame"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import { Description, type Pressed } from "../../../../apps/app/src/descriptions/description"
 import { LiveData } from "../../../../apps/app/src/descriptions/live"
@@ -103,7 +103,7 @@ const measureKit = async () => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
   document.body.append(holder)
-  const boxes = [...KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, height: "auto", text: part.sample.text }))), ...PHONES.map((width) => ({ where: `the frame at ${width} px`, width, height: "820px", text: FRAME }))]
+  const boxes = [...KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, height: "auto", text: part.sample.text }))), ...PHONES.map((width) => ({ where: `the frame at ${width} px`, width, height: "820px", text: frameFor(WINDOW_REACH.offered) }))]
   drawnInto(
     holder,
     createElement(

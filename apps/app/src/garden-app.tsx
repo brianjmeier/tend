@@ -20,7 +20,7 @@ import { LiveData } from "./descriptions/live"
 import { type Seats, SeatsIn } from "./descriptions/seats"
 import { Description, type Pressed } from "./descriptions/description"
 import { IN_THE_WINDOW, OverlaysIn } from "./descriptions/place"
-import { FRAME } from "./frame/frame"
+import { frameFor } from "./frame/frame"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
@@ -203,6 +203,7 @@ const ended = (called: Answer | Refused | Waits): boolean => {
 
 function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const { offered, tellsTheLine } = useReach()
+  const frame = useMemo(() => frameFor(offered), [offered])
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
   const now = useNow(clock, every)
@@ -555,7 +556,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                 <SeatsIn seats={{ ...seats, outlet: gardens }}>
                   <OverlaysIn place={IN_THE_WINDOW}>
                     <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-                      <Description text={FRAME} onDo={NOTHING_TOLD} />
+                      <Description text={frame} onDo={NOTHING_TOLD} />
                     </div>
                   </OverlaysIn>
                 </SeatsIn>

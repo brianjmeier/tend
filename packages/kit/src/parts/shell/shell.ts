@@ -17,7 +17,7 @@ export const Shell = part({
       'sideFoot = Bar("foot", [Machines("line"), Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")])',
       'top = Bar("top", [Path("Where you are"), Jump("Jump")])',
       'body = Stack("stack", [Head([Open("Settings", "settings", "settings")]), Says("Two gardens growing."), Section("Growing here", "cards", [Plot("t-moss", []), Plot("t-fern", [])])])',
-      'foot = Bar("foot", [Tendy("on")])',
+      'foot = Bar("foot", [Tendy("on", "on")])',
     ),
     narrow: true,
   },

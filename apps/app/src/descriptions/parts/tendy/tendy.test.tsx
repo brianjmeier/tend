@@ -12,7 +12,7 @@ afterEach(cleanup)
 const at = (id: string) => TendyId.spelled(id)
 
 test("a Tendy shows the garden in view's Tendy and starts one in its garden", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendy("on")])', fixture(), at("t-moss"))
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendy("on", "on")])', fixture(), at("t-moss"))
   expect(view.getByText("moss")).toBeTruthy()
   expect(view.getByText("Builder")).toBeTruthy()
   expect(view.container.querySelector('[data-stop-seat="t-moss"]')).not.toBeNull()
@@ -21,7 +21,7 @@ test("a Tendy shows the garden in view's Tendy and starts one in its garden", ()
 })
 
 test("pressing the talk field opens the talk with that Tendy over a dimmed garden, and Put away or Esc closes it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on")])])])', fixture(), at("t-moss"))
+  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on")])])])', fixture(), at("t-moss"))
   expect(view.queryByRole("dialog")).toBeNull()
   fireEvent.click(view.getByRole("button", { name: "Say something to moss" }))
   const talk = view.getByRole("dialog", { name: "Talking to moss" })
@@ -38,7 +38,7 @@ test("pressing the talk field opens the talk with that Tendy over a dimmed garde
 })
 
 test("while talk is open the bar holds no second field, Start a Tendy and Stop stay, and putting talk away puts the field back with the focus in it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on")])])])', fixture(), at("t-moss"))
+  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on")])])])', fixture(), at("t-moss"))
   fireEvent.click(view.getByRole("button", { name: "Say something to moss" }))
   expect([view.queryByRole("button", { name: "Say something to moss" }), view.getByRole("button", { name: "Start a Tendy" }) !== null, view.container.querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([null, true, true])
   fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "Put away" }))
@@ -46,23 +46,28 @@ test("while talk is open the bar holds no second field, Start a Tendy and Stop s
 })
 
 test("with talk off a Tendy has no talk field", () => {
-  const { view } = drawnLive('root = Stack("stack", [Tendy("off")])', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Tendy("off", "on")])', fixture())
   expect(view.queryByRole("button", { name: /^Say something/ })).toBeNull()
   expect(view.getByRole("button", { name: "Start a Tendy" })).toBeTruthy()
 })
 
 test("where the Shell is narrow the bar's Tendy stacks: its face and name, then Start a Tendy and Stop, then the talk field on a row of its own", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Tendy("on")])', fixture(), at("t-moss"))
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendy("on", "on")])', fixture(), at("t-moss"))
   const field = view.getByRole("button", { name: "Say something to moss" })
   const presses = view.getByRole("button", { name: "Start a Tendy" }).parentElement!
   expect([field.className.includes("@max-[720px]/shell:order-last"), field.className.includes("@max-[720px]/shell:basis-full"), presses.className.includes("@max-[720px]/shell:basis-full")]).toEqual([true, true, true])
 })
 
 test("inside a Shell the talk panel sits over the garden's body, as wide as the body allows up to its measure, and no taller than a share of the screen's room or the body itself, so it rises with the keyboard and is never cut by it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on")])])])', fixture(), at("t-moss"))
+  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on")])])])', fixture(), at("t-moss"))
   fireEvent.click(view.getByRole("button", { name: "Say something to moss" }))
   const panel = view.getByRole("dialog", { name: "Talking to moss" }).className.split(" ")
   const talk = view.getByRole("dialog", { name: "Talking to moss" })
   expect(talk.parentElement!.hasAttribute("data-shell-over")).toBe(true)
   expect([panel.includes("left-2"), panel.includes("right-2"), panel.some((one) => one.includes("var(--screen-height") && one.includes("100%-16px"))]).toEqual([true, true, true])
+})
+
+test("a Tendy with start off offers no Start a Tendy, and keeps its talk field and Stop", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendy("on", "off")])', fixture(), at("t-moss"))
+  expect([view.queryByRole("button", { name: /^Start a Tendy/ }), view.getByRole("button", { name: "Say something to moss" }) !== null, view.container.querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([null, true, true])
 })

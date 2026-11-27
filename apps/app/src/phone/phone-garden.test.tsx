@@ -83,6 +83,21 @@ const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`
 const settled = () => act(async () => frame())
 
 describe("the garden through the phone's door", () => {
+  test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, Use the default, Open settings, Split right or Open in its own window, while the talk field, Stop, Settings and the kit stay", async () => {
+    mountedOnPhone({ ...fixture(), descriptions: [] })
+    await waitFor(() => expect(document.querySelector("[data-shell]")).not.toBeNull())
+    await settled()
+    const pressed = (name: RegExp) => body().queryAllByRole("button", { name }).length > 0
+    expect([/^Start a Tendy/, /^Open terminal/, /^Change$/, /^Use the default/, /^Open settings/, /^Split right/, /^Open in its own window/].filter(pressed).map(String)).toEqual([])
+    expect([/^Say something to/, /^Settings/, /^The kit/].filter(pressed).map(String)).toEqual(["/^Say something to/", "/^Settings/", "/^The kit/"])
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+      await frame()
+    })
+    const palette = within(body().getByRole("dialog", { name: "Jump to a garden or a Tendy" }))
+    expect(["Split right", "Open in its own window"].filter((action) => palette.queryAllByRole("option").some((option) => option.textContent?.startsWith(action)))).toEqual([])
+  })
+
   test("asks for nothing a phone may not call while the list, a Tendy's page, the composer, an ask, the palette and settings are walked, and draws no refusal", async () => {
     const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())

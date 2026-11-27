@@ -70,7 +70,7 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
       )
 }
 
-function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live; readonly talk: boolean }) {
+function Seated({ here, live, talk, start }: { readonly here: Here; readonly live: Live; readonly talk: boolean; readonly start: boolean }) {
   const seats = useSeats()
   const [talking, setTalking] = useState(false)
   const field = useRef<HTMLButtonElement | null>(null)
@@ -107,9 +107,11 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
         </button>
       ) : null}
       <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @max-[720px]/shell:basis-full">
-        <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
-          <KeyHint command="start" />
-        </PressButton>
+        {start ? (
+          <PressButton look="primary" glyph="leaf" word={START} onPress={() => void live.act({ kind: "spawn", parent: here.tendy.id })}>
+            <KeyHint command="start" />
+          </PressButton>
+        ) : null}
         <span data-bar-stop="" className="contents">
           {seats.stop(here.tendy.id)}
         </span>
@@ -120,6 +122,6 @@ function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live
 
 export const DrawnTendy = drawn(Tendy, ({ props }) => (
   <Reading find={hereIn} missing={NOT_HERE}>
-    {(here, live) => <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} />}
+    {(here, live) => <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} start={props.start === "on"} />}
   </Reading>
 ))
