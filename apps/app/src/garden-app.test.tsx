@@ -2833,13 +2833,15 @@ describe("each pane says where it is, under its tabs", () => {
     expect(settingsRow().getAttribute("aria-current")).toBeNull()
   })
 
-  test("with a Settings tab up the foot bar holds no Tendy and no talk field, only Start a Tendy, and back on a garden tab it holds that garden's Tendy", async () => {
-    mountedOn(described, openingOf([LINDEN_TAB, { kind: "settings" }], { kind: "settings" }), { runs: [] })
+  test("with a Settings tab up there is no foot, and T and C there call nothing and open nothing; back on a garden tab the foot holds that garden's Tendy", async () => {
+    const { client } = mountedOn(described, openingOf([LINDEN_TAB, { kind: "settings" }], { kind: "settings" }), { runs: [] })
     await waitFor(() => expect(selected()).toBe("Settings"))
     await act(async () => {})
     const foot = () => frameOf().querySelector<HTMLElement>("[data-shell-foot]")!
-    const held = () => [foot().querySelector("[data-sprite]") === null ? "no face" : "a face", within(foot()).getAllByRole("button").map((press) => press.getAttribute("aria-label") ?? press.textContent)]
-    expect([...held(), foot().textContent?.includes("Juniper") === true ? "Juniper" : "no name"]).toEqual(["no face", ["Start a TendyC"], "no name"])
+    const called = client.calls.length
+    await act(async () => void fireEvent.keyDown(frameOf().querySelector("[data-shell-body]")!, { key: "t" }))
+    await act(async () => void fireEvent.keyDown(frameOf().querySelector("[data-shell-body]")!, { key: "c" }))
+    expect([foot() === null ? "no foot" : "a foot", client.calls.slice(called).map((call) => call.name), body().queryAllByRole("dialog").map((one) => one.getAttribute("aria-label") ?? one.textContent?.slice(0, 40)), selected()]).toEqual(["no foot", [], [], "Settings"])
     fireEvent.click(body().getByRole("tab", { name: /^Linden/ }))
     await waitFor(() => expect(selected()).toBe("Linden"))
     expect([foot().querySelector("[data-sprite]") === null, foot().textContent?.includes("Linden") === true, within(foot()).queryByRole("button", { name: "Say something to Linden" }) !== null]).toEqual([false, true, true])
