@@ -8,7 +8,7 @@ import { problemsIn } from "../../packages/kit/src/check"
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
 import databases from "../databases/index"
-import board, { componentText, databasesOn, DRAWN_BY_A_TENDY, SAFETY_ON_HOME } from "./index"
+import board, { componentText, databasesOn, DRAWN_BY_A_TENDY, SAFETY_ON } from "./index"
 
 const MINUTE = 60_000
 
@@ -452,12 +452,12 @@ describe("admission", () => {
 })
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, and a lead's, whose regions are Home's but for those", () => {
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, and a lead's, whose regions are Home's", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
-    const held = { home: [databasesOn(2), SAFETY_ON_HOME], garden: [databasesOn(4)], blank: [], agent: [], "code-tendy": [] } as const
+    const held = { home: [databasesOn(2), SAFETY_ON], garden: [databasesOn(4)], blank: [], agent: [], "code-tendy": [] } as const
     expect(Object.keys(board.components)).toEqual([...names, "lead"])
     names.forEach((name) => expect([name, board.components[name]?.regions]).toEqual([name, [...MAIN_REGIONS[name], ...held[name]]] as never))
-    expect(board.components.lead?.regions).toEqual([...MAIN_REGIONS.home, databasesOn(2)] as never)
+    expect(board.components.lead?.regions).toEqual(board.components.home?.regions as never)
   })
 
   test("ships a template for Home, a lead and a garden, each a description the kit draws with no problems", () => {

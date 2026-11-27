@@ -292,10 +292,11 @@ describe("the registry", () => {
     expect(registryOf(await loadRegistry(files, load, ["/code"], [])).listing(RoleId.spelled(GARDENER)).map((listed) => listed.call)).toEqual([CallName.spelled("shelf.peek")])
   })
 
-  test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components, with the Databases region below on all but a blank, an agent's and a code Tendy's", async () => {
+  test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components, with the Databases region below on all but a blank, an agent's and a code Tendy's, and Home's with the Safety region below that", async () => {
     const shipped = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../../..")], []))
     const held = (regions: readonly Region[], row: number): readonly Region[] => [...regions, { id: "databases", title: "Databases", area: { column: 1, row, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") }]
-    const [home, garden, pull] = [held(MAIN_REGIONS.home, 2), held(MAIN_REGIONS.garden, 4), held(MAIN_REGIONS["pull-request"], 4)]
+    const safety: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
+    const [home, garden, pull] = [[...held(MAIN_REGIONS.home, 2), safety], held(MAIN_REGIONS.garden, 4), held(MAIN_REGIONS["pull-request"], 4)]
     const before: Readonly<Record<string, readonly Region[]>> = {
       builder: garden,
       fixer: pull,
