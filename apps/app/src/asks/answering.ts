@@ -2,8 +2,17 @@ import { useRef, useState } from "react"
 
 import type { AskReply } from "../../../../packages/protocol/src/index"
 import { chose, NOTHING_CHOSEN, repliesOf, type Chosen } from "../../../../packages/view/src/asks"
-import type { Act, Acts, AskView } from "../../../../packages/view/src/index"
+import type { Act, Acts, AskQuestionView, AskView } from "../../../../packages/view/src/index"
 import { useWaitEnds } from "../regions/wait-ends"
+
+export const tagOf = (target: EventTarget): string => (target instanceof HTMLElement ? target.tagName : "")
+
+export const glyphOf = (on: boolean, several: boolean): "check" | "square" | "circle" => {
+  if (on) return "check"
+  return several ? "square" : "circle"
+}
+
+export const ownWordsLabel = (question: AskQuestionView): string => (question.ownWords === "masked" ? "Your answer, hidden as you type" : "Your own words")
 
 export type Answering = {
   readonly chosen: readonly Chosen[]

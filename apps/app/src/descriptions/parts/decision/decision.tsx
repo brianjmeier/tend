@@ -4,7 +4,7 @@ import { Decision } from "../../../../../../packages/kit/src/parts/decision/deci
 import type { AskReply } from "../../../../../../packages/protocol/src/index"
 import { NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView } from "../../../../../../packages/view/src/index"
-import { useAnswering } from "../../../asks/answering"
+import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../../asks/answering"
 import { Sprite } from "../../../face/sprite"
 import { FIELD } from "../../../kit/field"
 import { RoleChip } from "../../../regions/role-chip"
@@ -33,16 +33,9 @@ const replyWords = (reply: AskReply, question: AskQuestionView): string => {
 
 const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(reply, view.questions[at]!)).join("; ")
 
-const glyphOf = (on: boolean, several: boolean): "check" | "square" | "circle" => {
-  if (on) return "check"
-  return several ? "square" : "circle"
-}
-
-const tagOf = (target: EventTarget): string => (target instanceof HTMLElement ? target.tagName : "")
-
 function Choices({ view, question, chosen, held, onPick, onWords }: { readonly view: AskView; readonly question: AskQuestionView; readonly chosen: Chosen; readonly held: boolean; readonly onPick: (label: string) => void; readonly onWords: (words: string) => void }) {
   const shown = view.questions.length > 1 || question.words !== view.title
-  const own = question.ownWords === "masked" ? "Your answer, hidden as you type" : "Your own words"
+  const own = ownWordsLabel(question)
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {shown ? <p className="m-0 text-ui font-medium text-ink">{question.words}</p> : null}

@@ -2,7 +2,7 @@ import { useId, useState, type KeyboardEvent } from "react"
 
 import { NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView } from "../../../../packages/view/src/index"
-import { useAnswering } from "../asks/answering"
+import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../asks/answering"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
@@ -21,14 +21,7 @@ type Spot = { readonly question: number; readonly option: number; readonly label
 
 const spotsOf = (ask: AskView): readonly Spot[] => ask.questions.flatMap((question, at) => question.options.map((option, index) => ({ question: at, option: index, label: option.label, key: option.key })))
 
-const tagOf = (target: EventTarget): string => (target instanceof HTMLElement ? target.tagName : "")
-
 const typing = (target: EventTarget): boolean => tagOf(target) === "INPUT" || tagOf(target) === "TEXTAREA"
-
-const glyphOf = (on: boolean, several: boolean): "check" | "square" | "circle" => {
-  if (on) return "check"
-  return several ? "square" : "circle"
-}
 
 type QuestionProps = {
   readonly ask: AskView
@@ -44,7 +37,7 @@ type QuestionProps = {
 
 function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, onWords }: QuestionProps) {
   const shown = ask.questions.length > 1 || question.words !== ask.title
-  const words = question.ownWords === "masked" ? "Your answer, hidden as you type" : "Your own words"
+  const words = ownWordsLabel(question)
   const drawn = useId()
   return (
     <div data-ask-question={question.key} className="mt-2 first:mt-1">
