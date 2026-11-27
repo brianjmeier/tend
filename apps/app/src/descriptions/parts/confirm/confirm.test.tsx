@@ -9,14 +9,15 @@ afterEach(cleanup)
 
 const REST = 'root = Stack("stack", [Confirm("Rest this garden?", "Its Tendy stops. Everything is kept, and you can wake it.", "Rest it", "archive", @Do("rest"), @Do("keep"))])'
 
-test("a Confirm asks its question, names what will happen, and offers the press that does it beside Not now", () => {
+test("a Confirm asks its question, names what will happen, and offers the press that does it beside Keep it, its question in the heading voice", () => {
   const view = drawnFrom(REST)
   const asked = view.getByRole("alertdialog", { name: "Rest this garden?" })
   expect(asked.getAttribute("aria-modal")).toBe("true")
+  expect(within(asked).getByRole("heading", { name: "Rest this garden?" }).className.includes("text-page-heading")).toBe(true)
   expect(within(asked).getByText("Its Tendy stops. Everything is kept, and you can wake it.")).toBeTruthy()
   expect(within(asked).getAllByRole("button").map((press) => [press.textContent, press.querySelector("svg") !== null])).toEqual([
     ["Rest it", true],
-    ["Not now", true],
+    ["Keep it", true],
   ])
 })
 
@@ -29,12 +30,12 @@ test("neither press is picked for the person: focus sits on the question, and En
   expect(pressed).toEqual([])
 })
 
-test("its yes reports what it does; Not now, Esc and pressing the dimmed page report closing", () => {
+test("its yes reports what it does; Keep it, Esc and pressing the dimmed page report closing", () => {
   const pressed: string[] = []
   const view = drawnPressing(REST, (what) => pressed.push(what))
   const asked = view.getByRole("alertdialog")
   fireEvent.click(within(asked).getByRole("button", { name: "Rest it" }))
-  fireEvent.click(within(asked).getByRole("button", { name: "Not now" }))
+  fireEvent.click(within(asked).getByRole("button", { name: "Keep it" }))
   fireEvent.keyDown(asked, { key: "Escape" })
   fireEvent.click(asked.closest("[data-dimmed]")!)
   expect(pressed).toEqual(["rest", "keep", "keep", "keep"])
