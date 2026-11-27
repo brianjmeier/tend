@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
-import { OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type PickAccount, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
+import { CREDENTIAL_WORDS, credentialWords, OWN_SIGN_IN, OWN_SIGN_IN_WORDS, PROGRAMS_OWN_CHOICE, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type PickAccount, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { cx, Icon } from "./icons"
 import { ProgramMark } from "./program-mark"
@@ -60,12 +60,6 @@ const effortPreview = (offer: ModelOffer | null): string => {
   return offer !== null && offer.efforts.length === 0 ? "no effort setting" : "effort preview unavailable"
 }
 
-export const OWN_SIGN_IN_WORDS = "The machine's own sign-in"
-
-const KIND_WORDS: Readonly<Record<PickAccount["kind"], string>> = { home: "account", tag: "key tag" }
-
-export const accountWords = (credential: PickedCredential): string => (credential.kind === "own" ? OWN_SIGN_IN_WORDS : `${KIND_WORDS[credential.kind]} ${credential.name}`)
-
 export const modelWords = (picked: Picked, entries: readonly PickEntry[]): string => {
   const offers = entries.find((entry) => entry.name === picked.program)?.models?.listed?.models ?? []
   const offer = offers.find((one) => (picked.model === null ? one.preferred : one.id === picked.model)) ?? null
@@ -73,7 +67,7 @@ export const modelWords = (picked: Picked, entries: readonly PickEntry[]): strin
   return [offer?.name ?? picked.model, picked.effort ?? effortPreview(offer)].join(" · ")
 }
 
-export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => [picked.program, ...(picked.credential.kind === "own" ? [] : [accountWords(picked.credential)]), modelWords(picked, entries)].join(" · ")
+export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => [picked.program, ...(picked.credential.kind === "own" ? [] : [credentialWords(picked.credential)]), modelWords(picked, entries)].join(" · ")
 
 export const failedLast = (models: KeptModels): boolean => models.failed !== null && (models.listed === null || models.failed.at >= models.listed.at)
 
@@ -163,7 +157,7 @@ const sameCredential = (one: PickedCredential, other: PickedCredential): boolean
 const accountRow = (credential: PickedCredential, draft: Draft): Row => ({
   key: credential.kind === "own" ? "account-own" : `account-${credential.kind}-${credential.name}`,
   mark: null,
-  label: credential.kind === "own" ? OWN_SIGN_IN_WORDS : `${credential.name} · ${KIND_WORDS[credential.kind]}`,
+  label: credential.kind === "own" ? OWN_SIGN_IN_WORDS : `${credential.name} · ${CREDENTIAL_WORDS[credential.kind]}`,
   sub: null,
   facts: [],
   hover: null,

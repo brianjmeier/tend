@@ -1,6 +1,6 @@
 import { decodeWith, flag, isRecord, list, nullable, refined, struct, union, whole, words, type Decoded, type Decoder } from "./decode"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
-import { REST } from "./picks"
+import { credentialWords, REST, type PickedCredential } from "./picks"
 
 export type RouteOf<C> = { readonly program: ProgramName; readonly credential: C; readonly model: ModelId | null; readonly effort: Effort | null }
 
@@ -123,7 +123,21 @@ export type FallbackItem<C> = AccountsMap<C> | ModelsMap
 
 export type Read<C> = { readonly maps: readonly FallbackItem<C>[]; readonly inexact: string | null }
 
-const KIND_WORDS: Readonly<Record<FallbackItem<unknown>["kind"], string>> = { accounts: "Accounts", models: "Models" }
+export const MAP_KIND_WORDS: Readonly<Record<FallbackItem<unknown>["kind"], string>> = { accounts: "Accounts", models: "Models" }
+
+export const CONDITION_WORDS: Readonly<Record<AccountCondition | ModelCondition, string>> = {
+  "five-hour": "5h limit reached",
+  weekly: "Weekly limit reached",
+  budget: "Budget reached",
+  usage: "Usage limit reached",
+  "rate-limited": "Too many requests (429)",
+  overloaded: "Overloaded (529)",
+  "server-error": "Server error",
+  "signed-out": "Signed out",
+  warned: "Nearly at a limit",
+  "any-refusal": "Any refusal",
+  "security-blocker": "Security blocker",
+}
 
 export const sameTarget = (a: ModelTarget, b: ModelTarget): boolean => a.kind === b.kind && (a.kind === "default" || (b.kind === "model" && a.model === b.model))
 
@@ -231,44 +245,50 @@ export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read
 export const pairOfChain = <C>(name: LadderName, routes: readonly RouteOf<C>[], serves: readonly RoleId[], same: SameRoute<C>): readonly FallbackItem<C>[] =>
   pairOfLadder({ name, rungs: routes, onWarning: "stay", returnOnReset: true, onRefusal: null, serves }, same).maps
 
-type Shaped = { readonly kind: FallbackItem<unknown>["kind"]; readonly name: LadderName; readonly start: CardId | null; readonly cards: readonly { readonly id: CardId }[]; readonly lines: readonly LineOn<string>[] }
+type Shaped = { readonly kind: FallbackItem<unknown>["kind"]; readonly name: LadderName; readonly start: CardId | null; readonly cards: readonly { readonly id: CardId; readonly words: string }[]; readonly lines: readonly LineOn<AccountCondition | ModelCondition>[] }
+
+const NO_CARD = "a card it does not have"
 
 const shapeRefusal = (map: Shaped): string | null => {
-  const called = `the ${KIND_WORDS[map.kind]} map ${map.name}`
+  const called = `the ${MAP_KIND_WORDS[map.kind]} map ${map.name}`
   const ids = map.cards.map((card) => card.id)
-  const twice = ids.find((id, at) => ids.indexOf(id) !== at)
-  if (twice !== undefined) return `${called} has two cards ${twice}`
+  const twice = ids.findIndex((id, at) => ids.indexOf(id) !== at)
+  if (twice !== -1) return `${called} gives two cards one id: ${map.cards[ids.indexOf(ids[twice]!)]!.words} and ${map.cards[twice]!.words}`
   if (map.start === null && ids.length > 0) return `${called} has cards and no start`
-  if (map.start !== null && !ids.includes(map.start)) return `${called} starts at ${map.start}, and it has no card ${map.start}`
+  if (map.start !== null && !ids.includes(map.start)) return `${called} starts on ${NO_CARD}`
   for (const [at, line] of map.lines.entries()) {
-    const missing = [line.from, line.to].find((id) => !ids.includes(id))
-    if (missing !== undefined) return `${called} has a line from ${line.from} to ${line.to}, and it has no card ${missing}`
-    if (line.from === line.to) return `${called} has a line from ${line.from} to ${line.to} itself`
-    if (map.lines.findIndex((other) => sameLine(other, line)) !== at) return `${called} has the line from ${line.from} on ${line.on} to ${line.to} twice`
+    const named = (id: CardId): string => map.cards.find((card) => card.id === id)?.words ?? NO_CARD
+    if ([line.from, line.to].some((id) => !ids.includes(id))) return `${called} has a line from ${named(line.from)} to ${named(line.to)}`
+    if (line.from === line.to) return `${called} has a line from ${named(line.from)} to itself`
+    if (map.lines.findIndex((other) => sameLine(other, line)) !== at) return `${called} has the line from ${named(line.from)} on ${CONDITION_WORDS[line.on]} to ${named(line.to)} twice`
   }
   return null
 }
 
+export const accountCardWords = (card: { readonly program: ProgramName; readonly credential: PickedCredential }): string => `${card.program} · ${credentialWords(card.credential)}`
+
+const modelCardWords = (card: ModelCard): string => `${card.target.kind === "default" ? "the program's default" : card.target.model} · ${card.effort ?? "default effort"}`
+
 const accountsRefusal =
-  <C>(same: SameRoute<C>) =>
+  <C extends PickedCredential>(same: SameRoute<C>) =>
   (map: AccountsMap<C>): string | null => {
-    const shape = shapeRefusal(map)
+    const shape = shapeRefusal({ ...map, cards: map.cards.map((card) => ({ id: card.id, words: accountCardWords(card) })) })
     if (shape !== null) return shape
     const route = (card: AccountCard<C>): RouteOf<C> => ({ program: card.program, credential: card.credential, model: null, effort: null })
     for (const [at, card] of map.cards.entries()) {
       const other = map.cards.slice(0, at).find((one) => same(route(one), route(card)))
-      if (other !== undefined) return `the Accounts map ${map.name} has two cards on one account: ${other.id} and ${card.id}`
-      if (card.serves.length === 0) return `the account card ${card.id} of the Accounts map ${map.name} serves no model: tick at least one`
+      if (other !== undefined) return `the Accounts map ${map.name} has two cards on ${accountCardWords(card)}`
+      if (card.serves.length === 0) return `the card ${accountCardWords(card)} of the Accounts map ${map.name} serves no model: tick at least one`
     }
     return null
   }
 
 const modelsRefusal = (map: ModelsMap): string | null => {
-  const shape = shapeRefusal(map)
+  const shape = shapeRefusal({ ...map, cards: map.cards.map((card) => ({ id: card.id, words: modelCardWords(card) })) })
   if (shape !== null) return shape
   for (const [at, card] of map.cards.entries()) {
     const other = map.cards.slice(0, at).find((one) => sameModel(one, card))
-    if (other !== undefined) return `the Models map ${map.name} has two cards for one model and effort: ${other.id} and ${card.id}`
+    if (other !== undefined) return `the Models map ${map.name} has two cards for ${modelCardWords(card)}`
   }
   return null
 }
@@ -279,7 +299,7 @@ const applies = union<MapApplies>({ everything: {}, roles: { roles: list(RoleId)
 
 export const modelTarget = union<ModelTarget>({ model: { model: ModelId }, default: {} })
 
-export const fallbackItemCodec = <C>(credential: Decoder<C>, same: SameRoute<C>): Decoder<FallbackItem<C>> => {
+export const fallbackItemCodec = <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>): Decoder<FallbackItem<C>> => {
   const accountCard = struct<AccountCard<C>>({ id: CardId, program: ProgramName, credential, serves: list(modelTarget), restore: flag, at: place })
   const modelCard = struct<ModelCard>({ id: CardId, target: modelTarget, effort: nullable(Effort), at: place })
   const accountLine = struct<AccountLine>({ from: CardId, on: words(ACCOUNT_CONDITIONS), to: CardId })
@@ -311,7 +331,7 @@ export const appliesClash = <C>(maps: readonly FallbackItem<C>[]): string | null
       .filter((other) => other.kind === map.kind)
       .flatMap((other) => {
         const both = appliedTo(map.applies).find((one) => appliedTo(other.applies).includes(one))
-        return both === undefined ? [] : [`the ${KIND_WORDS[map.kind]} maps ${other.name} and ${map.name} both apply to ${both}: ${ruleFor(both)}`]
+        return both === undefined ? [] : [`the ${MAP_KIND_WORDS[map.kind]} maps ${other.name} and ${map.name} both apply to ${both}: ${ruleFor(both)}`]
       }),
   )
   return clashes[0] ?? null
@@ -322,7 +342,7 @@ export const isMapOfAKind = (item: unknown): boolean => isRecord(item) && "kind"
 const NEITHER = "it is neither a ladder nor an Accounts map or a Models map"
 
 export const keptFallbacksOf =
-  <C>(credential: Decoder<C>, same: SameRoute<C>) =>
+  <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>) =>
   (item: unknown): Decoded<Read<C>> => {
     if (isMapOfAKind(item)) {
       const read = decodeWith(fallbackItemCodec(credential, same), item)

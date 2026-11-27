@@ -44,20 +44,6 @@ export const readKept = keptFallbacksOf(pickedCredential, samePicked)
 
 export const itemOf = (map: ShownItem): Json => map as unknown as Json
 
-export const CONDITION_WORDS: Readonly<Record<Condition, string>> = {
-  "five-hour": "5h limit reached",
-  weekly: "Weekly limit reached",
-  budget: "Budget reached",
-  usage: "Usage limit reached",
-  "rate-limited": "Too many requests (429)",
-  overloaded: "Overloaded (529)",
-  "server-error": "Server error",
-  "signed-out": "Signed out",
-  warned: "Nearly at a limit",
-  "any-refusal": "Any refusal",
-  "security-blocker": "Security blocker",
-}
-
 const RESTORED_WORDS: Readonly<Record<AccountCondition, string | null>> = {
   "five-hour": "5h limit restored",
   weekly: "Weekly limit restored",

@@ -69,7 +69,7 @@ describe("the fallback maps kept", () => {
   })
 
   test("that do not read are refused naming which and why; two of one kind and name are refused, and so are two of one kind for one role", () => {
-    expect(whyOf([WHOLE, { ...MAP, start: "c" }])).toBe("fallback map 2 does not read: value: the Accounts map branching starts at c, and it has no card c")
+    expect(whyOf([WHOLE, { ...MAP, start: "c" }])).toBe("fallback map 2 does not read: value: the Accounts map branching starts on a card it does not have")
     expect(whyOf([MAP, { ...MAP }])).toBe("two Accounts maps are named branching: give each its own name")
     expect(whyOf([...PAIR, { ...PAIR[0], name: "other" }])).toBe("the Accounts maps pair and other both apply to the role fixer: a role takes one")
   })

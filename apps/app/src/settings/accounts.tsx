@@ -1,10 +1,9 @@
 import { useState } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { limitKindWords, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
+import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press, TYPED } from "../kit/primitives"
-import { OWN_SIGN_IN_WORDS } from "../kit/route-picker"
 import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { Note } from "./note"
@@ -28,7 +27,6 @@ export const accountCalls = (client: Client, machine: string): AccountCalls => (
 
 const SIGNED_OUT = "signed_out"
 
-const KIND_WORDS: Readonly<Record<Exclude<AccountsTaken, "none">, string>> = { home: "account", tag: "key tag" }
 
 const STATE_WORDS = { signedIn: "signed in", signedOut: "signed out", unknown: "unknown" } as const
 
@@ -143,7 +141,7 @@ function Account({ row, program, clock, calls, act }: { readonly row: AccountRow
       <div className={cx(ROW, "border-b-0")}>
         <Said words={row.name} className="min-w-[80px] flex-1 truncate font-mono" />
         {row.kind === "home" ? <Said words={row.home} className={cx(MARK, "min-w-0 max-w-[200px] truncate")} /> : null}
-        <Said words={row.kind === "home" ? STATE_WORDS[row.state] : KIND_WORDS.tag} className={cx(MARK, "flex-none whitespace-nowrap")} />
+        <Said words={row.kind === "home" ? STATE_WORDS[row.state] : CREDENTIAL_WORDS.tag} className={cx(MARK, "flex-none whitespace-nowrap")} />
         {row.kind === "tag" ? (
           <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
             <Said words={resetWords(row.reset)} className="" />
@@ -181,7 +179,7 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
       ) : (
         <AddRow
           program={program}
-          kind={KIND_WORDS[takes]}
+          kind={CREDENTIAL_WORDS[takes]}
           onAdd={async (name) => {
             const refused = noticeOf(await calls.add(program, name))
             if (refused === null) await reread()
