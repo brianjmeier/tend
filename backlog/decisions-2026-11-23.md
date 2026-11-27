@@ -884,14 +884,12 @@ own). The rest are the builders' choices, taken to keep moving.
 
 ### Your rulings of 27 November
 
-- **What an explicit pick does when its account hits a limit** (FB18): "it
-  stops". It holds until the account frees, as built; it never falls to
-  another account.
-- **Going back to an earlier message clears a security lock** (FB27): "no,
-  it does not." His rule: "if there's a security blocker that's going to
-  stay for the rest of the session, so we lock the fallback", and going back
-  stays in the session. Start over, a new session, still clears the lock;
-  going back keeps it (`backNow` in `apps/daemon/src/tendies/index.ts`).
+| # | Asked | You said | What it means for the build |
+|---|---|---|---|
+| FB-R1 | What an explicit composer pick does when its account hits a limit (FB18) | "it stops" | It holds until the account frees, as built; it never falls to another account. |
+| FB-R2 | Whether going back to an earlier message clears a security lock (FB27) | "no, it does not." | Going back stays in the session, so the lock holds; Start over still clears it. |
+| FB-R3 | The editor's look | "theose look good!" | Approved as built. |
+| FB-R4 | Landing the fallback work | "you can push it and rebase-merge it to main when possible" | Pushed to main at `2807fdb9f3`. |
 
 ### Waiting on you
 
@@ -1029,22 +1027,26 @@ in `kit-FIXES-REPORT.md`. Numbers in brackets are the review's findings.
 
 ### Your rulings of 27 November
 
-- **Stepping into a garden in place, with no permanent Home tab** (FD2,
-  FD3): "keep".
-- **Kanban columns**: "Both can be part of the kit/catalog and then agents
-  and users choose." The kanban by state stays as built; a kanban by
-  workflow steps is to be added as a kit part (below, not built).
-- **"Home is not special"**, in his words: "What I mean by "home is not
-  special" is that behind the scenes we dont have a special layout or a
-  parellel ui layer implementation for home and settings and everything.
-  All that is still part of the kit, done with openui (but fixed, the agent
-  does not decide everytime) and some things like settings cannot be
-  changed, they are part of tend even though they are implemented with the
-  same primitives that allow agents and users to change the layout. That's
-  the architectural goal here. The ui layer is always openui, even if is not
-  on the user or agent to control." Under it, the root garden starting from
-  `board.home` is fine [22]: its template is an OpenUI description in the
-  board toolkit.
+| # | Asked | You said | What it means for the build |
+|---|---|---|---|
+| FD-R1 | Stepping into a garden in place, with no permanent Home tab (FD2, FD3) | "keep" | Stays as built. |
+| FD-R2 | Kanban columns by state, or by workflow step | "Both can be part of the kit/catalog and then agents and users choose." | The kanban by state stays; a kanban by workflow steps is added as a kit part (below, not built). |
+| FD-R3 | A child's question: in a sheet, or by stepping into the child's garden | "4 as built." | It opens by stepping into the child's garden; no sheet. |
+| FD-R4 | What "Home is not special" means | "behind the scenes we dont have a special layout or a parellel ui layer implementation for home and settings and everything. All that is still part of the kit, done with openui (but fixed, the agent does not decide everytime) and some things like settings cannot be changed, they are part of tend even though they are implemented with the same primitives that allow agents and users to change the layout. That's the architectural goal here. The ui layer is always openui, even if is not on the user or agent to control." | No parallel UI layer for Home, Settings or the rest: they are drawn by OpenUI from the kit, fixed by Tend where a person or agent may not change them. The root garden starting from `board.home` is fine [22]: its template is an OpenUI description in the board toolkit. |
+| FD-R5 | A part that is one name with a deep React inside | "acceptable" | A part may hide a whole React component behind its one name. |
+| FD-R6 | Tabs and split panes as one `Outlet()` the app fills | "acceptable" | The frame keeps one Outlet for the tabs and panes. |
+| FD-R7 | Settings as a description Tend ships | "before main" | Settings moves from React composed of kit drawings to a shipped description before the frame reaches main. |
+| FD-R8 | Health, the archive and the Start sheet as descriptions Tend ships | "yes" | The same as Settings. |
+
+From the render layer plan (`render-PLAN.md`, "The owner's rulings"):
+
+| # | Asked | You said | What it means for the build |
+|---|---|---|---|
+| RL-1 | Scope | "ok with you lean" | Slices 0–7 before main, 8–11 after. |
+| RL-2 | Dialogs, whole-page states, the overlay window and the phone's pairing screens | "they count" | They are screens Tend ships: slices 8 and 10. |
+| RL-3 | Home resolved once inside the app, the wire keeping its kind | "agree" | Home is resolved once in the app; the wire is unchanged. |
+| RL-4 | The mid-width layout pinning Home on the left | "no" | The "beside" layout goes; a wide tablet draws one pane inside the frame, whose sidebar lists the gardens (slice 11). |
+| RL-5 | Whether navigation is lost | "Are we loosing navigation because of it? I want to keep it" | Kept whole: tabs, split panes, stepping in place, Back and Forward, the tree, the Path, Jump, Next that needs you, Out, own windows and every key, with their state in the host. |
 
 ### Next, not built yet
 
@@ -1052,10 +1054,6 @@ in `kit-FIXES-REPORT.md`. Numbers in brackets are the review's findings.
 
 ### Waiting on you
 
-- **Settings is composed in React from the kit's drawing components**, not
-  as a description Tend ships. Under "Home is not special" the UI layer is
-  always OpenUI; this one is with you now.
-- **A child's question in a sheet**, or only as a need line stepping in.
 - **The Theme press in the phone's sheet** is offered and refused when
   pressed, since the phone follows its own light and dark. Leave it out on
   the phone, or keep it.
