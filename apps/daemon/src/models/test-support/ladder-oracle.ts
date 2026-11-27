@@ -1,7 +1,8 @@
 import { sameRoute, type Route } from "../../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "../ledger"
 import { fenceRefuses, refusalRoute, type Decision, type Fence, type Ladder, type OnRefusal, type OnWarning, type RoutingEvent, type Standing } from "../routing"
-import type { At } from "../../../../../packages/protocol/src/index"
+import { CardId, type At, type Card, type KeptBack, type KeptBackLine, type KeptBackMap } from "../../../../../packages/protocol/src/index"
+import type { Credential } from "../../../../../packages/programs/src/index"
 
 export type LadderWalk = {
   readonly rungs: readonly Route[]
@@ -67,4 +68,25 @@ export const decideOnLadder = (standing: Standing, event: RoutingEvent, walk: La
   const climbs = better && !standing.startedHere && !refusedTo && (walk.returnOnReset || offLadder)
   if (event.kind === "wake") return !free(current) || climbs ? movedUp : STAY
   return climbs ? movedUp : STAY
+}
+
+export const keptWithBackOf = (ladder: Ladder): KeptBackMap<Credential> => {
+  const rungs: readonly Card<Credential>[] = ladder.rungs.map((route, at) => ({ id: CardId.spelled(`rung-${at + 1}`), route, at: { x: 0, y: at * 160 } }))
+  const back: KeptBack = ladder.returnOnReset ? "whenFree" : "stays"
+  const chain: readonly KeptBackLine[] = rungs.slice(1).map((to, at) => ({ from: rungs[at]!.id, on: "any-refusal", to: to.id, back }))
+  const warnings: readonly KeptBackLine[] =
+    ladder.onWarning === "handOff" && rungs.length > 1 ? rungs.map((from, at) => ({ from: from.id, on: "warned", to: rungs[(at + 1) % rungs.length]!.id, back })) : []
+  const refusal = ladder.onRefusal
+  const refusals: Card<Credential>[] = []
+  const refused: KeptBackLine[] = []
+  const handBack: KeptBackLine[] = []
+  for (const rung of refusal === null ? [] : rungs) {
+    const route: Route = { program: refusal!.program, credential: refusal!.credential ?? rung.route.credential, model: refusal!.model, effort: refusal!.effort }
+    const known = rungs.find((one) => sameRoute(one.route, route)) ?? refusals.find((one) => sameRoute(one.route, route)) ?? null
+    const target = known ?? { id: CardId.spelled(`refusal-${refusals.length + 1}`), route, at: { x: 184, y: rung.at.y } }
+    if (known === null) refusals.push(target)
+    if (known === null && ladder.onWarning === "handOff") handBack.push({ from: target.id, on: "warned", to: rung.id, back: "whenFree" })
+    refused.push({ from: rung.id, on: "content-refused", to: target.id, back: refusal!.back === "nextMessage" ? "nextMessage" : "stays" })
+  }
+  return { name: ladder.name, serves: ladder.serves, start: rungs[0]?.id ?? null, cards: [...rungs, ...refusals], lines: [...chain, ...warnings, ...refused, ...handBack] }
 }

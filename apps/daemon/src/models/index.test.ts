@@ -170,26 +170,26 @@ describe("spawn resolution", () => {
 
 describe("a fallback map drawn by hand", () => {
   const card = (id: string, route: Route, x: number) => ({ id: CardId.spelled(id), route, at: { x, y: 0 } })
-  const line = (from: string, on: "spent" | "rate-limited", to: string) => ({ from: CardId.spelled(from), on, to: CardId.spelled(to), back: "whenFree" as const })
+  const line = (from: string, on: "spent" | "rate-limited" | "free-again", to: string) => ({ from: CardId.spelled(from), on, to: CardId.spelled(to) })
   const drawn: FallbackMap = {
     name: LadderName.spelled("drawn"),
     serves: [BUILDER],
     start: CardId.spelled("a"),
     cards: [card("a", first, 0), card("b", second, 192), card("c", third, 384)],
-    lines: [line("a", "rate-limited", "b"), line("a", "spent", "c"), line("c", "spent", "b")],
+    lines: [line("a", "rate-limited", "b"), line("a", "spent", "c"), line("c", "spent", "b"), line("b", "free-again", "c"), line("b", "free-again", "a"), line("c", "free-again", "a")],
   }
 
-  test("brings a Tendy back the way it came, kept across a restart, not the shortest way to its card", async () => {
+  test("brings a Tendy back along its lines back, the one kept first whose card is free again, after a restart too", async () => {
     const { models, fake, restart } = await bench({ ...standard(), ladders: [drawn] })
     const builder = tendy("builder-1")
     await models().mark({ program: CLAUDE, credential: home("one") }, spentAt("2026-01-05T11:00:00.000Z"))
-    await models().moved(builder, BUILDER, first, third, { kind: "left", refusal: spentAt("2026-01-05T11:00:00.000Z") })
+    await models().moved(builder, first, third, { kind: "left", refusal: spentAt("2026-01-05T11:00:00.000Z") })
     await models().mark({ program: PI, credential: tag("three") }, spentAt("2026-01-05T10:00:00.000Z"))
-    await models().moved(builder, BUILDER, third, second, { kind: "left", refusal: spentAt("2026-01-05T10:00:00.000Z") })
+    await models().moved(builder, third, second, { kind: "left", refusal: spentAt("2026-01-05T10:00:00.000Z") })
     await restart()
     fake.clock.advance(90 * 60_000)
     expect(models().decide(builder, BUILDER, { route: second, startedHere: false }, { kind: "idle" })).toEqual({ kind: "move", to: third, why: { kind: "freed" } })
-    await models().moved(builder, BUILDER, second, third, { kind: "freed" })
+    await models().moved(builder, second, third, { kind: "freed" })
     fake.clock.advance(60 * 60_000)
     expect(models().decide(builder, BUILDER, { route: third, startedHere: false }, { kind: "idle" })).toEqual({ kind: "move", to: first, why: { kind: "freed" } })
   })
@@ -484,16 +484,16 @@ describe("the landing record", () => {
     const builder = tendy("builder-1")
     expect(models().land(builder, first)).toEqual({ requested: { program: CLAUDE, model: ModelId.spelled("big") }, landed: { program: CLAUDE, model: ModelId.spelled("big") }, reason: "asAsked", until: { kind: "checking" } })
     await models().mark({ program: CLAUDE, credential: home("one") }, spentAt("2026-01-05T11:00:00.000Z"))
-    await models().moved(builder, BUILDER, first, second, { kind: "left", refusal: spentAt("2026-01-05T11:00:00.000Z") })
+    await models().moved(builder, first, second, { kind: "left", refusal: spentAt("2026-01-05T11:00:00.000Z") })
     expect(models().land(builder, second)).toEqual({
       requested: { program: CLAUDE, model: ModelId.spelled("big") },
       landed: { program: PI, model: ModelId.spelled("acme/large") },
       reason: "budgetSpent",
       until: { kind: "at", at: "2026-01-05T11:00:00.000Z" },
     })
-    await models().moved(builder, BUILDER, second, third, { kind: "freed" })
+    await models().moved(builder, second, third, { kind: "freed" })
     expect(models().land(builder, third).requested).toEqual({ program: CLAUDE, model: ModelId.spelled("big") })
-    await models().moved(builder, BUILDER, third, first, { kind: "freed" })
+    await models().moved(builder, third, first, { kind: "freed" })
     expect(models().land(builder, first).reason).toBe("asAsked")
   })
 
@@ -503,7 +503,7 @@ describe("the landing record", () => {
     const own = { ...first, model: null }
     const elsewhere = { ...second, model: null }
     expect(models().land(builder, own)).toEqual({ requested: { program: CLAUDE, model: null }, landed: { program: CLAUDE, model: null }, reason: "asAsked", until: { kind: "checking" } })
-    await models().moved(builder, BUILDER, own, elsewhere, { kind: "left", refusal: { kind: "rate-limited", resets: null } })
+    await models().moved(builder, own, elsewhere, { kind: "left", refusal: { kind: "rate-limited", resets: null } })
     await restart()
     expect([models().land(builder, elsewhere).requested, models().land(builder, elsewhere).landed]).toEqual([{ program: CLAUDE, model: null }, { program: PI, model: null }])
   })
@@ -511,7 +511,7 @@ describe("the landing record", () => {
   test("a signed-out move waits on a sign-in", async () => {
     const { models } = await bench(standard())
     await models().mark({ program: CLAUDE, credential: home("one") }, { kind: "signed-out" })
-    await models().moved(tendy("builder-1"), BUILDER, first, second, { kind: "left", refusal: { kind: "signed-out" } })
+    await models().moved(tendy("builder-1"), first, second, { kind: "left", refusal: { kind: "signed-out" } })
     expect(models().land(tendy("builder-1"), second).until).toEqual({ kind: "signIn" })
   })
 })
@@ -580,7 +580,7 @@ describe("forget", () => {
     await models().pin(builder, BUILDER, { kind: "ladder", ladder: LadderName.spelled("us-only") }, PERSON)
     await models().pin(other, BUILDER, { kind: "ladder", ladder: LadderName.spelled("us-only") }, PERSON)
     await models().retry(builder, { kind: "overloaded" }, 0)
-    await models().moved(builder, BUILDER, first, second, { kind: "left", refusal: { kind: "overloaded" } })
+    await models().moved(builder, first, second, { kind: "left", refusal: { kind: "overloaded" } })
     const keys = writer().doc().keys().length
     await models().forget(builder)
     expect(writer().doc().keys().length).toBe(keys - 1)

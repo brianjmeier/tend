@@ -13,8 +13,12 @@ const MAP = {
     { id: "a", route: RUNG, at: { x: 0, y: 0 } },
     { id: "b", route: { ...RUNG, program: "pi" }, at: { x: 192, y: 0 } },
   ],
-  lines: [{ from: "a", on: "rate-limited", to: "b", back: "whenFree" }],
+  lines: [
+    { from: "a", on: "rate-limited", to: "b" },
+    { from: "b", on: "free-again", to: "a" },
+  ],
 }
+const KEPT_WITH_BACK = { ...MAP, name: "kept", lines: [{ from: "a", on: "rate-limited", to: "b", back: "whenFree" }] }
 
 const without = (field: string): Json => Object.fromEntries(Object.entries(WHOLE).filter(([key]) => key !== field)) as Json
 
@@ -24,13 +28,21 @@ const whyOf = (value: Json): string => {
 }
 
 describe("a kept ladder", () => {
-  test("reads as its fallback map, every rule as chosen on its lines", () => {
+  test("reads as its fallback map, every rule as chosen drawn as a line: staying after a refused request is no line back", () => {
     const read = readLadders([WHOLE])
-    expect((read.kind === "read" ? read.maps.map((one) => [one.name, one.lines.map((line) => [line.on, line.back])]) : read) as unknown).toEqual([["main", [["content-refused", "stays"]]]])
+    expect((read.kind === "read" ? read.maps.map((one) => [one.name, one.lines.map((line) => `${line.from} ${line.on} ${line.to}`)]) : read) as unknown).toEqual([["main", ["rung-1 content-refused rung-1"]]])
   })
 
   test("is read but never written: a write takes maps only", () => {
     expect([laddersRefusal([MAP, WHOLE]), laddersRefusal([MAP])]).toEqual(["fallback map 2 is written as a ladder: write a map, with its start, cards and lines", null])
+  })
+})
+
+describe("a map kept with its way back written on its lines", () => {
+  test("reads with each way back drawn as a line of its own, and is never written again in that shape", () => {
+    const read = readLadders([KEPT_WITH_BACK])
+    expect((read.kind === "read" ? read.maps.map((one) => one.lines.map((line) => `${line.from} ${line.on} ${line.to}`)) : read) as unknown).toEqual([["a rate-limited b", "b any-refusal a", "b free-again a"]])
+    expect(laddersRefusal([MAP, KEPT_WITH_BACK])).toBe("fallback map 2 has a way back written on a line: draw each way back as a line of its own")
   })
 
   test("is refused when a rule is not chosen: the warning, the return, or where a refusal route goes after", () => {
@@ -54,7 +66,7 @@ describe("a kept fallback map", () => {
   })
 
   test("is read by routing whole, and one that does not read is passed over", () => {
-    expect(laddersIn([MAP, { ...MAP, name: "broken", lines: [{ from: "a", on: "spent", to: "z", back: "stays" }] }, WHOLE]).map((one) => one.name) as unknown).toEqual(["branching", "main"])
+    expect(laddersIn([MAP, { ...MAP, name: "broken", lines: [{ from: "a", on: "spent", to: "z" }] }, WHOLE]).map((one) => one.name) as unknown).toEqual(["branching", "main"])
   })
 
   test("naming a program not listed for the garden is refused naming its card", () => {
@@ -65,13 +77,13 @@ describe("a kept fallback map", () => {
 
 describe("a fallback map as Settings writes it", () => {
   test("is written, read, and walked on its lines: overloaded on the first card goes to the second", () => {
-    const drawn = { ...MAP, lines: [...MAP.lines, { from: "a", on: "overloaded", to: "b", back: "whenFree" }] }
+    const drawn = { ...MAP, lines: [...MAP.lines, { from: "a", on: "overloaded", to: "b" }] }
     const read = readLadders([drawn])
     if (read.kind === "refused") throw new Error(read.why)
     const [map] = read.maps
     const walk = walkOf(map!, ANYTHING, () => true)
     const refusal = { kind: "overloaded" } as const
-    expect([laddersRefusal([drawn]), decide({ route: map!.cards[0]!.route, startedHere: true, warnedOff: null, came: null }, { kind: "refused", refusal }, walk, { at: "2026-01-05T09:00:00.000Z" as never, marks: [] })]).toEqual([null, { kind: "move", to: map!.cards[1]!.route, why: { kind: "left", refusal } }])
+    expect([laddersRefusal([drawn]), decide({ route: map!.cards[0]!.route, startedHere: true, warnedOff: null }, { kind: "refused", refusal }, walk, { at: "2026-01-05T09:00:00.000Z" as never, marks: [] })]).toEqual([null, { kind: "move", to: map!.cards[1]!.route, why: { kind: "left", refusal } }])
   })
 })
 
