@@ -2803,4 +2803,16 @@ describe("each pane says where it is, under its tabs", () => {
     await waitFor(() => expect(selected()).toBe("Linden"))
     expect(settingsRow().getAttribute("aria-current")).toBeNull()
   })
+
+  test("with a Settings tab up the foot bar holds no Tendy and no talk field, only Start a Tendy, and back on a garden tab it holds that garden's Tendy", async () => {
+    mountedOn(described, openingOf([LINDEN_TAB, { kind: "settings" }], { kind: "settings" }), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Settings"))
+    await act(async () => {})
+    const foot = () => frameOf().querySelector<HTMLElement>("[data-shell-foot]")!
+    const held = () => [foot().querySelector("[data-sprite]") === null ? "no face" : "a face", within(foot()).getAllByRole("button").map((press) => press.getAttribute("aria-label") ?? press.textContent)]
+    expect([...held(), foot().textContent?.includes("Juniper") === true ? "Juniper" : "no name"]).toEqual(["no face", ["Start a TendyC"], "no name"])
+    fireEvent.click(body().getByRole("tab", { name: /^Linden/ }))
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    expect([foot().querySelector("[data-sprite]") === null, foot().textContent?.includes("Linden") === true, within(foot()).queryByRole("button", { name: "Say something to Linden" }) !== null]).toEqual([false, true, true])
+  })
 })
