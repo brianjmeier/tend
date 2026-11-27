@@ -13,6 +13,7 @@ import { IN_THE_WINDOW, OverlaysIn } from "../../../../apps/app/src/descriptions
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/regions/framing"
 import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { TimersContext } from "../../../../apps/app/src/kit/timers"
+import { ReachContext, WINDOW_REACH } from "../../../../apps/app/src/kit/offered"
 
 const timers = browserClock
 
@@ -43,7 +44,7 @@ const nextTask = () =>
 
 const drawnInto = (holder: HTMLElement, drawing: ReactNode) => {
   const root = createRoot(holder)
-  flushSync(() => root.render(createElement(TimersContext.Provider, { value: timers }, drawing)))
+  flushSync(() => root.render(createElement(TimersContext.Provider, { value: timers }, createElement(ReachContext.Provider, { value: WINDOW_REACH }, drawing))))
   return root
 }
 
