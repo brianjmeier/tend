@@ -103,7 +103,7 @@ two maps behave as they did (proved by the oracle).
 | `five-hour` | "5h limit reached" | `spent` whose window reads as five hours |
 | `weekly` | "Weekly limit reached" | `spent` whose window reads as weekly (seven days) |
 | `budget` | "Budget reached" | `spend-limit`, and `spent` whose window reads as a budget |
-| `usage` | "Usage limit reached" | `spent` whose window reads as none of those (Claude Code's unnamed `usage`, Codex's bare slot) |
+| `usage` | "Usage limit reached" | any usage limit no line on its own window catches (so an old `spent` line reads exactly), Claude Code's unnamed `usage` and Codex's bare slot included |
 | `rate-limited` | "Too many requests (429)" | `rate-limited` |
 | `overloaded` | "Overloaded (529)" | `overloaded` |
 | `server-error` | "Server error" | `server-error` |
@@ -117,8 +117,8 @@ uses (`5`/`five` hour → five-hour; `weekly`/`7`/`seven` day → weekly;
 
 **Which are offered** for a card: each adapter declares the limits it can
 report (`limits: readonly LimitKind[]` beside its `models`): Claude Code
-five-hour, weekly, usage; Codex five-hour, weekly, usage; Pi budget; OpenCode none (it
-reports no usage limit). That is a fact about the program, not setup. The other
+five-hour, weekly, usage; Codex five-hour, weekly, usage; Pi budget, usage;
+OpenCode none (it reports no usage limit). In `packages/programs/src/limits.ts`. That is a fact about the program, not setup. The other
 conditions are offered on every card.
 
 **On a Models map** there is one condition, `security-blocker`, "Security
@@ -133,10 +133,10 @@ now two kinds of map. A protocol codec so the app and the daemon read the
 same thing. Every field required.
 
 ```ts
-type Applies =
+type MapApplies =
   | { readonly kind: "everything" }
-  | { readonly kind: "roles"; readonly roles: readonly RoleId[] }       // at least one
-  | { readonly kind: "gardens"; readonly gardens: readonly TendyId[] }  // at least one
+  | { readonly kind: "roles"; readonly roles: readonly RoleId[] }       // empty: applies to no role yet
+  | { readonly kind: "gardens"; readonly gardens: readonly TendyId[] }  // empty: applies to no garden yet
 
 type ModelTarget = { readonly kind: "model"; readonly model: ModelId } | { readonly kind: "default" }
 
@@ -153,8 +153,8 @@ type ModelCard = { readonly id: CardId; readonly target: ModelTarget; readonly e
 type AccountCondition = "five-hour" | "weekly" | "budget" | "usage" | "rate-limited" | "overloaded" | "server-error" | "signed-out" | "warned" | "any-refusal"
 type Line<On> = { readonly from: CardId; readonly on: On; readonly to: CardId }
 
-type AccountsMap = { readonly kind: "accounts"; readonly name: LadderName; readonly applies: Applies; readonly start: CardId | null; readonly cards: readonly AccountCard[]; readonly lines: readonly Line<AccountCondition>[] }
-type ModelsMap   = { readonly kind: "models";   readonly name: LadderName; readonly applies: Applies; readonly start: CardId | null; readonly cards: readonly ModelCard[];   readonly lines: readonly Line<"security-blocker">[] }
+type AccountsMap = { readonly kind: "accounts"; readonly name: LadderName; readonly applies: MapApplies; readonly start: CardId | null; readonly cards: readonly AccountCard[]; readonly lines: readonly Line<AccountCondition>[] }
+type ModelsMap   = { readonly kind: "models";   readonly name: LadderName; readonly applies: MapApplies; readonly start: CardId | null; readonly cards: readonly ModelCard[];   readonly lines: readonly Line<"security-blocker">[] }
 type FallbackMap = AccountsMap | ModelsMap
 ```
 
@@ -162,7 +162,7 @@ A map is refused, in words naming the card or line, when: two cards share an
 id; two account cards share an account; two model cards share a target and
 effort; a line names a card the map lacks or its own card; two lines are the
 same; `start` is null with cards or names no card; a place is not a whole
-number ≥ 0; `serves` or a roles/gardens list is empty; a program is not under
+number ≥ 0; `serves` is empty; a program is not under
 Programs (as today). Two maps of one kind applying to the same role, the same
 garden, or both to everything, are refused: "the Accounts maps x and y both
 apply to the role builder: a role takes one".
@@ -312,13 +312,16 @@ and `applies` from its `serves` (`REST` is everything):
   model.
 
 **It behaves exactly as the ladder when** no two rungs share an account and
-its refusal route is absent or says "stay". The class that does not:
+it has no refusal route. The class that does not:
 
 - two rungs on one account (a model change within an account on a usage
   refusal) cannot be drawn as two maps: the account is one card. Read as one
   card serving both models, the first rung's model wanted;
-- a refusal route with "back on the next message": the owner's ruling locks
-  a security block for the session, so it no longer comes back.
+- a refusal route: its first move on a refused request is the ladder's, and
+  from then on the owner's ruling locks that model for the session. A ladder
+  that said "stay" still moved off the refusal route on a later usage limit,
+  to a rung running another model; the lock does not, and with "back on the
+  next message" it no longer comes back.
 
 The oracle (today's `decide` in `test-support/ladder-oracle.ts`) runs on the
 exact class only, on seeded cases as before, and a named test pins each
@@ -382,7 +385,7 @@ card as a whole route, lines back, "next message".
 | A pick of only a model, or only an account, locking one position | Not built: the picker picks all three together today |
 | What a ladder pin names now | An Accounts map by name; the Models map resolves as usual |
 | A ladder with two rungs on one account | Read as one card serving both models, noted in Settings |
-| A refusal route that came back on the next message | Locks, by his ruling |
+| A ladder's refusal route, after its first block | Locks, by his ruling: no later move to a rung running another model, and no coming back on the next message |
 | Restore words for 429 and sign-in | "Requests allowed again", "Signed in again" |
 | Split "Nearly at a limit" by window | Later |
 | What "ladder" is called in code and the id | Slice 07, B: code renames, the id and wire stay |

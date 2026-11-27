@@ -193,16 +193,16 @@ describe("an Accounts map or a Models map as kept", () => {
     ]
     expect(words.map((one) => one !== null)).toEqual(words.map(() => true))
     expect(words.slice(0, 8)).toEqual([
-      "the Accounts map main has two cards a",
-      "the Accounts map main has two cards on one account: a and b",
-      "the Accounts map main has a line from a to z, and it has no card z",
-      "the Accounts map main has a line from a to a itself",
-      "the Accounts map main has the line from a on five-hour to b twice",
-      "the Accounts map main has cards and no start",
-      "the Accounts map main starts at z, and it has no card z",
-      "the account card a of the Accounts map main serves no model: tick at least one",
+      "value: the Accounts map main has two cards a",
+      "value: the Accounts map main has two cards on one account: a and b",
+      "value: the Accounts map main has a line from a to z, and it has no card z",
+      "value: the Accounts map main has a line from a to a itself",
+      "value: the Accounts map main has the line from a on five-hour to b twice",
+      "value: the Accounts map main has cards and no start",
+      "value: the Accounts map main starts at z, and it has no card z",
+      "value: the account card a of the Accounts map main serves no model: tick at least one",
     ])
-    expect(words[10]).toBe("the Models map main has two cards for one model and effort: m and n")
+    expect(words[10]).toBe("value: the Models map main has two cards for one model and effort: m and n")
   })
 })
 
