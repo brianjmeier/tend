@@ -8,11 +8,10 @@ import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../regions/role-chip"
 import { cx, Icon } from "../../../kit/icons"
 import { askIn, Reading, type Live } from "../../live"
-import { Loader } from "../../../kit/loader"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
-import { pressLook } from "../press/press"
+import { PressButton } from "../press/press"
 import { NeedBox, noAsk, WaitsMark } from "../need/need"
 
 type Asked = { readonly view: AskView; readonly why: string; readonly choice: boolean }
@@ -140,16 +139,8 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         ))}
         {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <button type="button" aria-busy={sending || undefined} disabled={replies === null || sending || held} className={pressLook("primary")} onClick={send}>
-            {sending ? <Loader /> : <Icon name="check" size={14} />}
-            {replies === null ? "Pick one to answer" : "Answer"}
-          </button>
-          {dismiss === null ? null : (
-            <button type="button" disabled={sending || held} className={pressLook("plain")} onClick={() => void live.act(dismiss)}>
-              <Icon name="x" size={14} />
-              Dismiss
-            </button>
-          )}
+          <PressButton look="primary" glyph={sending ? "busy" : "check"} word={replies === null ? "Pick one to answer" : "Answer"} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} />
+          {dismiss === null ? null : <PressButton look="plain" glyph="x" word="Dismiss" disabled={sending || held} onPress={() => void live.act(dismiss)} />}
           <span className="text-meta text-muted">{replies === null ? "Nothing is picked for you." : "Enter answers with what you picked."}</span>
         </div>
       </section>

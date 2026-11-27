@@ -1,9 +1,9 @@
 import { createContext, useContext, useState } from "react"
 import { Comment } from "../../../../../../packages/kit/src/parts/comment/comment"
 import { FIELD } from "../../../kit/field"
-import { cx, Icon } from "../../../kit/icons"
+import { cx } from "../../../kit/icons"
 import { drawn, type PropsOf, type Setting } from "../drawing"
-import { pressLook } from "../press/press"
+import { PressButton } from "../press/press"
 
 export const PinNumber = createContext<number | null>(null)
 
@@ -47,10 +47,7 @@ function Remarked({ about, thread, does, set: setting }: PropsOf<typeof Comment>
         }}
       >
         <input type="text" aria-label={`Add to ${about}`} placeholder="Add to this" value={draft} className={cx(FIELD, "flex-1")} onChange={(event) => setDraft(event.currentTarget.value)} />
-        <button type="submit" className={pressLook("plain")}>
-          <Icon name="comment" size={14} />
-          Add
-        </button>
+        <PressButton look="plain" glyph="comment" word="Add" onPress="submit" />
       </form>
     </div>
   )

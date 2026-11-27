@@ -1,23 +1,20 @@
 import type { ReactNode } from "react"
 
 import { Overlay } from "../../../../../../packages/kit/src/parts/overlay/overlay"
-import { Icon } from "../../../kit/icons"
 import { Kbd } from "../../../kit/primitives"
 import { Nothing, drawn, type PropsOf } from "../drawing"
-import { pressLook } from "../press/press"
+import { PressButton } from "../press/press"
 import { Cover } from "./covering"
 
 const CLOSE = "Close"
 
 export function ClosePress({ onClose }: { readonly onClose: () => void }) {
   return (
-    <button type="button" className={pressLook("ghost")} onClick={onClose}>
-      <Icon name="x" size={14} />
-      {CLOSE}
+    <PressButton look="ghost" glyph="x" word={CLOSE} onPress={onClose}>
       <span aria-hidden="true">
         <Kbd>Esc</Kbd>
       </span>
-    </button>
+    </PressButton>
   )
 }
 

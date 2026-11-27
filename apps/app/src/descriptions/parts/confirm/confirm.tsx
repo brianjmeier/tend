@@ -1,9 +1,8 @@
 import { useId } from "react"
 
 import { Confirm } from "../../../../../../packages/kit/src/parts/confirm/confirm"
-import { Icon } from "../../../kit/icons"
 import { drawn, type Pressing, type PropsOf } from "../drawing"
-import { pressLook } from "../press/press"
+import { PressButton } from "../press/press"
 import { Cover } from "../overlay/covering"
 
 const KEEP_IT = "Keep it"
@@ -18,14 +17,8 @@ function Asked({ question, says, yes, glyph, does, closes, press }: PropsOf<type
         {says}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" aria-describedby={said} className={pressLook("primary")} onClick={press(does)}>
-          <Icon name={glyph} size={14} />
-          {yes}
-        </button>
-        <button type="button" className={pressLook("plain")} onClick={close}>
-          <Icon name="x" size={14} />
-          {KEEP_IT}
-        </button>
+        <PressButton look="primary" glyph={glyph} word={yes} aria-describedby={said} onPress={press(does)} />
+        <PressButton look="plain" glyph="x" word={KEEP_IT} onPress={close} />
       </div>
     </Cover>
   )

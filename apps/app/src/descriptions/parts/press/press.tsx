@@ -6,7 +6,7 @@ import { Loader } from "../../../kit/loader"
 import { FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 
-export const PRESS_SHAPE = "inline-flex h-7.5 flex-none cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-press border px-2.5 text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
+const PRESS_SHAPE = "inline-flex h-7.5 flex-none cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-press border px-2.5 text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
 
 export type PressLook = "plain" | "primary" | "ghost" | "toast" | "toast-quiet"
 
@@ -20,7 +20,7 @@ const LOOKS: Readonly<Record<PressLook, string>> = {
   "toast-quiet": cx(TOAST_FOCUS_RING, "border-transparent bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink"),
 }
 
-export const pressLook = (look: PressLook): string => cx(PRESS_SHAPE, LOOKS[look])
+const pressLook = (look: PressLook): string => cx(PRESS_SHAPE, LOOKS[look])
 
 type Native = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "aria-describedby" | "aria-busy" | "disabled" | "autoFocus" | "onBlur" | "onKeyDown" | "children">
 

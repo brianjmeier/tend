@@ -1,9 +1,8 @@
 import { useState, type KeyboardEvent } from "react"
 import { KeyField } from "../../../../../../packages/kit/src/parts/keyfield/keyfield"
-import { Icon } from "../../../kit/icons"
 import { Kbd } from "../../../kit/primitives"
 import { drawn, type PropsOf, type Setting } from "../drawing"
-import { pressLook } from "../press/press"
+import { PressButton } from "../press/press"
 import { FieldRow, useHeld } from "../fields"
 
 const ALONE = ["Meta", "Control", "Alt", "Shift", "Tab"]
@@ -31,11 +30,13 @@ function Keyed({ name, keys, does, set: setting }: PropsOf<typeof KeyField> & { 
   if (listening)
     return (
       <FieldRow name={name}>
-        <button
-          type="button"
+        <PressButton
+          look="primary"
+          glyph="keyboard"
+          word="Press the keys…"
           autoFocus
           aria-label={`Press the keys for ${name}`}
-          className={pressLook("primary")}
+          onPress={() => setListening(true)}
           onBlur={() => setListening(false)}
           onKeyDown={(event) => {
             const next = keysOf(event)
@@ -45,19 +46,13 @@ function Keyed({ name, keys, does, set: setting }: PropsOf<typeof KeyField> & { 
             setHeld(next)
             set(next)
           }}
-        >
-          <Icon name="keyboard" size={14} />
-          Press the keys…
-        </button>
+        />
       </FieldRow>
     )
   return (
     <FieldRow name={name}>
       <Kbd>{held}</Kbd>
-      <button type="button" aria-label={`Change ${name}`} className={pressLook("ghost")} onClick={() => setListening(true)}>
-        <Icon name="keyboard" size={14} />
-        Change
-      </button>
+      <PressButton look="ghost" glyph="keyboard" word="Change" aria-label={`Change ${name}`} onPress={() => setListening(true)} />
     </FieldRow>
   )
 }

@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react"
 
 import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
-import { cx, Icon } from "../../../kit/icons"
+import { cx } from "../../../kit/icons"
 import { drawn, type Pressing, type PropsOf } from "../drawing"
-import { PRESS_SHAPE } from "../press/press"
+import { PressButton } from "../press/press"
 import { useInBox } from "../overlay/covering"
 
 const DISMISS = "Dismiss"
-
-const TOAST_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-toast-focus focus-visible:outline-offset-0"
 
 function Toasted({ said, word, glyph, does, closes, press }: PropsOf<typeof Toast> & { readonly press: Pressing }) {
   const inBox = useInBox()
@@ -35,14 +33,8 @@ function Toasted({ said, word, glyph, does, closes, press }: PropsOf<typeof Toas
     >
       <span className="min-w-0 text-ui font-medium">{said}</span>
       <span className="flex items-center gap-1">
-        <button type="button" className={cx(PRESS_SHAPE, TOAST_FOCUS_RING, "border-transparent bg-toast-raised text-toast-ink hover:bg-toast-high")} onClick={press(does)}>
-          <Icon name={glyph} size={14} />
-          {word}
-        </button>
-        <button type="button" className={cx(PRESS_SHAPE, TOAST_FOCUS_RING, "border-transparent bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink")} onClick={press(closes)}>
-          <Icon name="x" size={14} />
-          {DISMISS}
-        </button>
+        <PressButton look="toast" glyph={glyph} word={word} onPress={press(does)} />
+        <PressButton look="toast-quiet" glyph="x" word={DISMISS} onPress={press(closes)} />
       </span>
     </div>
   )
