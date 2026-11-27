@@ -56,7 +56,7 @@ const lineOn = (): HTMLElement => document.querySelector("[data-repository-line]
 const values = (written: readonly SettingChoice[]): readonly (readonly [string, string, Json | null])[] => written.map((one) => [one.tendy, one.id, one.value])
 
 const typed = async (view: ReturnType<typeof drawn>["view"], words: string, chosen: string) => {
-  fireEvent.click(within(lineOn()).getByRole("button", { name: "Change" }))
+  fireEvent.click(within(lineOn()).getByRole("button", { name: "Change the repository" }))
   const picker = await waitFor(() => view.getByRole("dialog"))
   fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: words } })
   await act(async () => fireEvent.click(within(picker).getByRole("button", { name: `Choose ${chosen}` })))
@@ -66,7 +66,7 @@ const typed = async (view: ReturnType<typeof drawn>["view"], words: string, chos
 describe("Strips' repository presses", () => {
   test("Change opens the repository picker on the garden's machine, at the folder it holds, and the folder taken is written for that garden", async () => {
     const { view, written, asked } = drawn(FERN, [DONE], [])
-    fireEvent.click(within(lineOn()).getByRole("button", { name: "Change" }))
+    fireEvent.click(within(lineOn()).getByRole("button", { name: "Change the repository" }))
     const picker = await waitFor(() => view.getByRole("dialog", { name: "The repository Fern's Tendies work in" }))
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: `${ME}/code/` } })
     await waitFor(() => within(picker).getByRole("option", { name: "tend" }))
@@ -109,7 +109,7 @@ describe("Strips' repository presses", () => {
       throw new Error("the socket closed")
     }
     const { view } = drawn(FERN, [], [fails])
-    fireEvent.click(within(lineOn()).getByRole("button", { name: "Change" }))
+    fireEvent.click(within(lineOn()).getByRole("button", { name: "Change the repository" }))
     const picker = await waitFor(() => view.getByRole("dialog"))
     await waitFor(() => expect(within(picker).getByRole("alert").textContent).toBe(`The folders in ${ME}/code/shelf could not be listed: the call failed before the daemon answered: the socket closed`))
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: `${ME}/code/` } })

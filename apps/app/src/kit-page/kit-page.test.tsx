@@ -80,7 +80,7 @@ describe("the kit page", () => {
   test("opening a repository's folder picker reads folders and leaves the line a person reads as it was, and using the default says what that press does", async () => {
     const view = render(<KitPage />)
     const strips = within(view.getByRole("region", { name: "Strips" }))
-    fireEvent.click(strips.getAllByRole("button", { name: "Change" })[0]!)
+    fireEvent.click(strips.getAllByRole("button", { name: "Change the repository" })[0]!)
     await waitFor(() => expect(view.getAllByRole("dialog").length).toBeGreaterThan(0))
     await act(async () => {})
     expect(view.getByRole("status").textContent).toBe("Nothing pressed yet.")

@@ -52,9 +52,20 @@ test("Strips offers to change the garden's repository as presses, no card: the f
     { wrapper: Timed },
   )
   expect(view.container.querySelector("[data-repository-line]")?.getAttribute("data-repository-line")).toBe("t-fern")
-  expect(view.getByRole("button", { name: "Change" })).toBeTruthy()
+  expect(view.getByRole("button", { name: "Change the repository" })).toBeTruthy()
   expect(view.queryByText("/Users/you/code/shelf")).toBeNull()
   expect(view.container.querySelector("[data-repository-line]")!.className.split(" ").filter((name) => ["border", "rounded-pane", "bg-card"].includes(name))).toEqual([])
+})
+
+test("with no repository chosen Strips offers Choose a repository, and with one Change the repository, each with its glyph", () => {
+  const data = fixture()
+  const none = { ...data, repositories: data.repositories.map((one) => (one.garden === FERN ? { ...one, repository: "" } : one)) }
+  const empty = drawnLiveAt('root = Stack("stack", [Strips()])', none, FERN).view
+  const choose = empty.getByRole("button", { name: "Choose a repository" })
+  cleanup()
+  const kept = drawnLiveAt('root = Stack("stack", [Strips()])', data, FERN).view
+  const change = kept.getByRole("button", { name: "Change the repository" })
+  expect([choose.querySelector("svg") !== null, change.querySelector("svg") !== null]).toEqual([true, true])
 })
 
 test("at Home, where the repository is chosen, Strips offers Change and Use the default, and Use the default writes it back", async () => {
@@ -63,7 +74,7 @@ test("at Home, where the repository is chosen, Strips offers Change and Use the 
     <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW }, recordedPresses((name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))).presses, () => {}) }} />,
     { wrapper: Timed },
   )
-  expect([view.getByRole("button", { name: "Change" }) !== null, view.getByRole("button", { name: "Use the default" }) !== null]).toEqual([true, true])
+  expect([view.getByRole("button", { name: "Change the repository" }) !== null, view.getByRole("button", { name: "Use the default" }) !== null]).toEqual([true, true])
   fireEvent.click(view.getByRole("button", { name: "Use the default" }))
   expect(written).toEqual([["settings.write", { tendy: "t-juniper", id: "repository", path: [], value: null }]])
 })

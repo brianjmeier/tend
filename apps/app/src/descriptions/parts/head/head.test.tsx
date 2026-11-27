@@ -35,3 +35,10 @@ test("the Head's quiet line names the folder the garden works in after its role 
   expect(quiet.textContent).toBe("Fixeron devbox/Users/you/code/shelf from Home")
   expect(view.container.querySelector("[data-repository-line]")).toBeNull()
 })
+
+test("with no repository chosen the Head's quiet line says so in words, not a bare none chosen", () => {
+  const data = fixture()
+  const none = { ...data, repositories: data.repositories.map((one) => (one.garden === at("t-ember") ? { ...one, repository: "" } : one)) }
+  const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', none, at("t-ember"))
+  expect(view.container.querySelector("header p")!.textContent).toBe("Fixeron devboxNo repository chosen")
+})
