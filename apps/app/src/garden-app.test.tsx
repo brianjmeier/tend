@@ -7,14 +7,14 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE } from "../../../toolkits/board/index"
-import { AskId, GIVE_CALL, HOLDS_NOTHING, NO_EDITS, RoleId, TendyId, type Row, type Subject, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { AskId, GIVE_CALL, HOLDS_NOTHING, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
-import { NOWHERE, openingOf, type Opening } from "./shell/tabs"
+import { NOWHERE, openingOf, type Opening, type OpenTab } from "./shell/tabs"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
@@ -1816,7 +1816,7 @@ describe("the frame round the gardens", () => {
   })
 
   test("with Settings, Health, the kit, the archive or a terminal in view, the path names that page and the tree marks no garden as where you are", async () => {
-    const pages: readonly Subject[] = [{ kind: "settings" }, { kind: "health" }, { kind: "kit" }, { kind: "archive" }, { kind: "terminal", tendy: MOSS }]
+    const pages: readonly OpenTab[] = [{ kind: "settings" }, { kind: "health" }, { kind: "kit" }, { kind: "archive" }, { kind: "terminal", tendy: MOSS }]
     const said: (readonly (string | null)[])[] = []
     for (const page of pages) {
       mountedOn({}, openingOf([page], page), { runs: [] })
@@ -1826,7 +1826,7 @@ describe("the frame round the gardens", () => {
         return found!
       })
       const current = path.querySelector('[aria-current="page"]')?.textContent ?? null
-      const gardenHere = frameOf().querySelector('[role="treeitem"][aria-current="page"]') !== null
+      const gardenHere = frameOf().querySelector('nav[aria-label="Gardens"]')!.querySelector('[role="treeitem"][aria-current="page"]') !== null
       said.push([path.querySelector("button") === null ? null : "a garden step", current, gardenHere ? "a garden here" : "no garden here"])
       cleanup()
     }

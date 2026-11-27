@@ -14,7 +14,7 @@ import { answersBodies, namedBy } from "../../../../test-support/pages"
 import { Reached } from "../../../../test-support/reach"
 import { WINDOW_REACH } from "../../../kit/offered"
 import { Description } from "../../description"
-import { LiveData } from "../../live"
+import { GARDEN_IN_VIEW, LiveData } from "../../live"
 
 afterEach(cleanup)
 
@@ -26,7 +26,7 @@ const drawnPage = (text: string, here: TendyId, data: Data) => {
   const { view } = drawnWith(
     <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(fixtureBodies())} now={FIXTURE_NOW}>
       <Reached reach={WINDOW_REACH}>
-        <LiveData live={{ data, now: FIXTURE_NOW, here, act: (act) => void acts.push(act) }}>
+        <LiveData live={{ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: (act) => void acts.push(act) }}>
           <Description text={text} onDo={() => {}} />
         </LiveData>
       </Reached>

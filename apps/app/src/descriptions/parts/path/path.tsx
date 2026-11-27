@@ -2,7 +2,7 @@ import { Fragment } from "react"
 
 import { Path } from "../../../../../../packages/kit/src/parts/path/path"
 import type { GardenLine } from "../../../../../../packages/view/src/fill"
-import { cx, Icon } from "../../../kit/icons"
+import { cx, Icon, type IconName } from "../../../kit/icons"
 import { linesTo, Reading, stepInto, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
@@ -35,8 +35,19 @@ function Steps({ name, path, live }: { readonly name: string; readonly path: rea
   )
 }
 
+function PageStep({ name, word, glyph }: { readonly name: string; readonly word: string; readonly glyph: IconName }) {
+  return (
+    <nav aria-label={name} className="flex min-w-0 grow flex-wrap items-center gap-1 @max-[720px]/shell:order-[-2]">
+      <span aria-current="page" className="flex min-w-0 items-center gap-1.5 px-2 text-ui font-medium text-ink">
+        <Icon name={glyph} size={14} />
+        <span className="min-w-0 [overflow-wrap:anywhere]">{word}</span>
+      </span>
+    </nav>
+  )
+}
+
 export const DrawnPath = drawn(Path, ({ props }) => (
   <Reading find={pathIn} missing={{ words: NOT_HERE, id: null }}>
-    {(path, live) => <Steps name={props.name} path={path} live={live} />}
+    {(path, live) => (live.inView.kind === "page" ? <PageStep name={props.name} word={live.inView.word} glyph={live.inView.glyph} /> : <Steps name={props.name} path={path} live={live} />)}
   </Reading>
 ))

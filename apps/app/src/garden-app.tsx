@@ -16,7 +16,7 @@ import type { Alerts } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
-import { LiveData } from "./descriptions/live"
+import { GARDEN_IN_VIEW, LiveData, type InView } from "./descriptions/live"
 import { type Seats, SeatsIn } from "./descriptions/seats"
 import { Description, type Pressed } from "./descriptions/description"
 import { CoveredIn, coveredBy, standardAfter } from "./descriptions/covered"
@@ -68,7 +68,7 @@ import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabKey, tabsOf, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
-import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
+import { openingOf, TAB_ICON, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel } from "./terminal/panel"
@@ -240,6 +240,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
   const board = boardFor(tabs.tabs.active)
   const onScreen = board === null ? home.id : board.of
+  const inView: InView = board === null ? { kind: "page", word: tabs.tabs.labelOf(tabs.tabs.active), glyph: TAB_ICON[tabs.tabs.active.kind] } : GARDEN_IN_VIEW
   const { talk: talkInFrame } = frameState
   useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
@@ -282,7 +283,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return (
       <GardenOverlays text={found.text}>
         <OwnFrameState>
-        <LiveData live={{ data, now, here: tendy, act: onAct }}>
+        <LiveData live={{ data, now, here: tendy, inView: GARDEN_IN_VIEW, act: onAct }}>
           <SeatsIn seats={INERT_SEATS}>
             <CoveredIn covered={coveredBy(found.text)}>
               <Description text={found.text} onDo={(pressed) => press(tendy, pressed)} />
@@ -426,7 +427,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
   const nextThatNeedsYou = (target: EventTarget | null): void => {
     if (nextNeedFrom(target)) return
-    const waiting = nearestWaiting({ data, now, here: onScreen, act: onAct })
+    const waiting = nearestWaiting({ data, now, here: onScreen, inView, act: onAct })
     if (waiting !== null && waiting.inside) return gardenOpened(waiting.asker.id)
     setNexting({ kind: "open", waiting })
   }
@@ -580,7 +581,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <PressCallContext.Provider value={client.call}>
             <DownloadsShelf.Provider value={downloads}>
-              <LiveData live={{ data, now, here: onScreen, act: onAct }}>
+              <LiveData live={{ data, now, here: onScreen, inView, act: onAct }}>
                 <SeatsIn seats={{ ...seats, outlet: gardens }}>
                   <OverlaysIn place={IN_THE_WINDOW}>
                     <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">

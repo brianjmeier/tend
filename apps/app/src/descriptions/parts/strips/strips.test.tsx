@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { Description } from "../../description"
-import { LiveData } from "../../live"
+import { GARDEN_IN_VIEW, LiveData } from "../../live"
 import { PressCallContext } from "../../../regions/press"
 import { WINDOW_REACH } from "../../../kit/offered"
 import { Reached } from "../../../../test-support/reach"
@@ -51,7 +51,7 @@ test("Strips offers to change the garden's repository as presses, no card: the f
   const view = render(
     <Reached reach={WINDOW_REACH}>
       <PressCallContext.Provider value={() => Promise.resolve({ kind: "done" } as never)}>
-        <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: FERN, act: () => {} }}>
+        <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW, act: () => {} }}>
           <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
         </LiveData>
       </PressCallContext.Provider>
@@ -69,7 +69,7 @@ test("at Home, where the repository is chosen, Strips offers Change and Use the 
   const view = render(
     <Reached reach={WINDOW_REACH}>
       <PressCallContext.Provider value={(name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))}>
-        <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: () => {} }}>
+        <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: () => {} }}>
           <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
         </LiveData>
       </PressCallContext.Provider>

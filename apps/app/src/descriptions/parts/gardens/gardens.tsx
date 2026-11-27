@@ -8,7 +8,7 @@ import { cx, Icon } from "../../../kit/icons"
 import { Acting } from "../../../regions/acting"
 import { stepOf, treeLines, type ListedLine } from "../../../regions/lines"
 import { RowMenu, WaitingCount } from "../../../regions/regions"
-import { pathTo, Reading, waitsOnYou, type Live } from "../../live"
+import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live"
 import { drawn } from "../drawing"
 
 const NO_HOME = { words: "No garden is here yet.", id: null }
@@ -34,7 +34,7 @@ type Seen = { readonly live: Live; readonly path: ReadonlySet<TendyId>; readonly
 const parentOf = (seen: Seen, tendy: TendyId): TendyId | null => seen.live.data.tendies.find((one) => one.id === tendy)?.parent ?? null
 
 const marked = (seen: Seen, { row, depth }: ListedLine): boolean =>
-  depth > 0 && row.id !== seen.live.here && parentOf(seen, row.id) !== seen.live.here && !seen.path.has(row.id) && waitsOnYou(seen.live, row.id)
+  depth > 0 && row.id !== gardenInView(seen.live) && parentOf(seen, row.id) !== gardenInView(seen.live) && !seen.path.has(row.id) && waitsOnYou(seen.live, row.id)
 
 const opened = (seen: Seen, row: TendyRowView) => seen.live.act({ kind: "open", subject: seen.tree.lineOf(row).subject })
 
@@ -46,7 +46,7 @@ type LineProps = { readonly seen: Seen; readonly line: ListedLine; readonly stop
 
 function Line({ seen, line, stop, onStop, onFold }: LineProps) {
   const { row, depth, fold } = line
-  const here = row.id === seen.live.here
+  const here = row.id === gardenInView(seen.live)
   const said = seen.tree.lineOf(row)
   const name = said.name
   const waits = marked(seen, line)
@@ -100,7 +100,8 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
 function Tree({ name, tree, live }: { readonly name: string; readonly tree: GardenTree; readonly live: Live }) {
   const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
   const [cursor, setCursor] = useState<TendyId | null>(null)
-  const seen: Seen = { live, path: new Set(pathTo(live.data, live.here).map((one) => one.id)), tree }
+  const current = gardenInView(live)
+  const seen: Seen = { live, path: new Set(current === null ? [] : pathTo(live.data, current).map((one) => one.id)), tree }
   const folds = { current: live.here, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
   const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds)]
   const stop = [cursor, live.here].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id

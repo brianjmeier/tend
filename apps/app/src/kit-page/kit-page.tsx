@@ -5,7 +5,7 @@ import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../packages/view/src/index"
 import { Description, type Pressed } from "../descriptions/description"
-import { LiveData } from "../descriptions/live"
+import { GARDEN_IN_VIEW, LiveData } from "../descriptions/live"
 import { OverlaysIn } from "../descriptions/place"
 import { SeatsIn, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
@@ -105,7 +105,7 @@ export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
   return (
-    <LiveData live={{ data, now: FIXTURE_NOW, here: KIT_HERE, act: (act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`) }}>
+    <LiveData live={{ data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: (act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`) }}>
       <SeatsIn seats={KIT_SEATS}>
       <KitStandIns>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

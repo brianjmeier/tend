@@ -5,8 +5,15 @@ import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenLineOf, gardenPathOf, type GardenLine } from "../../../../packages/view/src/fill"
 import { homeOf, type Act, type Acts, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
+import type { IconName } from "../kit/icons"
 
-export type Live = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly act: Acts }
+export type InView = { readonly kind: "garden" } | { readonly kind: "page"; readonly word: string; readonly glyph: IconName }
+
+export const GARDEN_IN_VIEW: InView = { kind: "garden" }
+
+export type Live = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly inView: InView; readonly act: Acts }
+
+export const gardenInView = (live: Live): TendyId | null => (live.inView.kind === "garden" ? live.here : null)
 
 const LiveContext = createContext<Live | null>(null)
 

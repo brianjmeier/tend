@@ -5,7 +5,7 @@ import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { homeOf, type Act, type Data } from "../../../../packages/view/src/index"
 import { Description } from "../../src/descriptions/description"
-import { LiveData } from "../../src/descriptions/live"
+import { GARDEN_IN_VIEW, LiveData } from "../../src/descriptions/live"
 import { IN_THE_WINDOW, OverlaysIn } from "../../src/descriptions/place"
 import { SeatsIn } from "../../src/descriptions/seats"
 import { WINDOW_REACH } from "../../src/kit/offered"
@@ -31,7 +31,7 @@ export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
   const seen: Seen = { acts: [], said: [] }
   const view = render(
     <Reached reach={WINDOW_REACH}>
-      <LiveData live={{ data, now: FIXTURE_NOW, here, act: (act) => void seen.acts.push(act) }}>
+      <LiveData live={{ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: (act) => void seen.acts.push(act) }}>
         <SeatsIn seats={{ talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p> }}>
           <OverlaysIn place={IN_THE_WINDOW}>
             <OwnFrame>

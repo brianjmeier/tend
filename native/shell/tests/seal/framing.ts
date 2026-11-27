@@ -6,7 +6,7 @@ import { KIT } from "../../../../packages/kit/src/index"
 import { frameFor } from "../../../../apps/app/src/frame/frame"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import { Description, type Pressed } from "../../../../apps/app/src/descriptions/description"
-import { LiveData } from "../../../../apps/app/src/descriptions/live"
+import { GARDEN_IN_VIEW, LiveData } from "../../../../apps/app/src/descriptions/live"
 import { SeatsIn } from "../../../../apps/app/src/descriptions/seats"
 import { KIT_HERE, KIT_SEATS, KitStandIns } from "../../../../apps/app/src/kit-page/kit-page"
 import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box"
@@ -109,7 +109,7 @@ const measureKit = async () => {
     holder,
     createElement(
       LiveData,
-      { live: { data: linkDownFixture(), now: FIXTURE_NOW, here: KIT_HERE, act: () => {} } },
+      { live: { data: linkDownFixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: () => {} } },
       createElement(
         SeatsIn,
         { seats: KIT_SEATS },

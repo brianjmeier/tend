@@ -6,12 +6,12 @@ import { cleanup, render } from "@testing-library/react"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act } from "../../../../packages/view/src/index"
-import { askIn, asksUnder, LiveData, NO_LIVE_DATA, openGarden, Reading, tendyIn, type Live } from "./live"
+import { askIn, asksUnder, GARDEN_IN_VIEW, type Live, LiveData, NO_LIVE_DATA, openGarden, Reading, tendyIn } from "./live"
 import { drawnLiveAt, MOSS_GARDEN, wrenHelpsMoss } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
-const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), act: (act) => void acts.push(act) })
+const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: (act) => void acts.push(act) })
 
 const named = (id: string) => (
   <Reading find={({ data }) => tendyIn(data, id)} missing={{ words: "That Tendy is not here.", id }}>
