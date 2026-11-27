@@ -798,7 +798,7 @@ export function GardenApp(props: GardenAppProps) {
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
     const known = homeKnownOf(data)
     if (known.kind === "place" && setUp === "unseen") setSetUp("shown")
-    if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setSetUp("left")} />
+    if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} viewer={props.viewer} every={props.every} onOpen={() => setSetUp("left")} />
     if (known.kind === "unheard")
       return (
         <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">

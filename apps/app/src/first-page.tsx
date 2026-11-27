@@ -1,22 +1,30 @@
 import { Radio } from "@base-ui/react/radio"
 import { RadioGroup } from "@base-ui/react/radio-group"
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import type { Client } from "../../../packages/client/src/index"
-import { SettingId, type Json } from "../../../packages/protocol/src/index"
+import { SettingId, type Json, type Picked } from "../../../packages/protocol/src/index"
 import { linkedWith, linkedWithout, type LinkStage, type PlaceRow, type ProgramLine, type SetUp } from "../../../packages/view/src/set-up"
-import type { Data } from "../../../packages/view/src/index"
+import type { Data, Tendy } from "../../../packages/view/src/index"
+import { PICK_FIRST, reviewerLadders, SAFETY_QUESTION, SAFETY_SAYS, SKIPPED_WORDS } from "../../../packages/view/src/safety-setup"
 import type { Every } from "./conversation/transcript"
 import { LastHeard } from "./kit/heard"
 import { cx, Icon } from "./kit/icons"
 import { FOCUS_RING, pressClass } from "./kit/primitives"
-import { noticeOf, outcomeOf } from "./outcome"
-import { LADDERS, PROGRAMS, useSetUp, valueIn } from "./use-set-up"
+import { noticeOf, outcomeOf, picksOf, recentsOf } from "./outcome"
+import { LADDERS, PROGRAMS, useSetUp, valueIn, type LaddersRead } from "./use-set-up"
 import { ProgramMark } from "./kit/program-mark"
+import { ReviewerPick } from "./kit/reviewer-pick"
+import type { PickerHost, Picks } from "./kit/route-picker"
+import type { ViewerClock } from "./transcript/turn-time"
 
 export { LINKS_EVERY_MS } from "./use-machine-links"
 
 const MACHINES_LINKED = SettingId.spelled("machines.linked")
+
+const GATE_SAFETY = SettingId.spelled("gate.safety")
+
+type Step = "programs" | "safety"
 
 type Pressed = { readonly kind: "ready" } | { readonly kind: "busy" } | { readonly kind: "refused"; readonly why: string }
 
@@ -142,10 +150,10 @@ function ProgramRow({ line, onAdd, busy }: { readonly line: ProgramLine; readonl
   )
 }
 
-function ProgramsStep({ shown, onAdd, onOpen, pressed }: {
+function ProgramsStep({ shown, onAdd, onNext, pressed }: {
   readonly shown: Extract<SetUp, { readonly kind: "programs" }>
   readonly onAdd: (line: ProgramLine) => void
-  readonly onOpen: () => void
+  readonly onNext: () => void
   readonly pressed: Pressed
 }) {
   return (
@@ -169,9 +177,9 @@ function ProgramsStep({ shown, onAdd, onOpen, pressed }: {
       ))}
       <p className="m-0 text-meta text-muted">{shown.later}</p>
       <div className="flex flex-col items-start gap-2">
-        <button type="button" className={pressClass("primary")} onClick={onOpen}>
-          <Icon name="home" size={14} />
-          Open Home
+        <button type="button" className={pressClass("primary")} onClick={onNext}>
+          <Icon name="chevron_r" size={14} />
+          Go on to Safety
         </button>
         {pressed.kind === "refused" ? (
           <p role="alert" className="m-0 text-meta text-red">
@@ -183,11 +191,86 @@ function ProgramsStep({ shown, onAdd, onOpen, pressed }: {
   )
 }
 
-export function FirstPage({ client, data, now, every, onOpen }: { readonly client: Client; readonly data: Data; readonly now: number; readonly every: Every; readonly onOpen: () => void }) {
+const setUpWhy = (chosen: Picked | null, ladders: LaddersRead): string | null => {
+  if (chosen === null) return PICK_FIRST
+  return ladders.kind === "reading" ? "Reading what Home keeps." : null
+}
+
+function SafetyStep({ picks, host, ladders, pressed, onSetUp, onSkip, onBack }: {
+  readonly picks: Picks
+  readonly host: PickerHost
+  readonly ladders: LaddersRead
+  readonly pressed: Pressed
+  readonly onSetUp: (picked: Picked, ladders: Json) => void
+  readonly onSkip: () => void
+  readonly onBack: () => void
+}) {
+  const [chosen, setChosen] = useState<Picked | null>(null)
+  const why = setUpWhy(chosen, ladders)
+  const busy = pressed.kind === "busy"
+  return (
+    <>
+      <p className="m-0 text-ui text-ink">{SAFETY_SAYS}</p>
+      <div className="flex flex-col gap-3 rounded-card border border-line bg-card px-3 py-3">
+        <span className="text-meta text-muted">The reviewer runs on</span>
+        <ReviewerPick picks={picks} host={host} chosen={chosen} onChoose={setChosen} />
+        <div className="flex flex-col items-start gap-2">
+          <button type="button" className={pressClass("primary")} disabled={busy || why !== null} onClick={() => (chosen !== null && ladders.kind === "read" ? onSetUp(chosen, ladders.ladders) : undefined)}>
+            <Icon name="check" size={14} />
+            Set up Safety
+          </button>
+          {why === null ? null : <p className="m-0 text-meta text-muted">{why}</p>}
+        </div>
+      </div>
+      <div className="flex flex-col items-start gap-2">
+        <p className="m-0 text-meta text-muted">{SKIPPED_WORDS}</p>
+        <button type="button" className={pressClass("quiet")} disabled={busy} onClick={onSkip}>
+          <Icon name="chevron_r" size={14} />
+          Skip Safety
+        </button>
+      </div>
+      <div className="flex flex-col items-start gap-2">
+        <button type="button" className={pressClass("ghost")} disabled={busy} onClick={onBack}>
+          <Icon name="chevron_l" size={14} />
+          Back to programs
+        </button>
+        {pressed.kind === "refused" ? (
+          <p role="alert" className="m-0 text-meta text-red">
+            {pressed.why}
+          </p>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+const usePicksOn = (client: Client, home: Tendy | null, step: Step): Picks => {
+  const [picks, setPicks] = useState<Picks>({ kind: "reading" })
+  const id = home?.id ?? null
+  const machine = home?.machine ?? null
+  useEffect(() => {
+    if (id === null || machine === null || step !== "safety") return
+    let live = true
+    void client.call("tendies.picks", { kind: "garden", garden: id, machine }).then((called) => {
+      if (live) setPicks(picksOf(called))
+    })
+    return () => {
+      live = false
+    }
+  }, [client, id, machine, step])
+  return picks
+}
+
+export function FirstPage({ client, data, now, viewer, every, onOpen }: { readonly client: Client; readonly data: Data; readonly now: number; readonly viewer: ViewerClock; readonly every: Every; readonly onOpen: () => void }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [pressed, setPressed] = useState<Pressed>(READY)
-  const { shown, readLinks, readListed } = useSetUp(client, data, now, every, chosen)
-  const homeId = shown.kind === "programs" ? shown.home.id : null
+  const [step, setStep] = useState<Step>("programs")
+  const { shown, ladders, readLinks, readListed } = useSetUp(client, data, now, every, chosen)
+  const home = shown.kind === "programs" ? shown.home : null
+  const homeId = home?.id ?? null
+  const picks = usePicksOn(client, home, step)
+  const recents = useMemo(() => recentsOf(client.call), [client])
+  const onSafety = shown.kind === "programs" && step === "safety"
 
   const linkedNow = async (change: (linked: Json) => Json): Promise<string | null> => {
     const listedHere = outcomeOf(await client.call("settings.listHere", {}))
@@ -232,11 +315,23 @@ export function FirstPage({ client, data, now, every, onOpen }: { readonly clien
     })
   }
 
+  const safetyWritten = (writes: readonly (readonly [SettingId, Json])[]): void => {
+    if (homeId === null) return
+    void acted(async () => {
+      for (const [id, value] of writes) {
+        const why = noticeOf(await client.call("settings.write", { tendy: homeId, id, path: [], value }))
+        if (why !== null) return why
+      }
+      onOpen()
+      return null
+    })
+  }
+
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-paper py-10 text-ink" data-app="" data-first-page={shown.kind}>
+    <div className="flex min-h-dvh items-center justify-center bg-paper py-10 text-ink" data-app="" data-first-page={onSafety ? "safety" : shown.kind}>
       <section aria-labelledby="first-page-question" className="flex w-full max-w-[460px] flex-col gap-4 px-6">
         <h1 id="first-page-question" className="m-0 text-pane-title font-semibold">
-          {shown.question}
+          {onSafety ? SAFETY_QUESTION : shown.question}
         </h1>
         {shown.kind === "place" ? (
           <PlaceStep
@@ -250,9 +345,32 @@ export function FirstPage({ client, data, now, every, onOpen }: { readonly clien
             onLetGo={letGo}
             onRetry={retry}
           />
-        ) : (
-          <ProgramsStep shown={shown} pressed={pressed} onAdd={add} onOpen={onOpen} />
-        )}
+        ) : null}
+        {shown.kind === "programs" && !onSafety ? (
+          <ProgramsStep
+            shown={shown}
+            pressed={pressed}
+            onAdd={add}
+            onNext={() => {
+              setPressed(READY)
+              setStep("safety")
+            }}
+          />
+        ) : null}
+        {onSafety ? (
+          <SafetyStep
+            picks={picks}
+            host={{ now, viewer, recents }}
+            ladders={ladders}
+            pressed={pressed}
+            onSetUp={(picked, kept) => safetyWritten([[LADDERS, reviewerLadders(kept, picked)], [GATE_SAFETY, "reviewing"]])}
+            onSkip={() => safetyWritten([[GATE_SAFETY, "yolo"]])}
+            onBack={() => {
+              setPressed(READY)
+              setStep("programs")
+            }}
+          />
+        ) : null}
       </section>
     </div>
   )

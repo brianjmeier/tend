@@ -31,7 +31,9 @@ export const homeNeedsSetUp = async (client: Client): Promise<boolean> => {
 
 const NOTHING_READ: ReadonlyMap<string, ProgramsRead> = new Map()
 
-export type SetUpRead = { readonly shown: SetUp; readonly readLinks: () => Promise<void>; readonly readListed: () => Promise<void> }
+export type LaddersRead = { readonly kind: "reading" } | { readonly kind: "read"; readonly ladders: Json }
+
+export type SetUpRead = { readonly shown: SetUp; readonly ladders: LaddersRead; readonly readLinks: () => Promise<void>; readonly readListed: () => Promise<void> }
 
 export const useSetUp = (client: Client, data: Data, now: number, every: Every, chosen: string | null): SetUpRead => {
   const [hosts, setHosts] = useState<HostsRead>({ kind: "reading" })
@@ -57,5 +59,5 @@ export const useSetUp = (client: Client, data: Data, now: number, every: Every, 
     void readListed()
     for (const machine of reading.split(" ")) void programsOn(client, machine).then((read) => setPrograms((held) => new Map(held).set(machine, read)))
   }, [client, reading, homeId, readListed])
-  return { shown, readLinks, readListed }
+  return { shown, ladders: listed === null ? { kind: "reading" } : { kind: "read", ladders: valueIn(listed, LADDERS) }, readLinks, readListed }
 }
