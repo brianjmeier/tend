@@ -105,7 +105,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(answeredOf(view, act.replies)) : undefined))
   const { chosen, pressed, held, replies, sent, choose, write, send, dismiss } = useAnswering(view, telling)
   const sending = pressed === "send"
-  if (sent !== null) return <Done answered={answeredOf(view, sent)} />
+  if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} />
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey || tagOf(event.target) === "TEXTAREA") return
     event.preventDefault()
