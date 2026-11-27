@@ -1,7 +1,7 @@
-import "../../../../test-support/dom"
+import { openMenu } from "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
@@ -11,31 +11,77 @@ afterEach(cleanup)
 
 const at = (id: string) => TendyId.spelled(id)
 
-test("Gardens lists Home and the gardens in it, marks the one in view, and a press steps in", () => {
-  const { view, seen } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', fixture())
-  const tree = within(view.getByRole("list", { name: "Gardens" }))
-  expect(tree.getByRole("button", { name: "Home" }).getAttribute("aria-current")).toBe("page")
-  expect(tree.getByRole("button", { name: /^fern/ })).toBeTruthy()
-  expect(tree.queryByRole("button", { name: /^ember/ })).toBeNull()
-  fireEvent.click(tree.getByRole("button", { name: /^fern/ }))
+const GARDENS = 'root = Stack("stack", [Gardens("Gardens")])'
+
+type View = ReturnType<typeof drawnLive>["view"]
+
+const tree = (view: View) => within(view.getByRole("tree", { name: "Gardens" }))
+
+const levels = (view: View) => tree(view).getAllByRole("treeitem").map((item) => [item.dataset.garden, item.getAttribute("aria-level")])
+
+test("Gardens is a tree: Home first, each garden directly under Home a heading with what grows inside it beneath, and a press steps in", () => {
+  const { view, seen } = drawnLive(GARDENS, fixture())
+  expect(levels(view)).toEqual([
+    ["t-juniper", "1"],
+    ["t-moss", "2"],
+    ["t-tidal-wren", "3"],
+    ["t-quiet-heron", "3"],
+    ["t-calm-moth", "4"],
+    ["t-dusk-otter", "3"],
+    ["t-reed", "3"],
+    ["t-fern", "2"],
+    ["t-ember", "3"],
+    ["t-still-sedge", "3"],
+  ])
+  expect(tree(view).getByRole("treeitem", { name: "Home" }).getAttribute("aria-current")).toBe("page")
+  expect(tree(view).getAllByRole("treeitem").filter((one) => one.hasAttribute("data-group")).map((one) => one.dataset.garden)).toEqual(["t-moss", "t-fern"])
+  fireEvent.click(tree(view).getByRole("treeitem", { name: /^fern/ }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: at("t-fern") } }])
 })
 
-test("Gardens opens the gardens on the way to the one in view, and Home is opened with Home's own act", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Gardens("Gardens")])', fixture(), at("t-quiet-heron"))
-  const tree = within(view.getByRole("list", { name: "Gardens" }))
-  expect(tree.getByRole("button", { name: /^quiet heron/ }).getAttribute("aria-current")).toBe("page")
-  expect(tree.getByRole("button", { name: /^calm moth/ })).toBeTruthy()
-  expect(tree.getByRole("button", { name: /^tidal wren/ })).toBeTruthy()
-  fireEvent.click(tree.getByRole("button", { name: "Home" }))
+test("Home is opened with Home's own act, and the garden in view is marked", () => {
+  const { view, seen } = drawnLiveAt(GARDENS, fixture(), at("t-quiet-heron"))
+  expect(tree(view).getByRole("treeitem", { name: /^quiet heron/ }).getAttribute("aria-current")).toBe("page")
+  fireEvent.click(tree(view).getByRole("treeitem", { name: "Home" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "home" } }])
 })
 
 test("a garden out of view with something waiting inside carries a mark, and the one in view and those around it do not", () => {
-  const atHome = within(drawnLive('root = Stack("stack", [Gardens("Gardens")])', fixture()).view.getByRole("list", { name: "Gardens" }))
-  expect(atHome.getByRole("button", { name: "moss" })).toBeTruthy()
+  const atHome = tree(drawnLive(GARDENS, fixture()).view)
+  expect(atHome.getByRole("treeitem", { name: "moss" })).toBeTruthy()
   cleanup()
-  const away = within(drawnLiveAt('root = Stack("stack", [Gardens("Gardens")])', fixture(), at("t-fern")).view.getByRole("list", { name: "Gardens" }))
-  expect(away.getByRole("button", { name: "moss, waits on you" })).toBeTruthy()
-  expect(away.getByRole("button", { name: "fern" })).toBeTruthy()
+  const away = tree(drawnLiveAt(GARDENS, fixture(), at("t-fern")).view)
+  expect(away.getByRole("treeitem", { name: "moss, waits on you" })).toBeTruthy()
+  expect(away.getByRole("treeitem", { name: "fern" })).toBeTruthy()
+})
+
+test("the tree's keys: one stop, arrows walk it, left folds a garden and right unfolds it, and Enter steps in", () => {
+  const { view, seen } = drawnLive(GARDENS, fixture())
+  const item = (name: string) => tree(view).getByRole("treeitem", { name })
+  expect(tree(view).getAllByRole("treeitem").filter((one) => one.tabIndex === 0)).toEqual([item("Home")])
+  act(() => item("Home").focus())
+  fireEvent.keyDown(item("Home"), { key: "ArrowDown" })
+  expect(document.activeElement).toBe(item("moss"))
+  fireEvent.keyDown(item("moss"), { key: "ArrowLeft" })
+  expect(item("moss").getAttribute("aria-expanded")).toBe("false")
+  expect(tree(view).queryByRole("treeitem", { name: /^dusk otter/ })).toBeNull()
+  fireEvent.keyDown(item("moss"), { key: "ArrowRight" })
+  expect(tree(view).getByRole("treeitem", { name: /^dusk otter/ })).toBeTruthy()
+  fireEvent.keyDown(item("moss"), { key: "Enter" })
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: at("t-moss") } }])
+})
+
+test("a garden's ⋯ menu offers what the app's tree offers, and acts through the page", async () => {
+  const { view, seen } = drawnLive(GARDENS, fixture())
+  const moss = tree(view).getByRole("treeitem", { name: "moss" })
+  await act(async () => openMenu(within(moss).getByRole("button", { name: "More" })))
+  expect(view.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Open terminal", "Rename", expect.stringMatching(/^Role/), expect.stringMatching(/^Grows in/), "Start over", "Archive"])
+  await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Rename" })))
+  expect(seen.acts).toEqual([{ kind: "rename", tendy: at("t-moss") }])
+  expect(within(tree(view).getByRole("treeitem", { name: "Home" })).queryByRole("button", { name: "More" })).toBeNull()
+})
+
+test("a garden with calls waiting for a link says how many", () => {
+  const { view } = drawnLive(GARDENS, fixture())
+  expect(tree(view).getByRole("treeitem", { name: /^reed/ }).querySelector("[data-row-waiting]")?.textContent).toBe("1 waiting")
 })

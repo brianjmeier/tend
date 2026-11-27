@@ -309,7 +309,7 @@ const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], o
 
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
 
-function RowMenu({ row, box }: { readonly row: TendyRowView; readonly box: number }) {
+export function RowMenu({ row, box }: { readonly row: TendyRowView; readonly box: number }) {
   const act = useAct()
   const shelf = useDownloads()
   const [showing, setShowing] = useState(false)
@@ -327,7 +327,7 @@ const LINE_STEP = 18
 
 type Placed = { readonly row: TendyRowView; readonly depth: number }
 
-function WaitingCount({ row }: { readonly row: TendyRowView }) {
+export function WaitingCount({ row }: { readonly row: TendyRowView }) {
   const count = row.waiting.length
   if (count === 0) return null
   return (

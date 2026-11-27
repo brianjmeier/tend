@@ -8,6 +8,8 @@ import { Description } from "../../src/descriptions/description"
 import { LiveData } from "../../src/descriptions/live"
 import { IN_THE_WINDOW, OverlaysIn } from "../../src/descriptions/place"
 import { SeatsIn } from "../../src/descriptions/seats"
+import { WINDOW_REACH } from "../../src/kit/offered"
+import { Reached } from "../reach"
 import { Timed } from "./seen"
 
 export type Seen = { readonly acts: Act[]; readonly said: string[] }
@@ -27,13 +29,15 @@ export const stopShownFor = (tendy: TendyId): ReactNode => <p data-stop-seat={te
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
   const seen: Seen = { acts: [], said: [] }
   const view = render(
-    <LiveData live={{ data, now: FIXTURE_NOW, here, act: (act) => void seen.acts.push(act) }}>
-      <SeatsIn seats={{ talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p> }}>
-        <OverlaysIn place={IN_THE_WINDOW}>
-          <Description text={text} onDo={({ what }) => void seen.said.push(what)} />
-        </OverlaysIn>
-      </SeatsIn>
-    </LiveData>,
+    <Reached reach={WINDOW_REACH}>
+      <LiveData live={{ data, now: FIXTURE_NOW, here, act: (act) => void seen.acts.push(act) }}>
+        <SeatsIn seats={{ talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p> }}>
+          <OverlaysIn place={IN_THE_WINDOW}>
+            <Description text={text} onDo={({ what }) => void seen.said.push(what)} />
+          </OverlaysIn>
+        </SeatsIn>
+      </LiveData>
+    </Reached>,
     { wrapper: Timed },
   )
   return { view, seen }

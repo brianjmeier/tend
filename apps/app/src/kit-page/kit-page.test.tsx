@@ -5,12 +5,16 @@ import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { KIT } from "../../../../packages/kit/src/kit"
 import { manualClock } from "../../../../packages/world/src/fake"
+import { WINDOW_REACH } from "../kit/offered"
 import { TimersContext } from "../kit/timers"
+import { Reached } from "../../test-support/reach"
 import { KitPage as Page } from "./kit-page"
 
 const KitPage = () => (
   <TimersContext.Provider value={manualClock(0)}>
-    <Page />
+    <Reached reach={WINDOW_REACH}>
+      <Page />
+    </Reached>
   </TimersContext.Provider>
 )
 

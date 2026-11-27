@@ -43,6 +43,14 @@ export const gardenLines = (rows: readonly TendyRowView[], folds: Folds): readon
     return [line, ...byPressing(row.started).flatMap((started) => withHelpers(started, 1, under(started.started), folds)), ...helperLines(row, 1)]
   })
 
+export const treeLines = (rows: readonly TendyRowView[], depth: number, folds: Folds): readonly ListedLine[] =>
+  rows.flatMap((row) => {
+    const folding = below(row)
+    const fold = foldOf(row, folding, folds)
+    const line: ListedLine = { kind: "tendy", row, depth, fold, hides: fold === "folded" ? folding : [] }
+    return fold === "open" ? [line, ...treeLines(row.started, depth + 1, folds), ...helperLines(row, depth + 1)] : [line]
+  })
+
 export const startedLines = (rows: readonly TendyRowView[], depth: number, folds: Folds): readonly ListedLine[] =>
   rows.flatMap((row) => [...withHelpers(row, depth, [], folds), ...startedLines(row.started, depth + 1, folds)])
 
