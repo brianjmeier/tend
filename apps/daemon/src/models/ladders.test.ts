@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { fieldsRefusal, kindRefusal, ProgramName, type Json } from "../../../../packages/protocol/src/index"
 import { LADDERS_LIST, laddersIn, laddersRefusal, readLadders, unlistedRefusal } from "./ladders"
+import { ANYTHING, decide, walkOf } from "./routing"
 
 const RUNG = { program: "stand-in", credential: { kind: "own" }, model: null, effort: null }
 const WHOLE = { name: "main", rungs: [RUNG], onWarning: "handOff", returnOnReset: false, onRefusal: { ...RUNG, credential: null, back: "stay" }, serves: ["rest"] }
@@ -59,6 +60,18 @@ describe("a kept fallback map", () => {
   test("naming a program not listed for the garden is refused naming its card", () => {
     expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in")])).toBe("the fallback map branching's card b names the program pi, which is not listed under Programs for this garden: list it there first")
     expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in"), ProgramName.spelled("pi")])).toBeNull()
+  })
+})
+
+describe("a fallback map as Settings writes it", () => {
+  test("is written, read, and walked on its lines: overloaded on the first card goes to the second", () => {
+    const drawn = { ...MAP, lines: [...MAP.lines, { from: "a", on: "overloaded", to: "b", back: "whenFree" }] }
+    const read = readLadders([drawn])
+    if (read.kind === "refused") throw new Error(read.why)
+    const [map] = read.maps
+    const walk = walkOf(map!, ANYTHING, () => true)
+    const refusal = { kind: "overloaded" } as const
+    expect([laddersRefusal([drawn]), decide({ route: map!.cards[0]!.route, startedHere: true, warnedOff: null, came: null }, { kind: "refused", refusal }, walk, { at: "2026-01-05T09:00:00.000Z" as never, marks: [] })]).toEqual([null, { kind: "move", to: map!.cards[1]!.route, why: { kind: "left", refusal } }])
   })
 })
 
