@@ -9,10 +9,11 @@ import { LiveData } from "../descriptions/live"
 import { OverlaysIn } from "../descriptions/place"
 import { SeatsIn, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { TendyId } from "../../../../packages/protocol/src/index"
+import { LadderName, ProgramName, TendyId } from "../../../../packages/protocol/src/index"
 import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import { FoldersHere } from "../descriptions/parts/folderpick/folderpick"
+import { RoutesHere, type RoutesOffered } from "../descriptions/parts/routefield/routefield"
 
 function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (pressed: Pressed) => void }) {
   const id = useId()
@@ -71,8 +72,19 @@ const KIT_FOLDERS: FoldersOn = {
   browse: async (at) => ({ at: at ?? "/Users/reed", folders: ["notes", "shop", "work"], known: ["/Users/reed/work/shop"] }),
 }
 
+const KIT_ROUTES: RoutesOffered = {
+  picks: { kind: "read", pickable: { entries: [{ name: ProgramName.spelled("pi"), kind: "pi", on: true, models: null, accounts: [] }], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")] } },
+  ladders: "each",
+  host: { now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, recents: { read: async () => [], note: () => {} } },
+  onSettings: () => {},
+}
+
 export function KitStandIns({ children }: { readonly children: ReactNode }) {
-  return <FoldersHere folders={KIT_FOLDERS}>{children}</FoldersHere>
+  return (
+    <FoldersHere folders={KIT_FOLDERS}>
+      <RoutesHere routes={KIT_ROUTES}>{children}</RoutesHere>
+    </FoldersHere>
+  )
 }
 
 export function KitPage() {

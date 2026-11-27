@@ -69,6 +69,11 @@ const modelWords = (picked: Picked, entries: readonly PickEntry[]): string => {
 
 export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => [picked.program, ...(picked.credential.kind === "own" ? [] : [credentialWords(picked.credential)]), modelWords(picked, entries)].join(" · ")
 
+export const routeChoiceWords = (choice: RouteChoice, picks: Picks): string => {
+  if (choice.kind === "picked") return pickedWords(choice.picked, picks.kind === "read" ? picks.pickable.entries : [])
+  return choice.kind === "garden" ? GARDENS_LADDER : choice.ladder
+}
+
 export const failedLast = (models: KeptModels): boolean => models.failed !== null && (models.listed === null || models.failed.at >= models.listed.at)
 
 const modelsOf = (entry: PickEntry): readonly ModelOffer[] => entry.models?.listed?.models ?? []

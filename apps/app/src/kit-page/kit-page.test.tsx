@@ -80,4 +80,12 @@ describe("the kit page", () => {
     const pick = within(view.getByRole("region", { name: "FolderPick" }))
     expect(pick.getAllByRole("button", { name: "Browse" }).length).toBeGreaterThan(0)
   })
+
+  test("a part that reaches the page's routes chooses from the kit page's stand-in picks", () => {
+    const view = render(<KitPage />)
+    const route = within(view.getByRole("region", { name: "RouteField" }))
+    fireEvent.click(route.getAllByRole("button", { name: "Choose" })[0]!)
+    fireEvent.click(within(view.getByRole("dialog", { name: "Runs on" })).getByRole("option", { name: "strong" }))
+    expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person set "Runs on" to "strong" in your garden: Run this Tendy on what the person chose from now on.')
+  })
 })
