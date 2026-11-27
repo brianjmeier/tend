@@ -355,6 +355,11 @@ describe("which maps a Tendy gets", () => {
     expect([gets(builder, [garden, home], ANYTHING), gets(RoleId.spelled("fixer"), [garden, home], ANYTHING), gets(RoleId.spelled("fixer"), [TendyId.spelled("sibling"), home], ANYTHING), gets(RoleId.spelled("fixer"), [TendyId.spelled("elsewhere")], ANYTHING)]).toEqual(["builders", "garden", "home", "everything"])
   })
 
+  test("a garden's map whose cards the role's fence crosses is passed over, as a map for everything is", () => {
+    const onPi = { ...pairOf(ladderOf([third], true)).accounts, name: LadderName.spelled("pi-only"), applies: { kind: "everything" } as const }
+    expect(servingOfPairs([named("garden", { kind: "gardens", gardens: [garden] }), onPi], RoleId.spelled("fixer"), [garden], { ...ANYTHING, programs: [PI] }).accounts?.name).toBe(LadderName.spelled("pi-only"))
+  })
+
   test("a map for everything whose cards the role's fence crosses is passed over", () => {
     expect(gets(RoleId.spelled("fixer"), [TendyId.spelled("elsewhere")], { ...ANYTHING, programs: [PI] })).toBeNull()
   })

@@ -322,6 +322,15 @@ describe("marks and resets", () => {
   })
 })
 
+describe("a map applied to a garden", () => {
+  test("applies to that garden's own Tendy as well as to everything inside it", async () => {
+    const own = tendy("garden-own")
+    const gardenMap: FallbackItem = { kind: "accounts", name: LadderName.spelled("its-own"), applies: { kind: "gardens", gardens: [own] }, start: CardId.spelled("a"), cards: [{ id: CardId.spelled("a"), program: PI, credential: tag("three"), serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } }], lines: [] }
+    const { models } = await bench({ ...standard(), ladders: [...standard().ladders, gardenMap] })
+    expect(models().decide(own, REVIEWER, { route: first, startedHere: false }, { kind: "idle" })).toMatchObject({ kind: "move", to: route(PI, tag("three"), null) })
+  })
+})
+
 describe("pins", () => {
   const pinned = (): Setup => ({ ...standard(), ladders: [ladder("main", [first, second], [BUILDER]), ladder("us-only", [third], [])] })
   const onLadder = (name: string): PinnedOn => ({ kind: "ladder", ladder: LadderName.spelled(name) })
