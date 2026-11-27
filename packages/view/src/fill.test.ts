@@ -805,8 +805,8 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       expect(setUpMachinesOf(home("local"), shown.home)).toEqual(["local"])
       expect([shown.question, shown.reading, shown.notes, shown.later]).toEqual(["Which programs should Tendies use?", false, [], "Programs can be added later in settings."])
       expect(shown.lines).toEqual([
-        { key: "local:claude-code", name: "claude-code", machine: "local", where: "this machine", path: "/usr/local/bin/claude", added: false, programs: [{ name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }], ladders: laddersFor([], "claude-code") },
-        { key: "local:codex", name: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", added: false, programs: [{ name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true }], ladders: laddersFor([], "codex") },
+        { key: "local:claude-code", name: "claude-code", adapter: "claude-code", machine: "local", where: "this machine", path: "/usr/local/bin/claude", added: false, programs: [{ name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }], ladders: laddersFor([], "claude-code") },
+        { key: "local:codex", name: "codex", adapter: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", added: false, programs: [{ name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true }], ladders: laddersFor([], "codex") },
       ])
     })
 
