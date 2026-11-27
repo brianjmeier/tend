@@ -59,6 +59,19 @@ test("a Page of a region the Tendy has drawn nothing in says so, and one naming 
   expect([away.getByText("This garden has no region by that name.").tagName, away.getByText("elsewhere").tagName]).toEqual(["SPAN", "CODE"])
 })
 
+test("an empty canvas drawn through Regions is the same one quiet line a Page draws, not a tall box with a glyph", () => {
+  const FERN = TendyId.spelled("t-fern")
+  const quiet = (text: string): string => {
+    const view = drawnPage(text, FERN, fixture()).view
+    const line = view.getByText("This Tendy has no canvas yet.")
+    const said = [line.outerHTML, view.container.querySelector("[data-empty-state]") === null, view.container.querySelector('[class*="min-h-[420px]"]') === null].join(" ")
+    cleanup()
+    return said
+  }
+  const page = quiet('root = Stack("stack", [Page("canvas")])')
+  expect([quiet('root = Stack("stack", [Regions()])'), page.endsWith("true true")]).toEqual([page, true])
+})
+
 test("under a Head the page's Comment press sits in the head's right corner and still turns commenting on the page, and the page is not inset past the head's left edge", async () => {
   const { view } = drawnPage('root = Stack("stack", [Head([]), Page("canvas")])', OTTER, fixture())
   await waitFor(() => expect(view.getByRole("heading", { name: "Rounding handed to review" })).toBeTruthy())
