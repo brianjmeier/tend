@@ -27,7 +27,6 @@ export const accountCalls = (client: Client, machine: string): AccountCalls => (
 
 const SIGNED_OUT = "signed_out"
 
-
 const STATE_WORDS = { signedIn: "signed in", signedOut: "signed out", unknown: "unknown" } as const
 
 type Clock = { readonly now: number; readonly viewer: ViewerClock }

@@ -204,7 +204,8 @@ const rowAcross = (row: readonly CardId[], gutterOf: (id: CardId) => number): re
 
 export const tidy = (map: ShownItem, gutterOf: (id: CardId) => number): ShownItem => {
   const reached = levelsOf(map)
-  const left = idsInOrder(map).filter((id) => !reached.flat().includes(id))
+  const placed = new Set(reached.flat())
+  const left = map.cards.map((one) => one.id).filter((id) => !placed.has(id))
   const rows = [...reached, ...(left.length === 0 ? [] : [left])]
   const across = rows.map((row) => rowAcross(row, gutterOf))
   const spans = across.map((xs) => xs.at(-1)! + CARD_WIDTH)
