@@ -13,7 +13,7 @@ import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
 import { WordsContext, type Words } from "./markdown"
 import { NO_TENDY_REFS } from "./tendy-refs"
-import { Entry, MAIL_CALL, type NameOf } from "./rows"
+import { Entry, MAIL_CALL, type KindOf, type NameOf } from "./rows"
 import { ScrollContext } from "./scroll"
 import { NO_BACK, TranscriptView, type Paging } from "./transcript"
 import { DETAIL_BYTES, WholesContext, type WholeRead, type Wholes } from "./wholes"
@@ -25,6 +25,7 @@ afterEach(cleanup)
 const FERN = TendyId.spelled("t-fern")
 
 const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "fern" : hand.tendy)
+const NO_KINDS: KindOf = () => null
 
 const WORDS: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
 
@@ -69,7 +70,7 @@ const given = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
   </WordsContext.Provider>
 )
 
-const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry n={n} row={row} nameOf={nameOf} edit={null} />, fakeScroll(), wholes))
+const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry n={n} row={row} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, fakeScroll(), wholes))
 
 const AT = "2026-11-19T11:00:00.000Z"
 
@@ -95,7 +96,7 @@ const paging = (history: HistoryView, pressed: Pressed): Paging => ({
 
 const fresh = (): Pressed => ({ earlier: [], gaps: [], pins: [] })
 
-const view = (rows: readonly Row[], given_: Paging) => <TranscriptView label="Transcript with moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={given_} back={NO_BACK} />
+const view = (rows: readonly Row[], given_: Paging) => <TranscriptView label="Transcript with moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={given_} back={NO_BACK} />
 
 const drawnLog = (rows: readonly Row[], history: HistoryView = QUIET, scroll: FakeScroll = fakeScroll()) => {
   const pressed = fresh()

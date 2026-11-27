@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
@@ -42,13 +42,14 @@ import { NO_PRINT_LINE, printLineOf, type PrintLine } from "../composer/print-li
 import type { Notice } from "../kit/refusal"
 import { FileChip } from "../kit/file-chip"
 import { Icon } from "../kit/icons"
+import { kindIn } from "../kit/program-mark"
 import { Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
-import type { Carried, NameOf, SlotShown } from "../transcript/rows"
+import type { Carried, KindOf, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
 import { WholesContext, type Wholes } from "../transcript/wholes"
@@ -66,7 +67,6 @@ import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, r
 import { useStop } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useLive } from "./use-live"
-import { RunningOnContext } from "../transcript/running-on"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
@@ -149,7 +149,7 @@ const reloadWaits = (busy: string): string => `Wait for the program to finish ${
 
 type Stepped = { readonly on: RunsOn; readonly effort: Effort }
 
-const programKindOf = (hosting: Hosting): string | null => (hosting.kind === "read" ? hosting.hosting.programKind : null)
+const keptOf = (hosting: Hosting): readonly KeptProgram[] => (hosting.kind === "read" ? hosting.hosting.programs : [])
 
 const shownRoute = (on: RunsOn | null, kind: string | null, stepped: Stepped | null): Route | null => {
   if (on === null) return null
@@ -516,8 +516,9 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const [routeRefusal, setRouteRefusal] = useState<string | null>(null)
   const [stepped, setStepped] = useState<Stepped | null>(null)
   const runsOn = runsOnOf(hosting)
-  const route = shownRoute(runsOn, programKindOf(hosting), stepped)
-  const runningOn = runsOn === null ? null : { program: runsOn.program, kind: programKindOf(hosting) }
+  const kept = keptOf(hosting)
+  const kindOf: KindOf = (program) => kindIn(kept, program)
+  const route = shownRoute(runsOn, runsOn === null ? null : kindOf(runsOn.program), stepped)
 
   const openPicker = (): void => {
     if (picking !== null) return setPicking(null)
@@ -688,7 +689,6 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   }) : null), [client, tendy.machine, here, opensFiles])
   return (
     <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs, machine }}>
-      <RunningOnContext.Provider value={runningOn}>
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
@@ -707,7 +707,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
         <WholesContext.Provider value={wholes}>
           <NotesContext.Provider value={notes}>
             <PlacesContext.Provider value={places}>
-              <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
+              <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} kindOf={kindOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
             </PlacesContext.Provider>
           </NotesContext.Provider>
         </WholesContext.Provider>
@@ -805,7 +805,6 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
           </div>
         </div>
       </section>
-      </RunningOnContext.Provider>
     </WordsContext.Provider>
   )
 }

@@ -7,7 +7,7 @@ import type { ReactNode } from "react"
 import { TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { WordsContext, type Words } from "./markdown"
 import { NO_TENDY_REFS } from "./tendy-refs"
-import { Entry, type NameOf } from "./rows"
+import { Entry, type KindOf, type NameOf } from "./rows"
 import type { Transcript } from "../conversation/transcript"
 import { NO_BACK, TranscriptView, type Mine } from "./transcript"
 import { voicesOf } from "../../test-support/voices"
@@ -25,6 +25,7 @@ afterEach(cleanup)
 const FERN = TendyId.spelled("t-fern")
 
 const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "fern" : hand.tendy)
+const NO_KINDS: KindOf = () => null
 
 const opened: string[] = []
 
@@ -62,12 +63,12 @@ const page = (rows: readonly TranscriptRow[]): Transcript => ({
 })
 
 const drawn = (transcript: Transcript, mine: readonly Mine[]) =>
-  wrapped(<TranscriptView label="Transcript with moss" transcript={transcript} open={[]} interrupted={false} mine={mine} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />)
+  wrapped(<TranscriptView label="Transcript with moss" transcript={transcript} open={[]} interrupted={false} mine={mine} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />)
 
 describe("a system note", () => {
   test("prints as Tend's own muted line, whole — never as the program's words", () => {
     const sentence = "Stopped. The turn running when you stopped it ended there, and what was said to it waits for you to resume it."
-    const view = wrapped(<Entry n={0} row={{ kind: "note", words: sentence, detail: null }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "note", words: sentence, detail: null }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     const note = view.container.querySelector("[data-note='system']") as HTMLElement
     expect(note.textContent).toBe(sentence)
     expect(note.classList.contains("text-muted")).toBe(true)
@@ -79,7 +80,7 @@ describe("a system note", () => {
 describe("the person's own words", () => {
   test("link a pasted address without turning the turn into Markdown", () => {
     opened.length = 0
-    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", id: null, files: [], how: { kind: "typed" } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", id: null, files: [], how: { kind: "typed" } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     expect(fireEvent.click(view.getByRole("link", { name: "https://linear.app/example-org/issue/EX-5077" }))).toBe(false)
     expect(opened).toEqual(["https://linear.app/example-org/issue/EX-5077"])
     expect(view.container.querySelector("strong")).toBeNull()
@@ -87,7 +88,7 @@ describe("the person's own words", () => {
   })
 
   test("sit in a right-aligned turn-coloured bubble that cannot grow its column", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "put jam on the shelf ".repeat(40), id: null, files: [], how: { kind: "typed" } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "put jam on the shelf ".repeat(40), id: null, files: [], how: { kind: "typed" } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     const bubble = view.container.querySelector("div.rounded-pane")!
     expect(bubble.className).toContain("bg-turn")
     expect(bubble.className).toContain("max-w-full")
@@ -97,7 +98,7 @@ describe("the person's own words", () => {
   })
 
   test("mail the person sent is their own bubble, not a letter", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "mail", from: { kind: "person" }, words: "typed into the board", about: { kind: "nothing" } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "mail", from: { kind: "person" }, words: "typed into the board", about: { kind: "nothing" } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     expect(view.container.querySelector("div.rounded-pane")!.textContent).toBe("typed into the board")
     expect(view.container.querySelector("[data-turn='said']")).toBeNull()
   })
@@ -153,19 +154,19 @@ describe("the transcript's page", () => {
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const three: TranscriptRow = { kind: "agent", words: "three", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with moss" })
-    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     const followed = scroll.bottoms.count
     expect([followed > 0, scroll.held]).toEqual([true, []])
     scroll.close = false
     scroll.at = { row: 1, offset: -100 }
     fireEvent.scroll(log)
-    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two, three])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two, three])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held[scroll.held.length - 1]]).toEqual([followed, { row: 1, offset: -100 }])
     scroll.close = true
     fireEvent.scroll(log)
-    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[{ kind: "words", key: "say-4", words: "four", carried: { kind: "sent", files: [] }, caption: { kind: "steering" } }]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[{ kind: "words", key: "say-4", words: "four", carried: { kind: "sent", files: [] }, caption: { kind: "steering" } }]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect(scroll.bottoms.count).toBeGreaterThan(followed)
   })
 
@@ -173,7 +174,7 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with moss" })
     act(() => SEEN.hide())
     scroll.close = false
@@ -181,7 +182,7 @@ describe("the transcript's page", () => {
     const away = scroll.bottoms.count
     act(() => SEEN.show())
     const shown = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([shown > away, scroll.bottoms.count > shown, scroll.held]).toEqual([true, true, []])
   })
 
@@ -189,7 +190,7 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with moss" })
     act(() => SEEN.hide())
     const away = scroll.bottoms.count
@@ -197,7 +198,7 @@ describe("the transcript's page", () => {
     scroll.close = scroll.bottoms.count > away
     fireEvent.scroll(log)
     const read = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.close, scroll.bottoms.count > read, scroll.held]).toEqual([true, true, []])
   })
 
@@ -205,7 +206,7 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with moss" })
     scroll.close = false
     scroll.at = { row: 0, offset: -40 }
@@ -213,7 +214,7 @@ describe("the transcript's page", () => {
     const reading = scroll.bottoms.count
     act(() => SEEN.hide())
     act(() => SEEN.show())
-    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([reading, { row: 0, offset: -40 }])
     view.unmount()
     expect(SEEN.watched()).toBe(0)
@@ -222,7 +223,7 @@ describe("the transcript's page", () => {
   test("when the log is made shorter, as a phone's keyboard does, the newest row stays in view for a reader at the bottom, and not for one reading back", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
-    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with moss" })
     const before = scroll.bottoms.count
     scroll.resize()
@@ -241,7 +242,7 @@ const WHOLE = { kind: "whole" } as const
 
 describe("a tool row", () => {
   test("is the tool's name and done, closed, with nothing to open when it kept nothing", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     const row = view.container.querySelector("[data-trace='tool'] > div")!
     expect(row.textContent).toBe("shelf.putdone")
     expect(row.getAttribute("role")).toBeNull()
@@ -252,7 +253,7 @@ describe("a tool row", () => {
 
   test("a closed call opens to its arguments and its result, the result read into a JSON block", () => {
     const view = wrapped(
-      <Entry n={0} row={{ kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} edit={null} />,
+      <Entry n={0} row={{ kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />,
     )
     const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
     expect([heading.textContent, heading.getAttribute("aria-expanded"), view.container.querySelector("[data-tool-body]")]).toEqual(["shelf.putdone", "false", null])
@@ -263,14 +264,14 @@ describe("a tool row", () => {
   })
 
   test("a blocked call says so in red and is open on why, once", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "tool", tool: "shelf.drop", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "tool", tool: "shelf.drop", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     const word = view.getByText("blocked")
     expect([word.className.includes("text-red"), word.className.includes("font-mono")]).toEqual([true, true])
     expect(view.container.querySelector("[data-why]")!.textContent).toBe("the gate refused it")
   })
 
   test("a call that ran and failed says failed in red and is open on its output in red, which already says why", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "tool", tool: "command", input: { kind: "said", input: { command: "false" } }, output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "tool", tool: "command", input: { kind: "said", input: { command: "false" } }, output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     expect(view.getByText("failed").className).toContain("text-red")
     expect(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!.getAttribute("aria-expanded")).toBe("true")
     expect(view.getByText("Exit code 1").className).toContain("text-red")
@@ -279,7 +280,7 @@ describe("a tool row", () => {
 
   test("a capped row says how much was left out, and long output shows twelve rows until asked for all", () => {
     const output = Array.from({ length: 30 }, (_, n) => `line ${n}`).join("\n")
-    const view = wrapped(<Entry n={0} row={{ kind: "tool", tool: "read", input: { kind: "unsaid" }, output, outcome: { kind: "done" }, cut: { kind: "cut", bytes: 9000, lines: 412, rest: { kind: "lost", why: "it was not kept" } }, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "tool", tool: "read", input: { kind: "unsaid" }, output, outcome: { kind: "done" }, cut: { kind: "cut", bytes: 9000, lines: 412, rest: { kind: "lost", why: "it was not kept" } }, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
     expect(view.container.querySelector("[data-cut]")!.textContent).toBe("+412 lines not shown: it was not kept")
     expect(view.container.querySelector("[data-tool-output] p")!.textContent!.split("\n")).toHaveLength(12)
@@ -290,7 +291,7 @@ describe("a tool row", () => {
 
 describe("thinking", () => {
   test("is folded under Thinking, and opens to its words, muted", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "thinking", words: "Reading what was asked", cut: WHOLE }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "thinking", words: "Reading what was asked", cut: WHOLE }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     const heading = view.container.querySelector("[data-trace='thinking'] [aria-expanded]")!
     expect([heading.textContent, heading.getAttribute("aria-expanded")]).toEqual(["Thinking", "false"])
     fireEvent.click(heading)
@@ -298,18 +299,18 @@ describe("thinking", () => {
   })
 
   test("with no words draws nothing", () => {
-    expect(wrapped(<Entry n={0} row={{ kind: "thinking", words: " ", cut: WHOLE }} nameOf={nameOf} edit={null} />).container.textContent).toBe("")
+    expect(wrapped(<Entry n={0} row={{ kind: "thinking", words: " ", cut: WHOLE }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />).container.textContent).toBe("")
   })
 })
 
 describe("a reply cut short", () => {
   test("a stopped reply keeps its words and adds no line of its own: the note that follows it says it was stopped", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "agent", words: "Half of it", ended: { kind: "stopped" } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "agent", words: "Half of it", ended: { kind: "stopped" } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     expect(view.container.textContent).toBe("Half of it")
   })
 
   test("a failed reply says why in red", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "agent", words: "", ended: { kind: "failed", why: "overloaded" } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "agent", words: "", ended: { kind: "failed", why: "overloaded" } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     expect(view.getByText("overloaded").className).toContain("text-red")
   })
 })
@@ -328,6 +329,7 @@ describe("what is still being written", () => {
         interrupted={false}
         mine={[]}
         nameOf={nameOf}
+        kindOf={NO_KINDS}
         now={NOW}
         viewer={VIEWER}
         paging={PAGING}
@@ -344,7 +346,7 @@ describe("what is still being written", () => {
     const view = drawn(page([]), [])
     expect(view.queryByRole("status")).toBeNull()
     cleanup()
-    const cut = wrapped(<TranscriptView label="Transcript with moss" transcript={page([])} open={[]} interrupted mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />)
+    const cut = wrapped(<TranscriptView label="Transcript with moss" transcript={page([])} open={[]} interrupted mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />)
     expect(cut.getByRole("status").textContent).toBe("Live output was interrupted. Waiting for the completed message.")
   })
 })
@@ -353,7 +355,7 @@ describe("mail from another Tendy", () => {
   const body = "The shelf is full.\nMove the bread first, then **the jam**.\nhttps://example.com/shelf"
 
   test("reads as who sent it and its opening line, folded; the rest opens on a press as markdown", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "mail", from: { kind: "tendy", tendy: FERN }, words: body, about: { kind: "nothing" } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "mail", from: { kind: "tendy", tendy: FERN }, words: body, about: { kind: "nothing" } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     const letter = view.container.querySelector("[data-turn='said']")!
     const heading = letter.querySelector("[aria-expanded]")!
     expect(heading.textContent).toBe("Message fromfernThe shelf is full.")
@@ -368,7 +370,7 @@ describe("mail from another Tendy", () => {
   })
 
   test("names Tend by its own word", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "mail", from: { kind: "tend" }, words: "the daemon restarted", about: { kind: "nothing" } }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "mail", from: { kind: "tend" }, words: "the daemon restarted", about: { kind: "nothing" } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />)
     expect([...view.container.querySelectorAll("[aria-expanded]")].map((heading) => heading.textContent)).toEqual(["Message fromTendthe daemon restarted"])
   })
 })

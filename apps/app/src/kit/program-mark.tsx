@@ -1,4 +1,3 @@
-import type { PickEntry } from "../../../../packages/protocol/src/index"
 import { Icon } from "./icons"
 
 type Shape = { readonly d: string; readonly evenOdd: boolean }
@@ -12,7 +11,9 @@ const MARKS: ReadonlyMap<string, Mark> = new Map([
   ["opencode", { box: "69 69 374 374", shapes: [{ d: "M384 416H128V96H384V416ZM320 160H192V352H320V160Z", evenOdd: true }] }],
 ])
 
-export const kindIn = (entries: readonly PickEntry[], program: string): string | null => entries.find((entry) => entry.name === program)?.kind ?? null
+type Named = { readonly name: string; readonly kind: string }
+
+export const kindIn = (entries: readonly Named[], program: string): string | null => entries.find((entry) => entry.name === program)?.kind ?? null
 
 export function ProgramMark({ kind, size }: { readonly kind: string | null; readonly size: number }) {
   const mark = kind === null ? undefined : MARKS.get(kind)
