@@ -44,19 +44,39 @@ const bindingsOf = (node: ts.ImportDeclaration): readonly string[] => {
   return [...own, ...bindings.elements.map((element) => element.name.text)]
 }
 
+const madeFrom = (node: ts.Expression, bound: (binding: string) => readonly string[]): readonly string[] => {
+  const from = (inner: ts.Expression) => madeFrom(inner, bound)
+  if (ts.isIdentifier(node)) return bound(node.text)
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node) || ts.isPropertyAccessExpression(node)) return from(node.expression)
+  if (ts.isCallExpression(node) || ts.isNewExpression(node)) return (node.arguments ?? []).flatMap(from)
+  if (ts.isArrayLiteralExpression(node)) return node.elements.flatMap((element) => from(ts.isSpreadElement(element) ? element.expression : element))
+  if (ts.isConditionalExpression(node)) return [...from(node.whenTrue), ...from(node.whenFalse)]
+  if (!ts.isObjectLiteralExpression(node)) return []
+  return node.properties.flatMap((property): readonly string[] => {
+    if (ts.isPropertyAssignment(property)) return from(property.initializer)
+    if (ts.isShorthandPropertyAssignment(property)) return bound(property.name.text)
+    if (ts.isSpreadAssignment(property)) return from(property.expression)
+    return []
+  })
+}
+
 export const reexportsOf = (syntax: ts.SourceFile): readonly string[] => {
-  const importedFrom = new Map(
-    syntax.statements.flatMap((node) => (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) ? bindingsOf(node).map((binding) => [binding, (node.moduleSpecifier as ts.StringLiteral).text] as const) : [])),
+  const kept = new Map<string, readonly string[]>(
+    syntax.statements.flatMap((node) => (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) ? bindingsOf(node).map((binding) => [binding, [(node.moduleSpecifier as ts.StringLiteral).text]] as const) : [])),
   )
-  const fromBinding = (binding: string): readonly string[] => {
-    const specifier = importedFrom.get(binding)
-    return specifier === undefined ? [] : [specifier]
-  }
+  const fromBinding = (binding: string): readonly string[] => kept.get(binding) ?? []
   return syntax.statements.flatMap((node): readonly string[] => {
     if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) return [node.moduleSpecifier.text]
     if (ts.isExportDeclaration(node) && node.exportClause !== undefined && ts.isNamedExports(node.exportClause)) return node.exportClause.elements.flatMap((element) => fromBinding((element.propertyName ?? element.name).text))
-    if (ts.isExportAssignment(node) && ts.isIdentifier(node.expression)) return fromBinding(node.expression.text)
-    return []
+    if (ts.isExportAssignment(node)) return madeFrom(node.expression, fromBinding)
+    if (!ts.isVariableStatement(node)) return []
+    const made = node.declarationList.declarations.flatMap((declaration): readonly string[] => {
+      if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) return []
+      const specifiers = madeFrom(declaration.initializer, fromBinding)
+      kept.set(declaration.name.text, specifiers)
+      return specifiers
+    })
+    return node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) === true ? made : []
   })
 }
 
@@ -83,10 +103,13 @@ const RENDER_SAYS: Readonly<Record<RenderRule, string>> = {
 }
 
 const renderCarriedIn = async (root: string, files: BoundaryFilesystem): Promise<RenderCarried> => {
-  const path = resolve(root, RENDER_CARRIED_FILE)
-  const text = await files.readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT" && resolve(root) === THE_REPOSITORY) throw new Error(`${RENDER_CARRIED_FILE} is missing, and the repository carries its render layer's crossings there`)
-    if (error.code === "ENOENT") return JSON.stringify({ drawings: [], oldDrawing: [], host: [] })
+  const described = await files.readdir(resolve(root, DESCRIPTIONS), { withFileTypes: true }).then(() => true, (error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return false
+    throw error
+  })
+  if (!described) return { drawings: [], oldDrawing: [], host: [] }
+  const text = await files.readFile(resolve(root, RENDER_CARRIED_FILE), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") throw new Error(`${RENDER_CARRIED_FILE} is missing, and the repository carries its render layer's crossings there`)
     throw error
   })
   const read: unknown = JSON.parse(text)

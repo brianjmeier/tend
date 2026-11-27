@@ -34,6 +34,7 @@ const check = async (root: string, files?: BoundaryFilesystem) => {
 
 const daemonOwner = `import { Effect, Scope } from "effect"\nexport const owner = Effect.scoped(Scope.make())\n`
 const plainKit = `export const token = "--tend-space-1"\n`
+const CARRIES_NOTHING = { "tooling/render-carried.json": JSON.stringify({ drawings: [], oldDrawing: [], host: [] }) }
 
 test("a shared package that imports effect as a value fails the check", async () => {
   const root = await tree({
@@ -255,6 +256,7 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
 
 test("the kit is read without React: its package imports neither React nor the React renderer, while the page that draws it may", async () => {
   const root = await tree({
+    ...CARRIES_NOTHING,
     "packages/kit/src/language.ts": `import { defineComponent } from "@openuidev/lang-core"\nexport const part = defineComponent\n`,
     "packages/kit/src/drawn.tsx": `import { useState } from "react"\nexport const drawn = useState\n`,
     "packages/kit/src/mounted.ts": `import { createRoot } from "react-dom/client"\nexport const mounted = createRoot\n`,
@@ -272,6 +274,7 @@ test("the kit is read without React: its package imports neither React nor the R
 
 test("OpenUI is read by the kit's language module and drawn by the app's descriptions: nothing else imports it", async () => {
   const root = await tree({
+    ...CARRIES_NOTHING,
     "packages/kit/src/language.ts": `import { createParser } from "@openuidev/lang-core"\nexport const parser = createParser\n`,
     "packages/kit/src/check.ts": `import { tokenize } from "@openuidev/lang-core"\nexport const tokens = tokenize\n`,
     "packages/kit/src/part.ts": `import type { DefinedComponent } from "@openuidev/lang-core"\nexport type Part = DefinedComponent\n`,
@@ -298,6 +301,7 @@ test("OpenUI is read by the kit's language module and drawn by the app's descrip
 
 test("a part's drawing takes what it needs from drawn() and the kit's index: it imports neither OpenUI, zod nor the kit's inner modules", async () => {
   const root = await tree({
+    ...CARRIES_NOTHING,
     "packages/kit/src/index.ts": `export const KIT = 1\n`,
     "packages/kit/src/check.ts": `export const drawsAs = 1\n`,
     "packages/kit/src/language.ts": `export const Do = 1\n`,
@@ -323,6 +327,7 @@ const DRAWINGS_RULE = "a part's drawing is reached through apps/app/src/descript
 const OLD_DRAWING_RULE = "the descriptions draw without the old drawing in apps/app/src/board/ and apps/app/src/regions/, and this imports"
 const HOST_RULE = "the host and the frame's text import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page, board), and this imports"
 const renderTree = {
+  ...CARRIES_NOTHING,
   "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n`,
   "apps/app/src/descriptions/parts/head/head.tsx": `import { DrawnPress } from "../press/press"\nimport { RoleChip } from "../../../regions/role-chip"\nexport const DrawnHead = [DrawnPress, RoleChip]\n`,
   "apps/app/src/descriptions/parts/region/region.tsx": `import type { Seat } from "../../../board/board"\nexport type Held = Seat\n`,
@@ -537,6 +542,7 @@ test("the relay's Cloudflare adapter is worker.ts and alarm.ts: no other file us
 
 test("a part's drawing re-exported by any descriptions file but the registry is a crossing, however it is re-exported, and a dynamic import or an index of a part from outside is one too", async () => {
   const root = await tree({
+    ...CARRIES_NOTHING,
     "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\nexport type Pressing = number\n`,
     "apps/app/src/descriptions/parts/zz/index.ts": `export const Zz = 1\n`,
     "apps/app/src/descriptions/drawn.tsx": `export { DrawnPress } from "./parts/press/press"\n`,
@@ -566,8 +572,8 @@ test("the repository's own carried list is required: checking the repository wit
   await expect(checkBoundaries(repository, gone)).rejects.toThrow("tooling/render-carried.json is missing, and the repository carries its render layer's crossings there")
 })
 
-test("a scratch tree with no carried list carries nothing, so each crossing in it fails", async () => {
-  const root = await tree({ "apps/app/src/health/health.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport const Health = DrawnPress\n`, "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n` })
+test("a scratch tree whose carried list is empty carries nothing, so each crossing in it fails", async () => {
+  const root = await tree({ ...CARRIES_NOTHING, "apps/app/src/health/health.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport const Health = DrawnPress\n`, "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n` })
   expect((await check(root)).violations).toEqual([`apps/app/src/health/health.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`])
 })
 
