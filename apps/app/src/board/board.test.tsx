@@ -777,6 +777,22 @@ describe("a garden's board", () => {
     expect(document.querySelector("[data-chat-tray]")).not.toBeNull()
   })
 
+  test("a carry the pointer cancels leaves the Tendy where it sat, a later let-go seats nothing, and the next press opens its chat", () => {
+    const { view } = drawnWith(<Seated board={HOME_BOARD} />)
+    const board = document.querySelector("[data-board]") as HTMLElement
+    board.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) })
+    const tendy = () => view.getByRole("button", { name: "Talk to juniper" })
+    const was = floating().getAttribute("data-corner")
+    fireEvent.pointerDown(tendy(), { button: 0, clientX: 950, clientY: 760 })
+    act(() => {
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX: 120, clientY: 90 }))
+      window.dispatchEvent(new PointerEvent("pointercancel", { clientX: 120, clientY: 90 }))
+      window.dispatchEvent(new PointerEvent("pointerup", { clientX: 120, clientY: 90 }))
+    })
+    fireEvent.click(tendy())
+    expect([floating().getAttribute("data-corner") === was, document.querySelector("[data-chat-tray]") !== null]).toEqual([true, true])
+  })
+
   test("the foot of a page under the resting Tendy scrolls clear of it: padded by the Tendy's height, by less once it is tucked away, and by nothing once it is carried to the top or over another region", async () => {
     const notes = PageId.spelled("notes")
     const bodies = [{ tendy: BILLING, page: notes, revision: 1, body: { kind: "markdown" as const, markdown: "# Notes\n\nWe ship on Friday." } }]
