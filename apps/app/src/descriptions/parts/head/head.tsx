@@ -71,7 +71,7 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
           title={isName ? named(line.name) : line.name}
           under={
             <p className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
-              {isName ? <span>{tendy.name}</span> : named(tendy.name)}
+              {isName ? null : named(tendy.name)}
               {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
               <span>on {machineWords(live.data, tendy.machine)}</span>
               <Folder data={live.data} garden={tendy.id} />

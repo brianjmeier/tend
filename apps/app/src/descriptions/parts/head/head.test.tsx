@@ -29,9 +29,9 @@ test("the Head's title is drawn at the garden title's size, the one Settings' ti
   expect(view.getByRole("heading", { level: 1, name: "Poppy" }).className.split(" ")).toContain("text-garden-title")
 })
 
-test("the Head's quiet line names the folder the garden works in after its role and machine, and where it comes from", () => {
+test("the Head's quiet line names the folder the garden works in after its role and machine, and where it comes from, and leaves out the name its title already says", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', fixture(), at("t-ember"))
   const quiet = view.container.querySelector("header p")!
-  expect(quiet.textContent).toBe("PoppyFixeron devbox/Users/you/code/shelf from Home")
+  expect(quiet.textContent).toBe("Fixeron devbox/Users/you/code/shelf from Home")
   expect(view.container.querySelector("[data-repository-line]")).toBeNull()
 })
