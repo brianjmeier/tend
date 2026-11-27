@@ -332,9 +332,9 @@ describe("the lines a refusal or a wake follows from a card", () => {
 
 describe("a ladder with two rungs on one account", () => {
   test("is one card serving both models: a usage limit on it moves to the next account, not to the other model (rungs of one account no longer change model within it)", () => {
-    const sonnet = route(CLAUDE, home("one"), "sonnet")
-    const opus = route(CLAUDE, home("one"), "opus")
-    expect(decide({ route: opus, wanted: null, startedHere: true, warnedOff: null }, refused, walk([opus, third, sonnet], true), ledger(spentUntil(opus, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "move", to: third, why: { kind: "left", refusal: spent } })
+    const elm = route(CLAUDE, home("one"), "elm")
+    const oak = route(CLAUDE, home("one"), "oak")
+    expect(decide({ route: oak, wanted: null, startedHere: true, warnedOff: null }, refused, walk([oak, third, elm], true), ledger(spentUntil(oak, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "move", to: third, why: { kind: "left", refusal: spent } })
   })
 })
 

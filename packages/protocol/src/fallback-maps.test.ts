@@ -28,20 +28,20 @@ const served = (map: AccountsMap<PickedCredential>): readonly string[] =>
   map.cards.map((one) => `${one.id} ${one.program}/${one.credential.kind === "own" ? "own" : one.credential.name}: ${one.serves.map((target) => (target.kind === "default" ? "default" : target.model)).join(", ")}${one.restore ? " restores" : ""}`)
 const models = (map: ModelsMap): readonly string[] => map.cards.map((one) => `${one.id} ${one.target.kind === "default" ? "default" : one.target.model}${one.effort === null ? "" : ` ${one.effort}`}`)
 
-const opus = route(CLAUDE, home("one"), "opus")
-const premium = route(CLAUDE, home("two"), "opus")
+const oak = route(CLAUDE, home("one"), "oak")
+const premium = route(CLAUDE, home("two"), "oak")
 const large = route(PI, OWN, "acme/large")
 
 describe("a ladder read as an Accounts map and a Models map", () => {
   test("of rungs on different accounts: one account card per rung in order, each serving its rung's model, restoring when the ladder goes back on the reset", () => {
-    const read = pairOfLadder(ladder([opus, premium, large], {}), samePicked)
+    const read = pairOfLadder(ladder([oak, premium, large], {}), samePicked)
     const accounts = accountsOf(read.maps)
     expect([read.inexact, accounts.name, accounts.start, accounts.applies]).toEqual([null, LadderName.spelled("main"), CardId.spelled("account-1"), { kind: "everything" }])
-    expect(served(accounts)).toEqual(["account-1 claude-code/one: opus restores", "account-2 claude-code/two: opus restores", "account-3 pi/own: acme/large restores"])
+    expect(served(accounts)).toEqual(["account-1 claude-code/one: oak restores", "account-2 claude-code/two: oak restores", "account-3 pi/own: acme/large restores"])
   })
 
   test("joins each account to the next on any refusal and each below the first back to it, the line back first, so a refused Tendy tries from the top as the ladder did", () => {
-    expect(drawn(accountsOf(pairOfLadder(ladder([opus, premium, large], { returnOnReset: false }), samePicked).maps))).toEqual([
+    expect(drawn(accountsOf(pairOfLadder(ladder([oak, premium, large], { returnOnReset: false }), samePicked).maps))).toEqual([
       "account-1 any-refusal account-2",
       "account-2 any-refusal account-1",
       "account-2 any-refusal account-3",
@@ -50,13 +50,13 @@ describe("a ladder read as an Accounts map and a Models map", () => {
   })
 
   test("that stays on the fallback restores nowhere; one that writes a handoff on a warning joins the accounts on warned the same way", () => {
-    const stays = accountsOf(pairOfLadder(ladder([opus, large], { returnOnReset: false, onWarning: "handOff" }), samePicked).maps)
+    const stays = accountsOf(pairOfLadder(ladder([oak, large], { returnOnReset: false, onWarning: "handOff" }), samePicked).maps)
     expect([stays.cards.map((one) => one.restore), drawn(stays).filter((one) => one.includes("warned"))]).toEqual([[false, false], ["account-1 warned account-2", "account-2 warned account-1"]])
   })
 
   test("its Models map has each model the rungs run once, in rung order, with no line: the first rung's model is the start", () => {
-    const pair = modelsOf(pairOfLadder(ladder([opus, premium, large], {}), samePicked).maps)
-    expect([models(pair), pair.start, pair.lines, pair.applies]).toEqual([["model-1 opus", "model-2 acme/large"], CardId.spelled("model-1"), [], { kind: "everything" }])
+    const pair = modelsOf(pairOfLadder(ladder([oak, premium, large], {}), samePicked).maps)
+    expect([models(pair), pair.start, pair.lines, pair.applies]).toEqual([["model-1 oak", "model-2 acme/large"], CardId.spelled("model-1"), [], { kind: "everything" }])
   })
 
   test("a rung with no model runs the program's default, a card of its own; set-up's main reads exactly", () => {
@@ -65,22 +65,22 @@ describe("a ladder read as an Accounts map and a Models map", () => {
   })
 
   test("keeps the efforts apart: one model at two efforts is two cards", () => {
-    const high = { ...opus, credential: home("two"), effort: Effort.spelled("high") }
-    expect(models(modelsOf(pairOfLadder(ladder([opus, high], {}), samePicked).maps))).toEqual(["model-1 opus", "model-2 opus high"])
+    const high = { ...oak, credential: home("two"), effort: Effort.spelled("high") }
+    expect(models(modelsOf(pairOfLadder(ladder([oak, high], {}), samePicked).maps))).toEqual(["model-1 oak", "model-2 oak high"])
   })
 
   test("applies to the roles it served, or to everything when it served every other role", () => {
     const builder = RoleId.spelled("builder")
     expect([
-      accountsOf(pairOfLadder(ladder([opus], { serves: [builder] }), samePicked).maps).applies,
-      modelsOf(pairOfLadder(ladder([opus], { serves: [REST] }), samePicked).maps).applies,
-      accountsOf(pairOfLadder(ladder([opus], { serves: [] }), samePicked).maps).applies,
+      accountsOf(pairOfLadder(ladder([oak], { serves: [builder] }), samePicked).maps).applies,
+      modelsOf(pairOfLadder(ladder([oak], { serves: [REST] }), samePicked).maps).applies,
+      accountsOf(pairOfLadder(ladder([oak], { serves: [] }), samePicked).maps).applies,
     ]).toEqual([{ kind: "roles", roles: [builder] }, { kind: "everything" }, { kind: "roles", roles: [] }])
   })
 
   test("that served roles and every other role reads as a map for those roles and a map for everything, named after it, and says so", () => {
     const builder = RoleId.spelled("builder")
-    const read = pairOfLadder(ladder([opus], { serves: [builder, REST] }), samePicked)
+    const read = pairOfLadder(ladder([oak], { serves: [builder, REST] }), samePicked)
     expect([read.maps.map((one) => `${one.kind} ${one.name} ${one.applies.kind === "roles" ? one.applies.roles.join(",") : one.applies.kind}`), read.inexact]).toEqual([
       ["accounts main builder", "models main builder", "accounts main-everything everything", "models main-everything everything"],
       "the ladder main served the role builder and every other role, so it reads as the map main for builder and the map main-everything for everything else",
@@ -88,26 +88,26 @@ describe("a ladder read as an Accounts map and a Models map", () => {
   })
 
   test("two rungs on one account are one card serving both models, and the reading says it is not the same", () => {
-    const sonnet = route(CLAUDE, home("one"), "sonnet")
-    const read = pairOfLadder(ladder([opus, large, sonnet], {}), samePicked)
+    const elm = route(CLAUDE, home("one"), "elm")
+    const read = pairOfLadder(ladder([oak, large, elm], {}), samePicked)
     expect([served(accountsOf(read.maps)), read.inexact]).toEqual([
-      ["account-1 claude-code/one: opus, sonnet restores", "account-2 pi/own: acme/large restores"],
+      ["account-1 claude-code/one: oak, elm restores", "account-2 pi/own: acme/large restores"],
       "rungs 1 and 3 of the ladder main are on one account, so one card serves both models and a usage refusal no longer changes model within it",
     ])
   })
 
   test("a refusal fallback on the rung's own account: the account serves its model too, each rung's model has a security line to it, and the reading says a block now locks", () => {
-    const read = pairOfLadder(ladder([opus, large], { onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("haiku"), effort: null, back: "stay" } }), samePicked)
+    const read = pairOfLadder(ladder([oak, large], { onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("ash"), effort: null, back: "stay" } }), samePicked)
     expect([served(accountsOf(read.maps)), models(modelsOf(read.maps)), drawn(modelsOf(read.maps))]).toEqual([
-      ["account-1 claude-code/one: opus, haiku restores", "account-2 pi/own: acme/large restores", "account-3 claude-code/own: haiku"],
-      ["model-1 opus", "model-2 acme/large", "model-3 haiku"],
+      ["account-1 claude-code/one: oak, ash restores", "account-2 pi/own: acme/large restores", "account-3 claude-code/own: ash"],
+      ["model-1 oak", "model-2 acme/large", "model-3 ash"],
       ["model-1 security-blocker model-3", "model-2 security-blocker model-3"],
     ])
     expect(read.inexact).toBe("the ladder main falls back on a refused request, and a security blocker now locks that model for the rest of the session")
   })
 
   test("a refusal fallback that came back on the next message says that it no longer comes back", () => {
-    const read = pairOfLadder(ladder([opus], { onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("haiku"), effort: null, back: "nextMessage" } }), samePicked)
+    const read = pairOfLadder(ladder([oak], { onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("ash"), effort: null, back: "nextMessage" } }), samePicked)
     expect(read.inexact).toBe("the ladder main falls back on a refused request, and a security blocker now locks that model for the rest of the session: it no longer comes back on the next message")
   })
 })
@@ -137,8 +137,8 @@ describe("the usage limits a program reports, by its kind", () => {
 
 describe("a chain of routes", () => {
   test("is an Accounts map of one card per account, each falling to the next and restoring, and a Models map of the models in order", () => {
-    const [accounts, models] = pairOfChain(LadderName.spelled("main"), [opus, large], [REST], samePicked)
-    expect([accounts!.kind, served(accounts as AccountsMap<PickedCredential>), models!.kind, modelsOf([models!]).start]).toEqual(["accounts", ["account-1 claude-code/one: opus restores", "account-2 pi/own: acme/large restores"], "models", CardId.spelled("model-1")])
+    const [accounts, models] = pairOfChain(LadderName.spelled("main"), [oak, large], [REST], samePicked)
+    expect([accounts!.kind, served(accounts as AccountsMap<PickedCredential>), models!.kind, modelsOf([models!]).start]).toEqual(["accounts", ["account-1 claude-code/one: oak restores", "account-2 pi/own: acme/large restores"], "models", CardId.spelled("model-1")])
   })
 })
 
@@ -158,7 +158,7 @@ const modelsItem = (change: Record<string, unknown>) => ({
   applies: { kind: "everything" },
   start: "m",
   cards: [
-    { id: "m", target: { kind: "model", model: "opus" }, effort: null, at: { x: 0, y: 0 } },
+    { id: "m", target: { kind: "model", model: "oak" }, effort: null, at: { x: 0, y: 0 } },
     { id: "n", target: { kind: "default" }, effort: null, at: { x: 0, y: 160 } },
   ],
   lines: [{ from: "m", on: "security-blocker", to: "n" }],
@@ -230,12 +230,12 @@ describe("a kept item", () => {
 
   test("of the new shape reads as itself; a ladder reads as its two maps", () => {
     const mine = read(accountsItem({}))
-    const old = read(ladder([opus, large], {}) as unknown)
+    const old = read(ladder([oak, large], {}) as unknown)
     expect([mine.kind === "decoded" ? mine.value.maps.map((one) => one.kind) : mine.why, old.kind === "decoded" ? old.value.maps.map((one) => one.kind) : old.why]).toEqual([["accounts"], ["accounts", "models"]])
   })
 
   test("is of a kind when it says its kind; a ladder and a map of whole routes are not", () => {
-    expect([isMapOfAKind(accountsItem({})), isMapOfAKind(modelsItem({})), isMapOfAKind(ladder([opus], {})), isMapOfAKind({ name: "drawn", serves: [], start: null, cards: [], lines: [] })]).toEqual([true, true, false, false])
+    expect([isMapOfAKind(accountsItem({})), isMapOfAKind(modelsItem({})), isMapOfAKind(ladder([oak], {})), isMapOfAKind({ name: "drawn", serves: [], start: null, cards: [], lines: [] })]).toEqual([true, true, false, false])
   })
 
   test("that does not read says why", () => {

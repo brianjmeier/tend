@@ -18,9 +18,9 @@ import { FallbackMaps, type KeptMap, type MapOffers } from "./fallbacks"
 afterEach(cleanup)
 
 const CHECKED = "2026-11-18T09:55:00.000Z"
-const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: Effort.spelled("high"), preferred: true, ...UNSAID }
-const SONNET = { id: ModelId.spelled("sonnet-x"), name: "Sonnet X", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }
-const CLAUDE: PickEntry = { name: ProgramName.spelled("claude"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, SONNET], at: CHECKED }, failed: null }, accounts: [{ kind: "home", name: "north" }, { kind: "home", name: "south" }] }
+const OAK = { id: ModelId.spelled("oak"), name: "Oak", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: Effort.spelled("high"), preferred: true, ...UNSAID }
+const ELM = { id: ModelId.spelled("elm"), name: "Elm", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }
+const CLAUDE: PickEntry = { name: ProgramName.spelled("claude"), kind: "claude-code", on: true, models: { listed: { models: [OAK, ELM], at: CHECKED }, failed: null }, accounts: [{ kind: "home", name: "north" }, { kind: "home", name: "south" }] }
 const PI: PickEntry = { name: ProgramName.spelled("pi"), kind: "pi", on: true, models: { listed: null, failed: { why: "pi is signed out", at: CHECKED } }, accounts: [{ kind: "tag", name: "base" }, { kind: "tag", name: "spare" }] }
 const OFFERS: MapOffers = {
   picks: new Map([["local", { kind: "read", pickable: { entries: [CLAUDE, PI], ladders: [] } }]]),
@@ -43,7 +43,7 @@ const DAILY = {
   name: "daily",
   applies: EVERYTHING,
   start: "a",
-  cards: [account("a", "claude", NORTH, [model("opus-x"), model("sonnet-x")], true, 184, 0), account("b", "claude", SOUTH, [model("opus-x")], true, 184, 160), account("c", "pi", BASE, [DEFAULT], true, 184, 320), account("d", "pi", SPARE, [DEFAULT], false, 184, 480)],
+  cards: [account("a", "claude", NORTH, [model("oak"), model("elm")], true, 184, 0), account("b", "claude", SOUTH, [model("oak")], true, 184, 160), account("c", "pi", BASE, [DEFAULT], true, 184, 320), account("d", "pi", SPARE, [DEFAULT], false, 184, 480)],
   lines: [
     { from: "a", on: "weekly", to: "b" },
     { from: "a", on: "five-hour", to: "b" },
@@ -57,7 +57,7 @@ const CAREFUL = {
   name: "careful",
   applies: EVERYTHING,
   start: "m",
-  cards: [modelCard("m", model("opus-x"), "high", 92, 0), modelCard("n", model("sonnet-x"), null, 276, 0), modelCard("o", model("acme/large"), null, 184, 160), modelCard("p", DEFAULT, null, 184, 320)],
+  cards: [modelCard("m", model("oak"), "high", 92, 0), modelCard("n", model("elm"), null, 276, 0), modelCard("o", model("acme/large"), null, 184, 160), modelCard("p", DEFAULT, null, 184, 320)],
   lines: [
     { from: "m", on: "security-blocker", to: "o" },
     { from: "n", on: "security-blocker", to: "o" },
@@ -69,8 +69,8 @@ const A = "claude · account north"
 const B = "claude · account south"
 const C = "pi · key tag base"
 const D = "pi · key tag spare"
-const M = "Opus X · high"
-const N = "Sonnet X · default effort"
+const M = "Oak · high"
+const N = "Elm · default effort"
 const O = "acme/large · default effort"
 const P = "The program's default · default effort"
 
@@ -204,8 +204,8 @@ describe("an account card", () => {
     expect(cards(row)).toEqual([`Starts here: ${A}`, B, C, D])
     expect([markBeside(card(row, `Starts here: ${A}`)), markBeside(card(row, C))]).toEqual([markOf("claude-code"), markOf("pi")])
     expect([card(row, `Starts here: ${A}`).textContent, card(row, B).textContent, card(row, C).textContent]).toEqual([
-      "claudeStarts hereaccount northServes Opus X and Sonnet X",
-      "claudeaccount southServes Opus X",
+      "claudeStarts hereaccount northServes Oak and Elm",
+      "claudeaccount southServes Oak",
       "pikey tag baseServes the program's default",
     ])
   })
@@ -230,9 +230,9 @@ describe("an account card", () => {
     const { view, writes } = await hosted(DAILY)
     await fromMenu(card(mapRow("accounts", "daily"), `Starts here: ${A}`), "Models served…")
     const ticks = within(view.getByRole("group", { name: `Models ${A} serves` }))
-    expect(ticks.getAllByRole("button").filter((one) => one.hasAttribute("aria-pressed")).map((one) => `${one.textContent} ${one.getAttribute("aria-pressed")}`)).toEqual(["The program's default false", "Opus X true", "Sonnet X true"])
-    await press(ticks.getByRole("button", { name: "Sonnet X" }))
-    expect((last(writes)[0]!["cards"] as readonly Json[])[0]).toEqual({ ...DAILY.cards[0], serves: [model("opus-x")] })
+    expect(ticks.getAllByRole("button").filter((one) => one.hasAttribute("aria-pressed")).map((one) => `${one.textContent} ${one.getAttribute("aria-pressed")}`)).toEqual(["The program's default false", "Oak true", "Elm true"])
+    await press(ticks.getByRole("button", { name: "Elm" }))
+    expect((last(writes)[0]!["cards"] as readonly Json[])[0]).toEqual({ ...DAILY.cards[0], serves: [model("oak")] })
     await fromMenu(card(mapRow("accounts", "daily"), C), "Models served…")
     const missing = within(view.getByRole("group", { name: `Models ${C} serves` }))
     expect([missing.getByText("pi has not listed its models: pi is signed out") !== null, missing.getByRole("button", { name: "Choose a model…" }) !== null]).toEqual([true, true])
@@ -265,9 +265,9 @@ describe("a model card", () => {
   test("Change… picks its model and effort with the picker", async () => {
     const { view, writes } = await hosted(CAREFUL)
     await fromMenu(card(mapRow("models", "careful"), N), "Change…")
-    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Opus X" }))
+    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Oak" }))
     await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "low" }))
-    expect((last(writes)[0]!["cards"] as readonly Json[])[1]).toEqual({ ...CAREFUL.cards[1], target: model("opus-x"), effort: "low" })
+    expect((last(writes)[0]!["cards"] as readonly Json[])[1]).toEqual({ ...CAREFUL.cards[1], target: model("oak"), effort: "low" })
   })
 })
 
@@ -441,7 +441,7 @@ describe("what the editor offers", () => {
     const { view } = await hosted(DAILY)
     await fromMenu(card(mapRow("accounts", "daily"), B), "Models served…")
     const ticks = within(view.getByRole("group", { name: `Models ${B} serves` }))
-    expect([ticks.getByRole("button", { name: "Opus X" }).hasAttribute("disabled"), ticks.getByRole("button", { name: "Sonnet X" }).hasAttribute("disabled")]).toEqual([true, false])
+    expect([ticks.getByRole("button", { name: "Oak" }).hasAttribute("disabled"), ticks.getByRole("button", { name: "Elm" }).hasAttribute("disabled")]).toEqual([true, false])
   })
 
   test("a name no map can have, or one another map of its kind has, is said in words and nothing is written", async () => {
@@ -462,7 +462,7 @@ describe("what the editor offers", () => {
   test("a model and effort another card already has is said by its words and nothing is written", async () => {
     const { view, writes } = await hosted(CAREFUL)
     await fromMenu(card(mapRow("models", "careful"), N), "Change…")
-    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Opus X" }))
+    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Oak" }))
     await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "high" }))
     expect([within(mapRow("models", "careful")).getByRole("alert").textContent, writes]).toEqual([`${M} is already a card on careful`, []])
   })
@@ -473,7 +473,7 @@ describe("what the editor offers", () => {
     const form = within(view.getByRole("group", { name: "New Models map" }))
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "careful" } })
     await press(form.getByRole("button", { name: "Choose the model it starts on" }))
-    await press(within(view.getByRole("dialog", { name: "Where the new Models map starts" })).getByRole("option", { name: "Sonnet X" }))
+    await press(within(view.getByRole("dialog", { name: "Where the new Models map starts" })).getByRole("option", { name: "Elm" }))
     await press(form.getByRole("button", { name: "Save" }))
     expect([form.getByRole("alert").textContent, writes]).toEqual(["Another Models map is named careful: give each its own name", []])
   })
@@ -481,11 +481,11 @@ describe("what the editor offers", () => {
 
 describe("what is kept", () => {
   const rung = (program: string, credential: Json, model: string | null) => ({ program, credential, model, effort: null })
-  const LADDER = { name: "old", rungs: [rung("claude", NORTH, "opus-x"), rung("pi", { kind: "own" }, null)], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
+  const LADDER = { name: "old", rungs: [rung("claude", NORTH, "oak"), rung("pi", { kind: "own" }, null)], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
 
   test("a kept ladder draws as its Accounts map and its Models map, and any write writes both in the new shape", async () => {
     const { writes } = await hosted(LADDER)
-    expect([cards(mapRow("accounts", "old")), cards(mapRow("models", "old"))]).toEqual([[`Starts here: ${A}`, "pi · The machine's own sign-in"], [`Starts here: Opus X · default effort`, P]])
+    expect([cards(mapRow("accounts", "old")), cards(mapRow("models", "old"))]).toEqual([[`Starts here: ${A}`, "pi · The machine's own sign-in"], [`Starts here: Oak · default effort`, P]])
     await fromMenu(card(mapRow("accounts", "old"), "pi · The machine's own sign-in"), "Make it the start")
     expect(last(writes).map((one) => [one["kind"], one["name"], one["start"]])).toEqual([
       ["accounts", "old", "account-2"],
@@ -494,7 +494,7 @@ describe("what is kept", () => {
   })
 
   test("a kept ladder that cannot behave the same as two maps says so under its maps", async () => {
-    await hosted({ ...LADDER, rungs: [rung("claude", NORTH, "opus-x"), rung("claude", NORTH, "sonnet-x")] })
+    await hosted({ ...LADDER, rungs: [rung("claude", NORTH, "oak"), rung("claude", NORTH, "elm")] })
     expect(within(mapRow("accounts", "old")).getByText(/rungs 1 and 2 of the ladder old are on one account/) !== null).toBe(true)
   })
 
@@ -514,7 +514,7 @@ describe("a new map", () => {
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
     await press(form.getByRole("button", { name: "claude · account south" }))
     await press(form.getByRole("button", { name: "Save" }))
-    expect(last(writes)).toEqual([CAREFUL, { kind: "accounts", name: "solo", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("opus-x"), model("sonnet-x")], true, 184, 0)], lines: [] }])
+    expect(last(writes)).toEqual([CAREFUL, { kind: "accounts", name: "solo", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("oak"), model("elm")], true, 184, 0)], lines: [] }])
   })
 
   test("of models asks its name and the model it starts on, and applies to roles when a map of its kind already applies to everything", async () => {
@@ -523,16 +523,16 @@ describe("a new map", () => {
     const form = within(view.getByRole("group", { name: "New Models map" }))
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "quick" } })
     await press(form.getByRole("button", { name: "Choose the model it starts on" }))
-    await press(within(view.getByRole("dialog", { name: "Where the new Models map starts" })).getByRole("option", { name: "Sonnet X" }))
+    await press(within(view.getByRole("dialog", { name: "Where the new Models map starts" })).getByRole("option", { name: "Elm" }))
     await press(form.getByRole("button", { name: "Save" }))
-    expect(last(writes)).toEqual([CAREFUL, { kind: "models", name: "quick", applies: { kind: "roles", roles: [] }, start: "model-1", cards: [modelCard("model-1", model("sonnet-x"), null, 184, 0)], lines: [] }])
+    expect(last(writes)).toEqual([CAREFUL, { kind: "models", name: "quick", applies: { kind: "roles", roles: [] }, start: "model-1", cards: [modelCard("model-1", model("elm"), null, 184, 0)], lines: [] }])
   })
 
   test("an account added to a map takes the first free place under the cards and serves every model its program lists", async () => {
     const { view, writes } = await hosted(DAILY)
     await press(within(mapRow("accounts", "daily")).getByRole("button", { name: "Add an account" }))
     await press(within(view.getByRole("group", { name: "Which account daily adds" })).getByRole("button", { name: "claude · The machine's own sign-in" }))
-    expect((last(writes)[0]!["cards"] as readonly Json[])[4]).toEqual(account("account-1", "claude", { kind: "own" }, [DEFAULT, model("opus-x"), model("sonnet-x")], true, 184, 640))
+    expect((last(writes)[0]!["cards"] as readonly Json[])[4]).toEqual(account("account-1", "claude", { kind: "own" }, [DEFAULT, model("oak"), model("elm")], true, 184, 640))
   })
 
   test("the start removed asks which card starts instead, and its lines go with it", async () => {
