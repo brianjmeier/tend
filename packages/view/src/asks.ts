@@ -39,6 +39,8 @@ const sendsOnPick = (ask: Ask): boolean => {
 
 const titleOf = (ask: Ask): string => (ask.askedBy === "program" ? ask.context : (ask.questions[0]?.question ?? ask.context))
 
+const whyOf = (ask: Ask): string | null => (ask.context === titleOf(ask) || ask.context.trim() === "" ? null : ask.context)
+
 const firstLine = (words: string): string => words.split("\n")[0] ?? ""
 
 const COUNTED = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
@@ -67,6 +69,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   at: ageOf(ask.raisedAt, now),
   title: titleOf(ask),
   line: askLineOf(ask),
+  why: whyOf(ask),
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
   dismiss: ask.askedBy === "program" ? { kind: "dismiss", ask: ask.id } : null,

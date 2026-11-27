@@ -164,6 +164,11 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
           <span className={cx(FACT, "flex-none")}>{ask.at}</span>
         </div>
         <p className="m-0 mt-1 text-ui font-medium text-ink">{ask.title}</p>
+        {ask.why === null ? null : (
+          <p data-ask-why="" className="m-0 mt-1 max-w-[72ch] whitespace-pre-line text-ui text-muted [overflow-wrap:anywhere]">
+            {ask.why}
+          </p>
+        )}
         {ask.questions.map((question, at) => (
           <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} onWords={write} />
         ))}
