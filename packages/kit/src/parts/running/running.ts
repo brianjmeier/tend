@@ -5,7 +5,7 @@ import { SIGNED } from "./running.signature"
 
 export const Running = part({
   name: "Running",
-  description: "Every role Tendies run as, each with how many Tendies run as it now, read live.",
+  description: "Each role the Tendies growing in this garden run as, with how many run as it now, read live.",
   props: z.object({ name: words }),
   controls: {},
   signed: SIGNED,

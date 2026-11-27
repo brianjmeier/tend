@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE } from "./fake"
 import { piecesOf, type Piece } from "./press"
-import { fillBoard, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
+import { fillBoard, gardenFactsOf, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
 import { boardOf, restingPose, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
@@ -176,16 +176,18 @@ describe("the board filled for Home", () => {
     expect(home.tendy).toEqual({ name: "juniper", palette: "home", role: null, facts: ["8 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: { kind: "tendy", tendy: JUNIPER }, canSpawn: true, automations: "off" })
   })
 
-  test("what always runs is every role and the Tendies wearing it", () => {
+  test("what runs here counts only the Tendies growing in this garden, by the roles they wear, and leaves out roles none of them wear", () => {
     const running = withRegions(boardOf(data, HOME)!, [regionAt("running", 3, "always-running", "garden.running")])
-    expect(viewOf(filled(onBoard(data, JUNIPER, running), HOME), "running", "running").items).toEqual([
-      { name: "Builder", line: "3 Tendies", tone: "plain" },
-      { name: "Fixer", line: "4 Tendies", tone: "plain" },
-      { name: "Plan", line: "1 Tendy", tone: "plain" },
-      { name: "Reviewer", line: "0 Tendies", tone: "plain" },
-      { name: "Safety reviewer", line: "2 Tendies", tone: "plain" },
-      { name: "Gardener", line: "1 Tendy", tone: "plain" },
+    expect(viewOf(filled(onBoard(data, JUNIPER, running), HOME), "running", "running").items).toEqual([{ name: "Builder", line: "2 Tendies", tone: "plain" }])
+    expect(gardenFactsOf(opened(MOSS), data, FIXTURE_NOW).running.items).toEqual([
+      { name: "Builder", line: "1 Tendy", tone: "plain" },
+      { name: "Fixer", line: "3 Tendies", tone: "plain" },
     ])
+    expect(gardenFactsOf(opened(FERN), data, FIXTURE_NOW).running.items).toEqual([
+      { name: "Fixer", line: "1 Tendy", tone: "plain" },
+      { name: "Safety reviewer", line: "1 Tendy", tone: "plain" },
+    ])
+    expect(gardenFactsOf(opened(TIDAL_WREN), data, FIXTURE_NOW).running.items).toEqual([])
   })
 })
 

@@ -6,6 +6,8 @@ import { drawn, Named } from "../drawing"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
+const NONE_HERE = "No Tendy grows in this garden."
+
 const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber" }
 
 const runningIn = (live: Live) => {
@@ -17,14 +19,18 @@ export const DrawnRunning = drawn(Running, ({ props }) => (
   <Reading find={runningIn} missing={NOT_HERE}>
     {(running) => (
       <Named name={props.name} level="h3" className="flex min-w-0 flex-col gap-1.5">
-        <ul className="m-0 flex list-none flex-wrap gap-x-8 gap-y-1 p-0">
-          {running.items.map((item) => (
-            <li key={item.name} className="flex min-w-0 items-baseline gap-2 text-ui">
-              <b className="font-medium text-ink">{item.name}</b>
-              <span className={TONE[item.tone]}>{item.line}</span>
-            </li>
-          ))}
-        </ul>
+        {running.items.length === 0 ? (
+          <p className="m-0 text-ui text-muted">{NONE_HERE}</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-wrap gap-x-8 gap-y-1 p-0">
+            {running.items.map((item) => (
+              <li key={item.name} className="flex min-w-0 items-baseline gap-2 text-ui">
+                <b className="font-medium text-ink">{item.name}</b>
+                <span className={TONE[item.tone]}>{item.line}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Named>
     )}
   </Reading>
