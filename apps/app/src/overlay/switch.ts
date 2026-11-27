@@ -1,6 +1,6 @@
 import type { Call } from "../../../../packages/client/src/index"
 import { SettingId } from "../../../../packages/protocol/src/index"
-import { keysOf, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, spelledKeys, type Keys, type Modifier } from "../../../../packages/protocol/src/overlay"
+import { keysOf, keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, spelledKeys, type Keys, type Modifier } from "../../../../packages/protocol/src/overlay"
 import { thrownWords } from "../../../../packages/world/src/index"
 import { noticeOf, outcomeOf } from "../outcome"
 import type { Shell } from "../shell-bridge"
@@ -18,6 +18,7 @@ export type OverlayEdge = OverlayKept & OverlayShell & { readonly onShown: (show
 
 export type OverlaySwitch = {
   readonly chosen: () => OverlayChoice
+  readonly refused: () => string | null
   readonly choose: (choice: OverlayChoice) => Promise<string | null>
   readonly watch: (changed: () => void) => () => void
 }
@@ -25,9 +26,7 @@ export type OverlaySwitch = {
 export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING)
 export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING)
 
-const DEFAULT_KEYS: Keys = keysOf(OVERLAY_KEYS_DEFAULT) ?? { modifiers: ["Control", "Option"], key: "Space" }
-
-const NOTHING_KEPT: OverlayChoice = { on: false, keys: DEFAULT_KEYS }
+const NOTHING_KEPT: OverlayChoice = { on: false, keys: OVERLAY_KEYS_DEFAULT }
 
 const MARKS: Readonly<Record<Modifier, string>> = { Control: "⌃", Option: "⌥", Shift: "⇧", Command: "⌘" }
 
@@ -64,7 +63,7 @@ export const overlayKept = (call: Call): OverlayKept => ({
     if (listed.kind !== "answer") return null
     const valueOf = (id: SettingId): unknown => listed.answer.find((one) => one.setting.id === id)?.setting.value
     const keys = valueOf(OVERLAY_KEYS)
-    return { on: valueOf(OVERLAY_ON) === "on", keys: (typeof keys === "string" ? keysOf(keys) : null) ?? DEFAULT_KEYS }
+    return { on: valueOf(OVERLAY_ON) === "on", keys: (typeof keys === "string" ? keysOf(keys) : null) ?? OVERLAY_KEYS_DEFAULT }
   },
   write: async (choice, was) => {
     const onRefused = choice.on === was.on ? null : noticeOf(await call("settings.writeHere", { id: OVERLAY_ON, path: [], value: choice.on ? "on" : "off" }))
@@ -85,27 +84,40 @@ export const overlayShellOf = (shell: Shell): OverlayShell => ({
 export const keptOverlay = async (edge: OverlayEdge): Promise<OverlaySwitch> => {
   const read = await edge.read()
   let chosen = read ?? NOTHING_KEPT
+  let refused: string | null = null
   const watchers = new Set<() => void>()
-  const become = (choice: OverlayChoice): void => {
-    chosen = choice
-    watchers.forEach((changed) => changed())
+  const told = (): void => watchers.forEach((changed) => changed())
+  const said = (words: string | null): string | null => {
+    refused = words
+    told()
+    return words
   }
-  if (read !== null) await edge.set(read)
+  const handed = async (choice: OverlayChoice): Promise<string | null> => {
+    const shellRefused = await edge.set(choice)
+    if (shellRefused !== null) {
+      await edge.set(chosen)
+      return shellRefused
+    }
+    const daemonRefused = await edge.write(choice, chosen)
+    if (daemonRefused !== null) {
+      await edge.set(chosen)
+      return daemonRefused
+    }
+    chosen = choice
+    return null
+  }
+  if (read !== null) refused = await edge.set(read)
   edge.onShown(() => {
-    void edge.read().then((again) => {
+    void edge.read().then(async (again) => {
       if (again === null || sameChoice(again, chosen)) return
-      become(again)
-      void edge.set(again)
+      chosen = again
+      said(await edge.set(again))
     })
   })
   return {
     chosen: () => chosen,
-    choose: async (choice) => {
-      const refused = await edge.write(choice, chosen)
-      if (refused !== null) return refused
-      become(choice)
-      return edge.set(choice)
-    },
+    refused: () => refused,
+    choose: async (choice) => said(keysRefusal(spelledKeys(choice.keys)) ?? (await handed(choice))),
     watch: (changed) => {
       watchers.add(changed)
       return () => {

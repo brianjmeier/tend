@@ -25,11 +25,8 @@ const useNextKeys = (listening: boolean, heard: (keys: Keys | null) => void): vo
 export function OverlaySettings({ overlay }: { readonly overlay: OverlaySwitch }) {
   const chosen = useSyncExternalStore(overlay.watch, overlay.chosen)
   const [listening, setListening] = useState(false)
-  const [refusal, setRefusal] = useState<string | null>(null)
-  const choose = (choice: Parameters<OverlaySwitch["choose"]>[0]): void => {
-    setRefusal(null)
-    void overlay.choose(choice).then(setRefusal)
-  }
+  const refusal = useSyncExternalStore(overlay.watch, overlay.refused)
+  const choose = (choice: Parameters<OverlaySwitch["choose"]>[0]): void => void overlay.choose(choice)
   useNextKeys(listening, (keys) => {
     setListening(false)
     if (keys !== null) choose({ ...chosen, keys })
