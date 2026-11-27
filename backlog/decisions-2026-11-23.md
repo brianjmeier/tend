@@ -1038,6 +1038,10 @@ in `kit-FIXES-REPORT.md`. Numbers in brackets are the review's findings.
 | FD-R6 | Tabs and split panes as one `Outlet()` the app fills | "acceptable" | The frame keeps one Outlet for the tabs and panes. |
 | FD-R7 | Settings as a description Tend ships | "before main" | Settings moves from React composed of kit drawings to a shipped description before the frame reaches main, as `render-PLAN.md` plans it (`/Users/brianmeier/dev/tend-worktrees/render-PLAN.md`). |
 | FD-R8 | Health, the archive and the Start sheet as descriptions Tend ships | "yes" | The same as Settings. |
+| FD-R9 | The sidebar logo: the design's sprout as the T of "Tend", or the sprout beside the word | "you can even TRY to make the leaf on the design, be the T in Tend", then "all 4 decisions are fine as your lean" | The sprout is the T; the word stays in the hand face. |
+| FD-R10 | Whether Moss, Bracken and Lichen stay among the names a Tendy can be given, though none is a tree, a flower or a herb | "all 4 decisions are fine as your lean" | They stay; Moss is one of the design's names. |
+| FD-R11 | What a person is told when Safety refuses a call | "all 4 decisions are fine as your lean" | A refusal raises an ask on the Tendy it blocked, answered with allow once, always allow or refuse, so it shows under Needs you and Next. Not built yet. |
+| FD-R12 | Where the databases Tendies hold are shown | "all 4 decisions are fine as your lean" | A Databases region on Home and on any garden that holds one: each database, who holds it and its state. Not built yet. |
 
 From the render layer plan (`render-PLAN.md`, "The owner's rulings"):
 
