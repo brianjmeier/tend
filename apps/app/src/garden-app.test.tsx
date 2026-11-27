@@ -883,6 +883,19 @@ describe("the garden shell on the daemon's data", () => {
     expect(strip()).toBeNull()
   })
 
+  test("a rename whose call fails before the daemon answers keeps the field open with what failed, and Enter sends it again", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.rename": () => { throw new Error("the socket closed") } } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Rename")
+    const box = within(gardenLine(MOSS)).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement
+    fireEvent.change(box, { target: { value: "Moss two" } })
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }))
+    await waitFor(() => expect(within(gardenLine(MOSS)).getByRole("alert").textContent).toBe("The name was not sent: the call failed before the daemon answered: the socket closed"))
+    expect(box.value).toBe("Moss two")
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }))
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "Moss two" }, { tendy: MOSS, name: "Moss two" }])
+  })
+
   test("Start over from a row's menu sends tendies.startOver at once, and a refusal shows in the strip", async () => {
     const { client } = mounted({})
     await waitFor(() => gardenLine(MOSS))
