@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { fieldsRefusal, kindRefusal, ProgramName, type Json } from "../../../../packages/protocol/src/index"
-import { LADDERS_LIST, laddersIn, readLadders, unlistedRefusal } from "./ladders"
+import { LADDERS_LIST, laddersIn, laddersRefusal, readLadders, unlistedRefusal } from "./ladders"
 
 const RUNG = { program: "stand-in", credential: { kind: "own" }, model: null, effort: null }
 const WHOLE = { name: "main", rungs: [RUNG], onWarning: "handOff", returnOnReset: false, onRefusal: { ...RUNG, credential: null, back: "stay" }, serves: ["rest"] }
@@ -26,6 +26,10 @@ describe("a kept ladder", () => {
   test("reads as its fallback map, every rule as chosen on its lines", () => {
     const read = readLadders([WHOLE])
     expect((read.kind === "read" ? read.maps.map((one) => [one.name, one.lines.map((line) => [line.on, line.back])]) : read) as unknown).toEqual([["main", [["content-refused", "stays"]]]])
+  })
+
+  test("is read but never written: a write takes maps only", () => {
+    expect([laddersRefusal([MAP, WHOLE]), laddersRefusal([MAP])]).toEqual(["fallback map 2 is written as a ladder: write a map, with its start, cards and lines", null])
   })
 
   test("is refused when a rule is not chosen: the warning, the return, or where a refusal route goes after", () => {

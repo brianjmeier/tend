@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { fallbackMapCodec, mapOfLadder, type FallbackMap, type KeptLadder, type Line } from "./fallbacks"
+import { chainOf, fallbackMapCodec, keptMapOf, mapOfLadder, type FallbackMap, type KeptLadder, type Line } from "./fallbacks"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId } from "./ids"
 import { pickedCredential, REST, type Picked, type PickedCredential } from "./picks"
 
@@ -139,5 +139,28 @@ describe("a kept fallback map", () => {
 
   test("with no card starts nowhere", () => {
     expect(why({ ...MAP, start: null, cards: [], lines: [] })).toBe("read")
+  })
+})
+
+describe("a chain of routes", () => {
+  test("is a map starting on the first, each going to the next on any refusal and coming back when it frees", () => {
+    const map = chainOf(LadderName.spelled("main"), [one, two], [REST])
+    expect([map.start, routes(map), map.lines]).toEqual([card("rung-1"), [["rung-1", one], ["rung-2", two]], [line("rung-1", "any-refusal", "rung-2", "whenFree")]])
+  })
+})
+
+describe("a kept item", () => {
+  const read = keptMapOf(pickedCredential, same)
+  const LADDER = { name: "main", rungs: [{ program: "pi", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
+
+  test("with rungs reads as its ladder's map, and one with cards reads as written", () => {
+    const ladderRead = read(LADDER)
+    expect(ladderRead.kind === "decoded" ? [ladderRead.value.start, ladderRead.value.cards.length, ladderRead.value.lines] : ladderRead).toEqual([card("rung-1"), 1, []])
+    expect(read({ name: "drawn", serves: [], start: null, cards: [], lines: [] }).kind).toBe("decoded")
+  })
+
+  test("that reads as neither is refused in the words of the shape it claims", () => {
+    expect(read({ ...LADDER, onWarning: "compact" })).toEqual({ kind: "refused", why: "value.onWarning is unknown" })
+    expect(read({ name: "drawn", serves: [], start: "a", cards: [], lines: [] })).toEqual({ kind: "refused", why: "value: it starts on a, a card this map does not have" })
   })
 })

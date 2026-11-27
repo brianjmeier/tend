@@ -121,21 +121,24 @@ describe("whether Home can answer", () => {
   const RUNG = { program: "claude-code", credential: { kind: "own" }, model: null, effort: null }
   const LADDER = { name: "agents", rungs: [RUNG], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
 
-  test("only with a program that is on and a ladder with a rung", () => {
-    expect([homeRuns([ON], [LADDER]), homeRuns([], [LADDER]), homeRuns([{ ...ON, on: false }], [LADDER]), homeRuns([ON], []), homeRuns([ON], [{ ...LADDER, rungs: [] }]), homeRuns(null, null)]).toEqual([true, false, false, false, false, false])
+  const MAP = { name: "drawn", serves: ["rest"], start: "a", cards: [{ id: "a", route: RUNG, at: { x: 0, y: 0 } }], lines: [] }
+
+  test("only with a program that is on and a ladder with a rung or a map with a card", () => {
+    expect([homeRuns([ON], [LADDER]), homeRuns([ON], [MAP]), homeRuns([], [LADDER]), homeRuns([{ ...ON, on: false }], [LADDER]), homeRuns([ON], []), homeRuns([ON], [{ ...LADDER, rungs: [] }]), homeRuns([ON], [{ ...MAP, start: null, cards: [] }]), homeRuns(null, null)]).toEqual([true, true, false, false, false, false, false, false])
   })
 
-  test("a program added where no ladder is kept brings one ladder that serves every role on that program, as it chooses, on the machine's own sign-in", () => {
-    expect(laddersFor([], "pi")).toEqual([{ name: "main", rungs: [{ program: "pi", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }])
+  test("a program added where no fallback map is kept brings the map main that serves every role on that program, as it chooses, on the machine's own sign-in", () => {
+    expect(laddersFor([], "pi")).toEqual([{ name: "main", serves: ["rest"], start: "rung-1", cards: [{ id: "rung-1", route: { program: "pi", credential: { kind: "own" }, model: null, effort: null }, at: { x: 0, y: 0 } }], lines: [] }])
     expect(laddersFor(null, "pi")).toEqual(laddersFor([], "pi"))
-    expect(laddersFor([LADDER], "pi")).toBeNull()
+    expect([laddersFor([LADDER], "pi"), laddersFor([MAP], "pi")]).toEqual([null, null])
   })
 
-  test("where no kept ladder has a rung, the ladder is added beside the ones kept, in place of an empty one of its name", () => {
+  test("where nothing kept has a card, main is added beside the ones kept, in place of an empty one of its name, a kept ladder written as its map", () => {
     const empty = { ...LADDER, rungs: [] }
+    const emptyMap = { name: "agents", serves: ["rest"], start: null, cards: [], lines: [] }
     const main = (laddersFor([], "pi") as readonly Json[])[0]!
-    expect(laddersFor([empty], "pi")).toEqual([empty, main])
-    expect(laddersFor([{ ...empty, name: "main" }, empty], "pi")).toEqual([empty, main])
+    expect(laddersFor([empty], "pi")).toEqual([emptyMap, main])
+    expect(laddersFor([{ ...empty, name: "main" }, empty], "pi")).toEqual([emptyMap, main])
   })
 })
 

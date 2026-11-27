@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, howSaid, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, howSaid, keptMapOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
@@ -120,7 +120,13 @@ const STAND_IN_PROGRAMS: Json = [
   { name: "stand-in-devbox", kind: "claude-code", machine: "devbox", executable: "/programs/stand-in", on: true },
 ]
 
-const STAND_IN_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+const asMap = (ladder: Json): Json => {
+  const read = keptMapOf(pickedCredential, (a, b) => JSON.stringify(a) === JSON.stringify(b))(ladder)
+  if (read.kind === "refused") throw new Error(read.why)
+  return read.value as unknown as Json
+}
+
+const STAND_IN_LADDERS: Json = [asMap({ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
 
 const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.release", "never", false], ["roles.carry", [], false], ["roles.board", [], false]] as const
 
@@ -942,8 +948,8 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   const SECOND = rung("second")
   const RESET_MS = 10 * 60_000
   const LADDERS: Json = [
-    { name: "agents", rungs: [FIRST, SECOND], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] },
-    { name: "solo", rungs: [FIRST], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [] },
+    asMap({ name: "agents", rungs: [FIRST, SECOND], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }),
+    asMap({ name: "solo", rungs: [FIRST], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [] }),
   ]
   const settings: ModelSettings = {
     fenceOf: () => ANYTHING,
@@ -1099,27 +1105,28 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     ])
   })
 
-  test("models.ladders refuses where typed: a value that is not a list, a ladder that does not read, two of one name, and a card naming a program not listed for the garden", async () => {
+  test("models.ladders refuses where typed: a value that is not a list, a ladder, a map that does not read, two of one name, and a card naming a program not listed for the garden", async () => {
     const daemon = await unprogrammed()
     const before = await write(daemon, "models.ladders", STAND_IN_LADDERS)
     const listed = await write(daemon, "programs", STAND_IN_PROGRAMS)
-    const ladder = (STAND_IN_LADDERS as readonly { readonly [key: string]: Json }[])[0]!
+    const map = (STAND_IN_LADDERS as readonly { readonly [key: string]: Json }[])[0]!
+    const cards = map["cards"] as readonly { readonly [key: string]: Json }[]
     const answers = [
       await write(daemon, "models.ladders", "stand-in"),
-      await write(daemon, "models.ladders", [{ ...ladder, rungs: "stand-in" }]),
-      await write(daemon, "models.ladders", [ladder, ladder]),
-      await write(daemon, "models.ladders", [{ ...ladder, rungs: [ownRung("stand-in"), ownRung("nowhere")] }]),
-      await write(daemon, "models.ladders", [{ ...ladder, onRefusal: { program: "nowhere", credential: { kind: "own" }, model: null, effort: null, back: "nextMessage" } }]),
+      await write(daemon, "models.ladders", [{ name: "stand-in", rungs: [ownRung("stand-in")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]),
+      await write(daemon, "models.ladders", [{ ...map, start: "nowhere" }]),
+      await write(daemon, "models.ladders", [map, map]),
+      await write(daemon, "models.ladders", [{ ...map, cards: [cards[0]!, { ...cards[1]!, route: ownRung("nowhere") }] }]),
       await write(daemon, "models.ladders", STAND_IN_LADDERS),
     ]
     await daemon.stop()
     expect([before, listed]).toEqual([["refused invalid", "models.ladders cannot take that value: the fallback map stand-in's card rung-1 names the program stand-in, which is not listed under Programs for this garden: list it there first"], ["done"]])
     expect(answers.map((one) => one.join(": "))).toEqual([
       "refused invalid: models.ladders cannot take that value: its list field cannot write it",
-      "refused invalid: models.ladders cannot take that value: fallback map 1 does not read: value.rungs must be an array",
+      "refused invalid: models.ladders cannot take that value: fallback map 1 is written as a ladder: write a map, with its start, cards and lines",
+      "refused invalid: models.ladders cannot take that value: fallback map 1 does not read: value: it starts on nowhere, a card this map does not have",
       "refused invalid: models.ladders cannot take that value: two fallback maps are named stand-in: give each its own name",
       "refused invalid: models.ladders cannot take that value: the fallback map stand-in's card rung-2 names the program nowhere, which is not listed under Programs for this garden: list it there first",
-      "refused invalid: models.ladders cannot take that value: the fallback map stand-in's card refusal-1 names the program nowhere, which is not listed under Programs for this garden: list it there first",
       "done",
     ])
   })
@@ -1271,7 +1278,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
   const STAND_IN = ProgramName.spelled("stand-in")
   const PLAIN: Route = { program: STAND_IN, credential: { kind: "home", name: CredentialName.spelled("first") }, model: null, effort: null }
   const MODELED: Route = { program: STAND_IN, credential: { kind: "home", name: CredentialName.spelled("work") }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }
-  const MODELED_LADDERS: Json = [{ name: "agents", rungs: [PLAIN, MODELED], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }]
+  const MODELED_LADDERS: Json = [asMap({ name: "agents", rungs: [PLAIN, MODELED], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] })]
   const modeled: ModelSettings = {
     fenceOf: () => ANYTHING,
     credentials: () => [PLAIN, MODELED].map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] })),
