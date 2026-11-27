@@ -22,6 +22,7 @@ import {
   sameTab,
   split,
   splitWith,
+  steppedTo,
   tabKey,
   tabsOf,
   tabStepped,
@@ -53,6 +54,28 @@ const always = () => true
 const ratios = (workspace: Workspace): number[] => (workspace.panes.kind === "split" ? workspace.panes.children.map((child) => child.ratio) : [])
 
 const twoPanes = (): Workspace => splitDone(split(opened(opened(workspaceOf([HOME], HOME), MOSS), FERN), "right", ROOMY))
+
+describe("stepping into a garden", () => {
+  test("replaces the garden in view in its own tab, Home included, and stepping back out puts Home in the same tab", () => {
+    const into = steppedTo(workspaceOf([HOME], HOME), MOSS)
+    expect([shown(into), focus(into)]).toEqual([[["tendy:moss"]], "tendy:moss"])
+    const deeper = steppedTo(into, REED)
+    expect(shown(deeper)).toEqual([["tendy:reed"]])
+    expect(shown(steppedTo(deeper, HOME))).toEqual([["home"]])
+  })
+
+  test("a garden already in a tab is shown there, not doubled, and in a split it replaces only the focused pane's garden", () => {
+    const two = opened(workspaceOf([HOME], HOME), MOSS)
+    expect([shown(steppedTo(two, HOME)), focus(steppedTo(two, HOME))]).toEqual([[["home", "tendy:moss"]], "home"])
+    const panes = twoPanes()
+    expect(shown(steppedTo(panes, REED))).toEqual([["home", "tendy:moss", "tendy:fern"], ["tendy:reed"]])
+  })
+
+  test("with Settings in view a garden opens in a tab of its own, as before", () => {
+    const settings = opened(workspaceOf([HOME], HOME), SETTINGS)
+    expect(shown(steppedTo(settings, MOSS))).toEqual([["home", "settings", "tendy:moss"]])
+  })
+})
 
 describe("tabs", () => {
   test("open adds a tab once and shows it; opening it again only shows it", () => {

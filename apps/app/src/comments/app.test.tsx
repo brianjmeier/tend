@@ -134,17 +134,17 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     expect(sent("comments.reply")).toEqual([{ thread: "th-sent", body: "Thanks." }])
   })
 
-  test("drafts survive a change of tab and a lost connection, and nothing is sent", async () => {
+  test("drafts survive stepping out and back and a lost connection, and nothing is sent", async () => {
     const { client, sent } = mounted()
     await openOtter()
     fireEvent.click(within(canvas()).getByRole("button", { name: "Comment" }))
     fireEvent.click(within(canvas()).getByRole("button", { name: "The page as a whole" }))
     keyed("Kept for later.", "Comment")
-    fireEvent.click(within(document.body).getByRole("tab", { name: "Home" }))
+    fireEvent.click(within(within(document.body).getByRole("navigation", { name: "Where you are" })).getByRole("button", { name: "Home" }))
     await waitFor(() => expect(canvas()).toBeNull())
     client.reaches(false)
     await act(async () => client.breaks("the daemon ended the data stream"))
-    fireEvent.click(within(document.body).getByRole("tab", { name: "dusk otter" }))
+    fireEvent.click(await waitFor(() => document.querySelector(`[data-garden="${OTTER}"]`) as HTMLElement))
     await waitFor(() => expect(draftWords()).toEqual(["Kept for later."]))
     expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment not sent")).toBeDefined()
     expect(sent("comments.send")).toEqual([])

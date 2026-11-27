@@ -65,7 +65,7 @@ const shell = (tabs: readonly OpenTab[], active: Subject, world: World) => {
 }
 
 const tabNames = (): string[] => [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent!.trim())
-const selected = (): string => document.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()
+const selected = (): string => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim() ?? document.querySelector("[data-pane]")!.getAttribute("aria-label")!
 const boardShown = (name: string): HTMLElement => within(document.body).getByRole("tabpanel", { name })
 
 describe("the garden shell", () => {
@@ -92,15 +92,15 @@ describe("the garden shell", () => {
     for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Start a Tendy$/]) expect(view.queryByRole("button", { name: doubled })).toBeNull()
   })
 
-  test("pressing a Tendy's row on Home opens its garden in a tab; pressing it again goes back to that tab, not a second one", () => {
+  test("pressing a Tendy's row on Home steps into its garden in place, with no strip; with its tab already open it goes back to that tab, not a second one", () => {
     const { view } = shell([], { kind: "home" }, SAMPLE)
 
     fireEvent.click(view.getByRole("button", { name: "Open Billing rewrite" }))
-    expect(tabNames()).toEqual(["Home", "Billing rewrite"])
-    expect(selected()).toBe("Billing rewrite")
+    expect([tabNames(), selected()]).toEqual([[], "Billing rewrite"])
     expect(within(boardShown("Billing rewrite")).getByRole("heading", { name: "Billing rewrite" })).toBeDefined()
+    cleanup()
 
-    fireEvent.click(view.getByRole("tab", { name: /Home/ }))
+    shell([BILLING_TAB], { kind: "home" }, SAMPLE)
     expect(boardShown("Home")).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Open Billing rewrite" }))
     expect(tabNames()).toEqual(["Home", "Billing rewrite"])
@@ -108,7 +108,7 @@ describe("the garden shell", () => {
   })
 
   test("the gardens list keeps its place across tabs: a garden folded stays folded, and the garden you were last in is marked until its tab closes, on its own line or on the folded garden that holds it", () => {
-    const { view } = shell([], { kind: "home" }, STARTER_HOME)
+    const { view } = shell([{ kind: "tendy", tendy: TendyId.spelled("dusk-otter") }], { kind: "home" }, STARTER_HOME)
     const line = (id: string) => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement | null
     const marked = () => [...document.querySelectorAll('[data-region="gardens"] [aria-current="true"]')].map((each) => each.getAttribute("data-garden"))
 
@@ -130,11 +130,11 @@ describe("the garden shell", () => {
     expect(marked()).toEqual([])
   })
 
-  test("pressing a Tendy's row opens that Tendy's garden in a tab", () => {
+  test("pressing a Tendy's row opens that Tendy's garden in place of the garden in view", () => {
     shell([BILLING_TAB], BILLING_TAB, SAMPLE)
 
     fireEvent.click(document.querySelector(`[data-region="tendies"] [data-tendy-mark="${DUSK_OTTER}"]`)!)
-    expect(tabNames()).toEqual(["Home", "Billing rewrite", "dusk-otter"])
+    expect(tabNames()).toEqual(["Home", "dusk-otter"])
     expect(selected()).toBe("dusk-otter")
     expect(within(boardShown("dusk-otter")).getByRole("heading", { name: "dusk-otter" })).toBeDefined()
   })

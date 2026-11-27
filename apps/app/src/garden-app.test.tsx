@@ -424,7 +424,7 @@ describe("the palette", () => {
     await act(async () => client.breaks("the daemon ended the data stream"))
     await act(async () => fireEvent.click(await body().findByRole("button", { name: "Try now" })))
     await waitFor(() => expect(lostLine()).toBeNull())
-    expect(body().getByRole("tab", { name: "fern" }).getAttribute("aria-selected")).toBe("true")
+    expect(selected()).toBe("fern")
     await act(async () => commandK())
     expect(labels()[0]).toEqual(["Recent", ["fern"]])
   })
@@ -486,14 +486,14 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(region("canvas")).getByRole("button", { name: /Copy/ })).toBeDefined()
   })
 
-  test("a draft is kept per Tendy while the page is open: it survives going to another board and back, and nothing is sent", async () => {
+  test("a draft is kept per Tendy while the page is open: it survives stepping out to Home and back, and nothing is sent", async () => {
     const { client } = mounted({})
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     fireEvent.change(await within(region("conversation")).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
-    fireEvent.click(body().getByRole("tab", { name: "Home" }))
+    fireEvent.click(within(body().getByRole("navigation", { name: "Where you are" })).getByRole("button", { name: "Home" }))
     await waitFor(() => expect(selected()).toBe("Home"))
     expect(document.querySelector('[data-region="conversation"]')).toBeNull()
-    fireEvent.click(body().getByRole("tab", { name: "moss" }))
+    fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     const box = (await within(region("conversation")).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
     expect(box.value).toBe("half a thought")
     expect(callsTo(client, "tendies.say")).toEqual([])
@@ -1346,17 +1346,17 @@ describe("the garden shell on the daemon's data", () => {
       expect(within(lostLine()!).getByRole("status").textContent).toBe(LOST_WORDS)
     })
 
-    test("the open tab stays open through the loss and after the daemon is back, with no press", async () => {
+    test("the garden in view stays in view through the loss and after the daemon is back, with no press", async () => {
       const { client, clock } = mounted({})
       await waitFor(() => gardenLine(MOSS))
       fireEvent.click(gardenLine(MOSS))
       client.reaches(false)
       await act(async () => client.breaks("the daemon ended the data stream"))
-      expect(body().getByRole("tab", { name: "moss" }).getAttribute("aria-selected")).toBe("true")
+      expect(selected()).toBe("moss")
       client.reaches(true)
       await waited(clock, 1_000)
       await waitFor(() => expect(lostLine()).toBeNull())
-      expect(body().getByRole("tab", { name: "moss" }).getAttribute("aria-selected")).toBe("true")
+      expect(selected()).toBe("moss")
     })
 
     test("a draft typed before the loss is in its box while the line shows and after the daemon is back", async () => {
@@ -1989,6 +1989,14 @@ describe("the design's keys", () => {
     await pressed("Escape", box)
     await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
     expect(body().queryByRole("dialog", { name: "Talking to moss" })).not.toBeNull()
+  })
+
+  test("stepping into a garden from the tree replaces Home in place, so no tab strip is drawn, and Out steps back to Home in the same place", async () => {
+    mounted({ script: NO_TRANSCRIPT })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "fern" }))
+    expect([selected(), frameOf().querySelector('[role="tablist"]')]).toEqual(["fern", null])
+    fireEvent.click(within(frameOf()).getByRole("button", { name: "Out" }))
+    expect([selected(), frameOf().querySelector('[role="tablist"]')]).toEqual(["Home", null])
   })
 
   test("with nothing running, Esc in the garden puts talk away first and steps out to the garden around after", async () => {

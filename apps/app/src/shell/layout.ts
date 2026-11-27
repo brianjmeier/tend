@@ -116,6 +116,15 @@ export const opened = (workspace: Workspace, tab: Subject): Workspace => {
   return openedIn(workspace, here.id, tab, null)
 }
 
+const isGarden = (tab: Subject): boolean => tab.kind === "home" || tab.kind === "tendy"
+
+export const steppedTo = (workspace: Workspace, tab: Subject): Workspace => {
+  const here = focusedLeaf(workspace)
+  const elsewhere = leaves(workspace.panes).some((leaf) => holds(leaf, tab))
+  if (elsewhere || !isGarden(tab) || !isGarden(here.active)) return opened(workspace, tab)
+  return editing(workspace, (leaf) => (leaf.id === here.id ? visit({ ...leaf, tabs: leaf.tabs.map((each) => (sameTab(each, leaf.active) ? tab : each)) }, tab) : leaf), here.id)
+}
+
 export const openedIn = (workspace: Workspace, id: PaneId, tab: Subject, before: Subject | null): Workspace =>
   editing(workspace, (leaf) => (leaf.id === id ? placed(leaf, tab, before) : leaf), id)
 

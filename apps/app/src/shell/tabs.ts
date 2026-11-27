@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import type { IconName } from "../kit/icons"
 import type { Layout } from "../screen/screen"
-import { closedEverywhere, focusedLeaf, HOME, opened, pruned, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
+import { closedEverywhere, focusedLeaf, HOME, pruned, steppedTo, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
 import { startedIn } from "./shown"
 import { tabOffered, type Offered } from "../../../../packages/view/src/offered"
 
@@ -100,7 +100,7 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
     return TAB_LABEL[tab.kind]
   }
   const change = (edit: (workspace: Workspace) => Workspace): void => setWorkspace(edit)
-  const open = (tab: Subject): void => change((held) => opened(held, tab))
+  const open = (tab: Subject): void => change((held) => steppedTo(held, tab))
   return {
     tabs: { workspace, active: focusedLeaf(workspace).active, seen, labelOf },
     change,

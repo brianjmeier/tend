@@ -80,6 +80,8 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
   return { view, client, outside }
 }
 
+const withTabs = (...tabs: readonly Subject[]): string => workspaceText(opened(tabs.reduce(opened, workspaceOf([HOME], HOME)), HOME))
+
 const body = () => within(document.body)
 const panes = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-pane]")]
 const shownIn = (pane: HTMLElement): string => pane.getAttribute("aria-label")!
@@ -94,7 +96,7 @@ const calls = (client: ReturnType<typeof fakeClient>, name: string) => client.ca
 
 describe("every key of the table, answered in the app", () => {
   test("⌘\\ splits right and ⌘⇧\\ splits down; ⌘1 and ⌘2 focus a pane by number; ⌘W closes the focused tab and then the pane it emptied", async () => {
-    mounted(null)
+    mounted(withTabs(MOSS_TAB))
     await ready()
     fireEvent.click(gardenLine(MOSS))
     await press(document.body, cmd("\\"))
@@ -115,7 +117,7 @@ describe("every key of the table, answered in the app", () => {
   })
 
   test("⌘⇧] and ⌘⇧[ step through the focused pane's tabs; ⌘[ and ⌘] walk back and forward", async () => {
-    mounted(null)
+    mounted(withTabs(MOSS_TAB, FERN_TAB))
     await ready()
     fireEvent.click(gardenLine(MOSS))
     fireEvent.click(body().getByRole("tab", { name: /Home/ }))
@@ -276,7 +278,7 @@ describe("one table, read three times", () => {
     expect(ran).toEqual([JSON.stringify({ kind: "composer", command: { kind: "effort", delta: 1 } })])
   })
 
-  test("a Tendy's row in the palette opens beside on ⌘↵ and here on ↵", async () => {
+  test("a Tendy's row in the palette opens beside on ⌘↵ and on ↵ in place of the garden in view", async () => {
     mounted(null)
     await ready()
     await press(document.body, cmd("k"))
@@ -288,7 +290,7 @@ describe("one table, read three times", () => {
     const again = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
     await act(async () => void fireEvent.change(again, { target: { value: "moss" } }))
     await key(again, "Enter")
-    expect(panes().map(tabsIn)).toEqual([["Home"], ["fern", "moss"]])
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["moss"]])
   })
 })
 
@@ -365,6 +367,9 @@ describe("a tab's menu", () => {
     mounted(null)
     await ready()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
+    cleanup()
+    mounted(withTabs(MOSS_TAB))
+    await ready()
     fireEvent.click(gardenLine(MOSS))
     const menu = await menuOf(tabNamed(panes()[0]!, "moss"))
     expect(offRows(menu)).toEqual(["Close others", "Close to the right"])
@@ -373,7 +378,7 @@ describe("a tab's menu", () => {
   })
 
   test("Close all in one of two panes closes that pane, carrying Home to the one left", async () => {
-    mounted(null)
+    mounted(withTabs(MOSS_TAB))
     await ready()
     fireEvent.click(gardenLine(MOSS))
     await press(document.body, cmd("\\"))
@@ -388,7 +393,7 @@ describe("a tab's menu", () => {
 
 describe("a board in a window of its own", () => {
   test("the pane's window press opens its board through the port, titled by the tab; a refusal says why", async () => {
-    const { outside } = mounted(null, "The browser refused to open the window.")
+    const { outside } = mounted(withTabs(MOSS_TAB), "The browser refused to open the window.")
     await ready()
     fireEvent.click(gardenLine(MOSS))
     fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
@@ -399,7 +404,7 @@ describe("a board in a window of its own", () => {
   })
 
   test("once its window has opened, the tab leaves the pane it came from; Home's tab stays, and with the strip gone the jump's Open in its own window does the same", async () => {
-    const { outside } = mounted(null)
+    const { outside } = mounted(withTabs(MOSS_TAB))
     await ready()
     fireEvent.click(gardenLine(MOSS))
     fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
@@ -505,7 +510,7 @@ describe("dragging a tab or a row into a pane", () => {
     test(`a tab dropped on the ${edge} edge splits the pane there, washing that half while it is held`, async () => {
       const restore = laidOut(onePaneGeometry)
       try {
-        mounted(null)
+        mounted(withTabs(MOSS_TAB, FERN_TAB))
         await ready()
         fireEvent.click(gardenLine(MOSS))
         fireEvent.click(body().getByRole("tab", { name: /Home/ }))
@@ -525,7 +530,7 @@ describe("dragging a tab or a row into a pane", () => {
   test("a tab dropped in the middle of its own pane stays; a row from the tree dropped in the middle opens there", async () => {
     const restore = laidOut(onePaneGeometry)
     try {
-      mounted(null)
+      mounted(withTabs(MOSS_TAB))
       await ready()
       fireEvent.click(gardenLine(MOSS))
       fireEvent.click(body().getByRole("tab", { name: /Home/ }))
@@ -579,7 +584,7 @@ describe("dragging a tab or a row into a pane", () => {
   test("a pane's only tab never splits its own pane: every edge of it reads as dropping it back", async () => {
     const restore = laidOut(twoPaneGeometry)
     try {
-      mounted(null)
+      mounted(withTabs(MOSS_TAB))
       await ready()
       fireEvent.click(gardenLine(MOSS))
       await press(document.body, cmd("\\"))
@@ -612,7 +617,7 @@ describe("dragging a tab or a row into a pane", () => {
   test("a tab let go outside the window opens its board in a window of its own and leaves the main window", async () => {
     const restore = laidOut(onePaneGeometry)
     try {
-      const { outside } = mounted(null)
+      const { outside } = mounted(withTabs(MOSS_TAB))
       await ready()
       fireEvent.click(gardenLine(MOSS))
       await drag(body().getByRole("tab", { name: /moss/ }), { x: 500, y: 400 })
@@ -627,7 +632,7 @@ describe("dragging a tab or a row into a pane", () => {
   test("Escape lets go of a drag without dropping it", async () => {
     const restore = laidOut(onePaneGeometry)
     try {
-      mounted(null)
+      mounted(withTabs(MOSS_TAB))
       await ready()
       fireEvent.click(gardenLine(MOSS))
       await drag(body().getByRole("tab", { name: /moss/ }), { x: 990, y: 400 })
