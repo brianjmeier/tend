@@ -3,7 +3,7 @@ import { REPOSITORY } from "../../../packages/protocol/src/index"
 import { openFieldsOf, type OpenFields, type PressShown } from "../../../packages/view/src/index"
 import type { Answer } from "../../../packages/protocol/src/index"
 import type { Answering, CommentAnswer, PressAnswer, RepositoryAnswer, TellAnswer } from "./descriptions/acts"
-import { folderAnswerOf } from "./kit/folder-picker"
+import { foldersListed } from "./kit/folder-picker"
 import { outcomeOf } from "./outcome"
 
 const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
@@ -57,7 +57,7 @@ export const answersOn = (call: Call): Answering => ({
   readFields: ({ on, press }) => asked(() => call("boards.fields", { board: on.board, tool: press.tool }), (read) => fieldsOf(press, read), (why) => ({ kind: "unread", words: unreadWords(press.tool, `${FAILED}: ${why}`) })),
   tellBoard: ({ on, words }) => asked(() => call("boards.tell", { board: on.board, region: on.region, words }), (called) => tellAnswerOf(called, words), (why) => ({ kind: "refused", why: `The page's words failed before the daemon answered: ${why}` })),
   setRepository: ({ garden, value }) => asked(() => call("settings.write", { tendy: garden, id: REPOSITORY, path: [], value }), repositoryAnswerOf, (why) => ({ kind: "refused", why: `The repository was not set: ${FAILED}: ${why}` })),
-  browseFolders: ({ garden, at }) => asked(() => call("folders.list", { on: { kind: "garden", garden }, at }), (called) => folderAnswerOf(at, called), (why) => ({ kind: "refused", at, why: `The folders ${at === null ? "here" : `in ${at}`} could not be listed: ${FAILED}: ${why}` })),
+  browseFolders: ({ garden, at }) => foldersListed(call, { kind: "garden", garden }, at),
   replyComment: ({ thread, body }) => asked(() => call("comments.reply", { thread, body }), commentAnswerOf, (why) => ({ kind: "refused", why: `The reply was not sent: ${FAILED}: ${why}` })),
   resolveComment: ({ thread, resolved }) => asked(() => call("comments.resolve", { thread, resolved }), commentAnswerOf, (why) => ({ kind: "refused", why: `The thread was not ${resolved ? "resolved" : "reopened"}: ${FAILED}: ${why}` })),
 })

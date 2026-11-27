@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Call, Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { folderPathOf, type FolderListing, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { folderPathOf, type FolderListing, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "./icons"
 import { IconButton, Kbd, Press } from "./primitives"
@@ -10,20 +10,30 @@ import { outcomeOf } from "../outcome"
 
 export type Browse = (at: string | null) => Promise<FolderAnswer>
 
-export const folderAnswerOf = (at: string | null, called: FolderListing | Refused | Waits): FolderAnswer => {
+const folderAnswerOf = (at: string | null, called: FolderListing | Refused | Waits): FolderAnswer => {
   const outcome = outcomeOf(called)
   return outcome.kind === "answer" ? { kind: "read", listing: outcome.answer } : { kind: "refused", at, why: outcome.why }
 }
+
+const FAILED = "the call failed before the daemon answered"
+
+const thrownWhy = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+export const foldersListed = (call: Call, on: FoldersAsked["on"], at: string | null): Promise<FolderAnswer> =>
+  new Promise<FolderListing | Refused | Waits>((resolve) => resolve(call("folders.list", { on, at }))).then(
+    (called) => folderAnswerOf(at, called),
+    (error: unknown): FolderAnswer => ({ kind: "refused", at, why: `The folders ${at === null ? "here" : `in ${at}`} could not be listed: ${FAILED}: ${thrownWhy(error)}` }),
+  )
 
 export type FolderPlace = { readonly kind: "none" } | { readonly kind: "on"; readonly where: string; readonly browse: Browse }
 
 export const FOLDERS_NOWHERE: FolderPlace = { kind: "none" }
 
-export const foldersOnMachine = (client: Client, machine: string, where: string): FolderPlace => ({ kind: "on", where, browse: (at) => client.call("folders.list", { on: { kind: "machine", machine }, at }).then((called) => folderAnswerOf(at, called)) })
+export const foldersOnMachine = (client: Client, machine: string, where: string): FoldersOn => ({ kind: "on", where, browse: (at) => foldersListed(client.call, { kind: "machine", machine }, at) })
 
 export type FoldersOn = Extract<FolderPlace, { readonly kind: "on" }>
 
-export const foldersOfGarden = (call: Call, garden: TendyId, where: string): FoldersOn => ({ kind: "on", where, browse: (at) => call("folders.list", { on: { kind: "garden", garden }, at }).then((called) => folderAnswerOf(at, called)) })
+export const foldersOfGarden = (call: Call, garden: TendyId, where: string): FoldersOn => ({ kind: "on", where, browse: (at) => foldersListed(call, { kind: "garden", garden }, at) })
 
 const useFolderRead = (browse: Browse, at: string | null): FolderRead => {
   const [read, setRead] = useState<FolderRead>({ kind: "reading", at })
