@@ -1,10 +1,11 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import type { Done, Pressed } from "../../description"
-import { drawnPressing } from "../seen"
+import { Description, type Done, type Pressed } from "../../description"
+import { IN_THE_WINDOW, OverlaysIn } from "../../place"
+import { drawnPressing, Timed } from "../seen"
 
 afterEach(cleanup)
 
@@ -23,4 +24,27 @@ test("a TextField hands on what was typed when you leave it, and only when it ch
   fireEvent.keyDown(box, { key: "Enter" })
   fireEvent.blur(box)
   expect(heard).toEqual([["account", { kind: "set", value: "shop-two" }]])
+})
+
+test("a value the Tendy took and then put back can be typed and handed on again", () => {
+  const { heard, onDo } = told()
+  const tree = (value: string) => (
+    <OverlaysIn place={IN_THE_WINDOW}>
+      <Description text={`root = Stack("stack", [TextField("Account name", "${value}", @Do("account"))])`} onDo={onDo} />
+    </OverlaysIn>
+  )
+  const view = render(tree("shop-team"), { wrapper: Timed })
+  const box = () => view.getByRole("textbox", { name: "Account name" }) as HTMLInputElement
+  fireEvent.change(box(), { target: { value: "shop-two" } })
+  fireEvent.keyDown(box(), { key: "Enter" })
+  view.rerender(tree("shop-two"))
+  view.rerender(tree("shop-team"))
+  expect(box().value).toBe("shop-team")
+  fireEvent.change(box(), { target: { value: "shop-two" } })
+  fireEvent.keyDown(box(), { key: "Enter" })
+  fireEvent.blur(box())
+  expect(heard).toEqual([
+    ["account", { kind: "set", value: "shop-two" }],
+    ["account", { kind: "set", value: "shop-two" }],
+  ])
 })
