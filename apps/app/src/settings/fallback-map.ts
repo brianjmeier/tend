@@ -4,9 +4,9 @@ export type ShownMap = FallbackMap<PickedCredential>
 
 export type ShownCard = Card<PickedCredential>
 
-export const CARD_WIDTH = 176
+export const CARD_WIDTH = 160
 export const CARD_HEIGHT = 104
-export const KEPT_WIDTH = 560
+export const KEPT_WIDTH = 528
 export const ACROSS = 3
 
 export const mapOfItem = keptMapOf(pickedCredential, samePicked)

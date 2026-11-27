@@ -61,16 +61,16 @@ function CardFace({ map, card, seen }: { readonly map: ShownMap; readonly card: 
   const refused = [...unlistedWords(card.route, seen.picks), ...missingAccounts(card.route, seen.held, seen.machines)]
   return (
     <span className="flex min-w-0 flex-col items-start gap-[2px] text-left">
-      <span className="flex w-full items-center gap-1 text-ui font-medium text-ink">
+      <span className="flex w-full items-center gap-1 pr-3 text-ui font-medium text-ink">
         <ProgramMark kind={kindIn(entries, card.route.program)} size={14} />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{card.route.program}</span>
-        {map.start === card.id ? (
-          <span data-starts="" className="flex flex-none items-center gap-[2px] text-meta text-muted">
-            <Icon name="play" size={10} />
-            Starts here
-          </span>
-        ) : null}
       </span>
+      {map.start === card.id ? (
+        <span data-starts="" className="flex items-center gap-[2px] text-meta text-muted">
+          <Icon name="play" size={10} />
+          Starts here
+        </span>
+      ) : null}
       <span className="text-meta text-muted [overflow-wrap:anywhere]">{accountWords(card.route.credential)}</span>
       <span className="text-meta text-ink [overflow-wrap:anywhere]">{modelWords(card.route, entries)}</span>
       {refused.map((words) => (
@@ -149,6 +149,15 @@ const drawnLine = (map: ShownMap, at: number, width: number): Drawn | null => {
     return { path: `M ${right} ${a.y - 12} C ${right + 36} ${a.y - 24}, ${right + 36} ${a.y + 24}, ${right} ${a.y + 12}`, label: { x: right + 28, y: a.y } }
   }
   const b = centre(shownPlace(to.at, width))
+  const reversed = map.lines.some((one) => one.from === line.to && one.to === line.from && map.lines.indexOf(one) < at)
+  if (Math.abs(a.y - b.y) < 1) {
+    const side = reversed ? -1 : 1
+    const edge = (CARD_HEIGHT / 2) * side
+    const control = { x: (a.x + b.x) / 2, y: a.y + edge + 56 * side }
+    const start = { x: a.x + Math.sign(b.x - a.x) * 24, y: a.y + edge }
+    const end = { x: b.x - Math.sign(b.x - a.x) * 24, y: b.y + edge }
+    return { path: `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`, label: { x: control.x, y: 0.5 * start.y + 0.5 * control.y } }
+  }
   const pair = map.lines.flatMap((one, index) => (one.from === line.from && one.to === line.to ? [index] : []))
   const reverse = map.lines.some((one) => one.from === line.to && one.to === line.from)
   const climbs = Math.abs(a.x - b.x) < 1 && b.y < a.y
@@ -161,7 +170,35 @@ const drawnLine = (map: ShownMap, at: number, width: number): Drawn | null => {
   return { path: `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`, label: { x: 0.25 * start.x + 0.5 * control.x + 0.25 * end.x, y: 0.25 * start.y + 0.5 * control.y + 0.25 * end.y } }
 }
 
-const LABEL = "max-w-[140px] rounded-[8px] border border-line bg-paper px-[6px] py-[2px] text-center text-fact text-ink [overflow-wrap:anywhere]"
+const LABEL_MOST = 140
+const CHAR = 6.4
+const LABEL_LINE = 15
+
+type Spot = { readonly at: number; readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+
+const linesIn = (words: string, width: number): number => Math.max(1, Math.ceil((words.length * CHAR) / (width - 14)))
+
+const spread = (map: ShownMap, drawn: readonly (Drawn | null)[], wide: number): readonly Spot[] => {
+  const spots: Spot[] = []
+  const boxes = map.cards.map((card) => shownPlace(card.at, wide))
+  const shown = drawn.flatMap((one, at) => (one === null ? [] : [{ at, one }]))
+  for (const { at, one } of shown) {
+    const words = [conditionWords(map, at), cameWords(lineAt(map, at).back)]
+    const width = Math.min(LABEL_MOST, Math.max(...words.map((line) => line.length)) * CHAR + 14)
+    const height = 6 + LABEL_LINE * words.reduce((sum, line) => sum + linesIn(line, width), 0)
+    const clear = (x: number, y: number): boolean => x - width / 2 >= 0 && x + width / 2 <= wide && !spots.some((other) => Math.abs(other.x - x) < (other.width + width) / 2 + 4 && Math.abs(other.y - y) < (other.height + height) / 2 + 2)
+    const offCards = (x: number, y: number): boolean => !boxes.some((box) => x + width / 2 > box.x && x - width / 2 < box.x + CARD_WIDTH && y + height / 2 > box.y && y - height / 2 < box.y + CARD_HEIGHT)
+    const free = (x: number, y: number): boolean => clear(x, y) && offCards(x, y)
+    const steps = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].flatMap((across) => [0, 1, -1, 2, -2, 3, -3].map((down) => ({ x: one.label.x + across * (width / 4 + 4), y: one.label.y + down * (height / 2 + 4) })))
+    const inside = { x: Math.min(Math.max(one.label.x, width / 2), Math.max(width / 2, wide - width / 2)), y: one.label.y }
+    const near = steps.filter((step) => Math.hypot(step.x - one.label.x, step.y - one.label.y) <= 48)
+    const place = near.find((step) => free(step.x, step.y)) ?? near.find((step) => clear(step.x, step.y)) ?? steps.find((step) => free(step.x, step.y)) ?? steps.find((step) => clear(step.x, step.y)) ?? inside
+    spots.push({ at, x: place.x, y: place.y, width, height })
+  }
+  return spots
+}
+
+const LABEL = "w-full rounded-[8px] border border-line bg-paper px-[6px] py-[2px] text-center text-fact text-ink [overflow-wrap:anywhere]"
 
 const conditionWords = (map: ShownMap, at: number): string => {
   const rank = rankOf(map, at)
@@ -285,7 +322,7 @@ function MapCanvas({ map, width, seen, acts }: { readonly map: ShownMap; readonl
     window.addEventListener("pointerup", land)
   }
   return (
-    <div ref={setFrame} data-canvas="" role="group" aria-label={`Fallback map ${map.name}`} className="relative" style={{ height }}>
+    <div ref={setFrame} data-canvas="" role="group" aria-label={`Fallback map ${map.name}`} className="relative select-none" style={{ height }}>
       <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-muted" width="100%" height={height}>
         <defs>
           <marker id={marker} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
@@ -298,7 +335,7 @@ function MapCanvas({ map, width, seen, acts }: { readonly map: ShownMap; readonl
       {cardsInOrder(map).map((card) => {
         const at = held !== null && held.card.id === card.id ? held.at : shownPlace(card.at, width)
         return (
-          <div key={card.id} data-card-at={card.id} className="absolute" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
+          <div key={card.id} data-card-at={card.id} className="absolute [&>button]:min-h-[104px] [&>div]:min-h-[104px]" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
             {moving !== null && moving.card.id === card.id ? (
               <MovingCard
                 map={map}
@@ -315,7 +352,7 @@ function MapCanvas({ map, width, seen, acts }: { readonly map: ShownMap; readonl
             )}
             {canvasActs === null ? null : (
               <>
-                <span data-grip="" aria-hidden="true" className="absolute right-1 top-1 cursor-grab touch-none rounded-press p-[2px] text-faint hover:bg-hover" onPointerDown={(event) => lift(card, event)}>
+                <span data-grip="" aria-hidden="true" className="absolute bottom-1 right-1 cursor-grab touch-none rounded-press p-[2px] text-faint hover:bg-hover" onPointerDown={(event) => lift(card, event)}>
                   <Icon name="list" size={12} />
                 </span>
                 <span data-connect="" aria-hidden="true" className="absolute -right-[10px] top-1/2 -translate-y-1/2 cursor-crosshair touch-none rounded-full border border-line bg-paper p-[3px] text-muted hover:bg-hover" onPointerDown={(event) => pull(card, event)}>
@@ -326,13 +363,11 @@ function MapCanvas({ map, width, seen, acts }: { readonly map: ShownMap; readonl
           </div>
         )
       })}
-      {drawn.map((one, at) =>
-        one === null ? null : (
-          <div key={at} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: one.label.x, top: one.label.y }}>
-            <LineLabel map={map} at={at} seen={seen} acts={acts} />
-          </div>
-        ),
-      )}
+      {spread(shownMap, drawn, width).map((spot) => (
+        <div key={spot.at} className="absolute" style={{ left: spot.x - spot.width / 2, top: spot.y - spot.height / 2, width: spot.width }}>
+          <LineLabel map={map} at={spot.at} seen={seen} acts={acts} />
+        </div>
+      ))}
     </div>
   )
 }

@@ -36,8 +36,8 @@ export type KeptLadder<C> = {
   readonly serves: readonly RoleId[]
 }
 
-export const CARD_STEP_X = 192
-export const CARD_STEP_Y = 128
+export const CARD_STEP_X = 184
+export const CARD_STEP_Y = 160
 
 const rungId = (at: number): CardId => CardId.spelled(`rung-${at + 1}`)
 
