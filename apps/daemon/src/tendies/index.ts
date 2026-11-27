@@ -56,6 +56,7 @@ import {
   type Stopping,
   type TendyHolds,
   type TendyHosting,
+  type KeptProgram,
   type TendyLine,
   type TendyResult,
   type TendyStart,
@@ -114,7 +115,7 @@ export type TendiesOptions = {
   readonly dismissAsks: (tendy: TendyId) => Promise<void>
   readonly holds: (entry: RosterEntry) => TendyHolds
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
-  readonly programKind: (garden: TendyId, program: ProgramName) => string | null
+  readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
   readonly report: Report
 }
 
@@ -1388,7 +1389,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         ladders: models.pinnable(gardenOf(entry), entry.role),
         worktree: entry.worktree !== null,
         runsOn: on === null ? null : { program: on.program, model: on.model, effort: on.effort },
-        programKind: on === null ? null : options.programKind(gardenOf(entry), on.program),
+        programs: options.keptPrograms(gardenOf(entry)),
         facts: conversations.facts(entry.id),
         limit: limitOf(entry.id, on),
         can: offers.can,

@@ -87,6 +87,9 @@ export const programWidget = struct<ProgramWidget>({ key: text, placement: words
 export type ProgramCan = { readonly steer: boolean; readonly compact: boolean }
 export const programCan = struct<ProgramCan>({ steer: flag, compact: flag })
 
+export type KeptProgram = { readonly name: ProgramName; readonly kind: string }
+export const keptProgram = struct<KeptProgram>({ name: ProgramName, kind: text })
+
 export type TendyHosting = {
   readonly displayName: string
   readonly alive: boolean
@@ -95,7 +98,7 @@ export type TendyHosting = {
   readonly ladders: readonly LadderName[]
   readonly worktree: boolean
   readonly runsOn: RunsOn | null
-  readonly programKind: string | null
+  readonly programs: readonly KeptProgram[]
   readonly facts: readonly Fact[]
   readonly limit: LimitShown | null
   readonly can: ProgramCan
@@ -112,7 +115,7 @@ export const tendyHosting = struct<TendyHosting>({
   ladders: list(LadderName),
   worktree: flag,
   runsOn: nullable(runsOn),
-  programKind: nullable(text),
+  programs: list(keptProgram),
   facts: list(fact),
   limit: nullable(limitShown),
   can: programCan,
