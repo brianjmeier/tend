@@ -47,6 +47,7 @@ import { DrawnTextField } from "./parts/textfield/textfield"
 import { DrawnTie } from "./parts/tie/tie"
 import { DrawnTip } from "./parts/tip/tip"
 import { DrawnTitle } from "./parts/title/title"
+import { DrawnWordmark } from "./parts/wordmark/wordmark"
 import { DrawnToast } from "./parts/toast/toast"
 import { DrawnShell } from "./parts/shell/shell"
 import { DrawnSidebar } from "./parts/sidebar/sidebar"
@@ -93,6 +94,7 @@ const DRAWINGS = {
   Section: DrawnSection,
   Card: DrawnCard,
   Title: DrawnTitle,
+  Wordmark: DrawnWordmark,
   Label: DrawnLabel,
   Text: DrawnText,
   Press: DrawnPress,
