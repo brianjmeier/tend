@@ -8,6 +8,8 @@ import { checkBoundaries, type BoundaryFilesystem } from "./check-boundaries"
 
 const checker = join(import.meta.dir, "check-boundaries.ts")
 const repository = resolve(import.meta.dir, "..")
+const OPENUI_ALONE = "OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions/description.tsx, drawn.tsx and parts/drawing.tsx alone, and this imports"
+const DRAWING_TAKES = "a part's drawing takes what it needs from drawn() and the kit's index, and this imports"
 const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
 
@@ -263,7 +265,7 @@ test("the kit is read without React: its package imports neither React nor the R
   expect(result.violations).toEqual([
     "packages/kit/src/drawn.tsx: the kit is read without React, and this imports react",
     "packages/kit/src/mounted.ts: the kit is read without React, and this imports react-dom/client",
-    "packages/kit/src/rendered.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/react-lang",
+    `packages/kit/src/rendered.ts: ${OPENUI_ALONE} @openuidev/react-lang`,
     "packages/kit/src/rendered.ts: the kit is read without React, and this imports @openuidev/react-lang",
   ])
 })
@@ -277,16 +279,44 @@ test("OpenUI is read by the kit's language module and drawn by the app's descrip
     "apps/daemon/src/descriptions/index.ts": `import { split } from "@openuidev/lang-core"\nexport const statements = split\n`,
     "apps/app/src/shell/shell.tsx": `import { Renderer } from "@openuidev/react-lang"\nexport const drawn = Renderer\n`,
     "apps/app/src/descriptions/description.tsx": `import { Renderer } from "@openuidev/react-lang"\nexport const drawn = Renderer\n`,
+    "apps/app/src/descriptions/drawn.tsx": `import { createLibrary } from "@openuidev/react-lang"\nexport const library = createLibrary\n`,
+    "apps/app/src/descriptions/parts/drawing.tsx": `import { defineComponent, useTriggerAction } from "@openuidev/react-lang"\nexport const drawn = [defineComponent, useTriggerAction]\n`,
     "apps/app/src/descriptions/parts/press/press.tsx": `import { useTriggerAction } from "@openuidev/react-lang"\nexport const press = useTriggerAction\n`,
+    "apps/app/src/descriptions/live.tsx": `import type { ActionEvent } from "@openuidev/react-lang"\nexport type Event = ActionEvent\n`,
   })
   expect((await check(root)).violations).toEqual([
-    "apps/app/src/shell/shell.tsx: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/react-lang",
-    "apps/daemon/src/descriptions/index.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
-    "packages/kit/src/check.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
-    "packages/kit/src/part.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
-    "packages/tend/src/describe.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
+    `apps/app/src/descriptions/live.tsx: ${OPENUI_ALONE} @openuidev/react-lang`,
+    `apps/app/src/descriptions/parts/press/press.tsx: ${OPENUI_ALONE} @openuidev/react-lang`,
+    `apps/app/src/shell/shell.tsx: ${OPENUI_ALONE} @openuidev/react-lang`,
+    `apps/daemon/src/descriptions/index.ts: ${OPENUI_ALONE} @openuidev/lang-core`,
+    `packages/kit/src/check.ts: ${OPENUI_ALONE} @openuidev/lang-core`,
+    `packages/kit/src/part.ts: ${OPENUI_ALONE} @openuidev/lang-core`,
+    `packages/tend/src/describe.ts: ${OPENUI_ALONE} @openuidev/lang-core`,
     "packages/tend/src/describe.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports @openuidev/lang-core",
   ])
+})
+
+test("a part's drawing takes what it needs from drawn() and the kit's index: it imports neither OpenUI, zod nor the kit's inner modules", async () => {
+  const root = await tree({
+    "packages/kit/src/index.ts": `export const KIT = 1\n`,
+    "packages/kit/src/check.ts": `export const drawsAs = 1\n`,
+    "packages/kit/src/language.ts": `export const Do = 1\n`,
+    "packages/kit/src/parts/tabs/tabs.ts": `export const Tabs = 1\n`,
+    "apps/app/src/descriptions/parts/drawing.tsx": `import type { z } from "zod/v4"\nimport { drawsAs } from "../../../../../packages/kit/src/check"\nexport type Props = z.ZodObject\nexport const kept = drawsAs\n`,
+    "apps/app/src/descriptions/parts/fields.tsx": `import { KIT } from "../../../../../packages/kit/src/index"\nexport const fields = KIT\n`,
+    "apps/app/src/descriptions/parts/tabs/tabs.tsx": `import { drawsAs } from "../../../../../../packages/kit/src/check"\nimport { Tabs } from "../../../../../../packages/kit/src/parts/tabs/tabs"\nimport { KIT } from "../../../../../../packages/kit/src/index"\nexport const tabs = [drawsAs, Tabs, KIT]\n`,
+    "apps/app/src/descriptions/parts/switch/switch.tsx": `import type { z } from "zod/v4"\nimport type { Do } from "../../../../../../packages/kit/src/language"\nexport type Does = z.infer<typeof Do>\n`,
+    "apps/app/src/descriptions/parts/press/press.test.tsx": `import { z } from "zod/v4"\nimport { drawsAs } from "../../../../../../packages/kit/src/check"\nexport const tested = [z, drawsAs]\n`,
+  })
+  expect((await check(root)).violations).toEqual([
+    `apps/app/src/descriptions/parts/switch/switch.tsx: ${DRAWING_TAKES} packages/kit/src/language.ts`,
+    `apps/app/src/descriptions/parts/switch/switch.tsx: ${DRAWING_TAKES} zod/v4`,
+    `apps/app/src/descriptions/parts/tabs/tabs.tsx: ${DRAWING_TAKES} packages/kit/src/check.ts`,
+  ])
+})
+
+test("the repository's own drawings import neither OpenUI, zod nor the kit's inner modules", async () => {
+  expect((await check(repository)).violations.filter((one) => one.includes(DRAWING_TAKES) || one.includes(OPENUI_ALONE))).toEqual([])
 })
 
 test("the SDK carried into a person's folder imports neither the kit, OpenUI nor zod, while its tests and the daemon may", async () => {
@@ -303,7 +333,7 @@ test("the SDK carried into a person's folder imports neither the kit, OpenUI nor
     "packages/protocol/src/described.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports zod",
     "packages/tend/src/describe.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports packages/kit/src/index.ts",
     "packages/tend/src/testing/garden.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports zod/v4",
-    "packages/world/src/words.ts: OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions alone, and this imports @openuidev/lang-core",
+    `packages/world/src/words.ts: ${OPENUI_ALONE} @openuidev/lang-core`,
     "packages/world/src/words.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports @openuidev/lang-core",
   ])
 })
