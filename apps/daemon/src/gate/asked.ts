@@ -35,14 +35,14 @@ export type RefusalAsks = {
 
 const shortOf = (call: GatedCall): string => {
   const gated = call.gated
-  if (gated.kind === "command") return gated.line
+  if (gated.kind === "command") return JSON.stringify(gated.line)
   if (gated.kind === "tool") return gated.call
-  return gated.subject === null ? gated.tool : `${gated.tool} ${gated.subject}`
+  return gated.subject === null ? gated.tool : `${gated.tool} ${JSON.stringify(gated.subject)}`
 }
 
 const wholeOf = (call: GatedCall): string => {
   const gated = call.gated
-  if (gated.kind === "command") return `${gated.line}\n(run in ${gated.cwd})`
+  if (gated.kind === "command") return `${JSON.stringify(gated.line)} in ${JSON.stringify(gated.cwd)}`
   if (gated.kind === "tool") return `${gated.call} ${JSON.stringify(gated.input)}`
   return `${gated.tool} ${JSON.stringify(gated.input)}`
 }
@@ -50,7 +50,7 @@ const wholeOf = (call: GatedCall): string => {
 export const refusedTrouble = (name: string, call: GatedCall, reason: string, now: number): Trouble => {
   const short = shortOf(call)
   return {
-    context: `${name} made a call, and Safety refused it.\n\nThe call: ${wholeOf(call)}\n\nSafety's reason: ${reason}`,
+    context: `${name} made a call, and Safety refused it: ${reason}\n\nThe call, as made: ${wholeOf(call)}`,
     questions: [
       {
         question: `Safety refused ${short}: let it run?`,
