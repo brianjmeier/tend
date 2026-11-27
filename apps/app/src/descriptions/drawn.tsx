@@ -73,6 +73,7 @@ import { DrawnMenuGroup } from "./parts/menugroup/menugroup"
 import { DrawnGroupedMenu } from "./parts/groupedmenu/groupedmenu"
 import { DrawnProgramMark } from "./parts/programmark/programmark"
 import { DrawnRouteField } from "./parts/routefield/routefield"
+import { DrawnMarkdown } from "./parts/markdown/markdown"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -147,6 +148,7 @@ const DRAWINGS = {
   GroupedMenu: DrawnGroupedMenu,
   ProgramMark: DrawnProgramMark,
   RouteField: DrawnRouteField,
+  Markdown: DrawnMarkdown,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })
