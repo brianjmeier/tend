@@ -2,6 +2,7 @@ import {
   at,
   closest,
   CardId,
+  CREDENTIAL_WORDS,
   decodeWith,
   expectRecord,
   flag,
@@ -22,7 +23,6 @@ import {
   type Answer,
   type At,
   type Decoder,
-  type ModelsMap,
   type Hand,
   type Json,
   type Landing,
@@ -46,7 +46,7 @@ import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { crossingOfAccounts, decide as decideOn, fenceRefuses, itemsOf, LadderName, NOWHERE, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
+import { crossingOfAccounts, decide as decideOn, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
 export * from "./ledger"
 export * from "./retry"
@@ -87,10 +87,8 @@ export const pickedRoute = (picked: Picked): Route => ({ program: picked.program
 
 export type Added = Exclude<Credential, { readonly kind: "own" }>
 
-const KIND_WORDS: Readonly<Record<Added["kind"], string>> = { home: "account", tag: "key tag" }
-
 export const missingAccountWords = (program: ProgramName, credential: Added): string =>
-  `this machine has no ${program} ${KIND_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`
+  `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`
 
 export type Models = {
   resolveSpawn(garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn
@@ -196,7 +194,7 @@ const credentialWords = (credential: Credential): string => (credential.kind ===
 const heldKey = (garden: TendyId, role: RoleId): string => `${garden}\n${role}`
 
 export const models = (options: ModelsOptions): Models => {
-  const { world, writer, ladders, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, credentials } = options
+  const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, credentials } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
   const refusals = new Map<TendyId, { readonly account: Account; readonly refusal: ModelRefusal }>()
 
@@ -212,7 +210,7 @@ export const models = (options: ModelsOptions): Models => {
     return [...credentials().filter((given) => !ours.some((one) => sameAccount(one.account, given.account))), ...ours]
   }
   const has = (wanted: Account): boolean => wanted.credential.kind === "own" || setups().some((setup) => sameAccount(setup.account, wanted))
-  const settingsOf = (garden: TendyId, role: RoleId): string => JSON.stringify({ ladders: ladders(garden), fence: fenceOf(role), setups: setups() })
+  const settingsOf = (garden: TendyId, role: RoleId): string => JSON.stringify({ ladders: maps(garden), fence: fenceOf(role), setups: setups() })
 
   const keep = async (tendy: TendyId, change: (was: KeptTendy) => KeptTendy): Promise<void> => {
     const key = tendyKey(tendy)
@@ -236,7 +234,7 @@ export const models = (options: ModelsOptions): Models => {
     const credential = picked.credential
     if (credential.kind !== "own") {
       const named = CredentialName.parse(credential.name)
-      const picking = `Picking ${picked.program} with the ${KIND_WORDS[credential.kind]} ${credential.name} was refused`
+      const picking = `Picking ${picked.program} with the ${CREDENTIAL_WORDS[credential.kind]} ${credential.name} was refused`
       if (named.kind === "refused") return refusal("invalid", `${picking}: ${idRefusalWords(named.refusal)}.`)
       const added: Added = { kind: credential.kind, name: named.id }
       if (!has({ program: picked.program, credential: added })) return refusal("invalid", `${picking}: ${missingAccountWords(picked.program, added)}.`)
@@ -245,8 +243,7 @@ export const models = (options: ModelsOptions): Models => {
     return fenced === null ? null : refusal("denied", `Picking ${picked.program} was refused: for the role ${role}, ${fenced}.`)
   }
 
-  const maps = ladders
-  const accountsNamed = (garden: TendyId, name: LadderName): AccountsMap | null => maps(garden).find((one): one is AccountsMap => one.kind === "accounts" && one.name === name) ?? null
+  const accountsNamed = (garden: TendyId, name: LadderName): AccountsMap | null => maps(garden).filter(isAccounts).find((one) => one.name === name) ?? null
 
   const aroundOf = (tendy: TendyId): readonly TendyId[] => [tendy, ...gardensAround(gardenOf(tendy)).filter((one) => one !== tendy)]
 
@@ -254,8 +251,8 @@ export const models = (options: ModelsOptions): Models => {
     const serving = servingOf(maps(garden), role, around, fence)
     const accounts = pin === null ? serving.accounts : accountsNamed(garden, pin.ladder)
     if (accounts === null) return null
-    const pinnedModels = pin === null ? null : (maps(garden).find((one): one is ModelsMap => one.kind === "models" && one.name === pin.ladder) ?? null)
-    return { accounts, models: pinnedModels ?? serving.models ?? { kind: "models", name: accounts.name, applies: { kind: "everything" }, start: null, cards: [], lines: [] } }
+    const pinnedModels = pin === null ? null : (maps(garden).filter(isModels).find((one) => one.name === pin.ladder) ?? null)
+    return { accounts, models: pinnedModels ?? serving.models ?? noModels(accounts.name) }
   }
 
   const resolveSpawn = (garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn => {
@@ -265,8 +262,8 @@ export const models = (options: ModelsOptions): Models => {
     }
     const fence = fenceOf(role)
     const pair = ladderOf(garden, gardensAround(garden), role, fence, pin)
-    const ladder = pair?.accounts ?? null
-    if (pair === null || ladder === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
+    if (pair === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
+    const ladder = pair.accounts
     if (ladder.cards.length === 0) return hold(garden, role, `The Accounts map ${ladder.name} has no card yet: add an account to it under Fallbacks.`)
     const fenced = orderOf(walkOf(pair, fence, () => true), null)
     const walked = fenced.filter((rung) => toolsRefusal(garden, role, rung.program) === null)
@@ -280,7 +277,7 @@ export const models = (options: ModelsOptions): Models => {
     if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${ladder.name} starts the role ${role} on ${first.program}, and ${use.why}.`) }
     const credential = first.credential
     if (credential.kind !== "own" && !has(accountOf(first))) {
-      return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${ladder.name} starts the role ${role} on ${first.program} with the ${KIND_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(first.program, credential)}, or change the card.`) }
+      return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${ladder.name} starts the role ${role} on ${first.program} with the ${CREDENTIAL_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(first.program, credential)}, or change the card.`) }
     }
     return { kind: "route", route: first }
   }
@@ -326,7 +323,7 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const ladderRefusal = (tendy: TendyId, role: RoleId, name: LadderName): Answer | null => {
-    const all = maps(gardenOf(tendy)).filter((one): one is AccountsMap => one.kind === "accounts")
+    const all = maps(gardenOf(tendy)).filter(isAccounts)
     const found = all.find((ladder) => ladder.name === name) ?? null
     if (found === null) return refused({ kind: "unknown", closest: closest(name, all.map((ladder) => ladder.name)) }, `There is no Accounts map named ${name}.`)
     const why = crossingOfAccounts(found, fenceOf(role))
