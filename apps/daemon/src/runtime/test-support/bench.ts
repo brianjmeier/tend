@@ -162,7 +162,7 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = { readonly env: FakeEnv } & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
+type DaemonBench = { readonly env: FakeEnv; helpers(): readonly TendyId[] } & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -449,6 +449,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       chosen.set(id, value)
     },
     endByPerson: (tendy) => up.roster.end(tendy, PERSON, "ended by the person"),
+    helpers: () => up.roster.roster().entries.filter((one) => one.helping !== null).map((one) => one.id),
     started: async (role) => [...up.roster.roster().entries, ...up.roster.archivedEntries()].filter((one) => one.role === role).length,
     wear: async (role) => {
       const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)

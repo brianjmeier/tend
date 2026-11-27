@@ -5,7 +5,9 @@ import { doneAll } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
+import garden from "../../../../toolkits/garden/index"
 import safetyRules from "../../../../toolkits/safety-rules/index"
+import { REVIEWER_RUNS_NOTHING } from "../../../../toolkits/safety-rules/judging"
 import safetyReviewer from "../../../../roles/safety-reviewer/index"
 import { POLL_MS, WAIT_MS } from "../../../../toolkits/safety-rules/review"
 import { safetyDaemon } from "../runtime/test-support/bench"
@@ -151,6 +153,22 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
       [],
       false,
     ])
+  })
+
+  test("a call its own Safety reviewer makes is refused and raises no ask, while the Tendy it judges still gets one for its refused call", async () => {
+    const b = await safetyDaemon([safetyRules, SHELF, garden], [BUILDER, safetyReviewer])
+    b.choose("safety-rules.rules", RULES)
+    b.env.set("HOME", "/Users/person")
+    const tend = await b.wear("builder")
+    const taken = { done: false }
+    void tend.call("shelf.take", { item: "fig" }).then(() => {
+      taken.done = true
+    })
+    await b.advance(POLL_MS)
+    const [reviewer] = b.helpers()
+    const own = await b.tendOf(reviewer!).call("garden.peers", {})
+    for (let waited = 0; waited <= WAIT_MS + POLL_MS && !taken.done; waited += POLL_MS) await b.advance(POLL_MS)
+    expect([whyOf(own).split("\n")[0], (await asksOn(b)).map((ask) => ask.from)]).toEqual([`safety-rules refused garden.peers: ${REVIEWER_RUNS_NOTHING}`, [tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null]])
   })
 
   test("Refuse answers the ask and leaves the refusal as it was", async () => {
