@@ -15,7 +15,7 @@ const noticeOf = (answer: RepositoryAnswer): Notice | null => {
   return { words: answer.why, tone: "error" }
 }
 
-export function RepositoryPresses({ line, presses }: { readonly line: Line; readonly presses: Presses }) {
+export function RepositoryPresses({ line, words, presses }: { readonly line: Line; readonly words: string; readonly presses: Presses }) {
   const [picking, setPicking] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const write = async (value: string | null): Promise<void> => {
@@ -30,7 +30,7 @@ export function RepositoryPresses({ line, presses }: { readonly line: Line; read
         </Press>
       )}
       <Press kind="quiet" icon="folder" onClick={() => setPicking(true)}>
-        {line.press}
+        {words}
       </Press>
       {notice === null ? null : (
         <p role={noticeRole(notice.tone)} data-tone={notice.tone} className={cx("m-0 basis-full break-words text-meta", NOTICE_LOOK[notice.tone])}>
@@ -63,7 +63,7 @@ export function RepositoryLine({ line, presses }: { readonly line: Line; readonl
       </span>
       {line.from === null ? null : <span className="flex-none text-meta text-faint">{line.from}</span>}
       <span className="flex-1" />
-      <RepositoryPresses line={line} presses={presses} />
+      <RepositoryPresses line={line} words={line.press} presses={presses} />
     </div>
   )
 }

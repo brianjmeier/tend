@@ -4,6 +4,8 @@ import { nameIn } from "./waiting"
 
 export const NONE_CHOSEN = "none chosen"
 
+export const NO_REPOSITORY_CHOSEN = "No repository chosen"
+
 export const backWords = (above: From): string => (above.kind === "chosen" ? "Use what is above" : "Use the default")
 
 export type RepositoryLine = {
@@ -16,6 +18,8 @@ export type RepositoryLine = {
   readonly title: string
   readonly where: string
 }
+
+export const repositoryPressWords = (line: RepositoryLine): string => (line.value === "" ? "Choose a repository" : "Change the repository")
 
 const isAbove = (from: From, garden: TendyId): from is Extract<From, { readonly kind: "chosen" }> => from.kind === "chosen" && from.at !== garden
 

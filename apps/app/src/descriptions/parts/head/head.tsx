@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { Head } from "../../../../../../packages/kit/src/parts/head/head"
 import { machineWords } from "../../../../../../packages/view/src/machines"
-import { repositoryLineOf } from "../../../../../../packages/view/src/repository"
+import { NO_REPOSITORY_CHOSEN, repositoryLineOf } from "../../../../../../packages/view/src/repository"
 import { useOffered } from "../../../kit/offered"
 import { useCorner } from "../../corner"
 import { RoleChip } from "../../../kit/role-chip"
@@ -35,7 +35,7 @@ function Folder({ data, garden }: { readonly data: Parameters<typeof repositoryL
   if (line === null) return null
   return (
     <span data-repository-shown="" className="[overflow-wrap:anywhere]">
-      {line.shown}
+      {line.value === "" ? NO_REPOSITORY_CHOSEN : line.shown}
       {line.from === null ? null : <span className="text-faint">{` ${line.from}`}</span>}
     </span>
   )

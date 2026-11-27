@@ -2,6 +2,7 @@ import { Strips } from "../../../../../../packages/kit/src/parts/strips/strips"
 import type { Automations } from "../../../../../../packages/protocol/src/index"
 import { automationsSaidIn } from "../../../../../../packages/view/src/automations"
 import type { Board } from "../../../../../../packages/view/src/index"
+import { repositoryPressWords } from "../../../../../../packages/view/src/repository"
 import { RepositoryPresses } from "../../region-kinds/repository-line"
 import { useOffered } from "../../../kit/offered"
 import { Press } from "../../../kit/primitives"
@@ -43,7 +44,7 @@ function Lines({ board, live }: { readonly board: Board; readonly live: Live }) 
       )}
       {board.repository !== null && offers.readSettings ? (
         <span data-repository-line={board.repository.garden} className="flex flex-wrap items-center gap-2">
-          <RepositoryPresses line={board.repository} presses={presses} />
+          <RepositoryPresses line={board.repository} words={repositoryPressWords(board.repository)} presses={presses} />
         </span>
       ) : null}
     </div>
