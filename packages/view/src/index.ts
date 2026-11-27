@@ -283,6 +283,7 @@ export type Act =
   | { readonly kind: "archive"; readonly tendy: TendyId }
   | { readonly kind: "spawn"; readonly parent: TendyId }
   | { readonly kind: "jump"; readonly tendy: TendyId }
+  | { readonly kind: "next"; readonly tendy: TendyId }
   | { readonly kind: "drop"; readonly tendy: TendyId; readonly proposal: string }
   | { readonly kind: "discard"; readonly tendy: TendyId }
   | { readonly kind: "lock"; readonly tendy: TendyId }
