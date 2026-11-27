@@ -136,7 +136,7 @@ prototype at 1440 and 380, light and dark.
 | 1 | [Frame parts in the kit](issues/01-frame-parts.md) | | done |
 | 2 | [Talk as a kit part, kept whole](issues/02-talk-and-settings.md) | 1 | done |
 | 3 | [The app reads descriptions and sends presses](issues/03-descriptions-in-the-app.md) | 2 | done |
-| 4 | [Keys, as on the design](issues/08-keys.md) | 3 | |
+| 4 | [Keys, as on the design](issues/08-keys.md) | 3 | done |
 | 5 | [The frame's presses the prototype has](issues/09-frame-presses.md) | 4 | |
 | 6 | [Settings rebuilt in the design](issues/07-settings-rebuilt.md) | 5 | |
 | 7 | [Every role's garden from a template](issues/04-templates.md) | 6 | |
