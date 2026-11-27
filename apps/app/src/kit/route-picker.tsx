@@ -243,9 +243,13 @@ const opensMore = (row: Row): boolean => row.press.kind === "program" || (row.pr
 function GroupRows({ group, under, optionId, onPress }: { readonly group: Group; readonly under: Row | null; readonly optionId: (row: Row) => string; readonly onPress: (row: Row) => void }) {
   return (
     <div role="group" aria-label={group.label}>
-      <div aria-hidden="true" className="flex items-center gap-[6px] px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint">
-        <MarkOf marked={group.mark} size={11} />
-        <span className="min-w-0 truncate">{group.label}</span>
+      <div aria-hidden="true" className="flex items-start gap-[6px] px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint">
+        {group.mark === null ? null : (
+          <span className="flex h-[1lh] flex-none items-center">
+            <MarkOf marked={group.mark} size={11} />
+          </span>
+        )}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{group.label}</span>
       </div>
       {group.notes.map((note) => (
         <NoteLine key={note.words} note={note} />
