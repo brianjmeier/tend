@@ -1,5 +1,5 @@
 ID: FRAME-09
-Status: needs-triage
+Status: done
 Type: task
 Created: 2026-11-27
 Spec: [The app drawn from the kit](../spec.md)
@@ -22,3 +22,5 @@ Blocked by: FRAME-08
 **Ref**: `kit-ALIGN-REVIEW.md` section 1; `apps/app/src/spawn/`, `apps/app/src/tree/`.
 
 ## Comments
+
+- 27 Nov: built. Next that needs you with its dialog; Theme in the sidebar's foot; the toast with one press (Call back after a start, Restore after an archive, Take back after an answer, which tells the asker by `tendies.say`: `asks.undo` always refuses, since an answer is handed at once); Gardens carries the tree (each garden under Home a heading over what grows inside, folds, the tree's keys, the waiting count, the ⋯ menu, drag into a pane, R ⌫ ⌘↵). Cards and Rows moved to FRAME-04 (a Choice in Home's description). The start sheet's ready jobs wait on the lead's answer on where a Tendy offers them; with none offered the sheet is today's fields, as it is now.

@@ -137,7 +137,7 @@ prototype at 1440 and 380, light and dark.
 | 2 | [Talk as a kit part, kept whole](issues/02-talk-and-settings.md) | 1 | done |
 | 3 | [The app reads descriptions and sends presses](issues/03-descriptions-in-the-app.md) | 2 | done |
 | 4 | [Keys, as on the design](issues/08-keys.md) | 3 | done |
-| 5 | [The frame's presses the prototype has](issues/09-frame-presses.md) | 4 | |
+| 5 | [The frame's presses the prototype has](issues/09-frame-presses.md) | 4 | done |
 | 6 | [Settings rebuilt in the design](issues/07-settings-rebuilt.md) | 5 | |
 | 7 | [Every role's garden from a template](issues/04-templates.md) | 6 | |
 | 8 | [The old drawing retires](issues/05-old-drawing-retires.md) | 7, the lead's go | |
