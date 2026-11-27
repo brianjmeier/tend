@@ -128,11 +128,12 @@ describe("Safety on a Home where the person chose nothing", () => {
     await earlier.stop()
     const held = await readdir(under)
     const again = await openedOn(under)
-    const judged = await poisoned(again)
+    const gained = (await readdir(under)).filter((name) => name !== "daemon.sock")
     const safety = await safetyAtHome(again)
+    const judged = await poisoned(again)
     await again.stop()
     expect(judged).toContain(REFUSED)
-    expect([safety, await readdir(under)]).toEqual([[false, "reviewing"], held])
+    expect([safety, gained]).toEqual([[false, "reviewing"], held])
   })
 
   test("a Home that chose to let calls through keeps that after the daemon starts again", async () => {

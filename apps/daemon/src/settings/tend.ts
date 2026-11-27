@@ -15,6 +15,8 @@ import type { Scope, Settings } from "./index"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
+export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing }
+
 export const AUTOMATIONS = SettingId.spelled("automations")
 
 export const PROGRAMS = SettingId.spelled("programs")

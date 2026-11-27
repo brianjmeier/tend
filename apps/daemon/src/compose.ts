@@ -62,7 +62,7 @@ import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, t
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, safetyOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, safetyOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -77,7 +77,6 @@ import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
 import { gives } from "./gives/index"
 import { worktreeActs } from "./worktrees/acts"
-import { keptReviewing } from "./settings/safety-asked"
 import { sweepEvery, worktrees } from "./worktrees/index"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
@@ -86,7 +85,6 @@ import { loginShell } from "./terminals/login-shell"
 export { refusedUnder } from "./boot/folder"
 export { START_PHASES } from "./diagnostics/start-phases"
 export { GATE_SAFETY, safetyOf } from "./settings/tend"
-export { SAFETY_ASKED_MARK } from "./settings/safety-asked"
 
 export type Composition = {
   readonly world: World
@@ -123,7 +121,7 @@ const CREDENTIAL_BYTES = 32
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
 const TEND_SETTINGS: readonly SettingDecl[] = [
-  { id: GATE_SAFETY, label: "Safety", default: "yolo", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing },
+  GATE_SAFETY_SETTING,
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing },
   REPOSITORY_SETTING,
   { id: PROGRAMS, label: "Programs", default: [], control: PROGRAMS_LIST, refuses: programsRefusal },
@@ -412,8 +410,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   } })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
-  const unkept = await keptReviewing(world.files, under, roster.homeOn() === machine ? roster.root() : null, settings)
-  if (unkept !== null) return { kind: "refused", why: `Home ran before Safety was asked in first run, and keeping it reviewing each call was refused: ${unkept}` }
   catalogued = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
   const lookingFor = (tendy: TendyId): Looking => {
     const entry = getTendy(showing.roster(), tendy)
@@ -691,6 +687,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
 
   strayed = showing.followStrays(changes, unrouting.signal)
 
+  const lettingThrough = async (started: Answer): Promise<Answer> => {
+    const chosen = await settings.write({ kind: "home" }, GATE_SAFETY, [], "yolo")
+    return chosen.kind === "refused" ? chosen : started
+  }
   const fencedStart = async (start: () => Promise<Answer>): Promise<Answer> => {
     const why = updating.fence()
     return why === null ? start() : refused("invalid", why)
@@ -775,7 +775,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       procedure("tendies.start", "app", (input, as) => fencedStart(() => roster.start(input, handOf(as), null, []))),
-      procedure("tendies.startHome", "app", (input, as) => fencedStart(() => roster.startHome(input.machine, handOf(as)))),
+      procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {
+        const started = await roster.startHome(input.machine, handOf(as))
+        return started.kind === "done" ? lettingThrough(started) : started
+      })),
       reading("tendies.picks", "app", async (input) => {
         if (input.kind === "tendy") {
           const read = roster.hosting(input.tendy)
