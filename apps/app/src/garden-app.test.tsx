@@ -2844,6 +2844,25 @@ describe("each pane says where it is, under its tabs", () => {
     await waitFor(() => expect(selected()).toBe("Linden"))
     expect([foot().querySelector("[data-sprite]") === null, foot().textContent?.includes("Linden") === true, within(foot()).queryByRole("button", { name: "Say something to Linden" }) !== null]).toEqual([false, true, true])
   })
+
+  const sideOf = () => within(frameOf()).getByRole("navigation", { name: "Gardens" })
+  const before = (first: Node, second: Node): boolean => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  const wordsIn = (place: HTMLElement) => within(place).getAllByRole("button").map((press) => press.textContent?.trim())
+
+  test("with the sidebar open there is no top band and Jump sits in the sidebar under its one-row head; with it hidden a band holds only the unfold press and Jump", async () => {
+    mountedIn(LINDEN, described)
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    await act(async () => {})
+    const head = sideOf().querySelector<HTMLElement>("[data-side-head]")
+    expect(head === null ? "no head row" : [head.querySelector("[data-wordmark]") !== null, wordsIn(head)]).toEqual([true, ["Hide"]])
+    const jump = within(sideOf()).getByRole("button", { name: /^Jump/ })
+    expect([before(head!, jump), before(jump, within(sideOf()).getByRole("tree", { name: "Gardens" }))]).toEqual([true, true])
+    expect(topOf().className.split(" ")).toEqual(expect.arrayContaining(["hidden", "@max-[720px]/shell:flex"]))
+    fireEvent.click(within(head!).getByRole("button", { name: "Hide" }))
+    expect(topOf().className.split(" ")).not.toContain("hidden")
+    expect(wordsIn(topOf())).toEqual(["Gardens", "Jump⌘K"])
+  })
+
 })
 
 describe("the Databases region", () => {
