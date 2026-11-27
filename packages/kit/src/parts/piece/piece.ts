@@ -17,7 +17,7 @@ export const Piece = part({
       'root = Stack("cards", [limiter, migration])',
       'limiter = Piece("Rate limiter per endpoint", "t-reed", "Carrying it to main.", "#482", 11, 12, [Tie("waits for the cap to be decided", "t-tidal-wren")])',
       'migration = Piece("Drop legacy charge columns", "t-moss", "Written. The migration has not run.", "", 0, 0, [hold])',
-      'hold = Hold("t-pale-rush", "moss\'s migration of the charges table", "It drops a column three services still read.", @Do("lift-migration"), @Do("keep-migration"))',
+      'hold = Hold("t-pale-rush", "moss\'s migration of the charges table", "It drops a column three services still read.", @Do("Let reed run the migration of the charges table now."), @Do("Keep the migration of the charges table held until the three services stop reading the column."))',
     ),
     narrow: true,
   },

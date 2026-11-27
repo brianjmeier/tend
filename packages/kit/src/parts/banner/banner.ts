@@ -16,7 +16,7 @@ export const Banner = part({
       'root = Stack("stack", [reach, limit, update, refused])',
       'reach = Banner("old-mini is out of reach", "Nothing was running there.", "reach", [])',
       'limit = Banner("Claude Code is at its limit", "Back in 2 h 10 min. Tendies on it wait.", "limit", [])',
-      'update = Banner("An update is ready", "Nothing running gets interrupted.", "update", [Press("Restart to update", "retry", @Do("restart")), Press("Later", "x", @Do("later"))])',
+      'update = Banner("An update is ready", "Nothing running gets interrupted.", "update", [Press("Restart to update", "retry", @Do("Restart Tend now to install the update.")), Press("Later", "x", @Do("Remind the person about the update tomorrow morning."))])',
       'refused = Banner("Thistle refused a command", "It would have deleted a folder outside the repository.", "refused", [])',
     ),
     narrow: true,

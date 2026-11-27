@@ -9,5 +9,5 @@ export const Picker = part({
   description: "One of a list, picked from a menu. The value is the one picked, or nothing for none yet.",
   props: z.object({ name: words, value: z.string(), options: z.array(words).min(1), does: Do.ref }),
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Picker("Role", "Builder", ["Builder", "Reviewer", "Reader", "Gardener"], @Do("role")), Picker("Machine", "", ["This Mac", "devbox", "old-mini"], @Do("machine"))])', narrow: false },
+  sample: { text: 'root = Stack("stack", [Picker("Role", "Builder", ["Builder", "Reviewer", "Reader", "Gardener"], @Do("Give this Tendy the role the person picked.")), Picker("Machine", "", ["This Mac", "devbox", "old-mini"], @Do("Run this Tendy on the machine the person picked."))])', narrow: false },
 })

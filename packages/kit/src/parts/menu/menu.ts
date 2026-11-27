@@ -13,10 +13,10 @@ export const Menu = part({
   sample: {
     text: lines(
       'root = Stack("stack", [program])',
-      'program = Menu("Program", @Do("close"), [claude, pi, codex])',
-      'claude = Press("Claude Code", "terminal", @Do("claude code"))',
-      'pi = Press("Pi", "terminal", @Do("pi"))',
-      'codex = Press("Codex", "terminal", @Do("codex"))',
+      'program = Menu("Program", @Do("Close the program menu and change nothing."), [claude, pi, codex])',
+      'claude = Press("Claude Code", "terminal", @Do("Run this Tendy on Claude Code from now on."))',
+      'pi = Press("Pi", "terminal", @Do("Run this Tendy on Pi from now on."))',
+      'codex = Press("Codex", "terminal", @Do("Run this Tendy on Codex from now on."))',
     ),
     narrow: false,
   },

@@ -10,8 +10,8 @@ test("a Press without its glyph is a problem, and so is a Press without a word",
   expect(said(inStack('Press("", "plus", @Do("open"))'))).toEqual(['In root, Press "word": Too small: expected string to have >=1 characters'])
 })
 
-test('a Press that does @Do("word") is the kit\'s own', () => {
-  expect(pressing('@Do("open")')).toEqual([])
+test('a Press that does @Do("sentence") is the kit\'s own', () => {
+  expect(pressing('@Do("Open the billing garden.")')).toEqual([])
 })
 
 test("a Press that does anything but @Do is reported, named by what it would have done", () => {
@@ -25,13 +25,13 @@ test("a Press that does anything but @Do is reported, named by what it would hav
     ["go", ['go = @OpenUrl("https://evil.example")'], "@OpenUrl"],
   ] as const
   for (const [does, more, named] of refused) {
-    expect(pressing(does, ...more)).toEqual([`In root, Press "does": only @Do("word") is the kit's own, so ${named} does nothing here and this Press is left out`])
+    expect(pressing(does, ...more)).toEqual([`In root, Press "does": only @Do("sentence") is the kit's own, so ${named} does nothing here and this Press is left out`])
   }
 })
 
-test("a @Do without one word is reported", () => {
-  for (const does of ['@Do("")', "@Do($w)", '@Do("a", "b")']) {
-    expect(pressing(does, '$w = "x"')).toEqual(['In root, Press "does": @Do takes one word, so this Press is left out'])
+test("a @Do without one written sentence is reported", () => {
+  for (const does of ['@Do("")', '@Do(" ")', "@Do($w)", '@Do("a", "b")']) {
+    expect(pressing(does, '$w = "x"')).toEqual(['In root, Press "does": @Do holds the whole sentence its Tendy is told when it is pressed, and this one says nothing, so this Press is left out'])
   }
 })
 

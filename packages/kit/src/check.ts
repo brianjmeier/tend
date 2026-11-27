@@ -63,9 +63,9 @@ export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>)
 const actionWrong = (part: Part, key: string, value: unknown): readonly string[] => {
   const said = saidIn(value)
   if (said === null) return []
-  if (said.kind === "call" && said.name === Do.name) return said.does === null ? [`"${key}": @${Do.name} takes one word, so this ${part.name} is left out`] : []
+  if (said.kind === "call" && said.name === Do.name) return said.does === null ? [`"${key}": @${Do.name} holds the whole sentence its Tendy is told when it is pressed, and this one says nothing, so this ${part.name} is left out`] : []
   const named = said.kind === "call" ? `@${said.name}` : said.says
-  return [`"${key}": only @${Do.name}("word") is the kit's own, so ${named} does nothing here and this ${part.name} is left out`]
+  return [`"${key}": only @${Do.name}("sentence") is the kit's own, so ${named} does nothing here and this ${part.name} is left out`]
 }
 
 const valueWrong = (key: string, value: unknown): readonly string[] => {

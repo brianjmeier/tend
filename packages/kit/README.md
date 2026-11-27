@@ -2,7 +2,7 @@
 
 The parts a description is drawn with. A description is literal OpenUI Lang
 text whose root is a Stack:
-`root = Stack("row", [Press("Open", "plus", @Do("open"))])`. This package reads
+`root = Stack("row", [Press("Open", "plus", @Do("Open a new garden beside this one."))])`. This package reads
 it without React (`readDescription`, `problemsIn`). `apps/app/src/descriptions`
 draws it. `apps/app/src/kit` is a different thing: the app's hand-written
 primitives.
@@ -39,9 +39,14 @@ itself, and `index.ts` does not need it.
 ## What a description may say
 
 - Parts, strings, numbers, booleans, arrays, names of other statements, and
-  `@Do("word")`. Nothing else.
+  `@Do("sentence")`. Nothing else.
+- `@Do` holds the whole sentence its Tendy is told when the person presses
+  it, written so the Tendy can act on it:
+  `@Do("Run the migration of the charges table now.")`, not `@Do("run")`.
+  Nothing shortens it on the way. A `@Do` that says nothing refuses the whole
+  description.
 - A `$variable`, `Query`, `Mutation`, condition, operator, field read, or any
-  action but `@Do("word")` refuses the whole description. It is not drawn, and
+  action but `@Do("sentence")` refuses the whole description. It is not drawn, and
   every reason is listed. A missing root, a root that is not a Stack, and an
   empty text are refused the same way.
 - The text is refused whole if it goes past any of these limits:

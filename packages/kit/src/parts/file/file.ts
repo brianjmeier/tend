@@ -9,5 +9,5 @@ export const FilePart = part({
   description: "A file by its path, its size and a line about it, with Look and Keep a copy as presses.",
   props: z.object({ path: words, size: words, says: words, look: Do.ref, keep: Do.ref }),
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [File("migrations/0412_tax_lines.sql", "42 lines", "The new table. Nothing runs it yet.", @Do("look"), @Do("keep"))])', narrow: true },
+  sample: { text: 'root = Stack("stack", [File("migrations/0412_tax_lines.sql", "42 lines", "The new table. Nothing runs it yet.", @Do("Show the person migrations/0412_tax_lines.sql in full."), @Do("Save a copy of migrations/0412_tax_lines.sql to the person’s Downloads folder."))])', narrow: true },
 })

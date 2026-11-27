@@ -11,5 +11,5 @@ export const Comment = part({
   description: "A remark pinned to one spot of a Sketch, across and down from its top left in percent, with its thread of who said what. What is added to it is handed on.",
   props: z.object({ about: words, x: percent, y: percent, thread: z.array(z.tuple([words, words])), does: Do.ref }),
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Sketch("One question", [Comment("The folder box", 62, 46, [["You", "Should this be a picker?"], ["Iris", "Yes. Typed paths go wrong."]], @Do("folder-box"))])])', narrow: false },
+  sample: { text: 'root = Stack("stack", [Sketch("One question", [Comment("The folder box", 62, 46, [["You", "Should this be a picker?"], ["Iris", "Yes. Typed paths go wrong."]], @Do("Answer the remark on the folder box in the sketch."))])])', narrow: false },
 })

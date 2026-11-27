@@ -9,5 +9,5 @@ export const KeyField = part({
   description: "The keys that do something. Change listens for the next keys pressed and hands them on.",
   props: z.object({ name: words, keys: words, does: Do.ref }),
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [KeyField("Step in", "Enter", @Do("step-in")), KeyField("Jump", "⌘K", @Do("jump"))])', narrow: false },
+  sample: { text: 'root = Stack("stack", [KeyField("Step in", "Enter", @Do("Step into a garden with the keys the person set.")), KeyField("Jump", "⌘K", @Do("Open the jump box with the keys the person set."))])', narrow: false },
 })

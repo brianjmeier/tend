@@ -140,7 +140,7 @@ describe("whether a description is drawn", () => {
 
 test("an action is the whole sentence its Tendy is told, so one with no words in it is a problem that leaves its part out", () => {
   const nothing = 'In root, Press "does": @Do holds the whole sentence its Tendy is told when it is pressed, and this one says nothing, so this Press is left out'
-  expect([said(inStack('Press("Open", "plus", @Do(""))')), said(inStack('Press("Open", "plus", @Do("   ")'))]).toEqual([[nothing], [nothing]])
+  expect([said(inStack('Press("Open", "plus", @Do(""))')), said(inStack('Press("Open", "plus", @Do("   "))'))]).toEqual([[nothing], [nothing]])
   expect(said(inStack('Press("Open", "plus", @Do("Open the billing garden."))'))).toEqual([])
 })
 

@@ -41,14 +41,14 @@ describe("the kit page", () => {
     expect(document.activeElement).toBe(document.body)
     const sheet = within(view.getByRole("region", { name: "Sheet" }))
     fireEvent.click(sheet.getAllByRole("button", { name: "Close" })[0]!)
-    expect(view.getByText(/The last press did/).textContent).toContain('"close"')
+    expect(view.getByText(/The last press did/).textContent).toContain("Close the question about the ledger, and ask it again later.")
   })
 
   test("pressing a Press on the page says what the description named", () => {
     const view = render(<KitPage />)
     const press = within(view.getByRole("region", { name: "Press" }))
     fireEvent.click(press.getAllByRole("button")[0]!)
-    expect(view.getByRole("status").textContent).toContain('"open"')
+    expect(view.getByRole("status").textContent).toContain("Open a new garden beside this one.")
   })
 
   test("a part that reads live data reads the page's sample data, and its press says what it did", () => {

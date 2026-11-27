@@ -12,8 +12,8 @@ export const Overlay = part({
   sample: {
     text: lines(
       'root = Stack("stack", [talk])',
-      'talk = Overlay("Talking to Fern", @Do("put away"), [Label("Fern"), Text("The totals are in minor units now. Shall I run the migration tonight?"), answers])',
-      'answers = Stack("row", [Press("Tonight", "check", @Do("tonight")), Press("Not yet", "clock", @Do("not yet"))])',
+      'talk = Overlay("Talking to Fern", @Do("Put the talk with Fern away, and keep it as it is."), [Label("Fern"), Text("The totals are in minor units now. Shall I run the migration tonight?"), answers])',
+      'answers = Stack("row", [Press("Tonight", "check", @Do("Run the migration of the charges table tonight.")), Press("Not yet", "clock", @Do("Wait, and ask again before running the migration."))])',
     ),
     narrow: true,
   },

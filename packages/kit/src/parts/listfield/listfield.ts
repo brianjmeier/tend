@@ -9,5 +9,5 @@ export const ListField = part({
   description: "Several picked from a list: the ones in it, each taken out by pressing it, and a menu of the rest to add.",
   props: z.object({ name: words, values: z.array(words), offers: z.array(words), does: Do.ref }),
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [ListField("Programs Tendies may run on", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex", "OpenCode"], @Do("programs"))])', narrow: true },
+  sample: { text: 'root = Stack("stack", [ListField("Programs Tendies may run on", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex", "OpenCode"], @Do("Let Tendies run only on the programs the person picked."))])', narrow: true },
 })

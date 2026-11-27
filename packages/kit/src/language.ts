@@ -9,7 +9,7 @@ export const component = <S extends z.ZodObject>(name: string, description: stri
 
 export const Do = defineAction({
   name: "Do",
-  description: "What pressing does, by the name the page that shows it knows it by.",
+  description: "The whole sentence its Tendy is told when the person presses it, written so the Tendy can act on it, such as \"Run the migration of the charges table now.\"",
   params: z.object({ what: z.string().min(1) }),
 })
 
@@ -39,6 +39,8 @@ export type Parsed = {
 
 export type Language = { readonly parse: (text: string) => Parsed }
 
+const says = (what: unknown): what is string => typeof what === "string" && what.trim().length > 0
+
 type Node = Readonly<Record<string, unknown>>
 
 type Fault = { readonly message: string; readonly statementId?: string; readonly component?: string }
@@ -66,7 +68,7 @@ const SAYING: Readonly<Record<string, (said: Node) => string>> = {
 const doesOf = (said: Node): string | null => {
   const args = Array.isArray(said.args) ? (said.args as readonly unknown[]) : []
   const [word] = args
-  return said.name === Do.name && args.length === 1 && isAst(word) && word.k === "Str" && typeof word.v === "string" && word.v.length > 0 ? word.v : null
+  return said.name === Do.name && args.length === 1 && isAst(word) && word.k === "Str" && says(word.v) ? word.v : null
 }
 
 export const saidIn = (value: unknown): Said | null => {
@@ -81,7 +83,7 @@ export const doesIn = (value: unknown): string | null => {
   const steps = isNode(value) && Array.isArray(value.steps) ? (value.steps as readonly Step[]) : []
   const [step] = steps
   const what = steps.length === 1 && step !== undefined && step.type === "custom_action" && step.name === Do.name ? step.params?.what : undefined
-  return typeof what === "string" && what.length > 0 ? what : null
+  return says(what) ? what : null
 }
 
 export const withValue = <D>(does: D, value: Value): D => {

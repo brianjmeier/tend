@@ -13,5 +13,5 @@ export const Press = part({
   description: "Something to press: a glyph beside a word, never one without the other.",
   props: z.object({ word: words, glyph: z.enum(GLYPHS), does: Do.ref }),
   signed: SIGNED,
-  sample: { text: 'root = Stack("row", [Press("Open", "plus", @Do("open")), Press("Settings", "settings", @Do("settings"))])', narrow: false },
+  sample: { text: 'root = Stack("row", [Press("Open", "plus", @Do("Open a new garden beside this one.")), Press("Settings", "settings", @Do("Open Settings."))])', narrow: false },
 })
