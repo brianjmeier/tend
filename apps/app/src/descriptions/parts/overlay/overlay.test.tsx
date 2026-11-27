@@ -82,3 +82,9 @@ test("an Overlay with nothing in it says so, and one that closes by anything but
   expect(view.queryByRole("dialog")).toBeNull()
   expect(problemsOf(view).some((problem) => problem.startsWith("In root, Overlay") || problem.includes("@OpenUrl"))).toBe(true)
 })
+
+test("an Overlay shows its name in its top row, beside its Close press", () => {
+  const talk = drawnFrom(TALK).getByRole("dialog")
+  const name = within(talk).getByRole("heading", { name: "Talking to Fern" })
+  expect(name.parentElement?.contains(within(talk).getByRole("button", { name: /Close/ }))).toBe(true)
+})
