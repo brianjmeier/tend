@@ -36,7 +36,7 @@ const SECOND = md("The second words.")
 
 const named = (revision: number): readonly DrawnPage[] => [{ tendy: OTTER, page: HANDOFF, format: "markdown", revision }]
 
-const drawing = (revision: number): DrawingView => ({ by: "dusk otter", maker: "dusk otter", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: "markdown", revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
+const drawing = (revision: number): DrawingView => ({ by: "Willow", maker: "Willow", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: "markdown", revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
 
 type Shows = { readonly revision: number; readonly regions: "canvas" | "both" | "none"; readonly threads: readonly Thread[] }
 
@@ -162,7 +162,7 @@ describe("a page's words are fetched while a region shows it", () => {
 
 describe("a page whose words were refused", () => {
   test("with nothing to show says the refusal's words in one line with Try again carrying the retry glyph, and Try again calls again", async () => {
-    let now = failed(404, "unknown", 'dusk otter does not show a page "handoff" now')
+    let now = failed(404, "unknown", 'Willow does not show a page "handoff" now')
     const page = board(() => now)
     page.show({ revision: 1, regions: "canvas", threads: [] })
     const alert = await within(page.view.container).findByRole("alert")
@@ -171,7 +171,7 @@ describe("a page whose words were refused", () => {
     now = read(1, FIRST)
     fireEvent.click(press)
     await waitFor(() => expect(page.text()).toContain("The first words."))
-    expect(shown).toEqual(['dusk otter does not show a page "handoff" now', true, false, null])
+    expect(shown).toEqual(['Willow does not show a page "handoff" now', true, false, null])
     expect(within(page.view.container).queryByRole("alert")).toBeNull()
     expect(page.calls()).toBe(2)
   })
@@ -233,13 +233,13 @@ describe("a page refused while Tend could not be reached", () => {
   })
 
   test("any other refusal waits for Try again, however much data arrives", async () => {
-    const page = board(() => failed(404, "unknown", 'dusk otter does not show a page "handoff" now'))
+    const page = board(() => failed(404, "unknown", 'Willow does not show a page "handoff" now'))
     page.show({ revision: 1, regions: "canvas", threads: [] })
     await within(page.view.container).findByRole("alert")
     page.show({ revision: 1, regions: "canvas", threads: [] })
     page.show({ revision: 1, regions: "canvas", threads: [] })
     await act(async () => {})
-    expect(within(page.view.container).getByRole("alert").textContent).toBe('dusk otter does not show a page "handoff" now')
+    expect(within(page.view.container).getByRole("alert").textContent).toBe('Willow does not show a page "handoff" now')
     expect(page.calls()).toBe(1)
   })
 })
@@ -251,7 +251,7 @@ describe("an html page on a canvas, whose frame runs edge to edge", () => {
     const Canvas = RENDERS.canvas
     const { view } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[{ tendy: OTTER, page: CHART, format: "html", revision: 1 }]} now={FIXTURE_NOW}>
-        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "dusk otter", maker: "dusk otter", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } } }} />
+        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "Willow", maker: "Willow", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } } }} />
       </CommentsGiven>,
     )
     return { client, view }
@@ -259,7 +259,7 @@ describe("an html page on a canvas, whose frame runs edge to edge", () => {
   const inset = (element: Element): boolean => element.closest(".px-4") !== null
 
   test("keeps the loader, the refusal line and what sits over the frame inside the bar's own inset, and the frame outside it", async () => {
-    let now = failed(404, "unknown", 'dusk otter does not show a page "chart" now')
+    let now = failed(404, "unknown", 'Willow does not show a page "chart" now')
     const { client, view } = htmlCanvas(() => now)
     const release = client.holds()
     const loading = inset(within(view.container).getByRole("status"))

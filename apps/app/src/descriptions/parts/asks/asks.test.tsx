@@ -90,14 +90,14 @@ test("the first question is open and the rest wait as lines that open in place",
 test("a question waiting as a line carries the alert mark, and in the asker's own garden does not say who asks", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
   const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
-  expect([line.querySelector("[data-alert-mark]") !== null, line.textContent?.includes("tidal wren asks")]).toEqual([true, false])
+  expect([line.querySelector("[data-alert-mark]") !== null, line.textContent?.includes("Linden asks")]).toEqual([true, false])
 })
 
 test("with inside, a question asked further in is a line that steps into the garden it arose in, never answered here", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', fixture(), MOSS)
   expect(view.queryByRole("radio")).toBeNull()
   const lines = [...view.container.querySelectorAll("[data-need]")]
-  expect(lines.map((line) => line.textContent)).toEqual(["tidal wren asks: Cap per endpoint, or per plan?", "calm moth asks: Let calm-moth run bun install?"])
+  expect(lines.map((line) => line.textContent)).toEqual(["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"])
   fireEvent.click(lines[0]!)
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }])
 })

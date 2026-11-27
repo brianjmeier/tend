@@ -39,11 +39,11 @@ describe("terminal controller (from packages/renderer/src/platform/terminal-atta
   })
 
   test("reports a terminal the daemon refuses in the daemon's own words, and writes nothing", async () => {
-    const { controller, output } = harnessWith({ ...OPENS, open: async () => ({ kind: "failed", why: "fern has ended, so it has no terminal." }) })
+    const { controller, output } = harnessWith({ ...OPENS, open: async () => ({ kind: "failed", why: "Fern has ended, so it has no terminal." }) })
 
     await controller.start(SIZE)
 
-    expect(controller.state()).toEqual({ status: "failed", message: "fern has ended, so it has no terminal." })
+    expect(controller.state()).toEqual({ status: "failed", message: "Fern has ended, so it has no terminal." })
     expect(output).toEqual([])
   })
 

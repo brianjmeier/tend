@@ -21,7 +21,7 @@ const named = (id: string) => (
 
 test("a reading part draws what the live data holds under the name it was given", () => {
   const view = render(<LiveData live={liveOf([])}>{named("t-moss")}</LiveData>)
-  expect(view.getByText("moss").tagName).toBe("B")
+  expect(view.getByText("Moss").tagName).toBe("B")
 })
 
 test("a name the live data does not hold draws one plain line saying so, with the name it was given beside it", () => {
@@ -36,7 +36,7 @@ test("with no live data above it, a reading part says so and draws nothing inven
 
 test("an ask is read with its asker, and the asks under a garden are its own and every garden inside it", () => {
   const live = liveOf([])
-  expect(askIn(live, "ask-cap")?.who.name).toBe("tidal wren")
+  expect(askIn(live, "ask-cap")?.who.name).toBe("Linden")
   expect(askIn(live, "nobody")).toBeNull()
   expect(asksUnder(live, TendyId.spelled("t-moss")).map((ask) => String(ask.ask))).toEqual(["ask-cap", "ask-gate"])
   expect(asksUnder(live, TendyId.spelled("t-fern"))).toEqual([])

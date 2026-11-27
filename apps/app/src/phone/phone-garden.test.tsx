@@ -140,7 +140,7 @@ describe("the garden through the phone's door", () => {
     })
 
     fireEvent.click(gardenLine(MOSS)!)
-    const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with moss" }))
+    const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
     await settled()
     expect([within(talk).queryByRole("button", { name: "Attach" }), talk.querySelector("[data-route-press]"), within(talk).queryByRole("button", { name: /^Stop/ }), within(talk).getByRole("button", { name: "Send" }).tagName]).toEqual([null, null, null, "BUTTON"])
     const box = within(talk).getByRole("textbox", { name: "Message" })
@@ -299,7 +299,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("a board with a canvas page and a drawn press asks for neither the page nor the press's fields, and draws no press", async () => {
     const client = mountedOnPhone(withPlanPress(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-    await opened(MOSS, "moss")
+    await opened(MOSS, "Moss")
     fireEvent.click(body().getByRole("button", { name: /^Out/ }))
     await settled()
     fireEvent.click(gardenLine(DUSK_OTTER)!)
@@ -311,17 +311,17 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
     const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-    await opened(MOSS, "moss")
+    await opened(MOSS, "Moss")
     await act(async () => client.show({ ...fixture(), tendies: fixture().tendies.filter((one) => one.id !== MOSS) }))
     await settled()
     await settled()
-    expect([[...new Set(outsideOf(client))], presses().filter((name) => ["Restore", "Open the Archive"].includes(name)), body().queryByText("moss has ended.") !== null]).toEqual([[], [], true])
+    expect([[...new Set(outsideOf(client))], presses().filter((name) => ["Restore", "Open the Archive"].includes(name)), body().queryByText("Moss has ended.") !== null]).toEqual([[], [], true])
   })
 
   test("/compact, /model and /fork are not suggested, and typed anyway go to the Tendy as words", async () => {
     const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-    const talk = await opened(MOSS, "moss")
+    const talk = await opened(MOSS, "Moss")
     const rows = await suggested(talk)
     await typed(talk, "/compact")
     await typed(talk, "/model")
@@ -334,7 +334,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("R on an open Tendy opens no rename and says it is done on the Mac", async () => {
     const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-    await opened(MOSS, "moss")
+    await opened(MOSS, "Moss")
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "r" })
       await frame()
@@ -354,7 +354,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
 
   test("a machine out of reach is said on the list and over its Tendy, without a press to reconnect it", async () => {
     const client = mountedAs({ data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
-    const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with ember" }))
+    const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Poppy" }))
     await settled()
     const listed = document.querySelector("[data-out-of-reach=devbox]")?.textContent ?? ""
     expect([listed.includes("has been out of reach since"), within(talk).queryAllByText(/devbox/).length > 0, presses().filter((name) => ["Try again now", "Retry"].includes(name)), [...new Set(outsideOf(client))]]).toEqual([true, true, [], []])
@@ -363,7 +363,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("Escape and the box's stop ask for no stop while a Tendy works", async () => {
     const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-    const talk = await opened(MOSS, "moss")
+    const talk = await opened(MOSS, "Moss")
     const box = within(talk).getByRole("textbox", { name: "Message" })
     await act(async () => {
       fireEvent.keyDown(box, { key: "Escape" })
@@ -389,7 +389,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("files dragged over a Tendy stand no drop target", async () => {
     mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-    const talk = await opened(MOSS, "moss")
+    const talk = await opened(MOSS, "Moss")
     fireEvent.dragEnter(talk, { dataTransfer: { types: ["Files"], files: [], dropEffect: "none" } })
     await settled()
     expect([document.querySelector("[data-file-drop]") === null, document.body.textContent?.includes("Drop to attach")]).toEqual([true, false])

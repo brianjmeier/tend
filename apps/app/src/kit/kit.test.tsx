@@ -78,7 +78,7 @@ describe("confirm", () => {
     let confirmed = 0
     let cancelled = 0
     const view = render(
-      <Confirm icon="trash" title="Delete clover" verb="Delete forever" onConfirm={() => confirmed++} onCancel={() => cancelled++}>
+      <Confirm icon="trash" title="Delete Clover" verb="Delete forever" onConfirm={() => confirmed++} onCancel={() => cancelled++}>
         This cannot be undone.
       </Confirm>,
     )
@@ -95,11 +95,11 @@ describe("confirm", () => {
     const invoker = document.body.appendChild(document.createElement("button"))
     invoker.focus()
     const view = render(
-      <Confirm icon="trash" title="Delete clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => {}}>
+      <Confirm icon="trash" title="Delete Clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => {}}>
         This cannot be undone.
       </Confirm>,
     )
-    const dialog = view.getByRole("alertdialog", { name: "Delete clover" })
+    const dialog = view.getByRole("alertdialog", { name: "Delete Clover" })
     const cancel = view.getByRole("button", { name: "Cancel" })
     const verb = view.getByRole("button", { name: "Delete forever" })
     await waitFor(() => expect(document.activeElement).toBe(cancel))
@@ -116,7 +116,7 @@ describe("confirm", () => {
   test("Escape cancels", () => {
     let cancelled = 0
     const view = render(
-      <Confirm icon="trash" title="Delete clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => cancelled++}>
+      <Confirm icon="trash" title="Delete Clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => cancelled++}>
         This cannot be undone.
       </Confirm>,
     )

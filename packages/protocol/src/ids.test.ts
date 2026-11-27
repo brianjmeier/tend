@@ -36,7 +36,7 @@ describe("an id", () => {
     expect(ModelId.parse("claude-sonnet-5-5[1m]")).toEqual({ kind: "id", id: ModelId.spelled("claude-sonnet-5-5[1m]") })
     expect(ModelId.parse("anthropic/claude-sonnet-5-5[1m]").kind).toBe("id")
     expect(["[1m]", "a/[1m]", "a b[1m]"].map((text) => ModelId.parse(text).kind)).toEqual(["refused", "refused", "refused"])
-    expect(TendyId.parse("fern[1]").kind).toBe("refused")
+    expect(TendyId.parse("Fern[1]").kind).toBe("refused")
   })
 
   test("a skill's name is one lowercase path segment", () => {

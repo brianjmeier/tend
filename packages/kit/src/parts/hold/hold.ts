@@ -11,7 +11,7 @@ export const Hold = part({
   controls: { lift: shown("Let it go ahead"), keep: shown("Keep it held") },
   signed: SIGNED,
   sample: {
-    text: 'root = Stack("stack", [Hold("t-pale-rush", "reed\'s migration of the charges table", "It drops a column three services still read.", @Do("Let reed run the migration of the charges table now."), @Do("Keep the migration of the charges table held until the three services stop reading the column."))])',
+    text: 'root = Stack("stack", [Hold("t-pale-rush", "Thistle\'s migration of the charges table", "It drops a column three services still read.", @Do("Let Thistle run the migration of the charges table now."), @Do("Keep the migration of the charges table held until the three services stop reading the column."))])',
     narrow: false,
   },
 })

@@ -13,7 +13,7 @@ export const Sheet = part({
   sample: {
     text: lines(
       'root = Stack("stack", [decide])',
-      'decide = Sheet("Opened in place, in Billing rewrite", @Do("Close the question about the ledger, and ask it again later."), [Title("Which ledger do invoices move to?"), Text("Hazel found two. The new one keeps totals in minor units."), choices])',
+      'decide = Sheet("Opened in place, in Billing rewrite", @Do("Close the question about the ledger, and ask it again later."), [Title("Which ledger do invoices move to?"), Text("Heather found two. The new one keeps totals in minor units."), choices])',
       'choices = Stack("row", [Press("The new ledger", "check", @Do("Move invoices to the new ledger.")), Press("Ask me later", "clock", @Do("Ask the person about the ledger again tomorrow."))])',
     ),
     narrow: true,

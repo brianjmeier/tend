@@ -59,7 +59,7 @@ describe("a line of the data stream", () => {
     const deletions = [
       {
         id: "t-clover",
-        name: "clover",
+        name: "Clover",
         role: "builder",
         parent: "t-moss",
         startedAt: "2026-11-11T08:00:00.000Z",

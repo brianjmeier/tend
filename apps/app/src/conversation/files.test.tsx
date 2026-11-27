@@ -199,7 +199,7 @@ describe("files given to a Tendy from the box", () => {
 
   test("files dragged over the conversation stand a drop target with a solid border, a drop attaches them and folds it, and a drag of anything else stands none", async () => {
     const { store } = talk(REED)
-    const surface = (await body().findByRole("region", { name: "Conversation with reed" })) as HTMLElement
+    const surface = (await body().findByRole("region", { name: "Conversation with Thistle" })) as HTMLElement
     const notes = fileOf("notes.txt", "text/plain", "jam")
     fireEvent.dragEnter(surface, dragged([notes], ["Files"]))
     const target = document.querySelector<HTMLElement>("[data-file-drop]")!

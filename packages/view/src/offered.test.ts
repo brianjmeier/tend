@@ -110,7 +110,7 @@ const drawnFor = (view: View, offered: Offered): Board => {
   const data = fixture()
   const board = fillBoard(home, boardOf(data, home)!, data, FIXTURE_NOW)
   const drawing: Drawing = { kind: "view", pieces: piecesOf(view), on: { board: home, region: RegionId.spelled("plan") } }
-  return boardOffered({ ...board, regions: [{ region: board.regions[0]!.region, view: { shape: "drawing", view: { by: "moss", maker: "moss", drawing } }, trouble: null, proposals: [] }] }, offered)
+  return boardOffered({ ...board, regions: [{ region: board.regions[0]!.region, view: { shape: "drawing", view: { by: "Moss", maker: "Moss", drawing } }, trouble: null, proposals: [] }] }, offered)
 }
 
 const UNPRESSED = offeredBy((name) => name !== "boards.press")
@@ -124,7 +124,7 @@ test("a client that may not press is shown a drawing with every press taken out,
       { kind: "heading", text: "Landing", level: 2 },
       { kind: "card", items: [pressOf("lonely")] },
       { kind: "card", items: [{ kind: "prose", markdown: "Ready." }, { kind: "row", items: [pressOf("in-row"), { kind: "word", words: "late", tone: "amber" }] }] },
-      { kind: "list", items: [{ kind: "card", items: [pressOf("deep")] }, { kind: "note", by: "fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }] },
+      { kind: "list", items: [{ kind: "card", items: [pressOf("deep")] }, { kind: "note", by: "Fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }] },
       {
         kind: "grid",
         columns: [{ label: "PR", beside: [pressOf("column")] }],
@@ -144,7 +144,7 @@ test("a client that may not press is shown a drawing with every press taken out,
     [
       { kind: "heading", text: "Landing", level: 2 },
       { kind: "card", pieces: [{ kind: "prose", markdown: "Ready." }, { kind: "row", items: [[{ kind: "word", words: "late", tone: "amber" }]] }] },
-      { kind: "list", items: [[{ kind: "note", by: "fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }]] },
+      { kind: "list", items: [[{ kind: "note", by: "Fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }]] },
       {
         kind: "grid",
         heads: [{ label: "PR", beside: [] }],

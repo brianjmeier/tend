@@ -122,7 +122,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
             { from: { kind: "tend" }, body: "Delivered.", at: "2026-11-11T11:29:00.000Z" },
           ])])))
     expect(within(canvas()).getByRole("button", { name: "Comments 1" }).getAttribute("aria-expanded")).toBe("true")
-    expect([...canvas().querySelectorAll("[data-said-by]")].map((said) => said.getAttribute("data-said-by"))).toEqual(["you", "dusk otter", "Tend"])
+    expect([...canvas().querySelectorAll("[data-said-by]")].map((said) => said.getAttribute("data-said-by"))).toEqual(["you", "Willow", "Tend"])
     keyed("Thanks.", "Reply")
     fireEvent.click(within(canvas()).getByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))

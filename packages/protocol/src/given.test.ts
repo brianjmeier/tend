@@ -25,11 +25,11 @@ describe("the receipt a give answers", () => {
 })
 
 describe("a download record", () => {
-  const common = { id: "d-1", give: "g-1", machine: "devbox", tendy: "t-quiet-heron", named: "quiet heron", name: "sheet.xlsx", label: null, bytes: 10, at: "2026-11-19T10:00:00.000Z" }
+  const common = { id: "d-1", give: "g-1", machine: "devbox", tendy: "t-quiet-heron", named: "Rowan", name: "sheet.xlsx", label: null, bytes: 10, at: "2026-11-19T10:00:00.000Z" }
 
   test("holds only its own state's fields: how far while downloading, where when done, why when failed", () => {
     expect(decodeWith(download, { ...common, kind: "downloading", doneBytes: 4 }).kind).toBe("decoded")
-    expect(decodeWith(download, { ...common, kind: "done", path: "/home/Downloads/Tend/quiet heron/sheet.xlsx" }).kind).toBe("decoded")
+    expect(decodeWith(download, { ...common, kind: "done", path: "/home/Downloads/Tend/Rowan/sheet.xlsx" }).kind).toBe("decoded")
     expect(decodeWith(download, { ...common, kind: "failed", cause: "gone" }).kind).toBe("decoded")
     expect(decodeWith(download, { ...common, kind: "done", path: "/x", doneBytes: 10 }).kind).toBe("refused")
     expect(decodeWith(download, { ...common, kind: "failed" }).kind).toBe("refused")

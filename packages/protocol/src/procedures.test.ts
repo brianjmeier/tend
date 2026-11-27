@@ -444,7 +444,7 @@ describe("what each procedure addresses", () => {
 
 describe("mail is a procedure of the table", () => {
   const deliver = PROCEDURES["mail.deliver"]
-  const letter = { to: "t-moss", from: "quiet fern", body: "The shelf is ready.", key: "k-1", about: { kind: "nothing" } }
+  const letter = { to: "t-moss", from: "Fern", body: "The shelf is ready.", key: "k-1", about: { kind: "nothing" } }
 
   test("a letter names its recipient by id, its sender's words, the body and the key its caller gave or none, and it addresses the recipient", () => {
     const read = [letter, { ...letter, key: null }].map((one) => decodeWith(deliver.input, one))

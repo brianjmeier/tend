@@ -219,7 +219,7 @@ const PROGRAM_ROWS: readonly CommandRow[] = [
 ]
 
 const TENDIES: readonly Mentionable[] = [
-  { id: "t-own", name: "fern" },
+  { id: "t-own", name: "Fern" },
   { id: "t-1", name: "Moss Tayberry" },
   { id: "t-2", name: "sage" },
   { id: "t-3", name: "mossy" },

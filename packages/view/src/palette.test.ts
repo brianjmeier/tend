@@ -34,7 +34,7 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   readings: [],
 })
 
-const home = tendy("t-juniper", "juniper", null, GARDENER)
+const home = tendy("t-juniper", "Juniper", null, GARDENER)
 
 const worker = (id: string, name: string, parent: TendyId = HOME) => tendy(id, name, parent, WORKERS)
 
@@ -111,7 +111,7 @@ describe("the palette's rows", () => {
     const held = world()
     const nested = { ...held, data: { ...held.data, tendies: [...held.data.tendies, worker("t-nested", "Invoice nest", TendyId.spelled("t-rewrite"))] } }
     expect(sectionsOf("invoice", nested)[0]!.rows.map((row) => row.sub)).toEqual(["Workers · in Billing rewrite"])
-    expect(drawn("juniper")).toEqual([["Tendies", ["Home"]]])
+    expect(drawn("Juniper")).toEqual([["Tendies", ["Home"]]])
   })
 
   test("Start a Tendy and every Tendy's row show the sprout that stands for a Tendy, and Home's row keeps its house", () => {

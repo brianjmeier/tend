@@ -12,31 +12,31 @@ afterEach(cleanup)
 const MOSS = TendyId.spelled("t-moss")
 
 test("Details says the garden's own Tendy in a line: its state, how long it has grown and how many grow inside it, then the line it last said", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Details("About moss")])', fixture(), MOSS)
-  const details = within(view.getByRole("region", { name: "About moss" }))
+  const { view } = drawnLiveAt('root = Stack("stack", [Details("About Moss")])', fixture(), MOSS)
+  const details = within(view.getByRole("region", { name: "About Moss" }))
   expect(details.getByText(/^Working · .+ · 5 Tendies$/)).toBeTruthy()
   expect(details.getByText("Slice 3 is up; the rounding cap waits on you.")).toBeTruthy()
 })
 
 test("a Tendy gone silent says how long, and not how long it has grown", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Details("About fern")])', fixture(), TendyId.spelled("t-fern"))
-  expect(within(view.getByRole("region", { name: "About fern" })).getByText("Silent 18 min · 1 Tendy")).toBeTruthy()
+  const { view } = drawnLiveAt('root = Stack("stack", [Details("About Fern")])', fixture(), TendyId.spelled("t-fern"))
+  expect(within(view.getByRole("region", { name: "About Fern" })).getByText("Silent 18 min · 1 Tendy")).toBeTruthy()
 })
 
 test("Open terminal opens the Tendy's terminal", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Details("About moss")])', fixture(), MOSS)
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Details("About Moss")])', fixture(), MOSS)
   fireEvent.click(view.getByRole("button", { name: "Open terminal" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "terminal", tendy: MOSS } }])
 })
 
 test("a Tendy waiting on the person leaves its state word to the Decision below it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Details("About tidal wren")])', fixture(), TendyId.spelled("t-tidal-wren"))
-  const details = within(view.getByRole("region", { name: "About tidal wren" }))
+  const { view } = drawnLiveAt('root = Stack("stack", [Details("About Linden")])', fixture(), TendyId.spelled("t-tidal-wren"))
+  const details = within(view.getByRole("region", { name: "About Linden" }))
   expect([details.queryByText(/Needs you/) === null, details.queryByText(/^\d+h$/) === null]).toEqual([true, true])
 })
 
 test("a Tendy waiting on the person with nothing but its age left to say draws no state line, and keeps Open terminal", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Details("About tidal wren")])', fixture(), TendyId.spelled("t-tidal-wren"))
-  const details = view.getByRole("region", { name: "About tidal wren" })
+  const { view } = drawnLiveAt('root = Stack("stack", [Details("About Linden")])', fixture(), TendyId.spelled("t-tidal-wren"))
+  const details = view.getByRole("region", { name: "About Linden" })
   expect([details.querySelectorAll("p").length, within(details).getByRole("button", { name: "Open terminal" }) !== null]).toEqual([0, true])
 })

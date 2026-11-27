@@ -15,10 +15,10 @@ const HERON = TendyId.spelled("t-quiet-heron")
 const WREN = TendyId.spelled("t-brisk-wren")
 const START = Date.UTC(2026, 10, 19, 10)
 
-const common = { machine: "devbox", tendy: HERON, named: "quiet heron", label: "The numbers", bytes: 2048 }
+const common = { machine: "devbox", tendy: HERON, named: "Rowan", label: "The numbers", bytes: 2048 }
 
 const downloading = (id: string, give: string, doneBytes: number): Download => ({ ...common, kind: "downloading", id, give, name: `${id}.csv`, at: "2026-11-19T10:00:00.000Z", doneBytes })
-const done = (id: string, give: string): Download => ({ ...common, kind: "done", id, give, name: `${id}.csv`, at: "2026-11-19T10:00:01.000Z", path: `/Users/person/Downloads/Tend/quiet heron/${id}.csv` })
+const done = (id: string, give: string): Download => ({ ...common, kind: "done", id, give, name: `${id}.csv`, at: "2026-11-19T10:00:01.000Z", path: `/Users/person/Downloads/Tend/Rowan/${id}.csv` })
 const failed = (id: string, give: string, cause: string): Download => ({ ...common, kind: "failed", id, give, name: `${id}.csv`, at: "2026-11-19T10:00:02.000Z", cause })
 
 type Pending = { readonly name: string; readonly input: unknown; readonly settle: (answer: unknown) => void }
@@ -104,7 +104,7 @@ describe("the downloads feed", () => {
     const { answerNext, held, told } = fed(reveal)
     await answerNext([done("a", "g-a")])
     await act(async () => held.view!.open(held.view!.records[0]!))
-    expect([opened, told]).toEqual([["/Users/person/Downloads/Tend/quiet heron/a.csv"], [{ words: "The file is at /Users/person/Downloads/Tend/quiet heron/a.csv.", tone: "info" }]])
+    expect([opened, told]).toEqual([["/Users/person/Downloads/Tend/Rowan/a.csv"], [{ words: "The file is at /Users/person/Downloads/Tend/Rowan/a.csv.", tone: "info" }]])
   })
 })
 
@@ -147,7 +147,7 @@ describe("the card a give draws in the conversation", () => {
     const { container, getByRole } = card([done("a", "g-a")], "g-a")
     fireEvent.click(getByRole("button", { name: "Open" }))
     fireEvent.click(getByRole("button", { name: "Download again" }))
-    expect([container.textContent?.includes("2.0 KB · in Downloads/Tend/quiet heron"), pressed, glyphed(container)]).toEqual([true, ["open a", "again a"], true])
+    expect([container.textContent?.includes("2.0 KB · in Downloads/Tend/Rowan"), pressed, glyphed(container)]).toEqual([true, ["open a", "again a"], true])
   })
 
   test("failed: the cause, with Retry", () => {
@@ -173,8 +173,8 @@ describe("the card a give draws in the conversation", () => {
 describe("the Downloads dialog", () => {
   const dialogOf = (records: readonly Download[]) => {
     const closed: string[] = []
-    const view = render(<DownloadsDialog tendy={HERON} name="quiet heron" view={viewOf(records)} onClose={() => closed.push("close")} />)
-    return { view, closed, dialog: () => view.getByRole("dialog", { name: "Downloads from quiet heron" }) }
+    const view = render(<DownloadsDialog tendy={HERON} name="Rowan" view={viewOf(records)} onClose={() => closed.push("close")} />)
+    return { view, closed, dialog: () => view.getByRole("dialog", { name: "Downloads from Rowan" }) }
   }
 
   test("lists that Tendy's files oldest first, in their own states, and every press carries a glyph", () => {
@@ -185,7 +185,7 @@ describe("the Downloads dialog", () => {
 
   test("says so when the Tendy has given nothing", () => {
     const { dialog } = dialogOf([])
-    expect(dialog().textContent).toContain("quiet heron has given you no files.")
+    expect(dialog().textContent).toContain("Rowan has given you no files.")
   })
 
   test("Esc, the scrim and Close each close it; a press inside does not", () => {

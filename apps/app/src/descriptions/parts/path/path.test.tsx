@@ -17,11 +17,11 @@ test("a Path steps from Home to the garden in view, each step pressed to go ther
   const path = within(view.getByRole("navigation", { name: "Where you are" }))
   expect(path.getAllByRole("button").map((step) => [step.textContent, step.querySelector("svg")!.dataset.glyph])).toEqual([
     ["Home", "home"],
-    ["moss", "sprout"],
-    ["quiet heron", "sprout"],
+    ["Moss", "sprout"],
+    ["Rowan", "sprout"],
   ])
-  expect(path.getByRole("button", { name: "quiet heron" }).getAttribute("aria-current")).toBe("page")
-  fireEvent.click(path.getByRole("button", { name: "moss" }))
+  expect(path.getByRole("button", { name: "Rowan" }).getAttribute("aria-current")).toBe("page")
+  fireEvent.click(path.getByRole("button", { name: "Moss" }))
   fireEvent.click(path.getByRole("button", { name: "Home" }))
   const moss: Act = { kind: "open", subject: { kind: "tendy", tendy: at("t-moss") } }
   expect(seen.acts).toEqual([moss, { kind: "open", subject: { kind: "home" } }])

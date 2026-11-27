@@ -83,8 +83,8 @@ describe("a list a part takes", () => {
   })
 
   test("a part put where a list of words is expected is said and never drawn as a word", () => {
-    const view = drawnFrom('root = Stack("stack", [Record("Merged", "2m", [Text("#41")]), Comment("The cap", 10, 20, [[Text("reed"), "Per plan?"]], @Do("reply")), Text("After")])')
-    expect([view.queryByText("#41"), view.queryByText("reed"), view.queryByText("The cap")]).toEqual([null, null, null])
+    const view = drawnFrom('root = Stack("stack", [Record("Merged", "2m", [Text("#41")]), Comment("The cap", 10, 20, [[Text("Thistle"), "Per plan?"]], @Do("reply")), Text("After")])')
+    expect([view.queryByText("#41"), view.queryByText("Thistle"), view.queryByText("The cap")]).toEqual([null, null, null])
     expect(view.getByText("After")).toBeTruthy()
     expect(problemsOf(view)).toEqual([expect.stringContaining("In root, Record "), 'In root, Comment "thread/0/0" holds words, so the Text put in it leaves this Comment out'])
   })

@@ -13,18 +13,18 @@ const at = (id: string) => TendyId.spelled(id)
 describe("the nearest thing that waits on you", () => {
   test("from a garden with nothing waiting, the nearest asker elsewhere, with the garden under Home that holds it", () => {
     const nearest = nearestWaiting(fixture(), at("t-fern"))
-    expect(nearest === null ? null : { asker: nearest.asker.name, top: nearest.top.name, inside: nearest.inside }).toEqual({ asker: "tidal wren", top: "moss", inside: false })
+    expect(nearest === null ? null : { asker: nearest.asker.name, top: nearest.top.name, inside: nearest.inside }).toEqual({ asker: "Linden", top: "Moss", inside: false })
   })
 
   test("from a garden holding an asker, that one, inside it", () => {
     const nearest = nearestWaiting(fixture(), at("t-quiet-heron"))
-    expect(nearest === null ? null : { asker: nearest.asker.name, inside: nearest.inside }).toEqual({ asker: "calm moth", inside: true })
+    expect(nearest === null ? null : { asker: nearest.asker.name, inside: nearest.inside }).toEqual({ asker: "Maple", inside: true })
   })
 
   test("a name, a deletion or a refused call waits on you as a question does", () => {
     const quiet = { ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: one.id === at("t-calm-moth") ? "moth two" : null })) }
     const nearest = nearestWaiting(quiet, at("t-fern"))
-    expect(nearest === null ? null : nearest.asker.name).toBe("calm moth")
+    expect(nearest === null ? null : nearest.asker.name).toBe("Maple")
   })
 
   test("what waits in the garden in view is not the next elsewhere", () => {

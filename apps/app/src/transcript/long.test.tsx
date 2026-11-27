@@ -24,7 +24,7 @@ afterEach(cleanup)
 
 const FERN = TendyId.spelled("t-fern")
 
-const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "fern" : hand.tendy)
+const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "Fern" : hand.tendy)
 const NO_KINDS: KindOf = () => null
 
 const WORDS: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
@@ -96,7 +96,7 @@ const paging = (history: HistoryView, pressed: Pressed): Paging => ({
 
 const fresh = (): Pressed => ({ earlier: [], gaps: [], pins: [] })
 
-const view = (rows: readonly Row[], given_: Paging) => <TranscriptView label="Transcript with moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={given_} back={NO_BACK} />
+const view = (rows: readonly Row[], given_: Paging) => <TranscriptView label="Transcript with Moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={given_} back={NO_BACK} />
 
 const drawnLog = (rows: readonly Row[], history: HistoryView = QUIET, scroll: FakeScroll = fakeScroll()) => {
   const pressed = fresh()
@@ -164,7 +164,7 @@ describe("a start over", () => {
 })
 
 describe("mail a Tendy sent", () => {
-  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, input: { kind: "said", input }, output: "Mailed fern.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
+  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, input: { kind: "said", input }, output: "Mailed Fern.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
 
   test("the mail call is the messages tool's own mail action", () => {
     expect([`${messages.id}.mail`, "mail" in messages.tools]).toEqual([MAIL_CALL, true])
@@ -173,15 +173,15 @@ describe("mail a Tendy sent", () => {
   test("reads as a message to the Tendy named, folded on its first line, and opens to the whole body", () => {
     const shown = drawnRow(2, sent(MAIL_CALL, { to: FERN, body: "\nThe shelf is full.\nMove the **jam** first." }))
     const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!
-    expect([heading.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["Message tofernThe shelf is full.", null])
+    expect([heading.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["Message toFernThe shelf is full.", null])
     fireEvent.click(heading)
     expect(shown.container.querySelector("[data-folded-body] strong")!.textContent).toBe("jam")
   })
 
   test("a refused mail says why under the message", () => {
-    const shown = drawnRow(2, { ...sent(MAIL_CALL, { to: "fern", body: "hello" }), outcome: { kind: "failed", why: "no Tendy is named fern" } } as TranscriptRow)
+    const shown = drawnRow(2, { ...sent(MAIL_CALL, { to: "Fern", body: "hello" }), outcome: { kind: "failed", why: "no Tendy is named Fern" } } as TranscriptRow)
     fireEvent.click(shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!)
-    expect(shown.getByText("no Tendy is named fern").className).toContain("text-red")
+    expect(shown.getByText("no Tendy is named Fern").className).toContain("text-red")
   })
 
   test("an ordinary tool with the same fields is left a tool row", () => {

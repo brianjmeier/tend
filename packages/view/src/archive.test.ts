@@ -27,10 +27,10 @@ describe("the archive's rows", () => {
     expect(view.sub).toBe("4 archived")
     expect(view.empty).toBe(false)
     expect(view.rows.map(({ name, meta, why }) => [name, meta, why])).toEqual([
-      ["yarrow", "Fixer · devbox · archived 10m ago by itself", "Nothing left to fix."],
-      ["clover", "Builder · archived 1h ago by you", "The rounding fix landed."],
-      ["sorrel", "Reviewer · archived 1d ago by moss", "Review handed back to moss."],
-      ["bracken", "Plan · archived 9d ago by Tend", null],
+      ["Yarrow", "Fixer · devbox · archived 10m ago by itself", "Nothing left to fix."],
+      ["Clover", "Builder · archived 1h ago by you", "The rounding fix landed."],
+      ["Sorrel", "Reviewer · archived 1d ago by Moss", "Review handed back to Moss."],
+      ["Bracken", "Plan · archived 9d ago by Tend", null],
     ])
   })
 
@@ -58,7 +58,7 @@ describe("the archive's rows", () => {
 
   test("an ended Tendy's closing line says when it was archived, by whom and why", () => {
     const [, , yarrow, bracken] = archivedFixture()
-    expect([endedWords(yarrow!, fixture(), FIXTURE_NOW), endedWords(bracken!, fixture(), FIXTURE_NOW)]).toEqual(["yarrow was archived 10m ago by itself: Nothing left to fix.", "bracken was archived 9d ago by Tend."])
+    expect([endedWords(yarrow!, fixture(), FIXTURE_NOW), endedWords(bracken!, fixture(), FIXTURE_NOW)]).toEqual(["Yarrow was archived 10m ago by itself: Nothing left to fix.", "Bracken was archived 9d ago by Tend."])
   })
 })
 

@@ -29,9 +29,9 @@ const holding = (data: Data): Data => ({ ...data, tendies: data.tendies.map((eac
 test("Holds names each Tendy in the garden that holds more than its role or has a listener, with its role, each toolkit beyond its role's with why, and each listener with its last failure; it draws no press", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Holds("Held here")])', holding(fixture()), FERN)
   const holds = within(view.getByRole("region", { name: "Held here" }))
-  expect(holds.getAllByRole("heading", { level: 4 }).map((one) => one.textContent)).toEqual(["ember"])
-  const ember = within(holds.getByRole("heading", { name: "ember" }).closest("li") as HTMLElement)
-  expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("the setting of fern adds it to the Fixers inside it"), ember.getByText("5m ago it crashed: no pull request is held")].every(Boolean)).toBe(true)
+  expect(holds.getAllByRole("heading", { level: 4 }).map((one) => one.textContent)).toEqual(["Poppy"])
+  const ember = within(holds.getByRole("heading", { name: "Poppy" }).closest("li") as HTMLElement)
+  expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("the setting of Fern adds it to the Fixers inside it"), ember.getByText("5m ago it crashed: no pull request is held")].every(Boolean)).toBe(true)
   expect([holds.queryByText("Holds only what every Builder holds."), holds.queryByText("No Tendy here has a listener.")]).toEqual([null, null])
   expect(holds.queryAllByRole("button")).toEqual([])
 })

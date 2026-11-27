@@ -115,19 +115,19 @@ describe("the garden shell", () => {
 
     expect(marked()).toEqual([])
     fireEvent.click(line("dusk-otter")!)
-    expect(selected()).toBe("dusk-otter")
+    expect(selected()).toBe("Willow")
 
     fireEvent.click(view.getByRole("tab", { name: /Home/ }))
     expect(marked()).toEqual(["dusk-otter"])
 
     fireEvent.click(within(line("billing")!).getByRole("button", { name: "Fold" }))
     expect(marked()).toEqual(["billing"])
-    fireEvent.click(view.getByRole("tab", { name: /dusk-otter/ }))
+    fireEvent.click(view.getByRole("tab", { name: /Willow/ }))
     fireEvent.click(view.getByRole("tab", { name: /Home/ }))
     expect(line("dusk-otter")).toBeNull()
     expect(marked()).toEqual(["billing"])
 
-    fireEvent.click(view.getByRole("button", { name: "Close dusk-otter" }))
+    fireEvent.click(view.getByRole("button", { name: "Close Willow" }))
     expect(marked()).toEqual([])
   })
 
@@ -135,9 +135,9 @@ describe("the garden shell", () => {
     shell([BILLING_TAB], BILLING_TAB, SAMPLE)
 
     fireEvent.click(document.querySelector(`[data-region="tendies"] [data-tendy-mark="${DUSK_OTTER}"]`)!)
-    expect(tabNames()).toEqual(["Home", "dusk-otter"])
-    expect(selected()).toBe("dusk-otter")
-    expect(within(boardShown("dusk-otter")).getByRole("heading", { name: "dusk-otter" })).toBeDefined()
+    expect(tabNames()).toEqual(["Home", "Willow"])
+    expect(selected()).toBe("Willow")
+    expect(within(boardShown("Willow")).getByRole("heading", { name: "Willow" })).toBeDefined()
   })
 
   test("a tab for a Tendy the data does not hold yet says it has no board yet", () => {
@@ -152,8 +152,8 @@ describe("the garden shell", () => {
     const { view } = shell([BILLING_TAB], BILLING_TAB, SAMPLE)
 
     fireEvent.click(document.querySelector(`[data-region="tendies"] [data-tendy-mark="${TIDAL_WREN}"]`)!)
-    expect(selected()).toBe("tidal-wren")
-    expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText("Talking with tidal-wren")).toBeDefined()
+    expect(selected()).toBe("Linden")
+    expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText(`Talking with ${TIDAL_WREN}`)).toBeDefined()
     expect(view.queryByText("Talking with billing")).toBeNull()
   })
 

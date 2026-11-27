@@ -110,7 +110,7 @@
           },
           "proposals": []
         },
-        "name": "juniper",
+        "name": "Juniper",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -235,7 +235,7 @@
           },
           "proposals": []
         },
-        "name": "moss",
+        "name": "Moss",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -315,7 +315,7 @@
           },
           "proposals": []
         },
-        "name": "tidal wren",
+        "name": "Linden",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -394,7 +394,7 @@
           },
           "proposals": []
         },
-        "name": "quiet heron",
+        "name": "Rowan",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -474,7 +474,7 @@
           },
           "proposals": []
         },
-        "name": "calm moth",
+        "name": "Maple",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -552,7 +552,7 @@
           },
           "proposals": []
         },
-        "name": "dusk otter",
+        "name": "Willow",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -644,7 +644,7 @@
             }
           ]
         },
-        "name": "fern",
+        "name": "Fern",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -722,7 +722,7 @@
           },
           "proposals": []
         },
-        "name": "ember",
+        "name": "Poppy",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -892,7 +892,7 @@
           },
           "proposals": []
         },
-        "name": "reed",
+        "name": "Thistle",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [
@@ -994,7 +994,7 @@
           },
           "proposals": []
         },
-        "name": "still sedge",
+        "name": "Alder",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -1072,7 +1072,7 @@
           },
           "proposals": []
         },
-        "name": "pale rush",
+        "name": "Tansy",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
         "components": [],
@@ -1126,10 +1126,10 @@
         "id": "ask-gate",
         "from": "t-calm-moth",
         "askedBy": "tendy",
-        "context": "calm-moth wants to install packages in its checkout.",
+        "context": "Maple wants to install packages in its checkout.",
         "questions": [
           {
-            "question": "Let calm-moth run bun install?",
+            "question": "Let Maple run bun install?",
             "options": [
               {
                 "label": "Allow",

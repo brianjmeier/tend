@@ -153,24 +153,24 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
   test("inside the shell, a tab moved to its own window is a window of the shell, titled by the tab, at the own window's size", async () => {
     const shell = scripted(() => null)
     const bound = bindingsOf(shell, browser(), () => {})
-    expect(await bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "moss")).toBeNull()
-    expect(shell.asked).toEqual([{ command: "own_window", args: { name: "tend-board-tendy-t-moss", query: "board=tendy%3At-moss", title: "moss", width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height } }])
+    expect(await bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "Moss")).toBeNull()
+    expect(shell.asked).toEqual([{ command: "own_window", args: { name: "tend-board-tendy-t-moss", query: "board=tendy%3At-moss", title: "Moss", width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height } }])
   })
 
   test("inside the shell, a window the shell refuses answers the page with the shell's words", async () => {
     const said: string[] = []
     const shell = scripted(() => Promise.reject("a window is named in plain letters, and this one is not"))
     const bound = bindingsOf(shell, browser(), (why) => said.push(why))
-    expect(await bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "moss")).toBe("a window is named in plain letters, and this one is not")
+    expect(await bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "Moss")).toBe("a window is named in plain letters, and this one is not")
     expect(said).toEqual([])
   })
 })
 
 describe("showing a downloaded file", () => {
-  const LANDED = "/Users/person/Downloads/Tend/quiet heron/sheet.csv"
+  const LANDED = "/Users/person/Downloads/Tend/Rowan/sheet.csv"
 
   test("in the browser, the page tells where the file is, since a page cannot open a folder", async () => {
-    expect(await revealInBrowser(LANDED)).toEqual({ kind: "told", notice: { words: "sheet.csv is in /Users/person/Downloads/Tend/quiet heron.", tone: "info" } })
+    expect(await revealInBrowser(LANDED)).toEqual({ kind: "told", notice: { words: "sheet.csv is in /Users/person/Downloads/Tend/Rowan.", tone: "info" } })
   })
 
   test("inside the shell, Open asks the shell to show the landed file's folder", async () => {

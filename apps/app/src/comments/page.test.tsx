@@ -66,7 +66,7 @@ const mounted = async (body: PageBody, threads: readonly Thread[], script: Scrip
   const client = fakeClient({ live: [], reachable: true, script: { ...script, "boards.page": (asked) => answersBodies(bodies())(asked) }, stream: [] })
   const ids = seqIds()
   const Drawn = RENDERS.drawn
-  const drawing = (): DrawingView => ({ by: "dusk otter", maker: "dusk otter", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: held.body.kind, revision: held.revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
+  const drawing = (): DrawingView => ({ by: "Willow", maker: "Willow", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: held.body.kind, revision: held.revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
   let shownWaiting: readonly WaitingCall[] = []
   const ui = (shownThreads: readonly Thread[]) => (
     <CommentsGiven call={client.call} ids={ids} threads={shownThreads} waiting={shownWaiting} named={namedBy(bodies())} now={FIXTURE_NOW}>
@@ -403,11 +403,11 @@ describe("Send", () => {
   })
 
   test("refused keeps the drafts and shows why, and Try again sends the same letter under the same key", async () => {
-    let answer = failed(409, "refused", "dusk otter is not running")
+    let answer = failed(409, "refused", "Willow is not running")
     const { region, sent } = await mounted(markdown, [], { ...DONE, "comments.send": () => answer })
     three(region())
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
-    expect((await within(sendLine(region())!).findByRole("alert")).textContent).toBe("dusk otter is not running")
+    expect((await within(sendLine(region())!).findByRole("alert")).textContent).toBe("Willow is not running")
     expect(drafts(region())).toEqual(["three", "one", "two"])
     answer = answered({ sent: 3 })
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Try again" }))
@@ -437,8 +437,8 @@ describe("Send", () => {
     three(region())
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
     await within(sendLine(region())!).findByRole("status")
-    waits([sendWaiting({ kind: { kind: "gone" }, why: "dusk otter has ended on devbox" })])
-    expect((await within(sendLine(region())!).findByRole("alert")).textContent).toBe("dusk otter has ended on devbox")
+    waits([sendWaiting({ kind: { kind: "gone" }, why: "Willow has ended on devbox" })])
+    expect((await within(sendLine(region())!).findByRole("alert")).textContent).toBe("Willow has ended on devbox")
     expect(drafts(region())).toEqual(["three", "one", "two"])
     answer = answered({ sent: 3 })
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Try again" }))
@@ -475,7 +475,7 @@ describe("Send", () => {
   })
 
   test("the line goes, and the next draft offers Send without the old refusal", async () => {
-    const { region } = await mounted(markdown, [], { ...DONE, "comments.send": () => failed(409, "refused", "dusk otter is not running") })
+    const { region } = await mounted(markdown, [], { ...DONE, "comments.send": () => failed(409, "refused", "Willow is not running") })
     fireEvent.click(press(region()))
     drafted(region(), "h1:nth-of-type(1)", "one")
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
@@ -500,7 +500,7 @@ describe("threads from the data", () => {
     fireEvent.click(pin)
     const thread = region().querySelector('[data-block="p:nth-of-type(1)"] [data-thread="th-even"]') as HTMLElement
     expect(within(thread).getByText('On the words "half to even"')).toBeDefined()
-    expect([...thread.querySelectorAll("[data-said-by]")].map((said) => said.textContent)).toEqual(["you11:20 AMwords of th-even", "dusk otter11:24 AMFinance asked for it."])
+    expect([...thread.querySelectorAll("[data-said-by]")].map((said) => said.textContent)).toEqual(["you11:20 AMwords of th-even", "Willow11:24 AMFinance asked for it."])
   })
 
   test("is placed again by its quote when the page is redrawn with a block added above", async () => {
@@ -528,7 +528,7 @@ describe("threads from the data", () => {
     fireEvent.click(fold)
     const row = region().querySelector('[data-resolved-thread="th-done"]') as HTMLElement
     expect(row.textContent).toContain("words of th-done")
-    expect(row.textContent).toContain("Resolved by dusk otter at 11:25 AM")
+    expect(row.textContent).toContain("Resolved by Willow at 11:25 AM")
     expect(within(row).getByRole("button", { name: "Reopen" })).toBeDefined()
   })
 
@@ -605,7 +605,7 @@ describe("answering a thread", () => {
     expect([within(region()).queryByRole("alert"), within(region()).queryByRole("button", { name: "Try again" })]).toEqual([null, null])
     const thread = () => region().querySelector('[data-thread="th-page"]') as HTMLElement
     waits([waitingOn("call-8", "comments.reply", { kind: "kept", what: "thread", id: "th-page" }, null)])
-    expect(within(thread()).getByRole("status").textContent).toBe("A reply on a comment to dusk otter waits for the link to devbox.")
+    expect(within(thread()).getByRole("status").textContent).toBe("A reply on a comment to Willow waits for the link to devbox.")
     waits([])
     expect(within(thread()).queryByRole("status")).toBeNull()
   })
@@ -615,9 +615,9 @@ describe("answering a thread", () => {
     fireEvent.click(within(region()).getByRole("button", { name: "Resolve" }))
     const thread = () => region().querySelector('[data-thread="th-page"]') as HTMLElement
     waits([waitingOn("call-8", "comments.resolve", { kind: "kept", what: "thread", id: "th-page" }, null)])
-    expect(within(thread()).getByRole("status").textContent).toBe("Resolve or reopen a comment to dusk otter waits for the link to devbox.")
+    expect(within(thread()).getByRole("status").textContent).toBe("Resolve or reopen a comment to Willow waits for the link to devbox.")
     expect(within(thread()).queryByRole("button", { name: "Try again" })).toBeNull()
-    waits([waitingOn("call-8", "comments.resolve", { kind: "kept", what: "thread", id: "th-page" }, { kind: { kind: "gone" }, why: "dusk otter has ended" })])
+    waits([waitingOn("call-8", "comments.resolve", { kind: "kept", what: "thread", id: "th-page" }, { kind: { kind: "gone" }, why: "Willow has ended" })])
     expect([within(thread()).queryByRole("status"), within(thread()).queryByRole("alert"), within(thread()).queryByRole("button", { name: "Try again" })]).toEqual([null, null, null])
   })
 

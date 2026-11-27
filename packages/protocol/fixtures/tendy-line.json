@@ -1,7 +1,7 @@
 [
   {
     "id": "t-juniper",
-    "name": "juniper",
+    "name": "Juniper",
     "role": "home",
     "parent": null,
     "machine": "mac",
@@ -15,7 +15,7 @@
   },
   {
     "id": "t-quiet-heron",
-    "name": "quiet-heron",
+    "name": "Rowan",
     "role": "builder",
     "parent": "t-juniper",
     "machine": "devbox",

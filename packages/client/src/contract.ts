@@ -34,7 +34,7 @@ const edited = (): readonly Data[] => {
   const first = fixture()
   const [moss, ...rest] = first.tendies
   const changed = { ...first, tendies: [{ ...moss!, line: "reading the plan" }, ...rest] }
-  const appended = { ...changed, tendies: [...changed.tendies, { ...moss!, id: TendyId.spelled("t-fern"), name: "fern" }] }
+  const appended = { ...changed, tendies: [...changed.tendies, { ...moss!, id: TendyId.spelled("t-fern"), name: "Fern" }] }
   const fromEnd = { ...appended, tendies: appended.tendies.slice(0, -1) }
   const fromFront = { ...fromEnd, tendies: fromEnd.tendies.slice(1) }
   const emptied = { ...fromFront, asks: [] }
@@ -63,12 +63,12 @@ export const clientContract = (name: string, make: MakeClient): void => {
       const notes = PageId.spelled("notes")
       const scene = sceneOf({
         script: {
-          "boards.page": (input) => (input.page === notes ? answered({ revision: 4, body: { kind: "markdown", markdown: "# Plan" } }) : failed(404, "unknown", `moss does not show a page "${input.page}" now`)),
+          "boards.page": (input) => (input.page === notes ? answered({ revision: 4, body: { kind: "markdown", markdown: "# Plan" } }) : failed(404, "unknown", `Moss does not show a page "${input.page}" now`)),
         },
       })
       const [held, unheld] = await using(make, scene, (client) => Promise.all([client.call("boards.page", { tendy: MOSS, page: notes }), client.call("boards.page", { tendy: MOSS, page: PageId.spelled("later") })]))
       expect(held).toEqual({ revision: 4, body: { kind: "markdown", markdown: "# Plan" } })
-      expect(unheld).toMatchObject({ kind: "unknown", why: 'moss does not show a page "later" now' })
+      expect(unheld).toMatchObject({ kind: "unknown", why: 'Moss does not show a page "later" now' })
     })
 
     test("a data line names a page by its format and revision, and one that carries no revision does not decode", () => {

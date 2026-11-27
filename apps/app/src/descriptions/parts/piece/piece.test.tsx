@@ -13,7 +13,7 @@ test("a Piece shows its work, the Tendy who has it read live, its state, its ref
   const { view, seen } = drawnLive('root = Stack("stack", [Piece("Rate limiter per endpoint", "t-reed", "Carrying it to main.", "#482", 11, 12, [])])', fixture())
   const piece = within(view.getByRole("article"))
   expect(piece.getByRole("heading", { name: "Rate limiter per endpoint" })).toBeTruthy()
-  expect(piece.getByText("reed")).toBeTruthy()
+  expect(piece.getByText("Thistle")).toBeTruthy()
   expect(piece.getByText("Builder")).toBeTruthy()
   expect(piece.getByText("Carrying it to main.")).toBeTruthy()
   expect(piece.getByText("#482")).toBeTruthy()
@@ -27,7 +27,7 @@ test("a Piece with no reference and no checks draws neither, and holds its Ties 
   const { view } = drawnLive('root = Stack("stack", [Piece("Drop legacy charge columns", "t-moss", "Written.", "", 0, 0, [Tie("waits for the cap", "t-tidal-wren"), Hold("t-pale-rush", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))])])', fixture())
   const piece = within(view.getAllByRole("article")[0]!)
   expect(piece.queryByRole("progressbar")).toBeNull()
-  expect(piece.getByRole("button", { name: "waits for the cap tidal wren" })).toBeTruthy()
+  expect(piece.getByRole("button", { name: "waits for the cap Linden" })).toBeTruthy()
   expect(piece.getByRole("button", { name: "Keep it held" })).toBeTruthy()
 })
 

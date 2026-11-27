@@ -25,7 +25,7 @@ describe("the repository line on a garden's board", () => {
     const data = withRepositories(kept(JUNIPER, "/Users/you/code/tend", at(JUNIPER), NONE), kept(MOSS, "git@github.com:you/shelf.git", at(MOSS), at(JUNIPER)))
     expect([repositoryLineOf(data, JUNIPER), repositoryLineOf(data, MOSS)]).toEqual([
       { garden: JUNIPER, value: "/Users/you/code/tend", shown: "/Users/you/code/tend", from: null, press: "Change", back: "Use the default", title: "The repository Home's Tendies work in", where: "Home's machine" },
-      { garden: MOSS, value: "git@github.com:you/shelf.git", shown: "git@github.com:you/shelf.git", from: null, press: "Change", back: "Use what is above", title: "The repository moss's Tendies work in", where: "moss's machine" },
+      { garden: MOSS, value: "git@github.com:you/shelf.git", shown: "git@github.com:you/shelf.git", from: null, press: "Change", back: "Use what is above", title: "The repository Moss's Tendies work in", where: "Moss's machine" },
     ])
   })
 
@@ -33,13 +33,13 @@ describe("the repository line on a garden's board", () => {
     const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)), kept(REED, "/Users/you/code/shelf", at(MOSS), at(MOSS)))
     expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, REED)]).toMatchObject([
       { shown: "/Users/you/code/tend", from: "from Home", press: "Change", back: null },
-      { shown: "/Users/you/code/shelf", from: "from moss", press: "Change", back: null },
+      { shown: "/Users/you/code/shelf", from: "from Moss", press: "Change", back: null },
     ])
   })
 
   test("with none chosen anywhere it says so and offers Choose; a garden it holds nothing for draws no line", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
-    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", shown: "none chosen", from: null, press: "Choose", back: null, title: "The repository moss's Tendies work in", where: "moss's machine" }, null])
+    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", shown: "none chosen", from: null, press: "Choose", back: null, title: "The repository Moss's Tendies work in", where: "Moss's machine" }, null])
   })
 
   test("for a garden hosted on another machine it reads the same: Home's choice named as from Home, its own with the way back, and its folders asked of that garden", () => {
@@ -47,8 +47,8 @@ describe("the repository line on a garden's board", () => {
     const own = withRepositories(kept(EMBER, "git@github.com:you/shelf.git", at(EMBER), at(JUNIPER)))
     expect(fixture().tendies.find((one) => one.id === EMBER)?.machine).toBe("devbox")
     expect([repositoryLineOf(inherited, EMBER), repositoryLineOf(own, EMBER)]).toEqual([
-      { garden: EMBER, value: "/Users/you/code/tend", shown: "/Users/you/code/tend", from: "from Home", press: "Change", back: null, title: "The repository ember's Tendies work in", where: "ember's machine" },
-      { garden: EMBER, value: "git@github.com:you/shelf.git", shown: "git@github.com:you/shelf.git", from: null, press: "Change", back: "Use what is above", title: "The repository ember's Tendies work in", where: "ember's machine" },
+      { garden: EMBER, value: "/Users/you/code/tend", shown: "/Users/you/code/tend", from: "from Home", press: "Change", back: null, title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
+      { garden: EMBER, value: "git@github.com:you/shelf.git", shown: "git@github.com:you/shelf.git", from: null, press: "Change", back: "Use what is above", title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
     ])
   })
 
@@ -72,7 +72,7 @@ describe("the repository the Spawn dialog asks for", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
     const asked = spawnRepositoryOf(data, MOSS, BUILDER)
     expect([asked, spawnRepositoryOf(data, JUNIPER, BUILDER)]).toEqual([
-      { kind: "asks", title: "The repository moss's Tendies work in", words: "moss has none yet. The one you choose is kept for moss.", where: "moss's machine" },
+      { kind: "asks", title: "The repository Moss's Tendies work in", words: "Moss has none yet. The one you choose is kept for Moss.", where: "Moss's machine" },
       { kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" },
     ])
     expect([repositoryNeeded(asked, ""), repositoryNeeded(asked, "  "), repositoryNeeded(asked, "/Users/you/code/tend"), repositoryNeeded({ kind: "folder" }, "")]).toEqual([true, true, false, false])
@@ -83,7 +83,7 @@ describe("the repository the Spawn dialog asks for", () => {
     const none = withRepositories(kept(EMBER, "", NONE, NONE))
     expect([spawnRepositoryOf(inherited, EMBER, BUILDER), spawnRepositoryOf(none, EMBER, BUILDER), spawnRepositoryOf(none, EMBER, PLAN)]).toEqual([
       { kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" },
-      { kind: "asks", title: "The repository ember's Tendies work in", words: "ember has none yet. The one you choose is kept for ember.", where: "ember's machine" },
+      { kind: "asks", title: "The repository Poppy's Tendies work in", words: "Poppy has none yet. The one you choose is kept for Poppy.", where: "Poppy's machine" },
       { kind: "folder" },
     ])
   })

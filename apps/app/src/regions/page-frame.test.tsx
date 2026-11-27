@@ -42,7 +42,7 @@ const framedWith = (notes: StartNotes, body: FramedBody, on: PressedOn, script: 
   const { clock, view } = drawnWith(
     <Acting.Provider value={recordedActs(client.call).acts}>
       <StartNotesContext.Provider value={notes}>
-        <PageFrame title="Pick" body={body} on={on} tendyName="dusk otter" />
+        <PageFrame title="Pick" body={body} on={on} tendyName="Willow" />
       </StartNotesContext.Provider>
     </Acting.Provider>,
   )
@@ -131,7 +131,7 @@ describe("what a page's script asks", () => {
     const heard = answersTo(frame)
     asks(frame.contentWindow!, { kind: "tell", words: "The second layout" }, 7)
     await waitFor(() => expect(heard).toEqual([{ kind: "answer", id: 7, refused: null }]))
-    expect([client.calls, container.querySelector("[data-page-told]")?.textContent]).toEqual([[{ name: "boards.tell", input: { board: ON.board, region: ON.region, words: "The second layout" } }], "The page sent dusk otter, marked as written by its script: “The second layout”"])
+    expect([client.calls, container.querySelector("[data-page-told]")?.textContent]).toEqual([[{ name: "boards.tell", input: { board: ON.board, region: ON.region, words: "The second layout" } }], "The page sent Willow, marked as written by its script: “The second layout”"])
   })
 
   test("to tell its Tendy something while its last words are still on their way is refused in words, and only the first is sent", async () => {
@@ -154,7 +154,7 @@ describe("what a page's script asks", () => {
     const heard = answersTo(frame)
     asks(frame.contentWindow!, { kind: "tell", words: "The second layout" }, 7)
     await waitFor(() => expect(heard).toEqual([{ kind: "answer", id: 7, refused: null }]))
-    expect(container.querySelector("[data-page-told]")?.textContent).toBe("The page's words wait for t-otter to have a run on devbox, and reach dusk otter then, marked as written by its script: “The second layout”")
+    expect(container.querySelector("[data-page-told]")?.textContent).toBe("The page's words wait for t-otter to have a run on devbox, and reach Willow then, marked as written by its script: “The second layout”")
   })
 })
 

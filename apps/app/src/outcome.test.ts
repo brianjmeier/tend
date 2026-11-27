@@ -6,9 +6,9 @@ import { noticeOf, outcomeOf, toldOf } from "./outcome"
 
 const DONE: Answer = { kind: "done", done: done("said", true) }
 
-const QUEUED: Answer = { kind: "queued", condition: { waitsFor: "reed's turn running now to end", on: { kind: "delivery" } } }
+const QUEUED: Answer = { kind: "queued", condition: { waitsFor: "Thistle's turn running now to end", on: { kind: "delivery" } } }
 
-const REFUSED: Answer = { kind: "refused", refusal: { kind: { kind: "gone" }, why: "reed has ended" } }
+const REFUSED: Answer = { kind: "refused", refusal: { kind: { kind: "gone" }, why: "Thistle has ended" } }
 
 describe("what a call answered, read in one place", () => {
   test("an answer is the procedure's answer, untouched, whatever it says", () => {
@@ -31,8 +31,8 @@ describe("what a call answered, read in one place", () => {
   test("a notice is a refusal's words, an answer's refusal, an answer that is queued or a call that waits, and nothing for one that is done", () => {
     expect([noticeOf(refusal("invalid", "words must not be empty")), noticeOf(REFUSED), noticeOf(QUEUED), noticeOf(waits("call-7", "devbox")), noticeOf(DONE)]).toEqual([
       "words must not be empty",
-      "reed has ended",
-      "It waits for reed's turn running now to end.",
+      "Thistle has ended",
+      "It waits for Thistle's turn running now to end.",
       "It waits for the link to devbox.",
       null,
     ])
@@ -40,16 +40,16 @@ describe("what a call answered, read in one place", () => {
 
   test("told in the shell: a call that waits informs, naming what waits and the link; a refusal, an answer's refusal and a queued answer stay errors; done says nothing", () => {
     expect([
-      toldOf(waits("call-7", "devbox"), "Rename reed"),
-      toldOf(refusal("invalid", "words must not be empty"), "Rename reed"),
-      toldOf(REFUSED, "Rename reed"),
-      toldOf(QUEUED, "Rename reed"),
-      toldOf(DONE, "Rename reed"),
+      toldOf(waits("call-7", "devbox"), "Rename Thistle"),
+      toldOf(refusal("invalid", "words must not be empty"), "Rename Thistle"),
+      toldOf(REFUSED, "Rename Thistle"),
+      toldOf(QUEUED, "Rename Thistle"),
+      toldOf(DONE, "Rename Thistle"),
     ]).toEqual([
-      { words: "Rename reed waits for the link to devbox.", tone: "info" },
+      { words: "Rename Thistle waits for the link to devbox.", tone: "info" },
       { words: "words must not be empty", tone: "error" },
-      { words: "reed has ended", tone: "error" },
-      { words: "It waits for reed's turn running now to end.", tone: "error" },
+      { words: "Thistle has ended", tone: "error" },
+      { words: "It waits for Thistle's turn running now to end.", tone: "error" },
       null,
     ])
   })

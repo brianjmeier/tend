@@ -19,7 +19,7 @@ const hintOf = (press: HTMLElement): string | null => press.querySelector("kbd")
 test("each of the frame's presses shows its key as the keys' one table prints it: the talk field, Start a Tendy, The kit, Out, Tend and Jump", () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"))
   const press = (name: RegExp) => within(view.container).getByRole("button", { name })
-  expect([hintOf(press(/^Say something to moss/)), hintOf(press(/^Start a Tendy/)), hintOf(press(/^The kit/)), hintOf(press(/^Out/)), hintOf(press(/^Tend$/)), hintOf(press(/^Jump/))]).toEqual([
+  expect([hintOf(press(/^Say something to Moss/)), hintOf(press(/^Start a Tendy/)), hintOf(press(/^The kit/)), hintOf(press(/^Out/)), hintOf(press(/^Tend$/)), hintOf(press(/^Jump/))]).toEqual([
     printedFor("talk"),
     printedFor("start"),
     printedFor("kit"),

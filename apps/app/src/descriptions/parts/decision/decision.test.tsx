@@ -261,5 +261,5 @@ test("a Decision in a garden whose Tendy neither asked nor has the asker as its 
 test("asked by a helper of the garden's own Tendy, the Decision says who asks", () => {
   const { view } = drawnLiveAt(DECIDES, wrenHelpsMoss(fixture()), MOSS_GARDEN)
   const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
-  expect([decision.querySelector("[data-sprite]") !== null, decision.textContent!.includes("tidal wren"), decision.textContent!.includes("asked 41m ago")]).toEqual([true, true, true])
+  expect([decision.querySelector("[data-sprite]") !== null, decision.textContent!.includes("Linden"), decision.textContent!.includes("asked 41m ago")]).toEqual([true, true, true])
 })

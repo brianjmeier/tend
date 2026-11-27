@@ -43,10 +43,10 @@ type Seed = { readonly id: TendyId; readonly name: string; readonly role: Role; 
 
 const SEEDS: readonly Seed[] = [
   { id: BILLING, name: "Billing rewrite", role: LEADS, parent: HOME, place: "Home", line: "2 of 6 shipped", age: "20m", state: "idle" },
-  { id: TIDAL_WREN, name: "tidal-wren", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Cap per endpoint, or per plan?", age: "41m", state: "needs" },
-  { id: QUIET_HERON, name: "quiet-heron", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Waiting on one Tendy it started.", age: "2h", state: "idle" },
-  { id: CALM_MOTH, name: "calm-moth", role: PLANNERS, parent: QUIET_HERON, place: "quiet-heron", line: "Listing the rounding cases.", age: "14m", state: "working" },
-  { id: DUSK_OTTER, name: "dusk-otter", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Done for today.", age: "5h", state: "idle" },
+  { id: TIDAL_WREN, name: "Linden", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Cap per endpoint, or per plan?", age: "41m", state: "needs" },
+  { id: QUIET_HERON, name: "Rowan", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Waiting on one Tendy it started.", age: "2h", state: "idle" },
+  { id: CALM_MOTH, name: "Maple", role: PLANNERS, parent: QUIET_HERON, place: "Rowan", line: "Listing the rounding cases.", age: "14m", state: "working" },
+  { id: DUSK_OTTER, name: "Willow", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Done for today.", age: "5h", state: "idle" },
   { id: PAIRING, name: "Phone pairing", role: LEADS, parent: HOME, place: "Home", line: "1 of 4 shipped", age: "50m", state: "idle" },
 ]
 
@@ -76,9 +76,17 @@ export const rowsOf = (scene: Scene, parent: TendyId): readonly TendyRowView[] =
 
 const SAFETY_REVIEWER: Role = { id: RoleId.spelled("safety-reviewer"), name: "Safety reviewer", palette: "role-4" }
 
+const HELPER_NAMES: Readonly<Record<string, string>> = { "still-sedge": "Alder", "pale-rush": "Tansy" }
+
+const helperName = (id: TendyId): string => {
+  const name = HELPER_NAMES[id]
+  if (name === undefined) throw new Error(`The helper ${id} has no name.`)
+  return name
+}
+
 export const helperRow = (id: TendyId, under: TendyRowView, state: FaceState): TendyRowView => ({
   id,
-  name: String(id),
+  name: helperName(id),
   role: SAFETY_REVIEWER.name,
   palette: SAFETY_REVIEWER.palette,
   place: under.name,
@@ -150,7 +158,7 @@ export const homeBoard = (scene: Scene, template: Template): Board => {
     regions,
     layout: { kind: "locked" },
     holdsConversation: holds(regions),
-    tendy: { name: "juniper", palette: "home", role: null, facts: ["6 Tendies"], heard: null, bubble: "1 ask waits on you.", talk: talkOn(regions, HOME), canSpawn: true, automations: "on" },
+    tendy: { name: "Juniper", palette: "home", role: null, facts: ["6 Tendies"], heard: null, bubble: "1 ask waits on you.", talk: talkOn(regions, HOME), canSpawn: true, automations: "on" },
     repository: null,
   }
 }

@@ -189,7 +189,7 @@
       "kind": {
         "kind": "denied"
       },
-      "why": "page plan in canvas was not drawn to send Quiet Heron words, so nothing was sent"
+      "why": "page plan in canvas was not drawn to send Rowan words, so nothing was sent"
     }
   },
   "boards.fields": [
@@ -242,7 +242,7 @@
   "tendies.list": [
     {
       "id": "t-juniper",
-      "name": "juniper",
+      "name": "Juniper",
       "role": "home",
       "parent": null,
       "machine": "mac",
@@ -256,7 +256,7 @@
     },
     {
       "id": "t-quiet-heron",
-      "name": "quiet-heron",
+      "name": "Rowan",
       "role": "builder",
       "parent": "t-juniper",
       "machine": "devbox",
@@ -277,7 +277,7 @@
   "tendies.archived": [
     {
       "id": "t-sorrel",
-      "name": "sorrel",
+      "name": "Sorrel",
       "role": "builder",
       "parent": "t-juniper",
       "startedAt": "2026-11-14T09:00:00.000Z",
@@ -611,7 +611,7 @@
     }
   },
   "tendies.hosting": {
-    "displayName": "quiet-heron",
+    "displayName": "Rowan",
     "alive": true,
     "role": "builder",
     "pinned": {
@@ -1043,7 +1043,7 @@
         "name": "sheet.xlsx",
         "bytes": 4096,
         "tendy": "t-quiet-heron",
-        "named": "quiet heron",
+        "named": "Rowan",
         "label": null,
         "at": "2026-11-19T10:00:00.000Z"
       }
@@ -1058,7 +1058,7 @@
       "give": "g-1",
       "machine": "devbox",
       "tendy": "t-quiet-heron",
-      "named": "quiet heron",
+      "named": "Rowan",
       "name": "sheet.xlsx",
       "label": "The October numbers",
       "bytes": 4096,
@@ -1071,20 +1071,20 @@
       "give": "g-1",
       "machine": "devbox",
       "tendy": "t-quiet-heron",
-      "named": "quiet heron",
+      "named": "Rowan",
       "name": "sheet.xlsx",
       "label": "The October numbers",
       "bytes": 4096,
       "at": "2026-11-19T10:00:00.000Z",
       "kind": "done",
-      "path": "/home/a/Downloads/Tend/quiet heron/sheet.xlsx"
+      "path": "/home/a/Downloads/Tend/Rowan/sheet.xlsx"
     },
     {
       "id": "d-3",
       "give": "g-1",
       "machine": "devbox",
       "tendy": "t-quiet-heron",
-      "named": "quiet heron",
+      "named": "Rowan",
       "name": "sheet.xlsx",
       "label": "The October numbers",
       "bytes": 4096,
@@ -1098,7 +1098,7 @@
     "give": "g-1",
     "machine": "devbox",
     "tendy": "t-quiet-heron",
-    "named": "quiet heron",
+    "named": "Rowan",
     "name": "sheet.xlsx",
     "label": "The October numbers",
     "bytes": 4096,
@@ -1111,7 +1111,7 @@
     "give": "g-1",
     "machine": "devbox",
     "tendy": "t-quiet-heron",
-    "named": "quiet heron",
+    "named": "Rowan",
     "name": "sheet.xlsx",
     "label": "The October numbers",
     "bytes": 4096,
@@ -1362,7 +1362,7 @@
       "kind": {
         "kind": "denied"
       },
-      "why": "Quiet Heron's garden holds no press that does \"ship\", so nothing was told"
+      "why": "Rowan's garden holds no press that does \"ship\", so nothing was told"
     }
   }
 }

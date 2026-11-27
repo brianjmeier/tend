@@ -158,7 +158,7 @@ describe("a list a part takes", () => {
   test("holding plain words in their own rules has no problems", () => {
     expect(said(inStack('Choice("Theme", "Light", ["Light", "Dark"], @Do("theme"))'))).toEqual([])
     expect(said(inStack('Record("Merged", "2m", [])'))).toEqual([])
-    expect(said(inStack('Comment("The cap", 10, 20, [["reed", "Per plan?"]], @Do("reply"))'))).toEqual([])
+    expect(said(inStack('Comment("The cap", 10, 20, [["Thistle", "Per plan?"]], @Do("reply"))'))).toEqual([])
   })
 
   test("is held to its own rules: a Choice offers two options or more, a Picker one or more", () => {
@@ -168,13 +168,13 @@ describe("a list a part takes", () => {
 
   test("holds no empty word, and each pair in a Comment's thread is whole", () => {
     expect(said(inStack('Record("Merged", "2m", ["#41", ""])'))).toEqual([expect.stringContaining('In root, Record "refs/1": ')])
-    expect(said(inStack('Comment("The cap", 10, 20, [["reed"]], @Do("reply"))'))).toEqual([expect.stringContaining('In root, Comment "thread/0": ')])
-    expect(said(inStack('Comment("The cap", 10, 20, [["reed", 3]], @Do("reply"))'))).toEqual([expect.stringContaining('In root, Comment "thread/0/1": ')])
+    expect(said(inStack('Comment("The cap", 10, 20, [["Thistle"]], @Do("reply"))'))).toEqual([expect.stringContaining('In root, Comment "thread/0": ')])
+    expect(said(inStack('Comment("The cap", 10, 20, [["Thistle", 3]], @Do("reply"))'))).toEqual([expect.stringContaining('In root, Comment "thread/0/1": ')])
   })
 
   test("a part put where words are expected is said once", () => {
     expect(said(inStack('Record("Merged", "2m", [Text("#41")])'))).toEqual([expect.stringContaining("In root, Record ")])
-    expect(said(inStack('Comment("The cap", 10, 20, [[Text("reed"), "Per plan?"]], @Do("reply"))'))).toEqual(['In root, Comment "thread/0/0" holds words, so the Text put in it leaves this Comment out'])
+    expect(said(inStack('Comment("The cap", 10, 20, [[Text("Thistle"), "Per plan?"]], @Do("reply"))'))).toEqual(['In root, Comment "thread/0/0" holds words, so the Text put in it leaves this Comment out'])
   })
 })
 

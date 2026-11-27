@@ -116,7 +116,7 @@ describe("one pane at a time", () => {
   test("Home is first in the list, with what waits on it, and opens Home's own conversation", () => {
     const { view } = shell("one")
 
-    const own = view.getByRole("button", { name: "Talk to juniper" })
+    const own = view.getByRole("button", { name: "Talk to Juniper" })
     expect(own.compareDocumentPosition(line(BILLING)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(own).getByText("1 ask waits on you.")).toBeDefined()
     expect(document.querySelector("[data-board-tendy]")).toBeNull()
@@ -309,7 +309,7 @@ describe("at the desktop's layout", () => {
     expect(view.queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane]")).not.toBeNull()
     expect(document.querySelector("[data-board-tendy]")).not.toBeNull()
-    expect(view.queryByRole("button", { name: "Talk to juniper" })).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Talk to Juniper" })).not.toBeNull()
     expect((document.querySelector('[data-automations="off"]') as HTMLElement).classList.contains("phone:hidden")).toBe(false)
   })
 })

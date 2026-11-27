@@ -61,7 +61,7 @@ describe("the palette dialog", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true")
     await waitFor(() => expect(document.activeElement).toBe(field()))
     expect(within(view.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Start a Tendyin Home", "ArchiveRestore or delete what was archived", "HealthEach machine's build, start and what went wrong", "Split rightHome in a second pane", "Open in its own windowHome in a window of its own"])
-    expect(within(view.getByRole("group", { name: "Tendies" })).getAllByRole("option")[1]!.textContent).toBe("mossBuilder · in Home")
+    expect(within(view.getByRole("group", { name: "Tendies" })).getAllByRole("option")[1]!.textContent).toBe("MossBuilder · in Home")
     expect((field() as HTMLInputElement).placeholder).toBe("A Tendy's name, or Start a Tendy")
     expect(dialog.textContent!.endsWith("↑↓ move↵ run⌘↵ open beside")).toBe(true)
     expect(dialog.textContent!.split("Jump to a garden or a Tendy").length).toBe(2)
@@ -75,9 +75,9 @@ describe("the palette dialog", () => {
 
   test("typing narrows the rows, and bolds the letters that matched", () => {
     const { field } = shown()
-    fireEvent.change(field(), { target: { value: "heron" } })
-    expect(options()).toEqual(["quiet heronFixer · in moss", "calm mothPlan · in quiet heron"])
-    expect(document.querySelector('[role="option"] strong')?.textContent).toBe("heron")
+    fireEvent.change(field(), { target: { value: "rowa" } })
+    expect(options()).toEqual(["RowanFixer · in Moss", "MaplePlan · in Rowan"])
+    expect(document.querySelector('[role="option"] strong')?.textContent).toBe("Rowa")
   })
 
   test("nothing matching says so", () => {
@@ -99,9 +99,9 @@ describe("the palette dialog", () => {
 
   test("Enter runs the first row, and the selected row once the arrows moved", () => {
     const first = shown()
-    fireEvent.change(first.field(), { target: { value: "moss" } })
+    fireEvent.change(first.field(), { target: { value: "Moss" } })
     fireEvent.keyDown(first.field(), { key: "Enter" })
-    expect(first.ran).toEqual(["moss"])
+    expect(first.ran).toEqual(["Moss"])
     cleanup()
     const moved = shown()
     fireEvent.keyDown(moved.field(), { key: "ArrowDown" })
@@ -112,7 +112,7 @@ describe("the palette dialog", () => {
   test("a press on a row runs it", () => {
     const { ran } = shown()
     fireEvent.click(document.getElementById(`palette-tendy-${data.tendies[1]!.id}`)!)
-    expect(ran).toEqual(["moss"])
+    expect(ran).toEqual(["Moss"])
   })
 
   test("Enter while an input method is composing runs nothing", () => {
@@ -248,7 +248,7 @@ describe("the list scrolls only when the selection moves", () => {
   test("a new query brings its first row into view", () => {
     const { field } = shown()
     const scrolled = watchScrolls()
-    fireEvent.change(field(), { target: { value: "heron" } })
+    fireEvent.change(field(), { target: { value: "rowa" } })
     expect(scrolled.length > 0).toBe(true)
   })
 })

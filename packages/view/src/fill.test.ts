@@ -82,7 +82,7 @@ describe("the board filled for Home", () => {
         {
           key: "ask-cap",
           ask: AskId.spelled("ask-cap"),
-          who: { id: TIDAL_WREN, name: "tidal wren", role: "Fixer", palette: "role-2", garden: "moss" },
+          who: { id: TIDAL_WREN, name: "Linden", role: "Fixer", palette: "role-2", garden: "Moss" },
           at: "41m",
           title: "Cap per endpoint, or per plan?",
           line: "Cap per endpoint, or per plan?",
@@ -103,7 +103,7 @@ describe("the board filled for Home", () => {
           open: { kind: "open", subject: opened(TIDAL_WREN) },
           waitsFor: null,
         },
-        expect.objectContaining({ key: "ask-gate", who: expect.objectContaining({ id: CALM_MOTH, garden: "quiet heron" }), at: "2h" }),
+        expect.objectContaining({ key: "ask-gate", who: expect.objectContaining({ id: CALM_MOTH, garden: "Rowan" }), at: "2h" }),
       ],
       troubles: [],
       waiting: [],
@@ -122,8 +122,8 @@ describe("the board filled for Home", () => {
     expect(rows).toEqual([
       {
         key: `deletion-${CLOVER}`,
-        who: { id: MOSS, name: "moss", role: "Builder", palette: "role-1", garden: "Home" },
-        name: "clover",
+        who: { id: MOSS, name: "Moss", role: "Builder", palette: "role-1", garden: "Home" },
+        name: "Clover",
         why: "The rounding fix landed and nothing in it is needed again.",
         stays: "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.",
         remove: { kind: "forget", tendy: CLOVER },
@@ -131,8 +131,8 @@ describe("the board filled for Home", () => {
       },
       {
         key: `deletion-${SORREL}`,
-        who: { id: MOSS, name: "moss", role: "Builder", palette: "role-1", garden: "Home" },
-        name: "sorrel",
+        who: { id: MOSS, name: "Moss", role: "Builder", palette: "role-1", garden: "Home" },
+        name: "Sorrel",
         why: "Its review was handed back.",
         stays: "Nothing of it stays.",
         remove: { kind: "forget", tendy: SORREL },
@@ -149,7 +149,7 @@ describe("the board filled for Home", () => {
   test("a Gardener inside Home's garden has the home starter board, its corner Tendy talks with it where the board draws no conversation, it may spawn, and the Gardener is among the roles to pick", () => {
     const data = gardenerInsideFixture()
     const board = filled(data, opened(HAZEL))
-    expect([boardOf(data, opened(HAZEL)), board.tendy.name, board.tendy.talk, board.tendy.canSpawn, data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([startingBoard("home"), "hazel", { kind: "tendy", tendy: HAZEL }, true, true] as never)
+    expect([boardOf(data, opened(HAZEL)), board.tendy.name, board.tendy.talk, board.tendy.canSpawn, data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([startingBoard("home"), "Heather", { kind: "tendy", tendy: HAZEL }, true, true] as never)
   })
 
   test("what stays of a deleted Tendy is said in words: nothing, its commits at the archive ref, or its checkout and why", () => {
@@ -173,7 +173,7 @@ describe("the board filled for Home", () => {
   test("its Tendy is named Home on the board and by its own name when it floats, counts every Tendy, and offers to talk where the board draws no conversation", () => {
     const header = withRegions(boardOf(data, HOME)!, [regionAt("tendy", 3, "tendy-header", "garden.tendy")])
     expect(viewOf(filled(onBoard(data, JUNIPER, header), HOME), "tendy", "tendy")).toEqual({ tendy: JUNIPER, name: "Home", palette: "home", role: null, facts: ["8 Tendies"], heard: null, said: "" })
-    expect(home.tendy).toEqual({ name: "juniper", palette: "home", role: null, facts: ["8 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: { kind: "tendy", tendy: JUNIPER }, canSpawn: true, automations: "off" })
+    expect(home.tendy).toEqual({ name: "Juniper", palette: "home", role: null, facts: ["8 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: { kind: "tendy", tendy: JUNIPER }, canSpawn: true, automations: "off" })
   })
 
   test("what runs here counts only the Tendies growing in this garden, by the roles they wear, and leaves out roles none of them wear", () => {
@@ -202,13 +202,13 @@ describe("the board filled for a Tendy", () => {
     expect(conversation.tendy).toBe(MOSS)
     expect(ids(conversation.started)).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
     expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", maker: "moss", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
   test("a row says who it is, where it grows, what it last said, how long ago, and its state", () => {
     const [wren, heron] = viewOf(moss, "conversation", "conversation").started
-    expect(wren).toMatchObject({ name: "tidal wren", role: "Fixer", palette: "role-2", place: "moss", line: "Cap per endpoint, or per plan?", age: "10m", state: "needs", machine: null })
-    expect(heron!.started[0]).toMatchObject({ id: CALM_MOTH, role: "Plan", palette: "role-3", place: "quiet heron", state: "needs" })
+    expect(wren).toMatchObject({ name: "Linden", role: "Fixer", palette: "role-2", place: "Moss", line: "Cap per endpoint, or per plan?", age: "10m", state: "needs", machine: null })
+    expect(heron!.started[0]).toMatchObject({ id: CALM_MOTH, role: "Plan", palette: "role-3", place: "Rowan", state: "needs" })
     expect(viewOf(filled(data, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "Slice 3 is up; the rounding cap waits on you.", state: "working", place: "Home" })
   })
 
@@ -233,22 +233,22 @@ describe("the board filled for a Tendy", () => {
     const header = withRegions(boardOf(data, opened(MOSS))!, [regionAt("tendy", 4, "tendy-header", "garden.tendy")])
     expect(viewOf(filled(onBoard(data, MOSS, header), opened(MOSS)), "tendy", "tendy")).toEqual({
       tendy: MOSS,
-      name: "moss",
+      name: "Moss",
       palette: "role-1",
       role: "Builder",
       facts: ["working", "in Home", "5 Tendies"],
       heard: null,
       said: "Slice 3 is up; the rounding cap waits on you.",
     })
-    expect(moss.tendy).toEqual({ name: "moss", palette: "role-1", role: "Builder", facts: ["working", "in Home", "5 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: null, canSpawn: true, automations: "on" })
-    expect(filled(data, opened(REED)).tendy.facts).toEqual(["idle", "in moss"])
+    expect(moss.tendy).toEqual({ name: "Moss", palette: "role-1", role: "Builder", facts: ["working", "in Home", "5 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: null, canSpawn: true, automations: "on" })
+    expect(filled(data, opened(REED)).tendy.facts).toEqual(["idle", "in Moss"])
     expect(filled(onBoard(data, REED, startingBoard("blank")), opened(REED)).tendy.talk).toEqual({ kind: "tendy", tendy: REED })
   })
 
   test("a Tendy on another machine than Home's is marked with its machine", () => {
     const [fern] = viewOf(filled(data, HOME), "gardens", "tendies").tendies.slice(1)
     expect(fern!.started[0]).toMatchObject({ id: EMBER, machine: "devbox" })
-    expect(filled(data, opened(EMBER)).tendy.facts).toEqual(["interrupted by a restart", "in fern", "on devbox"])
+    expect(filled(data, opened(EMBER)).tendy.facts).toEqual(["interrupted by a restart", "in Fern", "on devbox"])
   })
 
   test("a drawn region its Tendy has not drawn into, and a source nothing publishes, stay empty", () => {
@@ -286,7 +286,7 @@ describe("what a Tendy drew on its board", () => {
   test("a canvas shows the page its own Tendy paged into it by its format and revision, never its words, and a canvas nobody drew on stays empty", () => {
     const pages = [{ tendy: MOSS, page: NOTES, format: "markdown" as const, revision: 3 }]
     const moss = filled(drawnOn([paged(MOSS, CANVAS, NOTES)], pages), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "moss", maker: "moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 3, on: { board: opened(MOSS), region: RegionId.spelled("canvas") } } } })
+    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "Moss", maker: "Moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 3, on: { board: opened(MOSS), region: RegionId.spelled("canvas") } } } })
     expect(viewOf(filled(drawnOn([], pages), opened(MOSS)), "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
   })
 
@@ -295,24 +295,24 @@ describe("what a Tendy drew on its board", () => {
     const moss = filled(others, opened(MOSS))
     expect(viewOf(moss, "canvas", "canvas").drawn).toBeNull()
     expect(pairedOf(moss, "plan").view).toBeNull()
-    expect(viewOf(filled(others, opened(REED)), "canvas", "canvas").drawn).toEqual({ by: "reed", maker: "reed", drawing: { kind: "page", tendy: REED, page: NOTES, format: "html", revision: 1, on: { board: opened(REED), region: RegionId.spelled("canvas") } } })
+    expect(viewOf(filled(others, opened(REED)), "canvas", "canvas").drawn).toEqual({ by: "Thistle", maker: "Thistle", drawing: { kind: "page", tendy: REED, page: NOTES, format: "html", revision: 1, on: { board: opened(REED), region: RegionId.spelled("canvas") } } })
   })
 
   test("a drawing region shows a page its Tendy paged into it, by the page's format and revision", () => {
     const moss = filled(drawnOn([paged(MOSS, PLAN, NOTES)], [{ tendy: MOSS, page: NOTES, format: "markdown", revision: 7 }]), opened(MOSS))
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", maker: "moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 7, on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 7, on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
   test("a page drawn whose body the data does not hold is shown as missing, not as nothing", () => {
     const elsewhere = [{ tendy: REED, page: NOTES, format: "markdown" as const, revision: 2 }]
     const moss = filled(drawnOn([paged(MOSS, CANVAS, NOTES), paged(MOSS, PLAN, NOTES)], elsewhere), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "moss", maker: "moss", drawing: { kind: "unheld", page: NOTES } })
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", maker: "moss", drawing: { kind: "unheld", page: NOTES } })
+    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "unheld", page: NOTES } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "unheld", page: NOTES } })
   })
 
   test("a view drawn on the canvas is shown as its words, with who drew it, and a view of words draws as words only", () => {
     const moss = filled(drawnOn([{ by: MOSS, region: CANVAS, view: words, made: { kind: "tendy", tendy: MOSS } }], []), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "moss", maker: "moss", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Slices", level: 2 }], on: { board: opened(MOSS), region: CANVAS } } })
+    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Slices", level: 2 }], on: { board: opened(MOSS), region: CANVAS } } })
   })
 
   test("the line above a drawing names what made it: a Tendy by its name, a toolkit as the toolkit its Tendies hold names it, and one kept before drawings named their maker by nothing", () => {
@@ -321,7 +321,7 @@ describe("what a Tendy drew on its board", () => {
     const held: TendyHolds = { toolkits: [{ toolkit: presses, name: "Presses", from: [{ kind: "role" }] }, { toolkit: values, name: "Values", from: [{ kind: "base" }] }], listeners: [], looking: { kind: "looks" } }
     const drew = (made: Drawn["made"]): Data => ({ ...drawnOn([{ by: MOSS, region: CANVAS, view: words, made }], []), tendies: data.tendies.map((each) => (each.id === MOSS ? { ...each, holds: held } : each)) })
     const makerOn = (made: Drawn["made"]) => viewOf(filled(drew(made), opened(MOSS)), "canvas", "canvas").drawn?.maker
-    expect([makerOn({ kind: "tendy", tendy: MOSS }), makerOn({ kind: "toolkit", toolkit: presses }), makerOn({ kind: "toolkit", toolkit: values }), makerOn({ kind: "toolkit", toolkit: ToolkitId.spelled("lamp") }), makerOn({ kind: "unknown" })]).toEqual(["moss", "the Presses toolkit", "the Values toolkit", "the lamp toolkit", null])
+    expect([makerOn({ kind: "tendy", tendy: MOSS }), makerOn({ kind: "toolkit", toolkit: presses }), makerOn({ kind: "toolkit", toolkit: values }), makerOn({ kind: "toolkit", toolkit: ToolkitId.spelled("lamp") }), makerOn({ kind: "unknown" })]).toEqual(["Moss", "the Presses toolkit", "the Values toolkit", "the lamp toolkit", null])
   })
 
   const press = (label: string, tool: string, input: Json, open: readonly string[]): View => ({ kind: "press", label, tool, input, open, glyph: null })
@@ -527,7 +527,7 @@ describe("which Tendies a row started and which help it", () => {
   })
 
   test("a helper's row is a row like any other: its name, its role's name and its state", () => {
-    expect(rows.find((row) => row.id === STILL_SEDGE)).toMatchObject({ name: "still sedge", role: "Safety reviewer", state: "working", place: "fern" })
+    expect(rows.find((row) => row.id === STILL_SEDGE)).toMatchObject({ name: "Alder", role: "Safety reviewer", state: "working", place: "Fern" })
   })
 
   test("the tendies and conversation sources list what the board's owner started, never a helper, Home's own helper too", () => {
@@ -540,7 +540,7 @@ describe("which Tendies a row started and which help it", () => {
   test("the count of a garden's Tendies leaves its helpers out", () => {
     expect([filled(data, opened(FERN)).tendy.facts, filled(data, opened(REED)).tendy.facts, filled(data, HOME).tendy.facts]).toEqual([
       ["silent 18 min", "in Home", "1 Tendy"],
-      ["idle", "in moss"],
+      ["idle", "in Moss"],
       ["8 Tendies"],
     ])
   })
@@ -566,7 +566,7 @@ describe("where a row may move", () => {
       parent: JUNIPER,
       parents: [
         { value: JUNIPER, label: "Home" },
-        { value: FERN, label: "fern" },
+        { value: FERN, label: "Fern" },
       ],
     })
     expect(rowOf(CALM_MOTH).moves.parents.map((choice) => choice.value)).toEqual([JUNIPER, MOSS, TIDAL_WREN, QUIET_HERON, DUSK_OTTER, FERN, REED])
@@ -577,7 +577,7 @@ describe("where a row may move", () => {
     expect(offered).not.toContain(EMBER)
     expect(rowOf(EMBER).moves.parents).toEqual([
       { value: JUNIPER, label: "Home" },
-      { value: FERN, label: "fern" },
+      { value: FERN, label: "Fern" },
     ])
   })
 
@@ -613,7 +613,7 @@ describe("proposals on a board", () => {
       ["canvas", 1, []],
       ["conversation", 2, [{ id: "p-2", change: "remove", by: "you" }]],
       ["note", 3, [{ id: "p-3", change: "add", by: "Fixer" }]],
-      ["asks", 3, [{ id: "p-1", change: "move", by: "tidal wren" }]],
+      ["asks", 3, [{ id: "p-1", change: "move", by: "Linden" }]],
     ])
     expect(board.layout).toEqual({ kind: "changes", count: 3 })
   })
@@ -625,7 +625,7 @@ describe("proposals on a board", () => {
     expect(asks.map(({ region }) => region)).toEqual([readded])
     expect(asks[0]!.proposals.map((each) => [each.id, each.change, each.by])).toEqual([
       ["p-1", "remove", "you"],
-      ["p-2", "add", "moss"],
+      ["p-2", "add", "Moss"],
     ])
   })
 
@@ -674,8 +674,8 @@ describe("calls that wait for a link", () => {
 
   test("Needs you lists each call in plain words, the machine it waits for, how long, why it was refused if it was, and a press that drops it", () => {
     expect(waitingIn(data, opened(REED))).toEqual([
-      { key: SAY.id, what: "Words to reed", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: SAY.id } },
-      { key: RENAME.id, what: "Rename reed", machine: "devbox", since: "4m", refused: "t-reed has ended on devbox", drop: { kind: "dropWaiting", waiting: RENAME.id } },
+      { key: SAY.id, what: "Words to Thistle", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: SAY.id } },
+      { key: RENAME.id, what: "Rename Thistle", machine: "devbox", since: "4m", refused: "t-reed has ended on devbox", drop: { kind: "dropWaiting", waiting: RENAME.id } },
     ])
   })
 
@@ -686,7 +686,7 @@ describe("calls that wait for a link", () => {
   })
 
   test("a Tendy's row carries the words of each change that waits for it, and none for one refused", () => {
-    expect(rowIn(data, REED).waiting).toEqual(["Words to reed waits for the link to devbox"])
+    expect(rowIn(data, REED).waiting).toEqual(["Words to Thistle waits for the link to devbox"])
     expect(rowIn({ ...data, waiting: [RENAME] }, REED).waiting).toEqual([])
     expect(rowIn(data, MOSS).waiting).toEqual([])
   })
@@ -694,7 +694,7 @@ describe("calls that wait for a link", () => {
   test("an ask whose answer waits is marked with the machine it waits for, and not once the answer is refused", () => {
     const askIn = (shown: Data) => viewOf(filled(shown, HOME), "asks", "asks").asks.find((ask) => ask.key === "ask-cap")!.waitsFor
     expect([askIn({ ...data, waiting: [answering(null)] }), askIn({ ...data, waiting: [answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })] }), askIn(data)]).toEqual(["devbox", null, null])
-    expect(rowIn({ ...data, waiting: [answering(null)] }, TIDAL_WREN).waiting).toEqual(["An answer to tidal wren's ask waits for the link to devbox"])
+    expect(rowIn({ ...data, waiting: [answering(null)] }, TIDAL_WREN).waiting).toEqual(["An answer to Linden's ask waits for the link to devbox"])
   })
 })
 
@@ -881,9 +881,9 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
   test("each Tendy of the garden is a group: the garden's own Tendy first; a toolkit held beyond the role says why in words, and listeners say when they looked and acted, a failure since their last look in the trouble voice", () => {
     const view = viewOf(filled(withHolds(fixture()), opened(FERN)), "holds", "holds")
     expect(view.tendies.map((one) => [one.name, one.role])).toEqual([
-      ["fern", "Builder"],
-      ["ember", "Fixer"],
-      ["still sedge", "Safety reviewer"],
+      ["Fern", "Builder"],
+      ["Poppy", "Fixer"],
+      ["Alder", "Safety reviewer"],
     ])
     expect(view.tendies.map((one) => one.held)).toEqual([
       { kind: "only", words: "Holds only what every Builder holds: Garden, Crew." },
@@ -892,8 +892,8 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
         toolkits: [
           { key: "garden", name: "Garden", why: "every role holds it" },
           { key: "pr", name: "Pull requests", why: "every Fixer holds it" },
-          { key: "follow-ups", name: "Follow-ups", why: "the setting of fern adds it to the Fixers inside it" },
-          { key: "review", name: "Review", why: "every Fixer holds it, and fern handed it the author part" },
+          { key: "follow-ups", name: "Follow-ups", why: "the setting of Fern adds it to the Fixers inside it" },
+          { key: "review", name: "Review", why: "every Fixer holds it, and Fern handed it the author part" },
           { key: "lamp", name: "Lamp", why: "a Tendy not listed here handed it the keeper part" },
         ],
       },
@@ -903,7 +903,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       { key: "toolkit:pr:watch", name: "Pull requests · watch", says: "looks every 5s and last acted 1h ago.", failed: null, trouble: false },
       { key: "toolkit:follow-ups:due", name: "Follow-ups · due", says: "looks every 15m and has not acted yet.", failed: "5m ago it crashed: no pull request is held", trouble: true },
       { key: "role:nudge", name: "Fixer · nudge", says: "looks every 2h and last acted 1m ago.", failed: "30m ago it was refused github.comment: not picked", trouble: false },
-      { key: "written:remind", name: "written by ember · remind", says: "looks every 1m and has not looked yet.", failed: null, trouble: false },
+      { key: "written:remind", name: "written by Poppy · remind", says: "looks every 1m and has not looked yet.", failed: null, trouble: false },
     ])
   })
 
@@ -914,9 +914,9 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       return [view.says, ...view.tendies.map((one) => one.stopped)]
     }
     expect([stopped({ kind: "stopped", garden: FERN }), stopped({ kind: "looks" }), stopped({ kind: "stopped", garden: TendyId.spelled("t-far") })]).toEqual([
-      [null, null, "Automations are off in fern, so ember's listeners do not look.", null],
+      [null, null, "Automations are off in Fern, so Poppy's listeners do not look.", null],
       [null, null, null, null],
-      [null, null, "Automations are off in a garden not listed here, so ember's listeners do not look.", null],
+      [null, null, "Automations are off in a garden not listed here, so Poppy's listeners do not look.", null],
     ])
     expect(viewOf(filled(holding(data, EMBER, { ...ember, listeners: [] }), opened(FERN)), "holds", "holds").says).toBe("No Tendy here has a listener.")
   })
@@ -929,14 +929,14 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
 
   test("a Tendy whose daemon is older than this listing is said to run an older Tend, not to hold nothing", () => {
     const view = viewOf(filled(holding(withHolds(fixture()), EMBER, null), opened(FERN)), "holds", "holds")
-    expect(view.tendies[1]).toMatchObject({ name: "ember", held: { kind: "only", words: "devbox runs an older Tend, so what ember holds is not shown." }, stopped: null, listeners: [] })
+    expect(view.tendies[1]).toMatchObject({ name: "Poppy", held: { kind: "only", words: "devbox runs an older Tend, so what Poppy holds is not shown." }, stopped: null, listeners: [] })
   })
 
   test("on Home's board it is Home's own Tendy and the Tendies standing in Home, named Home", () => {
     const data = fixture()
     const home = onBoard(data, JUNIPER, withRegions(boardOf(data, HOME)!, [HOLDS]))
     const view = viewOf(filled(home, HOME), "holds", "holds")
-    expect([view.tendies.map((one) => one.name), view.says]).toEqual([["Home", "moss", "fern"], "No Tendy here has a listener."])
+    expect([view.tendies.map((one) => one.name), view.says]).toEqual([["Home", "Moss", "Fern"], "No Tendy here has a listener."])
   })
 })
 

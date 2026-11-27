@@ -77,7 +77,7 @@ describe("the kit page", () => {
   test("a part that reads live data reads the page's sample data, and its press says what it did", () => {
     const view = render(<KitPage />)
     const plot = within(view.getByRole("region", { name: "Plot" }))
-    fireEvent.click(plot.getAllByRole("button", { name: "moss" })[0]!)
+    fireEvent.click(plot.getAllByRole("button", { name: "Moss" })[0]!)
     expect(view.getByRole("status").textContent).toContain('"open t-moss"')
   })
 

@@ -43,21 +43,21 @@ describe("the pieces a drawn view is shown as", () => {
       items: [
         { kind: "heading", text: "Landing", level: 2 },
         { kind: "card", items: [{ kind: "prose", markdown: "It **ships**." }, { kind: "row", items: [{ kind: "chip", state: { kind: "idle" } }, { kind: "word", words: "late", tone: "amber" }, pressOf("Merge")] }] },
-        { kind: "list", items: [{ kind: "note", by: "fern", at: STAMP, text: "seen" }, { kind: "stack", items: [{ kind: "progress", value: 2, max: 5 }, { kind: "timeLeft", startedAt: STAMP, ms: 60_000 }] }] },
+        { kind: "list", items: [{ kind: "note", by: "Fern", at: STAMP, text: "seen" }, { kind: "stack", items: [{ kind: "progress", value: 2, max: 5 }, { kind: "timeLeft", startedAt: STAMP, ms: 60_000 }] }] },
         { kind: "opens", label: "Settings", subject: { kind: "settings" } },
       ],
     }
     expect(piecesOf(drawn)).toEqual([
       { kind: "heading", text: "Landing", level: 2 },
       { kind: "card", pieces: [{ kind: "prose", markdown: "It **ships**." }, { kind: "row", items: [[{ kind: "chip", state: { kind: "idle" } }], [{ kind: "word", words: "late", tone: "amber" }], [{ kind: "press", press: shownAt(0, "Merge") }]] }] },
-      { kind: "list", items: [[{ kind: "note", by: "fern", at: STAMP, text: "seen" }], [{ kind: "progress", value: 2, max: 5 }, { kind: "timeLeft", startedAt: STAMP, ms: 60_000 }]] },
+      { kind: "list", items: [[{ kind: "note", by: "Fern", at: STAMP, text: "seen" }], [{ kind: "progress", value: 2, max: 5 }, { kind: "timeLeft", startedAt: STAMP, ms: 60_000 }]] },
       { kind: "opens", label: "Settings", subject: { kind: "settings" } },
     ])
   })
 
   test("a kind the board does not draw inside a view is kept in its place as one it does not draw, in a grid's cell too", () => {
     const face: View = { kind: "face", tendy: "t-fern" as TendyId }
-    const grid: View = { kind: "grid", columns: [], rows: [{ header: "fern", beside: [], cells: [face], press: null, menu: [] }] }
+    const grid: View = { kind: "grid", columns: [], rows: [{ header: "Fern", beside: [], cells: [face], press: null, menu: [] }] }
     const pieces = piecesOf({ kind: "card", items: [face, grid] })
     expect(pieces[0]!.kind === "card" ? pieces[0]!.pieces.map((piece) => (piece.kind === "grid" ? piece.lines.map((line) => line.cells) : piece)) : pieces).toEqual([{ kind: "undrawn", undrawn: "face" }, [[[{ kind: "undrawn", undrawn: "face" }]]]])
     expect([undrawnWords("unknown"), undrawnWords("ask")]).toEqual(["This drawing holds a view the board does not read.", "This drawing holds an ask, which the board does not draw."])

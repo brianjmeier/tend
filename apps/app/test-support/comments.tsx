@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react"
 import type { Call } from "../../../packages/client/src/index"
 import type { Hand, Thread, WaitingCall } from "../../../packages/protocol/src/index"
 import type { DrawnPage } from "../../../packages/view/src/index"
+import { standInName } from "../../../packages/view/src/fake"
 import type { Ids } from "../../../packages/world/src/index"
 import { useDrafting } from "../src/comments/book"
 import { CommentsContext, type Aim } from "../src/comments/context"
@@ -16,7 +17,7 @@ export type Commented = { readonly call: Call; readonly ids: Ids; readonly threa
 
 const whoOf = (hand: Hand): string => {
   if (hand.kind === "person") return "you"
-  return hand.kind === "tendy" ? hand.tendy.slice("t-".length).replaceAll("-", " ") : hand.kind
+  return hand.kind === "tendy" ? standInName(hand.tendy) : hand.kind
 }
 
 export function CommentsGiven({ call, ids, threads, waiting, named, now, children }: Commented) {

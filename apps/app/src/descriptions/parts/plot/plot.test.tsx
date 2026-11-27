@@ -18,17 +18,17 @@ test("a Plot shows its garden's Tendy, role, how long it has grown and where, an
   expect(plot.getByText("Builder")).toBeTruthy()
   expect(plot.getByText("Working · 3h · Home's machine")).toBeTruthy()
   expect(view.container.querySelector('[data-sprite="role-1"][data-pose="working"]')).not.toBeNull()
-  expect(plot.getByRole("heading", { name: "moss" })).toBeTruthy()
+  expect(plot.getByRole("heading", { name: "Moss" })).toBeTruthy()
   expect(plot.queryByRole("button", { name: "Step in" })).toBeNull()
-  fireEvent.click(plot.getByRole("button", { name: "moss" }))
+  fireEvent.click(plot.getByRole("button", { name: "Moss" }))
   expect(seen.acts).toEqual([open("t-moss")])
 })
 
 test("a Plot has one line for each ask waiting anywhere inside its garden, naming who asks and what kind of ask without quoting it, and pressing one opens the garden that asks", () => {
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
-  fireEvent.click(plot.getByRole("button", { name: "calm moth asks: Let calm-moth run bun install?" }))
-  expect(plot.getByRole("button", { name: "tidal wren asks: Cap per endpoint, or per plan?" })).toBeTruthy()
+  fireEvent.click(plot.getByRole("button", { name: "Maple asks: Let Maple run bun install?" }))
+  expect(plot.getByRole("button", { name: "Linden asks: Cap per endpoint, or per plan?" })).toBeTruthy()
   expect(seen.acts).toEqual([open("t-calm-moth")])
 })
 
@@ -46,7 +46,7 @@ test("a Plot holds its Ties, and a garden with nothing waiting has no need lines
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Silent 18 min · Home's machine")).toBeTruthy()
   expect(plot.queryByRole("button", { name: / asks: / })).toBeNull()
-  expect(plot.getByRole("button", { name: "waits for the rate limiter to land reed" })).toBeTruthy()
+  expect(plot.getByRole("button", { name: "waits for the rate limiter to land Thistle" })).toBeTruthy()
 })
 
 test("a Plot of a garden that is not here draws one plain line", () => {
@@ -63,7 +63,7 @@ test("a Plot's line says who asks and the question itself, whatever kind of answ
   const [cap, gate] = data.asks
   const asking: Data = { ...data, asks: [{ ...cap!, questions: cap!.questions.map((question) => ({ ...question, options: [], ownWords: "shown" })) }, { ...gate!, field: { kind: "secret", signIn: null } }] }
   const signing: Data = { ...data, asks: [{ ...gate!, field: { kind: "signIn", url: "https://sign.invalid/" } }] }
-  expect([...linesOf(asking), ...linesOf(signing)]).toEqual(["calm moth asks: Let calm-moth run bun install?", "tidal wren asks: Cap per endpoint, or per plan?", "calm moth asks: Let calm-moth run bun install?"])
+  expect([...linesOf(asking), ...linesOf(signing)]).toEqual(["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?", "Maple asks: Let Maple run bun install?"])
 })
 
 test("a Plot names its Tendy's role in quiet words under its name, with no coloured chip", () => {
@@ -76,24 +76,24 @@ test("a name proposed and a call that waits inside a garden are one line each on
   const data = fixture()
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [] })
   const plot = within(view.getByRole("article"))
-  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["reed proposes the name “rate limiter”", "Rename reed was refused on devbox: t-reed has ended on devbox", "and 1 more inside"])
+  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["Thistle proposes the name “rate limiter”", "Rename Thistle was refused on devbox: t-reed has ended on devbox", "and 1 more inside"])
   expect(view.queryByRole("button", { name: "Keep" })).toBeNull()
   fireEvent.click(plot.getByRole("button", { name: "and 1 more inside" }))
   expect(seen.acts).toEqual([open("t-moss")])
   seen.acts.length = 0
-  fireEvent.click(plot.getByRole("button", { name: "reed proposes the name “rate limiter”" }))
+  fireEvent.click(plot.getByRole("button", { name: "Thistle proposes the name “rate limiter”" }))
   expect(seen.acts).toEqual([open("t-reed")])
 })
 
 test("a call that only waits for a machine's link is a quiet line, not one that waits on you", () => {
   const data = fixture()
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [], tendies: data.tendies.map((tendy) => ({ ...tendy, proposedName: null })), waiting: data.waiting.slice(0, 1) })
-  const line = within(view.getByRole("article")).getByRole("button", { name: "Words to reed waits for the link to devbox" })
+  const line = within(view.getByRole("article")).getByRole("button", { name: "Words to Thistle waits for the link to devbox" })
   expect(line.className.includes("text-waits-text")).toBe(false)
 })
 
 test("a need line carries the alert glyph in the colour that means waits on you, not a small dot", () => {
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
-  const line = within(view.getByRole("article")).getByRole("button", { name: "tidal wren asks: Cap per endpoint, or per plan?" })
+  const line = within(view.getByRole("article")).getByRole("button", { name: "Linden asks: Cap per endpoint, or per plan?" })
   expect([line.querySelector("[data-alert-mark]")?.className.includes("bg-waits"), line.querySelector("[data-state]")]).toEqual([true, null])
 })

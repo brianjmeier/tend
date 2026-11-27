@@ -41,7 +41,7 @@ const picksOf = (efforts: readonly Effort[]): Pickable => ({
 })
 
 const hostingOn = (effort: string | null): TendyHosting => ({
-  displayName: "reed",
+  displayName: "Thistle",
   alive: true,
   role: RoleId.spelled("builder"),
   pinned: null,
@@ -273,12 +273,12 @@ describe("⌘S puts the draft aside", () => {
     const stashes = new Map<string, string>()
     const daemon = daemonOf()
     const first = boxed(daemon, { stashes })
-    await type(first, "for reed")
+    await type(first, "for Thistle")
     keyIn(first.field(), "s", { metaKey: true })
     first.leave()
     boxed(daemon, { stashes })
     await settle()
-    expect([...document.querySelectorAll("[data-stashed]")].map((chip) => chip.textContent)).toEqual(["stashed · for reed"])
+    expect([...document.querySelectorAll("[data-stashed]")].map((chip) => chip.textContent)).toEqual(["stashed · for Thistle"])
     cleanup()
     boxed(daemon, { stashes, tendy: MOSS })
     await settle()

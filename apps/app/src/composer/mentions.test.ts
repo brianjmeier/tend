@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { completeMention, mentionQueryOf, mentionRowsOf } from "./mentions"
 
 const TENDIES = [
-  { id: "t-1", name: "moss" },
+  { id: "t-1", name: "Moss" },
   { id: "t-2", name: "Moss Tayberry" },
   { id: "t-3", name: "sage" },
   { id: "t-4", name: "rosemary" },
@@ -24,12 +24,12 @@ describe("the @ rows (from composer-keys.ts mentionQueryOf, mentionRowsOf, compl
 
   test("names that start with the query come first, then names that hold it, in any case; never the Tendy typing; at most eight", () => {
     const names = (query: string, own: string) => mentionRowsOf(TENDIES, query, own).map((one) => one.name)
-    expect(names("mo", "t-3")).toEqual(["moss", "Moss Tayberry", "mossy"])
+    expect(names("mo", "t-3")).toEqual(["Moss", "Moss Tayberry", "mossy"])
     expect(names("MO", "t-1")).toEqual(["Moss Tayberry", "mossy"])
-    expect(names("s", "t-9")).toEqual(["sage", "moss", "Moss Tayberry", "rosemary", "mossy"])
+    expect(names("s", "t-9")).toEqual(["sage", "Moss", "Moss Tayberry", "rosemary", "mossy"])
     expect(names("", "t-1")).toEqual(["Moss Tayberry", "sage", "rosemary", "mossy"])
-    const many = Array.from({ length: 12 }, (_, at) => ({ id: `t-x${at}`, name: `fern ${at}` }))
-    expect(mentionRowsOf(many, "fern", "t-none")).toHaveLength(8)
+    const many = Array.from({ length: 12 }, (_, at) => ({ id: `t-x${at}`, name: `Fern ${at}` }))
+    expect(mentionRowsOf(many, "Fern", "t-none")).toHaveLength(8)
   })
 
   test("completing puts @name and a space where the query stood, the caret after it, a two-word name whole", () => {

@@ -78,7 +78,7 @@ describe("the page on a phone", () => {
     mountedAt("phone", "one")
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
-    expect(body().getByRole("button", { name: "Talk to juniper" })).toBeDefined()
+    expect(body().getByRole("button", { name: "Talk to Juniper" })).toBeDefined()
     expect(region("asks").querySelectorAll("[data-ask]").length).toBe(fixture().asks.length)
     expect(body().queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
@@ -90,7 +90,7 @@ describe("the page on a phone", () => {
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
     fireEvent.click(gardenLine(MOSS)!)
-    const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with moss" }))
+    const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
     expect(within(talk).getByRole("log")).toBeDefined()
     expect(within(talk).getByRole("textbox", { name: "Message" })).toBeDefined()
     expect(gardenLine(MOSS)).toBeNull()
@@ -103,7 +103,7 @@ describe("the page on a phone", () => {
     mountedAt("phone", "one", leftIn({ kind: "tendy", tendy: MOSS }))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
-    expect(body().queryByRole("region", { name: "Conversation with moss" })).toBeNull()
+    expect(body().queryByRole("region", { name: "Conversation with Moss" })).toBeNull()
     expect(body().queryByRole("button", { name: "Back to the list" })).toBeNull()
   })
 
@@ -117,7 +117,7 @@ describe("the page on a phone", () => {
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
     expect(gardenLine(MOSS)!.getAttribute("aria-current")).toBe("true")
-    expect(body().queryByRole("region", { name: "Conversation with moss" })).toBeNull()
+    expect(body().queryByRole("region", { name: "Conversation with Moss" })).toBeNull()
     expect(client.calls.filter((call) => call.name === "tendies.transcript")).toEqual([])
     screens.stop()
   })
@@ -126,7 +126,7 @@ describe("the page on a phone", () => {
     const { client, clock } = mountedAt("phone", "one")
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     fireEvent.click(gardenLine(MOSS)!)
-    await waitFor(() => body().getByRole("region", { name: "Conversation with moss" }))
+    await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
 
     client.reaches(false)
     await act(async () => client.breaks("the daemon ended the data stream"))
@@ -134,7 +134,7 @@ describe("the page on a phone", () => {
     client.reaches(true)
     for (const wait of [1_000, 2_000]) await act(async () => clock.advance(wait))
     await waitFor(() => expect(document.querySelector("[data-board-lost]")).toBeNull())
-    expect(body().getByRole("region", { name: "Conversation with moss" })).toBeDefined()
+    expect(body().getByRole("region", { name: "Conversation with Moss" })).toBeDefined()
     expect(gardenLine(MOSS)).toBeNull()
   })
 
@@ -198,7 +198,7 @@ describe("the page on a tablet on its side", () => {
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
     fireEvent.click(gardenLine(MOSS)!)
-    await waitFor(() => body().getByRole("region", { name: "Conversation with moss" }))
+    await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
     expect(gardenLine(MOSS)).not.toBeNull()
     expect(body().queryByRole("tablist")).toBeNull()
   })

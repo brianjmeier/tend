@@ -1,7 +1,7 @@
 [
   {
     "id": "t-sorrel",
-    "name": "sorrel",
+    "name": "Sorrel",
     "role": "builder",
     "parent": "t-juniper",
     "startedAt": "2026-11-14T09:00:00.000Z",
@@ -19,7 +19,7 @@
   },
   {
     "id": "t-yarrow",
-    "name": "yarrow",
+    "name": "Yarrow",
     "role": "fixer",
     "parent": "t-sorrel",
     "startedAt": "2026-11-14T09:05:00.000Z",
@@ -44,7 +44,7 @@
   },
   {
     "id": "t-quiet-heron",
-    "name": "quiet-heron",
+    "name": "Rowan",
     "role": "builder",
     "parent": "t-juniper",
     "startedAt": "2026-11-10T08:00:00.000Z",

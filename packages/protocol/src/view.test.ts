@@ -12,7 +12,7 @@ describe("the catalogue a Tendy draws into a region", () => {
     const drawnWithMore: Json[] = [
       { kind: "face", tendy: "t-quiet-heron", state: { kind: "idle" } },
       { kind: "face", tendy: "t-quiet-heron", slot: 3 },
-      { kind: "face", tendy: "t-quiet-heron", callsign: "quiet-heron" },
+      { kind: "face", tendy: "t-quiet-heron", callsign: "Rowan" },
     ]
     drawnWithMore.forEach((entry) => expect(decodeView(entry)).toEqual({ kind: "unknown", value: entry }))
   })

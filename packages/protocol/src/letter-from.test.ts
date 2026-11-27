@@ -32,7 +32,7 @@ describe("who wrote a letter", () => {
   })
 
   test("a page's letter is never named as Tend's own words or the person's, whoever reads it", () => {
-    const words = [AGENT, { person: "you", tendy: () => "fern" }].map((naming) => letterFromWords(letterFrom({ kind: "tend" }, PAGE), naming))
+    const words = [AGENT, { person: "you", tendy: () => "Fern" }].map((naming) => letterFromWords(letterFrom({ kind: "tend" }, PAGE), naming))
     expect(words.map((one) => [one.startsWith("Tend"), one.includes("person"), one.includes("you")])).toEqual([
       [false, false, false],
       [false, false, false],

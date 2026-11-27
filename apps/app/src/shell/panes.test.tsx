@@ -100,7 +100,7 @@ describe("every key of the table, answered in the app", () => {
     await ready()
     fireEvent.click(gardenLine(MOSS))
     await press(document.body, cmd("\\"))
-    expect(panes().map(tabsIn)).toEqual([["Home", "moss"], ["moss"]])
+    expect(panes().map(tabsIn)).toEqual([["Home", "Moss"], ["Moss"]])
     expect(focusedPane()).toBe(panes()[1]!)
     await press(document.body, cmd("\\", true))
     expect(panes()).toHaveLength(3)
@@ -113,7 +113,7 @@ describe("every key of the table, answered in the app", () => {
     expect(panes()).toHaveLength(2)
     await press(document.body, cmd("w"))
     expect(panes()).toHaveLength(1)
-    expect(tabsIn(panes()[0]!)).toEqual(["Home", "moss"])
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "Moss"])
   })
 
   test("⌘⇧] and ⌘⇧[ step through the focused pane's tabs; ⌘[ and ⌘] walk back and forward", async () => {
@@ -122,19 +122,19 @@ describe("every key of the table, answered in the app", () => {
     fireEvent.click(gardenLine(MOSS))
     fireEvent.click(body().getByRole("tab", { name: /Home/ }))
     fireEvent.click(gardenLine(FERN))
-    expect(shownIn(panes()[0]!)).toBe("fern")
+    expect(shownIn(panes()[0]!)).toBe("Fern")
     await press(document.body, cmd("["))
     expect(shownIn(panes()[0]!)).toBe("Home")
     await press(document.body, cmd("["))
-    expect(shownIn(panes()[0]!)).toBe("moss")
+    expect(shownIn(panes()[0]!)).toBe("Moss")
     await press(document.body, cmd("]"))
     expect(shownIn(panes()[0]!)).toBe("Home")
     await press(document.body, cmd("]", true))
-    expect(shownIn(panes()[0]!)).toBe("moss")
+    expect(shownIn(panes()[0]!)).toBe("Moss")
     await press(document.body, cmd("]", true))
-    expect(shownIn(panes()[0]!)).toBe("fern")
+    expect(shownIn(panes()[0]!)).toBe("Fern")
     await press(document.body, cmd("[", true))
-    expect(shownIn(panes()[0]!)).toBe("moss")
+    expect(shownIn(panes()[0]!)).toBe("Moss")
   })
 
   test("⌘B hides the gardens tree and gives its room to the region beside it, and shows it again", async () => {
@@ -167,7 +167,7 @@ describe("every key of the table, answered in the app", () => {
     await key(gardenLine(MOSS), "Backspace")
     expect(calls(client, "tendies.end").map((input) => (input as { tendy: string }).tendy)).toEqual([FERN, MOSS])
     await press(gardenLine(MOSS), cmd("Enter"))
-    expect(panes().map(tabsIn)).toEqual([["Home"], ["moss"]])
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["Moss"]])
   })
 
   test("the same keys act on a garden focused in the sidebar's tree", async () => {
@@ -182,7 +182,7 @@ describe("every key of the table, answered in the app", () => {
     await key(side(FERN), "Backspace")
     expect(calls(client, "tendies.end").map((input) => (input as { tendy: string }).tendy)).toEqual([FERN])
     await press(side(MOSS), cmd("Enter"))
-    expect(panes().map(tabsIn)).toEqual([["Home"], ["moss"]])
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["Moss"]])
   })
 
   test("R and ⌘E act on the garden in the focused pane when no row holds focus, R on its name in the foot bar when its page has no head; Home is never archived", async () => {
@@ -282,14 +282,14 @@ describe("one table, read three times", () => {
     await ready()
     await press(document.body, cmd("k"))
     const field = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
-    await act(async () => void fireEvent.change(field, { target: { value: "fern" } }))
+    await act(async () => void fireEvent.change(field, { target: { value: "Fern" } }))
     await press(field, cmd("Enter"))
-    expect(panes().map(tabsIn)).toEqual([["Home"], ["fern"]])
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["Fern"]])
     await press(document.body, cmd("k"))
     const again = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
-    await act(async () => void fireEvent.change(again, { target: { value: "moss" } }))
+    await act(async () => void fireEvent.change(again, { target: { value: "Moss" } }))
     await key(again, "Enter")
-    expect(panes().map(tabsIn)).toEqual([["Home"], ["moss"]])
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["Moss"]])
   })
 })
 
@@ -303,9 +303,9 @@ describe("the layout, kept across a reload", () => {
   test("a kept layout comes back as it was, and every change is written back", async () => {
     const { outside } = mounted(workspaceText(twoPanes()))
     await ready()
-    expect(panes().map(tabsIn)).toEqual([["Home", "moss", "fern"], ["fern"]])
+    expect(panes().map(tabsIn)).toEqual([["Home", "Moss", "Fern"], ["Fern"]])
     await press(document.body, cmd("w"))
-    expect(panes().map(tabsIn)).toEqual([["Home", "moss", "fern"]])
+    expect(panes().map(tabsIn)).toEqual([["Home", "Moss", "Fern"]])
     expect(outside.written.at(-1)).toContain('"kind":"leaf"')
     expect(outside.written.at(-1)).not.toContain('"kind":"split"')
   })
@@ -340,26 +340,26 @@ describe("a tab's menu", () => {
   test("a right-click opens Close tab with ⌘W, Close others, Close to the right and Close all; Close to the right keeps the clicked tab and those before it, and shows it when the shown tab closed", async () => {
     mounted(workspaceText(wide))
     await ready()
-    expect(tabsIn(panes()[0]!)).toEqual(["Home", "moss", "fern", "juniper"])
-    fireEvent.click(tabNamed(panes()[0]!, "juniper"))
-    const menu = await menuOf(tabNamed(panes()[0]!, "moss"))
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "Moss", "Fern", "Juniper"])
+    fireEvent.click(tabNamed(panes()[0]!, "Juniper"))
+    const menu = await menuOf(tabNamed(panes()[0]!, "Moss"))
     expect(rows(menu)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
     expect(offRows(menu)).toEqual([])
     await pick(menu, /Close to the right/)
-    expect(tabsIn(panes()[0]!)).toEqual(["Home", "moss"])
-    expect(shownIn(panes()[0]!)).toBe("moss")
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "Moss"])
+    expect(shownIn(panes()[0]!)).toBe("Moss")
   })
 
   test("Close tab closes the tab it was opened on, not the one shown; Close others keeps only the clicked tab and shows it", async () => {
     mounted(workspaceText(wide))
     await ready()
-    await pick(await menuOf(tabNamed(panes()[0]!, "moss")), /^Close tab/)
-    expect(tabsIn(panes()[0]!)).toEqual(["Home", "fern", "juniper"])
+    await pick(await menuOf(tabNamed(panes()[0]!, "Moss")), /^Close tab/)
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "Fern", "Juniper"])
     expect(shownIn(panes()[0]!)).toBe("Home")
-    fireEvent.click(tabNamed(panes()[0]!, "juniper"))
-    await pick(await menuOf(tabNamed(panes()[0]!, "fern")), /Close others/)
-    expect(tabsIn(panes()[0]!)).toEqual(["fern"])
-    expect(shownIn(panes()[0]!)).toBe("fern")
+    fireEvent.click(tabNamed(panes()[0]!, "Juniper"))
+    await pick(await menuOf(tabNamed(panes()[0]!, "Fern")), /Close others/)
+    expect(tabsIn(panes()[0]!)).toEqual(["Fern"])
+    expect(shownIn(panes()[0]!)).toBe("Fern")
   })
 
   test("no tab is permanent: Home alone draws no strip to close it from, Close others closes Home too, and Close all leaves one tab showing Home", async () => {
@@ -370,7 +370,7 @@ describe("a tab's menu", () => {
     mounted(withTabs(MOSS_TAB))
     await ready()
     fireEvent.click(gardenLine(MOSS))
-    const menu = await menuOf(tabNamed(panes()[0]!, "moss"))
+    const menu = await menuOf(tabNamed(panes()[0]!, "Moss"))
     expect(offRows(menu)).toEqual(["Close to the right"])
     await pick(menu, /Close all/)
     expect(tabsIn(panes()[0]!)).toEqual(["Home"])
@@ -381,12 +381,12 @@ describe("a tab's menu", () => {
     await ready()
     fireEvent.click(gardenLine(MOSS))
     await press(document.body, cmd("\\"))
-    expect(panes().map(tabsIn)).toEqual([["Home", "moss"], ["moss"]])
-    const lone = await menuOf(tabNamed(panes()[1]!, "moss"))
+    expect(panes().map(tabsIn)).toEqual([["Home", "Moss"], ["Moss"]])
+    const lone = await menuOf(tabNamed(panes()[1]!, "Moss"))
     expect(offRows(lone)).toEqual(["Close others", "Close to the right", "Close all"])
     await key(document.body, "Escape")
     await pick(await menuOf(tabNamed(panes()[0]!, "Home")), /Close all/)
-    expect(panes().map(tabsIn)).toEqual([["moss"]])
+    expect(panes().map(tabsIn)).toEqual([["Moss"]])
   })
 })
 
@@ -397,9 +397,9 @@ describe("a board in a window of its own", () => {
     fireEvent.click(gardenLine(MOSS))
     fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
     expect(outside.windows).toEqual([MOSS_TAB])
-    expect(outside.titles).toEqual(["moss"])
+    expect(outside.titles).toEqual(["Moss"])
     await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("The browser refused to open the window."))
-    expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
+    expect(panes().map(tabsIn)).toEqual([["Home", "Moss"]])
   })
 
   test("once its window has opened, the tab leaves the pane it came from; Home's tab stays, and with the strip gone the jump's Open in its own window does the same", async () => {
@@ -499,10 +499,10 @@ const release = (to: { readonly x: number; readonly y: number }) => act(async ()
 
 describe("dragging a tab or a row into a pane", () => {
   const EDGES = [
-    { edge: "right", at: { x: 990, y: 400 }, order: [["Home", "fern"], ["moss"]] },
-    { edge: "left", at: { x: 10, y: 400 }, order: [["moss"], ["Home", "fern"]] },
-    { edge: "top", at: { x: 500, y: 50 }, order: [["moss"], ["Home", "fern"]] },
-    { edge: "bottom", at: { x: 500, y: 730 }, order: [["Home", "fern"], ["moss"]] },
+    { edge: "right", at: { x: 990, y: 400 }, order: [["Home", "Fern"], ["Moss"]] },
+    { edge: "left", at: { x: 10, y: 400 }, order: [["Moss"], ["Home", "Fern"]] },
+    { edge: "top", at: { x: 500, y: 50 }, order: [["Moss"], ["Home", "Fern"]] },
+    { edge: "bottom", at: { x: 500, y: 730 }, order: [["Home", "Fern"], ["Moss"]] },
   ] as const
 
   for (const { edge, at, order } of EDGES) {
@@ -514,9 +514,9 @@ describe("dragging a tab or a row into a pane", () => {
         fireEvent.click(gardenLine(MOSS))
         fireEvent.click(body().getByRole("tab", { name: /Home/ }))
         fireEvent.click(gardenLine(FERN))
-        await drag(body().getByRole("tab", { name: /moss/ }), at)
+        await drag(body().getByRole("tab", { name: /Moss/ }), at)
         expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe(edge)
-        expect(document.querySelector("[data-drag-ghost]")!.textContent).toBe("moss")
+        expect(document.querySelector("[data-drag-ghost]")!.textContent).toBe("Moss")
         await release(at)
         expect(document.querySelector("[data-drop-target]")).toBeNull()
         expect(panes().map(tabsIn)).toEqual(order.map((each) => [...each]))
@@ -533,17 +533,17 @@ describe("dragging a tab or a row into a pane", () => {
       await ready()
       fireEvent.click(gardenLine(MOSS))
       fireEvent.click(body().getByRole("tab", { name: /Home/ }))
-      await drag(body().getByRole("tab", { name: /moss/ }), { x: 500, y: 400 })
+      await drag(body().getByRole("tab", { name: /Moss/ }), { x: 500, y: 400 })
       expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("into")
       await release({ x: 500, y: 400 })
-      expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
+      expect(panes().map(tabsIn)).toEqual([["Home", "Moss"]])
       fireEvent.pointerDown(body().getByRole("tab", { name: /Home/ }), { button: 0, pointerId: 2 })
       fireEvent.pointerUp(window, { pointerId: 2 })
       fireEvent.click(body().getByRole("tab", { name: /Home/ }))
       await drag(gardenLine(FERN), { x: 500, y: 400 })
       await release({ x: 500, y: 400 })
-      expect(panes().map(tabsIn)).toEqual([["Home", "moss", "fern"]])
-      expect(shownIn(panes()[0]!)).toBe("fern")
+      expect(panes().map(tabsIn)).toEqual([["Home", "Moss", "Fern"]])
+      expect(shownIn(panes()[0]!)).toBe("Fern")
     } finally {
       restore()
     }
@@ -558,7 +558,7 @@ describe("dragging a tab or a row into a pane", () => {
       await drag(row, { x: 990, y: 400 })
       await release({ x: 990, y: 400 })
       fireEvent.click(row)
-      expect(panes().map(tabsIn)).toEqual([["Home"], ["fern"]])
+      expect(panes().map(tabsIn)).toEqual([["Home"], ["Fern"]])
     } finally {
       restore()
     }
@@ -571,10 +571,10 @@ describe("dragging a tab or a row into a pane", () => {
       await ready()
       const row = await waitFor(() => document.querySelector(`nav[aria-label="Gardens"] [data-garden="${FERN}"]`) as HTMLElement)
       await drag(row, { x: 990, y: 400 })
-      expect(document.querySelector("[data-drag-ghost]")!.textContent).toBe("fern")
+      expect(document.querySelector("[data-drag-ghost]")!.textContent).toBe("Fern")
       await release({ x: 990, y: 400 })
       fireEvent.click(row)
-      expect(panes().map(tabsIn)).toEqual([["Home"], ["fern"]])
+      expect(panes().map(tabsIn)).toEqual([["Home"], ["Fern"]])
     } finally {
       restore()
     }
@@ -587,8 +587,8 @@ describe("dragging a tab or a row into a pane", () => {
       await ready()
       fireEvent.click(gardenLine(MOSS))
       await press(document.body, cmd("\\"))
-      expect(panes().map(tabsIn)).toEqual([["Home", "moss"], ["moss"]])
-      await drag(within(panes()[1]!).getByRole("tab", { name: /moss/ }), { x: 990, y: 400 })
+      expect(panes().map(tabsIn)).toEqual([["Home", "Moss"], ["Moss"]])
+      await drag(within(panes()[1]!).getByRole("tab", { name: /Moss/ }), { x: 990, y: 400 })
       expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("into")
       await release({ x: 990, y: 400 })
       expect(panes()).toHaveLength(2)
@@ -619,7 +619,7 @@ describe("dragging a tab or a row into a pane", () => {
       const { outside } = mounted(withTabs(MOSS_TAB))
       await ready()
       fireEvent.click(gardenLine(MOSS))
-      await drag(body().getByRole("tab", { name: /moss/ }), { x: 500, y: 400 })
+      await drag(body().getByRole("tab", { name: /Moss/ }), { x: 500, y: 400 })
       await release({ x: 5000, y: 400 })
       expect(outside.windows).toEqual([MOSS_TAB])
       await waitFor(() => expect(panes().map(tabsIn)).toEqual([["Home"]]))
@@ -634,7 +634,7 @@ describe("dragging a tab or a row into a pane", () => {
       mounted(withTabs(MOSS_TAB))
       await ready()
       fireEvent.click(gardenLine(MOSS))
-      await drag(body().getByRole("tab", { name: /moss/ }), { x: 990, y: 400 })
+      await drag(body().getByRole("tab", { name: /Moss/ }), { x: 990, y: 400 })
       await key(document.body, "Escape")
       await release({ x: 990, y: 400 })
       expect(panes()).toHaveLength(1)

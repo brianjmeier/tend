@@ -70,7 +70,7 @@ describe("a Tendy on a machine whose link is down", () => {
     const rows = rowsOf(filled(data, HOME))
     expect(rows.filter((row) => row.heard !== null).map((row) => [row.id, row.machine, row.heard])).toEqual([[EMBER, "devbox", "last heard 5m ago"]])
     const ember = filled(data, { kind: "tendy", tendy: EMBER })
-    expect([headerOf(data, EMBER)?.facts, headerOf(data, EMBER)?.heard, ember.tendy.heard]).toEqual([["interrupted by a restart", "in fern", "on devbox"], "last heard 5m ago", "last heard 5m ago"])
+    expect([headerOf(data, EMBER)?.facts, headerOf(data, EMBER)?.heard, ember.tendy.heard]).toEqual([["interrupted by a restart", "in Fern", "on devbox"], "last heard 5m ago", "last heard 5m ago"])
   })
 
   test("a Tendy on the root's machine says so too, where no machine is shown, and so does Home's own header", () => {

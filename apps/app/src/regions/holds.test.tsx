@@ -16,14 +16,14 @@ const EMBER = TendyId.spelled("t-ember")
 const VIEW: HoldsView = {
   says: null,
   tendies: [
-    { tendy: FERN, name: "fern", role: "Builder", palette: "role-1", held: { kind: "only", words: "Holds only what every Builder holds: Garden, Crew." }, stopped: null, listeners: [] },
+    { tendy: FERN, name: "Fern", role: "Builder", palette: "role-1", held: { kind: "only", words: "Holds only what every Builder holds: Garden, Crew." }, stopped: null, listeners: [] },
     {
       tendy: EMBER,
-      name: "ember",
+      name: "Poppy",
       role: "Fixer",
       palette: "role-2",
-      held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: "every Fixer holds it" }, { key: "follow-ups", name: "Follow-ups", why: "the setting of fern adds it to the Fixers inside it" }] },
-      stopped: "Automations are off in fern, so ember's listeners do not look.",
+      held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: "every Fixer holds it" }, { key: "follow-ups", name: "Follow-ups", why: "the setting of Fern adds it to the Fixers inside it" }] },
+      stopped: "Automations are off in Fern, so Poppy's listeners do not look.",
       listeners: [
         { key: "toolkit:pr:watch", name: "Pull requests · watch", says: "looks every 5s and last acted 1h ago.", failed: "30m ago it crashed: no pull request is held", trouble: false },
         { key: "toolkit:follow-ups:due", name: "Follow-ups · due", says: "looks every 15m and has not acted yet.", failed: "5m ago it crashed: no pull request is held", trouble: true },
@@ -41,10 +41,10 @@ const PATH = `/Users/someone/${"deeply-nested-folder/".repeat(8)}listeners-file.
 describe("the region of what a garden's Tendies hold", () => {
   test("each Tendy is a group named with its role, each toolkit a row with why, and each listener a sentence; it draws no press", () => {
     const { container, getByRole } = drawn(VIEW)
-    const ember = groupOf(getByRole, "ember")
+    const ember = groupOf(getByRole, "Poppy")
     expect(getByRole("heading", { name: "What runs here" })).toBeTruthy()
-    expect(groupOf(getByRole, "fern").getByText("Holds only what every Builder holds: Garden, Crew.")).toBeTruthy()
-    expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("the setting of fern adds it to the Fixers inside it"), ember.getByText("Pull requests · watch")].every(Boolean)).toBe(true)
+    expect(groupOf(getByRole, "Fern").getByText("Holds only what every Builder holds: Garden, Crew.")).toBeTruthy()
+    expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("the setting of Fern adds it to the Fixers inside it"), ember.getByText("Pull requests · watch")].every(Boolean)).toBe(true)
     expect(container.querySelectorAll("button, a, input").length).toBe(0)
   })
 
@@ -54,12 +54,12 @@ describe("the region of what a garden's Tendies hold", () => {
       ["30m ago it crashed: no pull request is held", "past"],
       ["5m ago it crashed: no pull request is held", "trouble"],
     ])
-    expect(groupOf(getByRole, "ember").getByText("Automations are off in fern, so ember's listeners do not look.")).toBeTruthy()
+    expect(groupOf(getByRole, "Poppy").getByText("Automations are off in Fern, so Poppy's listeners do not look.")).toBeTruthy()
   })
 
   test("a listener's row reads as one sentence, led by what it belongs to", () => {
     const { getByRole } = drawn(VIEW)
-    const rows = [...(getByRole("heading", { name: "ember", level: 4 }).closest("li") as HTMLElement).querySelectorAll("[data-listener]")]
+    const rows = [...(getByRole("heading", { name: "Poppy", level: 4 }).closest("li") as HTMLElement).querySelectorAll("[data-listener]")]
     expect(rows.map((row) => row.textContent)).toEqual(["Pull requests · watch looks every 5s and last acted 1h ago.", "Follow-ups · due looks every 15m and has not acted yet."])
   })
 
@@ -67,8 +67,8 @@ describe("the region of what a garden's Tendies hold", () => {
     const { container, getAllByRole, queryAllByRole } = drawn(VIEW)
     expect(getAllByRole("heading").map((one) => [one.tagName, one.textContent])).toEqual([
       ["H3", "What runs here"],
-      ["H4", "fern"],
-      ["H4", "ember"],
+      ["H4", "Fern"],
+      ["H4", "Poppy"],
     ])
     expect([queryAllByRole("region").length, container.querySelectorAll("section, b").length]).toEqual([0, 0])
   })
@@ -77,7 +77,7 @@ describe("the region of what a garden's Tendies hold", () => {
     const ember = VIEW.tendies[1]!
     const long: HoldsView = {
       says: null,
-      tendies: [{ ...ember, held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: `every Fixer holds it from ${PATH}` }] }, listeners: [{ key: "written:watch", name: `written by ember · ${PATH}`, says: "looks every 5s and has not acted yet.", failed: `5m ago it was refused ${PATH}: not picked`, trouble: true }] }],
+      tendies: [{ ...ember, held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: `every Fixer holds it from ${PATH}` }] }, listeners: [{ key: "written:watch", name: `written by Poppy · ${PATH}`, says: "looks every 5s and has not acted yet.", failed: `5m ago it was refused ${PATH}: not picked`, trouble: true }] }],
     }
     expect(PATH.length).toBe(200)
     const { getByText } = renderOnTheMac(
@@ -85,7 +85,7 @@ describe("the region of what a garden's Tendies hold", () => {
         <RENDERS.holds title="What runs here" view={long} />
       </div>,
     )
-    const lines = [getByText(`every Fixer holds it from ${PATH}`), getByText(`written by ember · ${PATH}`).closest("p") as HTMLElement, getByText(`5m ago it was refused ${PATH}: not picked`)]
+    const lines = [getByText(`every Fixer holds it from ${PATH}`), getByText(`written by Poppy · ${PATH}`).closest("p") as HTMLElement, getByText(`5m ago it was refused ${PATH}: not picked`)]
     expect(lines.map((line) => line.className.includes("[overflow-wrap:anywhere]"))).toEqual([true, true, true])
   })
 

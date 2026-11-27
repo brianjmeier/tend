@@ -17,7 +17,7 @@ const MOSS = TendyId.spelled("t-moss")
 const ME = "/Users/you"
 const TREE: { readonly [at: string]: readonly string[] } = { [ME]: ["code"], [`${ME}/code`]: ["shelf", "tend"], [`${ME}/code/shelf`]: [], [`${ME}/code/tend`]: [] }
 
-const line = (shown: Partial<RepositoryLine>): RepositoryLine => ({ garden: MOSS, value: "", shown: "none chosen", from: null, press: "Choose", back: null, title: "The repository moss's Tendies work in", where: "moss's machine", ...shown })
+const line = (shown: Partial<RepositoryLine>): RepositoryLine => ({ garden: MOSS, value: "", shown: "none chosen", from: null, press: "Choose", back: null, title: "The repository Moss's Tendies work in", where: "Moss's machine", ...shown })
 
 const boardWith = (repository: RepositoryLine | null): Board => ({ ...homeBoard(SAMPLE_SCENE, SAMPLE_HOME), repository })
 
@@ -68,7 +68,7 @@ describe("the repository line on a garden's board", () => {
   test("Choose opens the repository picker on the garden's machine, and the folder taken is written for that garden", async () => {
     const { view, written, asked } = drawn(line({}), DONE)
     fireEvent.click(within(lineOn()).getByRole("button", { name: "Choose" }))
-    const picker = await waitFor(() => view.getByRole("dialog", { name: "The repository moss's Tendies work in" }))
+    const picker = await waitFor(() => view.getByRole("dialog", { name: "The repository Moss's Tendies work in" }))
     await waitFor(() => within(picker).getByRole("option", { name: "code" }))
     fireEvent.click(within(picker).getByRole("option", { name: "code" }))
     await waitFor(() => within(picker).getByRole("option", { name: "tend" }))
@@ -81,7 +81,7 @@ describe("the repository line on a garden's board", () => {
   test("an address git fetches is taken as typed", async () => {
     const { view, written } = drawn(line({}), DONE)
     fireEvent.click(within(lineOn()).getByRole("button", { name: "Choose" }))
-    const picker = await waitFor(() => view.getByRole("dialog", { name: "The repository moss's Tendies work in" }))
+    const picker = await waitFor(() => view.getByRole("dialog", { name: "The repository Moss's Tendies work in" }))
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
     await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
     expect(values(written)).toEqual([[MOSS, "repository", "git@github.com:you/shelf.git"]])

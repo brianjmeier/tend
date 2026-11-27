@@ -175,7 +175,7 @@ describe("diff notes in ordinary chat", () => {
   test("pending notes cannot transfer into another Tendy's conversation", async () => {
     const { switchTo, holds } = noting(fixture(), NOTHING_HELD)
     await opened()
-    await note("10", "reed's note")
+    await note("10", "Thistle's note")
     switchTo(MOSS)
     expect(body().queryByRole("region", { name: "Review notes" })).toBeNull()
     switchTo(REED)

@@ -197,11 +197,11 @@ describe("file links in a reply (from chat-markdown-links.ts, chat-markdown-inli
   })
 
   test("a file link wears a file glyph and the mono fact voice; a web link and a Tendy's name stay as they are", () => {
-    const refs = tendyRefsOf([{ id: TendyId.spelled("t-moss"), name: "moss" }], () => {})
+    const refs = tendyRefsOf([{ id: TendyId.spelled("t-moss"), name: "Moss" }], () => {})
     const world = held(writes)
     const view = render(
       <WordsContext.Provider value={{ ...world.words, tendies: refs, machine: fileMachineOf(DIALING_MACHINE, true, async () => []) }}>
-        <Markdown text="[worker](/home/someone/tend/src/worker.ts:42) [docs](https://tend.dev/docs) `moss`" drawnIn="row" />
+        <Markdown text="[worker](/home/someone/tend/src/worker.ts:42) [docs](https://tend.dev/docs) `Moss`" drawnIn="row" />
       </WordsContext.Provider>,
     )
     const file = view.getByRole("link", { name: "worker" })
@@ -212,7 +212,7 @@ describe("file links in a reply (from chat-markdown-links.ts, chat-markdown-inli
     expect(web.hasAttribute("data-file-link")).toBe(false)
     expect(web.querySelector("svg")).toBeNull()
     expect(web.className).not.toContain("font-mono")
-    expect(view.container.querySelector("[data-tendy-ref]")?.textContent).toBe("moss")
+    expect(view.container.querySelector("[data-tendy-ref]")?.textContent).toBe("Moss")
   })
 
   test("a click and a command click each ask once to open the file and navigate nowhere", async () => {
@@ -610,12 +610,12 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
   const SAGE_ONE = TendyId.spelled("t-sage-1")
   const SAGE_TWO = TendyId.spelled("t-sage-2")
   const ROSTER = [
-    { id: MOSS, name: "moss" },
+    { id: MOSS, name: "Moss" },
     { id: TAYBERRY, name: "Moss Tayberry" },
     { id: SAGE_ONE, name: "sage" },
     { id: SAGE_TWO, name: "sage" },
     { id: TendyId.spelled("t-tidal"), name: "tidal" },
-    { id: TendyId.spelled("t-tidal-wren"), name: "tidal wren" },
+    { id: TendyId.spelled("t-tidal-wren"), name: "Linden" },
   ]
 
   const named = (text: string) => {
@@ -632,35 +632,35 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
   }
 
   test("a name and an id in the words read as the Tendy's chip, its name with the users mark and its id as the title", () => {
-    const { view, chips } = named("Ask moss, or t-moss-tayberry, to check.")
+    const { view, chips } = named("Ask Moss, or t-moss-tayberry, to check.")
     expect(chips()).toEqual([
-      ["moss", "t-moss", "t-moss", true],
+      ["Moss", "t-moss", "t-moss", true],
       ["Moss Tayberry", "t-moss-tayberry", "t-moss-tayberry", true],
     ])
-    expect(view.container.textContent).toBe("Ask moss, or Moss Tayberry, to check.")
+    expect(view.container.textContent).toBe("Ask Moss, or Moss Tayberry, to check.")
   })
 
   test("the longest name that starts at a word wins, and a name inside a longer word or in another case stays words", () => {
-    const { chips, view } = named("Moss Tayberry and mossy Moss and moss.")
-    expect(chips().map(([name, id]) => [name, id])).toEqual([["Moss Tayberry", "t-moss-tayberry"], ["moss", "t-moss"]])
-    expect(view.container.textContent).toBe("Moss Tayberry and mossy Moss and moss.")
-    expect(named("Ask tidal wren, not tidal.").chips().map(([, id]) => id)).toEqual(["t-tidal-wren", "t-tidal"])
+    const { chips, view } = named("Moss Tayberry and Mossy MOSS and Moss.")
+    expect(chips().map(([name, id]) => [name, id])).toEqual([["Moss Tayberry", "t-moss-tayberry"], ["Moss", "t-moss"]])
+    expect(view.container.textContent).toBe("Moss Tayberry and Mossy MOSS and Moss.")
+    expect(named("Ask Linden, not tidal.").chips().map(([, id]) => id)).toEqual(["t-tidal-wren", "t-tidal"])
   })
 
   test("a backticked name is the chip; a name in bold is too, and one inside a web link's words stays words", () => {
-    const { chips, view } = named("Run `moss` then **t-sage-1**, see [moss](https://example.com/moss).")
-    expect(chips().map(([name]) => name)).toEqual(["moss", "sage"])
-    expect(view.getByRole("link", { name: "moss" }).getAttribute("href")).toBe("https://example.com/moss")
+    const { chips, view } = named("Run `Moss` then **t-sage-1**, see [Moss](https://example.com/moss).")
+    expect(chips().map(([name]) => name)).toEqual(["Moss", "sage"])
+    expect(view.getByRole("link", { name: "Moss" }).getAttribute("href")).toBe("https://example.com/moss")
   })
 
   test("a name two Tendies share stays words though each id links, and a name no Tendy has stays words", () => {
-    const { chips, view } = named("sage said t-sage-2 and fern agree.")
+    const { chips, view } = named("sage said t-sage-2 and Fern agree.")
     expect(chips().map(([, id]) => id)).toEqual(["t-sage-2"])
-    expect(view.container.textContent).toBe("sage said sage and fern agree.")
+    expect(view.container.textContent).toBe("sage said sage and Fern agree.")
   })
 
   test("a click on a chip and a ⌘ click both open the Tendy as a board row's click does", () => {
-    const { opened, view } = named("Ask moss and t-moss-tayberry.")
+    const { opened, view } = named("Ask Moss and t-moss-tayberry.")
     const [first, second] = [...view.container.querySelectorAll<HTMLElement>("[data-tendy-ref]")]
     fireEvent.click(first!)
     fireEvent.click(second!, { metaKey: true })

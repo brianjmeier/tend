@@ -8,11 +8,11 @@ import { drawnLive } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
-const HOLD = 'root = Stack("stack", [Hold("t-pale-rush", "reed\'s migration of the charges table", "It drops a column three services still read.", @Do("Let reed run the migration of the charges table now."), @Do("Keep the migration held until the three services stop reading the column."))])'
+const HOLD = 'root = Stack("stack", [Hold("t-pale-rush", "Thistle\'s migration of the charges table", "It drops a column three services still read.", @Do("Let Thistle run the migration of the charges table now."), @Do("Keep the migration held until the three services stop reading the column."))])'
 
 test("a Hold shows the reviewer who holds it, read live, with what it holds and why", () => {
   const { view } = drawnLive(HOLD, fixture())
-  const hold = within(view.getByRole("region", { name: "pale rush is holding reed's migration of the charges table" }))
+  const hold = within(view.getByRole("region", { name: "Tansy is holding Thistle's migration of the charges table" }))
   expect(hold.getByText("Safety reviewer")).toBeTruthy()
   expect(hold.getByText("It drops a column three services still read.")).toBeTruthy()
   expect(view.container.querySelector('[data-sprite="role-5"][data-pose="attentive"]')).not.toBeNull()
@@ -22,7 +22,7 @@ test("a Hold's presses only report what the description named, since no daemon c
   const { view, seen } = drawnLive(HOLD, fixture())
   fireEvent.click(view.getByRole("button", { name: "Let it go ahead" }))
   fireEvent.click(view.getByRole("button", { name: "Keep it held" }))
-  expect(seen.said).toEqual(["Let reed run the migration of the charges table now.", "Keep the migration held until the three services stop reading the column."])
+  expect(seen.said).toEqual(["Let Thistle run the migration of the charges table now.", "Keep the migration held until the three services stop reading the column."])
   expect(seen.acts).toEqual([])
 })
 
@@ -41,6 +41,6 @@ test("a Hold waits on the person, so it carries the waits mark once, and a Piece
 test("each of a Hold's presses is described by the whole sentence its Tendy is told", () => {
   const { view } = drawnLive(HOLD, fixture())
   expect([view.getByRole("button", { name: "Let it go ahead" }), view.getByRole("button", { name: "Keep it held" })].map((press) => press.getAttribute("aria-describedby") !== null)).toEqual([true, true])
-  expect(view.getByRole("button", { name: "Let it go ahead", description: "Let reed run the migration of the charges table now." })).toBeTruthy()
+  expect(view.getByRole("button", { name: "Let it go ahead", description: "Let Thistle run the migration of the charges table now." })).toBeTruthy()
   expect(view.getByRole("button", { name: "Keep it held", description: "Keep the migration held until the three services stop reading the column." })).toBeTruthy()
 })

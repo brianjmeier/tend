@@ -41,22 +41,22 @@ describe("the words for a call that waits", () => {
     const worded = KEPT_NAMES.map((name) => [name, waitingWords(data, callOf(name, ABOUT[name], name === "mail.deliver" ? { kind: "tendy", tendy: MOSS } : person))])
     expect(KEPT_NAMES).toHaveLength(16)
     expect(Object.fromEntries(worded)).toEqual({
-      "settings.write": "A setting for fern",
-      "boards.propose": "A change proposed to fern's board",
-      "boards.drop": "A proposal dropped from fern's board",
-      "tendies.end": "End fern",
-      "tendies.say": "Words to fern",
-      "tendies.takeRole": "A new role for fern",
-      "tendies.rename": "Rename fern",
-      "tendies.adopt": "Move fern to another garden",
-      "tendies.pin": "Pin fern to an Accounts map",
-      "tendies.unpin": "Unpin fern",
-      "asks.answer": "An answer to tidal wren's ask",
-      "asks.dismiss": "A dismissal of tidal wren's ask",
-      "comments.send": "Comments to fern",
-      "comments.reply": "A reply on a comment to moss",
-      "comments.resolve": "Resolve or reopen a comment to moss",
-      "mail.deliver": "Mail from moss to fern",
+      "settings.write": "A setting for Fern",
+      "boards.propose": "A change proposed to Fern's board",
+      "boards.drop": "A proposal dropped from Fern's board",
+      "tendies.end": "End Fern",
+      "tendies.say": "Words to Fern",
+      "tendies.takeRole": "A new role for Fern",
+      "tendies.rename": "Rename Fern",
+      "tendies.adopt": "Move Fern to another garden",
+      "tendies.pin": "Pin Fern to an Accounts map",
+      "tendies.unpin": "Unpin Fern",
+      "asks.answer": "An answer to Linden's ask",
+      "asks.dismiss": "A dismissal of Linden's ask",
+      "comments.send": "Comments to Fern",
+      "comments.reply": "A reply on a comment to Moss",
+      "comments.resolve": "Resolve or reopen a comment to Moss",
+      "mail.deliver": "Mail from Moss to Fern",
     })
   })
 
@@ -65,14 +65,14 @@ describe("the words for a call that waits", () => {
     expect(waitingWords(data, callOf("boards.drop", { kind: "daemon" }, person))).toBe("A proposal dropped from Home's board")
     expect(waitingWords(data, callOf("tendies.say", { kind: "tendy", tendy: TendyId.spelled("t-gone") }, person))).toBe("Words to a Tendy")
     expect(waitingWords(data, callOf("asks.answer", { kind: "kept", what: "ask", id: "ask-gone" }, person))).toBe("An answer to a Tendy's ask")
-    expect(waitingWords(data, callOf("mail.deliver", toFern, { kind: "tend" }))).toBe("Mail from Tend to fern")
-    expect(waitingWords(data, callOf("mail.deliver", toFern, person))).toBe("Mail from you to fern")
+    expect(waitingWords(data, callOf("mail.deliver", toFern, { kind: "tend" }))).toBe("Mail from Tend to Fern")
+    expect(waitingWords(data, callOf("mail.deliver", toFern, person))).toBe("Mail from you to Fern")
   })
 
   test("mail a page's script wrote is named as that script, never as Tend's own words or yours", () => {
     const page = { kind: "page" as const, page: PageId.spelled("plan"), region: RegionId.spelled("canvas") }
     const call: WaitingCall = { ...callOf("mail.deliver", toFern, { kind: "tend" }), from: letterFrom({ kind: "tend" }, page) }
-    expect(waitingWords(data, call)).toBe('Mail from the script of the page "plan" in canvas to fern')
+    expect(waitingWords(data, call)).toBe('Mail from the script of the page "plan" in canvas to Fern')
   })
 
   test("the Tendy a call is for is the one it addresses, the one an ask is from, or the one a thread is on; none for anything else", () => {

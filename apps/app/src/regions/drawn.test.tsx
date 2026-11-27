@@ -50,7 +50,7 @@ const headingsPage = paged({ kind: "markdown", markdown: HEADINGS })
 
 type Shown = { readonly view: DrawingView; readonly body: PageBody | null }
 
-const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "dusk otter", maker: "dusk otter", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "dusk otter", maker: "dusk otter", drawing: drawn }, body: null })
+const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "Willow", maker: "Willow", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "Willow", maker: "Willow", drawing: drawn }, body: null })
 
 const shown = async (ui: ReactNode, body: PageBody | null) => {
   const bodies = body === null ? [] : [{ tendy: OTTER, page: HANDOFF, revision: 1, body }]
@@ -109,21 +109,21 @@ describe("a canvas", () => {
 
   test("with a page whose body is not here says so in words", async () => {
     const shownOn = await canvas(by({ kind: "unheld", page: HANDOFF }))
-    expect(shownOn.textContent).toBe("The page handoff was put here by dusk otter, but its words have not arrived.")
+    expect(shownOn.textContent).toBe("The page handoff was put here by Willow, but its words have not arrived.")
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
   test("with a view shows its words and who drew it", async () => {
     const shownOn = await canvas(by(viewed(words)))
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
-    expect(shownOn.textContent).toContain("drawn by dusk otter")
+    expect(shownOn.textContent).toContain("drawn by Willow")
   })
 })
 
 describe("a drawing region", () => {
   test("keeps its title and who drew it over a markdown page, and lets no html through", async () => {
     const shownOn = await region(by(markdownPage))
-    expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by dusk otterComment")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by WillowComment")
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect(shownOn.querySelector("script")).toBeNull()
   })
@@ -136,8 +136,8 @@ describe("a drawing region", () => {
 
   test("with a page whose body is not here says so under its title", async () => {
     const shownOn = await region(by({ kind: "unheld", page: HANDOFF }))
-    expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by dusk otter")
-    expect(shownOn.textContent).toContain("The page handoff was put here by dusk otter, but its words have not arrived.")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by Willow")
+    expect(shownOn.textContent).toContain("The page handoff was put here by Willow, but its words have not arrived.")
   })
 
   test("names what put up a page, never the board's own Tendy in its place: in the words for a page whose body is not here and in the title of an html page's frame, and names nobody when the maker is unknown", async () => {
@@ -189,7 +189,7 @@ const pressedWith = (view: View, script: Script) => {
   const shown = (drawn: View) => (
     <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
       <Acting.Provider value={recordedActs(call).acts}>
-        <Drawn title="Plan" view={{ by: "dusk otter", maker: "dusk otter", drawing: viewed(drawn) }} />
+        <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", drawing: viewed(drawn) }} />
       </Acting.Provider>
     </CommentsGiven>
   )
@@ -301,7 +301,7 @@ const drawnOnTheBoard = (view: View, acts: Act[], reach: GardenReach) => {
     <Reached reach={reach}>
       <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
         <Acting.Provider value={(act) => void acts.push(act)}>
-          <Drawn title="Plan" view={{ by: "dusk otter", maker: "dusk otter", drawing: viewed(view) }} />
+          <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", drawing: viewed(view) }} />
         </Acting.Provider>
       </CommentsGiven>
     </Reached>,
@@ -348,10 +348,10 @@ describe("a drawn view keeps its shape", () => {
   })
 
   test("a note says it is a note, who the drawer says wrote it and when, in one muted line, never in the voice a comment's author has", () => {
-    const note = onTheMac({ kind: "note", by: "fern", at: STAMP, text: "Seen the rounding." }).querySelector("[data-note]")!
+    const note = onTheMac({ kind: "note", by: "Fern", at: STAMP, text: "Seen the rounding." }).querySelector("[data-note]")!
     const [line, text] = [...note.children]
     const voices = [line!, ...line!.querySelectorAll("*")].flatMap((one) => one.className.toString().split(" "))
-    expect([line!.textContent, text!.textContent, note.querySelector("time")!.getAttribute("datetime"), line!.className.includes("text-muted"), voices.includes("font-medium"), voices.includes("text-ink")]).toEqual(["Note · fern · 9:30 AM", "Seen the rounding.", STAMP, true, false, false])
+    expect([line!.textContent, text!.textContent, note.querySelector("time")!.getAttribute("datetime"), line!.className.includes("text-muted"), voices.includes("font-medium"), voices.includes("text-ink")]).toEqual(["Note · Fern · 9:30 AM", "Seen the rounding.", STAMP, true, false, false])
   })
 
   test("prose is markdown drawn as elements, and html in it stays words", () => {
@@ -390,14 +390,14 @@ describe("a drawn view keeps its shape", () => {
     const acts: Act[] = []
     const drawn = drawnOnTheBoard({ kind: "opens", label: "Open Settings", subject: { kind: "terminal", tendy: OTTER } }, acts, WINDOW_REACH)
     const opens = drawn.querySelector("[data-opens]")!
-    expect([opens.querySelector("button bdi")?.textContent, opens.querySelector("[data-goes]")?.textContent, opens.querySelector("[data-goes] svg") !== null]).toEqual(["Open Settings", "Opens the terminal of dusk otter", true])
+    expect([opens.querySelector("button bdi")?.textContent, opens.querySelector("[data-goes]")?.textContent, opens.querySelector("[data-goes] svg") !== null]).toEqual(["Open Settings", "Opens the terminal of Willow", true])
     fireEvent.click(opens.querySelector("button")!)
     expect(acts).toEqual([{ kind: "open", subject: { kind: "terminal", tendy: OTTER } }])
   })
 
   test("an opens names each place in the tab's own words", () => {
     const goes = (subject: Subject) => onTheMac({ kind: "opens", label: "Go", subject }).querySelector("[data-goes]")?.textContent
-    expect([goes({ kind: "settings" }), goes({ kind: "archive" }), goes({ kind: "health" }), goes({ kind: "home" }), goes({ kind: "tendy", tendy: OTTER })]).toEqual(["Opens Settings", "Opens Archive", "Opens Health", "Opens Home", "Opens dusk otter"])
+    expect([goes({ kind: "settings" }), goes({ kind: "archive" }), goes({ kind: "health" }), goes({ kind: "home" }), goes({ kind: "tendy", tendy: OTTER })]).toEqual(["Opens Settings", "Opens Archive", "Opens Health", "Opens Home", "Opens Willow"])
   })
 
   test("an opens's long label wraps whole inside its frame on a narrow screen", () => {
@@ -433,7 +433,7 @@ describe("a drawn grid", () => {
         cells: [
           { kind: "word", words: "failed", tone: "red" },
           { kind: "stack", items: [{ kind: "chip", state: { kind: "working", verb: "reading" } }, { kind: "progress", value: 3, max: 5 }, { kind: "timeLeft", startedAt: new Date(FAKE_START).toISOString(), ms: 60_000 }] },
-          { kind: "note", by: "fern", at: STAMP, text: "Seen." },
+          { kind: "note", by: "Fern", at: STAMP, text: "Seen." },
           prose("It **ships**."),
           { kind: "grid", columns: [], rows: [{ header: "lint", beside: [], cells: [], press: merge("Rerun lint"), menu: [] }] },
         ],

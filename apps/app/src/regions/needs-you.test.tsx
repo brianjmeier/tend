@@ -24,7 +24,7 @@ const lettered = (labels: readonly string[]): AskQuestionView["options"] => labe
 const CAP_ASK: AskView = {
   key: CAP,
   ask: CAP,
-  who: { id: TIDAL_WREN, name: "tidal-wren", role: "Fixer", palette: "role-2", garden: "moss" },
+  who: { id: TIDAL_WREN, name: "Linden", role: "Fixer", palette: "role-2", garden: "Moss" },
   at: "41 min",
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
@@ -38,7 +38,7 @@ const CAP_ASK: AskView = {
 const SPLIT_ASK: AskView = {
   key: SPLIT,
   ask: SPLIT,
-  who: { id: CALM_MOTH, name: "calm-moth", role: "Plan", palette: "role-3", garden: "quiet-heron" },
+  who: { id: CALM_MOTH, name: "Maple", role: "Plan", palette: "role-3", garden: "Rowan" },
   at: "2 h",
   title: "Which slice goes first?",
   line: "Which slice goes first? And one more question.",
@@ -90,9 +90,9 @@ describe("Needs you", () => {
     expect([region().querySelector("header span")!.className.includes("text-waits-text"), region().querySelector("header span")!.className.includes("amber")]).toEqual([true, false])
     expect(region().textContent).not.toContain("Nothing waits on you.")
     const cap = within(card(CAP))
-    expect(cap.getByText("tidal-wren")).toBeDefined()
+    expect(cap.getByText("Linden")).toBeDefined()
     expect(cap.getByText("Fixer")).toBeDefined()
-    expect(cap.getByText("moss")).toBeDefined()
+    expect(cap.getByText("Moss")).toBeDefined()
     expect(cap.getByText("41 min")).toBeDefined()
     expect(cap.getByText("Cap per endpoint, or per plan?")).toBeDefined()
     expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Open"])
@@ -163,7 +163,7 @@ describe("Needs you", () => {
   test("who asks, pressed, opens the asker of an ask the card can answer too", async () => {
     const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [], deletions: [], waiting: [] })
     await act(async () => {
-      fireEvent.click(within(card(CAP)).getByRole("button", { name: "Open tidal-wren" }))
+      fireEvent.click(within(card(CAP)).getByRole("button", { name: "Open Linden" }))
     })
     expect(acts).toEqual([opened(TIDAL_WREN)])
   })
@@ -179,7 +179,7 @@ const REED = TendyId.spelled("t-reed")
 
 const REED_NAME: NameView = {
   key: `name-${REED}`,
-  who: { id: REED, name: "reed", role: "Builder", palette: "role-1", garden: "moss" },
+  who: { id: REED, name: "Thistle", role: "Builder", palette: "role-1", garden: "Moss" },
   proposed: "rate limiter",
   keep: { kind: "keepName", tendy: REED },
   drop: { kind: "dropName", tendy: REED },
@@ -191,7 +191,7 @@ describe("Needs you, a name a Tendy proposed", () => {
   test("is a row of its own beside the asks, saying who proposes which name, with Keep and Drop, each with a glyph; the heading counts it", () => {
     drawn({ asks: [CAP_ASK], troubles: [], names: [REED_NAME], deletions: [], waiting: [] })
     const row = within(nameCard())
-    expect([region().querySelector("header")!.textContent, row.getByText("Proposes the name “rate limiter”") !== null, row.getByText("Builder") !== null, row.getByText("moss") !== null]).toEqual(["Needs you2", true, true, true])
+    expect([region().querySelector("header")!.textContent, row.getByText("Proposes the name “rate limiter”") !== null, row.getByText("Builder") !== null, row.getByText("Moss") !== null]).toEqual(["Needs you2", true, true, true])
     expect(row.getAllByRole("button").map((button) => [button.textContent, button.querySelector("svg") !== null])).toEqual([["Keep", true], ["Drop", true]])
     expect(card(CAP)).not.toBeNull()
   })
@@ -234,7 +234,7 @@ const SORREL = TendyId.spelled("t-sorrel")
 
 const deletionOf = (tendy: TendyId, name: string, why: string, stays: string): DeletionView => ({
   key: `deletion-${tendy}`,
-  who: { id: MOSS, name: "moss", role: "Builder", palette: "role-1", garden: "Home" },
+  who: { id: MOSS, name: "Moss", role: "Builder", palette: "role-1", garden: "Home" },
   name,
   why,
   stays,
@@ -242,8 +242,8 @@ const deletionOf = (tendy: TendyId, name: string, why: string, stays: string): D
   keep: { kind: "dropDeletion", tendy },
 })
 
-const CLOVER_DELETION = deletionOf(CLOVER, "clover", "The rounding fix landed and nothing in it is needed again.", "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.")
-const SORREL_DELETION = deletionOf(SORREL, "sorrel", "Its review was handed back.", "Nothing of it stays.")
+const CLOVER_DELETION = deletionOf(CLOVER, "Clover", "The rounding fix landed and nothing in it is needed again.", "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.")
+const SORREL_DELETION = deletionOf(SORREL, "Sorrel", "Its review was handed back.", "Nothing of it stays.")
 
 const deletionCard = (tendy: TendyId): HTMLElement => region().querySelector(`[data-deletion="deletion-${tendy}"]`) as HTMLElement
 
@@ -251,7 +251,7 @@ describe("Needs you, a deletion a Tendy proposed", () => {
   test("is a row of its own: who proposes deleting which Tendy for good, why, what stays, then Delete and Keep, each with a glyph; the heading counts each", () => {
     drawn({ asks: [], troubles: [], names: [REED_NAME], deletions: [CLOVER_DELETION, SORREL_DELETION], waiting: [] })
     const clover = within(deletionCard(CLOVER))
-    expect([region().querySelector("header")!.textContent, clover.getByText("moss proposes deleting clover for good") !== null, clover.getByText(CLOVER_DELETION.why) !== null, clover.getByText(CLOVER_DELETION.stays) !== null]).toEqual(["Needs you3", true, true, true])
+    expect([region().querySelector("header")!.textContent, clover.getByText("Moss proposes deleting Clover for good") !== null, clover.getByText(CLOVER_DELETION.why) !== null, clover.getByText(CLOVER_DELETION.stays) !== null]).toEqual(["Needs you3", true, true, true])
     expect(clover.getAllByRole("button").map((button) => [button.textContent, button.querySelector("svg") !== null])).toEqual([["Delete", true], ["Keep", true]])
     expect(within(deletionCard(SORREL)).getByText("Nothing of it stays.")).not.toBeNull()
   })
@@ -274,9 +274,9 @@ describe("Needs you, a deletion a Tendy proposed", () => {
   })
 })
 
-const SAYING: WaitingLine = { key: "call-1", what: "Words to reed", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: "call-1" } }
+const SAYING: WaitingLine = { key: "call-1", what: "Words to Thistle", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: "call-1" } }
 
-const RENAMING: WaitingLine = { key: "call-2", what: "Rename reed", machine: "devbox", since: "4m", refused: "reed has ended on devbox", drop: { kind: "dropWaiting", waiting: "call-2" } }
+const RENAMING: WaitingLine = { key: "call-2", what: "Rename Thistle", machine: "devbox", since: "4m", refused: "Thistle has ended on devbox", drop: { kind: "dropWaiting", waiting: "call-2" } }
 
 const callLine = (key: string): HTMLElement => region().querySelector(`[data-waiting-call="${key}"]`) as HTMLElement
 
@@ -284,7 +284,7 @@ describe("Needs you, calls that wait for a link", () => {
   test("a waiting call reads as pending: what it is, the link it waits for and how long, and no alert; it is not counted as needing you", () => {
     drawn({ asks: [], troubles: [], names: [], deletions: [], waiting: [SAYING] })
     const line = callLine("call-1")
-    expect(line.textContent).toBe("Words to reedWaits for the link to devbox5mDrop")
+    expect(line.textContent).toBe("Words to ThistleWaits for the link to devbox5mDrop")
     expect(line.getAttribute("data-refused")).toBeNull()
     expect(within(line).queryByRole("alert")).toBeNull()
     expect(region().querySelector("header")!.textContent).toBe("Needs you0")
@@ -295,13 +295,13 @@ describe("Needs you, calls that wait for a link", () => {
     drawn({ asks: [CAP_ASK], troubles: [], names: [], deletions: [], waiting: [SAYING, RENAMING] })
     const line = callLine("call-2")
     expect(line.getAttribute("data-refused")).toBe("")
-    expect(within(line).getByRole("alert").textContent).toBe("Refused on devbox: reed has ended on devbox")
+    expect(within(line).getByRole("alert").textContent).toBe("Refused on devbox: Thistle has ended on devbox")
     expect(region().querySelector("header")!.textContent).toBe("Needs you2")
   })
 
   test("each line has one press with a glyph that drops it, sent once and held until it settles; a refused drop frees it", async () => {
     const { acts, pending } = drawn({ asks: [], troubles: [], names: [], deletions: [], waiting: [SAYING, RENAMING] })
-    const drop = within(callLine("call-1")).getByRole("button", { name: "Drop Words to reed" })
+    const drop = within(callLine("call-1")).getByRole("button", { name: "Drop Words to Thistle" })
     expect([within(callLine("call-1")).getAllByRole("button").length, drop.querySelector("svg") !== null]).toEqual([1, true])
     await act(async () => {
       fireEvent.click(drop)
@@ -313,7 +313,7 @@ describe("Needs you, calls that wait for a link", () => {
     })
     expect(drop.getAttribute("aria-busy")).toBeNull()
     await act(async () => {
-      fireEvent.click(within(callLine("call-2")).getByRole("button", { name: "Drop Rename reed" }))
+      fireEvent.click(within(callLine("call-2")).getByRole("button", { name: "Drop Rename Thistle" }))
     })
     expect(acts.map((each) => (each.kind === "dropWaiting" ? each.waiting : each.kind))).toEqual(["call-1", "call-2"])
   })

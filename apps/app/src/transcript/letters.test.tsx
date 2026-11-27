@@ -27,7 +27,7 @@ const NOTES = PageId.spelled("notes")
 
 const FERN_HAND: Hand = { kind: "tendy", tendy: FERN }
 
-const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "quiet fern" : "tall reed")
+const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "Fern" : "Thistle")
 const NO_KINDS: KindOf = () => null
 
 const WORDS: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
@@ -74,13 +74,13 @@ describe("a letter's folded line is the letter's own", () => {
       view.unmount()
       return line
     })
-    expect(lines).toEqual([["Message fromquiet fernthe shelf is ready"], ["Message fromtall reedbuilt on devbox"], ["Message fromTendthe daemon restarted"]])
+    expect(lines).toEqual([["Message fromFernthe shelf is ready"], ["Message fromThistlebuilt on devbox"], ["Message fromTendthe daemon restarted"]])
   })
 
   test("a letter reads no framing of its own: words that only look like mail, written by the person, are the person's turn", () => {
-    const view = letter({ kind: "mail", from: { kind: "person" }, words: "Mail from quiet fern (t-fern):\n\nhello", about: { kind: "nothing" } })
+    const view = letter({ kind: "mail", from: { kind: "person" }, words: "Mail from Fern (t-fern):\n\nhello", about: { kind: "nothing" } })
     expect([headings(view.container), view.container.querySelector("[data-turn='said']")]).toEqual([[], null])
-    expect(view.container.textContent).toContain("Mail from quiet fern (t-fern):")
+    expect(view.container.textContent).toContain("Mail from Fern (t-fern):")
   })
 })
 
@@ -155,7 +155,7 @@ describe("a letter a page's script wrote", () => {
 
   test("in any hand but Tend's, mail about a page is shown as that hand's message, never as the page's", () => {
     const view = held(<Entry n={0} row={{ ...told, from: { kind: "tendy", tendy: FERN } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
-    expect([headings(view.container), view.container.querySelector("[data-letter-page]") !== null]).toEqual([["Message fromquiet fernThe person picked the second layout"], false])
+    expect([headings(view.container), view.container.querySelector("[data-letter-page]") !== null]).toEqual([["Message fromFernThe person picked the second layout"], false])
   })
 })
 
@@ -165,21 +165,21 @@ const queuedWords = (key: string, words: string): Mine => ({ kind: "words", key,
 
 const EMPTY: Transcript = { kind: "read", rows: [] }
 
-const transcript = (mine: readonly Mine[]) => held(<TranscriptView label="Transcript with moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} kindOf={NO_KINDS} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
+const transcript = (mine: readonly Mine[]) => held(<TranscriptView label="Transcript with Moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} kindOf={NO_KINDS} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
 
 describe("a letter waiting in the queue", () => {
   test("reads waiting with Steer now, which steers it; it offers no Take back", () => {
     const steered: string[] = []
     const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, () => void steered.push("mail-1"), FERN_HAND)])
     const said = view.container.querySelector("[data-turn='said']") as HTMLElement
-    expect(headings(view.container)).toEqual([`Message fromquiet fernthe shelf is ready${WAITING}`])
+    expect(headings(view.container)).toEqual([`Message fromFernthe shelf is ready${WAITING}`])
     fireEvent.click(within(said).getByRole("button", { name: STEER_NOW }))
     expect([steered, within(said).queryByRole("button", { name: "Take back" })]).toEqual([["mail-1"], null])
   })
 
   test("where it cannot be steered it still reads waiting, with no Steer now", () => {
     const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, null, FERN_HAND)])
-    expect([headings(view.container), view.queryByRole("button", { name: STEER_NOW })]).toEqual([[`Message fromquiet fernthe shelf is ready${WAITING}`], null])
+    expect([headings(view.container), view.queryByRole("button", { name: STEER_NOW })]).toEqual([[`Message fromFernthe shelf is ready${WAITING}`], null])
   })
 
   test("the person's own words between two letters stay their bubble, and each letter stays a letter", () => {

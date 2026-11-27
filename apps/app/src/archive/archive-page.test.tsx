@@ -47,11 +47,11 @@ describe("the archive page", () => {
     const { view } = await page(archivedFixture(), {})
     expect(view.getByText("4 archived")).toBeDefined()
     expect(order()).toEqual(["t-yarrow", "t-clover", "t-sorrel", "t-bracken"])
-    expect(row(CLOVER).textContent).toContain("clover")
+    expect(row(CLOVER).textContent).toContain("Clover")
     expect(row(CLOVER).querySelector("[data-archive-why]")!.textContent).toBe("The rounding fix landed.")
     expect(row(CLOVER).querySelector("[data-archive-meta]")!.textContent).toBe("Builder · archived 1h ago by you")
     expect(row(TendyId.spelled("t-yarrow")).querySelector("[data-archive-meta]")!.textContent).toBe("Fixer · devbox · archived 10m ago by itself")
-    expect(row(TendyId.spelled("t-sorrel")).querySelector("[data-archive-meta]")!.textContent).toBe("Reviewer · archived 1d ago by moss")
+    expect(row(TendyId.spelled("t-sorrel")).querySelector("[data-archive-meta]")!.textContent).toBe("Reviewer · archived 1d ago by Moss")
     expect(row(BRACKEN).querySelector("[data-archive-why]")).toBeNull()
   })
 
@@ -108,11 +108,11 @@ describe("the archive page", () => {
   })
 
   test("a refusal stays on screen when the daemon's data changes under it, and the rows are read again", async () => {
-    const { view, client, opened, calls } = await page(archivedFixture(), { "tendies.restore": () => refused("moss has ended: restore moss first") })
+    const { view, client, opened, calls } = await page(archivedFixture(), { "tendies.restore": () => refused("Moss has ended: restore Moss first") })
     await act(async () => fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Restore" })))
     await act(async () => view.rerender(<Harness client={client} data={fixture()} opened={opened} />))
     expect(calls("tendies.archived").length).toBe(2)
-    expect(view.getByRole("alert").textContent).toContain("restore moss first")
+    expect(view.getByRole("alert").textContent).toContain("restore Moss first")
     fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
     expect(view.queryByRole("alert")).toBeNull()
     expect(calls("tendies.archived").length).toBe(2)
@@ -149,21 +149,21 @@ describe("the archive page", () => {
   test("Delete asks first; Cancel sends nothing, Delete forever sends one tendies.forget", async () => {
     const { view, calls } = await page(archivedFixture(), { "tendies.forget": () => done("forgotten") })
     fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Delete" }))
-    fireEvent.click(within(view.getByRole("alertdialog", { name: "clover" })).getByRole("button", { name: "Cancel" }))
+    fireEvent.click(within(view.getByRole("alertdialog", { name: "Clover" })).getByRole("button", { name: "Cancel" }))
     expect(view.queryByRole("alertdialog")).toBeNull()
     expect(calls("tendies.forget")).toEqual([])
     fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Delete" }))
-    const confirm = view.getByRole("alertdialog", { name: "clover" })
+    const confirm = view.getByRole("alertdialog", { name: "Clover" })
     expect(confirm.textContent).toContain("This deletes the archived Tendy's record and its conversation for good. Commits it archived stay in the repository. This cannot be undone.")
     await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Delete forever" })))
     expect(calls("tendies.forget")).toEqual([{ tendy: CLOVER }])
   })
 
   test("a refused delete shows the daemon's words", async () => {
-    const { view } = await page(archivedFixture(), { "tendies.forget": () => refused("clover is still being restored") })
+    const { view } = await page(archivedFixture(), { "tendies.forget": () => refused("Clover is still being restored") })
     fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Delete" }))
     await act(async () => fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Delete forever" })))
-    expect(view.getByRole("alert").textContent).toContain("clover is still being restored")
+    expect(view.getByRole("alert").textContent).toContain("Clover is still being restored")
   })
 
   test("arrows move the selection, Enter restores the selected row, and ⌘⌫ asks to delete it", async () => {
@@ -173,14 +173,14 @@ describe("the archive page", () => {
     fireEvent.keyDown(list, { key: "ArrowDown" })
     expect(document.querySelector('[aria-selected="true"]')!.getAttribute("data-archive-row")).toBe("t-clover")
     fireEvent.keyDown(list, { key: "Backspace", metaKey: true })
-    fireEvent.click(within(view.getByRole("alertdialog", { name: "clover" })).getByRole("button", { name: "Cancel" }))
+    fireEvent.click(within(view.getByRole("alertdialog", { name: "Clover" })).getByRole("button", { name: "Cancel" }))
     await act(async () => fireEvent.keyDown(list, { key: "Enter" }))
     expect(calls("tendies.restore")).toEqual([{ tendy: CLOVER }])
   })
 
   test("Enter on a line that was not kept restores nothing", async () => {
     const { view, calls } = await page(archivedFixture(), {})
-    search("bracken")
+    search("Bracken")
     await act(async () => fireEvent.keyDown(view.getByRole("textbox", { name: "Search the archive" }), { key: "Enter" }))
     expect(calls("tendies.restore")).toEqual([])
   })
@@ -234,7 +234,7 @@ describe("clearing the whole archive", () => {
     const { view } = await page(archivedFixture(), { "tendies.forget": (input) => { const why = refusing[(input as { readonly tendy: string }).tendy]; return why === undefined ? done("forgotten") : refused(why) } })
     await clearAll()
     await act(async () => fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Delete 4 forever" })))
-    await waitFor(() => expect(cleared()).toEqual(["Deleted 2; 2 could not be deleted:", "clover: devbox is not linked", "bracken: its record could not be removed"]))
+    await waitFor(() => expect(cleared()).toEqual(["Deleted 2; 2 could not be deleted:", "Clover: devbox is not linked", "Bracken: its record could not be removed"]))
   })
 
   test("when every forget is refused nothing was deleted, and the status stays when the daemon's data changes", async () => {

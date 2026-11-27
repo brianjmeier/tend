@@ -99,7 +99,28 @@ const withRemoval = (): GardenBoard =>
 
 type Planted = Omit<Tendy, "name" | "startedAt">
 
-const tendyOf = (planted: Planted): Tendy => ({ ...planted, name: planted.id.slice("t-".length).replaceAll("-", " "), startedAt: "2026-11-11T09:00:00.000Z" })
+const NAMED: Readonly<Record<string, string>> = {
+  "t-juniper": "Juniper",
+  "t-moss": "Moss",
+  "t-tidal-wren": "Linden",
+  "t-quiet-heron": "Rowan",
+  "t-calm-moth": "Maple",
+  "t-dusk-otter": "Willow",
+  "t-fern": "Fern",
+  "t-ember": "Poppy",
+  "t-reed": "Thistle",
+  "t-still-sedge": "Alder",
+  "t-pale-rush": "Tansy",
+  "t-hazel": "Heather",
+}
+
+export const standInName = (id: TendyId): string => {
+  const name = NAMED[id]
+  if (name === undefined) throw new Error(`The stand-in ${id} has no name.`)
+  return name
+}
+
+const tendyOf = (planted: Planted): Tendy => ({ ...planted, name: standInName(planted.id), startedAt: "2026-11-11T09:00:00.000Z" })
 
 const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkState): Planted => ({
   id,
@@ -159,10 +180,10 @@ const asks = (): readonly Ask[] => [
     id: ASK_GATE,
     from: CALM_MOTH,
     askedBy: "tendy",
-    context: "calm-moth wants to install packages in its checkout.",
+    context: "Maple wants to install packages in its checkout.",
     questions: [
       {
-        question: "Let calm-moth run bun install?",
+        question: "Let Maple run bun install?",
         options: [
           { label: "Allow", consequence: "It installs and carries on.", lean: false, whole: null },
           { label: "Refuse", consequence: "It plans without the packages.", lean: false, whole: null },
@@ -278,7 +299,7 @@ const BRACKEN = TendyId.spelled("t-bracken")
 export const archivedFixture = (): ArchivedLine[] => [
   {
     id: CLOVER,
-    name: "clover",
+    name: "Clover",
     role: BUILDER,
     parent: MOSS,
     startedAt: "2026-11-11T08:00:00.000Z",
@@ -292,13 +313,13 @@ export const archivedFixture = (): ArchivedLine[] => [
   },
   {
     id: SORREL,
-    name: "sorrel",
+    name: "Sorrel",
     role: REVIEWER,
     parent: MOSS,
     startedAt: "2026-11-10T09:00:00.000Z",
     endedAt: "2026-11-10T11:30:00.000Z",
     endedBy: { kind: "tendy", tendy: MOSS },
-    why: "Review handed back to moss.",
+    why: "Review handed back to Moss.",
     kept: true,
     machine: "local",
     deletion: null,
@@ -306,7 +327,7 @@ export const archivedFixture = (): ArchivedLine[] => [
   },
   {
     id: YARROW,
-    name: "yarrow",
+    name: "Yarrow",
     role: FIXER,
     parent: FERN,
     startedAt: "2026-11-11T11:00:00.000Z",
@@ -320,7 +341,7 @@ export const archivedFixture = (): ArchivedLine[] => [
   },
   {
     id: BRACKEN,
-    name: "bracken",
+    name: "Bracken",
     role: PLAN,
     parent: null,
     startedAt: "2026-11-01T09:00:00.000Z",

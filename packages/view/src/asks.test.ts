@@ -40,7 +40,7 @@ describe("a program's question, seen as an ask", () => {
     expect(view).toEqual({
       key: "ask-group",
       ask: AskId.spelled("ask-group"),
-      who: expect.objectContaining({ id: WREN, name: "tidal wren" }),
+      who: expect.objectContaining({ id: WREN, name: "Linden" }),
       at: "2m",
       title: "Claude Code asks",
       line: "Which checks? And one more question.",
