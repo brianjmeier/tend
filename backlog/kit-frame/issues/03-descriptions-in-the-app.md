@@ -1,5 +1,5 @@
 ID: FRAME-03
-Status: needs-triage
+Status: done
 Type: task
 Created: 2026-11-27
 Spec: [The app drawn from the kit](../spec.md)

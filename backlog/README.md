@@ -1428,7 +1428,7 @@ The frame, talk and Home drawn from kit parts so the running app looks like the 
 | --- | --- | --- |
 | [FRAME-01 — Frame parts in the kit, shown on the kit page](kit-frame/issues/01-frame-parts.md) | task | done |
 | [FRAME-02 — Talk as a kit part, kept whole](kit-frame/issues/02-talk-and-settings.md) | task | done |
-| [FRAME-03 — The app reads descriptions and sends presses](kit-frame/issues/03-descriptions-in-the-app.md) | task | needs-triage |
+| [FRAME-03 — The app reads descriptions and sends presses](kit-frame/issues/03-descriptions-in-the-app.md) | task | done |
 | [FRAME-04 — Home and a lead's garden from templates](kit-frame/issues/04-templates.md) | task | needs-triage |
 | [FRAME-05 — The old drawing retires](kit-frame/issues/05-old-drawing-retires.md) | task | needs-triage |
 | [FRAME-06 — The frame at phone width](kit-frame/issues/06-phone-width.md) | task | needs-triage |
