@@ -48,7 +48,7 @@ test("Strips says nothing of automations in a garden that only inherits them", (
 
 test("Strips offers to change the garden's repository as presses, no card: the folder itself is the Head's", () => {
   const view = render(
-    <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, recordedPresses(() => Promise.resolve({ kind: "done" } as never)).presses, () => {}), reach: WINDOW_REACH }} />,
+    <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, recordedPresses(() => Promise.resolve({ kind: "done" } as never)).presses, () => {}) }} />,
     { wrapper: Timed },
   )
   expect(view.container.querySelector("[data-repository-line]")?.getAttribute("data-repository-line")).toBe("t-fern")
@@ -60,7 +60,7 @@ test("Strips offers to change the garden's repository as presses, no card: the f
 test("at Home, where the repository is chosen, Strips offers Change and Use the default, and Use the default writes it back", async () => {
   const written: unknown[] = []
   const view = render(
-    <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW }, recordedPresses((name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))).presses, () => {}), reach: WINDOW_REACH }} />,
+    <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW }, recordedPresses((name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))).presses, () => {}) }} />,
     { wrapper: Timed },
   )
   expect([view.getByRole("button", { name: "Change" }) !== null, view.getByRole("button", { name: "Use the default" }) !== null]).toEqual([true, true])

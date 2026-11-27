@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { PageBody, Press } from "../../../../packages/protocol/src/index"
 import { presser, type PressedOn, type PressShown } from "../../../../packages/view/src/index"
@@ -8,11 +8,9 @@ import { useTimers } from "../kit/timers"
 import { failedWhy, type TellAnswer } from "../descriptions/acts"
 import { usePresses } from "../descriptions/presses"
 import { PressCard } from "./press"
-import { markOf, type PageStart, type Scripted, type StartNotes } from "./starts"
+import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../descriptions/starts"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
-
-export const StartNotesContext = createContext<StartNotes | null>(null)
 
 export const STOPPED_LAST_TIME = "This page's script stopped the app the last time it ran, so it is not running now."
 

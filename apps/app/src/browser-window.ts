@@ -1,0 +1,50 @@
+import type { Scroll } from "./transcript/scroll"
+import type { Visibility } from "./transcript/visibility"
+
+const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
+
+const rowOf = (entry: HTMLElement): number => Number(entry.dataset.entryKey)
+
+export const browserScroll: Scroll = {
+  anchor: (log) => {
+    const top = log.getBoundingClientRect().top
+    const first = entries(log).find((entry) => entry.getBoundingClientRect().bottom > top)
+    return first === undefined ? null : { row: rowOf(first), offset: first.getBoundingClientRect().top - top }
+  },
+  hold: (log, anchor) => {
+    const entry = log.querySelector<HTMLElement>(`[data-entry-key="${anchor.row}"]`)
+    if (entry === null) return false
+    log.scrollTop += entry.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.offset
+    return true
+  },
+  seen: (log) => {
+    const box = log.getBoundingClientRect()
+    return entries(log)
+      .filter((entry) => {
+        const at = entry.getBoundingClientRect()
+        return at.bottom > box.top && at.top < box.bottom
+      })
+      .map(rowOf)
+  },
+  near: (log, within) => log.scrollTop + log.clientHeight >= log.scrollHeight - within,
+  bottom: (log) => {
+    log.scrollTop = log.scrollHeight
+  },
+  resized: (log, changed) => {
+    const observer = new ResizeObserver(changed)
+    observer.observe(log)
+    return () => observer.disconnect()
+  },
+  size: (element) => {
+    const box = element.getBoundingClientRect()
+    return { width: box.width, height: box.height }
+  },
+}
+
+export const browserVisibility: Visibility = {
+  watch: (changed) => {
+    const seen = (): void => changed(document.visibilityState === "hidden" ? "hidden" : "shown")
+    document.addEventListener("visibilitychange", seen)
+    return () => document.removeEventListener("visibilitychange", seen)
+  },
+}

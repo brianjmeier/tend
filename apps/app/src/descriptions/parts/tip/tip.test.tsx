@@ -20,7 +20,7 @@ test("a Tip is a glyph named by its words, which is reached from the keyboard", 
 test("hovering a Tip shows its words once the app's tip delay has passed, and reaching it from the keyboard shows them at once", async () => {
   const clock = manualClock(0)
   const view = render(
-    <Surface text={'root = Stack("stack", [Tip("Billing rewrite", "sprout")])'} ports={{ ...pressingPorts(() => {}), timers: clock }} />,
+    <Surface text={'root = Stack("stack", [Tip("Billing rewrite", "sprout")])'} ports={{ ...pressingPorts(() => {}), window: { ...pressingPorts(() => {}).window, timers: clock } }} />,
   )
   const tip = view.getByRole("img", { name: "Billing rewrite" })
   fireEvent.pointerEnter(tip, { pointerType: "mouse" })

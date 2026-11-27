@@ -22,7 +22,7 @@ import { GardenApp } from "./garden-app"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
 import { PAIRING_KEY, storageKeep } from "./phone/keep"
-import { startNotes, storageKeeps } from "./regions/starts"
+import { startNotes, storageKeeps } from "./descriptions/starts"
 import { PhoneApp, type Links } from "./phone/phone-app"
 import type { GardenReach } from "./kit/offered"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./phone/start"
@@ -37,8 +37,7 @@ import type { Outside } from "./transcript/markdown"
 import { updatesPortOf } from "./updates/updates"
 import { keptOverlay, overlayKept, overlayShellOf, type OverlaySwitch } from "./overlay/switch"
 import { OverlayApp } from "./overlay/overlay-app"
-import type { Scroll } from "./transcript/scroll"
-import type { Visibility } from "./transcript/visibility"
+import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
 import { screensOf, type ScreenWindow } from "./screen/screen"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
@@ -129,54 +128,6 @@ const focus: WindowFocus = {
 
 const alertsOf = (notifier: Bindings["notifier"]): Alerts => (boardOfQuery(window.location.search) === null ? { kind: "main", notifier, focus } : { kind: "none" })
 
-const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
-
-const rowOf = (entry: HTMLElement): number => Number(entry.dataset.entryKey)
-
-const scroll: Scroll = {
-  anchor: (log) => {
-    const top = log.getBoundingClientRect().top
-    const first = entries(log).find((entry) => entry.getBoundingClientRect().bottom > top)
-    return first === undefined ? null : { row: rowOf(first), offset: first.getBoundingClientRect().top - top }
-  },
-  hold: (log, anchor) => {
-    const entry = log.querySelector<HTMLElement>(`[data-entry-key="${anchor.row}"]`)
-    if (entry === null) return false
-    log.scrollTop += entry.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.offset
-    return true
-  },
-  seen: (log) => {
-    const box = log.getBoundingClientRect()
-    return entries(log)
-      .filter((entry) => {
-        const at = entry.getBoundingClientRect()
-        return at.bottom > box.top && at.top < box.bottom
-      })
-      .map(rowOf)
-  },
-  near: (log, within) => log.scrollTop + log.clientHeight >= log.scrollHeight - within,
-  bottom: (log) => {
-    log.scrollTop = log.scrollHeight
-  },
-  resized: (log, changed) => {
-    const observer = new ResizeObserver(changed)
-    observer.observe(log)
-    return () => observer.disconnect()
-  },
-  size: (element) => {
-    const box = element.getBoundingClientRect()
-    return { width: box.width, height: box.height }
-  },
-}
-
-const visibility: Visibility = {
-  watch: (changed) => {
-    const seen = (): void => changed(document.visibilityState === "hidden" ? "hidden" : "shown")
-    document.addEventListener("visibilitychange", seen)
-    return () => document.removeEventListener("visibilitychange", seen)
-  },
-}
-
 const files: FilePorts = {
   pick: () =>
     new Promise((resolve) => {
@@ -245,7 +196,7 @@ const startOverlay = async (shell: Shell): Promise<void> => {
   await keptAppearance({ ...appearanceKept(client.call), ...paintedOn(shownIn(window, WINDOW_SHOWN)) })
   if (tray === null) return
   document.documentElement.dataset.overlay = ""
-  drawn(<OverlayApp client={client} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} files={files} stashes={stashes} tray={tray} />)
+  drawn(<OverlayApp client={client} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} tray={tray} />)
 }
 
 const startPhone = async (links: Links): Promise<void> => {

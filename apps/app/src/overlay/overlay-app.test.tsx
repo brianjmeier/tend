@@ -14,6 +14,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import { fakeVisibility } from "../../test-support/visibility"
 import { OverlayApp } from "./overlay-app"
 import type { TrayPort, TrayShown } from "./tray"
+import { memoryNotes } from "../../test-support/starts"
 
 afterEach(cleanup)
 
@@ -51,6 +52,7 @@ const mounted = (data: Data | null) => {
     <OverlayApp
       client={client}
       clock={manualClock(FIXTURE_NOW)}
+      starts={memoryNotes().notes}
       ids={seqIds()}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       leaves={{ random: () => 0, still: () => true }}

@@ -19,19 +19,21 @@ import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
 import { GARDEN_IN_VIEW, type InView, type Moment } from "./descriptions/live"
 import type { Seats } from "./descriptions/seats"
-import { Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
+import { portsOf, Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./frame/frame"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
-import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
-import { CommentsContext, type Aim, type Commenting } from "./comments/context"
-import { StartNotesContext } from "./regions/page-frame"
-import type { StartNotes } from "./regions/starts"
+import { useDownloadsFeed, type Reveal } from "./files/downloads"
+import type { Aim, Commenting } from "./comments/context"
+import type { StartNotes } from "./descriptions/starts"
 import { pressesOf, type Send } from "./descriptions/acts"
 import { answersOn } from "./answers"
-import { PagesContext, usePageBook } from "./pages/context"
+import { usePageBook } from "./pages/context"
+import type { PageBook } from "./pages/book"
+import { useFolds, type Listing } from "./descriptions/listing"
+import type { WindowPorts } from "./descriptions/window"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { restoreTendy } from "./archive/restore"
 import { useArchive } from "./archive/use-archive"
@@ -76,12 +78,12 @@ import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel } from "./terminal/panel"
 import { terminalPort } from "./terminal/port"
-import { WordsContext, type Outside } from "./transcript/markdown"
+import type { Outside } from "./transcript/markdown"
 import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
-import { ScrollContext, type Scroll } from "./transcript/scroll"
-import { VisibilityContext, type Visibility } from "./transcript/visibility"
+import type { Scroll } from "./transcript/scroll"
+import type { Visibility } from "./transcript/visibility"
 import type { Layout, Screens } from "./screen/screen"
 import { BuildsGate, UpdateSlot } from "./updates/update-settings"
 import type { UpdatesPort } from "./updates/updates"
@@ -174,6 +176,7 @@ const BESIDE_NARROW = "This pane is too narrow to open beside."
 type Holding = (tendy: TendyId) => (change: (held: Held) => Held) => void
 
 type ShellProps = GardenAppProps & {
+  readonly pages: PageBook
   readonly drafting: Drafting
   readonly data: Data
   readonly home: Tendy
@@ -214,7 +217,7 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
   const frame = useMemo(() => frameFor(offered), [offered])
@@ -235,6 +238,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING)
   const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
   const [aim, setAim] = useState<Aim | null>(null)
+  const frameListing = useFolds(null)
   const archived = useArchivedWhileOpen(client, jumping !== null && offered.readArchive)
   const remembered = usePaletteHistory(client, jumping !== null, setRefusal, offered.rememberJumps)
   const filled = new Map<string, Board | null>()
@@ -301,7 +305,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     ),
   }
 
-  const portsOf = (live: Moment, told: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld): Ports => ({
+  const drawnOf = (live: Moment, told: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing): Ports =>
+    portsOf(windowPorts, {
     live,
     presses,
     told,
@@ -313,12 +318,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     surfaces: NO_CONVERSATION,
     arranged: "grid",
     footRoom: 0,
-    reach,
-    timers: clock,
+    listing,
     renaming,
   })
 
-  const describedOf = (tab: Subject): ReactNode | null => {
+  const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
     const found = tendy === undefined ? undefined : data.descriptions.find((one) => one.tendy === tendy)
     if (tendy === undefined || found === undefined) return null
@@ -328,8 +332,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const inside: FrameHeld = { kind: "inside", acts: frameActs }
     return (
       <>
-        <Surface text={found.text} ports={portsOf(live, (pressed) => press(tendy, pressed), INERT_SEATS, IN_THE_GARDEN, covered, inside)} />
-        {after === null ? null : <Surface text={after} ports={portsOf(live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside)} />}
+        <Surface text={found.text} ports={drawnOf(live, (pressed) => press(tendy, pressed), INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />
+        {after === null ? null : <Surface text={after} ports={drawnOf(live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
       </>
     )
   }
@@ -633,20 +637,26 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                 />
   )
 
+  const windowPorts: WindowPorts = {
+    granted: reach,
+    timers: clock,
+    words: { ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null },
+    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) },
+    downloads,
+    scroll,
+    visibility,
+    pages,
+    startNotes: starts,
+  }
+
   return (
     <div className={cx("relative flex h-dvh flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
       {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
-      <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
-        <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
-          <DownloadsShelf.Provider value={downloads}>
             <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-              <Surface text={frame} ports={portsOf({ data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState })} />
+              <Surface text={frame} ports={drawnOf({ data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing)} />
             </div>
             <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
-          </DownloadsShelf.Provider>
-        </CommentsContext.Provider>
-      </WordsContext.Provider>
       {jumping === null ? null : (
         <JumpPalette
           view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active) })}
@@ -789,15 +799,11 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} />
+    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} />
   }
   return (
     <ReachContext.Provider value={props.reach}>
     <TimersContext.Provider value={props.clock}>
-      <StartNotesContext.Provider value={props.starts}>
-      <ScrollContext.Provider value={props.scroll}>
-        <VisibilityContext.Provider value={props.visibility}>
-        <PagesContext.Provider value={pages}>
           {props.updates === null ? (
             page()
           ) : (
@@ -805,10 +811,6 @@ export function GardenApp(props: GardenAppProps) {
               {page()}
             </BuildsGate>
           )}
-        </PagesContext.Provider>
-        </VisibilityContext.Provider>
-      </ScrollContext.Provider>
-      </StartNotesContext.Provider>
     </TimersContext.Provider>
     </ReachContext.Provider>
   )

@@ -1,12 +1,12 @@
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { FaceState, TendyRowView } from "../../../../packages/view/src/index"
 import { STATE_WORD, type DotState } from "../kit/primitives"
+import type { Folds } from "../descriptions/listing"
 
 export type Fold = "leaf" | "open" | "folded"
 
 export type ListedLine = { readonly kind: "tendy" | "helper"; readonly row: TendyRowView; readonly depth: number; readonly fold: Fold; readonly hides: readonly TendyRowView[] }
 
-export type Folds = { readonly current: TendyId | null; readonly folds: ReadonlyMap<TendyId, boolean> }
 
 export const URGENCY: readonly FaceState[] = ["needs", "working", "idle"]
 

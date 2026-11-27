@@ -7,11 +7,11 @@ import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
 import { pressesOf, type Answering, type Presses } from "../descriptions/acts"
 import { NOTHING_COVERED } from "../descriptions/covered"
-import { Surface, type Ports, type Pressed } from "../descriptions/description"
+import { portsOf, Surface, type Ports, type Pressed } from "../descriptions/description"
+import { useFolds } from "../descriptions/listing"
+import { useWindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW, type Moment } from "../descriptions/live"
 import type { Seats } from "../descriptions/seats"
-import { useReach } from "../kit/offered"
-import { useTimers } from "../kit/timers"
 import { PressButton } from "../descriptions/parts/press/press"
 import { LadderName, ProgramName, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { IN_THE_BOX } from "./box"
@@ -106,10 +106,11 @@ export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
   const presses = kitPresses((words) => setPressed(`The last press did ${JSON.stringify(words)}.`))
-  const reach = useReach()
-  const timers = useTimers()
+  const window = useWindowPorts()
+  const listing = useFolds(null)
   const live: Moment = { data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }
-  const portsOf = (part: Part): Ports => ({
+  const kitPortsOf = (part: Part): Ports =>
+    portsOf(window, {
     live,
     presses,
     told: (one) => setPressed(toldWords(part, one)),
@@ -121,8 +122,7 @@ export function KitPage() {
     surfaces: { conversation: () => null },
     arranged: "grid",
     footRoom: 0,
-    reach,
-    timers,
+    listing,
     renaming: null,
   })
   return (
@@ -135,7 +135,7 @@ export function KitPage() {
             </p>
           </header>
           {KIT.map((part) => (
-            <Sample key={part.name} part={part} ports={portsOf(part)} />
+            <Sample key={part.name} part={part} ports={kitPortsOf(part)} />
           ))}
         </div>
       </div>

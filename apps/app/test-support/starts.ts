@@ -1,5 +1,5 @@
 import { memoryKeep, type Keep, type MemoryKeep } from "../../../packages/client/src/pairing"
-import { startNotes, type StartNotes } from "../src/regions/starts"
+import { startNotes, type StartNotes } from "../src/descriptions/starts"
 
 export type MemoryNotes = { readonly keeps: (key: string) => Keep; readonly notes: StartNotes; readonly kept: (key: string) => string | null; readonly relaunched: () => StartNotes }
 

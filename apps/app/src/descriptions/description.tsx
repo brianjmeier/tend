@@ -7,13 +7,13 @@ import { Icon } from "../kit/icons"
 import { KIT_DRAWN } from "./drawn"
 import { DrawnFrom } from "./parts/drawing"
 import type { FoldersOn } from "../kit/folder-picker"
-import { ReachContext, type GardenReach } from "../kit/offered"
-import { TimersContext, type Timers } from "../kit/timers"
 import { CoveredIn, type Covered } from "./covered"
 import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameState } from "./frame-state"
 import type { Presses } from "./acts"
 import { LiveData, type Moment } from "./live"
 import { PressesIn } from "./presses"
+import { ListingIn, type Listing } from "./listing"
+import { WindowGiven, type WindowPorts } from "./window"
 import { FoldersHere } from "./parts/folderpick/folderpick"
 import { Hides } from "./parts/overlay/covering"
 import { RoutesHere, type RoutesOffered } from "./parts/routefield/routefield"
@@ -90,7 +90,7 @@ export type FrameHeld = { readonly kind: "own" } | { readonly kind: "inside"; re
 
 export type Offers = { readonly folders: FoldersOn | null; readonly routes: RoutesOffered | null }
 
-export type Ports = {
+export type Drawn = {
   readonly live: Moment
   readonly presses: Presses
   readonly told: (pressed: Pressed) => void
@@ -102,10 +102,13 @@ export type Ports = {
   readonly surfaces: Surfaces
   readonly arranged: Arranged
   readonly footRoom: number
-  readonly reach: GardenReach
-  readonly timers: Timers
+  readonly listing: Listing
   readonly renaming: Renaming | null
 }
+
+export type Ports = Drawn & { readonly window: WindowPorts }
+
+export const portsOf = (window: WindowPorts, drawn: Drawn): Ports => ({ ...drawn, window })
 
 function Framed({ frame, children }: { readonly frame: FrameHeld; readonly children: ReactNode }) {
   if (frame.kind === "own") return <OwnFrame>{children}</OwnFrame>
@@ -133,8 +136,8 @@ function Offered({ offers, children }: { readonly offers: Offers; readonly child
 export function Surface({ text, ports }: { readonly text: string; readonly ports: Ports }) {
   const [hiddenAt, setHiddenAt] = useState<string | null>(null)
   return (
-    <ReachContext.Provider value={ports.reach}>
-      <TimersContext.Provider value={ports.timers}>
+    <WindowGiven window={ports.window}>
+      <ListingIn listing={ports.listing}>
         <LiveData live={{ ...ports.live, act: ports.presses.send }}>
         <PressesIn presses={ports.presses}>
           <SeatsIn seats={ports.seats}>
@@ -160,7 +163,7 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
           </SeatsIn>
         </PressesIn>
         </LiveData>
-      </TimersContext.Provider>
-    </ReachContext.Provider>
+      </ListingIn>
+    </WindowGiven>
   )
 }

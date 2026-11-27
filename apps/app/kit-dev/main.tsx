@@ -1,24 +1,56 @@
 import "../src/design-system.css"
 
-import { StrictMode } from "react"
+import { StrictMode, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 
+import { realClient } from "../../../packages/client/src/real"
 import { KitPage } from "../src/kit-page/kit-page"
 import { browserClock } from "../src/browser-clock"
-import { ReachContext, WINDOW_REACH } from "../src/kit/offered"
-import { TimersContext } from "../src/kit/timers"
+import { browserScroll, browserVisibility } from "../src/browser-window"
+import { useDrafting } from "../src/comments/book"
+import { startNotes, storageKeeps } from "../src/descriptions/starts"
+import { WindowGiven } from "../src/descriptions/window"
+import { WINDOW_REACH } from "../src/kit/offered"
+import { usePageBook } from "../src/pages/context"
+import { NO_TENDY_REFS } from "../src/transcript/tendy-refs"
 
 const timers = browserClock
+
+const call = realClient(window.location.origin).call
+
+const NOTHING_HANDED_IN = "Nothing outside the page is handed in here."
+
+const starts = startNotes(storageKeeps(window.localStorage))
+
+function KitWindow({ children }: { readonly children: ReactNode }) {
+  const drafting = useDrafting(call, { mint: () => crypto.randomUUID() }, [])
+  const pages = usePageBook(call, [])
+  return (
+    <WindowGiven
+      window={{
+        granted: WINDOW_REACH,
+        timers,
+        words: { open: () => {}, copy: () => Promise.reject(new Error(NOTHING_HANDED_IN)), file: async () => ({ kind: "refused", why: NOTHING_HANDED_IN }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null },
+        comments: { drafting, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: timers.now(), viewer: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language }, aim: null, aimAt: () => {}, spend: () => {} },
+        downloads: null,
+        scroll: browserScroll,
+        visibility: browserVisibility,
+        pages,
+        startNotes: starts,
+      }}
+    >
+      {children}
+    </WindowGiven>
+  )
+}
 
 const appearance = new URLSearchParams(location.search).get("appearance")
 if (appearance === "dark" || appearance === "light") document.documentElement.dataset.appearance = appearance
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ReachContext.Provider value={WINDOW_REACH}>
-      <TimersContext.Provider value={timers}>
-        <KitPage />
-      </TimersContext.Provider>
-    </ReachContext.Provider>
+    <KitWindow>
+      <KitPage />
+    </KitWindow>
   </StrictMode>,
 )

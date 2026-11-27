@@ -1,3 +1,5 @@
+import { createContext } from "react"
+
 import type { Keep, Written } from "../../../../packages/client/src/pairing"
 import type { PageBody } from "../../../../packages/protocol/src/index"
 import type { PressedOn } from "../../../../packages/view/src/index"
@@ -68,3 +70,5 @@ export const startNotes = (keeps: Keeps): StartNotes => {
     },
   }
 }
+
+export const StartNotesContext = createContext<StartNotes | null>(null)

@@ -9,7 +9,7 @@ import { fixture, fixtureBodies, FIXTURE_NOW } from "../../../../../../packages/
 import type { Data } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
 import { drawnWith } from "../../../../test-support/boards"
-import { CommentsGiven } from "../../../../test-support/comments"
+import { WindowOf } from "../../../../test-support/comments"
 import { answersBodies, namedBy } from "../../../../test-support/pages"
 import { portsFor, pressPort, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { WINDOW_REACH } from "../../../kit/offered"
@@ -24,9 +24,9 @@ const drawnPage = (text: string, here: TendyId, data: Data) => {
   const client = fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(fixtureBodies()), "comments.send": () => answered({ sent: 1 }) }, stream: [] })
   const acts: unknown[] = []
   const { view } = drawnWith(
-    <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(fixtureBodies())} now={FIXTURE_NOW}>
-      <Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED }), () => {}), reach: WINDOW_REACH }} />
-    </CommentsGiven>,
+    <WindowOf call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(fixtureBodies())} now={FIXTURE_NOW}>
+      {(window) => <Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED }), () => {}), window }} />}
+    </WindowOf>,
   )
   return { view, client, acts }
 }

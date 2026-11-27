@@ -45,7 +45,10 @@ import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
 import { usePresses } from "../descriptions/presses"
 import { DrawnPieces, PressCard } from "./press"
-import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
+import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type ListedLine } from "./lines"
+import { useListing } from "../descriptions/listing"
+
+export { ListingKept } from "../descriptions/listing"
 import { PageFrame } from "./page-frame"
 import { printedFor } from "../shell/keys"
 import { lineSpot, NameInPlace } from "../descriptions/name-in-place"
@@ -343,22 +346,6 @@ export function WaitingCount({ row }: { readonly row: TendyRowView }) {
 }
 
 const tipWords = (row: TendyRowView, words: readonly string[]): string => [...words, row.heard ?? "", ...row.waiting].filter((part) => part !== "").join(" · ")
-
-export type Listing = Folds & { readonly fold: (tendy: TendyId, folded: boolean) => void }
-
-const Listed = createContext<Listing | null>(null)
-
-export function ListingKept({ current, children }: { readonly current: TendyId | null; readonly children: ReactNode }) {
-  const [folds, setFolds] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
-  const listing = useMemo<Listing>(() => ({ current, folds, fold: (tendy, folded) => setFolds((held) => new Map([...held, [tendy, folded]])) }), [current, folds])
-  return <Listed.Provider value={listing}>{children}</Listed.Provider>
-}
-
-const useListing = (): Listing => {
-  const listing = useContext(Listed)
-  if (listing === null) throw new Error("A list of Tendies is drawn outside the shell that keeps its folds.")
-  return listing
-}
 
 type Stop = { readonly stop: boolean; readonly onStop: (tendy: TendyId) => void }
 

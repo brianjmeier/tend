@@ -10,7 +10,7 @@ import { cx, Icon, type IconName } from "../kit/icons"
 import type { MenuEntry } from "../kit/menu"
 import { EmptyState, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
-import { ListingKept } from "../regions/regions"
+import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { Surfacing, type Surfaces } from "../descriptions/room"
 import { dropWords, washRectOf } from "./drag-target"
 import { printedFor } from "./keys"
@@ -60,7 +60,7 @@ export type ShellProps = {
   readonly held: HeldTabs
   readonly home: TendyId
   readonly boardOf: (tab: Subject) => Board | null
-  readonly describedOf: (tab: Subject) => ReactNode | null
+  readonly describedOf: (tab: Subject, listing: Listing) => ReactNode | null
   readonly presses: Presses
   readonly surfaces: Surfaces
   readonly settings: ReactNode
@@ -107,6 +107,7 @@ function Gone({ label, archived, onAct }: { readonly label: string; readonly arc
 }
 
 function Panel({ shownTab, arranged, held, boardOf, describedOf, presses, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
+  const listing = useListing()
   const { tabs } = held
   const offers = useOffered()
   const label = tabs.labelOf(shownTab)
@@ -146,7 +147,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, presses, surfac
       </div>
     )
   }
-  const described = describedOf(shownTab)
+  const described = describedOf(shownTab, listing)
   if (described !== null)
     return (
       <div role="tabpanel" aria-label={label} data-described="" className="relative flex min-h-0 flex-1 flex-col">

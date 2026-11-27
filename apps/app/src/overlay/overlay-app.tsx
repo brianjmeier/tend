@@ -2,25 +2,30 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 
 import type { Client } from "../../../../packages/client/src/index"
 import { homePoseOf } from "../../../../packages/view/src/fill"
-import { homeOf, type Acts } from "../../../../packages/view/src/index"
+import { homeOf, type Acts, type DrawnPage } from "../../../../packages/view/src/index"
+import type { Thread, WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Clock, Ids } from "../../../../packages/world/src/index"
 import type { FilePorts } from "../composer/attachments"
 import { NOTHING_HELD, Talk, type Held } from "../conversation/conversation"
 import type { Boxes } from "../conversation/use-box-commands"
 import { Sprite } from "../face/sprite"
-import { ReachContext, WINDOW_REACH } from "../kit/offered"
+import { WINDOW_REACH } from "../kit/offered"
+import { useDrafting } from "../comments/book"
+import type { StartNotes } from "../descriptions/starts"
+import { WindowGiven, type WindowPorts } from "../descriptions/window"
+import { usePageBook } from "../pages/context"
 import type { Notice } from "../kit/refusal"
-import { everyOf, TimersContext } from "../kit/timers"
+import { everyOf } from "../kit/timers"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import { outcomeOf } from "../outcome"
 import type { Stashes } from "../composer/stash"
-import { WordsContext, type Outside } from "../transcript/markdown"
-import { ScrollContext, type Scroll } from "../transcript/scroll"
+import type { Outside } from "../transcript/markdown"
+import type { Scroll } from "../transcript/scroll"
 import type { Leaves } from "../transcript/tail-loader"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import type { ViewerClock } from "../transcript/turn-time"
-import { VisibilityContext, type Visibility } from "../transcript/visibility"
+import type { Visibility } from "../transcript/visibility"
 import { dataOf, useDaemon } from "../use-daemon"
 import { useNow } from "../use-now"
 import type { TrayPort, TrayShown } from "./tray"
@@ -35,6 +40,12 @@ const NO_HOME = "Home has not started yet"
 
 const NO_BOXES: Boxes = { hold: () => () => {} }
 
+const NO_WAITING: readonly WaitingCall[] = []
+
+const NO_THREADS: readonly Thread[] = []
+
+const NO_PAGES: readonly DrawnPage[] = []
+
 export type OverlayProps = {
   readonly client: Client
   readonly clock: Clock
@@ -43,6 +54,7 @@ export type OverlayProps = {
   readonly leaves: Leaves
   readonly scroll: Scroll
   readonly visibility: Visibility
+  readonly starts: StartNotes
   readonly files: FilePorts
   readonly stashes: Stashes
   readonly tray: TrayPort
@@ -86,7 +98,7 @@ const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
   file: async () => ({ kind: "refused", why: FROM_TEND }),
 })
 
-export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, files, stashes, tray }: OverlayProps) {
+export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, starts, files, stashes, tray }: OverlayProps) {
   const { daemon } = useDaemon(client, clock)
   const data = dataOf(daemon)
   const shown = useTray(tray)
@@ -104,6 +116,19 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const lineShown = shown.kind === "open" && talkable === null
   const open = talking !== null
   const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), [])
+  const drafting = useDrafting(client.call, ids, data === null ? NO_WAITING : data.waiting)
+  const pages = usePageBook(client.call, data === null ? NO_PAGES : data.pages)
+  const windowPorts: WindowPorts = {
+    granted: WINDOW_REACH,
+    timers: clock,
+    words: { ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null },
+    comments: { drafting, threads: data === null ? NO_THREADS : data.threads, waiting: data === null ? NO_WAITING : data.waiting, whoOf: (hand) => hand.kind, now, viewer, aim: null, aimAt: () => {}, spend: () => {} },
+    downloads: null,
+    scroll,
+    visibility,
+    pages,
+    startNotes: starts,
+  }
 
   useEffect(() => tray.holds(holds), [tray, holds])
 
@@ -135,11 +160,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const toward = shown.kind === "open" ? shown : { left: false, up: false }
 
   return (
-    <ReachContext.Provider value={WINDOW_REACH}>
-      <TimersContext.Provider value={clock}>
-        <ScrollContext.Provider value={scroll}>
-          <VisibilityContext.Provider value={visibility}>
-            <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
+    <WindowGiven window={windowPorts}>
               <div data-overlay={shown.kind} className={cx("flex h-dvh w-dvw gap-2 bg-transparent", toward.up ? "flex-col-reverse" : "flex-col", toward.left ? "items-end" : "items-start")} onKeyDown={putAway}>
                 <button
                   ref={sprite}
@@ -186,10 +207,6 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                   </p>
                 ) : null}
               </div>
-            </WordsContext.Provider>
-          </VisibilityContext.Provider>
-        </ScrollContext.Provider>
-      </TimersContext.Provider>
-    </ReachContext.Provider>
+    </WindowGiven>
   )
 }

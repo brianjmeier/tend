@@ -10,10 +10,11 @@ import { drawnWith } from "../../test-support/boards"
 import { memoryNotes, type MemoryNotes } from "../../test-support/starts"
 import type { Keep } from "../../../../packages/client/src/pairing"
 import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing"
-import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, RUN_ANYWAY, StartNotesContext, STOPPED_LAST_TIME, TELL_PENDING, unkeptWords, type FramedBody } from "./page-frame"
+import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, RUN_ANYWAY, STOPPED_LAST_TIME, TELL_PENDING, unkeptWords, type FramedBody } from "./page-frame"
+import { StartNotesContext } from "../descriptions/starts"
 import { PressesIn } from "../descriptions/presses"
 import { recordedPresses } from "../../test-support/descriptions/seen-live"
-import { markOf, SETTLED_MS, startKey, startNotes, type Scripted, type StartNotes } from "./starts"
+import { markOf, SETTLED_MS, startKey, startNotes, type Scripted, type StartNotes } from "../descriptions/starts"
 
 const NONCE = "8641975320"
 

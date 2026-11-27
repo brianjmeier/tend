@@ -4,18 +4,14 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { KIT } from "../../../../packages/kit/src/kit"
-import { manualClock } from "../../../../packages/world/src/fake"
-import { WINDOW_REACH } from "../kit/offered"
-import { TimersContext } from "../kit/timers"
-import { Reached } from "../../test-support/reach"
+import { WindowGiven } from "../descriptions/window"
+import { UNSCRIPTED, windowOn } from "../../test-support/descriptions/ports"
 import { KitPage as Page } from "./kit-page"
 
 const KitPage = () => (
-  <TimersContext.Provider value={manualClock(0)}>
-    <Reached reach={WINDOW_REACH}>
-      <Page />
-    </Reached>
-  </TimersContext.Provider>
+  <WindowGiven window={windowOn(UNSCRIPTED, [])}>
+    <Page />
+  </WindowGiven>
 )
 
 afterEach(cleanup)
