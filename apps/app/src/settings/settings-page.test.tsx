@@ -359,15 +359,15 @@ describe("Home's settings, as they are declared", () => {
   })
 })
 
-describe("Safety that reviews each call where no reviewer can start", () => {
+describe("Safety that reviews each call where no reviewer is chosen", () => {
   const LADDERS_DECLARED: Declared = { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: { kind: "list", titledBy: "name", starts: {}, fields: [] }, default: [] }
   const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
   const ENTRIES = [{ name: "pi", kind: "pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
-  const NONE_STARTS = "No reviewer can start for Home, so every call Safety judges is refused. Choose what the reviewer runs on, or let every call through."
+  const NONE_STARTS = "Safety is off for Home because no reviewer is chosen, so every call runs unchecked."
   const servedWhen = (served: () => boolean) => (asked: unknown): Frame => answered({ entries: ENTRIES, ladders: (asked as { readonly kind: string }).kind === "start" && served() ? ["safety-reviewer"] : [] })
   const asked = (shown: Daemon) => shown.client.calls.filter((call) => call.name === "tendies.picks" && (call.input as { readonly kind: string }).kind === "start").map((call) => call.input)
 
-  test("says so beside the choice, in words, with what to do and the picker of what the reviewer runs on", async () => {
+  test("says beside the choice that Safety is off and every call runs unchecked, with the picker of what the reviewer runs on", async () => {
     const shown = daemon([SAFETY, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(() => false))
     await openHome(shown.client)
     expect((await within(row("gate.safety")).findByText(NONE_STARTS)).tagName).toBe("P")
