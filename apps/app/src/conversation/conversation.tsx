@@ -66,8 +66,6 @@ import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, r
 import { useStop } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useLive } from "./use-live"
-import { useProgramKinds } from "./use-program-kinds"
-import { ProgramKindsGiven } from "../kit/program-mark"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
@@ -515,7 +513,6 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const [stepped, setStepped] = useState<Stepped | null>(null)
   const runsOn = runsOnOf(hosting)
   const route = shownRoute(runsOn, stepped)
-  const kinds = useProgramKinds(client, tendy.id, runsOn?.program ?? null)
 
   const openPicker = (): void => {
     if (picking !== null) return setPicking(null)
@@ -686,7 +683,6 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   }) : null), [client, tendy.machine, here, opensFiles])
   return (
     <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs, machine }}>
-      <ProgramKindsGiven kinds={kinds}>
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
@@ -803,7 +799,6 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
           </div>
         </div>
       </section>
-      </ProgramKindsGiven>
     </WordsContext.Provider>
   )
 }

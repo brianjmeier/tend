@@ -1,5 +1,3 @@
-import { createContext, useContext, type ReactNode } from "react"
-
 import type { PickEntry } from "../../../../packages/protocol/src/index"
 import { Icon } from "./icons"
 
@@ -14,19 +12,7 @@ const MARKS: ReadonlyMap<string, Mark> = new Map([
   ["opencode", { box: "69 69 374 374", shapes: [{ d: "M384 416H128V96H384V416ZM320 160H192V352H320V160Z", evenOdd: true }] }],
 ])
 
-export type ProgramKinds = ReadonlyMap<string, string>
-
 export const kindIn = (entries: readonly PickEntry[], program: string): string | null => entries.find((entry) => entry.name === program)?.kind ?? null
-
-export const kindsOf = (entries: readonly PickEntry[]): ProgramKinds => new Map(entries.map((entry) => [entry.name, entry.kind]))
-
-const NO_KINDS: ProgramKinds = new Map()
-
-const Kinds = createContext<ProgramKinds>(NO_KINDS)
-
-export function ProgramKindsGiven({ kinds, children }: { readonly kinds: ProgramKinds; readonly children: ReactNode }) {
-  return <Kinds.Provider value={kinds}>{children}</Kinds.Provider>
-}
 
 export function ProgramMark({ kind, size }: { readonly kind: string | null; readonly size: number }) {
   const mark = kind === null ? undefined : MARKS.get(kind)
@@ -40,7 +26,3 @@ export function ProgramMark({ kind, size }: { readonly kind: string | null; read
   )
 }
 
-export function NamedProgramMark({ program, size }: { readonly program: string; readonly size: number }) {
-  const kinds = useContext(Kinds)
-  return <ProgramMark kind={kinds.get(program) ?? null} size={size} />
-}
