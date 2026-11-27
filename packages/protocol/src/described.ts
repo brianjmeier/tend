@@ -25,3 +25,7 @@ export const pressDone = union<PressDone>({ pressed: {}, set: { value: setValue 
 export type GardenPress = { readonly tendy: TendyId; readonly word: string; readonly what: string; readonly done: PressDone }
 
 export const gardenPress = struct<GardenPress>({ tendy: TendyId, word: text, what: text, done: pressDone })
+
+export type GardenDescription = { readonly tendy: TendyId; readonly text: string; readonly kit: number }
+
+export const gardenDescription = struct<GardenDescription>({ tendy: TendyId, text, kit: whole })

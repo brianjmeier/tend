@@ -1,4 +1,4 @@
-import { decodeWith, described as describedCodec, NOT_DESCRIBED, type Answer, type Described, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, described as describedCodec, NOT_DESCRIBED, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { describedAnswer, pressFoundIn, type Describer, type Merged } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -18,6 +18,7 @@ export type Descriptions = {
   write(tendy: TendyId, statements: string): Promise<Answer>
   read(tendy: TendyId): Described
   press(press: GardenPress): Promise<Answer>
+  shown(live: readonly TendyId[]): readonly GardenDescription[]
 }
 
 const descriptionKey = (tendy: TendyId): PartKey => partKey(["descriptions", tendy])
@@ -58,6 +59,13 @@ export const descriptions = ({ describer, writer, place, touched, tell }: Descri
     return describedAnswer(outcome.merged)
   },
   read: (tendy) => describedIn(writer.doc(), tendy),
+  shown: (live) => {
+    const doc = writer.doc()
+    return live.flatMap((tendy) => {
+      const kept = describedIn(doc, tendy)
+      return kept.kind === "described" ? [{ tendy, text: kept.text, kit: kept.kit }] : []
+    })
+  },
   press: async ({ tendy, ...pressing }) => {
     const placed = placedOf(place(tendy), tendy, "pressed")
     if (placed.kind === "refused") return placed.answer

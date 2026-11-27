@@ -2,7 +2,7 @@ import {
   archivedLine,
   ask,
   decodeWith,
-  described,
+  gardenDescription,
   PROCEDURES,
   at,
   decodeGardenBoard,
@@ -116,7 +116,6 @@ export const tendy = struct<Tendy>({
   components: list(listedComponent),
   holds: nullable(tendyHolds),
   readings: nullable(list(reading)),
-  description: described,
 })
 
 export const drawn = madeOrUnknown(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker }))
@@ -135,6 +134,7 @@ export const PARTS: Parts<Data> = {
   automations: gardenAutomations,
   repositories: gardenRepository,
   deletions: archivedLine,
+  descriptions: gardenDescription,
 }
 
 const listed = <D extends Lists>(parts: Parts<D>): Fields<D> => Object.fromEntries(Object.entries(parts).map(([part, item]) => [part, list(item as Decoder<unknown>)])) as unknown as Fields<D>

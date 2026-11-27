@@ -566,7 +566,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
     await settle()
     const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => true })
-    expect([keptOn(again), again.tendies(), again.keeping("thread", "th-1")]).toEqual([{ asks: listed.asks, drawn: listed.drawn, pages: listed.pages, threads: listed.threads }, [tendy("t-a")], devbox])
+    expect([keptOn(again), again.tendies(), again.keeping("thread", "th-1")]).toEqual([{ asks: listed.asks, drawn: listed.drawn, pages: listed.pages, threads: listed.threads, descriptions: listed.descriptions }, [tendy("t-a")], devbox])
   })
 
   test("a listing kept before it carried asks, drawn regions, pages and threads is reported and not shown after a reopen, until the machine lists again", async () => {
@@ -659,12 +659,12 @@ describe("a linked daemon keeps the last listing of Home", () => {
   test("the root Home lists is kept whole, with its board, and its asks, drawn regions, pages and threads cross as any Tendy's do", async () => {
     const b = await upBench()
     const root = "t-home-root"
-    b.atHome.listed = { ...liveOnly([HOME_ROOT, tendy("t-lead", home)]), asks: [askOf("ask-root", root)], drawn: [drawnOf(root)], pages: [pageOf(root)], threads: [threadOf("th-root", root)] }
+    b.atHome.listed = { ...liveOnly([HOME_ROOT, tendy("t-lead", home)]), asks: [askOf("ask-root", root)], drawn: [drawnOf(root)], pages: [pageOf(root)], threads: [threadOf("th-root", root)], descriptions: [describedOf(root)] }
     b.listings.follow(home, b.up.link, b.life.signal)
     await settle()
     b.life.abort()
     expect(b.listings.tendies().find((one) => one.id === HOME_ROOT.id)).toEqual(HOME_ROOT)
-    expect(keptOn(b.listings)).toEqual({ asks: [askOf("ask-root", root)], drawn: [drawnOf(root)], pages: [pageOf(root)], threads: [threadOf("th-root", root)] })
+    expect(keptOn(b.listings)).toEqual({ asks: [askOf("ask-root", root)], drawn: [drawnOf(root)], pages: [pageOf(root)], threads: [threadOf("th-root", root)], descriptions: [describedOf(root)] })
     expect([b.listings.keeping("ask", "ask-root"), b.listings.keeping("thread", "th-root")]).toEqual([home, home])
   })
 

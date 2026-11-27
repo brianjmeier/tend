@@ -27,7 +27,7 @@ import {
   type TendyLine,
   type Thread,
   type Maker,
-  type Described,
+  type GardenDescription,
   type View,
   type WaitingCall,
   type WorkState,
@@ -47,7 +47,6 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly components: readonly ListedComponent[]
   readonly holds: TendyHolds | null
   readonly readings: readonly Reading[] | null
-  readonly description: Described
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -66,6 +65,7 @@ export type Data = {
   readonly automations: readonly GardenAutomations[]
   readonly repositories: readonly GardenRepository[]
   readonly deletions: readonly ArchivedLine[]
+  readonly descriptions: readonly GardenDescription[]
 }
 
 export const HOME_NAME = "Home"

@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, RoleId, SayId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -232,7 +232,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     holds: () => HOLDS_NOTHING,
     readings: () => [],
     keptPrograms: () => [{ name: program.name, kind: program.kind }],
-    described: describing.read,
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
@@ -466,9 +465,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     pressOn: (tendy, sent) => up.calls.pressOn({ kind: "tendy", tendy }, sent, null),
     pressed: async (tendy) => up.roster.pressed(tendy),
     described: async (tendy) => {
-      const shown = up.roster.data().tendies.find((one) => one.id === tendy)
-      if (shown === undefined) throw new Error(`${tendy} is not on the stream the bench reads`)
-      return shown.description
+      if (!up.roster.data().tendies.some((one) => one.id === tendy)) throw new Error(`${tendy} is not on the stream the bench reads`)
+      const shown = up.describing.shown([tendy])
+      return shown.length === 0 ? NOT_DESCRIBED : { kind: "described", text: shown[0]!.text, kit: shown[0]!.kit }
     },
     pressDescribed: (press) => up.describing.press(press),
     restore: async (tendy) => {

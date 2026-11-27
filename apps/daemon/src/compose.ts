@@ -379,7 +379,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
     keptPrograms: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, kind: entry.kind })),
-    described: describing.read,
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -390,13 +389,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
-  const drawing = draws({ writer, place: placeOf, live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: readingsOn })
+  const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)
+  const drawing = draws({ writer, place: placeOf, live: heldIds, touched: changes.touch, report, shownOn: readingsOn })
   const joinedData = (): Data =>
     showing.data({
       asks: asking === null ? [] : asking.open(),
       drawn: drawing.drawn(),
       pages: drawing.pages(),
       threads: commenting.shown(),
+      descriptions: describing.shown(heldIds()),
       waiting: waits.listed(),
       machines: machines.entries(),
       automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),
@@ -889,7 +890,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return entry === undefined ? [] : [{ ...one, turns: entry.turns, result: entry.result }]
       })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), relayed: relayedTo(from), listed })
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), relayed: relayedTo(from), listed })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }
