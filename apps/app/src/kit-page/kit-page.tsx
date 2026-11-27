@@ -4,7 +4,7 @@ import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
-import { actsOf, type Act, type Acts, type Answering } from "../descriptions/acts"
+import { actsOf, isAsked, type Act, type Acts, type Answering, type Asked } from "../descriptions/acts"
 import { NOTHING_COVERED } from "../descriptions/covered"
 import { Surface, type Ports, type Pressed } from "../descriptions/description"
 import { GARDEN_IN_VIEW, type Live } from "../descriptions/live"
@@ -41,7 +41,15 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
   )
 }
 
-const actWords = (act: Act): string => {
+const askedWords = (asked: Asked): string | null => {
+  if (asked.kind === "setRepository") return asked.value === null ? `use the default repository for ${asked.garden}` : `set the repository for ${asked.garden} to ${asked.value}`
+  if (asked.kind === "pressBoard") return `press "${asked.press.label}"`
+  if (asked.kind === "tellBoard") return `tell its Tendy: ${asked.words}`
+  return null
+}
+
+const actWords = (act: Act): string | null => {
+  if (isAsked(act)) return askedWords(act)
   if (act.kind === "open" && act.subject.kind === "tendy") return `open ${act.subject.tendy}`
   if (act.kind === "answer") return `answer ${act.ask}: ${act.replies.map((reply) => (reply.kind === "picked" ? reply.labels.join(", ") : reply.words)).join("; ")}`
   return act.kind
@@ -109,7 +117,10 @@ const kitActs =
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
-  const acts = kitActs((act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`))
+  const acts = kitActs((act) => {
+    const words = actWords(act)
+    if (words !== null) setPressed(`The last press did ${JSON.stringify(words)}.`)
+  })
   const reach = useReach()
   const timers = useTimers()
   const live: Live = { data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: acts }
