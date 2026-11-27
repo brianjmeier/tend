@@ -36,12 +36,16 @@ export const standardAfter = (text: string, holdsAsks: boolean): string | null =
   return missing.length === 0 ? null : `root = Stack("stack", [${missing.map((one) => one.statement).join(", ")}])`
 }
 
-const NOTHING_COVERED: Covered = { drawn: new Set(), named: new Set(), kinds: new Set(DRAWN_BY_THE_FRAME) }
+export const NOTHING_COVERED: Covered = { drawn: new Set(), named: new Set(), kinds: new Set(DRAWN_BY_THE_FRAME) }
 
-const Covering = createContext<Covered>(NOTHING_COVERED)
+const Covering = createContext<Covered | null>(null)
 
 export function CoveredIn({ covered, children }: { readonly covered: Covered; readonly children: ReactNode }) {
   return <Covering.Provider value={covered}>{children}</Covering.Provider>
 }
 
-export const useCovered = (): Covered => useContext(Covering)
+export const useCovered = (): Covered => {
+  const covered = useContext(Covering)
+  if (covered === null) throw new Error("What a description's own parts already draw is handed in where it is drawn.")
+  return covered
+}

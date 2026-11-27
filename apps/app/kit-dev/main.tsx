@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 
 import { KitPage } from "../src/kit-page/kit-page"
 import { browserClock } from "../src/browser-clock"
+import { ReachContext, WINDOW_REACH } from "../src/kit/offered"
 import { TimersContext } from "../src/kit/timers"
 
 const timers = browserClock
@@ -14,8 +15,10 @@ if (appearance === "dark" || appearance === "light") document.documentElement.da
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <TimersContext.Provider value={timers}>
-      <KitPage />
-    </TimersContext.Provider>
+    <ReachContext.Provider value={WINDOW_REACH}>
+      <TimersContext.Provider value={timers}>
+        <KitPage />
+      </TimersContext.Provider>
+    </ReachContext.Provider>
   </StrictMode>,
 )

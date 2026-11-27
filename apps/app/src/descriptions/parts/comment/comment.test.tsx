@@ -3,9 +3,8 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import { Description, type Done } from "../../description"
-import { IN_THE_WINDOW, OverlaysIn } from "../../place"
-import { drawnPressing, Timed } from "../../../../test-support/descriptions/seen"
+import { Surface, type Done } from "../../description"
+import { drawnPressing, pressingPorts, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -30,11 +29,8 @@ test("a Comment adds nothing when nothing was typed", () => {
 })
 
 test("a turn the person added shows once the Tendy's thread holds it, and a new thread at the same place shows none of the old one's added turns", () => {
-  const tree = (about: string, thread: string) => (
-    <OverlaysIn place={IN_THE_WINDOW}>
-      <Description text={`root = Stack("stack", [Comment("${about}", 62, 46, ${thread}, @Do("Answer the remark."))])`} onDo={() => {}} />
-    </OverlaysIn>
-  )
+  const ports = pressingPorts(() => {})
+  const tree = (about: string, thread: string) => <Surface text={`root = Stack("stack", [Comment("${about}", 62, 46, ${thread}, @Do("Answer the remark."))])`} ports={ports} />
   const view = render(tree("The folder box", '[["Iris", "A picker?"]]'), { wrapper: Timed })
   fireEvent.change(view.getByRole("textbox", { name: "Add to The folder box" }), { target: { value: "Yes, tonight." } })
   fireEvent.click(view.getByRole("button", { name: "Add" }))

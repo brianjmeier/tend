@@ -4,9 +4,9 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import { manualClock } from "../../../../../../packages/world/src/fake"
-import { TimersContext, TIP_DELAY_MS } from "../../../kit/tip"
-import { Description } from "../../description"
-import { drawnFrom } from "../../../../test-support/descriptions/seen"
+import { TIP_DELAY_MS } from "../../../kit/tip"
+import { Surface } from "../../description"
+import { drawnFrom, pressingPorts } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -20,9 +20,7 @@ test("a Tip is a glyph named by its words, which is reached from the keyboard", 
 test("hovering a Tip shows its words once the app's tip delay has passed, and reaching it from the keyboard shows them at once", async () => {
   const clock = manualClock(0)
   const view = render(
-    <TimersContext.Provider value={clock}>
-      <Description text={'root = Stack("stack", [Tip("Billing rewrite", "sprout")])'} onDo={() => {}} />
-    </TimersContext.Provider>,
+    <Surface text={'root = Stack("stack", [Tip("Billing rewrite", "sprout")])'} ports={{ ...pressingPorts(() => {}), timers: clock }} />,
   )
   const tip = view.getByRole("img", { name: "Billing rewrite" })
   fireEvent.pointerEnter(tip, { pointerType: "mouse" })

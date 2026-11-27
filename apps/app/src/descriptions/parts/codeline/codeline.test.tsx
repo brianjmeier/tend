@@ -3,11 +3,10 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
-import { Description } from "../../description"
-import { IN_THE_WINDOW, OverlaysIn } from "../../place"
+import { Surface } from "../../description"
 import { WordsContext } from "../../../transcript/markdown"
 import { NO_TENDY_REFS } from "../../../transcript/tendy-refs"
-import { drawnFrom, Timed } from "../../../../test-support/descriptions/seen"
+import { drawnFrom, pressingPorts, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -17,9 +16,7 @@ test("a CodeLine copies its line through the app's clipboard", async () => {
   const copied: string[] = []
   const view = render(
     <WordsContext.Provider value={{ open: () => {}, copy: async (text) => void copied.push(text), file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }}>
-      <OverlaysIn place={IN_THE_WINDOW}>
-        <Description text={LINE} onDo={() => {}} />
-      </OverlaysIn>
+      <Surface text={LINE} ports={pressingPorts(() => {})} />
     </WordsContext.Provider>,
     { wrapper: Timed },
   )

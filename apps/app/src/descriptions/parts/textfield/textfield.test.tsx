@@ -3,9 +3,8 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import { Description, type Done, type Pressed } from "../../description"
-import { IN_THE_WINDOW, OverlaysIn } from "../../place"
-import { drawnPressing, redrawnPressing, Timed } from "../../../../test-support/descriptions/seen"
+import { Surface, type Done, type Pressed } from "../../description"
+import { drawnPressing, pressingPorts, redrawnPressing, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -28,11 +27,8 @@ test("a TextField hands on what was typed when you leave it, and only when it ch
 
 test("a value the Tendy took and then put back can be typed and handed on again", () => {
   const { heard, onDo } = told()
-  const tree = (value: string) => (
-    <OverlaysIn place={IN_THE_WINDOW}>
-      <Description text={`root = Stack("stack", [TextField("Account name", "${value}", @Do("account"))])`} onDo={onDo} />
-    </OverlaysIn>
-  )
+  const ports = pressingPorts(onDo)
+  const tree = (value: string) => <Surface text={`root = Stack("stack", [TextField("Account name", "${value}", @Do("account"))])`} ports={ports} />
   const view = render(tree("shop-team"), { wrapper: Timed })
   const box = () => view.getByRole("textbox", { name: "Account name" }) as HTMLInputElement
   fireEvent.change(box(), { target: { value: "shop-two" } })

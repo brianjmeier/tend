@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, t
 
 import { useOffered } from "../kit/offered"
 import { onWords, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
-import { FootRoom } from "../board/foot"
+import { useFootRoom } from "../descriptions/room"
 import type { PageBar } from "../pages/shown"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
@@ -266,7 +266,7 @@ export function CommentablePage({
 }) {
   const { drafting, threads, aim, spend } = useCommenting()
   const comments = useOffered().commentPages
-  const foot = useContext(FootRoom)
+  const foot = useFootRoom()
   const [mode, setMode] = useState(false)
   const [composing, setComposing] = useState<Composing | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())

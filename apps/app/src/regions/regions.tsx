@@ -49,6 +49,7 @@ import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLine
 import { PageFrame } from "./page-frame"
 import { printedFor } from "../shell/keys"
 import { lineSpot, NameInPlace } from "../descriptions/name-in-place"
+import { useSurfaces } from "../descriptions/room"
 
 
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-green", warn: "text-amber" }
@@ -884,9 +885,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
   return <PageShown maker={view.maker} drawing={drawing} bar={bar} />
 }
 
-export type Surfaces = { readonly conversation: (tendy: TendyId, started: ReactNode) => ReactNode }
-
-export const Surfacing = createContext<Surfaces>({ conversation: () => null })
+export { Surfacing, type Surfaces } from "../descriptions/room"
 
 function Started({ rows }: { readonly rows: readonly TendyRowView[] }) {
   if (rows.length === 0) return null
@@ -898,7 +897,7 @@ function Started({ rows }: { readonly rows: readonly TendyRowView[] }) {
 }
 
 function Conversation({ view }: { readonly view: ConversationView }) {
-  const { conversation } = useContext(Surfacing)
+  const { conversation } = useSurfaces()
   return (
     <div className="relative min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0" data-conversation={view.tendy}>
       <div className="absolute inset-0 flex flex-col">{conversation(view.tendy, <Started rows={view.started} />)}</div>

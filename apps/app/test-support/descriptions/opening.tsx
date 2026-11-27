@@ -1,22 +1,15 @@
 import { useState } from "react"
 
-import { Description, type Pressed } from "../../src/descriptions/description"
-import { IN_THE_WINDOW, OverlaysIn } from "../../src/descriptions/place"
-import { OwnFrame } from "../../src/descriptions/frame-state"
+import { Surface, type Pressed } from "../../src/descriptions/description"
+import { pressingPorts } from "./seen"
 
 export function Opening({ shut, open, onDo }: { readonly shut: string; readonly open: string; readonly onDo: (pressed: Pressed) => void }) {
   const [text, setText] = useState(shut)
-  return (
-    <OverlaysIn place={IN_THE_WINDOW}>
-      <OwnFrame>
-      <Description
-        text={text}
-        onDo={(pressed) => {
-          onDo(pressed)
-          setText(pressed.what === "open" ? open : shut)
-        }}
-      />
-      </OwnFrame>
-    </OverlaysIn>
+  const [ports] = useState(() =>
+    pressingPorts((pressed) => {
+      onDo(pressed)
+      setText(pressed.what === "open" ? open : shut)
+    }),
   )
+  return <Surface text={text} ports={ports} />
 }

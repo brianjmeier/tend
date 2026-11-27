@@ -8,8 +8,9 @@ import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Ask, Question } from "../../../../../../packages/protocol/src/index"
 import type { Data } from "../../../../../../packages/view/src/index"
 import type { Act } from "../../acts"
-import { Description } from "../../description"
-import { GARDEN_IN_VIEW, LiveData } from "../../live"
+import { Surface } from "../../description"
+import { GARDEN_IN_VIEW } from "../../live"
+import { portsFor } from "../../../../test-support/descriptions/ports"
 import { drawnLiveAt, MOSS_GARDEN, WREN, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
 import { Timed } from "../../../../test-support/descriptions/seen"
 
@@ -98,11 +99,9 @@ test("once the answer has gone, the Decision says what was answered, though the 
 
 test("a Decision whose description names a new ask starts afresh: what was answered or picked for the old ask is not carried to the new one", async () => {
   const acts: Act[] = []
-  const tree = (text: string, data: Data) => (
-    <LiveData live={{ data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW, act: (one) => void acts.push(one) }}>
-      <Description text={text} onDo={() => {}} />
-    </LiveData>
-  )
+  const act = (one: Act) => void acts.push(one)
+  const ports = portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW, act }, () => {})
+  const tree = (text: string, data: Data) => <Surface text={text} ports={{ ...ports, live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW, act } }} />
   const view = render(tree(DECIDES, asking(withOwnWords)), { wrapper: Timed })
   fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
@@ -123,9 +122,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
     return Promise.reject(new Error("refused"))
   }
   const view = render(
-    <LiveData live={{ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW, act: refuse }}>
-      <Description text={'root = Stack("stack", [Decision("ask-cap")])'} onDo={() => {}} />
-    </LiveData>,
+    <Surface text={'root = Stack("stack", [Decision("ask-cap")])'} ports={portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW, act: refuse }, () => {})} />,
     { wrapper: Timed },
   )
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
@@ -152,11 +149,9 @@ test("a picked option takes the leaf wash and a leaf ring, the colour of the pre
 test("an answer that waits for its link is not told as gone: the Decision stays held and says so, and opens again if the wait ends with the ask still here", async () => {
   const text = 'root = Stack("stack", [Decision("ask-cap")])'
   const waiting = (data: Data): Data => ({ ...data, waiting: [...data.waiting, { id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: "ask-cap" }, machine: "devbox", at: "2026-11-11T11:30:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] })
-  const drawnWith = (data: Data) => (
-    <LiveData live={{ data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW, act: () => Promise.resolve() }}>
-      <Description text={text} onDo={() => {}} />
-    </LiveData>
-  )
+  const answering = () => Promise.resolve()
+  const ports = portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW, act: answering }, () => {})
+  const drawnWith = (data: Data) => <Surface text={text} ports={{ ...ports, live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW, act: answering } }} />
   const view = render(drawnWith(asking(withOwnWords)), { wrapper: Timed })
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   fireEvent.click(view.getByRole("button", { name: "Answer" }))

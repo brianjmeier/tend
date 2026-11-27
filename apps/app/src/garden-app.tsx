@@ -17,11 +17,11 @@ import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
 import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
-import { GARDEN_IN_VIEW, LiveData, type InView } from "./descriptions/live"
-import { type Seats, SeatsIn } from "./descriptions/seats"
-import { Description, type Pressed } from "./descriptions/description"
-import { CoveredIn, coveredBy, standardAfter } from "./descriptions/covered"
-import { GardenOverlays, IN_THE_WINDOW, OverlaysIn } from "./descriptions/place"
+import { GARDEN_IN_VIEW, type InView, type Live } from "./descriptions/live"
+import type { Seats } from "./descriptions/seats"
+import { Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
+import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
+import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./frame/frame"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
@@ -50,7 +50,7 @@ import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
-import { FOOT_SPOT, HEAD_SPOT, NamingContext, type Renaming } from "./descriptions/name-in-place"
+import { FOOT_SPOT, HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
 import { daemonFactsOf } from "./settings/daemon-row"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { foldersOfGarden } from "./kit/folder-picker"
@@ -59,7 +59,8 @@ import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
 import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach"
-import { FrameActsIn, FrameStateIn, OwnFrameState, useFrameActs, useFrameState } from "./descriptions/frame-state"
+import { useFrameActs, useFrameState } from "./descriptions/frame-state"
+import type { Surfaces } from "./descriptions/room"
 import { nearestWaiting, type Waiting } from "./frame/next"
 import { NextDialog } from "./frame/next-dialog"
 import { ThemePress } from "./frame/theme-press"
@@ -149,6 +150,10 @@ const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
 
 const NOTHING_TOLD = (): void => {}
 
+const NOTHING_OFFERED: Offers = { folders: null, routes: null }
+
+const NO_CONVERSATION: Surfaces = { conversation: () => null }
+
 type Nexting = { readonly kind: "closed" } | { readonly kind: "open"; readonly waiting: Waiting | null }
 
 const NOT_NEXTING: Nexting = { kind: "closed" }
@@ -210,7 +215,8 @@ const ended = (called: Answer | Refused | Waits): boolean => {
 }
 
 function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
-  const { offered, tellsTheLine } = useReach()
+  const reach = useReach()
+  const { offered, tellsTheLine } = reach
   const frame = useMemo(() => frameFor(offered), [offered])
   const frameState = useFrameState()
   const frameActs = useFrameActs()
@@ -295,24 +301,35 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     ),
   }
 
+  const portsOf = (live: Live, told: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld): Ports => ({
+    live,
+    told,
+    seats: seated,
+    place,
+    covered,
+    frame: held,
+    offers: NOTHING_OFFERED,
+    surfaces: NO_CONVERSATION,
+    arranged: "grid",
+    footRoom: 0,
+    reach,
+    timers: clock,
+    renaming,
+  })
+
   const describedOf = (tab: Subject): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
     const found = tendy === undefined ? undefined : data.descriptions.find((one) => one.tendy === tendy)
     if (tendy === undefined || found === undefined) return null
     const after = standardAfter(found.text, boardFor(tab)?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
+    const live: Live = { data, now, here: tendy, inView: GARDEN_IN_VIEW, act: onAct }
+    const covered = coveredBy(found.text)
+    const inside: FrameHeld = { kind: "inside", acts: frameActs }
     return (
-      <GardenOverlays text={found.text}>
-        <OwnFrameState>
-        <LiveData live={{ data, now, here: tendy, inView: GARDEN_IN_VIEW, act: onAct }}>
-          <SeatsIn seats={INERT_SEATS}>
-            <CoveredIn covered={coveredBy(found.text)}>
-              <Description text={found.text} onDo={(pressed) => press(tendy, pressed)} />
-              {after === null ? null : <Description text={after} onDo={NOTHING_TOLD} />}
-            </CoveredIn>
-          </SeatsIn>
-        </LiveData>
-        </OwnFrameState>
-      </GardenOverlays>
+      <>
+        <Surface text={found.text} ports={portsOf(live, (pressed) => press(tendy, pressed), INERT_SEATS, IN_THE_GARDEN, covered, inside)} />
+        {after === null ? null : <Surface text={after} ports={portsOf(live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside)} />}
+      </>
     )
   }
 
@@ -620,21 +637,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <DownloadsShelf.Provider value={downloads}>
-            <NamingContext.Provider value={renaming}>
-            <LiveData live={{ data, now, here: onScreen, inView, act: onAct }}>
-              <SeatsIn seats={{ ...seats, outlet: gardens }}>
-                <OverlaysIn place={IN_THE_WINDOW}>
-                  <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-                    <FrameActsIn acts={frameActs}>
-                      <FrameStateIn state={frameState}>
-                        <Description text={frame} onDo={NOTHING_TOLD} />
-                      </FrameStateIn>
-                    </FrameActsIn>
-                  </div>
-                </OverlaysIn>
-              </SeatsIn>
-            </LiveData>
-            </NamingContext.Provider>
+            <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
+              <Surface text={frame} ports={portsOf({ data, now, here: onScreen, inView, act: onAct }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState })} />
+            </div>
             <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
           </DownloadsShelf.Provider>
         </CommentsContext.Provider>

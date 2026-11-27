@@ -10,7 +10,7 @@ const NOT_OFFERED = "Choosing a folder is not offered here."
 
 const Folders = createContext<FoldersOn | null>(null)
 
-export function FoldersHere({ folders, children }: { readonly folders: FoldersOn; readonly children: ReactNode }) {
+export function FoldersHere({ folders, children }: { readonly folders: FoldersOn | null; readonly children: ReactNode }) {
   return <Folders.Provider value={folders}>{children}</Folders.Provider>
 }
 

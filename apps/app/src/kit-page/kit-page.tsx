@@ -1,23 +1,23 @@
-import { useId, useMemo, useState, type ReactNode } from "react"
+import { useId, useMemo, useState } from "react"
 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { actsOf, type Act, type Acts, type Answering } from "../descriptions/acts"
-import { Description, type Pressed } from "../descriptions/description"
-import { GARDEN_IN_VIEW, LiveData } from "../descriptions/live"
-import { OverlaysIn } from "../descriptions/place"
-import { SeatsIn, type Seats } from "../descriptions/seats"
+import { NOTHING_COVERED } from "../descriptions/covered"
+import { Surface, type Ports, type Pressed } from "../descriptions/description"
+import { GARDEN_IN_VIEW, type Live } from "../descriptions/live"
+import type { Seats } from "../descriptions/seats"
+import { useReach } from "../kit/offered"
+import { useTimers } from "../kit/timers"
 import { PressButton } from "../descriptions/parts/press/press"
 import { LadderName, ProgramName, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
-import { FoldersHere } from "../descriptions/parts/folderpick/folderpick"
-import { RoutesHere, type RoutesOffered } from "../descriptions/parts/routefield/routefield"
-import { OwnFrame } from "../descriptions/frame-state"
+import type { RoutesOffered } from "../descriptions/parts/routefield/routefield"
 
-function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (pressed: Pressed) => void }) {
+function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports }) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 border-t border-line pt-4">
@@ -27,21 +27,15 @@ function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (pressed: 
       <p className="m-0 text-ui text-muted">{part.description}</p>
       <div className="flex min-w-0 flex-col gap-3">
         <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{part.sample.text}</pre>
-        <OverlaysIn place={IN_THE_BOX}>
-          <div className="flex min-w-0 flex-col gap-4">
-            <OwnFrame>
-              <Description text={part.sample.text} onDo={onDo} />
-            </OwnFrame>
-            {part.sample.narrow ? (
-              <div className="flex w-full max-w-[360px] flex-col gap-1.5">
-                <p className="m-0 text-meta text-muted">The same {part.name} in 360px</p>
-                <OwnFrame>
-                  <Description text={part.sample.text} onDo={onDo} />
-                </OwnFrame>
-              </div>
-            ) : null}
-          </div>
-        </OverlaysIn>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Surface text={part.sample.text} ports={ports} />
+          {part.sample.narrow ? (
+            <div className="flex w-full max-w-[360px] flex-col gap-1.5">
+              <p className="m-0 text-meta text-muted">The same {part.name} in 360px</p>
+              <Surface text={part.sample.text} ports={ports} />
+            </div>
+          ) : null}
+        </div>
       </div>
     </section>
   )
@@ -86,14 +80,6 @@ const KIT_ROUTES: RoutesOffered = {
   onSettings: () => {},
 }
 
-export function KitStandIns({ children }: { readonly children: ReactNode }) {
-  return (
-    <FoldersHere folders={KIT_FOLDERS}>
-      <RoutesHere routes={KIT_ROUTES}>{children}</RoutesHere>
-    </FoldersHere>
-  )
-}
-
 const HOLDING = TendyId.spelled("t-fern")
 
 const holdingMore = (data: Data): Data => ({
@@ -124,10 +110,25 @@ export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
   const acts = kitActs((act) => setPressed(`The last press did ${JSON.stringify(actWords(act))}.`))
+  const reach = useReach()
+  const timers = useTimers()
+  const live: Live = { data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: acts }
+  const portsOf = (part: Part): Ports => ({
+    live,
+    told: (one) => setPressed(toldWords(part, one)),
+    seats: KIT_SEATS,
+    place: IN_THE_BOX,
+    covered: NOTHING_COVERED,
+    frame: { kind: "own" },
+    offers: { folders: KIT_FOLDERS, routes: KIT_ROUTES },
+    surfaces: { conversation: () => null },
+    arranged: "grid",
+    footRoom: 0,
+    reach,
+    timers,
+    renaming: null,
+  })
   return (
-    <LiveData live={{ data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW, act: acts }}>
-      <SeatsIn seats={KIT_SEATS}>
-      <KitStandIns>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-4 py-6">
           <header className="flex flex-col gap-1">
@@ -137,12 +138,9 @@ export function KitPage() {
             </p>
           </header>
           {KIT.map((part) => (
-            <Sample key={part.name} part={part} onDo={(one) => setPressed(toldWords(part, one))} />
+            <Sample key={part.name} part={part} ports={portsOf(part)} />
           ))}
         </div>
       </div>
-      </KitStandIns>
-      </SeatsIn>
-    </LiveData>
   )
 }

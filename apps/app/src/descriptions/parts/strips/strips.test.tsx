@@ -5,10 +5,10 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
-import { Description } from "../../description"
-import { GARDEN_IN_VIEW, LiveData } from "../../live"
+import { Surface } from "../../description"
+import { GARDEN_IN_VIEW } from "../../live"
 import { WINDOW_REACH } from "../../../kit/offered"
-import { Reached } from "../../../../test-support/reach"
+import { portsFor } from "../../../../test-support/descriptions/ports"
 import { Timed } from "../../../../test-support/descriptions/seen"
 import { drawnLiveAt, recordedActs } from "../../../../test-support/descriptions/seen-live"
 
@@ -48,11 +48,7 @@ test("Strips says nothing of automations in a garden that only inherits them", (
 
 test("Strips offers to change the garden's repository as presses, no card: the folder itself is the Head's", () => {
   const view = render(
-    <Reached reach={WINDOW_REACH}>
-      <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW, act: recordedActs(() => Promise.resolve({ kind: "done" } as never)).acts }}>
-        <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
-      </LiveData>
-    </Reached>,
+    <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW, act: recordedActs(() => Promise.resolve({ kind: "done" } as never)).acts }, () => {}), reach: WINDOW_REACH }} />,
     { wrapper: Timed },
   )
   expect(view.container.querySelector("[data-repository-line]")?.getAttribute("data-repository-line")).toBe("t-fern")
@@ -64,11 +60,7 @@ test("Strips offers to change the garden's repository as presses, no card: the f
 test("at Home, where the repository is chosen, Strips offers Change and Use the default, and Use the default writes it back", async () => {
   const written: unknown[] = []
   const view = render(
-    <Reached reach={WINDOW_REACH}>
-      <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: recordedActs((name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))).acts }}>
-        <Description text={'root = Stack("stack", [Strips()])'} onDo={() => {}} />
-      </LiveData>
-    </Reached>,
+    <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: recordedActs((name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))).acts }, () => {}), reach: WINDOW_REACH }} />,
     { wrapper: Timed },
   )
   expect([view.getByRole("button", { name: "Change" }) !== null, view.getByRole("button", { name: "Use the default" }) !== null]).toEqual([true, true])

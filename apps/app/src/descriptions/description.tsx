@@ -6,6 +6,19 @@ import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription,
 import { Icon } from "../kit/icons"
 import { KIT_DRAWN } from "./drawn"
 import { DrawnFrom } from "./parts/drawing"
+import type { FoldersOn } from "../kit/folder-picker"
+import { ReachContext, type GardenReach } from "../kit/offered"
+import { TimersContext, type Timers } from "../kit/timers"
+import { CoveredIn, type Covered } from "./covered"
+import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameState } from "./frame-state"
+import { LiveData, type Live } from "./live"
+import { FoldersHere } from "./parts/folderpick/folderpick"
+import { Hides } from "./parts/overlay/covering"
+import { RoutesHere, type RoutesOffered } from "./parts/routefield/routefield"
+import { OverlaysIn, type Place } from "./place"
+import { Arranging, FootRoom, Surfacing, type Arranged, type Surfaces } from "./room"
+import { SeatsIn, type Seats } from "./seats"
+import { Naming, type Renaming } from "./name-in-place"
 
 export type { Done, Pressed } from "../../../../packages/kit/src/index"
 
@@ -62,11 +75,87 @@ function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (
   )
 }
 
-export function Description({ text, onDo }: { readonly text: string; readonly onDo: (pressed: Pressed) => void }) {
+function Description({ text, onDo }: { readonly text: string; readonly onDo: (pressed: Pressed) => void }) {
   const reading = useMemo(() => readDescription(text), [text])
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <HeadCorner>{reading.drawn ? <Drawing text={text} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}</HeadCorner>
     </div>
+  )
+}
+
+export type FrameHeld = { readonly kind: "own" } | { readonly kind: "inside"; readonly acts: FrameActs } | { readonly kind: "shared"; readonly acts: FrameActs; readonly state: FrameState }
+
+export type Offers = { readonly folders: FoldersOn | null; readonly routes: RoutesOffered | null }
+
+export type Ports = {
+  readonly live: Live
+  readonly told: (pressed: Pressed) => void
+  readonly seats: Seats
+  readonly place: Place
+  readonly covered: Covered
+  readonly frame: FrameHeld
+  readonly offers: Offers
+  readonly surfaces: Surfaces
+  readonly arranged: Arranged
+  readonly footRoom: number
+  readonly reach: GardenReach
+  readonly timers: Timers
+  readonly renaming: Renaming | null
+}
+
+function Framed({ frame, children }: { readonly frame: FrameHeld; readonly children: ReactNode }) {
+  if (frame.kind === "own") return <OwnFrame>{children}</OwnFrame>
+  if (frame.kind === "inside")
+    return (
+      <FrameActsIn acts={frame.acts}>
+        <OwnFrameState>{children}</OwnFrameState>
+      </FrameActsIn>
+    )
+  return (
+    <FrameActsIn acts={frame.acts}>
+      <FrameStateIn state={frame.state}>{children}</FrameStateIn>
+    </FrameActsIn>
+  )
+}
+
+function Offered({ offers, children }: { readonly offers: Offers; readonly children: ReactNode }) {
+  return (
+    <FoldersHere folders={offers.folders}>
+      <RoutesHere routes={offers.routes}>{children}</RoutesHere>
+    </FoldersHere>
+  )
+}
+
+export function Surface({ text, ports }: { readonly text: string; readonly ports: Ports }) {
+  const [hiddenAt, setHiddenAt] = useState<string | null>(null)
+  return (
+    <ReachContext.Provider value={ports.reach}>
+      <TimersContext.Provider value={ports.timers}>
+        <LiveData live={ports.live}>
+          <SeatsIn seats={ports.seats}>
+            <OverlaysIn place={ports.place}>
+              <Hides.Provider value={{ hidden: hiddenAt === text, hide: () => setHiddenAt(text) }}>
+                <CoveredIn covered={ports.covered}>
+                  <Surfacing.Provider value={ports.surfaces}>
+                    <Arranging.Provider value={ports.arranged}>
+                      <FootRoom.Provider value={ports.footRoom}>
+                        <Offered offers={ports.offers}>
+                          <Naming.Provider value={{ renaming: ports.renaming }}>
+                            <Framed frame={ports.frame}>
+                              <Description text={text} onDo={ports.told} />
+                            </Framed>
+                          </Naming.Provider>
+                        </Offered>
+                      </FootRoom.Provider>
+                    </Arranging.Provider>
+                  </Surfacing.Provider>
+                </CoveredIn>
+              </Hides.Provider>
+            </OverlaysIn>
+          </SeatsIn>
+        </LiveData>
+      </TimersContext.Provider>
+    </ReachContext.Provider>
   )
 }

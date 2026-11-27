@@ -4,11 +4,10 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
-import { drawnFrom, drawnPressing, problemsOf, Timed } from "../../../../test-support/descriptions/seen"
+import { drawnFrom, drawnPressing, pressingPorts, problemsOf, Timed } from "../../../../test-support/descriptions/seen"
 import { IN_THE_BOX } from "../../../kit-page/box"
-import { OverlaysIn } from "../../place"
 import { Opening } from "../../../../test-support/descriptions/opening"
-import { Description } from "../../description"
+import { Surface } from "../../description"
 
 afterEach(cleanup)
 
@@ -65,9 +64,7 @@ test("when the page takes the Overlay away, focus goes back to the press that op
 test("in the kit page's box an Overlay dims only its box and leaves focus where it was, and Esc still reports closing", () => {
   const pressed: string[] = []
   const view = render(
-    <OverlaysIn place={IN_THE_BOX}>
-      <Description text={TALK} onDo={({ what }) => pressed.push(what)} />
-    </OverlaysIn>,
+    <Surface text={TALK} ports={{ ...pressingPorts(({ what }) => pressed.push(what)), place: IN_THE_BOX }} />,
     { wrapper: Timed },
   )
   const talk = view.getByRole("dialog", { name: "Talking to Fern" })
@@ -91,8 +88,3 @@ test("an Overlay shows its name in its top row, beside its Close press", () => {
   expect(name.parentElement?.contains(within(talk).getByRole("button", { name: /Close/ }))).toBe(true)
 })
 
-test("an Overlay drawn where nobody said where overlays mount is not drawn, and says so under the description", () => {
-  const view = render(<Description text={TALK} onDo={() => {}} />, { wrapper: Timed })
-  expect(view.queryByRole("dialog")).toBeNull()
-  expect(problemsOf(view).some((problem) => problem.includes("Overlay"))).toBe(true)
-})

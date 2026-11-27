@@ -10,12 +10,12 @@ import { cx, Icon } from "../kit/icons"
 import { BackPress, CARRY_SLOP, FOCUS_RING, Press } from "../kit/primitives"
 import { Acting } from "../regions/acting"
 import type { Acts } from "../descriptions/acts"
-import { RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
+import { RegionHeading, RENDERS, RoleChip } from "../regions/regions"
+import { Arranging, FootRoom, useArranged, useSurfaces, type Arranged } from "../descriptions/room"
 import { following } from "../kit/follow"
 import { useScroll } from "../transcript/scroll"
 import { useFollowedWhenShown } from "../transcript/visibility"
 import { GROUND_UNDER_HOME_BAR } from "../screen/ground"
-import { FootRoom } from "./foot"
 import { RepositoryLine } from "./repository-line"
 import { useOffered } from "../kit/offered"
 
@@ -145,7 +145,7 @@ function AutomationsOff({ of, act, overTalk }: { readonly of: TendyId; readonly 
 }
 
 function TrayBody({ talk, act, frame }: { readonly talk: Talk; readonly act: Acts; readonly frame: string }) {
-  const { conversation } = useContext(Surfacing)
+  const { conversation } = useSurfaces()
   if (talk.kind === "tendy") {
     return (
       <div className={cx("flex min-h-0 flex-col", frame)} data-tray-conversation={talk.tendy}>
@@ -364,9 +364,7 @@ const paddingOf = (region: Region, view: SourceView | null): string => {
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
-export type Arranged = "grid" | "list"
-
-const Arranging = createContext<Arranged>("grid")
+export type { Arranged }
 
 type Placing = { readonly scroller: string; readonly content: string; readonly contentStyle: CSSProperties | undefined; readonly region: (region: Region) => { readonly className: string; readonly style: CSSProperties | undefined } }
 
@@ -426,7 +424,7 @@ function RegionSection({ shown, placed, top, leaving, foot, framed }: { readonly
 const titledOnce = (regions: readonly BoardRegion[], titled: boolean): readonly BoardRegion[] => (titled && regions.length === 1 ? regions.map((shown) => ({ ...shown, region: { ...shown.region, title: null } })) : regions)
 
 function ComponentRegions({ regions, titled }: { readonly regions: readonly BoardRegion[]; readonly titled: boolean }) {
-  const arranged = useContext(Arranging)
+  const arranged = useArranged()
   const placing = arranged === "list" ? placingOf(arranged, regions) : nestedPlacing(regions)
   return (
     <InsideComponent.Provider value={true}>

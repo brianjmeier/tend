@@ -3,8 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, within } from "@testing-library/react"
 
-import { Description } from "./description"
-import { drawnFrom, problemsOf } from "../../test-support/descriptions/seen"
+import { drawnFrom, problemsOf, redrawnPressing } from "../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -52,9 +51,9 @@ describe("a description drawn with the kit", () => {
   })
 
   test("a problem met with one text is gone once the text is fixed", () => {
-    const view = drawnFrom(lines('root = Stack("stack", [Title($x)])', "$x = {a: 1}"))
+    const view = redrawnPressing(lines('root = Stack("stack", [Title($x)])', "$x = {a: 1}"), () => {})
     expect(problemsOf(view).length).toBeGreaterThan(0)
-    view.rerender(<Description text={'root = Stack("stack", [Title("Fine")])'} onDo={() => {}} />)
+    view.redraw('root = Stack("stack", [Title("Fine")])')
     expect(view.getByRole("heading", { name: "Fine" })).toBeTruthy()
     expect(document.querySelector("[data-problems]")).toBeNull()
   })

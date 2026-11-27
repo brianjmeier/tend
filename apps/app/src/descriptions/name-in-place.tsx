@@ -17,10 +17,14 @@ export const lineSpot = (tendy: TendyId): string => `line:${tendy}`
 
 export type Renaming = { readonly tendy: TendyId; readonly spot: string; readonly refusal: string | null }
 
-export const NamingContext = createContext<Renaming | null>(null)
+export type Named = { readonly renaming: Renaming | null }
+
+export const Naming = createContext<Named | null>(null)
 
 const useRenamingAt = (tendy: TendyId, spot: string): Renaming | null => {
-  const renaming = useContext(NamingContext)
+  const named = useContext(Naming)
+  if (named === null) throw new Error("Which name is being renamed is handed in where it is drawn.")
+  const { renaming } = named
   return renaming !== null && renaming.tendy === tendy && renaming.spot === spot ? renaming : null
 }
 

@@ -6,7 +6,7 @@ import { cleanup, render } from "@testing-library/react"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act } from "./acts"
-import { askIn, asksUnder, GARDEN_IN_VIEW, type Live, LiveData, NO_LIVE_DATA, openGarden, Reading, tendyIn } from "./live"
+import { askIn, asksUnder, GARDEN_IN_VIEW, type Live, LiveData, openGarden, Reading, tendyIn } from "./live"
 import { drawnLiveAt, MOSS_GARDEN, wrenHelpsMoss } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -27,11 +27,6 @@ test("a reading part draws what the live data holds under the name it was given"
 test("a name the live data does not hold draws one plain line saying so, with the name it was given beside it", () => {
   const view = render(<LiveData live={liveOf([])}>{named("nobody")}</LiveData>)
   expect(view.container.textContent).toBe("That Tendy is not here. nobody")
-})
-
-test("with no live data above it, a reading part says so and draws nothing invented", () => {
-  const view = render(named("t-moss"))
-  expect(view.container.textContent).toBe(NO_LIVE_DATA)
 })
 
 test("an ask is read with its asker, and the asks under a garden are its own and every garden inside it", () => {

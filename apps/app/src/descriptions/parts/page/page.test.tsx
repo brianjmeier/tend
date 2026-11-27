@@ -11,10 +11,10 @@ import { seqIds } from "../../../../../../packages/world/src/fake"
 import { drawnWith } from "../../../../test-support/boards"
 import { CommentsGiven } from "../../../../test-support/comments"
 import { answersBodies, namedBy } from "../../../../test-support/pages"
-import { Reached } from "../../../../test-support/reach"
+import { portsFor } from "../../../../test-support/descriptions/ports"
 import { WINDOW_REACH } from "../../../kit/offered"
-import { Description } from "../../description"
-import { GARDEN_IN_VIEW, LiveData } from "../../live"
+import { Surface } from "../../description"
+import { GARDEN_IN_VIEW } from "../../live"
 
 afterEach(cleanup)
 
@@ -25,11 +25,7 @@ const drawnPage = (text: string, here: TendyId, data: Data) => {
   const acts: unknown[] = []
   const { view } = drawnWith(
     <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(fixtureBodies())} now={FIXTURE_NOW}>
-      <Reached reach={WINDOW_REACH}>
-        <LiveData live={{ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: (act) => void acts.push(act) }}>
-          <Description text={text} onDo={() => {}} />
-        </LiveData>
-      </Reached>
+      <Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: (act) => void acts.push(act) }, () => {}), reach: WINDOW_REACH }} />
     </CommentsGiven>,
   )
   return { view, client, acts }

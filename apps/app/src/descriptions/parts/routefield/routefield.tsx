@@ -16,7 +16,7 @@ export type RoutesOffered = { readonly picks: Picks; readonly ladders: LaddersOf
 
 const Routes = createContext<RoutesOffered | null>(null)
 
-export function RoutesHere({ routes, children }: { readonly routes: RoutesOffered; readonly children: ReactNode }) {
+export function RoutesHere({ routes, children }: { readonly routes: RoutesOffered | null; readonly children: ReactNode }) {
   return <Routes.Provider value={routes}>{children}</Routes.Provider>
 }
 

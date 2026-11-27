@@ -40,9 +40,14 @@ export function Unread({ missing }: { readonly missing: Missing }) {
   )
 }
 
-export function Reading<T>({ find, missing, children }: { readonly find: (live: Live) => T | null; readonly missing: Missing; readonly children: (found: T, live: Live) => ReactNode }) {
+export const useLive = (): Live => {
   const live = useContext(LiveContext)
-  if (live === null) return <Unread missing={{ words: NO_LIVE_DATA, id: null }} />
+  if (live === null) throw new Error(NO_LIVE_DATA)
+  return live
+}
+
+export function Reading<T>({ find, missing, children }: { readonly find: (live: Live) => T | null; readonly missing: Missing; readonly children: (found: T, live: Live) => ReactNode }) {
+  const live = useLive()
   const found = find(live)
   return found === null ? <Unread missing={missing} /> : children(found, live)
 }

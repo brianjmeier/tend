@@ -3,9 +3,15 @@ import { createContext, useContext, type ReactNode } from "react"
 import { cx } from "../../../kit/icons"
 import { useCover } from "../../../kit/use-overlay-focus"
 
-type Hiding = { readonly hidden: boolean; readonly hide: () => void }
+export type Hiding = { readonly hidden: boolean; readonly hide: () => void }
 
-export const Hides = createContext<Hiding>({ hidden: false, hide: () => {} })
+export const Hides = createContext<Hiding | null>(null)
+
+const useHiding = (): Hiding => {
+  const hiding = useContext(Hides)
+  if (hiding === null) throw new Error("Whether a garden's cover is hidden is handed in where the description is drawn.")
+  return hiding
+}
 
 export type Covering = {
   readonly name: string
@@ -30,7 +36,7 @@ export function WindowCover({ name, role, into, surface, onClose, children }: Co
 }
 
 export function GardenCover({ name, role, into, surface, onClose, children }: Covering) {
-  const { hidden, hide } = useContext(Hides)
+  const { hidden, hide } = useHiding()
   const cover = useCover(into, () => {
     hide()
     onClose()

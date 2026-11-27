@@ -4,12 +4,9 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import type { FolderListing } from "../../../../../../packages/protocol/src/index"
-import type { Done, Pressed } from "../../description"
-import { Description } from "../../description"
-import { IN_THE_WINDOW, OverlaysIn } from "../../place"
+import { Surface, type Done, type Pressed } from "../../description"
 import type { FoldersOn } from "../../../kit/folder-picker"
-import { drawnFrom, Timed } from "../../../../test-support/descriptions/seen"
-import { FoldersHere } from "./folderpick"
+import { drawnFrom, pressingPorts, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -21,11 +18,7 @@ const folders = (asked: (string | null)[]): FoldersOn => ({ kind: "on", where: "
 
 const drawn = (on: FoldersOn, onDo: (pressed: Pressed) => void) =>
   render(
-    <FoldersHere folders={on}>
-      <OverlaysIn place={IN_THE_WINDOW}>
-        <Description text={PICK} onDo={onDo} />
-      </OverlaysIn>
-    </FoldersHere>,
+    <Surface text={PICK} ports={{ ...pressingPorts(onDo), offers: { folders: on, routes: null } }} />,
     { wrapper: Timed },
   )
 

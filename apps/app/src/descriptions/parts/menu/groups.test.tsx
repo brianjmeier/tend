@@ -4,11 +4,9 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
-import type { Done, Pressed } from "../../description"
-import { Description } from "../../description"
+import { Surface, type Done, type Pressed } from "../../description"
 import { IN_THE_BOX } from "../../../kit-page/box"
-import { OverlaysIn } from "../../place"
-import { drawnPressing, Timed } from "../../../../test-support/descriptions/seen"
+import { drawnPressing, pressingPorts, Timed } from "../../../../test-support/descriptions/seen"
 
 afterEach(cleanup)
 
@@ -66,9 +64,7 @@ test("pressing a checked item hands on the other side, described by the whole se
 test("in the kit page's box a Menu draws the same, in place", () => {
   const heard: [string, Done][] = []
   const view = render(
-    <OverlaysIn place={IN_THE_BOX}>
-      <Description text={BOARDS} onDo={({ what, done }: Pressed) => heard.push([what, done])} />
-    </OverlaysIn>,
+    <Surface text={BOARDS} ports={{ ...pressingPorts(({ what, done }: Pressed) => heard.push([what, done])), place: IN_THE_BOX }} />,
     { wrapper: Timed },
   )
   const menu = view.getByRole("menu", { name: "Boards" })
