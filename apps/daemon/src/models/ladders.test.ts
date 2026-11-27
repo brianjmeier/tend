@@ -42,8 +42,8 @@ describe("a kept ladder", () => {
     expect(named([WHOLE])).toEqual(["accounts main", "models main"])
   })
 
-  test("is read but never written: a write takes maps only", () => {
-    expect([laddersRefusal([MAP, WHOLE]), laddersRefusal([MAP])]).toEqual(["fallback map 2 is written as a ladder: write a map, with its start, cards and lines", null])
+  test("is read but never written: a write takes Accounts maps and Models maps only", () => {
+    expect([laddersRefusal([...PAIR, WHOLE]), laddersRefusal(PAIR)]).toEqual(["fallback map 3 is written as a ladder: write it as an Accounts map and a Models map", null])
   })
 
   test("is refused when a rule is not chosen: the warning, the return, or where a refusal route goes after", () => {
@@ -55,7 +55,14 @@ describe("a kept ladder", () => {
 describe("a map kept with its way back written on its lines", () => {
   test("reads as its two maps, and is never written again in that shape", () => {
     expect(named([KEPT_WITH_BACK])).toEqual(["accounts kept", "models kept"])
-    expect(laddersRefusal([MAP, KEPT_WITH_BACK])).toBe("fallback map 2 has a way back written on a line: draw each way back as a line of its own")
+    expect(laddersRefusal([...PAIR, KEPT_WITH_BACK])).toBe("fallback map 3 is written as a map with its way back on its lines: write it as an Accounts map and a Models map, with the restore mark on the account card")
+  })
+})
+
+describe("a map of whole routes", () => {
+  test("reads as its two maps, and is never written again in that shape", () => {
+    expect(named([MAP])).toEqual(["accounts branching", "models branching"])
+    expect(laddersRefusal([...PAIR, MAP])).toBe("fallback map 3 is written as one map of whole routes: write it as an Accounts map and a Models map")
   })
 })
 
@@ -81,31 +88,33 @@ describe("the fallback maps kept", () => {
   })
 })
 
-describe("a fallback map as Settings writes it today", () => {
-  test("is written, read as its two maps, and walked on its lines: overloaded on the first card goes to the second", () => {
-    const drawn = { ...MAP, lines: [...MAP.lines, { from: "a", on: "overloaded", to: "b" }] }
-    const read = readLadders([drawn])
+describe("the maps as Settings writes them today", () => {
+  test("are written, read, and walked on their lines: overloaded on the first account goes to the second", () => {
+    const accounts = { ...PAIR[0], applies: { kind: "everything" }, cards: [...PAIR[0].cards, { ...PAIR[0].cards[0]!, id: "b", program: "pi", at: { x: 184, y: 160 } }], lines: [{ from: "a", on: "overloaded", to: "b" }] }
+    const drawn = [accounts, { ...PAIR[1], applies: { kind: "everything" } }]
+    const read = readLadders(drawn)
     if (read.kind === "refused") throw new Error(read.why)
     const walk = walkOf(pairIn(read.maps), ANYTHING, () => true)
     const refusal = { kind: "overloaded" } as const
     const on = (program: string) => ({ program, credential: { kind: "own" }, model: null, effort: null }) as never
-    expect([laddersRefusal([drawn]), decide({ route: on("stand-in"), wanted: null, startedHere: true, warnedOff: null }, { kind: "refused", refusal }, walk, { at: "2026-01-05T09:00:00.000Z" as never, marks: [] })]).toEqual([
+    expect([laddersRefusal(drawn), decide({ route: on("stand-in"), wanted: null, startedHere: true, warnedOff: null }, { kind: "refused", refusal }, walk, { at: "2026-01-05T09:00:00.000Z" as never, marks: [] })]).toEqual([
       null,
-      { kind: "move", to: on("pi"), wanted: { card: "model-1", locked: false } as never, why: { kind: "left", refusal } },
+      { kind: "move", to: on("pi"), wanted: { card: "m", locked: false } as never, why: { kind: "left", refusal } },
     ])
   })
 })
 
 describe("a fallback map's fields", () => {
-  test("are drawable, its name typed and the rest kept as JSON for the maps' own editor, and take every ladder and map kept", () => {
+  test("are drawable, its name typed and the rest kept as JSON for the maps' own editor, start as an Accounts map, and take every ladder and map kept", () => {
     expect(fieldsRefusal(LADDERS_LIST)).toBeNull()
     expect(LADDERS_LIST.fields.map((field) => [field.path.join("."), field.control.kind])).toEqual([
       ["name", "text"],
+      ["kind", "json"],
+      ["applies", "json"],
       ["start", "json"],
       ["cards", "json"],
       ["lines", "json"],
-      ["serves", "json"],
     ])
-    expect(kindRefusal(LADDERS_LIST, [WHOLE, MAP])).toBeNull()
+    expect([LADDERS_LIST.starts, kindRefusal(LADDERS_LIST, [WHOLE, MAP, ...PAIR])]).toEqual([{ kind: "accounts", name: "", applies: { kind: "everything" }, start: null, cards: [], lines: [] }, null])
   })
 })
