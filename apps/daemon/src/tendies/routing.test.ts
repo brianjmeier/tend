@@ -6,7 +6,7 @@ import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } fro
 import { localMachine } from "../../../../packages/world/src/index"
 import { CONVERSATION_HANDED, CredentialName, NONE, WindowName, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { ANYTHING, LadderName, mapOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type Ladder, type Models } from "../models/index"
+import { ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type Ladder, type Models } from "../models/index"
 import { runs, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
@@ -57,7 +57,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   runtime.scope("runs").own(() => life.abort())
   const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
-  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders.map(mapOf), gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => credentials })
+  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders.flatMap(itemsOf), gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => credentials })
   const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
@@ -434,15 +434,14 @@ describe("after a refused request", () => {
   const refusing = (back: "nextMessage" | "stay"): Ladder => ({ ...ladder("main", [ONE, TWO], [BUILDER]), onRefusal: { program: STAND_IN, credential: null, model: CAREFUL, effort: null, back } })
   const contentRefused: ModelRefusal = { kind: "content-refused" }
 
-  test("a ladder that goes back on the next message moves the Tendy back to its rung once the refusal route's turn ends", async () => {
+  test("a ladder that went back on the next message keeps the Tendy on the refusal model: a security blocker locks it for the session (the owner's ruling)", async () => {
     const b = await bench([refusing("nextMessage")], setups(ONE, TWO))
     b.program.play([refusedBy(contentRefused)])
     b.program.play([{ kind: "say", text: "carefully done" }])
     await b.say("build it")
-    expect(routes(b.program)).toEqual([ONE, { ...ONE, model: CAREFUL }, ONE])
-    expect((await b.rows()).filter((row) => row.kind === "switched").map((row) => said(row)).at(-1)).toBe(
-      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one (careful) to stand-in on the account one: it goes back after the refusal.",
-    )
+    b.program.play([{ kind: "say", text: "still careful" }])
+    await b.say("and the tests")
+    expect(routes(b.program)).toEqual([ONE, { ...ONE, model: CAREFUL }])
     await b.stop()
   })
 

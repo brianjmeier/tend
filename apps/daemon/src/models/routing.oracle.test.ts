@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { LadderName, ModelId, ProgramName, type At } from "../../../../packages/protocol/src/index"
+import { keptFallbacksOf, LadderName, ModelId, pairOfLadder, ProgramName, type At } from "../../../../packages/protocol/src/index"
 import { CredentialName, sameRoute, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { seededRandom } from "../../../../packages/world/src/fake"
 import type { Random } from "../../../../packages/world/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
-import { laddersIn } from "./ladders"
-import { ANYTHING, decide, mapOf, walkOf, type FallbackMap, type Fence, type Ladder, type OnRefusal, type RoutingEvent, type Standing } from "./routing"
+import { ANYTHING, decide, pairOf, pairIn, walkOf, type Decision, type Fence, type Ladder, type OnRefusal, type Pair, type RoutingEvent, type Standing } from "./routing"
+import { credential as credentialCodec } from "./ladders"
 import { decideOnLadder, keptWithBackOf, ladderWalkOf } from "./test-support/ladder-oracle"
 
 const NOW_MS = Date.parse("2026-01-05T09:00:00.000Z")
@@ -48,10 +48,19 @@ const refusalOf = (draw: Draw, rungs: readonly Route[]): OnRefusal | null => {
   return { program, credential, model: draw.pick([CAREFUL, null]), effort: null, back: draw.pick(["nextMessage", "stay"] as const) }
 }
 
-const ladderOf = (draw: Draw): Ladder => {
+const ladderDrawn = (draw: Draw): Ladder => {
   const rungs = Array.from({ length: 1 + draw.below(5) }, () => routeOf(draw))
   return { name: LadderName.spelled("main"), rungs, onWarning: draw.pick(["stay", "handOff"] as const), returnOnReset: draw.coin(), onRefusal: refusalOf(draw, rungs), serves: [] }
 }
+
+const exact = (ladder: Ladder): boolean => pairOfLadder(ladder, sameRoute).inexact === null
+
+const ladderOf = (draw: Draw): Ladder => {
+  const drawn = ladderDrawn(draw)
+  return exact(drawn) ? drawn : ladderOf(draw)
+}
+
+const routed = (decision: Decision): unknown => (decision.kind === "move" ? { kind: "move", to: decision.to, why: decision.why } : decision)
 
 const stamp = (offsetMinutes: number): At => new Date(NOW_MS + offsetMinutes * 60_000).toISOString() as At
 
@@ -91,7 +100,7 @@ const standingOf = (draw: Draw, ladder: Ladder): Standing => {
     ...(refusal === null ? [] : [{ program: refusal.program, credential: refusal.credential ?? rung.credential, model: refusal.model, effort: refusal.effort }]),
   ]
   const warnedOff = draw.coin() ? null : accountOf(routeOf(draw))
-  return { route: draw.pick(choices), startedHere: draw.coin(), warnedOff }
+  return { route: draw.pick(choices), wanted: null, startedHere: draw.coin(), warnedOff }
 }
 
 const fenceOf = (draw: Draw): Fence => draw.pick<Fence>([ANYTHING, ANYTHING, { ...ANYTHING, denyProviders: ["acme"] }, { ...ANYTHING, kinds: [{ program: PI, kinds: ["tag"] }] }])
@@ -101,9 +110,16 @@ const hasOf = (draw: Draw): ((account: Account) => boolean) => {
   return (account) => !missing.some((one) => sameAccount(one, account))
 }
 
-const READINGS: readonly (readonly [string, (ladder: Ladder) => FallbackMap])[] = [
-  ["a ladder walked as a fallback map", mapOf],
-  ["a map kept with its way back written on its lines, read with lines back drawn", (ladder) => laddersIn([keptWithBackOf(ladder) as never])[0]!],
+const keptRead = keptFallbacksOf(credentialCodec, sameRoute)
+const fromKept = (item: unknown): Pair => {
+  const read = keptRead(item)
+  if (read.kind === "refused") throw new Error(read.why)
+  return pairIn(read.value.maps)
+}
+
+const READINGS: readonly (readonly [string, (ladder: Ladder) => Pair])[] = [
+  ["a ladder of its own accounts and no refusal route, walked as an Accounts map and a Models map", pairOf],
+  ["the same ladder kept as a one-map item with its way back on its lines, read as the two maps", (ladder) => fromKept(keptWithBackOf(ladder))],
 ]
 
 describe.each(READINGS)("%s", (_, read) => {
@@ -120,10 +136,10 @@ describe.each(READINGS)("%s", (_, read) => {
       const old = ladderWalkOf(ladder, fence, has)
       const offLadder = !old.rungs.some((rung) => sameAccount(accountOf(rung), accountOf(standing.route)))
       const walk = walkOf(read(ladder), fence, has)
-      const unusable = walk.cards.some((card) => !card.usable && sameRoute(card.route, standing.route))
+      const unusable = walk.accounts.cards.some((card) => !card.usable && sameAccount(card, accountOf(standing.route))) || old.rungs.every((rung) => !sameAccount(accountOf(rung), accountOf(standing.route))) !== offLadder
       const aside = unusable || (offLadder && (event.kind === "warned" || (event.kind === "refused" && event.refusal.kind === "content-refused")))
       const was = decideOnLadder(standing, event, old, ledger)
-      const now = decide(standing, event, walk, ledger)
+      const now = routed(decide(standing, event, walk, ledger))
       if (!aside && JSON.stringify(was) !== JSON.stringify(now)) differ.push({ at, ladder, fence, standing, event, ledger, was, now })
     }
     expect(differ).toEqual([])
@@ -144,19 +160,20 @@ describe("a ladder walked step by step as a fallback map", () => {
       const fence = fenceOf(draw)
       const has = hasOf(draw)
       const old = ladderWalkOf(ladder, fence, has)
-      const walk = walkOf(mapOf(ladder), fence, has)
+      const walk = walkOf(pairOf(ladder), fence, has)
       const start = old.rungs[0]
-      let standing: Standing | null = start === undefined ? null : { route: start, startedHere: true, warnedOff: null }
+      let standing: Standing | null = start === undefined ? null : { route: start, wanted: null, startedHere: true, warnedOff: null }
       for (let step = 0; step < STEPS && standing !== null && differ.length === 0; step += 1) {
         const event = eventOf(draw)
         const ledger = ledgerOf(draw)
         const was = decideOnLadder(standing, event, old, ledger)
-        const now = decide(standing, event, walk, ledger)
+        const decided = decide(standing, event, walk, ledger)
+        const now = routed(decided)
         if (JSON.stringify(was) !== JSON.stringify(now)) differ.push({ at, step, ladder, fence, standing, event, ledger, was, now })
-        if (was.kind === "move") {
+        if (was.kind === "move" && decided.kind === "move") {
           const from: Standing = standing
           const warnedOff = was.why.kind === "warned" ? accountOf(from.route) : stillWarnedOff(from.warnedOff, was.to)
-          standing = { route: was.to, startedHere: false, warnedOff }
+          standing = { route: was.to, wanted: decided.wanted, startedHere: false, warnedOff }
         }
       }
     }

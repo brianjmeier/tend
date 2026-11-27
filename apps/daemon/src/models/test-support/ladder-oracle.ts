@@ -1,6 +1,12 @@
 import { sameRoute, type Route } from "../../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "../ledger"
-import { fenceRefuses, refusalRoute, type Decision, type Fence, type Ladder, type OnRefusal, type OnWarning, type RoutingEvent, type Standing } from "../routing"
+import { fenceRefuses, refusalRoute, type Fence, type Ladder, type OnRefusal, type OnWarning, type RoutingEvent, type Standing as WalkStanding, type Why } from "../routing"
+
+type Standing = Omit<WalkStanding, "wanted">
+
+export type LadderDecision = { readonly kind: "stay" } | { readonly kind: "move"; readonly to: Route; readonly why: Why } | { readonly kind: "hold"; readonly until: At | null }
+
+type Decision = LadderDecision
 import { CardId, type At, type Card, type KeptBack, type KeptBackLine, type KeptBackMap } from "../../../../../packages/protocol/src/index"
 import type { Credential } from "../../../../../packages/programs/src/index"
 
