@@ -32,7 +32,7 @@ describe("saving.where answers where what is saved goes on this machine, and the
     expect(answer).toEqual(
       done("here", {
         folder: FOLDER,
-        state: { kind: "loaded", notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], toolkits: ["Lamp"], roles: ["lighter"] },
+        state: { kind: "loaded", notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], refused: [], toolkits: ["Lamp"], roles: ["lighter"] },
         namesThisGarden: [],
         unread: [],
         typeCheck: `BUN_BE_BUN=1 '${FAKE_PROGRAM}' '${FAKE_SDK}/node_modules/typescript/lib/tsc.js' -p '${FOLDER}'`,

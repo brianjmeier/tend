@@ -21,7 +21,7 @@ type Chosen = Extract<YourFolder, { readonly folder: string }>
 const stateOf = (yours: Chosen): Json => {
   if (yours.kind === "loading") return { kind: "reading", words: READING }
   if (yours.kind === "refused") return { kind: "refused", why: yours.why }
-  return { kind: "loaded", notes: yours.notes, toolkits: yours.toolkits, roles: yours.roles }
+  return { kind: "loaded", notes: yours.notes, refused: yours.refused, toolkits: yours.toolkits, roles: yours.roles }
 }
 
 export type ThisGarden = { readonly names: readonly string[]; readonly paths: readonly string[] }
@@ -104,7 +104,7 @@ export default defineToolkit({
   tools: {
     where: {
       says:
-        "Answers, for this machine, where what you save goes: the person's folder; what Settings says of it now (loaded, with any notes, and the toolkits and roles it holds, or refused, and why); each file under its toolkits and roles that still names a Tendy you can see, one that ended under you, or a path of this garden, with the words it names, and each it could not read; the exact line that type-checks it and the exact line that runs its tests, to run as given from your own shell; and the folder of examples the app carries, with its README and the same two lines for it. Call it before you write, and again after.",
+        "Answers, for this machine, where what you save goes: the person's folder; what Settings says of it now (loaded, with any notes, the toolkits and roles it holds, and each toolkit or role of it that was refused, by name, with why, or refused whole, and why); each file under its toolkits and roles that still names a Tendy you can see, one that ended under you, or a path of this garden, with the words it names, and each it could not read; the exact line that type-checks it and the exact line that runs its tests, to run as given from your own shell; and the folder of examples the app carries, with its README and the same two lines for it. Call it before you write, and again after.",
       input: {},
       onlyReads: true,
       call: async (tend) => {

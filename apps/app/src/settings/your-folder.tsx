@@ -56,7 +56,7 @@ function Lines({ view }: { readonly view: YourFolderView }) {
     <dl className="m-0 pb-1">
       {view.lines.map((line) => (
         <div key={line.label} data-your-folder-line="" className="flex items-baseline gap-3 py-[2px] text-meta">
-          <dt className="w-[220px] flex-none text-muted">{line.label}</dt>
+          <dt className="w-[220px] flex-none break-words text-muted">{line.label}</dt>
           <dd className={cx("m-0 min-w-0 flex-1 break-words", MARK)}>{line.names}</dd>
         </div>
       ))}

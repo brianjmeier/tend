@@ -1,4 +1,4 @@
-import type { FolderNames, YourFolder } from "../../protocol/src/index"
+import type { FolderNames, FolderRefusal, YourFolder } from "../../protocol/src/index"
 
 export type YourFolderReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly folder: YourFolder } | { readonly kind: "refused"; readonly why: string }
 
@@ -23,10 +23,15 @@ const ownStillRunning = (shipped: FolderNames): YourFolderLine => ({ label: "Sti
 
 const stillRunning = (names: FolderNames): readonly YourFolderLine[] => (holdsNothing(names) ? [] : linesOf(names, "Roles still running from your folder", "Toolkits still running from your folder"))
 
+const refusedLines = (refused: readonly FolderRefusal[]): readonly YourFolderLine[] => refused.map((one) => ({ label: one.name, names: one.why }))
+
+const refusedWords = (refused: readonly FolderRefusal[]): readonly string[] => (refused.length === 0 ? [] : [`Tend refused ${refused.length === 1 ? "one" : refused.length} of its toolkits and roles`])
+
 const namedView = (folder: Exclude<YourFolder, { readonly kind: "unnamed" }>, loading: string): YourFolderView => {
   if (folder.kind === "loading") return { tone: "working", words: loading, lines: [] }
   if (folder.kind === "refused") return { tone: "refused", words: `Refused: ${folder.why}`, lines: [...stillRunning(folder), ownStillRunning(folder.shipped)] }
-  if (folder.notes.length > 0) return { tone: "noted", words: `Loaded, but ${folder.notes.join("; and ")}.`, lines: holdsNothing(folder) ? [] : linesOf(folder, "Roles from your folder", "Toolkits from your folder") }
+  const buts = [...refusedWords(folder.refused), ...folder.notes]
+  if (buts.length > 0) return { tone: "noted", words: `Loaded, but ${buts.join("; and ")}.`, lines: [...refusedLines(folder.refused), ...(holdsNothing(folder) ? [] : linesOf(folder, "Roles from your folder", "Toolkits from your folder"))] }
   if (holdsNothing(folder)) return { tone: "quiet", words: "Loaded, and it holds no toolkit or role yet.", lines: [] }
   return { tone: "quiet", words: "Loaded.", lines: linesOf(folder, "Roles from your folder", "Toolkits from your folder") }
 }
