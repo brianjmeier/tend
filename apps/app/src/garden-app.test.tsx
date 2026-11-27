@@ -2207,6 +2207,27 @@ describe("the design's keys", () => {
     expect(callsTo(client, "tendies.stop")).toHaveLength(1)
   })
 
+  test("Stop is offered while a Tendy's turn is held open by its program's ask, and sends the stop; a Tendy resting on its own ask keeps it off", async () => {
+    const programAsked = { ...fixture(), asks: fixture().asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, askedBy: "program" as const, context: "Pi asks" } : ask)) }
+    const stopIn = () => within(frameOf().querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Stop" })
+    const tree = () => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
+    const intoWren = async () => {
+      fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "moss" }))
+      fireEvent.click(await waitFor(() => within(tree()).getByRole("treeitem", { name: "tidal wren" })))
+    }
+    const { client } = mounted({ stream: [programAsked], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    await intoWren()
+    await waitFor(() => expect(selected()).toBe("tidal wren"))
+    expect(stopIn().hasAttribute("disabled")).toBe(false)
+    fireEvent.click(stopIn())
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: TendyId.spelled("t-tidal-wren") }]))
+    cleanup()
+    mounted({ stream: [fixture()], script: NO_TRANSCRIPT })
+    await intoWren()
+    await waitFor(() => expect(selected()).toBe("tidal wren"))
+    expect(stopIn().hasAttribute("disabled")).toBe(true)
+  })
+
   test("the talk panel opens with the focus in its composer", async () => {
     mounted({ script: NO_TRANSCRIPT })
     fireEvent.click(await waitFor(() => within(frameOf()).getByRole("button", { name: "Say something to juniper" })))
