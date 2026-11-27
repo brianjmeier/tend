@@ -13,7 +13,7 @@ function Filed({ path, size, says, press }: Pick<PropsOf<typeof FilePart>, "path
         <b className="break-all font-mono text-meta font-semibold text-ink">{path}</b>
         <span className="text-meta text-muted">{`${size} · ${says}`}</span>
       </div>
-      <div className="flex flex-none items-center gap-2">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         <PressButton look="plain" glyph="read" aria-label={`Look at ${path}`} tells={press("look")} />
         <PressButton look="ghost" glyph="download" aria-label={`Keep a copy of ${path}`} tells={press("keep")} />
       </div>

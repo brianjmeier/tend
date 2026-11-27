@@ -85,6 +85,12 @@ itself, and `index.ts` does not need it.
   gives it (`@container` plus `@min-[...]/name:`), never with the window's
   width (`md:`, `lg:`). The same part can sit in a wide page or a narrow
   column.
+- **Nothing is cut.** A word or a sentence wraps when its container is narrow:
+  no ellipsis, no line clamp, no clipped overflow, in any part. A control
+  keeps its short word, and the whole sentence its action tells shows in the
+  app's tooltip and is the control's description. The seal bed's kit row
+  draws every sample at 360 px and at 200 px in WebKit and fails if anything
+  is cut (`bun run test:seal`).
 - **A Press has a glyph and a word, always.** A new pressable part does the
   same.
 - **A part that takes an action uses `Do.ref` for the prop**, and names that

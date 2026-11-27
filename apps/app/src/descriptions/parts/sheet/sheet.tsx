@@ -8,8 +8,8 @@ import { ClosePress } from "../overlay/overlay"
 function Sheeted({ name, close, held }: Pick<PropsOf<typeof Sheet>, "name"> & { readonly close: Acting; readonly held: ReactNode }) {
   return (
     <Cover name={name} role="dialog" into="[role=dialog]" surface="m-auto w-full max-w-[800px]" onClose={close.act}>
-      <div className="flex min-w-0 items-center justify-between gap-2.5 pb-0 pl-5 pr-3 pt-3">
-        <span className="min-w-0 truncate text-meta text-muted">{name}</span>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 pb-0 pl-5 pr-3 pt-3">
+        <span className="min-w-0 text-meta text-muted [overflow-wrap:anywhere]">{name}</span>
         <ClosePress close={close} />
       </div>
       <div className="flex min-w-0 flex-col items-start gap-3 px-5 pb-5 pt-3">{held}</div>

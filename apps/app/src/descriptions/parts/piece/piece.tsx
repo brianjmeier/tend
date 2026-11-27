@@ -26,9 +26,9 @@ function Worked({ name, holder, live, state, reference, passed, checks, held }: 
       <div className="flex min-w-0 items-start gap-2 self-stretch">
         <Sprite palette={holder.who.palette} size="mark" pose={holder.pose} ahead={null} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <h3 className="m-0 line-clamp-3 min-w-0 max-w-full break-words text-ui font-semibold text-ink">{name}</h3>
+          <h3 className="m-0 min-w-0 max-w-full break-words text-ui font-semibold text-ink">{name}</h3>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-meta text-muted">
-            <span className="truncate">{holder.who.name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{holder.who.name}</span>
             <RoleChip role={holder.who.role} palette={holder.who.palette} />
           </span>
         </div>

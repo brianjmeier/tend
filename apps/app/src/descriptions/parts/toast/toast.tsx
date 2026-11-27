@@ -24,8 +24,8 @@ function Toasted({ said, glyph, press }: Pick<PropsOf<typeof Toast>, "said" | "g
         close.act()
       }}
     >
-      <span className="min-w-0 text-ui font-medium">{said}</span>
-      <span className="flex items-center gap-1">
+      <span className="min-w-0 text-ui font-medium [overflow-wrap:anywhere]">{said}</span>
+      <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
         <PressButton look="toast" glyph={glyph} tells={press("does")} />
         <PressButton look="toast-quiet" glyph="x" tells={close} />
       </span>

@@ -59,7 +59,7 @@ const cutControls = (box: HTMLElement, where: string): readonly string[] => {
     text.selectNodeContents(control)
     const words = text.getBoundingClientRect()
     const wider = control.scrollWidth > control.clientWidth + 1 || words.left < rect.left - 1 || words.right > rect.right + 1
-    const outside = rect.left < edge.left - 1 || rect.right > edge.right + 1
+    const outside = words.left < edge.left - 1 || words.right > edge.right + 1
     if (wider) return [`${where}: ${saidBy(control)} is wider than its box`]
     return outside ? [`${where}: ${saidBy(control)} reaches past its part's box`] : []
   })
@@ -70,7 +70,8 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
     const style = getComputedStyle(element)
     const ellipsis = style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1
     const clamp = style.webkitLineClamp !== "none" && style.webkitLineClamp !== "" && element.scrollHeight > element.clientHeight + 1
-    return ellipsis || clamp ? [`${where}: ${saidBy(element)} is cut short`] : []
+    const clipped = (style.overflowX === "hidden" || style.overflowX === "clip") && element.scrollWidth > element.clientWidth + 1 && (element.textContent ?? "").trim() !== ""
+    return ellipsis || clamp || clipped ? [`${where}: ${saidBy(element)} is cut short`] : []
   })
 
 const tipWhole = async (): Promise<string | null> => {

@@ -89,11 +89,11 @@ function Choices({ view, question, chosen, held, onPick, onWords }: { readonly v
 
 function Asker({ view }: { readonly view: AskView }) {
   return (
-    <div className="flex min-w-0 items-center gap-2.5 text-meta text-muted">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-meta text-muted">
       <Sprite palette={view.who.palette} size="asker" pose="attentive" ahead={null} />
-      <span className="truncate font-medium text-ink">{view.who.name}</span>
+      <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{view.who.name}</span>
       <RoleChip role={view.who.role} palette={view.who.palette} />
-      <span className="min-w-0 truncate">asked {view.at} ago</span>
+      <span className="min-w-0">asked {view.at} ago</span>
     </div>
   )
 }

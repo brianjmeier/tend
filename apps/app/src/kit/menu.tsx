@@ -29,7 +29,7 @@ export const menuGroups = (...groups: readonly (readonly MenuItem[])[]): MenuEnt
 const NOTE = "flex min-h-7 w-full items-center rounded-row px-[10px] py-1 text-left text-meta text-muted outline-none"
 
 export const ITEM =
-  "flex h-7 touch:min-h-11 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
+  "flex min-h-7 touch:min-h-11 w-full items-center justify-between gap-4 rounded-row px-[10px] py-1 text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
 
 export const POPUP = "max-h-[var(--available-height)] overflow-y-auto rounded-menu p-1 shadow-pop outline-none"
 
@@ -38,7 +38,7 @@ function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind:
   return (
     <BaseMenu.SubmenuRoot>
       <BaseMenu.SubmenuTrigger title={item.label} className={cx(ITEM, "text-ink")}>
-        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
         <span className="flex-none font-mono text-fact text-faint">{current === undefined ? item.value : current.label}</span>
         <Icon name="chevron_r" size={12} />
       </BaseMenu.SubmenuTrigger>
@@ -50,7 +50,7 @@ function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind:
                 const chosen = option.value === item.value
                 return (
                   <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick={false} title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
-                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{option.label}</span>
                     {chosen ? <Icon name="check" size={13} /> : null}
                   </BaseMenu.RadioItem>
                 )
@@ -78,7 +78,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.kind === "verb")
           return (
             <BaseMenu.Item key={index} title={item.label} disabled={!item.enabled} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
               {item.keys === null ? null : <Kbd>{item.keys}</Kbd>}
               <Icon name={item.icon} size={13} />
             </BaseMenu.Item>
@@ -94,13 +94,13 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.kind === "glyph" || item.kind === "danger")
           return (
             <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, item.kind === "danger" ? "text-red" : "text-ink")}>
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
               <Icon name={item.icon} size={13} />
             </BaseMenu.Item>
           )
         return (
           <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
           </BaseMenu.Item>
         )
       })}

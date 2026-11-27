@@ -21,8 +21,8 @@ test("a File names its path, size and line, and Look and Keep a copy each hand o
   ])
 })
 
-test("a File's two presses wrap together, so a narrow row never splits them", () => {
+test("a File's two presses sit together in one group, which wraps rather than cutting them when the row is narrow", () => {
   const view = drawnPressing('root = Stack("stack", [File("a.sql", "1 line", "A table.", @Do("look"), @Do("keep"))])', () => undefined)
   const [look, keep] = view.getAllByRole("button")
-  expect([look?.parentElement === keep?.parentElement, look?.parentElement?.className.includes("flex-none")]).toEqual([true, true])
+  expect(look?.parentElement === keep?.parentElement).toBe(true)
 })

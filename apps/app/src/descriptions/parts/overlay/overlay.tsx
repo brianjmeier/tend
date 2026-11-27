@@ -19,8 +19,8 @@ export function ClosePress({ close }: { readonly close: Acting }) {
 function Covered({ name, close, held }: Pick<PropsOf<typeof Overlay>, "name"> & { readonly close: Acting; readonly held: ReactNode }) {
   return (
     <Cover name={name} role="dialog" into="[role=dialog]" surface="mx-auto mt-auto w-full max-w-[720px] gap-3 p-4" onClose={close.act}>
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <h2 className="m-0 min-w-0 truncate text-meta font-medium text-muted">{name}</h2>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <h2 className="m-0 min-w-0 text-meta font-medium text-muted [overflow-wrap:anywhere]">{name}</h2>
         <ClosePress close={close} />
       </div>
       <div className="flex min-w-0 flex-col gap-3">{held}</div>
