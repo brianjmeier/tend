@@ -59,7 +59,7 @@ const actionsIn = (props: z.ZodObject): readonly string[] => Object.entries(prop
 const controlsOf = (name: string, props: z.ZodObject, controls: Readonly<Record<string, Control>>): Readonly<Record<string, Control>> => {
   const actions = actionsIn(props)
   if (JSON.stringify(Object.keys(controls).sort()) !== JSON.stringify([...actions].sort())) throw new Error(`${name} names the word of each of its actions (${actions.join(", ")}) and nothing else`)
-  return controls
+  return Object.fromEntries(actions.map((action) => [action, controls[action]!]))
 }
 
 export const part = <const N extends string, S extends z.ZodObject>(shape: { readonly name: N; readonly description: string; readonly props: S; readonly controls: Controls<S>; readonly sample: Sample; readonly signed: Signed }): Part<S, N> => ({
@@ -71,7 +71,7 @@ export const part = <const N extends string, S extends z.ZodObject>(shape: { rea
   signed: shape.signed,
 })
 
-export const actionsOf = (one: Part): readonly string[] => actionsIn(one.props)
+export const actionsOf = (one: Part): readonly string[] => Object.keys(one.controls)
 
 export const wordOf = (one: Part, props: Readonly<Record<string, unknown>>, action: string): string | null => {
   const control = one.controls[action]
