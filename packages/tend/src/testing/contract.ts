@@ -3605,6 +3605,14 @@ export const refusedCalls = (make: MakeOwnCallsBench): void => {
       const read = fixer.refused()
       expect([answers.map((one) => one.kind), read.map(({ at, ...rest }) => rest), read.every((one) => !Number.isNaN(Date.parse(one.at)))]).toEqual([["allow", "refuse"], [{ tendy: tendyOf(fixer), call: "touch planted", reason: "not on a Friday" }], true])
     })
+
+    test("the refused calls are read back newest first", async () => {
+      const b = await make([counting(), supervising("safety", "owner", [judging], [])], [plain("fixer", ["count.add", "count.peek"])])
+      const fixer = await b.wear("fixer")
+      await b.own(tendyOf(fixer), COMMAND)
+      await b.own(tendyOf(fixer), { ...COMMAND, line: "touch later" })
+      expect(fixer.refused().map((one) => one.call)).toEqual(["touch later", "touch planted"])
+    })
   })
 }
 
