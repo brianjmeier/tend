@@ -8823,7 +8823,7 @@ const DIALING_HOME = "local" as MachineId
 
 const THREE_PROGRAMS: Json = [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "stand-in-box2", kind: "claude-code", machine: "box2", executable: "/programs/stand-in", on: true }]
 
-const THREE_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox"), ownRung("stand-in-box2")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+const THREE_LADDERS: Json = [asMap({ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox"), ownRung("stand-in-box2")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
 
 type Three = {
   home(): Daemon
@@ -9036,7 +9036,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
 
 const ONLY_HERE_PROGRAMS: Json = [(STAND_IN_PROGRAMS as readonly Json[])[0]!]
 
-const ONLY_HERE_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+const ONLY_HERE_LADDERS: Json = [asMap({ name: "stand-in", rungs: [ownRung("stand-in")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
 
 const stillWaiting = async <T>(asked: Promise<T>, ms: number): Promise<T | "waiting"> => Promise.race([asked, new Promise<"waiting">((resolve) => setTimeout(() => resolve("waiting"), ms))])
 
