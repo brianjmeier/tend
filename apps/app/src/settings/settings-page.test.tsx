@@ -1102,6 +1102,30 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect(shown.called("accounts.list")).toEqual([{ machine: "local" }])
   })
 
+  test("Home's Tendy's switch and keys are this Mac's own and kept to Keyboard: neither This machine nor a linked machine lists them", async () => {
+    const OVERLAY_ON: Declared = { id: "overlay.on", heading: "Tend", label: "Home's Tendy over your other windows", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, default: "off" }
+    const OVERLAY_KEYS: Declared = { id: "overlay.keys", heading: "Tend", label: "The keys that open Home's Tendy", control: { kind: "text", trims: true }, default: "Control+Option+Space" }
+    const overlaid = [listedOn(OVERLAY_ON, null, false), listedOn(OVERLAY_KEYS, null, false)]
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "settings.listHere": () => answered([listedOn(SOUND, null, false), ...overlaid]),
+        "settings.listOn": () => answered([listedOn(REPOSITORY, null, false), ...overlaid]),
+        "accounts.list": () => answered([]),
+        "mcpProxy.list": () => answered([]),
+      },
+    })
+    const view = await openOn(client, "This machine")
+    await waitFor(() => expect(row(SOUND.id)).not.toBeNull())
+    const here = [row("overlay.on"), row("overlay.keys")]
+    await press(view.getByRole("button", { name: "devbox" }))
+    await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
+    expect([here, [row("overlay.on"), row("overlay.keys")]]).toEqual([[null, null], [null, null]])
+  })
+
   test("a linked machine's section shows that machine's own settings and accounts, read and written across the link; a secret there has no press and says where it is entered", async () => {
     const shown = linked("answers")
     const view = await openOn(shown.client, "devbox")
