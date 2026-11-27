@@ -17,14 +17,16 @@ function Filed({ path, size, says, look, keep }: z.infer<typeof FilePart.props>)
         <b className="break-all font-mono text-meta font-semibold text-ink">{path}</b>
         <span className="text-meta text-muted">{`${size} · ${says}`}</span>
       </div>
-      <button type="button" aria-label={`Look at ${path}`} className={pressLook("plain")} onClick={() => void trigger("Look", undefined, look)}>
-        <Icon name="read" size={14} />
-        Look
-      </button>
-      <button type="button" aria-label={`Keep a copy of ${path}`} className={pressLook("ghost")} onClick={() => void trigger("Keep a copy", undefined, keep)}>
-        <Icon name="download" size={14} />
-        Keep a copy
-      </button>
+      <div className="flex flex-none items-center gap-2">
+        <button type="button" aria-label={`Look at ${path}`} className={pressLook("plain")} onClick={() => void trigger("Look", undefined, look)}>
+          <Icon name="read" size={14} />
+          Look
+        </button>
+        <button type="button" aria-label={`Keep a copy of ${path}`} className={pressLook("ghost")} onClick={() => void trigger("Keep a copy", undefined, keep)}>
+          <Icon name="download" size={14} />
+          Keep a copy
+        </button>
+      </div>
     </div>
   )
 }
