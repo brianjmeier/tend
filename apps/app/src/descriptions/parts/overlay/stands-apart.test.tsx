@@ -4,7 +4,8 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, render } from "@testing-library/react"
 
 import { Description } from "../../description"
-import { InBox } from "./covering"
+import { IN_THE_BOX } from "../../../kit-page/box"
+import { OverlaysIn } from "../../place"
 import { drawnFrom } from "../seen"
 
 afterEach(cleanup)
@@ -34,9 +35,9 @@ test("Overlay, Sheet and Confirm dim the window strongly and carry an edge that 
 test("in the kit page's box they dim and stand apart the same way", () => {
   const seen = PANELS.map((panel) => {
     const { container } = render(
-      <InBox value={true}>
+      <OverlaysIn place={IN_THE_BOX}>
         <Description text={`root = Stack("stack", [${panel}])`} onDo={() => {}} />
-      </InBox>,
+      </OverlaysIn>,
     )
     const looks = looksOf(container)
     cleanup()

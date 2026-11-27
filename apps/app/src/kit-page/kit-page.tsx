@@ -6,7 +6,8 @@ import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake
 import type { Act } from "../../../../packages/view/src/index"
 import { Description } from "../descriptions/description"
 import { LiveData } from "../descriptions/live"
-import { InBox } from "../descriptions/parts/overlay/covering"
+import { OverlaysIn } from "../descriptions/place"
+import { IN_THE_BOX } from "./box"
 
 function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: string) => void }) {
   const id = useId()
@@ -18,7 +19,7 @@ function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: str
       <p className="m-0 text-ui text-muted">{part.description}</p>
       <div className="flex min-w-0 flex-col gap-3">
         <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{part.sample.text}</pre>
-        <InBox value={true}>
+        <OverlaysIn place={IN_THE_BOX}>
           <div className="flex min-w-0 flex-col gap-4">
             <Description text={part.sample.text} onDo={onDo} />
             {part.sample.narrow ? (
@@ -28,7 +29,7 @@ function Sample({ part, onDo }: { readonly part: Part; readonly onDo: (what: str
               </div>
             ) : null}
           </div>
-        </InBox>
+        </OverlaysIn>
       </div>
     </section>
   )

@@ -5,7 +5,8 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
 import { Description } from "../../description"
-import { InBox } from "../overlay/covering"
+import { IN_THE_BOX } from "../../../kit-page/box"
+import { OverlaysIn } from "../../place"
 import { Opening } from "../overlay/opening"
 import { drawnFrom, drawnPressing, problemsOf } from "../seen"
 
@@ -72,9 +73,9 @@ test("Esc reports closing, and focus goes back to the press that opened the Menu
 test("in the kit page's box a Menu sits in place and leaves focus where it was", () => {
   const pressed: string[] = []
   const view = render(
-    <InBox value={true}>
+    <OverlaysIn place={IN_THE_BOX}>
       <Description text={PROGRAMS} onDo={(what) => pressed.push(what)} />
-    </InBox>,
+    </OverlaysIn>,
   )
   const menu = view.getByRole("menu", { name: "Program" })
   expect(document.activeElement).toBe(document.body)

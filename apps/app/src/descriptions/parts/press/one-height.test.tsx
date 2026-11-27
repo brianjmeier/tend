@@ -7,7 +7,8 @@ import { KIT } from "../../../../../../packages/kit/src/kit"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { Description } from "../../description"
 import { LiveData } from "../../live"
-import { InBox } from "../overlay/covering"
+import { IN_THE_BOX } from "../../../kit-page/box"
+import { OverlaysIn } from "../../place"
 
 afterEach(cleanup)
 
@@ -19,9 +20,9 @@ const pressesOf = (name: string): readonly { readonly part: string; readonly wor
   const part = KIT.find((one) => one.name === name)!
   const { container } = render(
     <LiveData live={{ data: fixture(), now: FIXTURE_NOW, act: () => {} }}>
-      <InBox value={true}>
+      <OverlaysIn place={IN_THE_BOX}>
         <Description text={part.sample.text} onDo={() => {}} />
-      </InBox>
+      </OverlaysIn>
     </LiveData>,
   )
   const presses = [...container.querySelectorAll("button")].filter((button) => button.querySelector("svg") !== null && !button.matches(NOT_PRESSES))

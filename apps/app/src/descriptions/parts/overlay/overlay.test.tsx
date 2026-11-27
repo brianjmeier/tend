@@ -5,7 +5,8 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { frame } from "../../../../test-support/dom"
 import { drawnFrom, drawnPressing, problemsOf } from "../seen"
-import { InBox } from "./covering"
+import { IN_THE_BOX } from "../../../kit-page/box"
+import { OverlaysIn } from "../../place"
 import { Opening } from "./opening"
 import { Description } from "../../description"
 
@@ -64,9 +65,9 @@ test("when the page takes the Overlay away, focus goes back to the press that op
 test("in the kit page's box an Overlay dims only its box and leaves focus where it was, and Esc still reports closing", () => {
   const pressed: string[] = []
   const view = render(
-    <InBox value={true}>
+    <OverlaysIn place={IN_THE_BOX}>
       <Description text={TALK} onDo={(what) => pressed.push(what)} />
-    </InBox>,
+    </OverlaysIn>,
   )
   const talk = view.getByRole("dialog", { name: "Talking to Fern" })
   expect(talk.closest("[data-dimmed]")?.getAttribute("data-dimmed")).toBe("box")
