@@ -527,3 +527,16 @@ describe("the registry over several folders", () => {
     expect(await loadRegistry(files, load, ["/code", "/mine"], [])).toEqual({ kind: "refused", why: "/mine/tools is named toolkits now: rename the folder to /mine/toolkits" })
   })
 })
+
+describe("the registry refuses one entry of your folder, not the folder", () => {
+  const SHIPPED_CODE = { "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } }
+  const lit = { ...lamp, base: false }
+  const NAMELESS = "default-exports the toolkit kettle with no name: give defineToolkit the toolkit's name in the words a person reads, as name: \"Pull requests\""
+
+  test("a toolkit whose declaration is faulty is refused by name with its reason, and the toolkit beside it serves its tool", async () => {
+    const { files, load } = await planted({ ...SHIPPED_CODE, "/mine/toolkits/lamp.ts": { default: lit }, "/mine/toolkits/kettle.ts": { default: { ...lit, id: ToolkitId.spelled("kettle"), name: "" } } })
+    const loaded = await loadRegistry(files, load, ["/code", "/mine"], [])
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    expect([loaded.refused, await loaded.registry.tool(CallName.spelled("lamp.light"))?.call({} as never, {}), loaded.registry.toolkit(ToolkitId.spelled("kettle"))]).toEqual([[{ entry: "/mine/toolkits/kettle.ts", name: "toolkits/kettle.ts", why: NAMELESS }], done("lit", true), null] as never)
+  })
+})
