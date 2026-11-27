@@ -534,3 +534,39 @@ test("the relay's Cloudflare adapter is worker.ts and alarm.ts: no other file us
     "apps/relay/src/program.ts: imports apps/relay/src/worker, which only Cloudflare runs",
   ])
 })
+
+test("a part's drawing re-exported by any descriptions file but the registry is a crossing, however it is re-exported, and a dynamic import or an index of a part from outside is one too", async () => {
+  const root = await tree({
+    "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\nexport type Pressing = number\n`,
+    "apps/app/src/descriptions/parts/zz/index.ts": `export const Zz = 1\n`,
+    "apps/app/src/descriptions/drawn.tsx": `export { DrawnPress } from "./parts/press/press"\n`,
+    "apps/app/src/descriptions/launder.ts": `export { DrawnPress } from "./parts/press/press"\n`,
+    "apps/app/src/descriptions/launder-all.ts": `export * from "./parts/press/press"\n`,
+    "apps/app/src/descriptions/launder-type.ts": `export type { Pressing } from "./parts/press/press"\n`,
+    "apps/app/src/descriptions/launder-held.ts": `import { DrawnPress } from "./parts/press/press"\nexport { DrawnPress as Held }\n`,
+    "apps/app/src/descriptions/uses.ts": `import { DrawnPress } from "./parts/press/press"\nexport const used = DrawnPress + 1\n`,
+    "apps/app/src/health/health.tsx": `import { DrawnPress } from "../descriptions/launder"\nimport { used } from "../descriptions/uses"\nexport const Health = [DrawnPress, used]\n`,
+    "apps/app/src/archive/archive.tsx": `export const later = () => import("../descriptions/parts/press/press")\nimport "../descriptions/parts/zz"\n`,
+  })
+  expect((await check(root)).violations).toEqual([
+    `apps/app/src/archive/archive.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/archive/archive.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/zz/index.ts`,
+    `apps/app/src/descriptions/launder-all.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/descriptions/launder-held.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/descriptions/launder-type.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/descriptions/launder.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+  ])
+})
+
+test("the repository's own carried list is required: checking the repository with no render-carried.json fails", async () => {
+  const gone: BoundaryFilesystem = {
+    readdir: (path, options) => readdir(path, options),
+    readFile: (path, encoding) => (path === join(repository, "tooling/render-carried.json") ? Promise.reject(Object.assign(new Error("gone"), { code: "ENOENT" })) : readFile(path, encoding)),
+  }
+  await expect(checkBoundaries(repository, gone)).rejects.toThrow("tooling/render-carried.json is missing, and the repository carries its render layer's crossings there")
+})
+
+test("a scratch tree with no carried list carries nothing, so each crossing in it fails", async () => {
+  const root = await tree({ "apps/app/src/health/health.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport const Health = DrawnPress\n`, "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n` })
+  expect((await check(root)).violations).toEqual([`apps/app/src/health/health.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`])
+})
