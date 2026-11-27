@@ -66,6 +66,7 @@ function Shell({ layout, open, active, acts, talked, again, scroll, seen, scene 
         home={HOME}
         boardOf={boardsIn(scene)}
         describedOf={() => null}
+        whereOf={() => null}
         presses={pressPort({ sent: onAct, answers: UNSCRIPTED })}
         surfaces={{
           conversation: (tendy) => {

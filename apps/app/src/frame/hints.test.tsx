@@ -7,7 +7,7 @@ import { fixture } from "../../../../packages/view/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { drawnLiveAt } from "../../test-support/descriptions/seen-live"
 import { printedFor } from "../shell/keys"
-import { frameFor } from "./frame"
+import { frameFor, WHERE_IN_A_PANE } from "./frame"
 import { WINDOW_REACH } from "../kit/offered"
 
 const FRAME = frameFor(WINDOW_REACH.offered)
@@ -16,16 +16,19 @@ afterEach(cleanup)
 
 const hintOf = (press: HTMLElement): string | null => press.querySelector("kbd")?.textContent ?? null
 
-test("each of the frame's presses shows its key as the keys' one table prints it: the talk field, Start a Tendy, The kit, Out, Tend and Jump", () => {
+test("each of the frame's presses, and Out in the line over a pane, shows its key as the keys' one table prints it: the talk field, Start a Tendy, The kit, Tend, Jump and Out", () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"))
   const press = (name: RegExp) => within(view.container).getByRole("button", { name })
-  expect([hintOf(press(/^Say something to Moss/)), hintOf(press(/^Start a Tendy/)), hintOf(press(/^The kit/)), hintOf(press(/^Out/)), hintOf(press(/^Tend$/)), hintOf(press(/^Jump/))]).toEqual([
+  const frameHints = [hintOf(press(/^Say something to Moss/)), hintOf(press(/^Start a Tendy/)), hintOf(press(/^The kit/)), hintOf(press(/^Tend$/)), hintOf(press(/^Jump/))]
+  cleanup()
+  const line = drawnLiveAt(WHERE_IN_A_PANE, fixture(), TendyId.spelled("t-moss")).view
+  expect([...frameHints, hintOf(within(line.container).getByRole("button", { name: /^Out/ }))]).toEqual([
     printedFor("talk"),
     printedFor("start"),
     printedFor("kit"),
-    printedFor("out"),
     printedFor("next"),
     printedFor("palette"),
+    printedFor("out"),
   ])
   expect([printedFor("talk"), printedFor("next")]).toEqual(["S", "T"])
 })

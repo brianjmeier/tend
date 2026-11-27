@@ -17,9 +17,11 @@ export const DrawnOut = drawn(Out, ({ props }) => {
     <Reading find={aroundIn} missing={NOT_HERE}>
       {({ around }, live) =>
         around === null ? null : (
-          <span className="flex min-w-0 @max-[720px]/shell:order-[-1]">
+          <span className="flex min-w-0">
             <PressButton look="plain" glyph="chevron_l" word={props.word} onPress={() => void stepInto(live, around)}>
-              <KeyHint command="out" />
+              <span className="contents in-[[data-pane]:not([data-pane-focused])]:hidden">
+                <KeyHint command="out" />
+              </span>
             </PressButton>
           </span>
         )

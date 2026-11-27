@@ -34,7 +34,7 @@ function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNo
           </ShellUnfold.Provider>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div data-shell-top="" data-ground="chrome" className="flex min-w-0 items-start gap-2 px-3 py-2 @max-[720px]/shell:flex-wrap @max-[720px]/shell:items-center @max-[720px]/shell:gap-1.5 @max-[720px]/shell:px-1.5">
-              <div ref={setUnfold} data-shell-unfold="" className="flex flex-none empty:hidden @max-[720px]/shell:order-[-3]" />
+              <div ref={setUnfold} data-shell-unfold="" className="flex flex-none empty:hidden" />
               <div className="flex min-w-0 flex-1 flex-col gap-1 @max-[720px]/shell:contents">{top}</div>
             </div>
             <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink @max-[720px]/shell:ml-1.5">

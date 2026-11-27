@@ -7,6 +7,8 @@ export const frameFor = (offered: Offered): string =>
     "frame = Shell([side, top, Outlet(), foot])",
     'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Gardens("Gardens"), sideFoot])',
     `sideFoot = Bar("foot", [Machines("line"), Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")${offered.keepAppearance ? ", Theme()" : ""}])`,
-    'top = Bar("top", [Path("Where you are"), Next("Tend"), Out("Out"), Jump("Jump")])',
+    'top = Bar("top", [Next("Tend"), Jump("Jump")])',
     `foot = Bar("foot", [Tendy("on", "${offered.startTendies ? "on" : "off"}")])`,
   )
+
+export const WHERE_IN_A_PANE = 'root = Stack("row", [Out("Out"), Path("Where you are")])'

@@ -5,7 +5,7 @@ import { SIGNED } from "./path.signature"
 
 export const Path = part({
   name: "Path",
-  description: "Where you are, read live: a step for each garden from Home to the one in view, each pressed to step there.",
+  description: "Where you are, read live: a step for each garden around the one in view, from Home in, each pressed to step there; at Home nothing is around, so it is not drawn.",
   props: z.object({ name: words }),
   controls: {},
   signed: SIGNED,

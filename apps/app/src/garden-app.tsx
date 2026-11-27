@@ -22,7 +22,7 @@ import type { Seats } from "./descriptions/seats"
 import { portsOf, Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
-import { frameFor } from "./frame/frame"
+import { frameFor, WHERE_IN_A_PANE } from "./frame/frame"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
 import { useDownloadsFeed, type Reveal } from "./files/downloads"
@@ -338,6 +338,12 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     )
   }
 
+  const whereOf = (tab: Subject, listing: Listing): ReactNode | null => {
+    const [tendy] = shownTendy(tab, home.id)
+    if (tendy === undefined || tendy === home.id) return null
+    return <Surface text={WHERE_IN_A_PANE} ports={drawnOf({ data, now, here: tendy, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, listing)} />
+  }
+
   const changed =
     (tendy: TendyId) =>
     (called: BoardChanged | Refused | Waits): void =>
@@ -612,6 +618,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   home={home.id}
                   boardOf={boardFor}
                   describedOf={describedOf}
+                  whereOf={whereOf}
                   presses={presses}
                   onWindow={openWindow}
                   onNotice={setRefusal}

@@ -475,7 +475,7 @@ describe("the garden shell on the daemon's data", () => {
     expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
     expect(region("asks").textContent).toContain("Needs you2")
     expect(region("databases").textContent).toContain("db-2")
-    expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens", "Where you are"])
+    expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens"])
   })
 
   test("a garden pressed opens its tab and its board, where the conversation region talks to that Tendy", async () => {
@@ -1813,21 +1813,22 @@ describe("the frame round the gardens", () => {
   const DESCRIBED = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
   const describing = (): Data => ({ ...fixture(), descriptions: [{ tendy: MOSS, text: DESCRIBED, kit: 1 }] })
 
-  test("the tree of gardens sits at its side, where you are and Jump at its top, the gardens in their tabs in its body, and the garden's Tendy at its foot", async () => {
+  test("the tree of gardens sits at its side, Jump at its top, the gardens in their tabs in its body, and the garden's Tendy at its foot", async () => {
     mounted({})
     expect(await body().findByRole("navigation", { name: "Gardens" })).toBeDefined()
     expect(within(tree()).getByRole("treeitem", { name: "Home" }).getAttribute("aria-current")).toBe("page")
-    expect(within(frameOf()).getByRole("navigation", { name: "Where you are" })).toBeDefined()
     expect(within(frameOf().querySelector<HTMLElement>("[data-shell-top]")!).getByRole("button", { name: /^Jump/ })).toBeDefined()
     expect(within(within(frameOf()).getByRole("main")).getByRole("tabpanel", { name: "Home" })).toBeDefined()
     expect(within(frameOf()).getByRole("button", { name: "Say something to Juniper" })).toBeDefined()
   })
 
   test("Home's Tendy called Tendy is Tendy wherever its own name shows, and the place stays Home in the tree, the path and the tab", async () => {
-    mounted({ stream: [{ ...fixture(), tendies: fixture().tendies.map((one) => (one.id === JUNIPER ? { ...one, name: "Tendy" } : one)) }], script: NO_TRANSCRIPT })
+    mountedIn(MOSS, { stream: [{ ...fixture(), tendies: fixture().tendies.map((one) => (one.id === JUNIPER ? { ...one, name: "Tendy" } : one)) }], script: NO_TRANSCRIPT })
     expect(await body().findByRole("navigation", { name: "Gardens" })).toBeDefined()
     const where = within(frameOf()).getByRole("navigation", { name: "Where you are" })
-    expect([within(tree()).getAllByRole("treeitem", { name: "Home" }).length, where.textContent, within(within(frameOf()).getByRole("main")).getAllByRole("tabpanel", { name: "Home" }).length]).toEqual([1, "Home", 1])
+    expect(where.textContent).toBe("Home")
+    fireEvent.click(body().getByRole("tab", { name: /^Home/ }))
+    expect([within(tree()).getAllByRole("treeitem", { name: "Home" }).length, within(within(frameOf()).getByRole("main")).getAllByRole("tabpanel", { name: "Home" }).length]).toEqual([1, 1])
     fireEvent.click(within(frameOf()).getByRole("button", { name: "Say something to Tendy" }))
     expect(body().getByRole("dialog", { name: "Talking to Tendy" })).toBeDefined()
     expect(within(tree()).queryByRole("treeitem", { name: "Tendy" })).toBeNull()
@@ -1838,31 +1839,28 @@ describe("the frame round the gardens", () => {
     fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
     expect(selected()).toBe("Moss")
     const path = within(frameOf()).getByRole("navigation", { name: "Where you are" })
-    expect(within(path).getByRole("button", { name: "Moss" }).getAttribute("aria-current")).toBe("page")
+    expect(within(path).getAllByRole("button").map((step) => step.textContent)).toEqual(["Home"])
     expect(within(frameOf()).getByRole("button", { name: "Say something to Moss" })).toBeDefined()
   })
 
-  test("with Settings, Health, the kit, the archive or a terminal in view, the path names that page and the tree marks no garden as where you are", async () => {
+  test("with Settings, Health, the kit, the archive or a terminal in view, no line says where you are and the tree marks no garden as where you are", async () => {
     const pages: readonly OpenTab[] = [{ kind: "settings" }, { kind: "health" }, { kind: "kit" }, { kind: "archive" }, { kind: "terminal", tendy: MOSS }]
-    const said: (readonly (string | null)[])[] = []
+    const said: (readonly string[])[] = []
     for (const page of pages) {
       mountedOn({}, openingOf([page], page), { runs: [] })
-      const path = await waitFor(() => {
-        const found = frameOf().querySelector<HTMLElement>('nav[aria-label="Where you are"]')
-        expect(found).not.toBeNull()
-        return found!
-      })
-      const current = path.querySelector('[aria-current="page"]')?.textContent ?? null
+      await waitFor(() => expect(frameOf().querySelector('nav[aria-label="Gardens"]')).not.toBeNull())
+      await act(async () => {})
+      const path = frameOf().querySelector('nav[aria-label="Where you are"]')
       const gardenHere = frameOf().querySelector('nav[aria-label="Gardens"]')!.querySelector('[role="treeitem"][aria-current="page"]') !== null
-      said.push([path.querySelector("button") === null ? null : "a garden step", current, gardenHere ? "a garden here" : "no garden here"])
+      said.push([selected(), path === null ? "no path" : "a path", gardenHere ? "a garden here" : "no garden here"])
       cleanup()
     }
     expect(said).toEqual([
-      [null, "Settings", "no garden here"],
-      [null, "Health", "no garden here"],
-      [null, "The kit", "no garden here"],
-      [null, "Archive", "no garden here"],
-      [null, "Terminal · Moss", "no garden here"],
+      ["Settings", "no path", "no garden here"],
+      ["Health", "no path", "no garden here"],
+      ["The kit", "no path", "no garden here"],
+      ["Archive", "no path", "no garden here"],
+      ["Terminal · Moss", "no path", "no garden here"],
     ])
   })
 

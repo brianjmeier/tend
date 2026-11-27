@@ -6,21 +6,19 @@ import { cleanup, fireEvent, within } from "@testing-library/react"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act } from "../../../../../../packages/view/src/index"
-import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
 const at = (id: string) => TendyId.spelled(id)
 
-test("a Path steps from Home to the garden in view, each step pressed to go there", () => {
+test("a Path steps through the gardens around the one in view, from Home in, each pressed to go there, and leaves out the garden in view", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Path("Where you are")])', fixture(), at("t-quiet-heron"))
   const path = within(view.getByRole("navigation", { name: "Where you are" }))
   expect(path.getAllByRole("button").map((step) => [step.textContent, step.querySelector("svg")!.dataset.glyph])).toEqual([
     ["Home", "home"],
     ["Moss", "sprout"],
-    ["Rowan", "sprout"],
   ])
-  expect(path.getByRole("button", { name: "Rowan" }).getAttribute("aria-current")).toBe("page")
   fireEvent.click(path.getByRole("button", { name: "Moss" }))
   fireEvent.click(path.getByRole("button", { name: "Home" }))
   const moss: Act = { kind: "open", subject: { kind: "tendy", tendy: at("t-moss") } }
@@ -35,13 +33,11 @@ test("a Path marks each step's glyph in its Tendy's role colour, the colour its 
   const stepColour = (step: HTMLElement): string | null => colour(step.closest("[class*='[&_svg]:text-']"))
   const rowColour = (id: string): string | null => colour(view.container.querySelector(`[data-garden="${id}"] [class*="text-"]:has(svg)`))
   const home = data.tendies.find((one) => one.parent === null)!.id
-  expect(steps.map(stepColour)).toEqual([rowColour(home), rowColour("t-moss"), rowColour("t-quiet-heron")])
-  expect(new Set(steps.map(stepColour)).size).toBe(3)
+  expect(steps.map(stepColour)).toEqual([rowColour(home), rowColour("t-moss")])
+  expect(new Set(steps.map(stepColour)).size).toBe(2)
 })
 
-test("where the Shell is narrow a Path shows only where you are: the steps before it and their marks fold away", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Path("Where you are")])', fixture(), at("t-quiet-heron"))
-  const path = view.getByRole("navigation", { name: "Where you are" })
-  const folds = [...path.children].map((child) => child.className.includes("@max-[720px]/shell:hidden"))
-  expect(folds).toEqual([true, true, true, true, false])
+test("at Home nothing is around, so a Path is not drawn at all, for the eye or a screen reader", () => {
+  const { view } = drawnLive('root = Stack("stack", [Path("Where you are")])', fixture())
+  expect([view.queryByRole("navigation", { name: "Where you are", hidden: true }), view.container.textContent]).toEqual([null, ""])
 })

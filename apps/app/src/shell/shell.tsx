@@ -61,6 +61,7 @@ export type ShellProps = {
   readonly home: TendyId
   readonly boardOf: (tab: Subject) => Board | null
   readonly describedOf: (tab: Subject, listing: Listing) => ReactNode | null
+  readonly whereOf: (tab: Subject, listing: Listing) => ReactNode | null
   readonly presses: Presses
   readonly surfaces: Surfaces
   readonly settings: ReactNode
@@ -106,7 +107,12 @@ function Gone({ label, archived, onAct }: { readonly label: string; readonly arc
   )
 }
 
-function Panel({ shownTab, arranged, held, boardOf, describedOf, presses, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
+function Where({ where }: { readonly where: ReactNode | null }) {
+  if (where === null) return null
+  return <div className="flex-none px-6 pt-3">{where}</div>
+}
+
+function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presses, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
   const listing = useListing()
   const { tabs } = held
   const offers = useOffered()
@@ -151,6 +157,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, presses, surfac
   if (described !== null)
     return (
       <div role="tabpanel" aria-label={label} data-described="" className="relative flex min-h-0 flex-1 flex-col">
+        <Where where={whereOf(shownTab, listing)} />
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5">{described}</div>
       </div>
     )
@@ -159,6 +166,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, presses, surfac
     const board = tabs.workspace.tree === "hidden" && arranged === "grid" ? withoutTree(drawn) : drawn
     return (
       <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
+        <Where where={whereOf(shownTab, listing)} />
         <Surfacing.Provider value={surfaces}>
           <GardenBoard key={key} board={board} presses={presses} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} arranged={arranged} />
         </Surfacing.Provider>

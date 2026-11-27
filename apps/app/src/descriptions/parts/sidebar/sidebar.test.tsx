@@ -35,7 +35,7 @@ test("inside a Shell a Sidebar leaves it to the Shell's width at first: open whe
   expect(view.container.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("by width")
 })
 
-const SHELL_WITH_SIDE = 'root = Stack("stack", [Shell([Sidebar("Gardens", [Text("A row"), Open("Settings", "settings", "settings")]), Bar("top", [Path("Where you are")]), Text("Body")])])'
+const SHELL_WITH_SIDE = 'root = Stack("stack", [Shell([Sidebar("Gardens", [Text("A row"), Open("Settings", "settings", "settings")]), Bar("top", [Jump("Jump")]), Text("Body")])])'
 
 const sideIs = (container: HTMLElement): string | undefined => container.querySelector<HTMLElement>("[data-side]")!.dataset.side
 
@@ -43,7 +43,7 @@ test("inside a Shell a Sidebar's press that opens it sits at the start of the Sh
   const { view } = drawnLive(SHELL_WITH_SIDE, fixture())
   const top = view.container.querySelector<HTMLElement>("[data-shell-top]")!
   expect(within(top).getByRole("button", { name: "Gardens" })).toBeTruthy()
-  expect(top.querySelector("[data-shell-unfold]")!.compareDocumentPosition(within(top).getByRole("navigation", { name: "Where you are" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(top.querySelector("[data-shell-unfold]")!.compareDocumentPosition(within(top).getByRole("button", { name: /^Jump/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test("where the Shell is narrow an opened Sidebar is a sheet over the frame with a dim behind it, and the dim, Esc or a press inside it puts it away", () => {
