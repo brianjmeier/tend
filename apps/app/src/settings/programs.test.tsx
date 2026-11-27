@@ -14,7 +14,7 @@ import { TEST_VIEWER, UNSAID } from "../../test-support/picker"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { ScrollContext } from "../transcript/scroll"
-import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 import { SettingsPage } from "./settings-page"
 
 afterEach(cleanup)
@@ -98,9 +98,9 @@ const ROLES = [
   { value: RoleId.spelled("fixer"), label: "Fixer" },
 ]
 
-const opened = async (client: FakeClient, scroll: FakeScroll = fakeScroll()) => {
+const opened = async (client: FakeClient) => {
   const view = await act(async () =>
-    renderOnTheMac(<ScrollContext.Provider value={scroll}><TimersContext.Provider value={manualClock(0)}><SettingsPage first="home" client={client} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} /></TimersContext.Provider></ScrollContext.Provider>),
+    renderOnTheMac(<ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}><SettingsPage first="home" client={client} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} /></TimersContext.Provider></ScrollContext.Provider>),
   )
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
   return view

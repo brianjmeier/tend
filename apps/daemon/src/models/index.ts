@@ -449,15 +449,15 @@ export const models = (options: ModelsOptions): Models => {
     return doneAll({ scheduled: credentialWords(scheduled.credential), program: scheduled.program })
   }
 
-  const crossings = (garden: TendyId): readonly Crossing[] =>
-    maps(garden).flatMap((ladder) =>
-      ladder.kind !== "accounts" || ladder.applies.kind !== "roles"
-        ? []
-        : ladder.applies.roles.flatMap((role) => {
-        const why = crossingOfAccounts(ladder, fenceOf(role))
-        return why === null ? [] : [{ role, ladder: ladder.name, why }]
-      }),
-    )
+  const crossingsOf = (ladder: FallbackItem): readonly Crossing[] => {
+    if (ladder.kind !== "accounts" || ladder.applies.kind !== "roles") return []
+    return ladder.applies.roles.flatMap((role) => {
+      const why = crossingOfAccounts(ladder, fenceOf(role))
+      return why === null ? [] : [{ role, ladder: ladder.name, why }]
+    })
+  }
+
+  const crossings = (garden: TendyId): readonly Crossing[] => maps(garden).flatMap(crossingsOf)
 
   return {
     resolveSpawn,
