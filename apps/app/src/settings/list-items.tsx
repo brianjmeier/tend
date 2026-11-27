@@ -11,7 +11,7 @@ import { textOf } from "./machine-picks"
 import { Opener, useFocusBack } from "./focus-back"
 import { ItemEntry, NOTHING_FIXED, type ItemOffers } from "./item-entry"
 import { Note } from "./note"
-import { SourceMark } from "../kit/source-mark"
+import { Records } from "../kit/records"
 import { ROW } from "./row"
 
 export const titleOf = (item: Json, field: string): string => {
@@ -22,6 +22,8 @@ export const titleOf = (item: Json, field: string): string => {
 type Opened = { readonly kind: "closed" } | { readonly kind: "adding" } | { readonly kind: "editing"; readonly at: number }
 
 const CLOSED: Opened = { kind: "closed" }
+
+const NOTHING_LISTED = "Nothing is listed yet."
 
 export type ListItems = {
   readonly label: string
@@ -55,43 +57,38 @@ export function ListRows({ label, titledBy, starts, fields, offers, items, isOwn
   }
   return (
     <div ref={root} className="contents">
-      <div className={ROW}>
-        <span className="min-w-[180px] flex-1 break-words font-semibold">{label}</span>
-        {opened.kind === "adding" ? null : (
-          <Opener name="add">
-            <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
-              Add
-            </Press>
-          </Opener>
-        )}
-      </div>
-      <ul aria-label={label} className="m-0 list-none p-0">
-        {items.map((item, at) =>
-          opened.kind === "editing" && opened.at === at ? (
-            <li key={at} data-list-item="">
-              <ItemEntry label={titleOf(item.value, titledBy)} fields={fields} fixed={NOTHING_FIXED} start={item.value} offers={offers} onSave={(value) => saved(own.map((one, index) => (index === at ? value : one)))} onCancel={close} />
-            </li>
+      <Records
+        name={label}
+        head={
+          opened.kind === "adding" ? null : (
+            <Opener name="add">
+              <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
+                Add
+              </Press>
+            </Opener>
+          )
+        }
+        rows={items.map((item, at) => ({
+          key: String(at),
+          title: isOwn(item.from) ? (
+            <Opener name={`item:${at}`}>
+              <button type="button" className={cx("min-w-0 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-ui text-ink", FOCUS_RING)} onClick={() => setOpened({ kind: "editing", at })}>
+                {titleOf(item.value, titledBy)}
+              </button>
+            </Opener>
           ) : (
-            <li key={at} data-list-item="" className={cx(ROW, "pl-3")}>
-              {isOwn(item.from) ? (
-                <Opener name={`item:${at}`}>
-                  <button type="button" className={cx("min-w-0 flex-1 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-ui text-ink", FOCUS_RING)} onClick={() => setOpened({ kind: "editing", at })}>
-                    {titleOf(item.value, titledBy)}
-                  </button>
-                </Opener>
-              ) : (
-                <span className="min-w-0 flex-1 break-words">{titleOf(item.value, titledBy)}</span>
-              )}
-              <SourceMark from={words(item.from)} back={null} />
-              {isOwn(item.from) ? (
-                <Press kind="ghost" icon="trash" onClick={() => removed(own.filter((_, index) => index !== at))}>
-                  Remove
-                </Press>
-              ) : null}
-            </li>
+            titleOf(item.value, titledBy)
           ),
-        )}
-      </ul>
+          from: words(item.from),
+          ends: isOwn(item.from) ? (
+            <Press kind="ghost" icon="trash" onClick={() => removed(own.filter((_, index) => index !== at))}>
+              Remove
+            </Press>
+          ) : null,
+          open: opened.kind === "editing" && opened.at === at ? <ItemEntry label={titleOf(item.value, titledBy)} fields={fields} fixed={NOTHING_FIXED} start={item.value} offers={offers} onSave={(value) => saved(own.map((one, index) => (index === at ? value : one)))} onCancel={close} /> : null,
+        }))}
+        empty={NOTHING_LISTED}
+      />
       {opened.kind === "adding" ? <ItemEntry label={`New item for ${label}`} fields={fields} fixed={NOTHING_FIXED} start={starts} offers={offers} onSave={(value) => saved([...own, value])} onCancel={close} /> : null}
     </div>
   )
