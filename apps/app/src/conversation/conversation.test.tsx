@@ -55,7 +55,7 @@ const HOSTING: TendyHosting = {
   facts: [],
   limit: null,
   runsOn: { program: ProgramName.spelled("claude-code"), model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
-  programKind: "claude-code",
+  programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code" }],
   can: { steer: false, compact: true },
   commands: [],
   widgets: [],
@@ -916,7 +916,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisQueued…Take back"))
     cleanup()
-    const steers = talking(hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), model: null, effort: null }, can: { steer: true, compact: true } }), REED, fixture(), [], queued)
+    const steers = talking(hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), model: null, effort: null }, programs: [{ name: ProgramName.spelled("pi"), kind: "pi" }], can: { steer: true, compact: true } }), REED, fixture(), [], queued)
     await waitFor(() => expect(callsOf(steers.client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisQueued…Steer nowTake back"))
   })
@@ -1258,21 +1258,38 @@ describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted t
   })
 })
 
-describe("the conversation draws the mark of the program its Tendy runs on, from the kind its hosting says", () => {
-  const ON_PI: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: null, effort: null }, programKind: "pi" }
+describe("the conversation draws each program's mark from the kinds its hosting lists for the garden's programs", () => {
+  const KEPT = [
+    { name: ProgramName.spelled("old-claude"), kind: "claude-code" },
+    { name: ProgramName.spelled("work-pi"), kind: "pi" },
+  ]
   const on = (program: string) => ({ program: ProgramName.spelled(program), model: null, effort: null })
+  const ON_PI: TendyHosting = { ...HOSTING, runsOn: on("work-pi"), programs: KEPT }
+  const BACK_ON_CLAUDE: TendyHosting = { ...HOSTING, runsOn: on("old-claude"), programs: KEPT }
+  const switchMarks = async (): Promise<readonly string[]> => {
+    await waitFor(() => expect(document.querySelectorAll("[data-switch-routes] [data-route-said]").length).toBe(2))
+    return [...document.querySelectorAll("[data-switch-routes] [data-route-said]")].map(markBeside)
+  }
 
-  test("the route press draws the mark of the hosting's kind before the program's name and is still read by it, and opening the conversation asks for no picks", async () => {
+  test("the route press draws the mark of the kind the hosting lists for its program, before the program's name, and is still read by it; opening the conversation asks for no picks", async () => {
     const { client } = talking(hostingScript(ON_PI), REED, fixture(), [])
     const press = await body().findByRole("button", { name: /^Runs on: work-pi/ })
     await waitFor(() => expect(markBeside(press)).toBe(markOf("pi")))
     expect(client.calls.filter((call) => call.name === "tendies.picks")).toEqual([])
   })
 
-  test("a switch in the transcript draws the mark on the side naming the program the Tendy runs on now, and the plain glyph on a side naming another", async () => {
-    talking(hostingScript(ON_PI), REED, fixture(), [{ kind: "switched", from: on("old-claude"), to: on("work-pi"), caveats: [] }])
-    await waitFor(() => expect(document.querySelector("[data-switch-routes]")).not.toBeNull())
-    await waitFor(() => expect([...document.querySelectorAll("[data-switch-routes] [data-route-said]")].map(markBeside)).toEqual([PLAIN, markOf("pi")]))
-    expect(document.querySelector("[data-switch-routes]")?.textContent).toContain("old-claude")
+  test("both sides of a switch between two kept programs carry their own marks, the same before and after the Tendy moves back", async () => {
+    const switched: TranscriptRow = { kind: "switched", from: on("old-claude"), to: on("work-pi"), caveats: [] }
+    talking(hostingScript(ON_PI), REED, fixture(), [switched])
+    await waitFor(async () => expect(await switchMarks()).toEqual([markOf("claude-code"), markOf("pi")]))
+    cleanup()
+    talking(hostingScript(BACK_ON_CLAUDE), REED, fixture(), [switched])
+    await waitFor(async () => expect(await switchMarks()).toEqual([markOf("claude-code"), markOf("pi")]))
+  })
+
+  test("a side naming a program the garden no longer keeps draws the plain glyph beside its name", async () => {
+    talking(hostingScript(ON_PI), REED, fixture(), [{ kind: "switched", from: on("gone-codex"), to: on("work-pi"), caveats: [] }])
+    await waitFor(async () => expect(await switchMarks()).toEqual([PLAIN, markOf("pi")]))
+    expect(document.querySelector("[data-switch-routes]")?.textContent).toContain("gone-codex")
   })
 })
