@@ -51,16 +51,16 @@ test("the list is named Safety, and with nothing refused it is an empty list, so
   expect(listed(g, g.home)).toEqual({ from: "Safety", items: [] })
 })
 
-test("a garden lists only the refusals of the Tendies in its own tree, and Home lists them all", async () => {
+test("a garden lists only the refusals of the Tendies in its own tree and none where nothing in it was refused, and Home lists them all", async () => {
   const g = planted()
-  const [lead, apart] = [g.wear("builder"), g.wear("builder")]
+  const [lead, apart, quiet] = [g.wear("builder"), g.wear("builder"), g.wear("builder")]
   await g.own(idOf(lead), { kind: "command", line: "make deploy", cwd: "/repo" })
   await g.own(idOf(apart), { kind: "command", line: "make deploy now", cwd: "/repo" })
-  for (const tend of [lead, apart]) {
+  for (const tend of [lead, apart, quiet]) {
     await tend.propose({ kind: "add", region: { id: "safety", title: "Safety", area: { column: 1, row: 9, columns: 12, rows: 1 }, component: "bound-list", source: { name: "safety-rules.refused", params: {} } } })
     g.lock(idOf(tend))
   }
   await g.advance(MINUTE)
   const calls = (tendy: TendyId): readonly (string | null)[] => rowsOn(g, tendy).map((row) => row.address)
-  expect([calls(g.home), calls(idOf(lead)), calls(idOf(apart))]).toEqual([["make deploy now", "make deploy"], ["make deploy"], ["make deploy now"]])
+  expect([calls(g.home), calls(idOf(lead)), calls(idOf(apart)), listed(g, idOf(quiet))]).toEqual([["make deploy now", "make deploy"], ["make deploy"], ["make deploy now"], { from: "Safety", kind: "not here" }])
 })
