@@ -83,7 +83,7 @@ const DRAWING = (component: string): string => component.replace('component: "dr
 type Ran = { readonly code: number; readonly said: string }
 
 type State =
-  | { readonly kind: "loaded"; readonly notes: readonly string[]; readonly toolkits: readonly string[]; readonly roles: readonly string[] }
+  | { readonly kind: "loaded"; readonly notes: readonly string[]; readonly refused: readonly { readonly name: string; readonly why: string }[]; readonly toolkits: readonly string[]; readonly roles: readonly string[] }
   | { readonly kind: "refused"; readonly why: string }
   | { readonly kind: "reading"; readonly words: string }
 
@@ -250,7 +250,7 @@ const told = async (root: string): Promise<Seen> => {
     const keeperBoard = doneWith<string>(await asked("board.component", { tendy: await nameOf(keeper) }), "component")
     await writeFile(`${here.folder}/toolkits/kept/index.ts`, KEPT(DRAWING(component)))
     const mangledTyped = await shell(here.typeCheck, root)
-    const mangled = await whereOnce((seen) => seen.state.kind === "refused")
+    const mangled = await whereOnce((seen) => seen.state.kind === "loaded" && seen.state.refused.length > 0)
 
     const words = `${here.examples.folder}/toolkits/greeting/words.ts`
     await appendFile(words, '\nexport const broken: number = "one"\n')
@@ -302,7 +302,7 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
 
   test("a saved file that still names the Tendy that wrote it is answered by name, and once it is generalised the folder is loaded with nothing named", () => {
     expect(seen.leaked.namesThisGarden).toEqual([{ file: "toolkits/lamp/index.ts", words: [seen.saverName] }])
-    expect([seen.saved.state, seen.saved.namesThisGarden]).toEqual([{ kind: "loaded", notes: [], toolkits: ["Lamp"], roles: [] }, []])
+    expect([seen.saved.state, seen.saved.namesThisGarden]).toEqual([{ kind: "loaded", notes: [], refused: [], toolkits: ["Lamp"], roles: [] }, []])
   })
 
   test("run as given, the type-check line passes and the test line passes the toolkit's test in a fake garden", () => {
@@ -325,13 +325,13 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
     expect(seen.locked).toEqual({ kind: "changed" })
     expect(seen.component).toContain('{ id: "notes", title: "Kept notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: {"drawing":"notes"} } },')
     expect(seen.keptTyped).toEqual({ code: 0, said: "" })
-    expect(seen.keptLoaded.state).toEqual({ kind: "loaded", notes: [], toolkits: ["Kept", "Lamp"], roles: ["keeper"] })
+    expect(seen.keptLoaded.state).toEqual({ kind: "loaded", notes: [], refused: [], toolkits: ["Kept", "Lamp"], roles: ["keeper"] })
     expect(seen.keeperBoard).toBe(seen.component)
   })
 
-  test("the same text with a component Tend does not draw still type-checks, and turns the folder refused in words that name the region and the components there are", () => {
+  test("the same text with a component Tend does not draw still type-checks, and turns that toolkit refused in words that name the region and the components there are, while its last good version runs on", () => {
     expect(seen.mangledTyped).toEqual({ code: 0, said: "" })
-    expect(seen.mangled.state).toEqual({ kind: "refused", why: `${seen.own}/toolkits/kept/index.ts: the component kept.desk is no board: Region "notes": "drawing" is not a component. The components are: always-running, bound-list, canvas, conversation, drawn, gardens, holds, needs-you, tendies, tendies-started, tendy-header.` })
+    expect(seen.mangled.state).toEqual({ kind: "loaded", notes: [], refused: [{ name: "toolkits/kept", why: 'the component kept.desk is no board: Region "notes": "drawing" is not a component. The components are: always-running, bound-list, canvas, conversation, drawn, gardens, holds, needs-you, tendies, tendies-started, tendy-header; the last version that loaded runs until this one does' }], toolkits: ["Kept", "Lamp"], roles: ["keeper"] })
   })
 
   test("an example broken in the code folder, and one dropped from it, turn the examples' type-check red", () => {

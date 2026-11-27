@@ -104,7 +104,7 @@ const told = async (root: string): Promise<Seen> => {
     const token = await readFile(tokenFile, "utf8")
     const called = await send("POST", "/v1/rpc/tools.call", token, { call: "lamp.lit", input: {} })
     await writeFile(`${own}/roles/older.ts`, OLDER)
-    const yoursRefused = await yoursOnceIt((read) => kindOf(read) === "refused")
+    const yoursRefused = await yoursOnceIt((read) => kindOf(read) === "current" && (read as { readonly refused: readonly unknown[] }).refused.length > 0)
     await send("POST", "/v1/rpc/settings.writeHere", app, { id: "code.own", path: [], value: null })
     const cleared = await rolesOnceThey((ids) => !ids.includes("lighter"))
     const yoursCleared = await yours()
@@ -148,8 +148,8 @@ describe("the tracer: the daemon is told where your folder is", () => {
     expect([seen.yoursBefore, seen.yoursAfter, seen.yoursCleared]).toEqual([{ kind: "unnamed", from: "here" }, { kind: "current", from: "here", notes: [], refused: [], folder: `${root}/own`, roles: ["lighter"], toolkits: ["Lamp"] }, { kind: "unnamed", from: "here" }])
   })
 
-  test("a file written for an older Tend, lacking a field every role has, refuses your folder in words naming the file and the field; what ran from it and the shipped folder still runs", () => {
-    const refused = seen.yoursRefused as { readonly kind: string; readonly why: string; readonly roles: readonly string[]; readonly toolkits: readonly string[]; readonly shipped: { readonly roles: readonly string[] } }
-    expect([refused.kind, refused.why, refused.roles, refused.toolkits, refused.shipped.roles.includes("builder")]).toEqual(["refused", `${root}/own/roles/older.ts: role "older": carries must be a list of the toolkits the role carries whole: [] when it carries none`, ["lighter"], ["Lamp"], true])
+  test("a file written for an older Tend, lacking a field every role has, is refused by name in words naming the field; the rest of your folder and the shipped folder still run", () => {
+    const refused = seen.yoursRefused as { readonly kind: string; readonly refused: readonly { readonly name: string; readonly why: string }[]; readonly roles: readonly string[]; readonly toolkits: readonly string[] }
+    expect([refused.kind, refused.refused, refused.roles, refused.toolkits]).toEqual(["current", [{ name: "roles/older.ts", why: 'role "older": carries must be a list of the toolkits the role carries whole: [] when it carries none' }], ["lighter"], ["Lamp"]])
   })
 })
