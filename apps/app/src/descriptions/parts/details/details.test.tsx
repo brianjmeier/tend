@@ -1,0 +1,30 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { fixture } from "../../../../../../packages/view/src/fake"
+import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+const MOSS = TendyId.spelled("t-moss")
+
+test("Details says the garden's own Tendy in a line: its state, how long it has grown and how many grow inside it, then the line it last said", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Details("About moss")])', fixture(), MOSS)
+  const details = within(view.getByRole("region", { name: "About moss" }))
+  expect(details.getByText(/^Working · .+ · 5 Tendies$/)).toBeTruthy()
+  expect(details.getByText("Slice 3 is up; the rounding cap waits on you.")).toBeTruthy()
+})
+
+test("a Tendy gone silent says how long, and not how long it has grown", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Details("About fern")])', fixture(), TendyId.spelled("t-fern"))
+  expect(within(view.getByRole("region", { name: "About fern" })).getByText("Silent 18 min · 1 Tendy")).toBeTruthy()
+})
+
+test("Open terminal opens the Tendy's terminal", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Details("About moss")])', fixture(), MOSS)
+  fireEvent.click(view.getByRole("button", { name: "Open terminal" }))
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "terminal", tendy: MOSS } }])
+})

@@ -58,6 +58,9 @@ import { DrawnTendy } from "./parts/tendy/tendy"
 import { DrawnJump } from "./parts/jump/jump"
 import { DrawnNext } from "./parts/next/next"
 import { DrawnOut } from "./parts/out/out"
+import { DrawnDetails } from "./parts/details/details"
+import { DrawnHolds } from "./parts/holds/holds"
+import { DrawnRunning } from "./parts/running/running"
 import { DrawnTheme } from "./parts/theme/theme"
 import { DrawnOpen } from "./parts/open/open"
 import { DrawnOutlet } from "./parts/outlet/outlet"
@@ -170,6 +173,9 @@ const DRAWINGS = {
   Strips: DrawnStrips,
   Asks: DrawnAsks,
   Out: DrawnOut,
+  Details: DrawnDetails,
+  Holds: DrawnHolds,
+  Running: DrawnRunning,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })

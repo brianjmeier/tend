@@ -140,6 +140,8 @@ export type TendyHeaderView = {
   readonly said: string
 }
 
+export type DetailsView = { readonly tendy: TendyId; readonly state: string; readonly said: string }
+
 export type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly palette: Palette; readonly garden: string }
 
 export type AskOptionView = { readonly key: string; readonly label: string; readonly consequence: string; readonly lean: boolean }
