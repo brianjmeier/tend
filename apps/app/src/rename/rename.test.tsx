@@ -51,17 +51,16 @@ describe("the Rename Tendy dialog", () => {
     expect(sent).toEqual(["moss two"])
   })
 
-  test("an unchanged name sends nothing and closes; an empty one sends nothing and cannot be saved", async () => {
+  test("an unchanged name sends nothing and closes; an empty one is sent, so the daemon's words say why it is refused", async () => {
     const unchanged = dialogWith({ kind: "renamed" })
     await unchanged.entered()
     expect([unchanged.sent, unchanged.closed]).toEqual([[], ["close"]])
     cleanup()
 
-    const empty = dialogWith({ kind: "renamed" })
+    const empty = dialogWith({ kind: "refused", why: "A name cannot be empty: type the name moss should go by." })
     empty.typed("   ")
-    await empty.entered()
-    expect((within(empty.dialog()).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true)
-    expect([empty.sent, empty.closed]).toEqual([[], []])
+    await act(async () => fireEvent.click(within(empty.dialog()).getByRole("button", { name: "Save" })))
+    expect([empty.sent, empty.closed, within(empty.dialog()).getByRole("alert").textContent]).toEqual([[""], [], "A name cannot be empty: type the name moss should go by."])
   })
 
   test("a refused rename stays open, says why, keeps what was typed, and may be sent again", async () => {

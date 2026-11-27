@@ -47,6 +47,7 @@ import { Acting } from "./acting"
 import { DrawnPieces, PressCard } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 import { PageFrame } from "./page-frame"
+import { printedFor } from "../shell/keys"
 
 const useAct = () => useContext(Acting)
 
@@ -285,7 +286,7 @@ const offeredOnly = <T,>(offered: boolean, items: readonly T[]): readonly T[] =>
 
 const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], offers: Offered): readonly MenuEntry[] => {
   const terminal: readonly MenuItem[] = offeredOnly(offers.openTerminals, [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }])
-  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies, [{ kind: "item", label: "Rename", onSelect: () => void act({ kind: "rename", tendy: row.id }) }])
+  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies, [{ kind: "verb", label: "Rename", icon: "pencil", keys: printedFor("rename"), enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id }) }])
   const moves: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
     {
       kind: "choice",

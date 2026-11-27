@@ -24,7 +24,7 @@ export function RenameTendyDialog({
   useEffect(() => box.current?.select(), [])
   const save = async () => {
     const next = value.trim()
-    if (busy || next.length === 0) return
+    if (busy) return
     if (next === name) return onClose()
     setBusy(true)
     setRefusal(null)
@@ -86,7 +86,7 @@ export function RenameTendyDialog({
             <Icon name="x" size={14} />
             Cancel
           </button>
-          <button type="submit" aria-busy={busy || undefined} disabled={busy || value.trim().length === 0} className={pressClass("primary")}>
+          <button type="submit" aria-busy={busy || undefined} disabled={busy} className={pressClass("primary")}>
             <Icon name="check" size={14} />
             Save
           </button>

@@ -439,8 +439,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const tendy = tendyHere(target)
     if (order.kind === "composer") return tendy === null ? undefined : runInBox(tendy, order.command)
     if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
+    const renaming = tendy ?? board?.of ?? null
+    if (order.kind === "rename") return renaming === null ? undefined : void onAct({ kind: "rename", tendy: renaming })
     if (tendy === null) return
-    if (order.kind === "rename") return void onAct({ kind: "rename", tendy })
     if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
   }
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })

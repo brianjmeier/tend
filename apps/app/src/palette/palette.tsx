@@ -13,7 +13,7 @@ export type Opens = "here" | "beside"
 
 export const SHELL_SECTION = "Shell"
 
-const OFFERED: ReadonlySet<ShellCommand["kind"]> = new Set(["tree", "split", "close-tab", "tab", "history", "settings", "reload", "composer", "talk", "start", "kit", "sidebar", "next", "out"])
+const OFFERED: ReadonlySet<ShellCommand["kind"]> = new Set(["tree", "split", "close-tab", "tab", "history", "settings", "reload", "composer", "talk", "start", "kit", "sidebar", "next", "out", "rename"])
 
 const ACTIONS_ONLY = ">"
 
@@ -32,7 +32,7 @@ export const shellRows = (query: string): readonly CommandRow[] => {
   })
 }
 
-const COMMAND_ICON: Readonly<Partial<Record<ShellCommand["kind"], IconName>>> = { tree: "tree", settings: "settings", reload: "retry", "close-tab": "x" }
+const COMMAND_ICON: Readonly<Partial<Record<ShellCommand["kind"], IconName>>> = { tree: "tree", settings: "settings", reload: "retry", "close-tab": "x", rename: "pencil" }
 
 const commandIcon = (command: ShellCommand): IconName => {
   if (command.kind === "split") return command.edge === "right" ? "split_right" : "split_down"

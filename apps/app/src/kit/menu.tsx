@@ -94,7 +94,11 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
           return (
             <BaseMenu.Item key={index} title={item.label} disabled={!item.enabled} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
-              {item.keys === null ? null : <Kbd>{item.keys}</Kbd>}
+              {item.keys === null ? null : (
+                <span aria-hidden="true" className="touch:hidden">
+                  <Kbd>{item.keys}</Kbd>
+                </span>
+              )}
               <Icon name={item.icon} size={13} />
             </BaseMenu.Item>
           )

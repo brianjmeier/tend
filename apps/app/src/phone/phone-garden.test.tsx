@@ -91,6 +91,14 @@ const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`
 const settled = () => act(async () => frame())
 
 describe("the garden through the phone's door", () => {
+  test("the phone may not rename, so a garden's head offers no Rename there, and R opens nothing", async () => {
+    mountedAs({ ...ON_A_PHONE, data: templated(fixture()), opening: openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }) })
+    const head = await waitFor(() => document.querySelector<HTMLElement>("[data-shell-body] header")!)
+    await settled()
+    await act(async () => void fireEvent.keyDown(document.querySelector<HTMLElement>("[data-shell-body]")!, { key: "r" }))
+    expect([within(head).queryByRole("button", { name: "Rename" }) === null, body().queryByRole("dialog", { name: "Rename Tendy" }) === null]).toEqual([true, true])
+  })
+
   test("a toast sits in the frame just above its foot bar, inside the phone's safe edges", async () => {
     const SHIP = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
     mountedAs({ ...ON_A_PHONE, data: { ...fixture(), descriptions: [{ tendy: MOSS, text: SHIP, kit: KIT_VERSION }] }, script: { ...PHONE_SCRIPT, "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not here any more." } }) } })
