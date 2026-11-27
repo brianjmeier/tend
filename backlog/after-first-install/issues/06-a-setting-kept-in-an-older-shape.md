@@ -1,0 +1,18 @@
+ID: AFTER-06
+Status: needs-triage
+Type: task
+Created: 2026-11-27
+Blocked by: SAFE-02
+Spec: [After the first install](../spec.md)
+
+# A setting kept in an older shape is read in one declared place
+
+**Why**: Two toolkits now read an old kept shape by hand: Safety decisions with a bare end time (FD-R34) and, once SAFE-02 is built, Safety rules kept as one object. A `reads` step on a setting's declaration was refused while only one needed it.
+
+**What**: When SAFE-02 lands, decide whether the two hand-written reads justify one declared step, and build it only then.
+
+**How it is proved**: Both old shapes read through the same declared step, or a line here saying why not.
+
+**Ref**: `toolkits/safety-rules/decisions.ts` (`untilOf`), `packages/tend/src/declare.ts` (`SettingDecl`).
+
+## Comments

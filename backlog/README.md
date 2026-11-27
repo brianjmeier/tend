@@ -25,6 +25,67 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 | [BNC-10 — "Say…" on a Tendy's line sends your typed line without opening its transcript](board-not-chat/issues/10-say-on-a-tendys-line-sends-your-typed-line.md) | task | ready-for-human |
 | [BNC-11 — The finish line: 45 minutes away, every question answered from the board](board-not-chat/issues/11-the-finish-line.md) | task | ready-for-human |
 
+## Parked until the first install is tested — 27 November 2026
+
+Brian asked for the bare minimum so testing can start (FD-R38 to FD-R40 in [decisions-2026-11-23.md](decisions-2026-11-23.md)). Only the frame's top and foot fix and PLUG-01 stayed in front of the install. Everything below was planned or picked that day and is parked, not dropped; why and what gates it: [after-first-install/spec.md](after-first-install/spec.md).
+
+The render layer, slices 4 to 11. The plan: [render-layer/spec.md](render-layer/spec.md). Slices 0 to 3 are joined.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [RENDER-04 — Test gardens carry a description, and `shipped/` holds the frame](render-layer/issues/04-fixtures-carry-descriptions.md) | task | ready-for-agent |
+| [RENDER-05 — Health, the archive, Start a Tendy and Settings are shipped descriptions](render-layer/issues/05-shipped-screens.md) | task | ready-for-agent |
+| [RENDER-06 — The Outlet only places: the old garden layout code is deleted](render-layer/issues/06-the-outlet-only-places.md) | task | ready-for-agent |
+| [RENDER-07 — Folders say what they are, and the gate's carried list is empty](render-layer/issues/07-names-and-pass-throughs.md) | task | ready-for-agent |
+| [RENDER-08 — Dialogs and whole-page states are shipped descriptions](render-layer/issues/08-dialogs-and-whole-page-states.md) | task | needs-triage |
+| [RENDER-09 — Keys move between stops that parts register, with no DOM query](render-layer/issues/09-keys-move-between-stops.md) | task | needs-triage |
+| [RENDER-10 — The overlay window and the phone's pairing screens are shipped descriptions](render-layer/issues/10-overlay-and-phone-pairing.md) | task | needs-triage |
+| [RENDER-11 — Home is the root garden inside the app, resolved once](render-layer/issues/11-home-is-the-root-garden-in-the-app.md) | task | needs-triage |
+
+Safety and Databases gaps. What the old app had and the new lacks: [safety-databases/gaps.md](safety-databases/gaps.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [SAFE-01 — A Safety outage shows in Health](safety-databases/issues/01-an-outage-shows-in-health.md) | task | ready-for-agent |
+| [SAFE-02 — Safety rules are rows that add up](safety-databases/issues/02-safety-rules-as-rows-that-add-up.md) | task | ready-for-agent |
+| [SAFE-03 — Home lists the calls Safety refused](safety-databases/issues/03-the-list-of-refused-calls.md) | task | ready-for-agent |
+| [SAFE-04 — The list of refused calls is empty after a daemon restart, and once missed a refusal](safety-databases/issues/04-refused-calls-survive-a-restart.md) | bug | needs-triage |
+| [SAFE-05 — Keep on a held database stops its idle take-back](safety-databases/issues/05-keep-on-a-held-database.md) | task | ready-for-agent |
+| [SAFE-06 — The Databases region says how many it holds; disk and memory need new reads](safety-databases/issues/06-databases-figures.md) | task | needs-triage |
+
+Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins/plan.md](toolkit-plugins/plan.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [PLUG-01 — Your folder refuses the one broken toolkit, not all of them](toolkit-plugins/issues/01-a-folder-refuses-one-toolkit.md) | task | in-progress |
+| [PLUG-02 — The SDK has an ordered interface number a toolkit can name](toolkit-plugins/issues/02-an-ordered-sdk-interface-number.md) | task | ready-for-agent |
+| [PLUG-03 — An id that arrives twice refuses the newcomer, naming both](toolkit-plugins/issues/03-an-id-that-arrives-twice.md) | task | ready-for-agent |
+| [PLUG-04 — `saving.where` and Settings say where each toolkit came from and whether it still matches](toolkit-plugins/issues/04-where-a-toolkit-came-from.md) | task | ready-for-agent |
+| [PLUG-05 — A plugin has a manifest, and your folder a lock file](toolkit-plugins/issues/05-the-manifest-and-the-lock.md) | task | ready-for-agent |
+| [PLUG-06 — Install a plugin from a git address, on your press](toolkit-plugins/issues/06-install-a-plugin.md) | task | ready-for-agent |
+| [PLUG-07 — Update and remove a plugin](toolkit-plugins/issues/07-update-and-remove-a-plugin.md) | task | ready-for-agent |
+| [PLUG-08 — Saving a way of working can end by writing its `plugin.json`](toolkit-plugins/issues/08-publish-a-plugin.md) | task | needs-triage |
+
+What is left of the frame.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [FRAME-10 — The sidebar's tree leaves a larger gap between Home and the first garden](kit-frame/issues/10-the-sidebar-tree-gap.md) | task | needs-triage |
+| [FRAME-11 — The frame names Jump once](kit-frame/issues/11-jump-named-once-in-the-frame.md) | task | needs-triage |
+| [FRAME-12 — The Theme press in the phone's sheet is offered and refused](kit-frame/issues/12-the-theme-press-in-the-phones-sheet.md) | task | needs-info |
+| [FRAME-13 — A kanban by workflow steps, as a kit part beside the kanban by state](kit-frame/issues/13-a-kanban-by-workflow-steps.md) | task | needs-triage |
+
+What follows the install.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [AFTER-01 — A build for a real phone, signed with your Apple team](after-first-install/issues/01-a-build-for-a-real-phone.md) | task | ready-for-human |
+| [AFTER-02 — The acceptance test: his real pull requests, projects and tickets loaded into Tendies](after-first-install/issues/02-the-acceptance-test-with-real-pull-requests.md) | task | needs-info |
+| [AFTER-03 — The Tendy he plans with forks its own session into one builder per ticket](after-first-install/issues/03-the-planner-forks-one-builder-per-ticket.md) | task | needs-triage |
+| [AFTER-04 — A fresh review of everything that went to main for the first install](after-first-install/issues/04-a-review-of-the-whole-join.md) | task | needs-triage |
+| [AFTER-05 — Remove the worktrees and branches this push left behind](after-first-install/issues/05-worktrees-and-parked-branches.md) | task | ready-for-agent |
+| [AFTER-06 — A setting kept in an older shape is read in one declared place](after-first-install/issues/06-a-setting-kept-in-an-older-shape.md) | task | needs-triage |
+
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
 Tend's own concepts; contexts, their actions, their views and one person's
@@ -1365,7 +1426,7 @@ Tend and its stations move to Rust. Charter and plan: [rust-rewrite/README.md](r
 
 ## Sharing toolkits as plugins
 
-Asked on 27 November 2026, to be built after the redesign is installed and on Brian's word. A plugin is a folder laid out like a person's own, with a manifest; installing copies it into the one named folder and records where it came from. The plan, with what Tend must gain first and six rulings it needs: [toolkit-plugins/plan.md](toolkit-plugins/plan.md). The facts under it, with file and line: [toolkit-plugins/map.md](toolkit-plugins/map.md). No tickets yet.
+Asked on 27 November 2026, to be built after the redesign is installed and on Brian's word. A plugin is a folder laid out like a person's own, with a manifest; installing copies it into the one named folder and records where it came from. The plan, with what Tend must gain first and the six rulings he gave: [toolkit-plugins/plan.md](toolkit-plugins/plan.md). The facts under it, with file and line: [toolkit-plugins/map.md](toolkit-plugins/map.md). Tickets PLUG-01 to PLUG-08 are listed under "Parked until the first install is tested".
 
 ## Your own toolkits
 
