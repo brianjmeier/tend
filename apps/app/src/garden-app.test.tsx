@@ -1627,7 +1627,7 @@ describe("a question from a Tendy you are not looking at", () => {
     await show({ ...fixture(), waiting: [], asks: [] })
     await show(refused(fixture()))
     const said = notices().map((notice) => notice.textContent ?? "")
-    await act(async () => void fireEvent.click(within(document.querySelector("[data-shell-top]") as HTMLElement).getByRole("button", { name: "Tend" })))
+    await act(async () => void fireEvent.click(within(document.querySelector("[data-shell-foot]") as HTMLElement).getByRole("button", { name: "Tend" })))
     expect([said.length, said[0]?.includes('Safety refused "make deploy-docs"'), selected()]).toEqual([1, true, "Poppy"])
   })
 
@@ -2024,7 +2024,7 @@ describe("the frame round the gardens", () => {
   })
 
   test("a Tendy part in a Tendy's description seats no talk, no Stop and no Theme, and S still opens the frame's own talk", async () => {
-    const seating = 'root = Stack("stack", [Tendy("on", "on"), Theme()])'
+    const seating = 'root = Stack("stack", [Tendy("on", "on", []), Theme()])'
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: seating, kit: 1 }] }], script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
     const main = within(frameOf()).getByRole("main")
@@ -2395,7 +2395,7 @@ describe("Tend goes to the next thing that needs you", () => {
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const gardenOf = () => frameOf().querySelector("[data-shell-body]") as HTMLElement
   const tree = () => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
-  const next = () => within(frameOf().querySelector("[data-shell-top]") as HTMLElement).getByRole("button", { name: "Tend" })
+  const next = () => within(frameOf().querySelector("[data-shell-foot]") as HTMLElement).getByRole("button", { name: "Tend" })
   const dialog = () => body().queryByRole("dialog", { name: "Tend" })
   const PLOTS = lines('root = Stack("stack", [moss])', 'moss = Plot("t-moss", [])')
   const stepped = async (name: string) => fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name }))

@@ -7,9 +7,21 @@ import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegi
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Send } from "./acts"
 
-export type InView = { readonly kind: "garden" } | { readonly kind: "page"; readonly page: Subject["kind"] }
+export type InView = { readonly kind: "garden" } | { readonly kind: "terminal"; readonly tendy: TendyId } | { readonly kind: "page"; readonly page: Subject["kind"] }
 
 export const GARDEN_IN_VIEW: InView = { kind: "garden" }
+
+export const inViewOf = (shown: Subject, garden: boolean): InView => {
+  if (garden) return GARDEN_IN_VIEW
+  if (shown.kind === "terminal") return { kind: "terminal", tendy: shown.tendy }
+  return { kind: "page", page: shown.kind }
+}
+
+export const footOf = ({ inView, here }: Moment): TendyId | null => {
+  if (inView.kind === "garden") return here
+  if (inView.kind === "terminal") return inView.tendy
+  return null
+}
 
 export type Moment = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly inView: InView }
 

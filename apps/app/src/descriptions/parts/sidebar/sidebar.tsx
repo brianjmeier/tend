@@ -3,7 +3,9 @@ import { createPortal } from "react-dom"
 
 import { placedIn } from "../../../../../../packages/kit/src/index"
 import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar"
+import { Jump } from "../../../../../../packages/kit/src/parts/jump/jump"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
+import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark"
 import { cx } from "../../../kit/icons"
 import { useFrame, type Side } from "../../frame-state"
 import { drawn, Nothing } from "../drawing"
@@ -18,7 +20,20 @@ const NAV_AT: Readonly<Record<Side, string>> = { "by width": "@max-[720px]/shell
 
 const FOLDED_AT: Readonly<Record<Side, string>> = { "by width": "hidden @max-[720px]/shell:flex", turned: "@max-[720px]/shell:hidden" }
 
-const isBar = (child: unknown): boolean => placedIn(child)?.part === Bar.name
+const isA =
+  (name: string) =>
+  (child: unknown): boolean =>
+    placedIn(child)?.part === name
+
+const isBar = isA(Bar.name)
+
+const isMark = isA(Wordmark.name)
+
+const isJump = isA(Jump.name)
+
+const inTheColumn = (child: unknown): boolean => !isBar(child) && !isMark(child) && !isJump(child)
+
+const JUMP_ROW = "flex min-w-0 flex-none flex-col [&_button]:w-full [&_button>span:nth-child(2)]:flex-1"
 
 const goes = (event: MouseEvent<HTMLElement>): boolean => {
   const target = event.target as Element
@@ -46,16 +61,20 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       {shown === "turned" ? <div data-side-dim="" aria-hidden="true" className="absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={away} /> : null}
       <nav
         aria-label={props.name}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 py-2 pl-2.5 pr-2", "text-ink", NAV_AT[shown])}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-2.5 pr-2", "text-ink", NAV_AT[shown])}
         onKeyDown={onKeyDown}
         onClick={(event) => {
           if (shown === "turned" && goes(event)) away()
         }}
       >
-        <div data-side-hide="" className="flex justify-end">
-          <PressButton look="ghost" glyph="tree" word={HIDE} onPress={turnSide} />
+        <div data-side-head="" className="flex h-[46px] min-w-0 flex-none items-center justify-between gap-2">
+          <div className="min-w-0">{held(props.children.filter(isMark))}</div>
+          <div data-side-hide="" className="flex flex-none">
+            <PressButton look="ghost" glyph="tree" word={HIDE} onPress={turnSide} />
+          </div>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">{held(props.children.filter((child) => !isBar(child))) ?? <Nothing />}</div>
+        {props.children.some(isJump) ? <div data-side-jump="" className={JUMP_ROW}>{held(props.children.filter(isJump))}</div> : null}
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">{held(props.children.filter(inTheColumn)) ?? <Nothing />}</div>
         <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2", "border-line")}>
           {held(props.children.filter(isBar))}
         </div>

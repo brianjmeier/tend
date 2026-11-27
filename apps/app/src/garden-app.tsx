@@ -17,7 +17,7 @@ import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
 import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
-import { GARDEN_IN_VIEW, type InView, type Moment } from "./descriptions/live"
+import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import type { Seats } from "./descriptions/seats"
 import { Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
@@ -250,7 +250,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
   const board = boardFor(tabs.tabs.active)
   const onScreen = board === null ? home.id : board.of
-  const inView: InView = board === null ? { kind: "page", page: tabs.tabs.active.kind } : GARDEN_IN_VIEW
+  const inView: InView = inViewOf(tabs.tabs.active, board !== null)
+  const foot = footOf({ data, now, here: onScreen, inView })
   const { talk: talkInFrame } = frameState
   useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
@@ -278,8 +279,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const press = (tendy: TendyId, pressed: Pressed): void => void client.call("gardens.press", { tendy, ...pressed }).then(said)
 
   const seats: Seats = {
-    talk: board === null ? null : (tendy) => conversation(tendy, null),
-    stop: board === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
+    talk: foot === null ? null : (tendy) => conversation(tendy, null),
+    stop: foot === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
     toast: () => (
@@ -456,14 +457,14 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       if (splitting.kind === "narrow") return setRefusal(NARROW_WORDS)
       return tabs.change(() => splitting.workspace)
     }
-    if (order.kind === "talk") return board === null ? undefined : frameState.talk(true)
-    if (order.kind === "start") return void onAct({ kind: "spawn", parent: onScreen })
+    if (order.kind === "talk") return foot === null ? undefined : frameState.talk(true)
+    if (order.kind === "start") return foot === null ? undefined : void onAct({ kind: "spawn", parent: foot })
     if (order.kind === "kit") return tabs.open({ kind: "kit" })
     if (order.kind === "sidebar") return frameState.turnSide()
     if (order.kind === "move") return moveFrom(target, order.direction)
     if (order.kind === "open") return openStop(target, frameActs)
     if (order.kind === "along") return alongFrom(target, frameActs)
-    if (order.kind === "next") return nextThatNeedsYou(target)
+    if (order.kind === "next") return foot === null ? undefined : nextThatNeedsYou(target)
     if (order.kind === "out") return stepOut()
     const tendy = tendyHere(target)
     if (order.kind === "composer") return tendy === null ? undefined : runInBox(tendy, order.command)
@@ -482,7 +483,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
   const nextThatNeedsYou = (target: EventTarget | null): void => {
     if (nextNeedFrom(target)) return
-    const waiting = nearestWaiting({ data, now, here: onScreen, inView, act: onAct })
+    const waiting = nearestWaiting({ data, now, here: foot ?? onScreen, inView, act: onAct })
     if (waiting !== null && waiting.inside) return gardenOpened(waiting.asker.id)
     setNexting({ kind: "open", waiting })
   }

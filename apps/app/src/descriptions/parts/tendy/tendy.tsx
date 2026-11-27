@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react"
+import { useEffect, useId, useRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
@@ -7,7 +7,7 @@ import { Sprite } from "../../../face/sprite"
 import { cx, Icon } from "../../../kit/icons"
 import { KeyHint } from "../../../shell/key-hint"
 import { closesOnEscape, NOTHING_MORE } from "../../../kit/use-overlay-focus"
-import { Reading, tendyIn, whoIn, type Live } from "../../live"
+import { footOf, Reading, tendyIn, useLive, whoIn, type Live } from "../../live"
 import { useSeats, type Seat } from "../../seats"
 import { useFrame } from "../../frame-state"
 import { drawn } from "../drawing"
@@ -23,8 +23,8 @@ const PUT_AWAY = "Put away"
 
 type Here = { readonly tendy: Planted; readonly who: AskWho }
 
-const hereIn = (live: Live): Here | null => {
-  const tendy = tendyIn(live.data, live.here)
+const hereIn = (live: Live, foot: Planted["id"]): Here | null => {
+  const tendy = tendyIn(live.data, foot)
   const who = tendy === null ? null : whoIn(live.data, tendy.id)
   return tendy === null || who === null ? null : { tendy, who }
 }
@@ -71,7 +71,7 @@ function Talk({ here, talk, onAway }: { readonly here: Here; readonly talk: Seat
       )
 }
 
-function Seated({ here, live, talk, start }: { readonly here: Here; readonly live: Live; readonly talk: boolean; readonly start: boolean }) {
+function Seated({ here, live, talk, start, children }: { readonly here: Here; readonly live: Live; readonly talk: boolean; readonly start: boolean; readonly children: ReactNode }) {
   const seats = useSeats()
   const { talking, talk: setTalking } = useFrame()
   const field = useRef<HTMLButtonElement | null>(null)
@@ -109,6 +109,7 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
         </button>
       ) : null}
       <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+        {children}
         {start ? <StartPress parent={here.tendy.id} live={live} /> : null}
         {seats.stop === null ? null : (
           <span data-bar-stop="" className="contents">
@@ -128,12 +129,16 @@ function StartPress({ parent, live }: { readonly parent: Planted["id"]; readonly
   )
 }
 
-function OnAPage({ live, start }: { readonly live: Live; readonly start: boolean }) {
-  return <div className="flex w-full min-w-0 items-center justify-end gap-1.5">{start ? <StartPress parent={live.here} live={live} /> : null}</div>
-}
-
-export const DrawnTendy = drawn(Tendy, ({ props }) => (
-  <Reading find={hereIn} missing={NOT_HERE}>
-    {(here, live) => (live.inView.kind === "page" ? <OnAPage live={live} start={props.start === "on"} /> : <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} start={props.start === "on"} />)}
-  </Reading>
-))
+export const DrawnTendy = drawn(Tendy, ({ props, held }) => {
+  const foot = footOf(useLive())
+  if (foot === null) return null
+  return (
+    <Reading find={(live) => hereIn(live, foot)} missing={NOT_HERE}>
+      {(here, live) => (
+        <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} start={props.start === "on"}>
+          {held(props.children)}
+        </Seated>
+      )}
+    </Reading>
+  )
+})
