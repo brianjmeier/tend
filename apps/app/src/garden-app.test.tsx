@@ -2705,4 +2705,11 @@ describe("each pane says where it is, under its tabs", () => {
     await act(async () => void fireEvent.keyDown(document.body, { key: "Escape" }))
     expect(shownIn()).toEqual(["Home", "Moss"])
   })
+
+  test("a Settings tab shows no line saying where you are", async () => {
+    mountedOn(described, openingOf([LINDEN_TAB, { kind: "settings" }], { kind: "settings" }), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Settings"))
+    await act(async () => {})
+    expect(document.querySelector('nav[aria-label="Where you are"]') === null ? "no line" : "a line").toBe("no line")
+  })
 })
