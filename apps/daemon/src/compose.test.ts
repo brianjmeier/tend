@@ -1276,26 +1276,32 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const home = await rpc(daemon, "tendies.hosting", daemon.app, { tendy: await homeOf(daemon) })
     const name = await nameOn(daemon, tendy)
     await daemon.stop()
-    expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null }, programKind: "claude-code" })
+    expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }] })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, programKind: "claude-code", can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }], can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
     })
-    expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, runsOn: null, programKind: null })
+    expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, runsOn: null, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }] })
   })
 
-  test("tendies.hosting says the kind of the program the Tendy runs on, as the garden's programs list it, for each of the four adapters", async () => {
+  test("tendies.hosting lists the garden's programs by name and kind as its programs setting keeps them now, for each of the four adapters", async () => {
     const daemon = await onModels(modeled)
     const tendy = await startBuilder(daemon)
     const home = await homeOf(daemon)
-    const kinds: Json[] = []
-    for (const kind of ["claude-code", "codex", "pi", "opencode"]) {
-      const programs = (STAND_IN_PROGRAMS as readonly { readonly [key: string]: Json }[]).map((one) => (one["name"] === "stand-in" ? { ...one, kind } : one))
-      await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: programs })
-      kinds.push(((await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { readonly programKind: Json }).programKind)
-    }
+    const kept = (more: readonly { readonly name: string; readonly kind: string }[]): Json => [...(STAND_IN_PROGRAMS as readonly Json[]), ...more.map((one) => ({ ...one, machine: "local", executable: "/programs/stand-in", on: false }))]
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: kept([{ name: "work-codex", kind: "codex" }, { name: "work-pi", kind: "pi" }, { name: "work-opencode", kind: "opencode" }]) })
+    const four = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { readonly programs: Json }
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: kept([{ name: "work-pi", kind: "pi" }]) })
+    const fewer = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { readonly programs: Json }
     await daemon.stop()
-    expect(kinds).toEqual(["claude-code", "codex", "pi", "opencode"])
+    expect(four.programs).toEqual([
+      { name: "stand-in", kind: "claude-code" },
+      { name: "stand-in-devbox", kind: "claude-code" },
+      { name: "work-codex", kind: "codex" },
+      { name: "work-pi", kind: "pi" },
+      { name: "work-opencode", kind: "opencode" },
+    ])
+    expect(fewer.programs).toEqual([{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }, { name: "work-pi", kind: "pi" }])
   })
 
   test("going back to an earlier message of a Tendy on devbox, asked through Home, is answered by devbox: its program there starts fresh with the history before the point, and Home reads the rows that stand and the draft", async () => {

@@ -228,7 +228,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     },
     holds: () => HOLDS_NOTHING,
     readings: () => [],
-    programKind: (_garden, name) => (name === program.name ? program.kind : null),
+    keptPrograms: () => [{ name: program.name, kind: program.kind }],
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
