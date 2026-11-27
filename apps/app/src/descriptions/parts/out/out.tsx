@@ -18,9 +18,11 @@ export const DrawnOut = drawn(Out, ({ props }) => {
   return (
     <Reading find={aroundIn} missing={NOT_HERE}>
       {({ around }, live) => (
-        <PressButton look={chrome ? "chrome" : "plain"} glyph="chevron_l" word={props.word} disabled={around === null} onPress={() => (around === null ? undefined : void stepInto(live, around))}>
-          <KeyHint command="out" />
-        </PressButton>
+        <span className="flex min-w-0 @max-[720px]/shell:order-[-1]">
+          <PressButton look={chrome ? "chrome" : "plain"} glyph="chevron_l" word={props.word} disabled={around === null} onPress={() => (around === null ? undefined : void stepInto(live, around))}>
+            <KeyHint command="out" />
+          </PressButton>
+        </span>
       )}
     </Reading>
   )

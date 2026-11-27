@@ -37,7 +37,7 @@ function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; rea
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <GroundIs.Provider value="chrome">
             <div data-shell-top="" data-ground="chrome" className="flex min-w-0 items-start gap-2 px-3 py-2 @max-[720px]/shell:flex-wrap @max-[720px]/shell:items-center @max-[720px]/shell:gap-1.5 @max-[720px]/shell:px-1.5">
-              <div ref={setUnfold} data-shell-unfold="" className="flex flex-none empty:hidden" />
+              <div ref={setUnfold} data-shell-unfold="" className="flex flex-none empty:hidden @max-[720px]/shell:order-[-3]" />
               <div className="flex min-w-0 flex-1 flex-col gap-1 @max-[720px]/shell:contents">{top}</div>
             </div>
           </GroundIs.Provider>

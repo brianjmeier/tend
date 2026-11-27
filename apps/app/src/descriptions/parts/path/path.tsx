@@ -20,7 +20,7 @@ const pathIn = (live: Live): readonly Tendy[] | null => {
 function Steps({ name, path, live }: { readonly name: string; readonly path: readonly Tendy[]; readonly live: Live }) {
   const chrome = useGround() === "chrome"
   return (
-    <nav aria-label={name} className="flex min-w-0 grow flex-wrap items-center gap-1">
+    <nav aria-label={name} className="flex min-w-0 grow flex-wrap items-center gap-1 @max-[720px]/shell:order-[-2]">
       {path.map((tendy, at) => (
         <Fragment key={tendy.id}>
           {at > 0 ? (

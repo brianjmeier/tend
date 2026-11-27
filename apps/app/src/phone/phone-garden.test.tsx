@@ -184,6 +184,19 @@ describe("the garden through the phone's door", () => {
     expect(seen).toEqual([[], [], [], [], [], []])
   })
 
+  test("from any depth on a phone Home is two presses away: open the sheet, then Home", async () => {
+    mountedAs({ ...ON_A_PHONE, data: templated(fixture()) })
+    await waitFor(() => expect(document.querySelector("[data-shell]")).not.toBeNull())
+    await settled()
+    fireEvent.click(document.querySelector<HTMLElement>('[role="treeitem"][data-garden="t-calm-moth"]')!)
+    await settled()
+    expect(document.querySelector('[role="treeitem"][aria-current="page"]')?.getAttribute("data-garden")).toBe("t-calm-moth")
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-top]")!).getByRole("button", { name: "Gardens" }))
+    fireEvent.click(within(body().getByRole("navigation", { name: "Gardens" })).getByRole("treeitem", { name: "Home" }))
+    await settled()
+    expect([document.querySelector('[role="treeitem"][aria-current="page"]')?.getAttribute("data-garden"), document.querySelector<HTMLElement>("[data-side]")!.dataset.side]).toEqual([fixture().tendies.find((one) => one.parent === null)!.id, "by width"])
+  })
+
   test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the Mac's settings", async () => {
     mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
