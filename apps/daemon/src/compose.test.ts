@@ -1123,7 +1123,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     expect([before, listed]).toEqual([["refused invalid", "models.ladders cannot take that value: the Accounts map stand-in's card account-1 names the program stand-in, which is not listed under Programs for this garden: list it there first"], ["done"]])
     expect(answers.map((one) => one.join(": "))).toEqual([
       "refused invalid: models.ladders cannot take that value: its list field cannot write it",
-      "refused invalid: models.ladders cannot take that value: fallback map 1 is written as a ladder: write it as an Accounts map and a Models map",
+      "refused invalid: models.ladders cannot take that value: fallback map 1 is not an Accounts map or a Models map: write each as one",
       "refused invalid: models.ladders cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in starts at nowhere, and it has no card nowhere",
       "refused invalid: models.ladders cannot take that value: two Accounts maps are named stand-in: give each its own name",
       "refused invalid: models.ladders cannot take that value: the Accounts map stand-in's card account-2 names the program nowhere, which is not listed under Programs for this garden: list it there first",

@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { appliesClash, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, pairOfChain, pairOfLadder, pairOfOneMap, type AccountsMap, type FallbackItem, type ModelsMap } from "./fallback-maps"
-import { type FallbackMap, type KeptLadder } from "./fallbacks"
+import { appliesClash, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, pairOfChain, pairOfLadder, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { pickedCredential, REST, samePicked, type Picked, type PickedCredential } from "./picks"
 
@@ -101,29 +100,6 @@ describe("a ladder read as an Accounts map and a Models map", () => {
   test("a refusal fallback that came back on the next message says that it no longer comes back", () => {
     const read = pairOfLadder(ladder([opus], { onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("haiku"), effort: null, back: "nextMessage" } }), samePicked)
     expect(read.inexact).toBe("the ladder main falls back on a refused request, and a security blocker now locks that model for the rest of the session: it no longer comes back on the next message")
-  })
-})
-
-describe("a one-map item read as an Accounts map and a Models map", () => {
-  const card = (id: string, picked: Picked, x: number, y: number) => ({ id: CardId.spelled(id), route: picked, at: { x, y } })
-  const line = (from: string, on: string, to: string) => ({ from: CardId.spelled(from), on, to: CardId.spelled(to) }) as FallbackMap<PickedCredential>["lines"][number]
-  const map: FallbackMap<PickedCredential> = {
-    name: LadderName.spelled("drawn"),
-    serves: [RoleId.spelled("builder")],
-    start: CardId.spelled("a"),
-    cards: [card("a", opus, 0, 0), card("b", large, 0, 160), card("c", route(CLAUDE, home("one"), "haiku"), 184, 0)],
-    lines: [line("a", "rate-limited", "b"), line("a", "spent", "b"), line("b", "free-again", "a"), line("a", "content-refused", "c")],
-  }
-
-  test("its accounts are its cards' accounts, a free-again line into one is its restore mark, spent reads as any usage limit; a refused-request line is a security line between models", () => {
-    const read = pairOfOneMap(map, samePicked)
-    expect([served(accountsOf(read.maps)), drawn(accountsOf(read.maps)), models(modelsOf(read.maps)), drawn(modelsOf(read.maps))]).toEqual([
-      ["account-1 claude-code/one: opus, haiku restores", "account-2 pi/own: acme/large"],
-      ["account-1 rate-limited account-2", "account-1 usage account-2"],
-      ["model-1 opus", "model-2 acme/large", "model-3 haiku"],
-      ["model-1 security-blocker model-3"],
-    ])
-    expect([read.inexact, accountsOf(read.maps).applies]).toEqual(["cards a and c of the fallback map drawn are on one account, so one card serves both models", { kind: "roles", roles: [RoleId.spelled("builder")] }])
   })
 })
 
@@ -243,17 +219,24 @@ describe("two maps of one kind applying to the same Tendies", () => {
 describe("a kept item", () => {
   const read = keptFallbacksOf(pickedCredential, samePicked)
 
-  test("of the new shape reads as itself; a ladder and a one-map item read as their two maps", () => {
+  test("of the new shape reads as itself; a ladder reads as its two maps", () => {
     const mine = read(accountsItem({}))
     const old = read(ladder([opus, large], {}) as unknown)
     expect([mine.kind === "decoded" ? mine.value.maps.map((one) => one.kind) : mine.why, old.kind === "decoded" ? old.value.maps.map((one) => one.kind) : old.why]).toEqual([["accounts"], ["accounts", "models"]])
   })
 
-  test("is of a kind when it says its kind; a ladder and a one-map item are not", () => {
+  test("is of a kind when it says its kind; a ladder and a map of whole routes are not", () => {
     expect([isMapOfAKind(accountsItem({})), isMapOfAKind(modelsItem({})), isMapOfAKind(ladder([opus], {})), isMapOfAKind({ name: "drawn", serves: [], start: null, cards: [], lines: [] })]).toEqual([true, true, false, false])
   })
 
   test("that does not read says why", () => {
     expect(read({ kind: "accounts" })).toEqual({ kind: "refused", why: expect.stringContaining("name") })
+  })
+
+  test("that is neither a ladder nor a map of a kind is refused in plain words, a map of whole routes included", () => {
+    expect([read({ name: "drawn", serves: [], start: null, cards: [], lines: [] }), read(7)]).toEqual([
+      { kind: "refused", why: "it is neither a ladder nor an Accounts map or a Models map" },
+      { kind: "refused", why: "it is neither a ladder nor an Accounts map or a Models map" },
+    ])
   })
 })

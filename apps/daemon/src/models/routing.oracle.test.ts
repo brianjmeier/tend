@@ -6,7 +6,7 @@ import type { Random } from "../../../../packages/world/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 import { ANYTHING, decide, pairOf, pairIn, walkOf, type Decision, type Fence, type Ladder, type OnRefusal, type Pair, type RoutingEvent, type Standing } from "./routing"
 import { credential as credentialCodec } from "./ladders"
-import { decideOnLadder, keptWithBackOf, ladderWalkOf } from "./test-support/ladder-oracle"
+import { decideOnLadder, ladderWalkOf } from "./test-support/ladder-oracle"
 
 const NOW_MS = Date.parse("2026-01-05T09:00:00.000Z")
 const CASES = 20_000
@@ -119,7 +119,7 @@ const fromKept = (item: unknown): Pair => {
 
 const READINGS: readonly (readonly [string, (ladder: Ladder) => Pair])[] = [
   ["a ladder of its own accounts and no refusal route, walked as an Accounts map and a Models map", pairOf],
-  ["the same ladder kept as a one-map item with its way back on its lines, read as the two maps", (ladder) => fromKept(keptWithBackOf(ladder))],
+  ["the same ladder as kept, read as the two maps", fromKept],
 ]
 
 describe.each(READINGS)("%s", (_, read) => {

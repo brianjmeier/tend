@@ -5,20 +5,23 @@ import { ANYTHING, decide, pairIn, walkOf } from "./routing"
 
 const RUNG = { program: "stand-in", credential: { kind: "own" }, model: null, effort: null }
 const WHOLE = { name: "main", rungs: [RUNG], onWarning: "handOff", returnOnReset: false, onRefusal: { ...RUNG, credential: null, back: "stay" }, serves: ["rest"] }
+const ACCOUNT = { id: "a", program: "stand-in", credential: { kind: "own" }, serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } }
 const MAP = {
+  kind: "accounts",
   name: "branching",
+  applies: { kind: "roles", roles: ["builder"] },
+  start: "a",
+  cards: [ACCOUNT, { ...ACCOUNT, id: "b", program: "pi", at: { x: 184, y: 160 } }],
+  lines: [{ from: "a", on: "rate-limited", to: "b" }],
+}
+const ONE_MAP = {
+  name: "drawn",
   serves: ["builder"],
   start: "a",
-  cards: [
-    { id: "a", route: RUNG, at: { x: 0, y: 0 } },
-    { id: "b", route: { ...RUNG, program: "pi" }, at: { x: 192, y: 0 } },
-  ],
-  lines: [
-    { from: "a", on: "rate-limited", to: "b" },
-    { from: "b", on: "free-again", to: "a" },
-  ],
+  cards: [{ id: "a", route: RUNG, at: { x: 0, y: 0 } }],
+  lines: [],
 }
-const KEPT_WITH_BACK = { ...MAP, name: "kept", lines: [{ from: "a", on: "rate-limited", to: "b", back: "whenFree" }] }
+const NOT_A_MAP = "fallback map 3 is not an Accounts map or a Models map: write each as one"
 
 const without = (field: string): Json => Object.fromEntries(Object.entries(WHOLE).filter(([key]) => key !== field)) as Json
 
@@ -43,7 +46,7 @@ describe("a kept ladder", () => {
   })
 
   test("is read but never written: a write takes Accounts maps and Models maps only", () => {
-    expect([laddersRefusal([...PAIR, WHOLE]), laddersRefusal(PAIR)]).toEqual(["fallback map 3 is written as a ladder: write it as an Accounts map and a Models map", null])
+    expect([laddersRefusal([...PAIR, WHOLE]), laddersRefusal(PAIR)]).toEqual([NOT_A_MAP, null])
   })
 
   test("is refused when a rule is not chosen: the warning, the return, or where a refusal route goes after", () => {
@@ -52,38 +55,31 @@ describe("a kept ladder", () => {
   })
 })
 
-describe("a map kept with its way back written on its lines", () => {
-  test("reads as its two maps, and is never written again in that shape", () => {
-    expect(named([KEPT_WITH_BACK])).toEqual(["accounts kept", "models kept"])
-    expect(laddersRefusal([...PAIR, KEPT_WITH_BACK])).toBe("fallback map 3 is written as a map with its way back on its lines: write it as an Accounts map and a Models map, with the restore mark on the account card")
-  })
-})
-
-describe("a map of whole routes", () => {
-  test("reads as its two maps, and is never written again in that shape", () => {
-    expect(named([MAP])).toEqual(["accounts branching", "models branching"])
-    expect(laddersRefusal([...PAIR, MAP])).toBe("fallback map 3 is written as one map of whole routes: write it as an Accounts map and a Models map")
+describe("an item that is neither a ladder nor a map of a kind", () => {
+  test("does not read, and is refused on a write in the same plain words as a ladder", () => {
+    expect(named([ONE_MAP])).toBe("fallback map 1 does not read: it is neither a ladder nor an Accounts map or a Models map")
+    expect(laddersRefusal([...PAIR, ONE_MAP])).toBe(NOT_A_MAP)
   })
 })
 
 describe("the fallback maps kept", () => {
-  test("read as written: an Accounts map and a Models map beside a one-map item and a kept ladder", () => {
-    expect(named([WHOLE, MAP, ...PAIR])).toEqual(["accounts main", "models main", "accounts branching", "models branching", "accounts pair", "models pair"])
+  test("read as written: Accounts maps and a Models map beside a kept ladder", () => {
+    expect(named([WHOLE, MAP, ...PAIR])).toEqual(["accounts main", "models main", "accounts branching", "accounts pair", "models pair"])
     expect(laddersRefusal(PAIR)).toBeNull()
   })
 
   test("that do not read are refused naming which and why; two of one kind and name are refused, and so are two of one kind for one role", () => {
-    expect(whyOf([WHOLE, { ...MAP, start: "c" }])).toBe("fallback map 2 does not read: value: it starts on c, a card this map does not have")
+    expect(whyOf([WHOLE, { ...MAP, start: "c" }])).toBe("fallback map 2 does not read: value: the Accounts map branching starts at c, and it has no card c")
     expect(whyOf([MAP, { ...MAP }])).toBe("two Accounts maps are named branching: give each its own name")
     expect(whyOf([...PAIR, { ...PAIR[0], name: "other" }])).toBe("the Accounts maps pair and other both apply to the role fixer: a role takes one")
   })
 
   test("are read by routing whole, and one that does not read is passed over", () => {
-    expect(laddersIn([MAP, { ...MAP, name: "broken", lines: [{ from: "a", on: "spent", to: "z" }] }, WHOLE]).map((one) => `${one.kind} ${one.name}`) as unknown).toEqual(["accounts branching", "models branching", "accounts main", "models main"])
+    expect(laddersIn([MAP, { ...MAP, name: "broken", lines: [{ from: "a", on: "usage", to: "z" }] }, ONE_MAP, WHOLE]).map((one) => `${one.kind} ${one.name}`) as unknown).toEqual(["accounts branching", "accounts main", "models main"])
   })
 
   test("naming a program not listed for the garden are refused naming the card", () => {
-    expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in")])).toBe("the Accounts map branching's card account-2 names the program pi, which is not listed under Programs for this garden: list it there first")
+    expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in")])).toBe("the Accounts map branching's card b names the program pi, which is not listed under Programs for this garden: list it there first")
     expect(unlistedRefusal(laddersIn([MAP]), [ProgramName.spelled("stand-in"), ProgramName.spelled("pi")])).toBeNull()
   })
 })
@@ -106,7 +102,7 @@ describe("the maps as Settings writes them today", () => {
 })
 
 describe("a fallback map's fields", () => {
-  test("are drawable, its name typed and the rest kept as JSON for the maps' own editor, start as an Accounts map, and take every ladder and map kept", () => {
+  test("are drawable, its name typed and the rest kept as JSON for the maps' own editor, start as an Accounts map, and take every ladder and map of a kind kept", () => {
     expect(fieldsRefusal(LADDERS_LIST)).toBeNull()
     expect(LADDERS_LIST.fields.map((field) => [field.path.join("."), field.control.kind])).toEqual([
       ["name", "text"],
