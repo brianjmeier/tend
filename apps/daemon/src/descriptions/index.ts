@@ -1,6 +1,6 @@
 import { decodeWith, described as describedCodec, NOT_DESCRIBED, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { describedAnswer, pressFoundIn, type Describer, type Merged } from "../../../../packages/tend/src/describe"
+import { describedAnswer, describedFrom, keptText, pressFoundIn, type Describer, type Merged } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -30,8 +30,6 @@ const describedIn = (doc: Doc, tendy: TendyId): Described => {
   return read.kind === "decoded" ? read.value : NOT_DESCRIBED
 }
 
-const keptText = (described: Described): string => (described.kind === "described" ? described.text : "")
-
 type Placed = { readonly kind: "here"; readonly name: string } | { readonly kind: "refused"; readonly answer: Answer }
 
 const placedOf = (place: Place, tendy: TendyId, doing: string): Placed => {
@@ -49,8 +47,7 @@ export const descriptions = ({ describer, writer, place, touched, tell }: Descri
       await writer.commit((doc) => {
         outcome.merged = describer.merged(keptText(describedIn(doc, tendy)), statements)
         if (outcome.merged.kind === "refused") return new Map()
-        const kept: Described = { kind: "described", text: outcome.merged.text, kit: outcome.merged.kit }
-        return new Map([[descriptionKey(tendy), kept as unknown as Json]])
+        return new Map([[descriptionKey(tendy), describedFrom(outcome.merged) as unknown as Json]])
       })
     } catch (error) {
       return refused("unreachable", `${placed.name}'s description could not be kept: ${thrownWords(error)}`)

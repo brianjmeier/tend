@@ -19,6 +19,10 @@ export type Describer = {
 
 export type Pressing = { readonly word: string; readonly what: string; readonly done: PressDone }
 
+export const keptText = (described: Described): string => (described.kind === "described" ? described.text : "")
+
+export const describedFrom = (merged: Merged & { readonly kind: "described" }): Described => ({ kind: "described", text: merged.text, kit: merged.kit })
+
 export const describedAnswer = (merged: Merged): Answer =>
   merged.kind === "described"
     ? doneAll({ statements: [...merged.statements], dropped: [...merged.dropped] })

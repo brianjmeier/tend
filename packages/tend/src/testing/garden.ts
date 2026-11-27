@@ -103,7 +103,7 @@ import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSo
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedAnswer, pressFoundIn, type Describer } from "../describe"
+import { describedAnswer, describedFrom, keptText, pressFoundIn, type Describer } from "../describe"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
@@ -834,8 +834,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     describe: async (tendy, statements) => {
       const kept = describedOf(tendy)
-      const written = describer.merged(kept.kind === "described" ? kept.text : "", statements)
-      if (written.kind === "described") descriptions.set(tendy, { kind: "described", text: written.text, kit: written.kit })
+      const written = describer.merged(keptText(kept), statements)
+      if (written.kind === "described") descriptions.set(tendy, describedFrom(written))
       return describedAnswer(written)
     },
     described: (tendy) => describedOf(tendy),
