@@ -570,3 +570,30 @@ test("a scratch tree with no carried list carries nothing, so each crossing in i
   const root = await tree({ "apps/app/src/health/health.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport const Health = DrawnPress\n`, "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n` })
   expect((await check(root)).violations).toEqual([`apps/app/src/health/health.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`])
 })
+
+test("a descriptions file that exports a part's drawing under a binding of its own, or one made from it, is a crossing; one that only uses it is not", async () => {
+  const root = await tree({
+    "tooling/render-carried.json": JSON.stringify({ drawings: [], oldDrawing: [], host: [] }),
+    "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n`,
+    "apps/app/src/descriptions/drawn.tsx": `export { DrawnPress } from "./parts/press/press"\n`,
+    "apps/app/src/descriptions/launder-const.ts": `import { DrawnPress } from "./parts/press/press"\nexport const Held = DrawnPress\n`,
+    "apps/app/src/descriptions/launder-made.ts": `import { memo } from "react"\nimport { DrawnPress as Press } from "./parts/press/press"\nexport const Held = memo(Press as never)\n`,
+    "apps/app/src/descriptions/launder-local.ts": `import * as press from "./parts/press/press"\nconst Kept = [press.DrawnPress]\nexport { Kept }\n`,
+    "apps/app/src/descriptions/launder-default.ts": `import { DrawnPress } from "./parts/press/press"\nexport default { press: DrawnPress }\n`,
+    "apps/app/src/descriptions/uses.ts": `import { DrawnPress } from "./parts/press/press"\nexport const used = DrawnPress + 1\n`,
+    "apps/app/src/health/health.tsx": `import { Held } from "../descriptions/launder-const"\nexport const Health = Held\n`,
+  })
+  expect((await check(root)).violations).toEqual([
+    `apps/app/src/descriptions/launder-const.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/descriptions/launder-default.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/descriptions/launder-local.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/descriptions/launder-made.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+  ])
+})
+
+test("any tree with a descriptions folder must carry its list: a missing render-carried.json fails there, and a tree without the folder needs none", async () => {
+  const described = await tree({ "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n` })
+  await expect(checkBoundaries(described)).rejects.toThrow("tooling/render-carried.json is missing")
+  const plain = await tree({ "packages/kit/src/tokens.ts": plainKit })
+  expect((await check(plain)).violations).toEqual([])
+})
