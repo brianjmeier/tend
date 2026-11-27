@@ -196,7 +196,7 @@ earliest free time. Nothing is guessed.
 once per decision, so one decision always ends. Over time, a card left on a
 refusal that marks its account is not free until the mark ends, so the walk
 passes it and holds. The case that can still trade back and forth is two
-free accounts both overloaded, which ladders do today too (finding 2).
+free accounts both overloaded, which ladders did too (finding 2): a move counts as a retry, so past `RETRIES_PER_TURN` in one turn the Tendy stays and says so.
 
 **Retrying beside moving**: unchanged. On a refusal Tend asks `retryOf`, then
 `decide`. A move asks the turn again on the new card at once. A stay asks
