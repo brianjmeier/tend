@@ -6,6 +6,7 @@ import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type 
 import { cx, Icon } from "./icons"
 import { IconButton, Kbd, Press } from "./primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
+import { asked, FAILED } from "../asked"
 import { outcomeOf } from "../outcome"
 
 export type Browse = (at: string | null) => Promise<FolderAnswer>
@@ -15,14 +16,11 @@ const folderAnswerOf = (at: string | null, called: FolderListing | Refused | Wai
   return outcome.kind === "answer" ? { kind: "read", listing: outcome.answer } : { kind: "refused", at, why: outcome.why }
 }
 
-const FAILED = "the call failed before the daemon answered"
-
-const thrownWhy = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
 export const foldersListed = (call: Call, on: FoldersAsked["on"], at: string | null): Promise<FolderAnswer> =>
-  new Promise<FolderListing | Refused | Waits>((resolve) => resolve(call("folders.list", { on, at }))).then(
+  asked(
+    () => call("folders.list", { on, at }),
     (called) => folderAnswerOf(at, called),
-    (error: unknown): FolderAnswer => ({ kind: "refused", at, why: `The folders ${at === null ? "here" : `in ${at}`} could not be listed: ${FAILED}: ${thrownWhy(error)}` }),
+    (why): FolderAnswer => ({ kind: "refused", at, why: `The folders ${at === null ? "here" : `in ${at}`} could not be listed: ${FAILED}: ${why}` }),
   )
 
 export type FolderPlace = { readonly kind: "none" } | { readonly kind: "on"; readonly where: string; readonly browse: Browse }

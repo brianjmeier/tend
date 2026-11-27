@@ -4,11 +4,10 @@ import { openFieldsOf, type OpenFields, type PressShown } from "../../../package
 import type { Answer } from "../../../packages/protocol/src/index"
 import type { Answering, CommentAnswer, PressAnswer, RepositoryAnswer, TellAnswer } from "./descriptions/acts"
 import { foldersListed } from "./kit/folder-picker"
+import { asked, FAILED } from "./asked"
 import { outcomeOf } from "./outcome"
 
 const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
-
-const failedWhy = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 const pressAnswerOf = (called: Called<"boards.press">): PressAnswer => {
   if (isRefused(called)) return { kind: "refused", words: called.why }
@@ -46,11 +45,6 @@ const commentAnswerOf = <A>(called: A | Refused | Waits): CommentAnswer => {
   const outcome = outcomeOf(called)
   return outcome.kind === "refused" ? { kind: "refused", why: outcome.why } : { kind: "done" }
 }
-
-const FAILED = "the call failed before the daemon answered"
-
-const asked = <A, R>(calling: () => Promise<A>, answer: (called: A) => R, failed: (why: string) => R): Promise<R> =>
-  new Promise<A>((resolve) => resolve(calling())).then(answer, (error: unknown) => failed(failedWhy(error)))
 
 export const answersOn = (call: Call): Answering => ({
   pressBoard: ({ on, press, input }) => asked(() => call("boards.press", { board: on.board, region: on.region, at: press.at, label: press.label, tool: press.tool, input }), pressAnswerOf, (why) => ({ kind: "refused", words: `This press failed before the daemon answered: ${why}` })),

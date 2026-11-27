@@ -46,6 +46,7 @@ import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal"
+import { asked, FAILED } from "./asked"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/timers"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
@@ -570,12 +571,14 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (renaming === null || renaming.tendy !== tendy || sendingName.current) return
     if (data.tendies.some((one) => one.id === tendy && one.name === name)) return setRenaming(null)
     sendingName.current = true
-    const called = await client.call("tendies.rename", { tendy, name }).catch((error: unknown) => (error instanceof Error ? error : new Error(String(error))))
+    const shown = await asked(
+      () => client.call("tendies.rename", { tendy, name }),
+      (called) => ({ refusal: refusalOf(called), notice: toldOf(called, wordsOf("tendies.rename", renaming.tendy)) }),
+      (why) => ({ refusal: `The name was not sent: ${FAILED}: ${why}`, notice: null }),
+    )
     sendingName.current = false
-    if (called instanceof Error) return setRenaming({ ...renaming, refusal: `The name was not sent: the call failed before the daemon answered: ${called.message}` })
-    const refusal = refusalOf(called)
-    if (refusal !== null) return setRenaming({ ...renaming, refusal })
-    setNotice(toldOf(called, wordsOf("tendies.rename", renaming.tendy)))
+    if (shown.refusal !== null) return setRenaming({ ...renaming, refusal: shown.refusal })
+    setNotice(shown.notice)
     setRenaming(null)
   }
 
