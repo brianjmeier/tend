@@ -14,7 +14,7 @@ import { ItemEntry, NOTHING_FIXED, offersOf, toolsRead, type Fixed } from "./ite
 import { Opener, useFocusBack } from "./focus-back"
 import { Note } from "./note"
 import { MARK } from "./row"
-import { RecordLine, Records } from "../kit/records"
+import { RecordLine, Records, RemovePress } from "../kit/records"
 import { useMcpProxyRows } from "./use-mcp-proxy-rows"
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
@@ -128,9 +128,7 @@ function ServerEnds({ row, onSignIn, onSignOut, onEdit, onRemove }: { readonly r
           Edit
         </Press>
       </Opener>
-      <Press kind="ghost" icon="trash" onClick={onRemove}>
-        Remove
-      </Press>
+      <RemovePress name={row.name} onRemove={onRemove} />
     </>
   )
 }
@@ -206,7 +204,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
         rows={(rows.kind === "read" ? rows.rows : []).map((row) => (
           <RecordLine
             key={row.name}
-            marks={{ "data-mcp-proxy-server": row.name, "data-mcp-proxy-signed-in": row.signedIn ? "yes" : "no", "data-busy": String(busy === row.name) }}
+            marks={{ "data-mcp-proxy-server": row.name, "data-mcp-proxy-signed-in": row.signedIn ? "yes" : "no", "aria-busy": String(busy === row.name) }}
             title={
               <>
                 <StateDot state={row.signedIn ? "resting" : "needs"} size={6} className="" />

@@ -3,7 +3,7 @@ import { ageOf } from "./age"
 
 export type PhoneReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly shown: PhoneShown } | { readonly kind: "refused"; readonly why: string }
 
-export type PhoneTone = "quiet" | "working" | "refused"
+export type PhoneTone = "off" | "quiet" | "working" | "refused"
 
 
 export type PhonePairingView = { readonly code: string; readonly link: string; readonly ends: string }
@@ -71,7 +71,7 @@ const ago = (iso: string, now: number): string => {
 }
 
 const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone; readonly words: string } => {
-  if (line.kind === "off") return { tone: "quiet", words: "The phone is off." }
+  if (line.kind === "off") return { tone: "off", words: "The phone is off." }
   if (line.kind === "no-relay") return { tone: "quiet", words: "No relay is set." }
   if (line.kind === "unusable-relay") return { tone: "refused", words: `The relay's address is kept but not dialled: ${line.why}` }
   if (line.kind === "refused") return { tone: "refused", words: `The relay refused this daemon: ${line.why}` }

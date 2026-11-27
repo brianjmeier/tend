@@ -1,8 +1,10 @@
 import type { ReactNode } from "react"
 
+import { Icon } from "./icons"
+import { pressClass } from "./primitives"
 import { Marked } from "./source-mark"
 
-export type RecordMarks = { readonly [attribute: `data-${string}`]: string }
+export type RecordMarks = { readonly [attribute: `data-${string}` | "aria-busy"]: string }
 
 const LINE = "flex min-h-[44px] min-w-0 flex-wrap items-center gap-3 py-2 text-ui text-ink"
 
@@ -40,5 +42,14 @@ export function Records({ name, mark, head, rows, empty }: { readonly name: stri
         {rows}
       </ul>
     </div>
+  )
+}
+
+export function RemovePress({ name, onRemove }: { readonly name: string; readonly onRemove: () => void }) {
+  return (
+    <button type="button" aria-label={`Remove ${name}`} className={pressClass("ghost")} onClick={onRemove}>
+      <Icon name="trash" size={14} />
+      Remove
+    </button>
   )
 }

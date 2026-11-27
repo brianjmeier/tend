@@ -17,7 +17,7 @@ import { AddableRows, type Adding } from "./list-items"
 import { ItemEntry, NOTHING_FIXED, offersOf, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
-import { RecordLine } from "../kit/records"
+import { RecordLine, RemovePress } from "../kit/records"
 import { MARK } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
@@ -65,9 +65,7 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
         ) : (
           <>
             <Switch label={`${name} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
-            <Press kind="ghost" icon="trash" onClick={() => void written(own.filter((_, index) => index !== at))}>
-              Remove
-            </Press>
+            <RemovePress name={name} onRemove={() => void written(own.filter((_, index) => index !== at))} />
           </>
         )
       }

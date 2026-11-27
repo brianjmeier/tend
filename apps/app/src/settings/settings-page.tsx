@@ -300,6 +300,12 @@ function EverySetting({
           ))}
         </>
       )
+    if (kind === "phone" && everyMachine.length === 0)
+      return (
+        <p role="status" className="m-0 break-words text-meta text-muted">
+          The phone appears when this machine answers.
+        </p>
+      )
     if (kind === "phone")
       return everyMachine.map((machine) => (
         <Group key={machine.value} name={machine.label}>

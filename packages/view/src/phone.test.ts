@@ -33,7 +33,7 @@ describe("the phone, as a machine's settings say it", () => {
       said(shown({ kind: "up" }, [DEVICE])),
       said(shown({ kind: "up" }, [DEVICE, { ...DEVICE, id: "otherdevicefingerprintabcdefghij", name: "Tablet" }])),
     ]).toEqual([
-      ["quiet", "The phone is off."],
+      ["off", "The phone is off."],
       ["quiet", "No relay is set."],
       ["refused", "The relay's address is kept but not dialled: plain http would carry the line in the clear"],
       ["working", "Dialling the relay."],

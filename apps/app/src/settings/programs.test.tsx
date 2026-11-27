@@ -351,7 +351,7 @@ describe("Settings › Programs", () => {
   test("Remove writes the programs without that one", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
     await opened(shown.client)
-    await press(within(programRow("claude")).getByRole("button", { name: "Remove" }))
+    await press(within(programRow("claude")).getByRole("button", { name: "Remove claude" }))
     expect(shown.writes().map((write) => write.value)).toEqual([[PI]])
   })
 })

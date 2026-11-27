@@ -78,6 +78,12 @@ const shownWith = async (calls: PhoneCalls, machine = "local") =>
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
 describe("the phone under a machine in settings", () => {
+  test("a line that says more than the switch is shown while the switch reads off", async () => {
+    const { calls } = keptPhone({ kind: "failed", why: "the disk is full" }, [], CLIPBOARD)
+    const view = await shownWith({ ...calls, state: async () => ({ ...((await calls.state()) as PhoneShown), on: false }) })
+    expect([view.getByRole("switch", { name: "A phone reaches this machine" }).getAttribute("aria-checked"), view.getByText(/could not start on this machine: the disk is full/).textContent?.startsWith("The phone could not start")]).toEqual(["false", true])
+  })
+
   test("off, its switch alone says so, offers no code to scan, and its switch turned on writes the machine's setting", async () => {
     const { calls, sent } = keptPhone({ kind: "off" }, [], CLIPBOARD)
     const view = await shownWith(calls)

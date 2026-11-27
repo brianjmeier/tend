@@ -292,6 +292,20 @@ describe("the tabs", () => {
   })
 })
 
+describe("the Phone tab", () => {
+  test("before this machine is known and with nothing linked, it says when the phone appears", async () => {
+    await act(async () =>
+      renderOnTheMac(
+        <TimersContext.Provider value={manualClock(0)}>
+          <SettingsPage first="appearance" client={atHome([], ALWAYS).client} here={null} home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
+        </TimersContext.Provider>,
+      ),
+    )
+    await press(within(document.body).getByRole("tab", { name: "Phone" }))
+    expect(document.querySelector('[data-settings-section="phone"]')?.textContent).toBe("The phone appears when this machine answers.")
+  })
+})
+
 describe("appearance", () => {
   test("Light, Dark and System, with the kept choice checked, and a choice paints and is kept", async () => {
     const { view, edge } = await page(atHome([], ALWAYS).client)

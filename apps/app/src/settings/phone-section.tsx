@@ -270,13 +270,11 @@ function Relay({ written, advice, copy, onSave }: { readonly written: string; re
   )
 }
 
-const toneOf = (view: PhoneView): "error" | "info" | "quiet" => {
-  if (view.tone === "refused") return "error"
-  return view.tone === "working" ? "info" : "quiet"
-}
+const NOTE_TONE: Readonly<Record<PhoneView["tone"], "error" | "info" | "quiet" | null>> = { off: null, quiet: "quiet", working: "info", refused: "error" }
 
 function Said({ view }: { readonly view: PhoneView }) {
-  const tone = toneOf(view)
+  const tone = NOTE_TONE[view.tone]
+  if (tone === null) return null
   if (tone === "quiet")
     return (
       <p role="status" data-phone-said="" className="m-0 break-words py-1 text-meta text-muted">
@@ -307,7 +305,7 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
     <section aria-label="The phone" data-phone={machine} className="pb-2">
-      {view.relay?.kind === "refused" || view.setting?.on === false ? null : <Said view={view} />}
+      {view.relay?.kind === "refused" ? null : <Said view={view} />}
       {view.setting === null ? null : (
         <>
           <div className={cx(ROW, "flex-wrap")}>

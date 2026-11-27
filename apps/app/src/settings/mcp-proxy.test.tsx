@@ -105,7 +105,7 @@ describe("MCP servers in this machine's settings", () => {
     const shown = daemon([NOTES], "answers")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
-    expect([serverRow("notes").dataset.mcpProxySignedIn, within(serverRow("notes")).getByText("signed out").textContent]).toEqual(["no", "signed out"])
+    expect([serverRow("notes").dataset.mcpProxySignedIn, within(serverRow("notes")).getByText("signed out").textContent, serverRow("notes").getAttribute("aria-busy")]).toEqual(["no", "signed out", "false"])
     await press(within(serverRow("notes")).getByRole("button", { name: "Sign in" }))
     const landing = (await within(serverRow("notes")).findByLabelText(LANDED_LABEL)) as HTMLInputElement
     expect(landing.type).toBe("password")
@@ -150,7 +150,7 @@ describe("MCP servers in this machine's settings", () => {
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
     expect(entry()).toBeNull()
-    await press(within(serverRow("notes")).getByRole("button", { name: "Remove" }))
+    await press(within(serverRow("notes")).getByRole("button", { name: "Remove notes" }))
     await waitFor(() => expect(serverRow("notes")).toBeNull())
     expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([
       [NOTES, { name: "shelf", url: "https://boards.example/mcp", pinned: [] }],

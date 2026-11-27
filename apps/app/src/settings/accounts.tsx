@@ -12,7 +12,7 @@ import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
 import { ProgramMark } from "../kit/program-mark"
-import { RecordLine, Records } from "../kit/records"
+import { RecordLine, Records, RemovePress } from "../kit/records"
 import { useAccounts } from "./use-accounts"
 
 export type AccountCalls = {
@@ -158,9 +158,7 @@ function Account({ row, program, clock, calls, act }: { readonly row: AccountRow
               <Said words={resetWords(row.reset)} className="" />
             </Press>
           ) : null}
-          <Press kind="ghost" icon="trash" onClick={() => void act(() => calls.remove(program, row.name))}>
-            Remove
-          </Press>
+          <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
         </>
       }
       under={
