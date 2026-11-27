@@ -288,6 +288,21 @@ describe("the loader over your folder beside the shipped one", () => {
     expect([lighterCalls(code.now()), heard.length, shapeOf(code.state()), refusalsIn(code.state())]).toEqual([["lamp.on", "shelf.peek"], 0, [["shipped", "/code", "current"], ["yours", "/mine", "refused"]], ["/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has"]])
   })
 
+  test("an entry of yours that served, edited into one that does not build, is listed refused and its last good version serves on; an entry edited beside it serves its new version, and the next good edit clears the refusal", async () => {
+    const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER, "/mine/toolkits/bell.ts": toolkitFile("bell", ["ring"], null) }, [], BOTH)
+    const heard: Registry[] = []
+    code.watch((registry) => heard.push(registry), stop.signal)
+    await write(files, "/mine/toolkits/lamp.ts", "{ not code")
+    await write(files, "/mine/toolkits/bell.ts", toolkitFile("bell", ["ring", "chime"], null))
+    await beat(clock)
+    const refused = (state: CodeState) => state.folders.flatMap((line) => (line.kind === "current" ? line.refused.map((one) => [one.name, one.why.endsWith("; the last version that loaded runs until this one does")]) : [[line.why]]))
+    const broken = [lighterCalls(code.now()), code.now().tool(CallName.spelled("bell.chime")) !== null, heard.length, refused(code.state())]
+    await write(files, "/mine/toolkits/lamp.ts", toolkitFile("lamp", ["on", "off"], null))
+    await beat(clock)
+    stop.abort()
+    expect([broken, code.now().tool(CallName.spelled("lamp.off")) !== null, refused(code.state()), code.state().kind]).toEqual([[["lamp.on", "shelf.peek"], true, 1, [["toolkits/lamp.ts", true]]], true, [], "current"] as never)
+  })
+
   test("each folder's line says what runs from it: its roles by id and toolkits by name when current, what still runs from it after a broken edit, and nothing when refused from the start", async () => {
     const holdsOf = (state: CodeState) => state.folders.map((folder) => [folder.folder.path, folder.holds])
     const empty = await planted({ "/mine/toolkits/lamp.ts": "{ not code" }, [], BOTH)
