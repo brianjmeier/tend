@@ -3,14 +3,11 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, render } from "@testing-library/react"
 
-import { ProgramName, type PickEntry } from "../../../../packages/protocol/src/index"
-import { kindsOf, NamedProgramMark, ProgramKindsGiven, ProgramMark } from "./program-mark"
+import { ProgramMark } from "./program-mark"
 
 afterEach(cleanup)
 
 const FOUR = ["claude-code", "codex", "pi", "opencode"] as const
-
-const entry = (name: string, kind: string): PickEntry => ({ name: ProgramName.spelled(name), kind, on: true, models: null, accounts: [] })
 
 const drawnOf = (kind: string | null): SVGElement => {
   const view = render(<ProgramMark kind={kind} size={14} />)
@@ -43,18 +40,5 @@ describe("a program's mark", () => {
       const colours = [drawn, ...drawn.querySelectorAll("path")].flatMap((part) => [part.getAttribute("fill"), part.getAttribute("stroke")]).filter((one) => one !== null && one !== "none")
       expect(new Set(colours)).toEqual(new Set(["currentColor"]))
     }
-  })
-
-  test("a program named by its name is drawn with the mark of its kind", () => {
-    const kinds = kindsOf([entry("claude-code-devbox", "claude-code"), entry("my-pi", "pi")])
-    const view = render(
-      <ProgramKindsGiven kinds={kinds}>
-        <NamedProgramMark program="claude-code-devbox" size={14} />
-        <NamedProgramMark program="my-pi" size={14} />
-        <NamedProgramMark program="gone" size={14} />
-      </ProgramKindsGiven>,
-    )
-    const shown = [...view.container.querySelectorAll("svg")].map(shapesOf)
-    expect(shown).toEqual([shapesOf(drawnOf("claude-code")), shapesOf(drawnOf("pi")), shapesOf(drawnOf(null))])
   })
 })
