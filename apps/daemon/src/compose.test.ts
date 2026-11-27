@@ -61,9 +61,28 @@ const BOARD_KIT = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
 
 const DATABASES_KIT = resolve(import.meta.dir, "../../../toolkits/databases")
 
+const REFUSED_LISTED = `import { defineToolkit } from "tend"
+
+export default defineToolkit({
+  id: "safety-rules",
+  name: "Safety rules",
+  settings: [],
+  secrets: [],
+  tools: {},
+  listens: [],
+  publishes: { refused: { shape: "list", every: 60_000, params: [], read: async () => ({ from: "Safety", items: [] }) } },
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+`
+
 const boardBeside = async (code: string): Promise<void> => {
   await cp(BOARD_KIT, `${code}/toolkits/board.ts`)
   await cp(DATABASES_KIT, `${code}/toolkits/databases`, { recursive: true, filter: (from) => !from.endsWith(".test.ts") && !from.endsWith("/check.ts") })
+  await writeFile(`${code}/toolkits/safety-rules.ts`, REFUSED_LISTED)
 }
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
