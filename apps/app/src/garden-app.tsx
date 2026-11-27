@@ -157,7 +157,7 @@ const SEATS_NOTHING = (): ReactNode => null
 
 const ASKS_REGION = "asks"
 
-const INERT_SEATS: Seats = { talk: SEATS_NOTHING, stop: SEATS_NOTHING, outlet: SEATS_NOTHING, theme: SEATS_NOTHING }
+const INERT_SEATS: Seats = { talk: null, stop: null, outlet: SEATS_NOTHING, theme: SEATS_NOTHING }
 
 const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
 
@@ -263,8 +263,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const press = (tendy: TendyId, pressed: Pressed): void => void client.call("gardens.press", { tendy, ...pressed }).then(said)
 
   const seats: Seats = {
-    talk: (tendy) => conversation(tendy, null),
-    stop: (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} />,
+    talk: board === null ? null : (tendy) => conversation(tendy, null),
+    stop: board === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={data.tendies.some((one) => one.id === tendy && one.state.kind === "working")} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
   }

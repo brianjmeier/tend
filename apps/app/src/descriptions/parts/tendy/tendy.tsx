@@ -8,7 +8,7 @@ import { cx, Icon } from "../../../kit/icons"
 import { KeyHint } from "../../../shell/key-hint"
 import { closesOnEscape, NOTHING_MORE } from "../../../kit/use-overlay-focus"
 import { Reading, tendyIn, whoIn, type Live } from "../../live"
-import { useSeats } from "../../seats"
+import { useSeats, type Seat } from "../../seats"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 import { useShellOver } from "../shell/shell"
@@ -27,8 +27,7 @@ const hereIn = (live: Live): Here | null => {
   return tendy === null || who === null ? null : { tendy, who }
 }
 
-function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => void }) {
-  const seats = useSeats()
+function Talk({ here, talk, onAway }: { readonly here: Here; readonly talk: Seat; readonly onAway: () => void }) {
   const over = useShellOver()
   const name = useId()
   const panel = useRef<HTMLDivElement | null>(null)
@@ -56,7 +55,7 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
           </PressButton>
         </span>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{seats.talk(here.tendy.id)}</div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{talk(here.tendy.id)}</div>
     </div>
   )
   return over === null
@@ -86,13 +85,13 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
   }
   return (
     <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
-      {talking ? <Talk here={here} onAway={away} /> : null}
+      {talking && seats.talk !== null ? <Talk here={here} talk={seats.talk} onAway={away} /> : null}
       <Sprite palette={here.who.palette} size="seated" pose={faceOf(here.tendy.state).pose} ahead={null} />
       <div className="flex min-w-0 flex-col @max-[720px]/shell:flex-1 @max-[720px]/shell:basis-32">
         <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{here.tendy.name}</b>
         <span className="text-meta text-muted">{here.who.role}</span>
       </div>
-      {talk && !talking ? (
+      {talk && !talking && seats.talk !== null ? (
         <button
           ref={field}
           type="button"
@@ -112,9 +111,11 @@ function Seated({ here, live, talk, start }: { readonly here: Here; readonly liv
             <KeyHint command="start" />
           </PressButton>
         ) : null}
-        <span data-bar-stop="" className="contents">
-          {seats.stop(here.tendy.id)}
-        </span>
+        {seats.stop === null ? null : (
+          <span data-bar-stop="" className="contents">
+            {seats.stop(here.tendy.id)}
+          </span>
+        )}
       </span>
     </div>
   )

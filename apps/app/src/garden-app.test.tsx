@@ -1867,12 +1867,9 @@ describe("the frame round the gardens", () => {
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: seating, kit: 1 }] }], script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "moss" }))
     const main = within(frameOf()).getByRole("main")
-    const field = await within(main).findByRole("button", { name: "Say something to moss" })
+    await within(main).findByRole("button", { name: "Start a Tendy" })
+    expect(within(main).queryByRole("button", { name: "Say something to moss" })).toBeNull()
     expect(within(main).queryByRole("button", { name: /^(Dark|Light)$/ })).toBeNull()
-    fireEvent.click(field)
-    const inside = within(main).getByRole("dialog", { name: "Talking to moss" })
-    expect(within(inside).queryByRole("region", { name: "Conversation with moss" })).toBeNull()
-    fireEvent.click(within(inside).getByRole("button", { name: /Put away/ }))
     act(() => {
       fireEvent.keyDown(document.body, { key: "t" })
     })
@@ -2055,6 +2052,28 @@ describe("the design's keys", () => {
     expect(document.activeElement).toBe(needs[0]!)
     await pressed("n", needs[0]!)
     expect(document.activeElement).toBe(needs[1]!)
+  })
+
+  test("on a page that is no garden the bar offers no talk with Home's Tendy, and Esc there stops no run", async () => {
+    const working = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === JUNIPER ? { ...one, state: { kind: "working" as const, verb: "tidying" } } : one)) }
+    const { client } = mounted({ stream: [working], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    await waitFor(() => within(frameOf()).getByRole("navigation", { name: "Gardens" }))
+    await act(async () => void fireEvent.keyDown(document.body, { key: ",", metaKey: true }))
+    await waitFor(() => expect(selected()).toBe("Settings"))
+    expect(within(frameOf()).queryByRole("button", { name: "Say something to juniper" })).toBeNull()
+    await pressed("Escape")
+    expect(callsTo(client, "tendies.stop")).toEqual([])
+  })
+
+  test("a toast owns Esc while it is open: Esc puts it away and stops no run", async () => {
+    const REFUSING = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
+    const { client } = mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: REFUSING, kit: 1 }] }], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }), "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not here any more." } }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "moss" }))
+    fireEvent.click(await within(gardenOf()).findByRole("button", { name: "Ship it" }))
+    await waitFor(() => expect(strip()?.textContent).toContain("That press is not here any more."))
+    await pressed("Escape")
+    expect(strip()).toBeNull()
+    expect(callsTo(client, "tendies.stop")).toEqual([])
   })
 
   test("Esc stops a live run first; with nothing running it steps out to the garden around", async () => {

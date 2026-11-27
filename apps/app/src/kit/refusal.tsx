@@ -62,12 +62,14 @@ export function RefusalStrip({ notice, press, onGone }: { readonly notice: Notic
     if (notice === null) return
     const expiry = timers.setTimeout(() => gone.current(), TOAST_MS)
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") gone.current()
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      gone.current()
     }
-    window.addEventListener("keydown", closeOnEscape)
+    window.addEventListener("keydown", closeOnEscape, true)
     return () => {
       timers.clearTimeout(expiry)
-      window.removeEventListener("keydown", closeOnEscape)
+      window.removeEventListener("keydown", closeOnEscape, true)
     }
   }, [notice, timers])
   if (notice === null) return null
