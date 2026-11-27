@@ -11,7 +11,8 @@ import { textOf } from "./machine-picks"
 import { Opener, useFocusBack } from "./focus-back"
 import { ItemEntry, NOTHING_FIXED, type ItemOffers } from "./item-entry"
 import { Note } from "./note"
-import { MARK, ROW } from "./row"
+import { SourceMark } from "../kit/source-mark"
+import { ROW } from "./row"
 
 export const titleOf = (item: Json, field: string): string => {
   const titled = isRecord(item) ? item[field] : undefined
@@ -81,7 +82,7 @@ export function ListRows({ label, titledBy, starts, fields, offers, items, isOwn
               ) : (
                 <span className="min-w-0 flex-1 break-words">{titleOf(item.value, titledBy)}</span>
               )}
-              <span className={MARK}>{words(item.from)}</span>
+              <SourceMark from={words(item.from)} back={null} />
               {isOwn(item.from) ? (
                 <Press kind="ghost" icon="trash" onClick={() => removed(own.filter((_, index) => index !== at))}>
                   Remove

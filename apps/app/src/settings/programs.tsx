@@ -17,6 +17,7 @@ import { AddableRows, type Adding } from "./list-items"
 import { ItemEntry, NOTHING_FIXED, offersOf, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
+import { SourceMark } from "../kit/source-mark"
 import { MARK } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
@@ -53,7 +54,7 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
       <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
         <ProgramMark kind={kind} size={14} />
         <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
-        {at === null ? <span className={MARK}>{words}</span> : null}
+        {at === null ? <SourceMark from={words} back={null} /> : null}
         {at === null ? <span className={MARK}>{on ? "on" : "off"}</span> : <Switch label={`${name} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />}
         {at === null ? null : <IconButton name="trash" label={`Remove ${name}`} size={14} box={24} className="" onClick={() => void written(own.filter((_, index) => index !== at))} />}
       </div>

@@ -10,6 +10,7 @@ import { kindIn, ProgramMark } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
 import { OPENS_ON_ROUTE, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
+import { SourceMark } from "../kit/source-mark"
 import {
   accountConditions,
   addAccount,
@@ -41,7 +42,6 @@ import { Opener, useFocusBack } from "./focus-back"
 import { allPicks, type MachinePicks } from "./machine-picks"
 import { MapDrawing, type CanvasCard, type CanvasLine, type DrawActs, type Drawing } from "./map-canvas"
 import { Note } from "./note"
-import { MARK } from "./row"
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
@@ -594,7 +594,8 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
             Tidy
           </button>
         )}
-        {editable ? <IconButton name="trash" label={`Remove ${map.name}`} size={14} box={24} className="" onClick={() => void written(null)} /> : <span className={MARK}>{row.keptAbove}</span>}
+        {editable ? <IconButton name="trash" label={`Remove ${map.name}`} size={14} box={24} className="" onClick={() => void written(null)} /> : null}
+        {editable || row.keptAbove === null ? null : <SourceMark from={row.keptAbove} back={null} />}
       </div>
       {editable ? <AppliesPicker label={`Where ${map.name} applies`} applies={map.applies} offers={offers} onChange={(applies) => void written({ ...map, applies })} /> : <p className="m-0 pt-1 text-meta text-muted">{appliedWords(map.applies, offers)}</p>}
       {map.start === null && map.cards.length > 0 ? <p className="m-0 pt-1 text-meta text-red">No card starts this map</p> : null}
