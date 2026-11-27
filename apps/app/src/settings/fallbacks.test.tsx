@@ -332,6 +332,23 @@ describe("a card's place", () => {
     expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[])[3]!.at).toEqual({ x: 120, y: 456 })
   })
 
+  test("a drag the pointer cancels writes nothing, and a later let-go anywhere writes nothing and opens nothing", async () => {
+    const { view, writes } = await hosted(DAILY)
+    const grip = mapRow("accounts", "daily").querySelector('[data-card-at="d"] [data-grip]') as HTMLElement
+    const arrow = mapRow("accounts", "daily").querySelector('[data-card-at="d"] [data-connect]') as HTMLElement
+    await act(async () => {
+      fireEvent.pointerDown(grip, { button: 0, clientX: 100, clientY: 100 })
+      fireEvent.pointerMove(window, { clientX: 37, clientY: 75 })
+      fireEvent.pointerCancel(window, { clientX: 37, clientY: 75 })
+      fireEvent.pointerDown(arrow, { button: 0, clientX: 264, clientY: 584 })
+      fireEvent.pointerMove(window, { clientX: 260, clientY: 40 })
+      fireEvent.pointerCancel(window, { clientX: 260, clientY: 40 })
+      fireEvent.pointerUp(window, { clientX: 260, clientY: 40 })
+      await frame()
+    })
+    expect([writes, view.queryByRole("group", { name: /^Connect / })]).toEqual([[], null])
+  })
+
   test("Move… moves it with the arrow keys, 8 at a time or 40 with shift, says where, and Enter keeps it where a drag would; Escape puts it back", async () => {
     const { writes } = await hosted(DAILY)
     const moved = async (keys: readonly { readonly key: string; readonly shiftKey: boolean }[]): Promise<HTMLElement> => {
