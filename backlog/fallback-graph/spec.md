@@ -332,9 +332,19 @@ class that does not:
   to a rung running another model; the lock does not, and with "back on the
   next message" it no longer comes back.
 
-The oracle (today's `decide` in `test-support/ladder-oracle.ts`) runs on the
-exact class only, on seeded cases as before, and a named test pins each
-inexact kind. Set-up's map `main` (one rung, the default model) is exact.
+The oracle (`test-support/ladder-oracle.ts`) is 0.1.7's `decide` with one
+change, not 0.1.7's code word for word: the fix that holds a Tendy at its
+reset's wake. On 0.1.7 a wake climbed back to an earlier rung even when the
+ladder's `returnOnReset` was false; the oracle climbs only when it is true or
+the Tendy stands off the ladder. That is a change of behaviour from 0.1.7,
+made on purpose. The oracle runs on the exact class only, on seeded cases as
+before, and a named test pins each inexact kind. It sets aside, as changed on
+purpose: a Tendy on no rung's account that is warned on a "handOff" ladder,
+which 0.1.7 moved to the first free rung and the map keeps where it is (a
+warning moves a Tendy only along a `warned` line from the card it is on); one
+on no rung's account refused for its request, where 0.1.7 invented a route;
+and one standing on a route its fence or machine no longer allows. Set-up's
+map `main` (one rung, the default model) is exact.
 
 **Nothing else is read.** The one-map shape this branch built in slices
 01–06 was never released (no build wrote it; 0.1.7 keeps ladders only), so it
