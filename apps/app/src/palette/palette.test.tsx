@@ -67,6 +67,12 @@ describe("the palette dialog", () => {
     expect(dialog.textContent!.split("Jump to a garden or a Tendy").length).toBe(2)
   })
 
+  test("on a touch screen its foot, which names keys, is not drawn", () => {
+    const { view } = shown()
+    const foot = within(view.getByRole("dialog")).getByText("move").parentElement!
+    expect(foot.className.split(" ")).toContain("touch:hidden")
+  })
+
   test("typing narrows the rows, and bolds the letters that matched", () => {
     const { field } = shown()
     fireEvent.change(field(), { target: { value: "heron" } })

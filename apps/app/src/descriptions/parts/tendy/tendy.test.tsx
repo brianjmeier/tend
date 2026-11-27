@@ -57,3 +57,12 @@ test("where the Shell is narrow the bar's Tendy stacks: its face and name, then 
   const presses = view.getByRole("button", { name: "Start a Tendy" }).parentElement!
   expect([field.className.includes("@max-[720px]/shell:order-last"), field.className.includes("@max-[720px]/shell:basis-full"), presses.className.includes("@max-[720px]/shell:basis-full")]).toEqual([true, true, true])
 })
+
+test("inside a Shell the talk panel sits over the garden's body, as wide as the body allows up to its measure, and no taller than a share of the screen's room or the body itself, so it rises with the keyboard and is never cut by it", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on")])])])', fixture(), at("t-moss"))
+  fireEvent.click(view.getByRole("button", { name: "Say something to moss" }))
+  const panel = view.getByRole("dialog", { name: "Talking to moss" }).className.split(" ")
+  const talk = view.getByRole("dialog", { name: "Talking to moss" })
+  expect(talk.parentElement!.hasAttribute("data-shell-over")).toBe(true)
+  expect([panel.includes("left-2"), panel.includes("right-2"), panel.some((one) => one.includes("var(--screen-height") && one.includes("100%-16px"))]).toEqual([true, true, true])
+})

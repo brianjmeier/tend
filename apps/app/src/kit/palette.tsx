@@ -130,7 +130,7 @@ export function Palette({
           ))
         )}
       </div>
-      <div className="flex h-[34px] flex-none items-center gap-[14px] border-t border-line px-[14px] text-meta text-faint">{foot}</div>
+      <div className="flex h-[34px] flex-none items-center gap-[14px] border-t border-line px-[14px] text-meta text-faint touch:hidden">{foot}</div>
     </div>
   )
 }

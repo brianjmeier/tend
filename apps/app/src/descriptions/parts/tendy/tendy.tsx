@@ -34,34 +34,40 @@ function Talk({ here, onAway }: { readonly here: Here; readonly onAway: () => vo
   const panel = useRef<HTMLDivElement | null>(null)
   useEffect(() => (panel.current?.querySelector<HTMLElement>("textarea, input") ?? panel.current)?.focus(), [])
   const awayOnEscape = closesOnEscape(onAway, NOTHING_MORE)
-  return (
-    <>
-      {over === null ? null : createPortal(<div data-talk-dim="" className="absolute inset-0 bg-scrim" onClick={onAway} />, over)}
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="false"
-        aria-labelledby={name}
-        tabIndex={-1}
-        onKeyDown={(event) => {
-          if (!event.defaultPrevented) awayOnEscape(event)
-        }}
-        className={cx("flex max-h-[min(70vh,640px)] min-h-0 w-full max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "" : "absolute bottom-full left-2 mb-2")}
-      >
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h2 id={name} className="m-0 text-row-title font-semibold text-ink">
-            Talking to {here.tendy.name}
-          </h2>
-          <span data-talk-away="" className="contents">
-            <PressButton look="ghost" glyph="x" word={PUT_AWAY} onPress={onAway}>
-              <KeyHint command="out" />
-            </PressButton>
-          </span>
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{seats.talk(here.tendy.id)}</div>
+  const drawnPanel = (
+    <div
+      ref={panel}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={name}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (!event.defaultPrevented) awayOnEscape(event)
+      }}
+      className={cx("flex min-h-0 max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "max-h-[min(70vh,640px)] w-full" : "absolute right-2 bottom-2 left-2 max-h-[min(calc(var(--screen-height,100vh)*0.7),640px,calc(100%-16px))]")}
+    >
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <h2 id={name} className="m-0 text-row-title font-semibold text-ink">
+          Talking to {here.tendy.name}
+        </h2>
+        <span data-talk-away="" className="contents">
+          <PressButton look="ghost" glyph="x" word={PUT_AWAY} onPress={onAway}>
+            <KeyHint command="out" />
+          </PressButton>
+        </span>
       </div>
-    </>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{seats.talk(here.tendy.id)}</div>
+    </div>
   )
+  return over === null
+    ? drawnPanel
+    : createPortal(
+        <>
+          <div data-talk-dim="" className="absolute inset-0 bg-scrim" onClick={onAway} />
+          {drawnPanel}
+        </>,
+        over,
+      )
 }
 
 function Seated({ here, live, talk }: { readonly here: Here; readonly live: Live; readonly talk: boolean }) {

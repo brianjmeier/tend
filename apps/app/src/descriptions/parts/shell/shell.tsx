@@ -42,8 +42,10 @@ function Framed({ side, top, body, foot, over }: { readonly side: ReactNode; rea
             </div>
           </GroundIs.Provider>
           <div className="relative mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink @max-[720px]/shell:ml-1.5">
-            <main data-shell-body="" className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
-            <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[1] [&>*]:pointer-events-auto" />
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <main data-shell-body="" className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-[560px]/shell:px-4">{body}</main>
+              <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[3] [&>*]:pointer-events-auto" />
+            </div>
             <ShellOver.Provider value={dim}>
               <div data-shell-foot="" className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5 @max-[560px]/shell:px-3">
                 {foot}

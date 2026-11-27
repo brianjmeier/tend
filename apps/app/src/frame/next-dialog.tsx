@@ -17,13 +17,13 @@ export function NextDialog({ waiting, onGo, onStay }: { readonly waiting: Waitin
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           {waiting === null ? null : (
             <PressButton look="primary" glyph="chevron_r" word="Go there" onPress={() => onGo(waiting)}>
-              <span aria-hidden="true">
+              <span aria-hidden="true" className="touch:hidden">
                 <Kbd>↵</Kbd>
               </span>
             </PressButton>
           )}
           <PressButton look="ghost" glyph="x" word="Stay here" onPress={onStay}>
-            <span aria-hidden="true">
+            <span aria-hidden="true" className="touch:hidden">
               <Kbd>Esc</Kbd>
             </span>
           </PressButton>
