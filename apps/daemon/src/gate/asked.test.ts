@@ -36,6 +36,8 @@ const RULES = { bash: TIERS, tend: { edit: TIERS, read: TIERS, mcp: TIERS, web: 
 
 const ANSWERS = ["Allow once", "Always allow", "Refuse"]
 
+const RESTARTED = "Tend restarted since this call was refused, so it cannot be allowed from here: Refuse this ask, and the Tendy's next try will ask again."
+
 const planted = async () => {
   const b = await safetyDaemon([safetyRules, SHELF], [BUILDER, safetyReviewer])
   b.choose("safety-rules.rules", RULES)
@@ -130,6 +132,25 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     const answered = await b.answer(ask!.id, "Always allow")
     const again = await tend.call("shelf.put", { item: "j*m" })
     expect([kindOf(answered), whyOf(answered).includes("would read as a pattern"), decisionsOf(await tend.call("safety-rules.decisions", {})), (await asksOn(b)).map((one) => one.id), kindOf(again)]).toEqual(["invalid", true, [], [ask!.id], "denied"])
+  })
+
+  test("after Tend restarts, Allow once or Always allow on an ask Safety raised before is refused, saying why, the Tendy is not told it may retry and the ask stays open, and Refuse still closes it", async () => {
+    const { b, tend, tendy } = await planted()
+    await tend.call("shelf.put", { item: "jam" })
+    const [ask] = await asksOn(b)
+    await b.restart()
+    const answered = [await b.answer(ask!.id, "Allow once"), await b.answer(ask!.id, "Always allow")]
+    const open = (await asksOn(b)).map((one) => one.id)
+    const refused = await b.answer(ask!.id, "Refuse")
+    const letters = (await b.letters(tendy)).filter((one) => one.includes(ask!.id))
+    expect([answered.map(kindOf), answered.map(whyOf), open, kindOf(refused), await asksOn(b), letters.some((one) => one.includes("→ Allow once") || one.includes("→ Always allow"))]).toEqual([
+      ["invalid", "invalid"],
+      [RESTARTED, RESTARTED],
+      [ask!.id],
+      "done",
+      [],
+      false,
+    ])
   })
 
   test("Refuse answers the ask and leaves the refusal as it was", async () => {
