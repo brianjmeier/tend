@@ -1,0 +1,76 @@
+import "../../../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, waitFor } from "@testing-library/react"
+
+import { fakeClient } from "../../../../../../packages/client/src/fake"
+import { TendyId, type View } from "../../../../../../packages/protocol/src/index"
+import { fixture, fixtureBodies, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { seqIds } from "../../../../../../packages/world/src/fake"
+import { drawnWith } from "../../../../test-support/boards"
+import { WindowOf } from "../../../../test-support/comments"
+import { answersBodies, namedBy } from "../../../../test-support/pages"
+import { portsFor, pressPort, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
+import { Surface } from "../../description"
+import { GARDEN_IN_VIEW } from "../../live"
+
+afterEach(cleanup)
+
+const OTTER = TendyId.spelled("t-dusk-otter")
+const REED = TendyId.spelled("t-reed")
+
+const CANVAS = 'root = Stack("stack", [Page("canvas")])'
+
+const POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`
+
+const canvasOf = async (here: TendyId, data: Data): Promise<HTMLElement> => {
+  const client = fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(fixtureBodies()) }, stream: [] })
+  const { view } = drawnWith(
+    <WindowOf call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(fixtureBodies())} now={FIXTURE_NOW}>
+      {(window) => <Surface text={CANVAS} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}), window }} />}
+    </WindowOf>,
+  )
+  await waitFor(() => expect(view.container.querySelector("[data-page-fetching]")).toBeNull())
+  return view.container
+}
+
+const viewOnCanvas = (view: View): Data => {
+  const data = fixture()
+  return { ...data, drawn: data.drawn.map((one) => (one.by === OTTER && one.region === "canvas" ? { ...one, view } : one)) }
+}
+
+const unheld = (): Data => {
+  const data = fixture()
+  return { ...data, pages: data.pages.filter((one) => one.tendy !== OTTER) }
+}
+
+describe("Page of a garden's canvas", () => {
+  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only the Comment press, and lets no html through", async () => {
+    const shownOn = await canvasOf(OTTER, fixture())
+    expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
+    expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once, at the end.", "Credits use the same rule.", "A <script> in a line name is shown as text."])
+    expect([shownOn.querySelector("h3"), shownOn.querySelector("script")]).toEqual([null, null])
+    expect(shownOn.querySelector("header")!.textContent).toBe("Comment")
+    expect(shownOn.textContent).not.toContain("This Tendy has no canvas yet.")
+  })
+
+  test("with an html page shows it in a frame that runs nothing and reaches nothing, filling the canvas", async () => {
+    const frame = (await canvasOf(REED, fixture())).querySelector("iframe")!
+    expect(frame.getAttribute("sandbox")).toBe("")
+    expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
+    expect(frame.className).toContain("flex-1")
+  })
+
+  test("with a page whose body is not here says so in words", async () => {
+    const shownOn = await canvasOf(OTTER, unheld())
+    expect(shownOn.textContent).toBe("The page handoff was put here by Willow, but its words have not arrived.")
+    expect(shownOn.querySelector("iframe")).toBeNull()
+  })
+
+  test("with a view shows its words and who drew it, and lets no html through", async () => {
+    const shownOn = await canvasOf(OTTER, viewOnCanvas({ kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off. A <script>alert(1)</script> stays words." }] }))
+    expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off. A <script>alert(1)</script> stays words."])
+    expect([shownOn.querySelector("script"), shownOn.textContent!.includes("drawn by Willow")]).toEqual([null, true])
+  })
+})

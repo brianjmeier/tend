@@ -49,3 +49,7 @@ test("what waits on the person in a Need, a Plot and a Decision is drawn in the 
   const classes = [...view.container.querySelectorAll("[class]")].map((element) => element.getAttribute("class") ?? "")
   expect([classes.some((name) => name.includes("text-waits-text")), classes.some((name) => name.includes("bg-waits-wash")), classes.filter((name) => name.includes("amber"))]).toEqual([true, true, []])
 })
+
+test("a reading part drawn where no live data reaches it is a fault in the code that draws it, and says so", () => {
+  expect(() => render(named("t-moss"))).toThrow("Nothing live reaches this part here.")
+})
