@@ -21,3 +21,5 @@ Spec: [The app drawn from the kit](../spec.md)
 2026-11-28: the same cut in the conversation's composer on 0.1.10, where the program reads "claude-code-dev-brian…" in the column beside the board.
 
 2026-11-28: built on brian/night-talk. One drawing, ChosenRoute in the route picker, draws the program, model and effort whole in the Start sheet and in the composer (column and talk panel); the words wrap onto a second line and the press grows with them. The seal bed measures the composer at 320 px on the longest program the fixtures name.
+
+2026-11-28, review fixes: the press has no 320 px cap and stays on one line wherever its row has room (measured at 700 px in the seal bed); the route picker's rows and first run's program rows show their words whole too.

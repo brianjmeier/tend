@@ -19,3 +19,5 @@ Spec: [The app drawn from the kit](../spec.md)
 ## Comments
 
 2026-11-28: built on brian/night-talk. Cause: following came back only from a scroll event within 48 px of the end, a send never brought it back, and every render acted on the last scroll event's verdict, so a person who came back short of the end (60 px on the scratch daemon) had the send and the answer land below the fold. Now a message the person sends brings the conversation to its end, and the transcript reads where the log sits before it follows or holds; one mechanism, column and talk panel alike.
+
+2026-11-28, review fixes: following reads which way the log moved (a nudge up stops it; a scroll down to the end it reached follows, even as a tall answer lands), and only words this window sends bring the page to its end, not ones queued from the phone or another window.

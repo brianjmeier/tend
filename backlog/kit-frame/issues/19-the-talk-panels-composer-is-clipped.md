@@ -19,3 +19,5 @@ Spec: [The app drawn from the kit](../spec.md)
 ## Comments
 
 2026-11-28: built on brian/night-talk. The composer keeps its whole height and the transcript above takes what is left (the conversation is a grid: transcript minmax(0,1fr), composer auto); the seal bed measures it inside the panel at 600, 720 and 900 px tall windows. The bands: with a 48 px band in place on the scratch daemon the frame shrinks under it and its lower edge stays at the window's foot, so nothing was changed there.
+
+2026-11-28, review fixes: what sits above the composer (asks, review notes, widgets) takes at most half the panel and scrolls in its own box, so with three asks at a 600 px window the conversation keeps room and the composer stays whole (seal bed).
