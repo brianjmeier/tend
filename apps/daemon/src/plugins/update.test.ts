@@ -5,7 +5,7 @@ import { systemCryptography } from "../../../../packages/world/src/crypto"
 import { servedIn } from "./test-support/served"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
-import { linesKept, pluginsOf, type Plugins } from "./index"
+import { linesKept, pluginsOf, type PluginPorts, type Plugins } from "./index"
 
 const SOURCE = "/Users/someone/garden-tools"
 
@@ -50,7 +50,7 @@ const installed = async () => {
   await write(files, `${SOURCE}/roles/pull-reviewer.ts`, "export default pull-reviewer")
   await write(files, "/mine/toolkits/lamp.ts", "export default lamp")
   const asked: (readonly string[])[] = []
-  const plugins: Plugins = pluginsOf({
+  const ports: PluginPorts = {
     hashing: { files, digest: systemCryptography.digest },
     files,
     fetch: async () => ({ kind: "refused", why: "no network here" }),
@@ -61,10 +61,11 @@ const installed = async () => {
       return CARRIED
     },
     served: servedIn(files),
-  })
+  }
+  const plugins: Plugins = pluginsOf(ports)
   const sheet = sheetIn(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
   await plugins.press(sheet.press, signal)
-  return { files, plugins, asked }
+  return { files, plugins, ports, asked }
 }
 
 const movedOn = async (files: Files): Promise<void> => {
@@ -141,6 +142,16 @@ describe("updating a plugin when you ask", () => {
       ["no plugin named Lamps is in your folder", true],
       ["The files in the folder garden-tools are not the ones you were shown: look at the plugin again before updating it", true],
     ])
+  })
+
+  test("an update that drops an old file and adds a new one, then fails the check, puts every old file back and takes the added one out", async () => {
+    const { files, plugins } = await installed()
+    await movedOn(files)
+    await write(files, `${SOURCE}/toolkits/reviewers/extra.ts`, "throw does not build: an import is missing")
+    const before = await everything(files, "/mine")
+    const sheet = sheetIn(await plugins.look({ kind: "update", name: "Reviewers" }, signal))
+    const pressed = await plugins.press(sheet.press, signal)
+    expect([pressed.kind, JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before), (await files.kind("/mine/roles/pull-reviewer.ts")).kind, (await files.kind("/mine/toolkits/reviewers/extra.ts")).kind]).toEqual(["refused", true, "file", "missing"] as never)
   })
 })
 
