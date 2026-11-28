@@ -534,11 +534,11 @@ const terBubble = (g, c, k) => {
     ? press("shrink", "", { cls: "ghost icon sm", title: "Make it smaller" })
     : press("grow", "", { cls: "ghost icon sm", title: "Make it bigger" });
   const showWords = !one && !k.panelOpen ? press("list", "", { cls: "ghost icon sm", title: "Show what was said" }) : "";
-  const fold = press("foldto", "", { cls: `ghost icon sm ${k.side === "l" ? "mirror" : ""}`, title: `Fold it back to ${name}` });
+  const fold = press("foldto", "", { cls: `ghost icon sm ${k.side === "l" ? "mirror" : ""}`, title: `Fold it back to ${name} (Esc)` });
   const head = `<div class="talkhead">${standing(g)}<span class="grow"></span>${one ? step : showWords}${fold}</div>`;
   const words = sz.talk === "none" ? "" : talk(g, sz.talk === "last");
   const field = c.typed ? `<div class="tfield typed">${TYPED}<span class="caret"></span></div>` : `<div class="tfield">Say something to ${name}</div>`;
-  const comp = `${field}<div class="trow">${press("clip", "", { cls: "ghost icon sm", title: "Attach a file" })}${press("down", "pi · haiku", { cls: "ghost sm", title: "Program and model" })}<span class="grow"></span>${press("inbox", "", { cls: "ghost icon sm", title: "Tend: go to what waits on you (T)" })}${press("sprout", "", { cls: "ghost icon sm", title: "Start a Tendy (C)" })}${g.working ? press("stop", "", { cls: "ghost icon sm", title: `Stop ${name}` }) : ""}${press("send", "", { cls: "lead icon sm", title: "Send (Enter)" })}</div>`;
+  const comp = `${field}<div class="trow">${press("clip", "", { cls: "ghost icon sm", title: "Attach a file" })}${press("down", "pi · haiku", { cls: "ghost sm", title: "Program and model: pi · haiku" })}<span class="grow"></span>${press("inbox", "", { cls: "ghost icon sm", title: "Tend: go to what waits on you (T)" })}${press("sprout", "", { cls: "ghost icon sm", title: "Start a Tendy (C)" })}${g.working ? press("stop", "", { cls: "ghost icon sm", title: `Stop ${name} (Esc)` }) : ""}${press("send", "", { cls: "lead icon sm", title: "Send (↵)" })}</div>`;
   const size = `width:${sz.w}px;${sz.fill ? "flex:1 1 0;min-height:0" : "flex:none"}${sz.half ? ";height:50%" : ""}`;
   const drag = one && c.drag ? dragTo(k, Math.round(k.wrapW * 2 / 3), false) : "";
   return `<div class="float tb ${k.side}" style="${size};--tail:${k.px / 2 - 6}px">${head}${words}${comp}${grips(k.free, c.phone, false)}${drag}</div>`;
@@ -572,7 +572,7 @@ const terCol = (g, c) => {
   const panel = k.panelOpen ? terPanel(g, c, k) : "";
   const bubble = open ? terBubble(g, c, k) : "";
   const dot = g.kid && g.kid.waits ? `<span class="wdot"></span>` : "";
-  const btn = `<span class="tbtn ${open ? "on" : ""}" title="${open ? `Fold ${name}'s bubble` : `Open ${name}'s bubble`}">${tendy(`${c.phone ? "lg" : "xl"}${g.working ? " works" : ""}`)}${dot}</span>`;
+  const btn = `<span class="tbtn ${open ? "on" : ""}" title="${open ? `Fold ${name}'s bubble (Esc)` : `Say something to ${name} (S)`}">${tendy(`${c.phone ? "lg" : "xl"}${g.working ? " works" : ""}`)}${dot}</span>`;
   const edges = c.phone ? "left:12px;right:12px;bottom:12px" : "left:16px;right:16px";
   return `<div class="tcol ${sideK}" style="${edges}">${k.beside ? "" : panel}${bubble}${btn}</div>${k.beside ? panel : ""}`;
 };

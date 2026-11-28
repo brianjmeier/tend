@@ -484,3 +484,10 @@ The plan is `/Users/brianmeier/dev/tend-worktrees/night-framebody-PLAN.md`. Each
   - Not answered ("-"). Drawn as only the Tendy.
 - A ter, drawn with two toggles and six sizes: where the words go, which corner, how it resizes, what the folded Tendy shows.
   - **Ruled 28 Nov:** "One bubble", "Bottom-right", "Free drag, plus the step press", "Only the Tendy".
+- The composer's row as one row of glyphs (attach, the program and model, Tend, Start a Tendy, Stop, Send).
+  - **Ruled 28 Nov:** "that works! Make sure to icnlude tooltips on the icons and the tooltips should include the keybind. Careful with keybinds and typing conflicts!" (FD-R137).
+
+### Still to ask him
+
+- Tend (T) and Start a Tendy (C) are letter keys, so they act only when the caret is not in a field. Should they also get a chord that acts while he types in the bubble? ⌥ with a letter types a character on a Mac, so those are out; ⌘T and ⌘N are free in Tend's window. Not blocking: the bubble is built with the keys as they are.
+- Attach and the program press have no key today. Do they get one?
