@@ -147,6 +147,8 @@ export type Mine =
   | { readonly kind: "words"; readonly key: string; readonly words: string; readonly carried: Carried; readonly caption: Caption }
   | { readonly kind: "letter"; readonly key: string; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly onSteer: (() => void) | null }
 
+const sentKeys = (mine: readonly Mine[]): readonly string[] => mine.filter((one) => one.kind === "words").map((one) => one.key)
+
 export const INTERRUPTED = "Live output was interrupted. Waiting for the completed message."
 
 export function TranscriptView({
@@ -181,9 +183,19 @@ export function TranscriptView({
   const [reveal, setReveal] = useState<Reveal>(NOTHING_REVEALED)
   const [detailed, setDetailed] = useState<Detailed | null>(null)
   const pin = paging.pin
+  const sent = useRef<readonly string[]>(sentKeys(mine))
+  const latest = (): void => {
+    anchor.current = null
+    setReveal(NOTHING_REVEALED)
+    setFollowing(true)
+  }
   useLayoutEffect(() => {
     const log = scroller.current
     if (log === null) return
+    const keys = sentKeys(mine)
+    const fresh = keys.some((key) => !sent.current.includes(key))
+    sent.current = keys
+    if (fresh && !following) return latest()
     if (following) scroll.bottom(log)
     else if (anchor.current !== null && !scroll.hold(log, anchor.current)) anchor.current = scroll.anchor(log)
     pin(scroll.seen(log))
@@ -208,11 +220,7 @@ export function TranscriptView({
       const log = scroller.current
       if (log !== null) anchor.current = scroll.anchor(log)
     },
-    latest: () => {
-      anchor.current = null
-      setReveal(NOTHING_REVEALED)
-      setFollowing(true)
-    },
+    latest,
   }
   return (
     <div
