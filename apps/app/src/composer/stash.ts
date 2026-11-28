@@ -1,9 +1,11 @@
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { Place } from "../shell/tabs"
 
-export type Stashes = (tendy: TendyId) => Place
+export type Stashes = (key: string) => Place
 
 export const stashKey = (tendy: TendyId): string => `tend.chat.stash.${tendy}`
+
+export const sendsKey = (tendy: TendyId): string => `tend.chat.sends.${tendy}`
 
 const parsed = (raw: string): unknown => {
   try {

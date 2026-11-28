@@ -19,7 +19,7 @@ import { everyOf } from "../kit/timers"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import { outcomeOf } from "../outcome"
-import type { Stashes } from "../composer/stash"
+import { sendsKey, stashKey, type Stashes } from "../composer/stash"
 import type { Outside } from "../transcript/markdown"
 import type { Scroll } from "../transcript/scroll"
 import type { Leaves } from "../transcript/tail-loader"
@@ -192,7 +192,8 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                       held={held}
                       onHeld={(change) => setHeld(change)}
                       onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
-                      stashAt={stashes(talking.home.id)}
+                      stashAt={stashes(stashKey(talking.home.id))}
+                      sendsAt={stashes(sendsKey(talking.home.id))}
                       boxes={NO_BOXES}
                       onAct={onAct}
                       files={files}

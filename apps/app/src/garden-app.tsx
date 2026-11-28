@@ -40,7 +40,7 @@ import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./re
 import { restoreTendy } from "./archive/restore"
 import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
-import type { Stashes } from "./composer/stash"
+import { sendsKey, stashKey, type Stashes } from "./composer/stash"
 import { NOTHING_HELD, Talk, type Asked, type Boxes, type Held } from "./conversation/conversation"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
@@ -635,7 +635,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         held={holds.get(tendy) ?? NOTHING_HELD}
         onHeld={holding(tendy)}
         onSettings={programsOf}
-        stashAt={stashes(tendy)}
+        stashAt={stashes(stashKey(tendy))}
+        sendsAt={stashes(sendsKey(tendy))}
         boxes={boxes}
         onAct={onAct}
         files={files}

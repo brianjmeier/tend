@@ -13,7 +13,7 @@ import { manualClock, seqIds, type ManualClock } from "../../../../packages/worl
 import { stashKey } from "../composer/stash"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
-import type { Place } from "../shell/tabs"
+import { NOWHERE, type Place } from "../shell/tabs"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
@@ -136,6 +136,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             onHeld={(change) => setHeld(change)}
             onSettings={() => {}}
             stashAt={placeIn(stashes, tendy)}
+            sendsAt={NOWHERE}
             boxes={given.boxes ?? NO_BOXES}
             onAct={() => {}}
             files={pickingNothing}

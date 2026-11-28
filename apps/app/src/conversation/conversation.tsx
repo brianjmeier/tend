@@ -262,6 +262,7 @@ export type TalkProps = {
   readonly onHeld: (change: (held: Held) => Held) => void
   readonly onSettings: (garden: TendyId) => void
   readonly stashAt: Place
+  readonly sendsAt: Place
   readonly boxes: Boxes
   readonly onAct: Acts
   readonly files: FilePorts

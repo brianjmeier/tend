@@ -92,6 +92,7 @@ const noting = (first: Data, seeded: Held) => {
             onHeld={(change) => setHeld((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD)))}
             onSettings={() => {}}
             stashAt={NOWHERE}
+            sendsAt={NOWHERE}
             boxes={NO_BOXES}
             onAct={async () => {}}
             files={pickingNothing}

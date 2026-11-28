@@ -16,7 +16,7 @@ import { browserClock } from "./browser-clock"
 import type { Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import type { FilePorts } from "./composer/attachments"
-import { stashKey, type Stashes } from "./composer/stash"
+import type { Stashes } from "./composer/stash"
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
 import { GardenApp } from "./garden-app"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
@@ -96,7 +96,7 @@ const keptAt = (key: string): Place => ({
   write: (text) => window.localStorage.setItem(key, text),
 })
 
-const stashes: Stashes = (tendy) => keptAt(stashKey(tendy))
+const stashes: Stashes = keptAt
 
 const starts = startNotes(storageKeeps(window.localStorage))
 
