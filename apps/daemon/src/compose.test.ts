@@ -1188,12 +1188,12 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     ]
     await daemon.stop()
     expect(answers.map((one) => one.join(": "))).toEqual([
-      "refused invalid: programs cannot take that value: its list field cannot write it",
-      "refused invalid: programs cannot take that value: item 1's Turned on: its toggle field cannot write it",
-      'refused invalid: programs cannot take that value: program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi, codex and opencode only',
-      "refused invalid: programs cannot take that value: item 1's Path: a program's path is named from the root, like /usr/local/bin/pi, and bin/mine does not start at /",
-      "refused invalid: programs cannot take that value: two programs are named mine: give each its own name",
-      'refused invalid: programs cannot take that value: program 1 does not read: value carries an unknown key "passes"',
+      "refused invalid: Programs cannot take that value: its list field cannot write it.",
+      "refused invalid: Programs cannot take that value: item 1's Turned on: its toggle field cannot write it.",
+      'refused invalid: Programs cannot take that value: program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi, codex and opencode only.',
+      "refused invalid: Programs cannot take that value: item 1's Path: a program's path is named from the root, like /usr/local/bin/pi, and bin/mine does not start at /.",
+      "refused invalid: Programs cannot take that value: two programs are named mine: give each its own name.",
+      'refused invalid: Programs cannot take that value: program 1 does not read: value carries an unknown key "passes".',
       "done",
     ])
   })
@@ -1215,10 +1215,10 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     await daemon.stop()
     expect([before, listed]).toEqual([["refused invalid", "models.ladders cannot take that value: the Accounts map stand-in has a card on the program stand-in, which is not listed under Programs for this garden: list it there first"], ["done"]])
     expect(answers.map((one) => one.join(": "))).toEqual([
-      "refused invalid: models.ladders cannot take that value: its list field cannot write it",
-      "refused invalid: models.ladders cannot take that value: fallback map 1 is not an Accounts map or a Models map: write each as one",
-      "refused invalid: models.ladders cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in starts on a card it does not have",
-      "refused invalid: models.ladders cannot take that value: two Accounts maps are named stand-in: give each its own name",
+      "refused invalid: Fallbacks cannot take that value: its list field cannot write it.",
+      "refused invalid: Fallbacks cannot take that value: fallback map 1 is not an Accounts map or a Models map: write each as one.",
+      "refused invalid: Fallbacks cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in starts on a card it does not have.",
+      "refused invalid: Fallbacks cannot take that value: two Accounts maps are named stand-in: give each its own name.",
       "refused invalid: models.ladders cannot take that value: the Accounts map stand-in has a card on the program nowhere, which is not listed under Programs for this garden: list it there first",
       "done",
     ])
@@ -8703,7 +8703,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
     const listed = await rpcAnswer(pair.far(), "tendies.settings", pair.far().app, { tendy: garden })
     await pair.stopFar()
     await pair.home.stop()
-    expect([kindOfBody(written), whyOfBody(written)]).toEqual(["refused invalid", 'safety-rules.decisions cannot take that value: "Not in the devbox garden." (item 1) is not a decision: grants.pattern needs a pattern'])
+    expect([kindOfBody(written), whyOfBody(written)]).toEqual(["refused invalid", 'What Safety allows or refuses, as the person decided cannot take that value: "Not in the devbox garden." (item 1) is not a decision: grants.pattern needs a pattern.'])
     expect(listed.find((one) => String(one.setting.id) === "safety-rules.decisions")).toMatchObject({ chosen: false, items: [] })
   }, 90_000)
 })

@@ -281,10 +281,10 @@ describe("one write path", () => {
       why(await settings.write(HOME_SCOPE, id("hours.idle"), [], 1_000)),
       why(await settings.write(HOME_SCOPE, id("hours.host"), [], "dev box")),
     ]).toEqual([
-      "hours.folder cannot take that value: a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and tend-code does not start at /",
-      "hours.most cannot take that value: a count here is a whole number from 1 to 100, and 0 is not",
-      "hours.idle cannot take that value: a length of time here is at least 1 minute, and 1 second is shorter",
-      'hours.host cannot take that value: an ssh host is one name from ~/.ssh/config, like devbox, and "dev box" is not one',
+      "Folder cannot take that value: a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and tend-code does not start at /.",
+      "Most cannot take that value: a count here is a whole number from 1 to 100, and 0 is not.",
+      "Idle cannot take that value: a length of time here is at least 1 minute, and 1 second is shorter.",
+      'Host cannot take that value: an ssh host is one name from ~/.ssh/config, like devbox, and "dev box" is not one.',
     ])
     expect(writer.doc().revision).toBe(before)
     const taken = [await settings.write(HOME_SCOPE, id("hours.folder"), [], "/Users/you/tend-code"), await settings.write(HOME_SCOPE, id("hours.most"), [], 3), await settings.write(HOME_SCOPE, id("hours.idle"), [], 5_400_000), await settings.write(HOME_SCOPE, id("hours.host"), [], "devbox")]
@@ -649,12 +649,20 @@ describe("a declaration says what it accepts", () => {
   }
   const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 
-  test("a write the declaration refuses is answered invalid in its words, naming the setting, and keeps nothing", async () => {
+  test("a write the declaration refuses is answered invalid in its words as a sentence, naming the setting by the title its page shows, and keeps nothing", async () => {
     const { settings, writer } = await checkBench([])
     const before = writer.doc().revision
     const answer = await settings.write(garden(OUTER), LIMIT, [], 13)
-    expect([kindOf(answer), why(answer)]).toEqual(["refused invalid", "hours.limit cannot take that value: 13 is unlucky"])
+    expect([kindOf(answer), why(answer)]).toEqual(["refused invalid", "Limit cannot take that value: 13 is unlucky."])
     expect([writer.doc().revision, settings.read(OUTER, LIMIT)]).toEqual([before, { chosen: null, default: 8 }])
+  })
+
+  test("a setting of Tend's own with no title to show is named by its id in the refusal, never by an empty name", async () => {
+    const made = await bench()
+    const found = declarationsOf(registryOf([], [role(GARDENER, [], [])]), [{ id: LIMIT, label: "", default: 8, control: { kind: "json" }, refuses: (value) => (value === 13 ? "13 is unlucky" : null) }])
+    if (found.kind !== "declared") throw new Error(found.why)
+    made.declarations = found.declarations
+    expect(why(await made.settings.write(garden(OUTER), LIMIT, [], 13))).toBe("hours.limit cannot take that value: 13 is unlucky.")
   })
 
   test("a write the declaration accepts is kept, and it is asked the whole value the garden would hold", async () => {
@@ -681,7 +689,7 @@ describe("a declaration says what it accepts", () => {
     expect(kindOf(await settings.write(garden(INNER), NOTES, [], ["inner"]))).toBe("done")
     expect(asked).toEqual([["inner"]])
     const refused = await settings.write(garden(INNER), NOTES, [], ["inner", "bad"])
-    expect([why(refused), settings.read(INNER, NOTES)?.chosen]).toEqual(["hours.notes cannot take that value: a note says bad", ["inner", "home", "from the code"]])
+    expect([why(refused), settings.read(INNER, NOTES)?.chosen]).toEqual(["Notes cannot take that value: a note says bad.", ["inner", "home", "from the code"]])
   })
 
   test("a value its control cannot write is refused by the control before the declaration is asked", async () => {
@@ -709,7 +717,7 @@ describe("a list grows down the gardens", () => {
     const { settings, writer } = await listBench()
     const before = writer.doc().revision
     const answer = await settings.write(garden(OUTER), NOTES, [], [note("fine"), { says: 7 }])
-    expect([kindOf(answer), answer.kind === "refused" ? answer.refusal.why : ""]).toEqual(["refused invalid", "hours.notes cannot take that value: item 2's Says: its text field cannot write it"])
+    expect([kindOf(answer), answer.kind === "refused" ? answer.refusal.why : ""]).toEqual(["refused invalid", "Notes cannot take that value: item 2's Says: its text field cannot write it."])
     expect([writer.doc().revision, settings.read(OUTER, NOTES)?.chosen]).toEqual([before, null])
     expect(kindOf(await settings.write(garden(OUTER), NOTES, [], [note("fine"), { kept: "before its fields" }]))).toBe("done")
   })
@@ -920,7 +928,7 @@ describe("which component a garden's boards start from", () => {
     expect(answers.map(why)).toEqual([
       'roles.board cannot take that value: no role is called "fixer" to start its board from board.garden: the closest are gardener, builder',
       UNDECLARED,
-      'roles.board cannot take that value: item 1\'s Board starts from: a component is a toolkit\'s id, a dot and one of its components, like board.garden, and "garden" is not one',
+      'The board each role starts from here cannot take that value: item 1\'s Board starts from: a component is a toolkit\'s id, a dot and one of its components, like board.garden, and "garden" is not one.',
     ])
     expect(settings.read(OUTER, ROLES_BOARD)?.chosen ?? null).toBeNull()
   })
