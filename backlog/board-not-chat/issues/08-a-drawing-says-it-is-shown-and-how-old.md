@@ -1,5 +1,5 @@
 ID: BNC-08
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-24
 Blocked by: BOARD-2 (in flight)
@@ -16,3 +16,5 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as STAT
 **Ref**: `apps/daemon/src/draws/index.ts:168-170` (the answer is only "drawn"), `backlog/gardens/README.md:837-845` (the ruling).
 
 ## Comments
+
+- 2026-11-28: built on brian/night-drawn. A drawing keeps the time it was drawn, by the daemon's clock (kept when drawn again the same; a page takes a new time when its body changes). The line by a drawn region reads "Drawn by Moss 12m ago.", "Drawn 2h ago. The Tendy that drew it has ended." or, for one kept before, "Drawn by Moss at a time Tend did not keep." `board.draw`, `board.page` and every `tend.draw`/`tend.page` answer with `shown`: "The person sees this region on the board now: do not describe what it shows in your reply." No demo: port 5299 was taken.

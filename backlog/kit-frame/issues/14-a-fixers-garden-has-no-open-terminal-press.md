@@ -1,5 +1,5 @@
 ID: FRAME-14
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `tmp/frame-shots/walk-14-tend-press-nothing-here-1440.png` beside `walk-13-garden-two-down-ask-1440.png`.
 
 ## Comments
+
+- 2026-11-28: decided yes, every garden with a Tendy's board shows it; built on brian/night-drawn. The Fixer's board (`pr.pull-request`) now holds `state = Details("State")`, the one statement the board toolkit's templates share (`STATE` in `toolkits/board/index.ts`), so it says its Tendy's state and offers Open terminal, which opens the same terminal a Builder's does. Home's head is unchanged. No shot: port 5299 was taken.
