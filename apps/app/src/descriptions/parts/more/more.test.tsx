@@ -51,3 +51,11 @@ test("a garden with a database waiting for room and a listener that failed count
   const quiet = drawnLiveAt(DETAILS, fixture(), JUNIPER)
   expect(quiet.view.getByRole("button", { name: "Details" }).querySelector("[data-waits]")).toBeNull()
 })
+
+test("in Details the listed rows run as wide as the held rows above them: both lists stretch across the sheet", () => {
+  const { view } = drawnLiveAt(DETAILS, waitsBehindDetailsFixture(), JUNIPER)
+  fireEvent.click(view.getByRole("button", { name: /^Details/ }))
+  const sheet = view.getByRole("dialog", { name: "Details" })
+  const lists = [within(sheet).getByRole("heading", { name: "Held here" }).closest("section")!, ...within(sheet).getAllByRole("region").filter((one) => one.hasAttribute("aria-label"))]
+  expect([lists.length, lists.map((list) => list.className.split(" ").includes("self-stretch"))]).toEqual([2, [true, true]])
+})
