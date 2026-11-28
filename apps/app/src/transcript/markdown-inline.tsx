@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 import { Icon } from "../kit/icons"
-import { AUTOLINK_PATTERN, fileOf, hrefOf, resolveAutolink, startsAutolink, type Autolink, type FileLink } from "./markdown-links"
+import { AUTOLINK_PATTERN, fileOf, hrefOf, opensAt, resolveAutolink, startsAutolink, type Autolink, type FileLink } from "./markdown-links"
 import { TendyChip, withTendyChips, type TendyRefs } from "./tendy-refs"
 
 export type OpenLink = (href: string) => void
@@ -88,7 +88,10 @@ const markOf = (token: string, key: string, links: Links): ReactNode => {
   if (token.startsWith("*")) return <em key={key}>{renderMarkdownInline(token.slice(1, -1), key, links)}</em>
   const split = token.indexOf("](")
   const destination = token.slice(split + 2, -1)
-  return anchorOf(key, hrefOf(destination), token.slice(1, split), fileOf(destination), links)
+  const words = token.slice(1, split)
+  const file = fileOf(destination)
+  if (!opensAt(destination) && (file === null || links.file === null)) return words
+  return anchorOf(key, hrefOf(destination), words, file, links)
 }
 
 const gap = (text: string, from: number, to: number, key: string, links: Links): readonly ReactNode[] => (to > from ? withTendyChips(text.slice(from, to), `${key}-g`, links.tendies) : [])

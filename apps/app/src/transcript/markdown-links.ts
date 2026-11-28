@@ -25,10 +25,9 @@ const POSIX_FILE_ROOTS = [
 
 const unwrapDestination = (href: string): string => (href.startsWith("<") && href.endsWith(">") ? href.slice(1, -1) : href)
 
-export const hrefOf = (authoredHref: string): string => {
-  const href = unwrapDestination(authoredHref)
-  return SAFE_HREF.test(href) ? href : "#"
-}
+export const opensAt = (authoredHref: string): boolean => SAFE_HREF.test(unwrapDestination(authoredHref))
+
+export const hrefOf = (authoredHref: string): string => (opensAt(authoredHref) ? unwrapDestination(authoredHref) : "#")
 
 export type Position = { readonly kind: "none" } | { readonly kind: "line"; readonly line: number } | { readonly kind: "column"; readonly line: number; readonly column: number }
 
