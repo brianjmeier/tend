@@ -8,7 +8,8 @@ import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import { NO_ALERTS } from "../src/asks/alerts"
 import { revealInBrowser } from "../src/files/downloads"
 import { GardenApp, HOME_OPENING } from "../src/garden-app"
-import { WINDOW_REACH } from "../src/kit/offered"
+import { WINDOW_REACH, type GardenReach } from "../src/kit/offered"
+import type { UpdatesPort } from "../src/updates/updates"
 import { NOWHERE } from "../src/shell/tabs"
 import { RESTING_APPEARANCE } from "./appearance"
 import { pickingNothing } from "./files"
@@ -29,7 +30,9 @@ export const ON_THE_PAGE: Script = {
 
 type Tick = { readonly ms: number; readonly act: () => void }
 
-export const pageOn = (data: Data, script: Script) => {
+export const pageOn = (data: Data, script: Script) => pageAs(data, script, WINDOW_REACH, null)
+
+export const pageAs = (data: Data, script: Script, reach: GardenReach, updates: UpdatesPort | null) => {
   const ticks = new Set<Tick>()
   const every = (ms: number, act: () => void) => {
     const entry = { ms, act }
@@ -55,10 +58,10 @@ export const pageOn = (data: Data, script: Script) => {
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
-      updates={null}
+      updates={updates}
       overlay={null}
       screens={DESK_SCREENS}
-      reach={WINDOW_REACH}
+      reach={reach}
     />,
   )
   const tick = (ms: number) => act(async () => [...ticks].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()))
