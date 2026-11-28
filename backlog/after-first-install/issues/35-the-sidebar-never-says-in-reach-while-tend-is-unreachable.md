@@ -1,5 +1,5 @@
 ID: AFTER-35
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/app/src/shipped/frame.ts` and the part that draws the sidebar's foot; `/Users/brianmeier/dev/tend-worktrees/eye5-REPORT.md`, "Other things seen", shot 42.
 
 ## Comments
+2026-11-28: **Built** on brian/night-smalls3: `frameFor` (`apps/app/src/shipped/frame.ts`) takes whether the page reaches Tend, read from the same `lost` the banner reads in `garden-app.tsx`, and leaves `Machines("line")` out of the sidebar's foot while it does not; the line comes back with the link. Proved by a page test in `garden-app.test.tsx` and a frame test.
