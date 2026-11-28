@@ -198,15 +198,15 @@ describe("the fallback editor hosted on its own", () => {
 })
 
 describe("an account card", () => {
-  test("draws its program's mark, its account, the models it serves and where the map starts", async () => {
+  test("draws its program's mark, its account, its machine, the models it serves and where the map starts", async () => {
     await hosted(DAILY, CAREFUL)
     const row = mapRow("accounts", "daily")
     expect(cards(row)).toEqual([`Starts here: ${A}`, B, C, D])
     expect([markBeside(card(row, `Starts here: ${A}`)), markBeside(card(row, C))]).toEqual([markOf("claude-code"), markOf("pi")])
     expect([card(row, `Starts here: ${A}`).textContent, card(row, B).textContent, card(row, C).textContent]).toEqual([
-      "claudeStarts hereaccount northServes Oak and Elm",
-      "claudeaccount southServes Oak",
-      "pikey tag baseServes the program's default",
+      "claudeStarts hereaccount northRuns on This MacServes Oak and Elm",
+      "claudeaccount southRuns on This MacServes Oak",
+      "pikey tag baseRuns on This MacServes the program's default",
     ])
   })
 

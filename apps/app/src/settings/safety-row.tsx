@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 
-import { SettingId, type ListedSetting, type Picked, type TendyId } from "../../../../packages/protocol/src/index"
+import { SettingId, type ListedSetting, type Picked, type StartsOn, type TendyId } from "../../../../packages/protocol/src/index"
+import type { Choice } from "../../../../packages/view/src/index"
 import { ReviewerPick } from "../kit/reviewer-pick"
 import type { Picks } from "../kit/route-picker"
 import type { Place } from "./declared"
@@ -10,7 +11,41 @@ import type { DeclaredState } from "./use-declared"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
-export type ReviewerPlace = { readonly served: (garden: TendyId) => Promise<Picks>; readonly keep: (picked: Picked) => Promise<void> }
+export type StartsRead = { readonly kind: "read"; readonly starts: StartsOn } | { readonly kind: "unheard" }
+
+export type ReviewerPlace = { readonly served: (garden: TendyId) => Promise<Picks>; readonly keep: (picked: Picked) => Promise<void>; readonly startsOn: (garden: TendyId, machine: string) => Promise<StartsRead> }
+
+type MachineLine = { readonly machine: string; readonly words: string; readonly off: boolean }
+
+const lineOf = (machine: string, read: StartsRead): MachineLine | null => {
+  if (read.kind === "unheard") return { machine, words: `What the reviewer runs on ${machine} is not known: ${machine} cannot be heard.`, off: false }
+  const starts = read.starts
+  if (starts.kind === "runs") return { machine, words: `On ${machine} the reviewer runs on ${starts.program}.`, off: false }
+  if (starts.kind === "none") return { machine, words: `Safety is off on ${machine} because no account of ${starts.map} runs there, so every call there runs unchecked. Add an account that runs on ${machine} to ${starts.map} under Fallbacks.`, off: true }
+  return null
+}
+
+const useMachineLines = (read: ReviewerPlace["startsOn"], garden: TendyId | null, machines: readonly Choice<string>[], asked: unknown): readonly MachineLine[] => {
+  const [held, setHeld] = useState<ReadonlyMap<string, StartsRead>>(new Map())
+  const each = machines.map((one) => one.value).join("\n")
+  useEffect(() => {
+    if (garden === null || each === "") return
+    let live = true
+    each.split("\n").forEach((machine) => {
+      void read(garden, machine).then((starts) => {
+        if (live) setHeld((was) => new Map(was).set(machine, starts))
+      })
+    })
+    return () => {
+      live = false
+    }
+  }, [read, garden, each, asked])
+  return machines.flatMap((one) => {
+    const starts = held.get(one.value)
+    const line = starts === undefined ? null : lineOf(one.label, starts)
+    return line === null ? [] : [line]
+  })
+}
 
 const READING: Picks = { kind: "reading" }
 
@@ -34,16 +69,28 @@ export function SafetyRow({ listed, state, place, row }: { readonly listed: List
   }, [garden, reviewing, read, asked])
   const none = reviewing && served.kind === "read" && served.pickable.ladders.length === 0
   const picks = allPicks(useMachinePicks(place.readPicks, none ? place.machines.map((one) => one.value) : [], asked))
+  const lines = useMachineLines(place.reviewer.startsOn, reviewing ? garden : null, place.machines, asked)
   const keep = async (picked: Picked): Promise<void> => {
     await place.reviewer.keep(picked)
     setAsked((was) => was + 1)
   }
+  const perMachine = reviewing && lines.length > 0 ? (
+    <div data-reviewer-machines="" className="flex flex-col gap-1 pb-2">
+      {lines.map((line) => (
+        <p key={line.machine} data-reviewer-on={line.machine} className={line.off ? "m-0 text-meta text-amber" : "m-0 text-meta text-muted"}>
+          {line.words}
+        </p>
+      ))}
+    </div>
+  ) : null
   return row(
     none ? (
       <div data-reviewer-missing="" className="flex flex-col gap-2 pb-2">
         <p className="m-0 text-meta text-amber">{offWords(place.name)}</p>
         <ReviewerPick picks={picks} host={{ now: place.now, viewer: place.viewer, recents: place.recents }} chosen={null} onChoose={(picked) => void keep(picked)} />
       </div>
-    ) : null,
+    ) : (
+      perMachine
+    ),
   )
 }

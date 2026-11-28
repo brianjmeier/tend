@@ -75,6 +75,11 @@ const missingAccounts = (program: ProgramName, credential: PickedCredential, hel
   })
 }
 
+const machineOf = (program: ProgramName, held: MachinePicks, machines: Machines): string | null => {
+  const found = [...held.entries()].find(([, picks]) => picks.kind === "read" && picks.pickable.entries.some((one) => one.name === program))
+  return found === undefined ? null : (machines.find((one) => one.value === found[0])?.label ?? found[0])
+}
+
 type Seen = { readonly entries: readonly PickEntry[]; readonly picks: Picks; readonly held: MachinePicks; readonly machines: Machines; readonly servedBy: (target: ModelTarget) => readonly string[] }
 
 const listedOf = (entry: PickEntry | undefined): readonly { readonly id: ModelTarget; readonly name: string }[] => (entry?.models?.listed?.models ?? []).map((offer) => ({ id: { kind: "model", model: offer.id }, name: offer.name }))
@@ -108,6 +113,7 @@ function StartsHere() {
 function AccountFace({ card, starts, seen }: { readonly card: ShownAccount; readonly starts: boolean; readonly seen: Seen }) {
   const unlisted = seen.picks.kind === "read" && !seen.entries.some((one) => one.name === card.program) ? [`${card.program} is not listed under Programs for this garden`] : []
   const missing = missingAccounts(card.program, card.credential, seen.held, seen.machines)
+  const runsOn = machineOf(card.program, seen.held, seen.machines)
   return (
     <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
       <span className="flex w-full items-center gap-1 pr-3 text-ui font-medium text-ink">
@@ -116,6 +122,11 @@ function AccountFace({ card, starts, seen }: { readonly card: ShownAccount; read
       </span>
       {starts ? <StartsHere /> : null}
       <span className="text-meta text-muted [overflow-wrap:anywhere]">{credentialWords(card.credential)}</span>
+      {runsOn === null ? null : (
+        <span data-card-machine="" className="text-meta text-muted [overflow-wrap:anywhere]">
+          Runs on {runsOn}
+        </span>
+      )}
       <span className="text-meta text-ink [overflow-wrap:anywhere]">{servedWords(card, seen.entries)}</span>
       {unlisted.map((words) => (
         <span key={words} data-card-refused="" className="text-meta text-red [overflow-wrap:anywhere]">

@@ -6,7 +6,7 @@ import { REVIEWER_ROLE, reviewerLadders } from "../../../../packages/view/src/sa
 import type { Picks } from "../kit/route-picker"
 import { HOME_NAME, type Choice } from "../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
-import { picksOf, recentsOf } from "../outcome"
+import { outcomeOf, picksOf, recentsOf } from "../outcome"
 import type { ViewerClock } from "../transcript/turn-time"
 import { LastHeard } from "../kit/heard"
 import { Icon } from "../kit/icons"
@@ -24,6 +24,7 @@ import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../packages/p
 import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, type DaemonFacts } from "./daemon-row"
 import { DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "./declared"
+import type { StartsRead } from "./safety-row"
 import { only, useDeclared, type WriteSetting } from "./use-declared"
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
@@ -274,7 +275,11 @@ function EverySetting({
     const ladders = homeSettings.listing.kind === "read" ? homeSettings.listing.listed.find((one) => one.setting.id === MODELS_LADDERS) : undefined
     if (ladders !== undefined) await homeSettings.save(ladders.setting, reviewerLadders(ladders.setting.value, picked))
   }
-  const reviewer = { served, keep: keepReviewer }
+  const startsOn = useCallback(async (garden: TendyId, machine: string): Promise<StartsRead> => {
+    const outcome = outcomeOf(await client.call("models.startsOn", { parent: garden, role: REVIEWER_ROLE, machine }))
+    return outcome.kind === "answer" ? { kind: "read", starts: outcome.answer } : { kind: "unheard" }
+  }, [client])
+  const reviewer = { served, keep: keepReviewer, startsOn }
   const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
