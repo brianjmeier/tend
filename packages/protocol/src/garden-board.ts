@@ -134,25 +134,28 @@ const expectWhole = (value: unknown, least: number, most: number, where: string,
 
 type AreaDecoder = (value: unknown, where: string, refuse: Refuse) => GridArea
 
-const decodeArea: AreaDecoder = (value, where, refuse) => {
-  const record = expectExactRecord(value, AREA_KEYS, where, refuse)
-  return {
-    column: expectWhole(record.column, 1, GRID_COLUMNS, `${where}.column`, refuse),
-    row: expectWhole(record.row, 1, Number.MAX_SAFE_INTEGER, `${where}.row`, refuse),
-    columns: expectWhole(record.columns, 1, GRID_COLUMNS, `${where}.columns`, refuse),
-    rows: expectWhole(record.rows, 1, Number.MAX_SAFE_INTEGER, `${where}.rows`, refuse),
+type AreaLeaf = (value: unknown, least: number, most: number, where: string, refuse: Refuse) => number
+
+const areaWith =
+  (leaf: AreaLeaf): AreaDecoder =>
+  (value, where, refuse) => {
+    const record = expectExactRecord(value, AREA_KEYS, where, refuse)
+    return {
+      column: leaf(record.column, 1, GRID_COLUMNS, `${where}.column`, refuse),
+      row: leaf(record.row, 1, Number.MAX_SAFE_INTEGER, `${where}.row`, refuse),
+      columns: leaf(record.columns, 1, GRID_COLUMNS, `${where}.columns`, refuse),
+      rows: leaf(record.rows, 1, Number.MAX_SAFE_INTEGER, `${where}.rows`, refuse),
+    }
   }
-}
+
+const decodeArea = areaWith(expectWhole)
 
 const expectNumber = (value: unknown, where: string, refuse: Refuse): number => {
   if (typeof value !== "number") refuse(`${where} must be a number`)
   return value
 }
 
-const decodeAskedArea: AreaDecoder = (value, where, refuse) => {
-  const record = expectExactRecord(value, AREA_KEYS, where, refuse)
-  return { column: expectNumber(record.column, `${where}.column`, refuse), row: expectNumber(record.row, `${where}.row`, refuse), columns: expectNumber(record.columns, `${where}.columns`, refuse), rows: expectNumber(record.rows, `${where}.rows`, refuse) }
-}
+const decodeAskedArea = areaWith((value, _least, _most, where, refuse) => expectNumber(value, where, refuse))
 
 const decodeParams = (value: unknown, where: string, refuse: Refuse): Record<string, string> =>
   Object.fromEntries(Object.entries(expectRecord(value, where, refuse)).map(([key, param]) => [key, expectString(param, `${where}.${key}`, refuse)]))
@@ -189,13 +192,16 @@ export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): T
 
 const EDIT_KINDS = Object.keys(EDIT_KEYS) as (keyof typeof EDIT_KEYS)[]
 
-const editWith = (decodeArea: AreaDecoder) => (value: unknown, where: string, refuse: Refuse): BoardEdit => {
-  const kind = expectOneOf(expectRecord(value, where, refuse).kind, EDIT_KINDS, `${where}.kind`, refuse)
-  const record = expectExactRecord(value, EDIT_KEYS[kind], where, refuse)
-  if (kind === "add") return { kind, region: regionWith(decodeArea)(record.region, `${where}.region`, refuse) }
-  const region = expectNonEmptyString(record.region, `${where}.region`, refuse)
-  if (kind === "move") return { kind, region, area: decodeArea(record.area, `${where}.area`, refuse) }
-  return { kind, region }
+const editWith = (decodeArea: AreaDecoder) => {
+  const decodeAddedRegion = regionWith(decodeArea)
+  return (value: unknown, where: string, refuse: Refuse): BoardEdit => {
+    const kind = expectOneOf(expectRecord(value, where, refuse).kind, EDIT_KINDS, `${where}.kind`, refuse)
+    const record = expectExactRecord(value, EDIT_KEYS[kind], where, refuse)
+    if (kind === "add") return { kind, region: decodeAddedRegion(record.region, `${where}.region`, refuse) }
+    const region = expectNonEmptyString(record.region, `${where}.region`, refuse)
+    if (kind === "move") return { kind, region, area: decodeArea(record.area, `${where}.area`, refuse) }
+    return { kind, region }
+  }
 }
 
 const askedEdit = editWith(decodeAskedArea)
