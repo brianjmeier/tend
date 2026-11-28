@@ -12,7 +12,7 @@ export type LinkState =
 
 export type MachineFault = { readonly machine: MachineId; readonly procedure: string; readonly reason: string; readonly waitMs: number | null }
 
-export type Forwarded = { readonly kind: "answered"; readonly value: Json } | { readonly kind: "fault"; readonly fault: MachineFault }
+export type Forwarded = { readonly kind: "answered"; readonly value: Json; readonly listed: ListedAt } | { readonly kind: "fault"; readonly fault: MachineFault }
 
 export type Frame = { readonly revision: number; readonly body: Json }
 
@@ -60,13 +60,13 @@ type ToFar =
   | { readonly kind: "cancel"; readonly id: string }
   | { readonly kind: "ping" }
   | { readonly kind: "from"; readonly revision: number }
-  | { readonly kind: "answer"; readonly id: string; readonly value: Json }
+  | { readonly kind: "answer"; readonly id: string; readonly value: Json; readonly listed: ListedAt }
   | { readonly kind: "failed"; readonly id: string; readonly why: string }
   | { readonly kind: "take"; readonly id: string }
   | { readonly kind: "frame"; readonly revision: number; readonly body: Json }
 
 type FromFar =
-  | { readonly kind: "answer"; readonly id: string; readonly value: Json }
+  | { readonly kind: "answer"; readonly id: string; readonly value: Json; readonly listed: ListedAt }
   | { readonly kind: "failed"; readonly id: string; readonly why: string }
   | { readonly kind: "pong" }
   | { readonly kind: "frame"; readonly revision: number; readonly body: Json }
@@ -81,14 +81,14 @@ const toFar = union<ToFar>({
   cancel: { id: text },
   ping: {},
   from: { revision: whole },
-  answer: { id: text, value: json },
+  answer: { id: text, value: json, listed: listedAt },
   failed: { id: text, why: text },
   take: { id: text },
   frame: { revision: whole, body: json },
 })
 
 const fromFar = union<FromFar>({
-  answer: { id: text, value: json },
+  answer: { id: text, value: json, listed: listedAt },
   failed: { id: text, why: text },
   pong: {},
   frame: { revision: whole, body: json },
@@ -101,7 +101,7 @@ const encoder = new TextEncoder()
 
 const encoded = (message: ToFar | FromFar): Uint8Array => encoder.encode(`${JSON.stringify(message)}\n`)
 
-const answerLine = (id: string, answer: Answer): Uint8Array => encoded(answer.kind === "answered" ? { kind: "answer", id, value: answer.value } : { kind: "failed", id, why: answer.why })
+const answerLine = (id: string, answer: Answer, listed: ListedAt): Uint8Array => encoded(answer.kind === "answered" ? { kind: "answer", id, value: answer.value, listed } : { kind: "failed", id, why: answer.why })
 
 
 const HANDS = "a call states the person's hand, a Tendy's or Tend's"
@@ -221,13 +221,13 @@ type Kept =
 
 type Answers = { start(id: string, run: (signal: AbortSignal) => Promise<Answer>, reply: (line: Uint8Array) => void): void; done(id: string): Uint8Array | null; known(id: string): boolean; cancel(id: string): void; stop(): void }
 
-const answers = (): Answers => {
+const answers = (listedAt: () => ListedAt): Answers => {
   const calls = new Map<string, Kept>()
   const done: string[] = []
   const finish = (id: string, stop: AbortController, answer: Answer, reply: (line: Uint8Array) => void): void => {
     const kept = calls.get(id)
     if (stop.signal.aborted || kept === undefined || kept.kind !== "running") return
-    const line = answerLine(id, answer)
+    const line = answerLine(id, answer, listedAt())
     calls.set(id, { kind: "done", line })
     done.push(id)
     for (const old of done.splice(0, Math.max(0, done.length - KEPT))) calls.delete(old)
@@ -413,7 +413,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     for (const call of pending.values()) sendOn(on, call.line)
   }
 
-  const farCalls = answers()
+  const farCalls = answers(served.listedAt)
 
   const answerOverBulk = async (line: Uint8Array): Promise<void> => {
     const opened = await pipe.open(machine, "bulk", life).catch(() => null)
@@ -473,7 +473,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     if (message.kind === "answer" || message.kind === "failed") {
       const call = pending.get(message.id)
       pending.delete(message.id)
-      if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value } : fault(call.procedure, message.why, null))
+      if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value, listed: message.listed } : fault(call.procedure, message.why, null))
     }
     if (message.kind === "call") farCallIn(message)
     if (message.kind === "cancel") farCalls.cancel(message.id)
@@ -564,7 +564,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
       let bytes = await readOr(reader)
       while (bytes !== null && answer === null) {
         const message = said.push(bytes).map((each) => parsed(fromFar, each)).find((each) => (each?.kind === "answer" || each?.kind === "failed") && each.id === id)
-        if (message?.kind === "answer") answer = { kind: "answered", value: message.value }
+        if (message?.kind === "answer") answer = { kind: "answered", value: message.value, listed: message.listed }
         if (message?.kind === "failed") answer = fault(procedure, message.why, null)
         bytes = answer === null ? await readOr(reader) : null
       }
@@ -825,7 +825,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const answeredUp = (message: Extract<ToFar, { kind: "answer" | "failed" }>): void => {
     const call = upward.get(message.id)
     upward.delete(message.id)
-    if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value } : upFault(call.procedure, message.why, null))
+    if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value, listed: message.listed } : upFault(call.procedure, message.why, null))
   }
 
   const taken = (id: string, near: Outgoing): boolean => {
@@ -867,7 +867,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const finish = (id: string, stop: AbortController, answered: Answer): void => {
     const kept = calls.get(id)
     if (stop.signal.aborted || kept === undefined || kept.kind !== "running") return
-    const line = answerLine(id, answered)
+    const line = answerLine(id, answered, served.listedAt())
     calls.set(id, { kind: "done", line })
     done.push(id)
     for (const old of done.splice(0, Math.max(0, done.length - KEPT))) calls.delete(old)

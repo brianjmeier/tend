@@ -2451,7 +2451,6 @@ const homePlacedOn = async (daemon: Daemon, machine: string): Promise<void> => {
   if (started.kind !== "done") throw new Error(`Home was not started on ${machine}: ${JSON.stringify(started)}`)
   await until(() => linesOf(daemon), (lines) => lines.some((one) => one.parent === null))
   await programmed(daemon)
-  await until(async () => listedOf((await rpc(daemon, "settings.list", daemon.app, {})).body), (listed) => ["programs", "models.ladders"].every((id) => listed.some(([each, , chosen]) => each === id && chosen)))
 }
 
 const nameOn = async (daemon: Daemon, tendy: TendyId): Promise<string> => (await linesOf(daemon)).find((one) => one.id === tendy)!.name
@@ -3616,8 +3615,8 @@ describe("the runtime asks through the table, in the hand that acts, across the 
     const words = `local spoke in the hand of ${hosted}, which runs on devbox: a Tendy's hand is believed only from the machine that hosts it`
     expect([answers.map((one) => (one.kind === "fault" ? one.fault.reason : one.kind)), stays]).toEqual([[words, words], true])
     expect([inTends, inStrangers]).toEqual([
-      { kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, pressed: [], said: [] } } } },
-      { kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "denied" }, why: `what ${hosted} was told is read in Tend's hand alone` } } } },
+      { kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, pressed: [], said: [] } } }, listed: expect.anything() },
+      { kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "denied" }, why: `what ${hosted} was told is read in Tend's hand alone` } } }, listed: expect.anything() },
     ])
   }, 30_000)
 })

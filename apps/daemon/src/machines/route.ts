@@ -1,10 +1,10 @@
 import { closest, decodeWith, PROCEDURES, type Address, type Addressing, type Decoder, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, Ids, MachineId } from "../../../../packages/world/src/index"
-import type { Link } from "../link/index"
+import type { Link, ListedAt } from "../link/index"
 import { doorOf, handOf, type Caller, type Handler, type Read } from "../serve/index"
 import { callerOf } from "./far"
-import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded"
+import { endedRefusal, forwarded, outOfReach, readOf, refusedAs } from "./forwarded"
 import type { KeptByTendy } from "./listings"
 import type { AskAgain, Asked, Keeping, Tried, Waits } from "./waiting"
 
@@ -23,6 +23,7 @@ export type RouteOptions = {
   readonly ids: Ids
   readonly waits: Pick<Waits, "holds" | "keep">
   readonly neverWritten: (name: KeptName, input: unknown) => string | null
+  readonly caughtUp: (machine: MachineId, listed: ListedAt, signal: AbortSignal) => Promise<boolean>
 }
 
 type Resolved = { readonly kind: "address"; readonly address: Address } | { readonly kind: "unheard"; readonly why: string }
@@ -87,7 +88,9 @@ const tried = async (handler: Handler, target: Target, id: string, input: unknow
   if (target.kind === "here") return { kind: "answered", read: await handler.run(input, as, signal) }
   if (target.kind === "refused") return answeredAs(handler.name, target.refusal)
   const reached = options.link(target.machine)
+  const began = options.clock.now()
   const sent = await forwarded(reached, target.machine, id, handler.name, input as Json, handOf(as), signal, readOf(PROCEDURES[handler.name].answer as Decoder<unknown>), options.clock)
+  if (sent.kind === "answered" && PROCEDURES[handler.name].silent === "kept" && !(await options.caughtUp(target.machine, sent.listed, signal))) return answeredAs(handler.name, outOfReach(target.machine, handler.name, options.clock.now() - began))
   if (sent.kind === "answered") return { kind: "answered", read: sent.value }
   return reached !== null && unanswered(sent.refusal) ? { kind: "silent", refusal: sent.refusal } : answeredAs(handler.name, sent.refusal)
 }
