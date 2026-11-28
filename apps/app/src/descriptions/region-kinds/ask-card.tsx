@@ -101,7 +101,13 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
   )
 }
 
-export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly onAct: (act: Act) => Promise<void> | void; readonly opens: boolean }) {
+type AskCardProps = { readonly ask: AskView; readonly onAct: (act: Act) => Promise<void> | void; readonly opens: boolean }
+
+export function AskCard(props: AskCardProps) {
+  return <AnsweringCard key={props.ask.version} {...props} />
+}
+
+function AnsweringCard({ ask, onAct, opens }: AskCardProps) {
   const { chosen, pressed, held, replies, pick, write, send, dismiss } = useAnswering(ask, onAct)
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const who = ask.who
