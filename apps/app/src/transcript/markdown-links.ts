@@ -75,20 +75,13 @@ export const fileOf = (authoredHref: string): FileLink | null => {
   return { path: spelled.path, position: positionOf(POSITION_FRAGMENT.exec(spelled.fragment)) }
 }
 
-const DEFAULT_SCHEME = "https://"
-
 const AUTOLINK_BODY = "[^\\s<>\"'`*{}|\\\\^]"
 const AUTOLINK_SCHEME = "[A-Za-z][A-Za-z0-9+.\\-]{0,31}"
 const AUTOLINK_LIMIT = 2000
 
-const AUTOLINK_SUFFIXES =
-  "com|org|net|edu|gov|mil|int|info|biz|io|ai|dev|app|co|me|xyz|cloud|page|tech|design|blog|site|online|store|live|tv|gg|us|uk|ca|de|fr|jp|nl|eu|it|es|au|ch|se|no|fi|br|cn|ru"
-
 export const AUTOLINK_PATTERN = [
   `<${AUTOLINK_SCHEME}:[^\\s<>]{1,${AUTOLINK_LIMIT}}>`,
   `${AUTOLINK_SCHEME}://${AUTOLINK_BODY}{1,${AUTOLINK_LIMIT}}`,
-  `www\\.[A-Za-z0-9\\-]{1,63}(?:\\.[A-Za-z0-9\\-]{1,63}){1,4}${AUTOLINK_BODY}{0,${AUTOLINK_LIMIT}}`,
-  `(?:[A-Za-z0-9][A-Za-z0-9\\-]{0,62}\\.){1,8}(?:${AUTOLINK_SUFFIXES})(?![A-Za-z0-9\\-])(?!\\.[A-Za-z0-9\\-])(?:[:/?#]${AUTOLINK_BODY}{0,${AUTOLINK_LIMIT}})?`,
 ].join("|")
 
 const AUTOLINK_JOINER = /[A-Za-z0-9@._\-/]/
@@ -122,8 +115,6 @@ const trimProse = (raw: string): string => {
   return raw.slice(0, end)
 }
 
-const namesItsScheme = (text: string): boolean => /^[A-Za-z][A-Za-z0-9+.\-]*:\/\//.test(text) || /^[A-Za-z][A-Za-z0-9+\-]*:/.test(text)
-
 export type Autolink = { readonly consumed: string; readonly text: string; readonly href: string; readonly file: FileLink | null }
 
 const parsed = (candidate: string): URL | null => {
@@ -139,7 +130,7 @@ export const resolveAutolink = (raw: string): Autolink | null => {
   const consumed = angled ? raw : trimProse(raw)
   const text = angled ? consumed.slice(1, -1) : consumed
   if (text === "") return null
-  const url = parsed(namesItsScheme(text) ? text : `${DEFAULT_SCHEME}${text}`)
+  const url = parsed(text)
   if (url === null) return null
   if (url.protocol === "file:") {
     const file = fileOf(text)
