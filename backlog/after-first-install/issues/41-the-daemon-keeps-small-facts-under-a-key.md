@@ -1,5 +1,5 @@
 ID: AFTER-41
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: filed from his answer. Whether it also crosses to a linked machine's daemon is not asked for: one person, one Home daemon.
+2026-11-28: built on brian/night-kept. The daemon stores facts under a name as parts of its state document (stored.read, stored.write, stored.next), at most 256 facts of at most 16384 bytes each with names of at most 200 bytes, refused in words past either bound; only the app and the phone reach them, a Tendy and a linked machine are refused. The app has `Stored` (read, write, follow) handed into GardenApp from main.tsx, and `fakeStored()` for tests; nothing uses it yet.
