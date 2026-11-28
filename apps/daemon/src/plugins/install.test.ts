@@ -63,7 +63,7 @@ const signal = new AbortController().signal
 
 const sheetOf = (answer: Awaited<ReturnType<ReturnType<typeof pluginsOf>["look"]>>): PluginSheet => {
   if (answer.kind !== "done") throw new Error(JSON.stringify(answer))
-  return answer.done.value as unknown as PluginSheet
+  return answer.done["sheet"] as unknown as PluginSheet
 }
 
 const whyOf = (answer: { readonly kind: string }): string => ("refusal" in answer ? (answer as { readonly refusal: { readonly why: string } }).refusal.why : JSON.stringify(answer))
