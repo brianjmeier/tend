@@ -12,6 +12,8 @@ export const PROGRAMS = SettingId.spelled("programs")
 
 export const LADDERS = SettingId.spelled("models.ladders")
 
+export const GATE_SAFETY = SettingId.spelled("gate.safety")
+
 export const valueIn = (listed: readonly ListedSetting[], id: SettingId): Json => listed.find((one) => one.setting.id === id)?.setting.value ?? null
 
 export const hostsOf = async (client: Client): Promise<HostsRead> => {
@@ -26,7 +28,7 @@ export const programsOn = async (client: Client, machine: string): Promise<Progr
 
 export const homeNeedsSetUp = async (client: Client): Promise<boolean> => {
   const outcome = outcomeOf(await client.call("settings.list", {}))
-  return outcome.kind === "answer" && !homeRuns(valueIn(outcome.answer, PROGRAMS))
+  return outcome.kind === "answer" && !homeRuns(valueIn(outcome.answer, PROGRAMS)) && !outcome.answer.some((one) => one.setting.id === GATE_SAFETY && one.chosen)
 }
 
 const NOTHING_READ: ReadonlyMap<string, ProgramsRead> = new Map()

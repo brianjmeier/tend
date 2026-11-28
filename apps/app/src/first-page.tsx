@@ -12,7 +12,7 @@ import { LastHeard } from "./kit/heard"
 import { cx, Icon } from "./kit/icons"
 import { FOCUS_RING, pressClass } from "./kit/primitives"
 import { noticeOf, outcomeOf, picksOf, recentsOf } from "./outcome"
-import { LADDERS, PROGRAMS, useSetUp, valueIn, type LaddersRead } from "./use-set-up"
+import { GATE_SAFETY, LADDERS, PROGRAMS, useSetUp, valueIn, type LaddersRead } from "./use-set-up"
 import { ProgramMark } from "./kit/program-mark"
 import { ReviewerPick } from "./kit/reviewer-pick"
 import type { PickerHost, Picks } from "./kit/route-picker"
@@ -21,8 +21,6 @@ import type { ViewerClock } from "./transcript/turn-time"
 export { LINKS_EVERY_MS } from "./use-machine-links"
 
 const MACHINES_LINKED = SettingId.spelled("machines.linked")
-
-const GATE_SAFETY = SettingId.spelled("gate.safety")
 
 type Step = "programs" | "safety"
 
