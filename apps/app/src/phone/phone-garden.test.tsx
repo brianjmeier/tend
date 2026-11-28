@@ -334,6 +334,15 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([[...new Set(outsideOf(client))], document.querySelector("[data-page-part], [data-page-fetching], [data-page-refused]") === null, said.includes("Try again"), said.includes("no region by that name")]).toEqual([[], true, false, false])
   })
 
+  test("a Builder's foot on the phone offers one press, Tend, in its row with its glyph, and no Actions press", async () => {
+    mountedOnPhone(fixture())
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    await opened(MOSS, "Moss")
+    await settled()
+    const presses = [...document.querySelectorAll<HTMLElement>("[data-shell-foot] button:not([data-talk-field])")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.textContent}`)
+    expect(presses).toEqual(["inbox TendT"])
+  })
+
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
     const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
