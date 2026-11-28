@@ -157,3 +157,14 @@ test("Enter while the words are still being composed sends nothing", async () =>
   expect(says()).toEqual([])
   expect((moss.getByRole("textbox", { name: "Say to Moss" }) as HTMLInputElement).value).toBe("にほん")
 })
+
+test("a double Enter sends the line once", async () => {
+  const { view, says } = drawnSaying(HOME_TEMPLATE, HOME, () => DONE, fixture())
+  const moss = card(view, "Moss")
+  fireEvent.click(moss.getByRole("button", { name: "Say…" }))
+  const field = moss.getByRole("textbox", { name: "Say to Moss" })
+  typed(field, "stop")
+  fireEvent.keyDown(field, { key: "Enter" })
+  await waitFor(() => expect(moss.queryByRole("textbox")).toBeNull())
+  expect(says().length).toBe(1)
+})
