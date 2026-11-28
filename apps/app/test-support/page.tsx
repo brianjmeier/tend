@@ -10,15 +10,16 @@ import { revealInBrowser } from "../src/files/downloads"
 import { GardenApp, HOME_OPENING } from "../src/garden-app"
 import { WINDOW_REACH, type GardenReach } from "../src/kit/offered"
 import type { UpdatesPort } from "../src/updates/updates"
-import { NOWHERE } from "../src/shell/tabs"
+import { NOWHERE, type Opening } from "../src/shell/tabs"
+import type { Layout, Screens } from "../src/screen/screen"
 import { RESTING_APPEARANCE } from "./appearance"
 import { pickingNothing } from "./files"
 import { HOME_RUNS } from "./home-runs"
 import { answersBodies } from "./pages"
-import { DESK_SCREENS } from "./screens"
-import { fakeScroll } from "./scroll"
+import { DESK_SCREENS, heldScreens } from "./screens"
+import { fakeScroll, type FakeScroll } from "./scroll"
 import { memoryNotes } from "./starts"
-import { fakeVisibility } from "./visibility"
+import { fakeVisibility, type FakeVisibility } from "./visibility"
 
 export const ON_THE_PAGE: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
@@ -30,9 +31,18 @@ export const ON_THE_PAGE: Script = {
 
 type Tick = { readonly ms: number; readonly act: () => void }
 
-export const pageOn = (data: Data, script: Script) => pageAs(data, script, WINDOW_REACH, null)
+type Mount = {
+  readonly data: Data
+  readonly script: Script
+  readonly reach: GardenReach
+  readonly updates: UpdatesPort | null
+  readonly opening: Opening
+  readonly screens: Screens
+  readonly scroll: FakeScroll
+  readonly seen: FakeVisibility
+}
 
-export const pageAs = (data: Data, script: Script, reach: GardenReach, updates: UpdatesPort | null) => {
+const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen }: Mount) => {
   const ticks = new Set<Tick>()
   const every = (ms: number, act: () => void) => {
     const entry = { ms, act }
@@ -40,33 +50,45 @@ export const pageAs = (data: Data, script: Script, reach: GardenReach, updates: 
     return () => void ticks.delete(entry)
   }
   const client = fakeClient({ live: [], reachable: true, script: { ...ON_THE_PAGE, ...script }, stream: [data] })
-  render(
+  const view = render(
     <GardenApp
       stashes={() => NOWHERE}
       starts={memoryNotes().notes}
       client={client}
       clock={manualClock(FIXTURE_NOW)}
       every={every}
-      opening={HOME_OPENING}
+      opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()}
-      visibility={fakeVisibility()}
+      scroll={scroll}
+      visibility={seen}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
       updates={updates}
       overlay={null}
-      screens={DESK_SCREENS}
+      screens={screens}
       reach={reach}
     />,
   )
   const tick = (ms: number) => act(async () => [...ticks].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()))
   const callsTo = (name: string): readonly unknown[] => client.calls.filter((call) => call.name === name).map((call) => call.input)
-  return { client, tick, callsTo }
+  return { client, tick, callsTo, view }
+}
+
+export const pageOn = (data: Data, script: Script) => pageAs(data, script, WINDOW_REACH, null)
+
+export const pageAs = (data: Data, script: Script, reach: GardenReach, updates: UpdatesPort | null) =>
+  mounted({ data, script, reach, updates, opening: HOME_OPENING, screens: DESK_SCREENS, scroll: fakeScroll(), seen: fakeVisibility() })
+
+export const pageAt = (layout: Layout, opening: Opening, data: Data) => {
+  const scroll = fakeScroll()
+  const seen = fakeVisibility()
+  const screens = heldScreens(layout === "panes" ? "desktop" : "phone", layout)
+  return { ...mounted({ data, script: {}, reach: WINDOW_REACH, updates: null, opening, screens, scroll, seen }), scroll, seen }
 }
 
 const page = () => within(document.body)
