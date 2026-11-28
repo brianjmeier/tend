@@ -5,6 +5,7 @@ import { askPage, type AskReply } from "../../../../../../packages/protocol/src/
 import { NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView } from "../../../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../../asks/answering"
+import { AskStanding } from "../../../asks/standing"
 import { Sprite } from "../../../face/sprite"
 import { FIELD } from "../../../kit/field"
 import { Loader } from "../../../kit/loader"
@@ -177,6 +178,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
           {view.title}
         </h3>
         {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] text-ui text-muted">{asked.why}</p>}
+        <AskStanding view={view} />
         {view.questions.map((question, at) => (
           <Choices
             key={question.key}

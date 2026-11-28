@@ -3,6 +3,7 @@ import { useId, useState, type KeyboardEvent } from "react"
 import { NOTHING_CHOSEN, type Chosen } from "../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView } from "../../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../asks/answering"
+import { AskStanding } from "../../asks/standing"
 import { Sprite } from "../../face/sprite"
 import { cx, Icon } from "../../kit/icons"
 import { Loader } from "../../kit/loader"
@@ -169,6 +170,9 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
             {ask.why}
           </p>
         )}
+        <div className="mt-1">
+          <AskStanding view={ask} />
+        </div>
         {ask.questions.map((question, at) => (
           <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} onWords={write} />
         ))}
