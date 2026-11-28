@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 - 2026-11-28 (night-phone): every phone sentence now says "On your Mac, open Settings, then Phone, then that Mac's block"; no "This machine" is left in the phone's pairing words.
+- 2026-11-28 (night-phone review fixes): the sentence now says "On your Mac, open Settings, then Phone, find your Mac's name", since Settings › Phone heads each machine's part with its name and draws no block.

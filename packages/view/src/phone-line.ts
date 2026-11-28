@@ -32,7 +32,7 @@ const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${w
 
 const AGAIN = "then open the link again."
 
-const THE_PHONE_ON_THE_MAC = "On your Mac, open Settings, then Phone, then that Mac's block"
+const THE_PHONE_ON_THE_MAC = "On your Mac, open Settings, then Phone, find your Mac's name"
 
 const NEW_CODE = `${THE_PHONE_ON_THE_MAC}, and make a new pairing code.`
 

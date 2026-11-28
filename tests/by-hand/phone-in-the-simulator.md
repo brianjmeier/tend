@@ -52,7 +52,7 @@ turns the phone on with the relay `http://127.0.0.1:8787`, and prints the
 Builder's name and a pairing link. A code is good for ten minutes: if more
 time passes before step 2, run `pair` for a new link. An old code is refused
 on the phone with "The Mac refused the pairing: there is no pairing code now.
-On your Mac, open Settings, then Phone, then that Mac's block, and make a new
+On your Mac, open Settings, then Phone, find your Mac's name, and make a new
 pairing code."
 
 `read` shows two Tendies: `home` (Home) and the Builder, resting, with "I
