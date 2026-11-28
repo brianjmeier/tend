@@ -39,19 +39,6 @@ function Board({ held }: { readonly held: ReactNode }) {
   )
 }
 
-const scrollerOf = (element: HTMLElement): HTMLElement | null => {
-  const above = element.parentElement
-  if (above === null) return null
-  return ["auto", "scroll"].includes(getComputedStyle(above).overflowY) ? above : scrollerOf(above)
-}
-
-const roomUnder = (element: HTMLElement): number | null => {
-  const scroller = scrollerOf(element)
-  if (scroller === null || scroller.clientHeight === 0) return null
-  const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
-  return Math.max(LEAST_TALL, scroller.clientHeight - top - UNDER)
-}
-
 function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: TendyId; readonly held: ReactNode }) {
   const scroll = useScroll()
   const { beside } = useSeats()
@@ -63,13 +50,10 @@ function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: Te
   useLayoutEffect(() => {
     const element = box.current
     if (element === null) return
-    const read = (): void => {
-      setWide(scroll.size(element).width >= BESIDE_NARROWEST)
-      setRoom(roomUnder(element))
-    }
+    const read = (): void => setWide(scroll.size(element).width >= BESIDE_NARROWEST)
     read()
     const around = element.parentElement
-    const stops = [scroll.resized(element, read), around === null ? () => {} : scroll.resized(around, read)]
+    const stops = [scroll.resized(element, read), around === null ? () => {} : scroll.resized(around, read), scroll.under(element, (under) => setRoom(under === null ? null : Math.max(LEAST_TALL, under - UNDER)))]
     return () => stops.forEach((stop) => stop())
   }, [scroll])
   const shown = wide && talk !== null

@@ -7,7 +7,6 @@ export type FakeScroll = Scroll & {
   readonly bottomed: HTMLElement[]
   readonly resize: () => void
   readonly watched: () => number
-  readonly under: (element: HTMLElement, changed: (room: number | null) => void) => () => void
   at: Anchor | null
   close: boolean
   shown: readonly number[]

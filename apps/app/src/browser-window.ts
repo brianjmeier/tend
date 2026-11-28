@@ -5,6 +5,12 @@ const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelec
 
 const rowOf = (entry: HTMLElement): number => Number(entry.dataset.entryKey)
 
+const scrollerOf = (element: HTMLElement): HTMLElement | null => {
+  const above = element.parentElement
+  if (above === null) return null
+  return ["auto", "scroll"].includes(getComputedStyle(above).overflowY) ? above : scrollerOf(above)
+}
+
 export const browserScroll: Scroll = {
   anchor: (log) => {
     const top = log.getBoundingClientRect().top
@@ -38,6 +44,18 @@ export const browserScroll: Scroll = {
   size: (element) => {
     const box = element.getBoundingClientRect()
     return { width: box.width, height: box.height }
+  },
+  under: (element, changed) => {
+    const scroller = scrollerOf(element)
+    const told = (): void => {
+      if (scroller === null || scroller.clientHeight === 0) return changed(null)
+      changed(scroller.clientHeight - (element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop))
+    }
+    told()
+    const observer = new ResizeObserver(told)
+    observer.observe(element)
+    if (scroller !== null) observer.observe(scroller)
+    return () => observer.disconnect()
   },
 }
 
