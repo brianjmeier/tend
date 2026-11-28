@@ -115,7 +115,7 @@ const paddingOf = (region: Region, view: SourceView | null): string => {
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
-type Placing = { readonly content: string; readonly contentStyle: CSSProperties | undefined; readonly region: (region: Region) => { readonly className: string; readonly style: CSSProperties | undefined } }
+type Placing = { readonly content: string; readonly contentStyle: CSSProperties; readonly region: (region: Region) => { readonly className: string; readonly style: CSSProperties } }
 
 const lastStartOf = (regions: readonly BoardRegion[]): number => Math.max(1, ...regions.map(({ region }) => region.area.row))
 
