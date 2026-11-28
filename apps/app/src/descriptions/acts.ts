@@ -8,6 +8,8 @@ export type TellAnswer = { readonly kind: "sent"; readonly words: string } | { r
 
 export type RepositoryAnswer = { readonly kind: "set" } | { readonly kind: "waits"; readonly machine: string } | { readonly kind: "queued"; readonly waitsFor: string } | { readonly kind: "refused"; readonly why: string }
 
+export type SayAnswer = { readonly kind: "sent" } | { readonly kind: "waits"; readonly waitsFor: string } | { readonly kind: "refused"; readonly why: string }
+
 export type CommentAnswer = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
 
 export type Answers = {
@@ -18,6 +20,7 @@ export type Answers = {
   readonly browseFolders: FolderAnswer
   readonly replyComment: CommentAnswer
   readonly resolveComment: CommentAnswer
+  readonly sayTo: SayAnswer
 }
 
 type Asks = {
@@ -28,6 +31,7 @@ type Asks = {
   readonly browseFolders: { readonly garden: TendyId; readonly at: string | null }
   readonly replyComment: { readonly thread: ThreadId; readonly body: string }
   readonly resolveComment: { readonly thread: ThreadId; readonly resolved: boolean }
+  readonly sayTo: { readonly tendy: TendyId; readonly words: string }
 }
 
 export type Question<K extends keyof Answers> = { readonly kind: K } & Asks[K]

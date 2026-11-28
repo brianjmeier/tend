@@ -76,7 +76,7 @@ test("a name proposed and a call that waits inside a garden are one line each on
   const data = fixture()
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [] })
   const plot = within(view.getByRole("article"))
-  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["Thistle proposes the name “rate limiter”", "Rename Thistle was refused on devbox: t-reed has ended on devbox", "and 1 more inside"])
+  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["Thistle proposes the name “rate limiter”", "Rename Thistle was refused on devbox: t-reed has ended on devbox", "and 1 more inside", "Say…"])
   expect(view.queryByRole("button", { name: "Keep" })).toBeNull()
   fireEvent.click(plot.getByRole("button", { name: "and 1 more inside" }))
   expect(seen.acts).toEqual([open("t-moss")])

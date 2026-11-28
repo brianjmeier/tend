@@ -2,7 +2,7 @@ import { render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NOTHING_COVERED } from "../../src/descriptions/covered"
 import { Surface, type Ports, type Pressed } from "../../src/descriptions/description"
 import type { DrawnPage } from "../../../../packages/view/src/index"
@@ -31,7 +31,7 @@ export const SEEN_SEATS: Seats = { talk: talkShownFor, beside: NOTHING_BESIDE, s
 
 export const UNSCRIPTED: Call = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
 
-export const pressPort = ({ sent, answers }: { readonly sent: Send; readonly answers: Call }): Presses => pressesOf(sent, answersOn(answers))
+export const pressPort = ({ sent, answers }: { readonly sent: Send; readonly answers: Call }): Presses => pressesOf(sent, answersOn(answers, seqIds()))
 
 const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new Map() }, add: () => {}, reword: () => {}, remove: () => {}, keepUnsent: () => {}, send: () => {}, retry: () => {} }
 

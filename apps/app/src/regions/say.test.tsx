@@ -80,9 +80,9 @@ test("a refusal from the daemon shows whole in the row, and the typed words are 
 test("a lead's board offers Say… on each Tendy it lists, from the same row", () => {
   const { view } = drawnSaying(LEAD_TEMPLATE, MOSS, () => DONE)
   const listed = within(view.getByRole("region", { name: "Working here" }))
-  const cards = listed.getAllByRole("heading", { level: 3 })
+  const cards = listed.getAllByRole("article")
   expect(cards.length).toBeGreaterThan(0)
-  cards.forEach((heading) => expect(within(heading.closest("[data-stop]") as HTMLElement).getByRole("button", { name: "Say…" })).toBeTruthy())
+  cards.forEach((one) => expect(within(one).getByRole("button", { name: "Say…" })).toBeTruthy())
 })
 
 test("a Tendy on another machine is said to through the same call, and a line that waits for the link says so in the row", async () => {

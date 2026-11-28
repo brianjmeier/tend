@@ -1,8 +1,9 @@
 import { isRefused, isWaits, type Call, type Called, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY } from "../../../packages/protocol/src/index"
+import { REPOSITORY, SayId } from "../../../packages/protocol/src/index"
+import type { Ids } from "../../../packages/world/src/index"
 import { openFieldsOf, type OpenFields, type PressShown } from "../../../packages/view/src/index"
 import type { Answer } from "../../../packages/protocol/src/index"
-import type { Answering, CommentAnswer, PressAnswer, RepositoryAnswer, TellAnswer } from "./descriptions/acts"
+import type { Answering, CommentAnswer, PressAnswer, RepositoryAnswer, SayAnswer, TellAnswer } from "./descriptions/acts"
 import { foldersListed } from "./kit/folder-picker"
 import { asked, FAILED } from "./asked"
 import { outcomeOf } from "./outcome"
@@ -46,7 +47,16 @@ const commentAnswerOf = <A>(called: A | Refused | Waits): CommentAnswer => {
   return outcome.kind === "refused" ? { kind: "refused", why: outcome.why } : { kind: "done" }
 }
 
-export const answersOn = (call: Call): Answering => ({
+const sayAnswerOf = (called: Answer | Refused | Waits): SayAnswer => {
+  const outcome = outcomeOf(called)
+  if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
+  if (outcome.kind === "waits") return { kind: "waits", waitsFor: outcome.waitsFor }
+  if (outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
+  if (outcome.answer.kind === "queued") return { kind: "waits", waitsFor: outcome.answer.condition.waitsFor }
+  return { kind: "sent" }
+}
+
+export const answersOn = (call: Call, ids: Ids): Answering => ({
   pressBoard: ({ on, press, input }) => asked(() => call("boards.press", { board: on.board, region: on.region, at: press.at, label: press.label, tool: press.tool, input }), pressAnswerOf, (why) => ({ kind: "refused", words: `This press failed before the daemon answered: ${why}` })),
   readFields: ({ on, press }) => asked(() => call("boards.fields", { board: on.board, tool: press.tool }), (read) => fieldsOf(press, read), (why) => ({ kind: "unread", words: unreadWords(press.tool, `${FAILED}: ${why}`) })),
   tellBoard: ({ on, words }) => asked(() => call("boards.tell", { board: on.board, region: on.region, words }), (called) => tellAnswerOf(called, words), (why) => ({ kind: "refused", why: `The page's words failed before the daemon answered: ${why}` })),
@@ -54,4 +64,5 @@ export const answersOn = (call: Call): Answering => ({
   browseFolders: ({ garden, at }) => foldersListed(call, { kind: "garden", garden }, at),
   replyComment: ({ thread, body }) => asked(() => call("comments.reply", { thread, body }), commentAnswerOf, (why) => ({ kind: "refused", why: `The reply was not sent: ${FAILED}: ${why}` })),
   resolveComment: ({ thread, resolved }) => asked(() => call("comments.resolve", { thread, resolved }), commentAnswerOf, (why) => ({ kind: "refused", why: `The thread was not ${resolved ? "resolved" : "reopened"}: ${FAILED}: ${why}` })),
+  sayTo: ({ tendy, words }) => asked(() => call("tendies.say", { tendy, words, id: SayId.spelled(ids.mint()), goes: "now", files: [] }), sayAnswerOf, (why) => ({ kind: "refused", why: `Your line was not sent: ${FAILED}: ${why}` })),
 })

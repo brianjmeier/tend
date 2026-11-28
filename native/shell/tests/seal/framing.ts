@@ -87,7 +87,7 @@ const NO_FOLDS: Listing = { current: null, folds: new Map(), fold: () => {} }
 
 const HOME: Moment = { data: linkDownFixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }
 
-const PRESSES = pressesOf(() => {}, answersOn(noDaemon))
+const PRESSES = pressesOf(() => {}, answersOn(noDaemon, seqIds()))
 
 const portsIn = (place: Place, toTendy: (pressed: Pressed) => void): Ports => ({
   window: WINDOW,

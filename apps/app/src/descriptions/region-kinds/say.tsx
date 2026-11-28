@@ -1,0 +1,78 @@
+import { useState, type KeyboardEvent, type SyntheticEvent } from "react"
+
+import type { TendyId } from "../../../../../packages/protocol/src/index"
+import { cx, Icon } from "../../kit/icons"
+import { FOCUS_RING } from "../../kit/primitives"
+import { PressButton } from "../parts/press/press"
+import { usePresses } from "../presses"
+
+type Saying =
+  | { readonly kind: "shut"; readonly said: string | null }
+  | { readonly kind: "open"; readonly words: string; readonly refused: string | null; readonly sending: boolean }
+
+const SAY = "Say…"
+
+const SHUT: Saying = { kind: "shut", said: null }
+
+const FIELD = cx("h-7 min-w-0 flex-1 basis-40 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none touch:min-h-11", FOCUS_RING)
+
+const keep = (event: SyntheticEvent) => event.stopPropagation()
+
+function Said({ words, tone }: { readonly words: string; readonly tone: "said" | "refused" }) {
+  return (
+    <p role="status" className={cx("m-0 flex min-w-0 basis-full items-start gap-[6px] text-meta [overflow-wrap:anywhere]", tone === "refused" ? "text-red" : "text-muted")}>
+      <span className="mt-px flex flex-none text-faint">
+        <Icon name={tone === "refused" ? "x" : "check"} size={13} />
+      </span>
+      {words}
+    </p>
+  )
+}
+
+export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name: string }) {
+  const presses = usePresses()
+  const [saying, setSaying] = useState<Saying>(SHUT)
+  const send = async (words: string) => {
+    const line = words.trim()
+    if (line === "") return
+    setSaying({ kind: "open", words, refused: null, sending: true })
+    const answer = await presses.ask({ kind: "sayTo", tendy, words: line })
+    if (answer.kind === "refused") return setSaying({ kind: "open", words, refused: answer.why, sending: false })
+    setSaying({ kind: "shut", said: answer.kind === "sent" ? `Sent to ${name}.` : `Your line to ${name} waits for ${answer.waitsFor}.` })
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    keep(event)
+    if (saying.kind !== "open" || saying.sending) return
+    if (event.key === "Enter") {
+      event.preventDefault()
+      void send(saying.words)
+    }
+    if (event.key === "Escape") {
+      event.preventDefault()
+      setSaying(SHUT)
+    }
+  }
+  return (
+    <div data-say={tendy} className="relative z-[1] flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 self-stretch" onClick={keep} onKeyDown={keep}>
+      {saying.kind === "open" ? (
+        <input
+          type="text"
+          autoFocus
+          autoComplete="off"
+          aria-label={`Say to ${name}`}
+          aria-busy={saying.sending || undefined}
+          readOnly={saying.sending}
+          placeholder={`A line to ${name}, Enter sends it`}
+          className={FIELD}
+          value={saying.words}
+          onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, refused: null })}
+          onKeyDown={onKeyDown}
+        />
+      ) : (
+        <PressButton look="ghost" glyph="comment" word={SAY} onPress={() => setSaying({ kind: "open", words: "", refused: null, sending: false })} />
+      )}
+      {saying.kind === "shut" && saying.said !== null ? <Said words={saying.said} tone="said" /> : null}
+      {saying.kind === "open" && saying.refused !== null ? <Said words={saying.refused} tone="refused" /> : null}
+    </div>
+  )
+}

@@ -3,6 +3,7 @@ import { render } from "@testing-library/react"
 import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Call } from "../../../../packages/client/src/index"
+import { seqIds } from "../../../../packages/world/src/fake"
 import { homeOf, type Act, type Data } from "../../../../packages/view/src/index"
 import { pressesOf, type Answering, type AnyQuestion, type Presses } from "../../src/descriptions/acts"
 import { answersOn } from "../../src/answers"
@@ -30,11 +31,12 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
   browseFolders: (question) => (seen.push(question), answering.browseFolders(question)),
   replyComment: (question) => (seen.push(question), answering.replyComment(question)),
   resolveComment: (question) => (seen.push(question), answering.resolveComment(question)),
+  sayTo: (question) => (seen.push(question), answering.sayTo(question)),
 })
 
 export const recordedPresses = (call: Call): { readonly presses: Presses; readonly seen: Pressed[] } => {
   const seen: Pressed[] = []
-  return { seen, presses: pressesOf((act) => void seen.push(act), noted(answersOn(call), seen)) }
+  return { seen, presses: pressesOf((act) => void seen.push(act), noted(answersOn(call, seqIds()), seen)) }
 }
 
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {

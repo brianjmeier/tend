@@ -101,6 +101,7 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   browseFolders: ({ at }) => KIT_FOLDERS.browse(at),
   replyComment: async () => (did("reply to a comment"), { kind: "done" }),
   resolveComment: async ({ resolved }) => (did(resolved ? "resolve a comment" : "reopen a comment"), { kind: "done" }),
+  sayTo: async ({ words }) => (did(`say to a Tendy: ${words}`), { kind: "sent" }),
 })
 
 const kitPresses = (did: (words: string) => void): Presses => pressesOf((act) => did(actWords(act)), kitAnswers(did))

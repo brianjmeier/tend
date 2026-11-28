@@ -51,15 +51,18 @@ Every press a part makes goes through one required pair, `Presses` in
   press shows that it is sending: it rejects when the daemon refused, and the
   app has already shown why.
 - `ask(question)` asks something that answers: `pressBoard`, `readFields`,
-  `tellBoard`, `setRepository`, `browseFolders`, `replyComment` and
-  `resolveComment`. It resolves with that question's own answer, a union in
+  `tellBoard`, `setRepository`, `browseFolders`, `replyComment`,
+  `resolveComment` and `sayTo`. It resolves with that question's own answer, a union in
   the domain's words (`PressAnswer`, `OpenFields`, `TellAnswer`,
-  `RepositoryAnswer`, `FolderAnswer`, `CommentAnswer`), and rejects when the
+  `RepositoryAnswer`, `FolderAnswer`, `CommentAnswer`, `SayAnswer`), and rejects when the
   call fails before the daemon answers; the part says what failed as it says
   a refusal. A part reads the pair with `usePresses()`.
+  `sayTo` is the composer's own `tendies.say` with no files, which the
+  daemon marks as typed. Only `region-kinds/say.tsx` asks it, from words the
+  person typed into its field; no part's props or controls reach it.
 
 `pressesOf(send, answering)` is the one way to build the pair, so neither half
-can be left out. The page answers with `answersOn(client.call)` in
+can be left out. The page answers with `answersOn(client.call, ids)` in
 `apps/app/src/answers.ts`, the adapter that turns each question into its
 daemon call and the client's shapes into the answers; the kit page answers
 with its own fixed answers.
