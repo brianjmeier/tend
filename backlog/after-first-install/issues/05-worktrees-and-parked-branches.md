@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: Memory "Worktree discipline".
 
 ## Comments
+2026-11-28: 24 worktrees whose work is on main removed (git refused none of them: no file of their own). Left: two with files of their own (`projects`, `serene-riding-sifakis`), five made in the last two days, the ones the ticket says to keep or ask about, and every worktree whose branch is not on main.
