@@ -1,4 +1,4 @@
-import type { Call } from "../../../../packages/client/src/index"
+import { refusal, type Call, type Refused } from "../../../../packages/client/src/index"
 import type { Goes, KeptFile, QueuedSay, Row, SayId, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
 import { sleep, type Timers } from "../../../../packages/world/src/index"
 import { readyFiles, slotsLanded, slotsRetried, withoutFailed, type Slot, type Uploaded } from "../composer/attachments"
@@ -7,6 +7,10 @@ import { outcomeOf } from "../outcome"
 export const RETRY_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000]
 
 export const PASSING = "unreachable"
+
+export const SAY_PATIENCE_MS = 10_000
+
+export const NO_ANSWER = `Tend did not answer within ${SAY_PATIENCE_MS / 1_000} seconds.`
 
 export type Travel =
   | { readonly kind: "attaching" }
@@ -72,9 +76,17 @@ export const sameSends = (left: Sends, right: Sends): boolean => left.length ===
 
 export type Carry = { readonly call: Call; readonly timers: Timers; readonly tendy: TendyId; readonly change: (change: Change) => void }
 
+const patient = async <T>(timers: Timers, calling: Promise<T>): Promise<T | Refused> => {
+  const patience = new AbortController()
+  const late = (): Refused => refusal(PASSING, NO_ANSWER)
+  const called = await Promise.race([calling, sleep(timers, SAY_PATIENCE_MS, patience.signal).then(late, late)])
+  patience.abort()
+  return called
+}
+
 export const deliver = async ({ call, timers, tendy, change }: Carry, { id, words, goes }: Pick<Send, "id" | "words" | "goes">, files: readonly KeptFile[]): Promise<void> => {
   for (let tries = 0; ; tries += 1) {
-    const outcome = outcomeOf(await call("tendies.say", { tendy, words, id, goes, files: files.map((file) => file.id) }))
+    const outcome = outcomeOf(await patient(timers, call("tendies.say", { tendy, words, id, goes, files: files.map((file) => file.id) })))
     if (outcome.kind === "waits") return change(travelling(id, { kind: "waits", call: outcome.call, machine: outcome.machine, seen: false }))
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return change(travelling(id, { kind: "failed", why: outcome.answer.refusal.why }))
     if (outcome.kind === "answer") return change(travelling(id, { kind: "accepted" }))
