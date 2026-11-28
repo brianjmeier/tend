@@ -1,4 +1,4 @@
-import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, needsWords, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
@@ -390,7 +390,7 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   if (cleared !== null) throw new Error(cleared)
 }
 
-const toneOf = (held: Held): "plain" | "ok" | "warn" | "waits" => {
+const toneOf = (held: Held): RowTone => {
   if (held.kind === "ready") return "ok"
   if (held.kind === "building" && held.waits !== null) return "waits"
   return held.kind === "failed" ? "warn" : "plain"

@@ -88,6 +88,7 @@ export type {
   ResultId,
   ResultMark,
   RoleId,
+  RowTone,
   Setting,
   Shape,
   Skill,
