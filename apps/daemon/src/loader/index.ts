@@ -278,16 +278,18 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     () => false,
   )
 
+  const fresh = async (): Promise<void> => {
+    const paths = await asking()
+    const now = await fingerprintIn(world.files, paths, seen)
+    const changed = stale || !sameList(paths, asked) || !same(now, seen)
+    stale = false
+    seen = now
+    asked = paths
+    return !signal.aborted && changed ? queued(paths) : building
+  }
+
   const beats = async (): Promise<void> => {
-    while (await beat()) {
-      const paths = await asking()
-      const now = await fingerprintIn(world.files, paths, seen)
-      const changed = stale || !sameList(paths, asked) || !same(now, seen)
-      stale = false
-      seen = now
-      asked = paths
-      if (!signal.aborted && changed) await queued(paths)
-    }
+    while (await beat()) await fresh()
   }
   void beats().catch((error: unknown) => {
     folders = folders.map(({ folder }): FolderState => ({ folder, kind: "refused", why: `the loader stopped: ${thrownWords(error)}` }))
@@ -305,12 +307,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
           return { ...line, holds: came.names, toolkits: came.toolkits }
         }),
       }),
-      reread: async () => {
-        const paths = await asking()
-        seen = await fingerprintIn(world.files, paths, seen)
-        asked = paths
-        await queued(paths)
-      },
+      reread: fresh,
       watch: (heard, until) => {
         if (until.aborted) return
         hearing.add(heard)
