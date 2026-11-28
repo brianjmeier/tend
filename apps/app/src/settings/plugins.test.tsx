@@ -123,7 +123,7 @@ describe("installing a plugin from this machine's settings", () => {
 
   test("a git address is looked at as a git address, and a refused look is said in its words with nothing to press", async () => {
     const why = "Lamps brings the toolkit lamp, and Lamp, a toolkit in your folder, has that id: Tend places nothing of it, so give one of them an id of its own"
-    const client = daemonWith({ look: () => ({ kind: "refused", refusal: { kind: "invalid", why } }), press: () => ({ kind: "done", done: {} }) })
+    const client = daemonWith({ look: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), press: () => ({ kind: "done", done: {} }) })
     const folder = await opened(client)
     await lookedAt(folder, "https://example.com/someone/lamps.git")
     await waitFor(() => expect(folder.textContent).toContain(why))
@@ -132,7 +132,7 @@ describe("installing a plugin from this machine's settings", () => {
 
   test("Not now puts the sheet away and nothing is pressed; a refused press is said in its words", async () => {
     const why = "the files at the folder /Users/someone/lamps are not the ones you were shown: look at the plugin again before installing it"
-    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "refused", refusal: { kind: "invalid", why } }) })
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) })
     const folder = await opened(client)
     await lookedAt(folder, SOURCE)
     const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Install Lamps 1.0.0" }))

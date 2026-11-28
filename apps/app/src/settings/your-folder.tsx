@@ -7,15 +7,21 @@ import { cx } from "../kit/icons"
 import { useTimers } from "../kit/timers"
 import { outcomeOf } from "../outcome"
 import { Note } from "./note"
+import { PluginInstall, type PluginCalls } from "./plugins"
 import { MARK, ROW } from "./row"
 
 export const YOUR_FOLDER = SettingId.spelled("code.own")
 
 export const YOUR_FOLDER_EVERY_MS = 1_000
 
-export type YourFolderPlace = { readonly kind: "none" } | { readonly kind: "here"; readonly machine: string; readonly read: () => Promise<YourFolder | Refused | Waits> }
+export type YourFolderPlace = { readonly kind: "none" } | { readonly kind: "here"; readonly machine: string; readonly read: () => Promise<YourFolder | Refused | Waits>; readonly plugins: PluginCalls }
 
-export const yourFolderOn = (client: Client, machine: string): YourFolderPlace => ({ kind: "here", machine, read: () => client.call("code.yours", { machine }) })
+export const yourFolderOn = (client: Client, machine: string): YourFolderPlace => ({
+  kind: "here",
+  machine,
+  read: () => client.call("code.yours", { machine }),
+  plugins: { look: (asking) => client.call("plugins.look", asking), press: (pressing) => client.call("plugins.press", pressing) },
+})
 
 const NEVER_SETTLED = (): boolean => false
 
@@ -44,6 +50,8 @@ const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value:
   return reading
 }
 
+const takesPlugins = (reading: YourFolderReading): boolean => reading.kind === "read" && reading.folder.from === "here" && (reading.folder.kind === "current" || reading.folder.kind === "refused")
+
 function Said({ view }: { readonly view: YourFolderView }) {
   if (view.words === null) return null
   if (view.tone === "quiet") return <p className="m-0 break-words pb-1 text-meta text-muted">{view.words}</p>
@@ -65,12 +73,14 @@ function Lines({ view }: { readonly view: YourFolderView }) {
 }
 
 export function YourFolderRows({ place, value, children }: { readonly place: Extract<YourFolderPlace, { kind: "here" }>; readonly value: Json; readonly children: ReactNode }) {
-  const view = yourFolderView(useYourFolder(place.read, value, NEVER_SETTLED))
+  const reading = useYourFolder(place.read, value, NEVER_SETTLED)
+  const view = yourFolderView(reading)
   return (
     <div data-your-folder={place.machine} className="flex flex-col gap-1">
       {children}
       <Said view={view} />
       <Lines view={view} />
+      {takesPlugins(reading) ? <PluginInstall calls={place.plugins} /> : null}
     </div>
   )
 }
