@@ -135,16 +135,16 @@ describe("the git repo", () => {
     await writeFile(join(at, "notes"), "kept while it was a plain folder\n")
     const folder = (await stat(at)).ino
     const from = await ensured(first.repo, first.remote)
-    expect(await first.repo.read(from, at)).toEqual({ kind: "placed" })
+    expect(await first.repo.read(from, at, null)).toEqual({ kind: "placed" })
     const to = await ensured(first.repo, second.remote)
-    expect(await first.repo.read(to, at)).toEqual({ kind: "placed" })
+    expect(await first.repo.read(to, at, null)).toEqual({ kind: "placed" })
 
     expect((await stat(at)).ino).toBe(folder)
     expect(answered(await first.repo.readings(from), "readings").readings).toEqual([])
     expect(answered(await first.repo.readings(to), "readings").readings).toEqual([at])
     expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(await benchGit(["--git-dir", second.bare, "rev-parse", "refs/heads/main"], second.folder))
     expect(await exists(join(at, "notes"))).toBe(false)
-    expect(answered(await first.repo.unread(at), "unread")).toEqual({ kind: "unread" })
+    expect(answered(await first.repo.unread(at, null), "unread")).toEqual({ kind: "unread" })
     expect(await readdir(at)).toEqual([])
     expect((await stat(at)).ino).toBe(folder)
   })
@@ -341,6 +341,33 @@ describe("the git repo", () => {
     expect(seen).toHaveLength(1)
     expect(await gitsUnder(served.folder)).toEqual([])
     answered(await gitRepo(world, served.under, () => REACH).ensure(served.remote, null), "ensured")
+  })
+
+  test("a read that waits behind a stalled fetch and is cancelled while it waits runs nothing once its turn comes", async () => {
+    const served = await serve()
+    const other = await serve()
+    const freed = Promise.withResolvers<void>()
+    const ran: string[] = []
+    const stalling: Processes = {
+      ...world.processes,
+      run: async (cmd, signal) => {
+        ran.push(cmd.args.join(" "))
+        if (cmd.args.includes("fetch") && cmd.args.includes(other.remote)) await freed.promise
+        return world.processes.run(cmd, signal)
+      },
+    }
+    const repo = gitRepo({ processes: stalling, files: world.files }, served.under, () => REACH)
+    const dir = await ensured(repo, served.remote)
+    const at = join(served.bench.base, "reads")
+    const stalled = repo.ensure(other.remote, null)
+    const stop = new AbortController()
+    const waiting = repo.read(dir, at, stop.signal).then(() => "answered", (error: unknown) => error)
+    stop.abort("no longer wanted")
+    const before = ran.length
+    freed.resolve()
+    answered(await stalled, "ensured")
+
+    expect([await waiting, ran.slice(before).filter((line) => line.includes("worktree")), await exists(at)]).toEqual(["no longer wanted", [], false])
   })
 
   test("hands git only its own environment, never the person's global or system config, and writes only under its folder", async () => {

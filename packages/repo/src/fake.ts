@@ -10,6 +10,7 @@ export type FakeRepo = Repo & {
   tip(remote: Remote, to: RefName): CommitId | null
   cut(remote: Remote): void
   mend(remote: Remote): void
+  stall(remote: Remote): void
   reading(at: string): { readonly commit: CommitId; readonly changed: boolean } | null
 }
 
@@ -28,6 +29,7 @@ const given = (signal: AbortSignal | null): void => {
 export const fakeRepo = (): FakeRepo => {
   const parents = new Map<CommitId, CommitId | null>()
   const remotes = new Map<Remote, Upstream>()
+  const stalled = new Map<Remote, { readonly until: Promise<void>; readonly free: () => void }>()
   const clones = new Map<string, Local>()
   const trees = new Map<string, Tree>()
   const readings = new Map<string, Reading>()
@@ -123,6 +125,12 @@ export const fakeRepo = (): FakeRepo => {
     mend: (remote) => {
       const served = remotes.get(remote)
       if (served !== undefined) served.reachable = true
+      stalled.get(remote)?.free()
+      stalled.delete(remote)
+    },
+    stall: (remote) => {
+      const freed = Promise.withResolvers<void>()
+      stalled.set(remote, { until: freed.promise, free: () => freed.resolve() })
     },
     reading: (at) => {
       const found = readings.get(at)
@@ -130,6 +138,7 @@ export const fakeRepo = (): FakeRepo => {
     },
 
     ensure: async (remote, signal) => {
+      await stalled.get(remote)?.until
       given(signal)
       return ensure(remote)
     },

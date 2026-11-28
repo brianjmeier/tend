@@ -461,7 +461,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return typeof cleaned === "string" ? { kind: "refreshed" } : cleaned
   }
 
-  const read = (dir: RepoDir, at: string): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | RepoFault> =>
+  const read = (dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | RepoFault> =>
     serially(async () => {
       const clone = dir.path
       const record = await readRecord(clone)
@@ -494,7 +494,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return { kind: "readings", readings: record.readings.map((each) => each.at).sort((a, b) => a.localeCompare(b)) }
   }
 
-  const unread = (at: string): Promise<{ readonly kind: "unread" } | RepoFault> =>
+  const unread = (at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unread" } | RepoFault> =>
     serially(async () => {
       const held = await readingAt(at)
       if (held === null) return { kind: "missing", path: at }

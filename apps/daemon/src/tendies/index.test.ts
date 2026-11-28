@@ -1776,6 +1776,30 @@ describe("a role whose Tendies read the code", () => {
     await b.stop()
   })
 
+  test("a refresh still waiting on the repository when its minute is over gives up, and the turn goes on in the folder as it was, said once", async () => {
+    const setup = readerSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+    choose(setup, tendy, REMOTE)
+    setup.repo.stall(REMOTE)
+    b.program.play([{ kind: "say", text: "read" }])
+    const said = b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
+    await settle()
+    const waited = b.program.deliveries().length
+    b.fake.clock.advance(60_000)
+    await said
+    await settle()
+    await rested(b, tendy)
+    setup.repo.mend(REMOTE)
+    await settle()
+
+    const kept = `Tend could not bring your folder ${at} up to date with ${REMOTE} before this turn (it took longer than 60 seconds), so it stays as it was.`
+    expect([waited, b.program.deliveries().map((one) => one.text), told(await b.rows(tendy)), setup.repo.reading(at)?.changed]).toEqual([0, [`${kept}\n\nfirst`], [kept], false])
+    await b.stop()
+  })
+
   test("ending it gives up the checkout with its folder, and the ended record says it was removed", async () => {
     const setup = readerSetup()
     const b = await bench(fakeWorld(FAKE_START), setup)

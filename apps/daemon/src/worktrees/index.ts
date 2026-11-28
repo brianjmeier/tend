@@ -157,7 +157,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   }
 
   const cleared = async (at: string): Promise<Reading> => {
-    const unread = await repo.unread(at)
+    const unread = await repo.unread(at, null)
     if (unread.kind !== "unread" && unread.kind !== "missing") return folder(at, { kind: "kept", at, why: faultWords(unread) })
     return folder(at, { kind: "folder", at, cleared: unread.kind === "unread" })
   }
@@ -165,7 +165,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   const reading = async (at: string, remote: Remote, signal: AbortSignal | null): Promise<Reading> => {
     const ensured = await repo.ensure(remote, signal)
     if (ensured.kind !== "ensured") return folder(at, { kind: "kept", at, why: faultWords(ensured) })
-    const read = await repo.read(ensured.dir, at)
+    const read = await repo.read(ensured.dir, at, null)
     if (read.kind === "placed") return { kind: "placed", at, remote }
     if (read.kind === "refreshed") return { kind: "refreshed", at }
     return folder(at, { kind: "kept", at, why: faultWords(read) })
@@ -178,7 +178,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   }
 
   const unreading = async (at: string): Promise<GivenUp> => {
-    const unread = await repo.unread(at)
+    const unread = await repo.unread(at, null)
     if (unread.kind !== "unread" && unread.kind !== "missing") return { kind: "kept", at, why: faultWords(unread) }
     if ((await files.kind(at)).kind !== "missing") await files.remove(at)
     return { kind: "removed" }

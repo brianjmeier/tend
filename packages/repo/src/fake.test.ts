@@ -133,9 +133,9 @@ const bent = (bend: Bend): RepoSubject => {
       if (answer.kind === "refused" && bend === "squashes-onto-main") return fake.squash(at, branch("main"), message)
       return answer
     },
-    read: (dir, at) => fake.read(dir, at),
+    read: (dir, at, signal) => fake.read(dir, at, signal),
     readings: (dir) => fake.readings(dir),
-    unread: (at) => fake.unread(at),
+    unread: (at, signal) => fake.unread(at, signal),
   }
   const bench = benchOf(fake)
   return {
