@@ -1,7 +1,7 @@
 # UPK-499 — A toolkit's tool on a linked machine runs one of its own tools on the machine keeping Home, and is told in words when the link is down
 
 ID: UPK-499
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -32,3 +32,4 @@ The test passes on the two-machine bench.
 `packages/protocol/src/procedures.ts` (`tools.run`, unkept).
 
 ## Comments
+- 2026-11-28: tested; the code already worked and nothing changed. A toolkit's tool on the devbox runs its own tool on `local` and gets its answer; with Home's daemon gone it is refused naming local and tools.run: "the link to local is down, so tools.run got no answer".

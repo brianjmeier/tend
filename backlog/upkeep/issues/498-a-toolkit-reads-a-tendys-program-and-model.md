@@ -1,7 +1,7 @@
 # UPK-498 — A toolkit's code reads which program and model a Tendy runs on
 
 ID: UPK-498
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -33,3 +33,4 @@ from the roster, each with its program and model.
 (`RosterEntry`); `apps/daemon/src/machines/listings.ts`.
 
 ## Comments
+- 2026-11-28: built. Each roster entry carries `runsOn` (program, model, effort, or null before its first run); the far listing carries it, so a Tendy on the devbox reads a Mac Tendy's program too. Only Tendies already on the roster show it.

@@ -267,9 +267,9 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [UPK-496 — Upkeep is set up in Gardens and tested: the Gardener of this repository's garden, on this Mac](upkeep/issues/496-upkeep-set-up-in-gardens.md) | task | needs-info |
-| [UPK-497 — A toolkit's code reads the build of the daemon it runs in](upkeep/issues/497-a-toolkit-reads-the-build-it-runs-in.md) | task | ready-for-agent |
-| [UPK-498 — A toolkit's code reads which program and model a Tendy runs on](upkeep/issues/498-a-toolkit-reads-a-tendys-program-and-model.md) | task | ready-for-agent |
-| [UPK-499 — A toolkit's tool on a linked machine runs one of its own tools on the machine keeping Home, and is told in words when the link is down](upkeep/issues/499-a-tool-on-a-linked-machine-runs-on-the-mac.md) | task | ready-for-agent |
+| [UPK-497 — A toolkit's code reads the build of the daemon it runs in](upkeep/issues/497-a-toolkit-reads-the-build-it-runs-in.md) | task | in-review |
+| [UPK-498 — A toolkit's code reads which program and model a Tendy runs on](upkeep/issues/498-a-toolkit-reads-a-tendys-program-and-model.md) | task | in-review |
+| [UPK-499 — A toolkit's tool on a linked machine runs one of its own tools on the machine keeping Home, and is told in words when the link is down](upkeep/issues/499-a-tool-on-a-linked-machine-runs-on-the-mac.md) | task | in-review |
 | [UPK-500 — A toolkit's code reads a Tendy's last calls with their outcomes](upkeep/issues/500-a-toolkit-reads-a-tendys-last-calls.md) | feature | ready-for-agent |
 | [UPK-501 — A toolkit's code reads Health's troubles on its machine](upkeep/issues/501-a-toolkit-reads-healths-troubles.md) | feature | ready-for-agent |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |

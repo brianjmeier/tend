@@ -1,7 +1,7 @@
 # UPK-497 — A toolkit's code reads the build of the daemon it runs in
 
 ID: UPK-497
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -31,3 +31,4 @@ and build, and through `tend.onMachine` the other machine's.
 `apps/daemon/src/compose.ts` (`buildId`).
 
 ## Comments
+- 2026-11-28: built. `tend.build` sits beside `tend.machine`, filled from the daemon's build where the runtime opens a call; a toolkit's tool on each of two linked daemons reads its own, and the Mac's through `tend.onMachine` (`compose.test.ts`, "a toolkit's code reads the facts").
