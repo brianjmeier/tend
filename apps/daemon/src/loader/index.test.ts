@@ -191,6 +191,15 @@ describe("the loader", () => {
     expect([served, code.state().kind, builds.seen.length - built, builds.most()]).toEqual([["shelf.peek", "shelf.count"], "current", 0, 1])
   })
 
+  test("reread with nothing new since the last build builds nothing, and serves what it served", async () => {
+    const { builds, code, stop } = await planted({}, [], ["/code"])
+    const built = builds.seen.length
+    await code.reread()
+    await code.reread()
+    stop.abort()
+    expect([builds.seen.length - built, builderCalls(code.now()), code.state().kind]).toEqual([0, ["shelf.peek"], "current"])
+  })
+
   test("a hundred beats with no change build nothing and stay current", async () => {
     const { clock, builds, code, stop } = await planted({}, [], ["/code"])
     for (let beats = 0; beats < 100; beats += 1) await beat(clock)
