@@ -352,8 +352,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry)) : null
   }
   const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`) }, ...modelSettings })
-  const reviewerProgram = (tendy: TendyId): string | null => {
-    const starts = choices.startsOn(tendy, SAFETY_REVIEWER)
+  const reviewerProgram = (garden: TendyId): string | null => {
+    const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
     return starts.kind === "runs" ? starts.program : null
   }
   const listedHere = (): readonly ProgramEntry[] => {
@@ -795,7 +795,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return recorded.kind === "recorded" ? answered(doneOf("recorded", input.row)) : { kind: "refused", error: "invalid", why: recorded.why }
       }),
       procedure("machines.links", "app", async () => machines.links()),
-      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: () => [...outageGroups(running.outages(), { tendy: (tendy) => getTendy(roster.roster(), tendy)?.name ?? "a Tendy no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()] })),
+      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: () => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()] })),
       procedure("machines.press", "app", (input) => machines.press(input)),
       reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
       procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),

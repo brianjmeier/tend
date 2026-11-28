@@ -37,7 +37,7 @@ const reviewing = (): boolean => true
 
 const PROGRAMS = new Map([[ORCHARD, "pi-reviewer"]])
 
-const said = (held: readonly HeldOutage[], machine: string) => outageGroups(held, { tendy: (tendy) => NAMES.get(tendy) ?? tendy, program: (tendy) => PROGRAMS.get(tendy) ?? null, machine })
+const said = (held: readonly HeldOutage[], machine: string) => outageGroups(held, { garden: (garden) => NAMES.get(garden) ?? garden, program: (garden) => PROGRAMS.get(garden) ?? null, machine })
 
 describe("Safety's reviewer outage in a garden on a machine", () => {
   test("a check the review does not judge is trouble naming, once, the garden whose reviewer could not answer, the machine, the program its reviewer runs on and the cause, counted from the first for every Tendy of the garden, and the newest cause is the one said", () => {
