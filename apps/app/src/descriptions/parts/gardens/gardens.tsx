@@ -64,7 +64,7 @@ function Line({ seen, line, stop, onStop, onFold }: LineProps) {
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${8 + Math.max(0, depth - 1) * STEP}px` }}
-      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-row py-1 pr-1 text-left text-ui", depth === 1 && "mt-2 font-semibold", ground, here && chosen)}
+      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-row py-1 pr-1 text-left text-ui", depth === 1 && "font-semibold", ground, here && chosen)}
       onClick={() => opened(seen, row)}
       onFocus={() => onStop(row.id)}
     >
