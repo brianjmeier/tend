@@ -1,12 +1,13 @@
 import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup } from "@testing-library/react"
+import { cleanup, fireEvent } from "@testing-library/react"
 
 import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { GARDEN_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
+import { PULL_REQUEST_TEMPLATE } from "../../../../toolkits/pr/template"
 import { drawnLiveAt } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -29,4 +30,14 @@ test("a worker's template says its Tendy's state under the head and keeps what i
   const regions = regionsIn(view.container)
   expect(regions[0]).toBe("State")
   expect(regions.includes("Held here")).toBe(false)
+})
+
+test("a Fixer's template offers Open terminal under its head, and it opens what a worker's opens", () => {
+  const opened = (template: string): unknown => {
+    const { view, seen } = drawnLiveAt(template, fixture(), WREN)
+    fireEvent.click(view.getByRole("button", { name: "Open terminal" }))
+    cleanup()
+    return seen.acts
+  }
+  expect(opened(PULL_REQUEST_TEMPLATE)).toEqual(opened(GARDEN_TEMPLATE))
 })
