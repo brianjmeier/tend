@@ -45,7 +45,7 @@ contract.handing(fake)
 const owning: MakeOwnCallsBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
   const { wear, tendOf } = benchOf(g)
-  return { wear, tendOf, own: g.own, unload: g.unload, offered: (tendy) => g.roster.roster().entries.filter((one) => one.id === tendy).flatMap((entry) => g.holds(entry).tools.map((one) => one.call)) }
+  return { home: g.home, choose: g.choose, wear, tendOf, own: g.own, unload: g.unload, offered: (tendy) => g.roster.roster().entries.filter((one) => one.id === tendy).flatMap((entry) => g.holds(entry).tools.map((one) => one.call)) }
 }
 
 contract.programTools(owning)

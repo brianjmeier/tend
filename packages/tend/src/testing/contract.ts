@@ -35,7 +35,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, type Described, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, REPOSITORY, type Described, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
@@ -3504,6 +3504,8 @@ export const listedPresses = (make: MakeListingBench): void => {
 }
 
 export type OwnCallsBench = {
+  readonly home: TendyId
+  choose(id: string, value: Json): void
   wear(role: string): Tend | Promise<Tend>
   tendOf(tendy: TendyId): Tend | Promise<Tend>
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
@@ -3522,11 +3524,29 @@ export const programTools = (make: MakeOwnCallsBench): void => {
     test("its program's own edit calls are refused before any supervisor is heard, in words that name it and say where a change goes, and its reads and commands are judged as before", async () => {
       const heard: string[] = []
       const b = await make([counting(), supervising("safety", "owner", [heardBy("everything", heard, { kind: "allow", reason: "fine", words: null })], [])], [reading("planner", ["count.peek"])])
+      b.choose(REPOSITORY, "https://example.com/acme/plums.git")
       const planner = await b.wear("planner")
       const tendy = tendyOf(planner)
       const name = planner.roster().entries.find((entry) => entry.id === tendy)!.name
       const answers = [await b.own(tendy, EDIT), await b.own(tendy, READ), await b.own(tendy, COMMAND)]
       expect([answers, heard]).toEqual([[{ kind: "refuse", reason: `${name} reads the code and does not change it, so its Edit did not run. Start a Tendy that works in a worktree for the change.` }, { kind: "allow" }, { kind: "allow" }], ["everything", "everything"]])
+    })
+
+    test("while its garden has no repository its edit calls are refused too, in words that say its folder becomes a checkout and what is written there does not stay", async () => {
+      const heard: string[] = []
+      const b = await make([counting(), supervising("safety", "owner", [heardBy("everything", heard, { kind: "allow", reason: "fine", words: null })], [])], [reading("planner", ["count.peek"])])
+      const planner = await b.wear("planner")
+      const tendy = tendyOf(planner)
+      const name = planner.roster().entries.find((entry) => entry.id === tendy)!.name
+      expect([await b.own(tendy, EDIT), heard]).toEqual([{ kind: "refuse", reason: `${name}'s folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its Edit did not run. Choose a repository on ${name}'s board, then start a Tendy that works in a worktree for the change.` }, []])
+    })
+
+    test("the Tendy at Home wears it with a folder of its own and no checkout, so its edit calls are judged as any other call", async () => {
+      const heard: string[] = []
+      const home = defineRole({ id: "gardener", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all" })
+      const b = await make([counting(), supervising("safety", "owner", [heardBy("everything", heard, { kind: "allow", reason: "fine", words: null })], [])], [home])
+      b.choose(REPOSITORY, "https://example.com/acme/plums.git")
+      expect([await b.own(b.home, EDIT), heard]).toEqual([{ kind: "allow" }, ["everything"]])
     })
   })
 
