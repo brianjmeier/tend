@@ -6066,7 +6066,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
   }
 
   const PLAN = (tendy: TendyId, revision: number) => ({
-    drawn: [{ by: tendy, made: { kind: "tendy", tendy }, region: "canvas", view: { kind: "page", tendy, page: "plan" } }],
+    drawn: [{ by: tendy, made: { kind: "tendy", tendy }, region: "canvas", view: { kind: "page", tendy, page: "plan" }, at: expect.any(String) }],
     pages: [{ tendy, page: "plan", format: "markdown", revision }],
   })
 
