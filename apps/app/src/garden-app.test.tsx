@@ -3027,6 +3027,7 @@ describe("a garden opens on its board with the talk beside it", () => {
     scroll.wide = 1200
     await act(async () => scroll.resize())
   }
+  const HOME_PARTS: (string | null)[] = ["Home", "Growing here", "Databases"]
   const boardColumn = () => main().querySelector<HTMLElement>("[data-board-column]")
   const talkColumn = () => main().querySelector<HTMLElement>("[data-talk-column]")
 
@@ -3111,5 +3112,14 @@ describe("a garden opens on its board with the talk beside it", () => {
     expect([within(opened).queryByRole("region", { name: "Held here" }) !== null, within(opened).getByRole("region", { name: "Databases" }).textContent?.includes("Linden"), within(opened).getByRole("region", { name: "Safety" }).textContent?.includes("make deploy-docs")]).toEqual([true, true, true])
     fireEvent.click(within(opened).getByRole("button", { name: /^Close/ }))
     expect(body().queryByRole("dialog", { name: "Details" })).toBeNull()
+  })
+
+  test("Home's page is unchanged at a wide width: its own parts in their order, no conversation in its body, and the talk field in its foot", async () => {
+    const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, HOME_TEMPLATE]])], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(within(main()).queryByRole("region", { name: "Growing here" })).not.toBeNull())
+    const named = [...main().querySelectorAll("section[aria-label]")].map((one) => one.getAttribute("aria-label"))
+    expect(named).toEqual(HOME_PARTS)
+    expect([talkColumn(), boardColumn(), within(foot()).queryByRole("button", { name: "Say something to Juniper" }) !== null]).toEqual([null, null, true])
   })
 })
