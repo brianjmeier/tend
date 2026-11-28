@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
-import type { Client } from "../../../packages/client/src/index"
+import type { Call, Client } from "../../../packages/client/src/index"
 import { SettingId, type Json, type ListedSetting } from "../../../packages/protocol/src/index"
 import { homeRuns, linksSettling, setUpMachinesOf, setUpOf, type HostsRead, type ProgramsRead, type SetUp } from "../../../packages/view/src/set-up"
 import type { Data } from "../../../packages/view/src/index"
@@ -16,13 +16,13 @@ export const FIRST_RUN = SettingId.spelled("first-run")
 
 export const valueIn = (listed: readonly ListedSetting[], id: SettingId): Json => listed.find((one) => one.setting.id === id)?.setting.value ?? null
 
-export const hostsOf = async (client: Client): Promise<HostsRead> => {
-  const outcome = outcomeOf(await client.call("machines.hosts", {}))
+export const hostsOf = async (call: Call): Promise<HostsRead> => {
+  const outcome = outcomeOf(await call("machines.hosts", {}))
   return outcome.kind === "answer" ? { kind: "read", hosts: outcome.answer } : { kind: "refused", why: outcome.why }
 }
 
-export const programsOn = async (client: Client, machine: string): Promise<ProgramsRead> => {
-  const outcome = outcomeOf(await client.call("machines.programs", { machine }))
+export const programsOn = async (call: Call, machine: string): Promise<ProgramsRead> => {
+  const outcome = outcomeOf(await call("machines.programs", { machine }))
   return outcome.kind === "answer" ? { kind: "read", found: outcome.answer } : { kind: "refused", why: outcome.why }
 }
 
@@ -39,7 +39,7 @@ export type SetUpRead = { readonly shown: SetUp; readonly ladders: LaddersRead; 
 
 export const useSetUp = (client: Client, data: Data, now: number, every: Every, chosen: string | null): SetUpRead => {
   const [hosts, setHosts] = useState<HostsRead>({ kind: "reading" })
-  const { links, read: readLinks } = useMachineLinks(client, every, data, (heard) => linksSettling(data, now, heard))
+  const { links, read: readLinks } = useMachineLinks(client.call, every, data, (heard) => linksSettling(data, now, heard))
   const [programs, setPrograms] = useState<ReadonlyMap<string, ProgramsRead>>(new Map())
   const [listed, setListed] = useState<readonly ListedSetting[] | null>(null)
   const shown = setUpOf(data, now, listed === null ? { hosts, links, chosen, programs: NOTHING_READ, listed: [], ladders: [] } : { hosts, links, chosen, programs, listed: valueIn(listed, PROGRAMS), ladders: valueIn(listed, LADDERS) })
@@ -53,13 +53,13 @@ export const useSetUp = (client: Client, data: Data, now: number, every: Every, 
   }, [client])
 
   useEffect(() => {
-    void hostsOf(client).then(setHosts)
+    void hostsOf(client.call).then(setHosts)
   }, [client])
 
   useEffect(() => {
     if (reading === null || homeId === null) return
     void readListed()
-    for (const machine of reading.split(" ")) void programsOn(client, machine).then((read) => setPrograms((held) => new Map(held).set(machine, read)))
+    for (const machine of reading.split(" ")) void programsOn(client.call, machine).then((read) => setPrograms((held) => new Map(held).set(machine, read)))
   }, [client, reading, homeId, readListed])
   return { shown, ladders: listed === null ? { kind: "reading" } : { kind: "read", ladders: valueIn(listed, LADDERS) }, readLinks, readListed }
 }

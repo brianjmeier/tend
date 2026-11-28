@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
-import type { Client } from "../../../packages/client/src/index"
+import type { Call } from "../../../packages/client/src/index"
 import type { MachineLink } from "../../../packages/protocol/src/index"
 import type { Every } from "./conversation/transcript"
 import { outcomeOf } from "./outcome"
@@ -14,12 +14,12 @@ export type MachineLinks = {
 
 export const linkOn = (links: MachineLinks, machine: string): MachineLink | null => links.links.find((one) => one.machine === machine) ?? null
 
-export const useMachineLinks = (client: Client, every: Every, fresh: unknown, beats: (links: readonly MachineLink[]) => boolean): MachineLinks => {
+export const useMachineLinks = (call: Call, every: Every, fresh: unknown, beats: (links: readonly MachineLink[]) => boolean): MachineLinks => {
   const [links, setLinks] = useState<readonly MachineLink[]>([])
   const read = useCallback(async (): Promise<void> => {
-    const outcome = outcomeOf(await client.call("machines.links", {}))
+    const outcome = outcomeOf(await call("machines.links", {}))
     if (outcome.kind === "answer") setLinks(outcome.answer)
-  }, [client])
+  }, [call])
   useEffect(() => {
     void read()
   }, [read, fresh])

@@ -102,7 +102,7 @@ const shown = (row: ReactElement) => render(<TimersContext.Provider value={clock
 const ALWAYS = (): boolean => true
 
 function Watched(props: Omit<Parameters<typeof DaemonRow>[0], "links">) {
-  const links = useMachineLinks(props.client, useEvery(), JSON.stringify(props.entry), ALWAYS)
+  const links = useMachineLinks(props.call, useEvery(), JSON.stringify(props.entry), ALWAYS)
   return <DaemonRow {...props} links={links} />
 }
 
@@ -111,14 +111,14 @@ const pressesIn = (view: ReturnType<typeof render>): readonly string[] => [...vi
 describe("the daemon row on a linked machine's page", () => {
   test("it reads what the daemon is doing, and each press carries a glyph", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { stopped: "devbox" } }))
-    const view = shown(<Watched client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByText(`Running Tend b1d2, connected since ${time(AT)}`)).toBeTruthy())
     expect(pressesIn(view)).toEqual(["Stop:glyph", "Restart:glyph"])
   })
 
   test("Stop asks first, naming the Tendies at work, and acts only once confirmed", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { stopped: "devbox" } }))
-    const view = shown(<Watched client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={{ continues: ["Ada"], waits: [] }} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={{ continues: ["Ada"], waits: [] }} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeTruthy())
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop" })))
     const dialog = view.getByRole("alertdialog", { name: "Stop devbox's daemon?" })
@@ -135,7 +135,7 @@ describe("the daemon row on a linked machine's page", () => {
       if (verb === "stop") start = { kind: "stillHeld", pid: 4242 }
       return verb === "stop" ? { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "devbox's daemon, pid 4242, was asked to stop and still holds its folder after 30 s: Force stop ends it" } } : { kind: "done", done: { stopped: "devbox" } }
     })
-    const view = shown(<Watched client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeTruthy())
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop" })))
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop daemon" })))
@@ -149,7 +149,7 @@ describe("the daemon row on a linked machine's page", () => {
 
   test("a stopped machine offers Start alone, which acts at once", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { started: "devbox" } }))
-    const view = shown(<Watched client={client} machine="devbox" name="devbox" entry={STOPPED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={STOPPED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByText(`Stopped by you at ${time(AT)}`)).toBeTruthy())
     expect(pressesIn(view)).toEqual(["Start:glyph"])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Start" })))
@@ -159,7 +159,7 @@ describe("the daemon row on a linked machine's page", () => {
   test("a hand-off of your folder that fails shows on the row in its own words whole, and the next one that works clears it", async () => {
     let handOff: OwnHandOff = { kind: "clear" }
     const client = daemonOn(() => [handingOf({ kind: "steady" }, handOff)], () => ({ kind: "done", done: {} }))
-    const view = shown(<Watched client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByText(`Running Tend b1d2, connected since ${time(AT)}`)).toBeTruthy())
     const before = view.queryByRole("alert")
     handOff = { kind: "failed", why: HANDED_NOT }
@@ -174,7 +174,7 @@ describe("the daemon row on a linked machine's page", () => {
   test("the links it picks from are read again on each beat while it is shown, and no more once it leaves the page", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: {} }))
     const asked = (): number => client.calls.filter((one) => one.name === "machines.links").length
-    const view = shown(<Watched client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(asked()).toBe(1))
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(2))
@@ -185,7 +185,7 @@ describe("the daemon row on a linked machine's page", () => {
 
   test("on a second machine's own page, where Home's machine is no link this daemon keeps, the row reads its state and offers no press", async () => {
     const client = daemonOn(() => [], () => ({ kind: "done", done: {} }))
-    const view = shown(<Watched client={client} machine="local" name="Home's machine" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} machine="local" name="Home's machine" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(client.calls.some((one) => one.name === "machines.links")).toBe(true))
     expect([view.getByText("Running").textContent, pressesIn(view)]).toEqual(["Running", []])
   })

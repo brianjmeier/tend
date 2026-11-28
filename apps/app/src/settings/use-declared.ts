@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import type { Answer, Json, ListedSetting, Setting, SettingId } from "../../../../packages/protocol/src/index"
 import { procedureWords } from "../../../../packages/view/src/waiting"
 import type { Notice } from "../kit/refusal"
@@ -23,7 +23,7 @@ export type DeclaredState = {
   readonly refuse: (setting: Setting, why: string) => void
 }
 
-export const useDeclared = (client: Client, writeSetting: WriteSetting, name: string, readListing: ReadListing): DeclaredState => {
+export const useDeclared = (call: Call, writeSetting: WriteSetting, name: string, readListing: ReadListing): DeclaredState => {
   const [listing, setListing] = useState<Listing>({ kind: "reading" })
   const [edits, setEdits] = useState<Edits>(new Map())
   const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
@@ -61,7 +61,7 @@ export const useDeclared = (client: Client, writeSetting: WriteSetting, name: st
   }
   const giveSecret = async (setting: Setting, value: string | null): Promise<boolean> => {
     setNotes((held) => without(held, setting.id))
-    const why = noticeOf(await client.call("settings.secret", { id: setting.id, value }))
+    const why = noticeOf(await call("settings.secret", { id: setting.id, value }))
     if (why !== null) note(setting, { words: why, tone: "error" })
     await read()
     return why === null

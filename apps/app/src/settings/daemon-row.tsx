@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import type { Client } from "../../../../packages/client/src/index"
+import type { Call } from "../../../../packages/client/src/index"
 import { machineStartWords, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { Confirm } from "../kit/confirm"
@@ -83,7 +83,7 @@ type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly
 
 const ASKS_NOTHING: Asking = { kind: "none" }
 
-export function DaemonRow({ client, links, machine, name, entry, atWork, now, viewer }: { readonly client: Client; readonly links: MachineLinks; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
+export function DaemonRow({ call, links, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
@@ -91,7 +91,7 @@ export function DaemonRow({ client, links, machine, name, entry, atWork, now, vi
   const pressed = async (verb: DaemonPress): Promise<void> => {
     setAsking(ASKS_NOTHING)
     setRefusal(null)
-    const answering = client.call("machines.press", { machine, verb })
+    const answering = call("machines.press", { machine, verb })
     await links.read()
     setRefusal(noticeOf(await answering))
     await links.read()

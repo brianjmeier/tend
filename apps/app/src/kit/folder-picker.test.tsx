@@ -73,7 +73,7 @@ const opened = async (client: ReturnType<typeof page>["client"], first: FirstSec
         <SettingsPage
           first={first}
           onShown={() => {}}
-          client={client}
+          call={client.call}
           here="mac"
           home={HOME}
           gardens={[]}

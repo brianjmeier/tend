@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 
 import README from "../../../relay/README.md?raw"
 
-import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
 import { phoneView, RELAY_HTTPS, RELAY_RUN, relayInstructions, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
@@ -40,12 +40,12 @@ export type PhoneCalls = {
 
 const INSTRUCTIONS = relayInstructions(README)
 
-export const phoneCalls = (client: Client, machine: string, copy: Copy): PhoneCalls => ({
-  state: () => client.call("phone.state", { machine }),
-  write: (id, value) => client.call("settings.writeOn", { machine, id: SettingId.spelled(id), path: [], value }),
-  pair: () => client.call("phone.pair", { machine }),
-  revoke: (device) => client.call("phone.revoke", { machine, device }),
-  rekey: () => client.call("phone.rekey", { machine }),
+export const phoneCalls = (call: Call, machine: string, copy: Copy): PhoneCalls => ({
+  state: () => call("phone.state", { machine }),
+  write: (id, value) => call("settings.writeOn", { machine, id: SettingId.spelled(id), path: [], value }),
+  pair: () => call("phone.pair", { machine }),
+  revoke: (device) => call("phone.revoke", { machine, device }),
+  rekey: () => call("phone.rekey", { machine }),
   copy,
 })
 

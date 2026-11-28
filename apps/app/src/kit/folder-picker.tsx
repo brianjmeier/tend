@@ -27,7 +27,7 @@ export type FolderPlace = { readonly kind: "none" } | { readonly kind: "on"; rea
 
 export const FOLDERS_NOWHERE: FolderPlace = { kind: "none" }
 
-export const foldersOnMachine = (client: Client, machine: string, where: string): FoldersOn => ({ kind: "on", where, browse: (at) => foldersListed(client.call, { kind: "machine", machine }, at) })
+export const foldersOnMachine = (call: Call, machine: string, where: string): FoldersOn => ({ kind: "on", where, browse: (at) => foldersListed(call, { kind: "machine", machine }, at) })
 
 export type FoldersOn = Extract<FolderPlace, { readonly kind: "on" }>
 

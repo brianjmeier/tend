@@ -99,7 +99,7 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
         <SettingsPage
           first={OUTER}
           onShown={() => {}}
-          client={client}
+          call={client.call}
           here="mac"
           home={HOME}
           gardens={[{ id: OUTER, name: "Outer" }]}

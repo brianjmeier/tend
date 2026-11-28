@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from "react"
 
-import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import { isRecord, SettingId, type Answer, type Json, type ListedSetting, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
 import { FIELD } from "../kit/field"
@@ -34,13 +34,13 @@ export type McpProxyCalls = {
 
 export type McpProxyPlace = { readonly kind: "none" } | { readonly kind: "here"; readonly calls: McpProxyCalls }
 
-export const mcpProxyCalls = (client: Client, machine: string): McpProxyCalls => ({
+export const mcpProxyCalls = (call: Call, machine: string): McpProxyCalls => ({
   machine,
-  list: () => client.call("mcpProxy.list", { machine }),
-  tools: (server) => client.call("mcpProxy.tools", { machine, server }),
-  begin: (server) => client.call("mcpProxy.signIn.begin", { machine, server }),
-  complete: (key, landing) => client.call("mcpProxy.signIn.complete", { machine, key, landing }),
-  signOut: (server) => client.call("mcpProxy.signOut", { machine, server }),
+  list: () => call("mcpProxy.list", { machine }),
+  tools: (server) => call("mcpProxy.tools", { machine, server }),
+  begin: (server) => call("mcpProxy.signIn.begin", { machine, server }),
+  complete: (key, landing) => call("mcpProxy.signIn.complete", { machine, key, landing }),
+  signOut: (server) => call("mcpProxy.signOut", { machine, server }),
 })
 
 const UNSAVED: ToolsRead = { kind: "unsaved" }

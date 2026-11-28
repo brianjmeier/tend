@@ -113,7 +113,7 @@ const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens,
     <SettingsPage
       first={OUTER}
       onShown={() => {}}
-      client={client}
+      call={client.call}
       here="mac"
       home={HOME}
       gardens={gardens}

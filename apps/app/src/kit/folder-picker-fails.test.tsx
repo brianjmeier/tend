@@ -31,7 +31,7 @@ const picked = (place: FoldersOn) => renderOnTheMac(<FolderPicker title="Where i
 describe("a folder picker whose listing fails before the daemon answers", () => {
   const PLACES: readonly (readonly [string, () => FoldersOn])[] = [
     ["a garden's machine", () => foldersOfGarden(client().call, TendyId.spelled("t-moss"), "Moss's machine")],
-    ["a machine of its own", () => foldersOnMachine(client(), "devbox", "devbox")],
+    ["a machine of its own", () => foldersOnMachine(client().call, "devbox", "devbox")],
   ]
   for (const [where, place] of PLACES) {
     test(`on ${where} says what failed, and the next folder is listed`, async () => {

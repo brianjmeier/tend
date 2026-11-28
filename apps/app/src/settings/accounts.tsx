@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../kit/time-field"
 import { cx } from "../kit/icons"
@@ -22,11 +22,11 @@ export type AccountCalls = {
   readonly schedule: (program: ProgramName, name: string, reset: DailyReset | null) => Promise<Answer | Refused | Waits>
 }
 
-export const accountCalls = (client: Client, machine: string): AccountCalls => ({
-  list: () => client.call("accounts.list", { machine }),
-  add: (program, name) => client.call("accounts.add", { machine, program, name }),
-  remove: (program, name) => client.call("accounts.remove", { machine, program, name }),
-  schedule: (program, name, reset) => client.call("accounts.schedule", { machine, program, name, reset }),
+export const accountCalls = (call: Call, machine: string): AccountCalls => ({
+  list: () => call("accounts.list", { machine }),
+  add: (program, name) => call("accounts.add", { machine, program, name }),
+  remove: (program, name) => call("accounts.remove", { machine, program, name }),
+  schedule: (program, name, reset) => call("accounts.schedule", { machine, program, name, reset }),
 })
 
 const SIGNED_OUT = "signed_out"

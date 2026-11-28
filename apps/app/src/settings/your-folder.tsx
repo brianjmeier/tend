@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 
-import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Json, type YourFolder } from "../../../../packages/protocol/src/index"
 import { yourFolderView, yourPluginsView, type YourFolderReading, type YourFolderView } from "../../../../packages/view/src/your-folder"
 import { cx } from "../kit/icons"
@@ -16,11 +16,11 @@ export const YOUR_FOLDER_EVERY_MS = 1_000
 
 export type YourFolderPlace = { readonly kind: "none" } | { readonly kind: "here"; readonly machine: string; readonly read: () => Promise<YourFolder | Refused | Waits>; readonly plugins: PluginCalls }
 
-export const yourFolderOn = (client: Client, machine: string): YourFolderPlace => ({
+export const yourFolderOn = (call: Call, machine: string): YourFolderPlace => ({
   kind: "here",
   machine,
-  read: () => client.call("code.yours", { machine }),
-  plugins: { look: (asking) => client.call("plugins.look", asking), press: (pressing) => client.call("plugins.press", pressing) },
+  read: () => call("code.yours", { machine }),
+  plugins: { look: (asking) => call("plugins.look", asking), press: (pressing) => call("plugins.press", pressing) },
 })
 
 const NEVER_SETTLED = (): boolean => false

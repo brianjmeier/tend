@@ -73,7 +73,7 @@ const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: s
       <SettingsPage
         first="machine"
         onShown={() => {}}
-        client={client}
+        call={client.call}
         here={here}
         home={HOME}
         gardens={[]}

@@ -64,7 +64,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
         <SettingsPage
           first="home"
           onShown={() => {}}
-          client={client}
+          call={client.call}
           here="mac"
           home={HOME}
           gardens={[]}

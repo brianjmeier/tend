@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
 
-import type { Client } from "../../../../packages/client/src/index"
+import type { Call } from "../../../../packages/client/src/index"
 import { SettingId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../packages/view/src/safety-setup"
 import type { Picks } from "../kit/route-picker"
@@ -101,14 +101,14 @@ const LINKING_NONE: LinkingPlace = { kind: "none" }
 const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
 
 const writtenAt =
-  (client: Client, tendy: TendyId): WriteSetting =>
+  (call: Call, tendy: TendyId): WriteSetting =>
   (id, value) =>
-    client.call("settings.write", { tendy, id, path: [], value })
+    call("settings.write", { tendy, id, path: [], value })
 
-function GardenSettings({ client, garden, place }: { readonly client: Client; readonly garden: Garden; readonly place: Place }) {
-  const read = useCallback(() => client.call("tendies.settings", { tendy: garden.id }), [client, garden.id])
-  const write = useMemo(() => writtenAt(client, garden.id), [client, garden.id])
-  return <DeclaredSettings settings={useDeclared(client, write, garden.name, read)} place={place} tendIs={TENDS_OWN} />
+function GardenSettings({ call, garden, place }: { readonly call: Call; readonly garden: Garden; readonly place: Place }) {
+  const read = useCallback(() => call("tendies.settings", { tendy: garden.id }), [call, garden.id])
+  const write = useMemo(() => writtenAt(call, garden.id), [call, garden.id])
+  return <DeclaredSettings settings={useDeclared(call, write, garden.name, read)} place={place} tendIs={TENDS_OWN} />
 }
 
 const KEYBOARDS_OWN: ReadonlySet<string> = new Set([OVERLAY_ON_SETTING, OVERLAY_KEYS_SETTING])
@@ -117,36 +117,36 @@ const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANC
 
 const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 
-function MachineSettings({ client, place }: { readonly client: Client; readonly place: Place }) {
-  const read = useCallback(async () => withoutShownApart(await client.call("settings.listHere", {})), [client])
-  const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeHere", { id, path: [], value }), [client])
+function MachineSettings({ call, place }: { readonly call: Call; readonly place: Place }) {
+  const read = useCallback(async () => withoutShownApart(await call("settings.listHere", {})), [call])
+  const write = useCallback<WriteSetting>((id, value) => call("settings.writeHere", { id, path: [], value }), [call])
   return (
     <>
-      <DeclaredSettings settings={useDeclared(client, write, THIS_MACHINE, read)} place={place} tendIs={THIS_MACHINE} />
+      <DeclaredSettings settings={useDeclared(call, write, THIS_MACHINE, read)} place={place} tendIs={THIS_MACHINE} />
       <HandedFolder place={place.yourFolder} />
     </>
   )
 }
 
-function Accounts({ client, machine, now, viewer }: { readonly client: Client; readonly machine: string; readonly now: number; readonly viewer: ViewerClock }) {
-  const calls = useMemo(() => accountCalls(client, machine), [client, machine])
+function Accounts({ call, machine, now, viewer }: { readonly call: Call; readonly machine: string; readonly now: number; readonly viewer: ViewerClock }) {
+  const calls = useMemo(() => accountCalls(call, machine), [call, machine])
   return <AccountsSection calls={calls} machine={machine} now={now} viewer={viewer} />
 }
 
-function Phone({ client, machine, now }: { readonly client: Client; readonly machine: string; readonly now: number }) {
+function Phone({ call, machine, now }: { readonly call: Call; readonly machine: string; readonly now: number }) {
   const { copy } = useWords()
-  const calls = useMemo(() => phoneCalls(client, machine, copy), [client, machine, copy])
+  const calls = useMemo(() => phoneCalls(call, machine, copy), [call, machine, copy])
   return <PhoneSection calls={calls} machine={machine} now={now} />
 }
 
-function LinkedMachine({ client, links, machine, place, facts }: { readonly client: Client; readonly links: MachineLinks; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
-  const read = useCallback(async () => withoutShownApart(await client.call("settings.listOn", { machine: machine.value })), [client, machine.value])
-  const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeOn", { machine: machine.value, id, path: [], value }), [client, machine.value])
-  const settings = useDeclared(client, write, machine.label, read)
+function LinkedMachine({ call, links, machine, place, facts }: { readonly call: Call; readonly links: MachineLinks; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
+  const read = useCallback(async () => withoutShownApart(await call("settings.listOn", { machine: machine.value })), [call, machine.value])
+  const write = useCallback<WriteSetting>((id, value) => call("settings.writeOn", { machine: machine.value, id, path: [], value }), [call, machine.value])
+  const settings = useDeclared(call, write, machine.label, read)
   return (
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
     <Group name={machine.label}>
-      <DaemonRow client={client} links={links} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
+      <DaemonRow call={call} links={links} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
       {settings.listing.kind === "refused" ? (
         <div aria-label={machine.label} data-machine-waiting={machine.value}>
           <div className={ROW}>
@@ -211,7 +211,7 @@ function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
 function EverySetting({
   first,
   onShown,
-  client,
+  call,
   here,
   home,
   gardens,
@@ -230,7 +230,7 @@ function EverySetting({
 }: {
   readonly first: FirstSection
   readonly onShown: (shown: FirstSection) => void
-  readonly client: Client
+  readonly call: Call
   readonly here: string | null
   readonly home: TendyId
   readonly gardens: readonly Garden[]
@@ -249,46 +249,46 @@ function EverySetting({
 }) {
   const [tab, setTab] = useState<TabKind>(tabOf(first))
   const [picked, setPicked] = useState<TendyId>(gardenOf(first, home))
-  const readHome = useCallback(() => client.call("settings.list", {}), [client])
-  const writeHome = useMemo(() => writtenAt(client, home), [client, home])
-  const homeSettings = useDeclared(client, writeHome, HOME_NAME, readHome)
+  const readHome = useCallback(() => call("settings.list", {}), [call])
+  const writeHome = useMemo(() => writtenAt(call, home), [call, home])
+  const homeSettings = useDeclared(call, writeHome, HOME_NAME, readHome)
   const linked = machines.filter((machine) => machine.value !== here)
   const tabs: readonly TabKind[] = ["appearance", "keyboard", "programs", "machines", "phone", ...(updates === null ? [] : ["updates" as const]), "gardens"]
   const garden = gardens.find((one) => one.id === picked) ?? null
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const gardenChoices = [{ value: home, label: HOME_NAME }, ...gardens.map((garden) => ({ value: garden.id, label: garden.name }))]
-  const recents = useMemo(() => recentsOf(client.call), [client])
-  const hosts = useCallback(() => hostsOf(client), [client])
-  const programsOnMachine = useCallback((machine: string) => programsOn(client, machine), [client])
-  const readCarried = useCallback((garden: TendyId) => client.call("tendies.carried", { tendy: garden }), [client])
-  const readStarts = useCallback((garden: TendyId) => client.call("tendies.starts", { tendy: garden }), [client])
-  const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
+  const recents = useMemo(() => recentsOf(call), [call])
+  const hosts = useCallback(() => hostsOf(call), [call])
+  const programsOnMachine = useCallback((machine: string) => programsOn(call, machine), [call])
+  const readCarried = useCallback((garden: TendyId) => call("tendies.carried", { tendy: garden }), [call])
+  const readStarts = useCallback((garden: TendyId) => call("tendies.starts", { tendy: garden }), [call])
+  const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await call("tendies.picks", { kind: "garden", garden, machine })), [call])
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
   const askedOn = useMemo(() => {
     const made = new Map<string, AskedOn>()
     return (machine: string | null): AskedOn => {
       if (machine === null) return ASKED_NOWHERE
-      const asked = made.get(machine) ?? { mcpProxy: { kind: "here", calls: mcpProxyCalls(client, machine) }, yourFolder: yourFolderOn(client, machine), folders: foldersOnMachine(client, machine, machine === here ? "this machine" : machine) }
+      const asked = made.get(machine) ?? { mcpProxy: { kind: "here", calls: mcpProxyCalls(call, machine) }, yourFolder: yourFolderOn(call, machine), folders: foldersOnMachine(call, machine, machine === here ? "this machine" : machine) }
       made.set(machine, asked)
       return asked
     }
-  }, [client, here])
-  const keptIn = (garden: TendyId, name: string): AskedOn => ({ ...ASKED_NOWHERE, folders: foldersOfGarden(client.call, garden, `${name}'s machine`) })
+  }, [call, here])
+  const keptIn = (garden: TendyId, name: string): AskedOn => ({ ...ASKED_NOWHERE, folders: foldersOfGarden(call, garden, `${name}'s machine`) })
   const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
   const every = useEvery()
-  const links = useMachineLinks(client, every, JSON.stringify(entries), ALWAYS)
+  const links = useMachineLinks(call, every, JSON.stringify(entries), ALWAYS)
   const linkingHere: LinkingPlace = { kind: "here", links: links.links, entries }
-  const served = useCallback(async (garden: TendyId): Promise<Picks> => (here === null ? NOT_HERE : picksOf(await client.call("tendies.picks", { kind: "start", parent: garden, role: REVIEWER_ROLE, machine: here }))), [client, here])
+  const served = useCallback(async (garden: TendyId): Promise<Picks> => (here === null ? NOT_HERE : picksOf(await call("tendies.picks", { kind: "start", parent: garden, role: REVIEWER_ROLE, machine: here }))), [call, here])
   const keepReviewer = async (picked: Picked): Promise<void> => {
     const ladders = homeSettings.listing.kind === "read" ? homeSettings.listing.listed.find((one) => one.setting.id === MODELS_LADDERS) : undefined
     if (ladders !== undefined) await homeSettings.save(ladders.setting, reviewerLadders(ladders.setting.value, picked))
   }
   const startsOn = useCallback(async (garden: TendyId, machine: string): Promise<StartsRead> => {
-    const outcome = outcomeOf(await client.call("models.startsOn", { parent: garden, role: REVIEWER_ROLE, machine }))
+    const outcome = outcomeOf(await call("models.startsOn", { parent: garden, role: REVIEWER_ROLE, machine }))
     if (outcome.kind === "answer") return { kind: "read", starts: outcome.answer }
     return outcome.kind === "refused" && outcome.cause !== "unreachable" ? { kind: "refused", why: outcome.why } : { kind: "unheard" }
-  }, [client])
+  }, [call])
   const reviewer = { served, keep: keepReviewer, startsOn }
   const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
@@ -318,7 +318,7 @@ function EverySetting({
           <DeclaredSettings settings={only(homeSettings, (id) => HOMES_PROGRAMS.has(id))} place={homePlace} tendIs="Programs and models" />
           {everyMachine.map((machine) => (
             <Group key={machine.value} name={`Accounts on ${machine.label}`}>
-              <Accounts client={client} machine={machine.value} now={now} viewer={viewer} />
+              <Accounts call={call} machine={machine.value} now={now} viewer={viewer} />
             </Group>
           ))}
         </>
@@ -331,9 +331,9 @@ function EverySetting({
               Health of every machine
             </Press>
           </p>
-          <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
+          <MachineSettings call={call} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
           {linked.map((machine) => (
-            <LinkedMachine key={machine.value} client={client} links={links} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
+            <LinkedMachine key={machine.value} call={call} links={links} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
           ))}
         </>
       )
@@ -346,7 +346,7 @@ function EverySetting({
     if (kind === "phone")
       return everyMachine.map((machine) => (
         <Group key={machine.value} name={machine.label}>
-          <Phone client={client} machine={machine.value} now={now} />
+          <Phone call={call} machine={machine.value} now={now} />
         </Group>
       ))
     if (kind === "updates") return updates === null ? null : <SettingsCard><UpdateSettings port={updates} /></SettingsCard>
@@ -364,7 +364,7 @@ function EverySetting({
         {garden === null ? (
           <HomesOwn heard={heard} settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} />
         ) : (
-          <GardenSettings key={garden.id} client={client} garden={garden} place={gardenPlace(garden)} />
+          <GardenSettings key={garden.id} call={call} garden={garden} place={gardenPlace(garden)} />
         )}
       </>
     )

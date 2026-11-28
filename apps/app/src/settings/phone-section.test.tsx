@@ -124,10 +124,10 @@ describe("the phone under a machine in settings", () => {
   test("the line is the one the machine the section is about answered: under a linked machine, that machine's own", async () => {
     const shownOn = (machine: string): PhoneShown => ({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, runsRelay: machine === "devbox" ? DEVBOX : HERE })
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "phone.state": (input) => answered(shownOn(input.machine)) } })
-    const here = await shownWith(phoneCalls(client, "local", CLIPBOARD), "local")
+    const here = await shownWith(phoneCalls(client.call, "local", CLIPBOARD), "local")
     const local = here.container.querySelector("[data-phone-runs] [data-code-line] code")?.textContent
     cleanup()
-    const there = await shownWith(phoneCalls(client, "devbox", CLIPBOARD), "devbox")
+    const there = await shownWith(phoneCalls(client.call, "devbox", CLIPBOARD), "devbox")
     expect([local, there.container.querySelector("[data-phone-runs] [data-code-line] code")?.textContent, client.calls.filter((one) => one.name === "phone.state").map((one) => one.input)]).toEqual([HERE, DEVBOX, [{ machine: "local" }, { machine: "devbox" }]])
   })
 
