@@ -1,5 +1,5 @@
 ID: SAFE-08
-Status: in-progress
+Status: in-review
 Type: bug
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [Safety on any machine: a map](../safety-on-any-machine-map.md)
 **Ref**: the map's sections 2, 4 and 5; `apps/daemon/src/models/index.ts`, `routing.ts`, `packages/programs/src/entries.ts`, `apps/app/src/settings/safety-row.tsx`.
 
 ## Comments
+
+2026-11-28: built and reviewed on `brian/frame-joined`, whole suite green on the join; waits for the look on the installed 0.1.10 (Mac and dev-brian).

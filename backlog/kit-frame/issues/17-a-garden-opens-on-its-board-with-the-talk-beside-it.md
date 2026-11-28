@@ -1,5 +1,5 @@
 ID: FRAME-17
-Status: in-progress
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `toolkits/board/index.ts` (`LEAD_TEMPLATE`, `GARDEN_TEMPLATE`); the `details`, `tendies`, `holds`, `listed`, `board` parts.
 
 ## Comments
+
+2026-11-28: built and reviewed on `brian/frame-joined`, whole suite green on the join; waits for the look on the installed 0.1.10 (Mac and dev-brian).
