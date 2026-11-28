@@ -3037,7 +3037,7 @@ describe("a garden opens on its board with the talk beside it", () => {
   const BARE = "Nothing is drawn on this board yet."
   const bare = (): Data => {
     const base = fixture()
-    return described({ ...base, tendies: base.tendies.map((one) => (one.id === REED ? { ...one, proposedName: null } : one)) }, [[REED, LEAD_TEMPLATE]])
+    return described({ ...base, waiting: [], tendies: base.tendies.map((one) => (one.id === REED ? { ...one, proposedName: null, board: lockedBoard({ ...one.board.template, regions: one.board.template.regions.filter((region) => region.id !== "canvas") }) } : one)) }, [[REED, LEAD_TEMPLATE]])
   }
 
   test("at a wide width a rule parts the board from the conversation, and a board with nothing on it says so once", async () => {
