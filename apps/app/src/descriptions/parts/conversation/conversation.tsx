@@ -7,12 +7,37 @@ import { useScroll } from "../../../transcript/scroll"
 import { useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { drawn, Nothing } from "../drawing"
+import { EmptyPlace } from "../empty/empty"
 
 export const BESIDE_NARROWEST = 720
 
 const LEAST_TALL = 420
 
 const UNDER = 40
+
+const BARE = "Nothing is drawn on this board yet."
+
+function Board({ held }: { readonly held: ReactNode }) {
+  const drawnOn = useRef<HTMLDivElement | null>(null)
+  const [bare, setBare] = useState(false)
+  useLayoutEffect(() => {
+    const element = drawnOn.current
+    if (element === null) return
+    const read = (): void => setBare(element.childElementCount === 0)
+    read()
+    const watching = new MutationObserver(read)
+    watching.observe(element, { childList: true })
+    return () => watching.disconnect()
+  }, [])
+  return (
+    <div data-board-column="" className="flex min-w-0 flex-col gap-3">
+      <div ref={drawnOn} className="contents">
+        {held}
+      </div>
+      {bare ? <EmptyPlace title={BARE} says={null} /> : null}
+    </div>
+  )
+}
 
 const scrollerOf = (element: HTMLElement): HTMLElement | null => {
   const above = element.parentElement
@@ -50,10 +75,9 @@ function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: Te
   const shown = wide && talk !== null
   useEffect(() => (shown ? drawnBeside(tendy, () => column.current?.querySelector<HTMLElement>("textarea")?.focus()) : undefined), [shown, drawnBeside, tendy])
   return (
-    <div ref={box} data-conversation="" className={cx("min-w-0", shown ? "grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-6" : "flex flex-col")}>
-      <div data-board-column="" className="flex min-w-0 flex-col gap-3">
-        {held}
-      </div>
+    <div ref={box} data-conversation="" className={cx("min-w-0", shown ? "grid grid-cols-[minmax(0,2fr)_1px_minmax(0,1fr)] items-start gap-6" : "flex flex-col")}>
+      <Board held={held} />
+      {shown ? <div role="separator" aria-orientation="vertical" className="w-px self-stretch bg-line" /> : null}
       {shown ? (
         <aside ref={column} aria-label={name} data-talk-column={tendy} style={room === null ? undefined : { height: room }} className="sticky top-7 flex h-[min(calc(var(--screen-height,100dvh)-220px),880px)] min-h-0 min-w-0 flex-col overflow-hidden">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy)}</div>
