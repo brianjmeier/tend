@@ -1,7 +1,9 @@
 import { refusal, type Call, type Refused } from "../../../../packages/client/src/index"
-import type { Goes, KeptFile, QueuedSay, Row, SayId, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
+import { decodedOr, goes as goesWord, keptFile, list, SayId, struct, text, type Goes, type KeptFile, type QueuedSay, type Row, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { sleep, type Timers } from "../../../../packages/world/src/index"
-import { readyFiles, slotsLanded, slotsRetried, withoutFailed, type Slot, type Uploaded } from "../composer/attachments"
+import { attachedFiles, keptSlots, readyFiles, slotsLanded, slotsRetried, withoutFailed, type Slot, type Uploaded } from "../composer/attachments"
+import { readKept, writeKept } from "../composer/stash"
+import type { Place } from "../shell/tabs"
 import { outcomeOf } from "../outcome"
 
 export const RETRY_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000]
@@ -96,3 +98,24 @@ export const deliver = async ({ call, timers, tendy, change }: Carry, { id, word
     await sleep(timers, wait, null)
   }
 }
+
+export const CLOSED_BEFORE_ANSWER = "The page closed before Tend answered."
+
+export const CLOSED_WHILE_ATTACHING = "The page closed while its file was still attaching, so only the words came back."
+
+type Kept = { readonly id: SayId; readonly words: string; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly why: string }
+
+const keptSends = list(struct<Kept>({ id: SayId, words: text, goes: goesWord, files: list(keptFile), why: text }))
+
+const keptOf = ({ id, words, goes, slots, travel }: Send): readonly Kept[] => {
+  if (travel.kind === "accepted" || travel.kind === "waits") return []
+  if (travel.kind === "attaching") return [{ id, words, goes, files: [], why: CLOSED_WHILE_ATTACHING }]
+  return [{ id, words, goes, files: attachedFiles(slots), why: travel.kind === "failed" ? travel.why : CLOSED_BEFORE_ANSWER }]
+}
+
+export const keepSends = (place: Place, sends: Sends): void => writeKept(place, sends.flatMap(keptOf))
+
+export const keptSendsIn = (place: Place): Sends =>
+  decodedOr(keptSends, readKept(place), []).map(({ id, words, goes, files, why }) => ({ id, words, goes, slots: keptSlots(files), travel: { kind: "failed", why } }))
+
+export const broughtBack = (back: Sends): Change => (sends) => [...back.filter((one) => !sends.some((send) => send.id === one.id)), ...sends]

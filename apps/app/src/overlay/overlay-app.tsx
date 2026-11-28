@@ -193,7 +193,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                       onHeld={(change) => setHeld(change)}
                       onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
                       stashAt={stashes(stashKey(talking.home.id))}
-                      sendsAt={stashes(sendsKey(talking.home.id))}
+                      sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
                       boxes={NO_BOXES}
                       onAct={onAct}
                       files={files}

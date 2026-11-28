@@ -636,7 +636,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         onHeld={holding(tendy)}
         onSettings={programsOf}
         stashAt={stashes(stashKey(tendy))}
-        sendsAt={stashes(sendsKey(tendy))}
+        sendsAt={stashes(sendsKey(tendy, "window"))}
         boxes={boxes}
         onAct={onAct}
         files={files}

@@ -66,6 +66,7 @@ import { DropTarget, useFileDrop } from "./file-drop"
 import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, released, retried, sameSends, sent, sentWithout, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
 import { useStop } from "./stop"
 import { useKeptDraft } from "./use-draft"
+import { useKeptSends } from "./use-kept-sends"
 import { useLive } from "./use-live"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
@@ -268,7 +269,7 @@ export type TalkProps = {
   readonly files: FilePorts
 }
 
-export function Talk({ asked, client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files }: TalkProps) {
+export function Talk({ asked, client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, onAct, files }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -292,6 +293,8 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
   const nameOf: NameOf = (hand) => data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
 
   const carry: Carry = { call: client.call, timers, tendy: tendy.id, change: (change: Change) => onHeld((now) => ({ ...now, sends: change(now.sends) })) }
+
+  useKeptSends(sendsAt, held.sends, carry.change)
 
   const refused = (why: string) => notice({ words: why, tone: "error" })
 

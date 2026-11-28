@@ -5,7 +5,9 @@ export type Stashes = (key: string) => Place
 
 export const stashKey = (tendy: TendyId): string => `tend.chat.stash.${tendy}`
 
-export const sendsKey = (tendy: TendyId): string => `tend.chat.sends.${tendy}`
+export type SendsFrom = "window" | "overlay"
+
+export const sendsKey = (tendy: TendyId, from: SendsFrom): string => `tend.chat.sends.${from}.${tendy}`
 
 const parsed = (raw: string): unknown => {
   try {
@@ -23,17 +25,23 @@ const read = (place: Place): string | null => {
   }
 }
 
-export const loadStash = (place: Place): readonly string[] => {
+export const readKept = (place: Place): unknown => {
   const raw = read(place)
-  const kept = raw === null ? [] : parsed(raw)
+  return raw === null ? [] : parsed(raw)
+}
+
+export const writeKept = (place: Place, kept: unknown): void => {
+  try {
+    place.write(JSON.stringify(kept))
+  } catch {}
+}
+
+export const loadStash = (place: Place): readonly string[] => {
+  const kept = readKept(place)
   return Array.isArray(kept) ? kept.filter((entry): entry is string => typeof entry === "string") : []
 }
 
-export const saveStash = (place: Place, stash: readonly string[]): void => {
-  try {
-    place.write(JSON.stringify(stash))
-  } catch {}
-}
+export const saveStash = (place: Place, stash: readonly string[]): void => writeKept(place, stash)
 
 export type Stashed = { readonly draft: string; readonly stash: readonly string[] }
 
