@@ -1,5 +1,5 @@
 ID: PLUG-04
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [Sharing toolkits as plugins](../plan.md)
 **Ref**: `toolkits/saving/index.ts`.
 
 ## Comments
+
+2026-11-28: built on `brian/night-plug`. The daemon reads `plugins.lock` and hashes each line's files (`apps/daemon/src/plugins`): a sha256 over each file's path and the sha256 of its bytes, sorted by path. Your folder's answer carries one line per plugin (name, version, where it came from, as placed or changed by hand), which Settings › This machine shows under the folder and `saving.where` answers in its state.
