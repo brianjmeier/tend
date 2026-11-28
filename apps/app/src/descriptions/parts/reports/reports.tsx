@@ -1,21 +1,19 @@
 import { useState } from "react"
 
-import type { Client } from "../../../../packages/client/src/index"
-import type { MachineEntry } from "../../../../packages/protocol/src/index"
-import { Icon } from "../kit/icons"
-import { EmptyState, pressClass } from "../kit/primitives"
-import type { ViewerClock } from "../transcript/turn-time"
+import { Reports } from "../../../../../../packages/kit/src/parts/reports/reports"
+import { machineWords } from "../../../../../../packages/view/src/machines"
+import { Icon } from "../../../kit/icons"
+import { EmptyState, pressClass } from "../../../kit/primitives"
+import { useLive } from "../../live"
+import { usePresses } from "../../presses"
+import { useWindowPorts } from "../../window"
+import { drawn } from "../drawing"
 import { healthView, NOTHING_WRONG, type HealthBody, type MachineHealth } from "./health"
 import { useHealth } from "./use-health"
 
 function Body({ body }: { readonly body: HealthBody }) {
   if (body.kind === "reading") return <p className="m-0 text-ui text-muted">Reading its report…</p>
-  if (body.kind === "out")
-    return (
-      <p role="status" className="m-0 text-ui text-muted">
-        {body.words}
-      </p>
-    )
+  if (body.kind === "out") return <p className="m-0 text-ui text-muted">{body.words}</p>
   if (body.kind === "refused")
     return (
       <p role="alert" className="m-0 text-ui text-red">
@@ -75,30 +73,20 @@ function Machine({ machine }: { readonly machine: MachineHealth }) {
   )
 }
 
-export function HealthPage({
-  client,
-  machines,
-  nameOf,
-  now,
-  viewer,
-}: {
-  readonly client: Client
-  readonly machines: readonly MachineEntry[]
-  readonly nameOf: (machine: string) => string
-  readonly now: number
-  readonly viewer: ViewerClock
-}) {
+function Shown({ title }: { readonly title: string }) {
+  const live = useLive()
+  const { viewer } = useWindowPorts()
   const [round, setRound] = useState(0)
-  const reads = useHealth(client, machines, round)
-  const shown = healthView(machines, reads.links, reads.reports, nameOf, now, viewer)
+  const reads = useHealth(usePresses().ask, live.data.machines, round)
+  const shown = healthView(live.data.machines, reads.links, reads.reports, (machine) => machineWords(live.data, machine), live.now, viewer)
   return (
-    <>
-      <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
+    <div className="flex min-h-0 flex-col">
+      <div className="relative flex min-h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
         <div className="min-w-0">
-          <div data-page-title="" className="truncate text-pane-title font-semibold text-ink">
-            Health
+          <div data-page-title="" className="text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
+            {title}
           </div>
-          <div className="truncate text-meta text-muted">{shown.length === 1 ? "1 machine" : `${shown.length} machines`}</div>
+          <div className="text-meta text-muted">{shown.length === 1 ? "1 machine" : `${shown.length} machines`}</div>
         </div>
         <span className="flex-1" />
         <button type="button" className={pressClass("quiet")} onClick={() => setRound((was) => was + 1)}>
@@ -117,6 +105,8 @@ export function HealthPage({
           </div>
         )}
       </div>
-    </>
+    </div>
   )
 }
+
+export const DrawnReports = drawn(Reports, ({ props }) => <Shown title={props.title} />)

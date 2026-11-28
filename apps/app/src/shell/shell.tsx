@@ -92,6 +92,8 @@ type PanelProps = ShellProps & {
 
 const PAGE_PADDING = "px-6 py-5 @max-[560px]/shell:px-4"
 
+const SHIPPED_FILLS = "[&_div:has([data-page-header])]:h-full"
+
 const GARDEN_SIDES = "px-8 @max-[560px]/shell:px-3.5"
 
 const GARDEN_BODY = cx(GARDEN_SIDES, "pt-[18px] pb-10 first:pt-7 @max-[560px]/shell:pb-7 @max-[560px]/shell:first:pt-[18px]")
@@ -140,7 +142,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presse
   }
   if (shownTab.kind === "health") {
     return (
-      <div role="tabpanel" aria-label="Health" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
+      <div role="tabpanel" aria-label="Health" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SHIPPED_FILLS)}>
         {health}
       </div>
     )

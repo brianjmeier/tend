@@ -44,5 +44,5 @@ export function WindowOf({ call, ids, threads, waiting, named, now, children }: 
   const drafting = useDrafting(call, ids, waiting)
   const [aim, setAim] = useState<Aim | null>(null)
   const pages = usePageBook(call, named)
-  return children(windowOf({ ...windowFactsOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, now, viewer: VIEWER }, aims: { kind: "kept", aim, keep: setAim } }))
+  return children(windowOf({ ...windowFactsOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, now }, viewer: VIEWER, aims: { kind: "kept", aim, keep: setAim } }))
 }

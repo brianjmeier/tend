@@ -32,6 +32,8 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
   replyComment: (question) => (seen.push(question), answering.replyComment(question)),
   resolveComment: (question) => (seen.push(question), answering.resolveComment(question)),
   sayTo: (question) => (seen.push(question), answering.sayTo(question)),
+  readLinks: (question) => (seen.push(question), answering.readLinks(question)),
+  readReport: (question) => (seen.push(question), answering.readReport(question)),
 })
 
 export const recordedPresses = (call: Call): { readonly presses: Presses; readonly seen: Pressed[] } => {

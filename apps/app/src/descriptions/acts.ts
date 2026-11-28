@@ -1,4 +1,4 @@
-import type { Json, SayId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
+import type { DaemonReport, Json, MachineLink, SayId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
 import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
@@ -13,6 +13,10 @@ export type SayAnswer = { readonly kind: "sent" } | { readonly kind: "waits"; re
 
 export type CommentAnswer = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
 
+export type LinksAnswer = { readonly kind: "read"; readonly links: readonly MachineLink[] } | { readonly kind: "unread" }
+
+export type ReportAnswer = { readonly kind: "read"; readonly report: DaemonReport } | { readonly kind: "refused"; readonly why: string }
+
 export type Answers = {
   readonly pressBoard: PressAnswer
   readonly readFields: OpenFields
@@ -22,6 +26,8 @@ export type Answers = {
   readonly replyComment: CommentAnswer
   readonly resolveComment: CommentAnswer
   readonly sayTo: SayAnswer
+  readonly readLinks: LinksAnswer
+  readonly readReport: ReportAnswer
 }
 
 type Asks = {
@@ -33,6 +39,8 @@ type Asks = {
   readonly replyComment: { readonly thread: ThreadId; readonly body: string }
   readonly resolveComment: { readonly thread: ThreadId; readonly resolved: boolean }
   readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId }
+  readonly readLinks: Record<never, never>
+  readonly readReport: { readonly machine: string }
 }
 
 export type Question<K extends keyof Answers> = { readonly kind: K } & Asks[K]

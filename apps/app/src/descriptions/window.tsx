@@ -12,6 +12,7 @@ import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { ScrollContext, type Scroll } from "../transcript/scroll"
 import { VisibilityContext, type Visibility } from "../transcript/visibility"
 import { StartNotesContext, type StartNotes } from "./starts"
+import type { ViewerClock } from "../transcript/turn-time"
 
 export type WindowPorts = {
   readonly granted: GardenReach
@@ -23,6 +24,7 @@ export type WindowPorts = {
   readonly visibility: Visibility
   readonly pages: PageBook
   readonly startNotes: StartNotes
+  readonly viewer: ViewerClock
 }
 
 export type Aims = { readonly kind: "kept"; readonly aim: Aim | null; readonly keep: Dispatch<SetStateAction<Aim | null>> } | { readonly kind: "none" }
@@ -32,13 +34,14 @@ export type WindowFacts = {
   readonly timers: Timers
   readonly outside: Outside
   readonly notice: (notice: Notice) => void
-  readonly comments: Omit<Commenting, "aim" | "aimAt" | "spend">
+  readonly comments: Omit<Commenting, "aim" | "aimAt" | "spend" | "viewer">
   readonly aims: Aims
   readonly downloads: DownloadsView | null
   readonly scroll: Scroll
   readonly visibility: Visibility
   readonly pages: PageBook
   readonly startNotes: StartNotes
+  readonly viewer: ViewerClock
 }
 
 const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
@@ -50,12 +53,13 @@ export const windowOf = (facts: WindowFacts): WindowPorts => ({
   granted: facts.granted,
   timers: facts.timers,
   words: { ...facts.outside, notice: facts.notice, tendies: NO_TENDY_REFS, machine: null },
-  comments: { ...facts.comments, ...aimsOf(facts.aims) },
+  comments: { ...facts.comments, viewer: facts.viewer, ...aimsOf(facts.aims) },
   downloads: facts.downloads,
   scroll: facts.scroll,
   visibility: facts.visibility,
   pages: facts.pages,
   startNotes: facts.startNotes,
+  viewer: facts.viewer,
 })
 
 const Windowed = createContext<WindowPorts | null>(null)

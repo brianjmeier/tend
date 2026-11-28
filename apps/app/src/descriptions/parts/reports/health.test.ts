@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BuildId, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { BuildId, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../../../packages/protocol/src/index"
 import { healthView, NOTHING_WRONG, type Reading } from "./health"
 
 const NOW = Date.parse("2026-11-19T15:00:00.000Z")

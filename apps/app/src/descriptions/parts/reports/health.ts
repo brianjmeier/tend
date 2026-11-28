@@ -1,8 +1,9 @@
-import { machineStartWords, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../packages/protocol/src/index"
-import { stoppedWords } from "../reach/away"
-import { instantWords, type ViewerClock } from "../transcript/turn-time"
+import { machineStartWords, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../../../packages/protocol/src/index"
+import { stoppedWords } from "../../../reach/away"
+import type { ReportAnswer } from "../../acts"
+import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
 
-export type Reading = { readonly kind: "reading" } | { readonly kind: "read"; readonly report: DaemonReport } | { readonly kind: "refused"; readonly why: string }
+export type Reading = { readonly kind: "reading" } | ReportAnswer
 
 export type PhaseLine = { readonly name: string; readonly took: string }
 

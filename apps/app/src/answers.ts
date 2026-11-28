@@ -1,8 +1,8 @@
 import { isRefused, isWaits, type Call, type Called, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY } from "../../../packages/protocol/src/index"
+import { REPOSITORY, type DaemonReport, type MachineLink } from "../../../packages/protocol/src/index"
 import { openFieldsOf, type OpenFields, type PressShown } from "../../../packages/view/src/index"
 import type { Answer } from "../../../packages/protocol/src/index"
-import type { Answering, CommentAnswer, PressAnswer, RepositoryAnswer, SayAnswer, TellAnswer } from "./descriptions/acts"
+import type { Answering, CommentAnswer, LinksAnswer, PressAnswer, ReportAnswer, RepositoryAnswer, SayAnswer, TellAnswer } from "./descriptions/acts"
 import { foldersListed } from "./kit/folder-picker"
 import { asked, FAILED } from "./asked"
 import { outcomeOf } from "./outcome"
@@ -55,6 +55,16 @@ const sayAnswerOf = (called: Answer | Refused | Waits): SayAnswer => {
   return { kind: "sent" }
 }
 
+const linksAnswerOf = (called: Called<"machines.links">): LinksAnswer => {
+  const outcome = outcomeOf<readonly MachineLink[]>(called)
+  return outcome.kind === "answer" ? { kind: "read", links: outcome.answer } : { kind: "unread" }
+}
+
+const reportAnswerOf = (called: Called<"daemon.report">): ReportAnswer => {
+  const outcome = outcomeOf<DaemonReport>(called)
+  return outcome.kind === "answer" ? { kind: "read", report: outcome.answer } : { kind: "refused", why: outcome.why }
+}
+
 export const answersOn = (call: Call): Answering => ({
   pressBoard: ({ on, press, input }) => asked(() => call("boards.press", { board: on.board, region: on.region, at: press.at, label: press.label, tool: press.tool, input }), pressAnswerOf, (why) => ({ kind: "refused", words: `This press failed before the daemon answered: ${why}` })),
   readFields: ({ on, press }) => asked(() => call("boards.fields", { board: on.board, tool: press.tool }), (read) => fieldsOf(press, read), (why) => ({ kind: "unread", words: unreadWords(press.tool, `${FAILED}: ${why}`) })),
@@ -64,4 +74,6 @@ export const answersOn = (call: Call): Answering => ({
   replyComment: ({ thread, body }) => asked(() => call("comments.reply", { thread, body }), commentAnswerOf, (why) => ({ kind: "refused", why: `The reply was not sent: ${FAILED}: ${why}` })),
   resolveComment: ({ thread, resolved }) => asked(() => call("comments.resolve", { thread, resolved }), commentAnswerOf, (why) => ({ kind: "refused", why: `The thread was not ${resolved ? "resolved" : "reopened"}: ${FAILED}: ${why}` })),
   sayTo: ({ tendy, words, id }) => asked(() => call("tendies.say", { tendy, words, id, goes: "now", files: [] }), sayAnswerOf, (why) => ({ kind: "refused", why: `Your line was not sent: ${FAILED}: ${why}` })),
+  readLinks: () => asked(() => call("machines.links", {}), linksAnswerOf, () => ({ kind: "unread" })),
+  readReport: ({ machine }) => asked(() => call("daemon.report", { machine }), reportAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
 })

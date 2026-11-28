@@ -90,6 +90,7 @@ import { DrawnRegion } from "./parts/region/region"
 import { DrawnProposals } from "./parts/proposals/proposals"
 import { DrawnStrips } from "./parts/strips/strips"
 import { DrawnAsks } from "./parts/asks/asks"
+import { DrawnReports } from "./parts/reports/reports"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -182,6 +183,7 @@ const DRAWINGS = {
   Regions: DrawnRegions,
   Conversation: DrawnConversation,
   More: DrawnMore,
+  Reports: DrawnReports,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })

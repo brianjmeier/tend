@@ -15,7 +15,6 @@ import { ArchivePage } from "./archive/archive-page"
 import type { Alerts } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
-import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats } from "./descriptions/seats"
@@ -23,6 +22,7 @@ import { Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor, WHERE_IN_A_PANE } from "./shipped/frame"
+import { HEALTH } from "./shipped/health"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
 import { useDownloadsFeed, type Reveal } from "./files/downloads"
@@ -354,6 +354,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     )
   }
 
+  const shippedOf = (text: string): ReactNode => <Surface text={text} ports={drawnOf({ data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, frameListing)} />
+
   const whereOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
     if (tendy === undefined || tendy === home.id) return null
@@ -663,7 +665,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                       )}
                     />
                   )}
-                  health={<HealthPage client={client} machines={data.machines} nameOf={(machine) => machineWords(data, machine)} now={now} viewer={viewer} />}
+                  health={shippedOf(HEALTH)}
                   kit={<KitPage />}
                   terminal={(tendy) => <TerminalSeat hosts={terminalHosts} tendy={tendy} />}
                 />
@@ -674,7 +676,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     timers: clock,
     outside,
     notice: setNotice,
-    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), now, viewer },
+    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), now },
+    viewer,
     aims: { kind: "kept", aim, keep: setAim },
     downloads,
     scroll,

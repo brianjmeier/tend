@@ -24,7 +24,6 @@
     "apps/app/src/garden-app.tsx -> apps/app/src/archive/restore.ts",
     "apps/app/src/garden-app.tsx -> apps/app/src/archive/use-archive.ts",
     "apps/app/src/garden-app.tsx -> apps/app/src/archive/use-archived-while-open.ts",
-    "apps/app/src/garden-app.tsx -> apps/app/src/health/health-page.tsx",
     "apps/app/src/garden-app.tsx -> apps/app/src/kit-page/kit-page.tsx",
     "apps/app/src/garden-app.tsx -> apps/app/src/kit/folder-picker.tsx",
     "apps/app/src/garden-app.tsx -> apps/app/src/kit/icons.tsx",

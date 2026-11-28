@@ -52,11 +52,12 @@ Every press a part makes goes through one required pair, `Presses` in
   app has already shown why.
 - `ask(question)` asks something that answers: `pressBoard`, `readFields`,
   `tellBoard`, `setRepository`, `browseFolders`, `replyComment`,
-  `resolveComment` and `sayTo`. It resolves with that question's own answer, a union in
-  the domain's words (`PressAnswer`, `OpenFields`, `TellAnswer`,
-  `RepositoryAnswer`, `FolderAnswer`, `CommentAnswer`, `SayAnswer`), and rejects when the
-  call fails before the daemon answers; the part says what failed as it says
-  a refusal. A part reads the pair with `usePresses()`.
+  `resolveComment`, `sayTo`, `readLinks` and `readReport`. It resolves with
+  that question's own answer, a union in the domain's words (`PressAnswer`,
+  `OpenFields`, `TellAnswer`, `RepositoryAnswer`, `FolderAnswer`,
+  `CommentAnswer`, `SayAnswer`, `LinksAnswer`, `ReportAnswer`), and rejects
+  when the call fails before the daemon answers; the part says what failed as
+  it says a refusal. A part reads the pair with `usePresses()`.
   `sayTo` is the composer's own `tendies.say` with no files, which the
   daemon marks as typed. Only `region-kinds/say.tsx` asks it, from words the
   person typed into its field; no part's props or controls reach it. The
