@@ -3043,4 +3043,29 @@ describe("a garden opens on its board with the talk beside it", () => {
     const work = within(boardColumn()!).getByRole("region", { name: "Working here" })
     expect(boardColumn()!.querySelector("section[aria-label]")).toBe(work)
   })
+
+  test("at a wide width a garden's body holds its board and its conversation side by side, what is typed in the column reaches its Tendy, S puts the cursor there, and the foot holds no talk field", async () => {
+    const { client, scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: said })
+    await wide(scroll)
+    await waitFor(() => expect(talkColumn()).not.toBeNull())
+    expect([boardColumn()!.querySelector('[data-region-part="plan"]') !== null, boardColumn()!.parentElement === talkColumn()!.parentElement]).toEqual([true, true])
+    expect(within(talkColumn()!).getByRole("region", { name: "Conversation with Moss" })).toBeDefined()
+    expect([foot().querySelector("[data-talk-field]"), within(foot()).queryByRole("button", { name: "Say something to Moss" })]).toEqual([null, null])
+    expect([within(foot()).getByText("Moss") !== null, within(foot()).queryByRole("button", { name: /^Tend/ }) !== null, within(foot()).queryByRole("button", { name: /^Start a Tendy/ }) !== null]).toEqual([true, true, true])
+    const box = (await within(talkColumn()!).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    await act(async () => void fireEvent.keyDown(document.body, { key: "s" }))
+    expect([document.activeElement === box, body().queryByRole("dialog", { name: "Talking to Moss" })]).toEqual([true, null])
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+  })
+
+  test("with the conversation beside the board, the line the Tendy last said is not repeated under the head", async () => {
+    const { scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: NO_TRANSCRIPT })
+    await waitFor(() => expect(within(main()).getByText("Slice 3 is up; the rounding cap waits on you.")).toBeDefined())
+    await wide(scroll)
+    await waitFor(() => expect(talkColumn()).not.toBeNull())
+    const outside = [...main().querySelectorAll("p")].filter((line) => !talkColumn()!.contains(line))
+    expect(outside.some((line) => line.textContent === "Slice 3 is up; the rounding cap waits on you.")).toBe(false)
+  })
 })
