@@ -130,7 +130,7 @@ function Seated({ here, live, talk, start, holds, children }: { readonly here: H
         <span data-foot-more="" className="hidden flex-none @max-[560px]/shell:flex">
           <Opens
             word={ACTIONS}
-            glyph="list"
+            glyph="play"
             held={(putAway) => (
               <div ref={setSheet} className="flex flex-wrap items-center gap-1.5" onClick={putAway}>
                 {acts}
