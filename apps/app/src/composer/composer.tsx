@@ -170,7 +170,7 @@ const NO_ROUTE = "Choose a program"
 
 const READING_ROUTE = "Reading the program…"
 
-const UNREAD_ROUTE = "The program could not be read"
+const UNREAD_ROUTE = "Unknown program"
 
 const sentence = (why: string): string => (/[.!?…]$/.test(why) ? why : `${why}.`)
 
@@ -179,25 +179,39 @@ export const routeWords = (route: Omit<Route, "kind">): string => {
   return [route.program, model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
 }
 
-type Pressed = { readonly words: string; readonly title: string; readonly kind: string | null }
+type Pressed = { readonly words: string; readonly kind: string | null }
 
 const pressedOf = (shown: RouteShown): Pressed => {
-  if (shown.kind === "chosen") return { words: routeWords(shown.route), title: routeWords(shown.route), kind: shown.route.kind }
-  if (shown.kind === "stale") return { words: routeWords(shown.route), title: `Not read again: ${sentence(shown.why)}`, kind: shown.route.kind }
-  if (shown.kind === "reading") return { words: READING_ROUTE, title: READING_ROUTE, kind: null }
-  if (shown.kind === "unread") return { words: UNREAD_ROUTE, title: `Not read: ${sentence(shown.why)}`, kind: null }
-  return { words: NO_ROUTE, title: NO_ROUTE, kind: null }
+  if (shown.kind === "chosen" || shown.kind === "stale") return { words: routeWords(shown.route), kind: shown.route.kind }
+  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null }
+  if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null }
+  return { words: NO_ROUTE, kind: null }
+}
+
+const unreadWords = (shown: RouteShown): string | null => {
+  if (shown.kind === "stale") return `The program was not read again: ${sentence(shown.why)}`
+  if (shown.kind === "unread") return `The program could not be read: ${sentence(shown.why)}`
+  return null
+}
+
+function RouteUnread({ route }: { readonly route: RouteShown }) {
+  const words = unreadWords(route)
+  return words === null ? null : (
+    <p role="status" data-route-unread="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">
+      {words}
+    </p>
+  )
 }
 
 function RoutePress({ route, open, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly onPress: () => void }) {
-  const { words, title, kind } = pressedOf(route)
+  const { words, kind } = pressedOf(route)
   return (
     <button
       type="button"
       aria-label={`Runs on: ${words}`}
       aria-haspopup="dialog"
       aria-expanded={open}
-      title={title}
+      title={words}
       data-route-press=""
       className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
       onClick={onPress}
@@ -359,6 +373,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
         </p>
       ) : null}
       {picker}
+      {onRoute === null ? null : <RouteUnread route={route} />}
       {routeRefusal === null ? null : (
         <p role="alert" data-route-refusal="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">
           {routeRefusal}
