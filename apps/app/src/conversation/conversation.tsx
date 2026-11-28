@@ -695,7 +695,7 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]"
         data-conversation-surface=""
         {...dropHandlers}
         onKeyDown={(event) => {
@@ -705,15 +705,17 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
         }}
       >
         {isDraggingFiles && offers.attachFiles ? <DropTarget /> : null}
-        {away === null ? null : <MachineAwayBanner away={away} name={machineWords(data, tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} />}
-        {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
-        <WholesContext.Provider value={wholes}>
-          <NotesContext.Provider value={notes}>
-            <PlacesContext.Provider value={places}>
-              <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} kindOf={kindOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
-            </PlacesContext.Provider>
-          </NotesContext.Provider>
-        </WholesContext.Provider>
+        <div className="flex min-h-0 flex-col">
+          {away === null ? null : <MachineAwayBanner away={away} name={machineWords(data, tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} />}
+          {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
+          <WholesContext.Provider value={wholes}>
+            <NotesContext.Provider value={notes}>
+              <PlacesContext.Provider value={places}>
+                <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} kindOf={kindOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
+              </PlacesContext.Provider>
+            </NotesContext.Provider>
+          </WholesContext.Provider>
+        </div>
         <div className="flex min-h-0 flex-col px-5" data-composer-column="">
           <div className="mx-auto flex min-h-0 w-full max-w-[800px] flex-col">
             {asks.length === 0 || asked === "left to the garden" ? null : (
