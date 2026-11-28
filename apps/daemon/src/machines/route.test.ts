@@ -218,6 +218,15 @@ describe("a write that crosses to another machine answers once this machine has 
     expect([read, caught.length]).toEqual([AWAY_ANSWERS["tendies.state"]!, 1])
   })
 
+  test("every other kept write about a Tendy on devbox answers with devbox's answer at once, and reads no listing", async () => {
+    const { run, life, caught, catchUp } = await bench({ reachable: true })
+    catchUp(() => new Promise<boolean>(() => {}))
+    const said = await run("tendies.say", { tendy: FAR, words: "hello", id: "say-301", goes: "now", files: [] })
+    const roled = await run("tendies.takeRole", { tendy: FAR, role: "builder" })
+    life.abort()
+    expect([said, roled, caught]).toEqual([AWAY_ANSWERS["tendies.say"]!, AWAY_ANSWERS["tendies.takeRole"]!, []])
+  })
+
   test("when this machine's listing of devbox is not read again within the wait on the clock, the write that landed is answered with devbox's answer", async () => {
     const { run, life, catchUp, clock } = await bench({ reachable: true })
     const opened = await openWriter(fakeWorld(FAKE_START).world, "/tend/state", "the route test")
