@@ -117,18 +117,18 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
                   <span className="text-muted">
                     <Icon name="sprout" size={13} />
                   </span>
-                  <span className="min-w-[min(10rem,100%)] flex-1 truncate text-row-title font-medium text-ink" title={row.id}>
+                  <span className="min-w-[min(10rem,100%)] flex-1 break-words text-row-title font-medium text-ink">
                     {row.name}
                     {row.why === null ? null : (
-                      <span data-archive-why="" title={row.why} className="block truncate text-meta font-normal text-muted">
+                      <span data-archive-why="" className="block break-words text-meta font-normal text-muted">
                         {row.why}
                       </span>
                     )}
-                    <span data-archive-meta="" className="block truncate text-meta font-normal text-faint">
+                    <span data-archive-meta="" className="block break-words text-meta font-normal text-faint">
                       {row.meta}
                     </span>
                     {row.restore.kind === "notKept" ? (
-                      <span data-archive-not-kept="" className="block truncate text-meta font-normal text-faint">
+                      <span data-archive-not-kept="" className="block break-words text-meta font-normal text-faint">
                         {row.restore.words}
                       </span>
                     ) : null}
