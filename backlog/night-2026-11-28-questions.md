@@ -157,3 +157,24 @@
 - The sheet says the code runs with everything you can do. It does not mention the retired Tendy.
 - Options: (a) leave it and keep the warning; (b) check the code in a second daemon process before the real one loads it: a new mechanism.
 - Taken: (a).
+
+## Q31. A link the conversation will not open (found by the reviewer of the look-by-eye fixes)
+- How it works today, already so in the installed app: a markdown link whose destination Tend refuses (`javascript:`, `data:`, a bare `www.` name, a file name) is drawn looking like a link and opens nothing when pressed.
+- Options: (a) leave it; (b) draw a refused destination as plain text, so nothing looks pressable that is not.
+- Taken: (a) for the night, as a ticket; (b) is what the rule "a press does what it says" asks for.
+
+## Q32. An ask's toast while its parent's garden is open (AFTER-13)
+- What it is about: new this night. A toast now leaves once the asking Tendy's own garden is open. An ask from a Tendy is also drawn as a card in the garden of the Tendy that started it, and there the toast still shows, so it is said twice.
+- Options: (a) leave it; (b) every garden that draws the ask's card counts as "in view" for the toast.
+- Taken: (a), noted on the ticket "The ask toast sits over the composer's context line" (AFTER-13), since where the toast lives at all is yours to say.
+
+## Q33. A question's new fields across machines and to the phone (BNC-03)
+- What it is about: new this night. An ask now carries a version, what it holds up and when it goes overdue, and an answer names the version it answers.
+- How it works while builds differ: a devbox on the older build refuses the Mac's listing once the Mac has one open ask from a Tendy; an answer from the newer build to an ask held on the older machine is refused on every press; a phone one build behind loses its data stream at the first ask. All three end when both machines and the phone run the same build. The other direction is sound: an ask kept by the older build reads as version 1 and can be answered.
+- Options: (a) install both machines and the phone together and accept the stretch in between; (b) decoders for asks, answers and listings read past keys they do not know, about ten lines, which loosens the exact-record rule (the same change as Q25 (c)); (c) answers carry no version and a stale answer is refused by a hash of the question, a different design.
+- Taken: (a). This is the fourth lane tonight to meet the same wall (Q12, Q25, Q26), so (b) is the one I would ask you to rule on first.
+
+## Q34. An ask that names a page as its argument (BNC-04)
+- What it is about: built this night, then taken out before it reached main. The card's press "The argument" opened the asker's tab, which the card's Open press already does; the page itself could not be reached, because a tab cannot open on a region yet.
+- Options: (a) leave it out until a tab can open on a region; (b) ship the second press as built.
+- Taken: (a); the ticket is back to todo and says what it needs first.
