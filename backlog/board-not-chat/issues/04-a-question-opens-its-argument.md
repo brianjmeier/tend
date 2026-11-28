@@ -1,5 +1,5 @@
 ID: BNC-04
-Status: ready-for-human
+Status: in-review
 Type: task
 Created: 2026-11-24
 Blocked by: BNC-03
@@ -16,3 +16,4 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as ASK-
 **Ref**: `toolkits/board/index.ts:60-68`, `:113-143` (pages and threads), `apps/daemon/src/machines/listings.ts:107` (pages are listed across the link).
 
 ## Comments
+- 2026-11-28: built. messages.ask and messages.revise take a required argument, kind none or kind page with a region; a region holding no page of the asker's is refused naming board.page, in the daemon and the fake. The card and the Decision (off the asker's own tab) offer "The argument" with a file glyph, which opens the asker's tab; the tab has no way yet to scroll to one region, so it opens the board whole.
