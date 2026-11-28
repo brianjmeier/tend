@@ -695,7 +695,7 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
-        className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]"
+        className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_fit-content(50%)_auto]"
         data-conversation-surface=""
         {...dropHandlers}
         onKeyDown={(event) => {
@@ -716,8 +716,8 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
             </NotesContext.Provider>
           </WholesContext.Provider>
         </div>
-        <div className="flex min-h-0 flex-col px-5" data-composer-column="">
-          <div className="mx-auto flex min-h-0 w-full max-w-[800px] flex-col">
+        <div className="row-span-2 grid min-h-0 grid-rows-subgrid px-5" data-composer-column="">
+          <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
             {asks.length === 0 || asked === "left to the garden" ? null : (
               <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
                 {asks.map((ask) => (
@@ -761,6 +761,8 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
               </p>
             ) : null}
             <Widgets widgets={widgetsOf(hosting)} placement="above" folded={folded} />
+          </div>
+          <div className="mx-auto flex w-full max-w-[800px] flex-col">
             <Composer
               placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: boxAnswer?.placeholder ?? null })}
               draft={held.draft}
