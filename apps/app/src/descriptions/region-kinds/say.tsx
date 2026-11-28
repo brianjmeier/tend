@@ -62,7 +62,7 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
           aria-label={`Say to ${name}`}
           aria-busy={saying.sending || undefined}
           readOnly={saying.sending}
-          placeholder={`A line to ${name}, Enter sends it`}
+          placeholder={`Say something to ${name}`}
           className={FIELD}
           value={saying.words}
           onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, refused: null })}
