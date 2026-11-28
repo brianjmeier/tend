@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
@@ -16,15 +16,17 @@ const COMPONENT_NAMES = Object.keys(COMPONENTS) as ComponentName[]
 
 const AREA = { column: "number", row: "number", columns: "number", rows: "number" } as const
 
-const PLACED = `column and row count from 1: column is 1 to ${GRID_COLUMNS}, columns how many it spans, at most ${GRID_COLUMNS + 1} minus column; row is 1 or more, rows how many it spans, and a region overlaps none already there`
+const PLACED = `column and row count from 1: column is 1 to ${GRID_COLUMNS}, columns how many it spans, at most ${GRID_COLUMNS + 1} minus column; row is 1 to ${GRID_ROWS}, rows how many it spans, at most ${GRID_ROWS + 1} minus row; and a region must overlap none already there`
 
 const coreShown = (component: ComponentName): readonly string[] => Object.keys(CORE_SOURCES).filter((source) => CORE_SOURCES[source]!.shape === COMPONENTS[component])
 
-const SHOWS = COMPONENT_NAMES.map((component) => `${component} shows ${coreShown(component).join(" or ") || "a source a toolkit publishes, written <toolkit>.<name>"}`).join("; ")
+const ownNamed = (component: ComponentName): boolean => coreShown(component).join() === `garden.${component}`
+
+const SHOWS = `A component shows the source of its own name, as canvas shows garden.canvas, except: ${COMPONENT_NAMES.filter((component) => !ownNamed(component)).map((component) => `${component} shows ${coreShown(component).join(" or ") || "a source a toolkit publishes, written <toolkit>.<name>"}`).join("; ")}`
 
 const NEEDS = Object.keys(CORE_SOURCES).flatMap((source) => CORE_SOURCES[source]!.params.map((param) => `${source} needs ${param}=<a name of yours>`)).join("; ")
 
-const PAGED_IN = "region is a region of your board whose source is garden.canvas, as its canvas is, or garden.drawing"
+const PAGED_IN = "region is a region of your board whose source is garden.canvas or garden.drawing"
 
 type Params = { readonly kind: "params"; readonly params: Readonly<Record<string, string>> } | { readonly kind: "twice"; readonly name: string }
 
@@ -169,7 +171,7 @@ export default defineToolkit({
       },
     },
     move: {
-      says: `Proposes moving a region of your board to a new area on the 12-column grid: ${PLACED}. The person locks or drops it. ${RULE}`,
+      says: `Proposes moving a region of your board to a new area on the 12-column grid. On the grid, ${PLACED}. The person locks or drops it. ${RULE}`,
       input: { region: "string", ...AREA },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),

@@ -3,7 +3,7 @@ import { declaredIn, isRecord } from "./decode"
 import { ComponentId } from "./ids"
 
 export const GRID_COLUMNS = 12
-const GRID_ROWS = 100
+export const GRID_ROWS = 100
 export const PROPOSALS_PER_BOARD = 24
 const REGIONS_PER_TEMPLATE = 48
 const REGION_ID_LENGTH = 64
