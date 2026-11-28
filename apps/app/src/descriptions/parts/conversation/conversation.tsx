@@ -10,6 +10,23 @@ import { drawn, Nothing } from "../drawing"
 
 export const BESIDE_NARROWEST = 720
 
+const LEAST_TALL = 420
+
+const UNDER = 40
+
+const scrollerOf = (element: HTMLElement): HTMLElement | null => {
+  const above = element.parentElement
+  if (above === null) return null
+  return ["auto", "scroll"].includes(getComputedStyle(above).overflowY) ? above : scrollerOf(above)
+}
+
+const roomUnder = (element: HTMLElement): number | null => {
+  const scroller = scrollerOf(element)
+  if (scroller === null || scroller.clientHeight === 0) return null
+  const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+  return Math.max(LEAST_TALL, scroller.clientHeight - top - UNDER)
+}
+
 function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: TendyId; readonly held: ReactNode }) {
   const scroll = useScroll()
   const { beside } = useSeats()
@@ -17,12 +34,18 @@ function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: Te
   const box = useRef<HTMLDivElement | null>(null)
   const column = useRef<HTMLElement | null>(null)
   const [wide, setWide] = useState(false)
+  const [room, setRoom] = useState<number | null>(null)
   useLayoutEffect(() => {
     const element = box.current
     if (element === null) return
-    const read = (): void => setWide(scroll.size(element).width >= BESIDE_NARROWEST)
+    const read = (): void => {
+      setWide(scroll.size(element).width >= BESIDE_NARROWEST)
+      setRoom(roomUnder(element))
+    }
     read()
-    return scroll.resized(element, read)
+    const around = element.parentElement
+    const stops = [scroll.resized(element, read), around === null ? () => {} : scroll.resized(around, read)]
+    return () => stops.forEach((stop) => stop())
   }, [scroll])
   const shown = wide && talk !== null
   useEffect(() => (shown ? drawnBeside(tendy, () => column.current?.querySelector<HTMLElement>("textarea")?.focus()) : undefined), [shown, drawnBeside, tendy])
@@ -32,8 +55,8 @@ function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: Te
         {held}
       </div>
       {shown ? (
-        <aside ref={column} aria-label={name} data-talk-column={tendy} className="sticky top-0 flex h-[min(calc(var(--screen-height,100dvh)-220px),880px)] min-h-[360px] min-w-0 flex-col overflow-hidden">
-          {talk(tendy)}
+        <aside ref={column} aria-label={name} data-talk-column={tendy} style={room === null ? undefined : { height: room }} className="sticky top-7 flex h-[min(calc(var(--screen-height,100dvh)-220px),880px)] min-h-0 min-w-0 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy)}</div>
         </aside>
       ) : null}
     </div>
