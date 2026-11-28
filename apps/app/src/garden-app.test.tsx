@@ -38,6 +38,7 @@ const body = () => within(document.body)
 
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
+const DUSK_OTTER = TendyId.spelled("t-dusk-otter")
 const SPROUT = TendyId.spelled("t-sprout")
 const REED = TendyId.spelled("t-reed")
 
@@ -3082,6 +3083,33 @@ describe("a garden opens on its board with the talk beside it", () => {
     await wide(builder.scroll)
     await waitFor(() => expect(within(boardColumn()!).getByText("This Tendy has no canvas yet.")).toBeDefined())
     expect(within(main()).queryByText(BARE)).toBeNull()
+  })
+
+  test("a lead's garden draws its canvas in the board column, wide and narrow: with nothing drawn it says so once, and with a page it shows the page", async () => {
+    const NO_CANVAS = "This Tendy has no canvas yet."
+    const empty = (): Data => {
+      const base = fixture()
+      return described({ ...base, drawn: base.drawn.filter((one) => one.by !== REED) }, [[REED, LEAD_TEMPLATE]])
+    }
+    const seen: unknown[] = []
+    for (const widened of [true, false]) {
+      const bare = mountedIn(REED, { stream: [empty()], script: NO_TRANSCRIPT })
+      if (widened) await wide(bare.scroll)
+      await waitFor(() => expect(within(boardColumn()!).getByText(NO_CANVAS)).toBeDefined())
+      seen.push([widened, within(main()).getAllByText(NO_CANVAS).length, within(main()).queryByText(BARE), talkColumn() !== null])
+      cleanup()
+      const paged = mountedIn(DUSK_OTTER, { stream: [described(fixture(), [[DUSK_OTTER, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
+      if (widened) await wide(paged.scroll)
+      await waitFor(() => expect(boardColumn()!.querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
+      seen.push([widened, within(main()).queryByText(NO_CANVAS), within(main()).queryByText(BARE), talkColumn() !== null])
+      cleanup()
+    }
+    expect(seen).toEqual([
+      [true, 1, null, true],
+      [true, null, null, true],
+      [false, 1, null, false],
+      [false, null, null, false],
+    ])
   })
 
   test("a lead's garden with no Tendies draws no Working here, and with one draws it first in the board column", async () => {

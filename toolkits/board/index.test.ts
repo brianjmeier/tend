@@ -31,6 +31,9 @@ const refusedListed = defineToolkit({
   ended: async () => {},
 })
 
+const roleOn = (id: string, tools: readonly string[], board: string) =>
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+
 const planted = () => garden({ toolkits: [board, databases, refusedListed], roles: [role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
@@ -329,6 +332,44 @@ describe("board.add, board.show, board.move and board.remove", () => {
   })
 })
 
+describe("a refused call names every fault at once", () => {
+  test("an add with a column and a row that count from 0 and a source the board does not know names all three", async () => {
+    const drawer = planted().wear("drawer")
+    const why = whyOf(await drawer.call("board.add", { region: "sketch", component: "canvas", source: "garden.sketch", column: 0, row: 0, columns: 4, rows: 1 }))
+    expect(["column must be a whole number from 1 to 12", "row must be a whole number from 1 to 100", '"garden.sketch" is not a source'].map((fault) => why.includes(fault))).toEqual([true, true, true])
+  })
+
+  test("an add whose component cannot show its source, whose source needs a value, and whose area overlaps a region already there names all three", async () => {
+    const drawer = planted().wear("drawer")
+    const why = whyOf(await drawer.call("board.add", { region: "sketch", component: "canvas", source: "garden.drawing", column: 1, row: 1, columns: 4, rows: 1 }))
+    expect(["canvas cannot show garden.drawing", "Missing: drawing", 'Regions "canvas" and "sketch" overlap'].map((fault) => why.includes(fault))).toEqual([true, true, true])
+  })
+
+  test("a move off the grid names its column and its rows together", async () => {
+    const drawer = planted().wear("drawer")
+    const why = whyOf(await drawer.call("board.move", { region: "asks", column: 13, row: 1, columns: 1, rows: 0 }))
+    expect([why.includes("column must be a whole number from 1 to 12"), why.includes("rows must be a whole number from 1 to 100")]).toEqual([true, true])
+  })
+
+  test("a scripted page with a press named twice and a press whose label is too long names both", async () => {
+    const drawer = planted().wear("drawer")
+    const press = (label: string) => ({ label, tool: "board.threads", input: {}, open: [], glyph: null })
+    const why = whyOf(await drawer.call("board.scripted", { region: "canvas", page: "plan", html: "<p>a</p>", presses: JSON.stringify([press("Ship"), press("Ship"), press("x".repeat(200))]), tells: false }))
+    expect([why.includes('declares the press "Ship" twice'), why.includes("a press's label holds at most")]).toEqual([true, true])
+  })
+})
+
+describe("a region the person has not locked yet", () => {
+  test("a page for a region still proposed is refused with the press the person has left to make", async () => {
+    const g = garden({ toolkits: [board], roles: [roleOn("sketcher", ["board.add", "board.page"], "board.blank")] })
+    const sketcher = g.wear("sketcher")
+    expect(kindOf(await sketcher.call("board.add", { region: "sketch", component: "canvas", source: "garden.canvas", ...AREA }))).toBe("done")
+    const why = whyOf(await sketcher.call("board.page", { region: "sketch", page: "plan", markdown: "# Plan" }))
+    expect(why).toContain('"Lock layout"')
+    expect(g.record().pages).toEqual([])
+  })
+})
+
 describe("board.threads, board.reply, board.resolve and board.reopen", () => {
   const commented = async () => {
     const g = planted()
@@ -453,12 +494,19 @@ describe("admission", () => {
 })
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, and a lead's, whose regions are Home's", () => {
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, and a lead's, whose regions are Home's and a canvas", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
     const held = { home: [databasesOn(2), SAFETY_ON], garden: [databasesOn(4)], blank: [], agent: [], "code-tendy": [] } as const
     expect(Object.keys(board.components)).toEqual([...names, "lead"])
     names.forEach((name) => expect([name, board.components[name]?.regions]).toEqual([name, [...MAIN_REGIONS[name], ...held[name]]] as never))
-    expect(board.components.lead?.regions).toEqual(board.components.home?.regions as never)
+    const canvas = { id: "canvas", title: null, area: { column: 1, row: 4, columns: 12, rows: 2 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
+    expect(board.components.lead?.regions).toEqual([...MAIN_REGIONS.home, canvas, databasesOn(2), SAFETY_ON] as never)
+  })
+
+  test("a lead's garden starts with a canvas its Tendy fills with one board.page and no press", async () => {
+    const g = garden({ toolkits: [board, databases, refusedListed], roles: [roleOn("leader", ["board.page"], "board.lead")] })
+    const leader = g.wear("leader")
+    expect(await leader.call("board.page", { region: "canvas", page: "sketch", markdown: "# Something random" })).toEqual(doneAll({ drawn: "sketch", region: "canvas" }))
   })
 
   test("ships a template for Home, a lead and a garden, each a description the kit draws with no problems", () => {
