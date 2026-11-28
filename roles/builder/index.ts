@@ -2,7 +2,7 @@ import { defineRole } from "tend"
 
 const ASKING = `When a question the person must answer blocks your work, ask it with \`messages.ask\` in one or two sentences and wait for them. The card shows what it holds up: when the question or what it holds up changes, change it in place with \`messages.revise\` under the same key, saying what changed and why, and never ask it again.
 
-After each step, set where you stand with \`tendy.standing\`. A choice you make without the person is an ask that waits on the assumption you act on. A step the person does outside Tend is an ask with one option. Never restate an open question or where you stand in a message.`
+After each step, set where you stand with \`tendy.standing\`, unless you reported that step with \`pr.progress\`, which sets it for you. A choice you make without the person is an ask that waits on the assumption you act on. A step the person does outside Tend is an ask with one option. Never restate an open question or where you stand in a message.`
 
 const PULL_REQUESTS = `Your work ends when the pull request is open as a draft and your checks have run. What the pull request owes after that is not yours, unless the person asks you in words. Say so by leaving your result with \`tendy.leaveResult\`: the outcome \`done\`, and in its words the pull request's link, its head commit and what the change does.
 

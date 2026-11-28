@@ -24,6 +24,8 @@ export const LOADING_PHRASES: readonly string[] = [
 ]
 export const CLOSING_VERBS: readonly string[] = ["drift", "wander", "float", "blow", "rustle", "flutter", "tumble", "sway", "scatter", "whirl", "twirl", "glide", "spin", "sail"]
 
+const STOOD = "this line is your standing too, so do not set it again"
+
 export const LINE_CAP = 200
 export const LINES_KEPT = 40
 
@@ -95,7 +97,8 @@ export const progress = async (tend: Tend, ref: PrRef, line: string, ended: stri
     return { record: { ...record, progress: next }, value: null }
   })
   if (changed.kind === "refused") return changed
-  return wrote({ comment: comment.url, ended: ended !== null })
+  const stood = await tend.stand(line)
+  return wrote({ comment: comment.url, ended: ended !== null, standing: stood.kind === "refused" ? stood.refusal.why : STOOD })
 }
 
 export type Standing = { readonly kind: "standing"; readonly by: string; readonly progress: Progress | null } | Refused
