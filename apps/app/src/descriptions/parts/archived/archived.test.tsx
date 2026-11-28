@@ -301,6 +301,14 @@ describe("the archive in a narrow window", () => {
     expect(classesOf(document.querySelector('[role="listbox"][aria-label="Archived"]'))).toContain("@container/archive")
   })
 
+  test("a row never cuts its name, its reason, who ended it or why it is not kept: each wraps whole", async () => {
+    await page(archivedFixture(), {})
+    const row = document.querySelector("[data-archive-row]") as HTMLElement
+    const words = row.querySelector("[data-archive-meta]")!.parentElement!
+    const lines = [words, ...words.querySelectorAll("span")]
+    expect(lines.map((line) => [classesOf(line).includes("truncate"), classesOf(line).includes("break-words")])).toEqual(lines.map(() => [false, true]))
+  })
+
   test("the head never breaks its title inside a word: the title keeps the room of its longest word and what stands beside it wraps under", () => {
     const { view } = drawnShipped('root = Stack("stack", [Archived("Archive")])', fixture())
     const shown = view.container.querySelector("[data-page-title]")!
