@@ -237,8 +237,8 @@ function Pane(props: PaneProps) {
       }}
     >
       {many || leaf.tabs.length > 1 ? (
-        <div data-pane-strip="" className="flex min-h-10 flex-none flex-wrap-reverse items-start justify-between gap-x-2 border-b border-line bg-paper px-[14px]" onPointerDown={begin}>
-          <div role="tablist" aria-label="Gardens and Tendies" className="-mb-px flex max-w-full flex-[1_0_auto] items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
+        <div data-pane-strip="" className="flex min-h-10 flex-none items-end justify-between gap-x-2 border-b border-line bg-paper px-[14px]" onPointerDown={begin}>
+          <div role="tablist" aria-label="Gardens and Tendies" className="-mb-px flex min-w-0 flex-1 items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
             {leaf.tabs.map((tab) => (
               <PaneTab
                 key={tabKey(tab)}
@@ -252,7 +252,7 @@ function Pane(props: PaneProps) {
               />
             ))}
           </div>
-          <span className="mb-[6px] ml-auto flex flex-none flex-wrap items-center gap-1">
+          <span className="mb-[6px] ml-auto flex flex-none items-center gap-1">
             <Press kind="ghost" icon="split_right" onClick={splitRight}>
               Split right
             </Press>
