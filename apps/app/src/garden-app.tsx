@@ -17,7 +17,7 @@ import { turnOpen } from "../../../packages/view/src/asks"
 import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats } from "./descriptions/seats"
-import { Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
+import { Surface, type FrameHeld, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor, WHERE_IN_A_PANE } from "./shipped/frame"
@@ -321,8 +321,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     ),
   }
 
-  const drawnOf = (live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing): Ports =>
+  const drawnOf = (writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing): Ports =>
     ({
+    writer,
     window: windowPorts,
     live,
     presses,
@@ -347,18 +348,18 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const talking: Seats = { ...INERT_SEATS, beside }
     return (
       <>
-        <Surface text={found.text} ports={drawnOf(live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
-        {after === null ? null : <Surface text={after} ports={drawnOf(live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
+        <Surface text={found.text} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
+        {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
       </>
     )
   }
 
-  const shippedOf = (text: string): ReactNode => <Surface text={text} ports={drawnOf({ data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, frameListing)} />
+  const shippedOf = (text: string): ReactNode => <Surface text={text} ports={drawnOf("tend", { data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, frameListing)} />
 
   const whereOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
     if (tendy === undefined || tendy === home.id) return null
-    return <Surface text={WHERE_IN_A_PANE} ports={drawnOf({ data, now, here: tendy, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, listing)} />
+    return <Surface text={WHERE_IN_A_PANE} ports={drawnOf("tend", { data, now, here: tendy, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, listing)} />
   }
 
   const changed =
@@ -691,7 +692,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
       {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
             <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-              <Surface text={frame} ports={drawnOf({ data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing)} />
+              <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing)} />
             </div>
             <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
       {jumping === null ? null : (

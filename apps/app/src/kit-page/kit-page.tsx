@@ -132,6 +132,7 @@ export function KitPage() {
   const live: Moment = { data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }
   const kitPortsOf = (part: Part): Ports =>
     ({
+    writer: "tend",
     window,
     live,
     presses,

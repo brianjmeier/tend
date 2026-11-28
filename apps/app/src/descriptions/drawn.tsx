@@ -1,6 +1,6 @@
 import { createLibrary } from "@openuidev/react-lang"
 
-import { Do, KIT_ROOT, type PartName } from "../../../../packages/kit/src/index"
+import { Do, KIT_ROOT, TENDS_OWN, type PartName, type Writer } from "../../../../packages/kit/src/index"
 import { DrawnBadge } from "./parts/badge/badge"
 import { DrawnBanner } from "./parts/banner/banner"
 import { DrawnBoard } from "./parts/board/board"
@@ -188,4 +188,9 @@ const DRAWINGS = {
   Archived: DrawnArchived,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
-export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })
+const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => createLibrary({ root: KIT_ROOT, components: [...components], actions: [Do] })
+
+export const KIT_DRAWN: Readonly<Record<Writer, ReturnType<typeof libraryOf>>> = {
+  garden: libraryOf(Object.values(DRAWINGS).filter((drawing) => !TENDS_OWN.some((part) => part.name === drawing.name))),
+  tend: libraryOf(Object.values(DRAWINGS)),
+}

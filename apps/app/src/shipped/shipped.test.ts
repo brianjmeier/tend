@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { problemsIn } from "../../../../packages/kit/src/check"
+import { shippedProblemsIn } from "../../../../packages/kit/src/check"
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { EVERY_CALL, offeredBy } from "../../../../packages/view/src/offered"
 import * as archive from "./archive"
@@ -18,5 +18,5 @@ const texts = (shipped: Readonly<Record<string, unknown>>): readonly string[] =>
 
 test("every description Tend ships is one the kit draws whole", () => {
   const every = SHIPPED.flatMap(texts)
-  expect([every.length, every.filter((text) => problemsIn(text).length > 0)]).toEqual([5, []])
+  expect([every.length, every.filter((text) => shippedProblemsIn(text).length > 0)]).toEqual([5, []])
 })

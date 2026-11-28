@@ -119,7 +119,7 @@ describe("how much a description draws once its references are followed", () => 
 })
 
 describe("whether a description is drawn", () => {
-  const drawn = (text: string): boolean => readDescription(text).drawn
+  const drawn = (text: string): boolean => readDescription(text, "garden").drawn
 
   test("a literal one is drawn, and so is one whose problems only leave parts out", () => {
     expect(drawn(lines('root = Stack("stack", [t, Press("Open", "plus", @Do("open"))])', 't = Title("x")'))).toBe(true)

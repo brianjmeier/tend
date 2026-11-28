@@ -1,6 +1,6 @@
 import type { z } from "zod/v4"
 
-import { KIT_LANGUAGE, KIT_ROOT, partNamed } from "./kit"
+import { KIT_ROOT, LANGUAGE_OF, partNamed, TENDS_OWN, type Writer } from "./kit"
 import { depthOf, doesIn, Do, placedIn, saidIn, type Parsed, type Said } from "./language"
 import { actionsOf, wordOf, type Holds, type Part } from "./part"
 
@@ -20,6 +20,10 @@ export type Problem =
 const LITERAL = "a description is literal"
 
 const START = "a description starts with root = Stack(...)"
+
+const TENDS = "belongs to Tend's own screens, so a garden's description cannot name it and it is left out"
+
+const tendsOwn = (problem: Problem): Problem => (problem.about === "part" && TENDS_OWN.some((part) => part.name === problem.part) ? { ...problem, message: TENDS } : problem)
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null
 
@@ -152,20 +156,22 @@ export type Reading = { readonly problems: readonly Problem[]; readonly drawn: b
 
 const refused = (problem: Problem): Reading => ({ problems: [problem], drawn: false })
 
-export const readDescription = (text: string): Reading => {
+export const readDescription = (text: string, by: Writer): Reading => {
   const depth = depthOf(text)
   if (depth > DEEPEST) return refused(whole(`nests brackets ${depth} deep; a description nests them at most ${DEEPEST} deep`))
-  const parsed = KIT_LANGUAGE.parse(text)
+  const parsed = LANGUAGE_OF[by].parse(text)
   if (parsed.statements > MOST_STATEMENTS) return refused(whole(`has ${parsed.statements} statements; a description holds at most ${MOST_STATEMENTS}`))
   const size = sizeOf(parsed.root)
   if (size.parts > MOST_PARTS) return refused(whole(`draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`))
   if (size.deepest > DEEPEST_PARTS) return refused(whole(`nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`))
-  const found = [...rootOf(parsed), ...parsed.problems.map(leaves), ...statementsOf(parsed), ...walked(parsed.root, "root")]
+  const found = [...rootOf(parsed), ...parsed.problems.map(tendsOwn).map(leaves), ...statementsOf(parsed), ...walked(parsed.root, "root")]
   const problems = new Map(found.map((one) => [JSON.stringify(one.problem), one.problem]))
   return { problems: [...problems.values()], drawn: !found.some((one) => one.spoils) }
 }
 
-export const problemsIn = (text: string): readonly Problem[] => readDescription(text).problems
+export const problemsIn = (text: string): readonly Problem[] => readDescription(text, "garden").problems
+
+export const shippedProblemsIn = (text: string): readonly Problem[] => readDescription(text, "tend").problems
 
 export type Told = { readonly word: string; readonly sentence: string }
 

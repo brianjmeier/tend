@@ -14,7 +14,7 @@ const drawnAlone = (text: string): readonly string[] => {
   const errors: string[] = []
   console.error = (...args: unknown[]) => void errors.push(args.map((arg) => (arg instanceof Error ? arg.message : String(arg))).join(" ").slice(0, 160))
   try {
-    const view = render(<Surface text={text} ports={pressingPorts(() => {})} />)
+    const view = render(<Surface text={text} ports={{ ...pressingPorts(() => {}), writer: "tend" }} />)
     return [...problemsOf(view), ...errors]
   } catch (error) {
     return [error instanceof Error ? error.message : String(error)]

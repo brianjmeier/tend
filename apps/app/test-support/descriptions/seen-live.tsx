@@ -7,7 +7,7 @@ import { seqIds } from "../../../../packages/world/src/fake"
 import { homeOf, type Act, type Data } from "../../../../packages/view/src/index"
 import { pressesOf, type Answering, type AnyQuestion, type Presses } from "../../src/descriptions/acts"
 import { answersOn } from "../../src/answers"
-import { Surface } from "../../src/descriptions/description"
+import { Surface, type Writer } from "../../src/descriptions/description"
 import { GARDEN_IN_VIEW } from "../../src/descriptions/live"
 import { portsFor, UNSCRIPTED } from "./ports"
 
@@ -44,14 +44,18 @@ export const recordedPresses = (call: Call): { readonly presses: Presses; readon
   return { seen, presses: pressesOf((act) => void seen.push(act), noted(answersOn(call), seen), seqIds()) }
 }
 
-export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {
+const drawnBy = (writer: Writer, text: string, data: Data, here: TendyId) => {
   const recorded = recordedPresses(UNSCRIPTED)
   const seen: Seen = { acts: recorded.seen, said: [] }
-  const view = render(<Surface text={text} ports={portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what))} />)
+  const view = render(<Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), writer }} />)
   return { view, seen }
 }
 
+export const drawnLiveAt = (text: string, data: Data, here: TendyId) => drawnBy("garden", text, data, here)
+
 export const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, homeIn(data))
+
+export const drawnShipped = (text: string, data: Data) => drawnBy("tend", text, data, homeIn(data))
 
 export const WREN = TendyId.spelled("t-tidal-wren")
 

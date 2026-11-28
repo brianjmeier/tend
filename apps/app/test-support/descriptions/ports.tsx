@@ -59,6 +59,7 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
 export const windowOn = (call: Call, named: readonly DrawnPage[]): WindowPorts => windowOf(windowFactsOn(call, named))
 
 export const portsFor = (live: Moment, presses: Presses, toTendy: (pressed: Pressed) => void): Ports => ({
+    writer: "garden",
     window: windowOn(UNSCRIPTED, []),
     live,
     presses,

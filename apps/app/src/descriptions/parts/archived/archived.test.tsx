@@ -12,7 +12,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { homeOf } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
 import { frame, openMenu } from "../../../../test-support/dom"
-import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { drawnShipped } from "../../../../test-support/descriptions/seen-live"
 import { portsFor } from "../../../../test-support/descriptions/ports"
 import { answersOn } from "../../../answers"
 import { ARCHIVE } from "../../../shipped/archive"
@@ -30,7 +30,7 @@ function Harness({ client, data, opened }: { readonly client: Client; readonly d
   const presses = pressesOf((act) => {
     if (act.kind === "readEnded") opened.push(act.tendy)
   }, answersOn(client.call), seqIds())
-  return <Surface text={ARCHIVE} ports={portsFor({ data, now: FIXTURE_NOW, here: homeOf(data)!.id, inView: GARDEN_IN_VIEW }, presses, () => {})} />
+  return <Surface text={ARCHIVE} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here: homeOf(data)!.id, inView: GARDEN_IN_VIEW }, presses, () => {}), writer: "tend" }} />
 }
 
 const done = (field: string): Frame => answered({ kind: "done", done: { [field]: true } })
@@ -281,7 +281,7 @@ describe("what the archive says of other machines", () => {
 describe("the archive's head", () => {
   test("a long title the description gives wraps whole, and the head grows to hold it", () => {
     const title = "Tendies this garden ended and might want back, with the reasons each one gave"
-    const { view } = drawnLive(`root = Stack("stack", [Archived("${title}")])`, fixture())
+    const { view } = drawnShipped(`root = Stack("stack", [Archived("${title}")])`, fixture())
     const shown = view.container.querySelector("[data-page-title]")!
     const head = view.container.querySelector("[data-page-header]")!
     expect([shown.textContent, shown.className.split(" ").includes("truncate"), shown.className.includes("[overflow-wrap:anywhere]"), head.className.split(" ").includes("h-[50px]")]).toEqual([title, false, true, false])

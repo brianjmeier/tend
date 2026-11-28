@@ -1,4 +1,4 @@
-import { problemsIn, type Problem } from "./check"
+import { problemsIn, shippedProblemsIn, type Problem } from "./check"
 
 export type Piece = { readonly kind: "words" | "statement" | "part"; readonly text: string }
 
@@ -13,3 +13,5 @@ export const problemPieces = (problem: Problem): readonly Piece[] => {
 export const problemWords = (problem: Problem): string => problemPieces(problem).map((one) => one.text).join("")
 
 export const said = (text: string): readonly string[] => problemsIn(text).map(problemWords)
+
+export const saidShipped = (text: string): readonly string[] => shippedProblemsIn(text).map(problemWords)

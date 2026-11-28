@@ -91,6 +91,7 @@ const HOME: Moment = { data: linkDownFixture(), now: FIXTURE_NOW, here: KIT_HERE
 const PRESSES = pressesOf(() => {}, answersOn(noDaemon), seqIds())
 
 const portsIn = (place: Place, toTendy: (pressed: Pressed) => void): Ports => ({
+  writer: "tend",
   window: WINDOW,
   live: HOME,
   presses: PRESSES,

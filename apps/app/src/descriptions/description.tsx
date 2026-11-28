@@ -2,7 +2,7 @@ import { HeadCorner } from "./corner"
 import { Renderer } from "@openuidev/react-lang"
 import { useId, useMemo, useState, type ReactNode } from "react"
 
-import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Piece, type Pressed, type Problem } from "../../../../packages/kit/src/index"
+import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Piece, type Pressed, type Problem, type Writer } from "../../../../packages/kit/src/index"
 import { Icon } from "../kit/icons"
 import { KIT_DRAWN } from "./drawn"
 import { DrawnFrom } from "./parts/drawing"
@@ -21,7 +21,7 @@ import { OverlaysIn, type Place } from "./place"
 import { SeatsIn, type Seats } from "./seats"
 import { Naming, type Renaming } from "./name-in-place"
 
-export type { Done, Pressed } from "../../../../packages/kit/src/index"
+export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index"
 
 function Laid({ piece }: { readonly piece: Piece }): ReactNode {
   if (piece.kind === "statement") return <code className="font-mono">{piece.text}</code>
@@ -51,7 +51,7 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
   )
 }
 
-function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (pressed: Pressed) => void; readonly read: readonly Problem[] }) {
+function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void; readonly read: readonly Problem[] }) {
   const [met, setMet] = useState<{ readonly text: string; readonly problems: readonly Problem[] }>({ text, problems: [] })
   const [drawnFrom, setDrawnFrom] = useState({ text, count: 0 })
   if (drawnFrom.text !== text) setDrawnFrom({ text, count: drawnFrom.count + 1 })
@@ -61,7 +61,7 @@ function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (
       <DrawnFrom.Provider value={drawnFrom.count}>
         <Renderer
           response={text}
-          library={KIT_DRAWN}
+          library={KIT_DRAWN[writer]}
           isStreaming={false}
           publishObservability={false}
           onAction={(event) => {
@@ -76,11 +76,11 @@ function Drawing({ text, onDo, read }: { readonly text: string; readonly onDo: (
   )
 }
 
-function Description({ text, onDo }: { readonly text: string; readonly onDo: (pressed: Pressed) => void }) {
-  const reading = useMemo(() => readDescription(text), [text])
+function Description({ text, writer, onDo }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void }) {
+  const reading = useMemo(() => readDescription(text, writer), [text, writer])
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <HeadCorner>{reading.drawn ? <Drawing text={text} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}</HeadCorner>
+      <HeadCorner>{reading.drawn ? <Drawing text={text} writer={writer} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}</HeadCorner>
     </div>
   )
 }
@@ -90,6 +90,7 @@ export type FrameHeld = { readonly kind: "own" } | { readonly kind: "inside"; re
 export type Offers = { readonly folders: FoldersOn | null; readonly routes: RoutesOffered | null }
 
 export type Ports = {
+  readonly writer: Writer
   readonly window: WindowPorts
   readonly live: Moment
   readonly presses: Presses
@@ -141,7 +142,7 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
                   <Offered offers={ports.offers}>
                     <Naming.Provider value={{ renaming: ports.renaming }}>
                       <Framed frame={ports.frame}>
-                        <Description text={text} onDo={ports.toTendy} />
+                        <Description text={text} writer={ports.writer} onDo={ports.toTendy} />
                       </Framed>
                     </Naming.Provider>
                   </Offered>
