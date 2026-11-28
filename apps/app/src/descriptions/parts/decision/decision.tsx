@@ -242,7 +242,7 @@ export function Decided({ ask }: { readonly ask: string }) {
     <Reading find={(live) => seenOf(live, ask, answered)} missing={noAsk(ask)}>
       {(seen, live) => {
         if (seen.kind === "answered") return <Done answered={seen.answered} gone={true} />
-        return <Deciding key={seen.asked.view.version} asked={seen.asked} live={live} onAnswered={setAnswered} />
+        return <Deciding asked={seen.asked} live={live} onAnswered={setAnswered} />
       }}
     </Reading>
   )
