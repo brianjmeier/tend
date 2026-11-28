@@ -1,5 +1,5 @@
 ID: AFTER-26
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/eye4-REPORT.md`, "Other things that looked wrong"; `apps/app/src/conversation/`, `apps/app/src/answers.ts`, the delivery retry ladder.
 
 ## Comments
+- 2026-11-28: built on brian/night-lostline: the route press says Reading the program…, keeps the last program when a read fails, or says The program could not be read; each try of a send waits at most 10 s on the ladder; lines not landed are kept per Tendy and come back after a reload as Not delivered.
