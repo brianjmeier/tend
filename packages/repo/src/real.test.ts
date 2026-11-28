@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -125,6 +125,28 @@ describe("the git repo", () => {
     expect(await benchGit(["--git-dir", dir.path, "rev-parse", "refs/remotes/origin/later"], under)).toBe(moved)
     expect(answered(await repo.clones(), "clones").clones).toEqual([{ remote, dir }])
     expect((await readdir(under)).filter((name) => name.endsWith(".git"))).toHaveLength(1)
+  })
+
+  test("moves a reading checkout to another remote's clone in the same folder, which stays the folder it was", async () => {
+    const first = await ready()
+    const second = await serve()
+    const at = join(first.bench.base, "reads")
+    await world.files.createDirAll(at)
+    await writeFile(join(at, "notes"), "kept while it was a plain folder\n")
+    const folder = (await stat(at)).ino
+    const from = await ensured(first.repo, first.remote)
+    expect(await first.repo.read(from, at)).toEqual({ kind: "placed" })
+    const to = await ensured(first.repo, second.remote)
+    expect(await first.repo.read(to, at)).toEqual({ kind: "placed" })
+
+    expect((await stat(at)).ino).toBe(folder)
+    expect(answered(await first.repo.readings(from), "readings").readings).toEqual([])
+    expect(answered(await first.repo.readings(to), "readings").readings).toEqual([at])
+    expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(await benchGit(["--git-dir", second.bare, "rev-parse", "refs/heads/main"], second.folder))
+    expect(await exists(join(at, "notes"))).toBe(false)
+    expect(answered(await first.repo.unread(at), "unread")).toEqual({ kind: "unread" })
+    expect(await readdir(at)).toEqual([])
+    expect((await stat(at)).ino).toBe(folder)
   })
 
   test("answers worktrees and a checkout's branch from its own record, whatever the worktree has checked out since", async () => {

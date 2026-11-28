@@ -16,6 +16,7 @@ export type FakeRepo = Repo & {
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean }
 type Local = { readonly remote: Remote; readonly branches: Map<Branch, CommitId>; fetched: Map<RefName, CommitId> }
 type Tree = { readonly dir: string; readonly branch: Branch; dirty: boolean }
+type Reading = { readonly dir: string; readonly tip: CommitId; dirty: boolean }
 type Head = { readonly dir: string; readonly local: Local; readonly branch: Branch; readonly tip: CommitId }
 
 const DEFAULT = "refs/heads/main" as RefName
@@ -29,6 +30,7 @@ export const fakeRepo = (): FakeRepo => {
   const remotes = new Map<Remote, Upstream>()
   const clones = new Map<string, Local>()
   const trees = new Map<string, Tree>()
+  const readings = new Map<string, Reading>()
   let minted = 0
 
   const mint = (parent: CommitId | null): CommitId => {
@@ -56,7 +58,7 @@ export const fakeRepo = (): FakeRepo => {
   }
 
   const dirtied = <K extends string>(at: string, kind: K): { readonly kind: K } | RepoFault => {
-    const tree = trees.get(at)
+    const tree = trees.get(at) ?? readings.get(at)
     if (tree === undefined) return { kind: "missing", path: at }
     tree.dirty = true
     return { kind }
@@ -122,7 +124,10 @@ export const fakeRepo = (): FakeRepo => {
       const served = remotes.get(remote)
       if (served !== undefined) served.reachable = true
     },
-    reading: () => null,
+    reading: (at) => {
+      const found = readings.get(at)
+      return found === undefined ? null : { commit: found.tip, changed: found.dirty }
+    },
 
     ensure: async (remote, signal) => {
       given(signal)
@@ -135,7 +140,7 @@ export const fakeRepo = (): FakeRepo => {
     addWorktree: async (dir, branch, at) => {
       const local = clones.get(dir.path)
       if (local === undefined) return { kind: "missing", path: dir.path }
-      if (trees.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
+      if (trees.has(at) || readings.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
       const held = [...trees.entries()].find(([, tree]) => tree.dir === dir.path && tree.branch === branch)
       if (held !== undefined) return { kind: "taken", branch, at: held[0] }
       if (!local.branches.has(branch)) {
@@ -211,8 +216,20 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
-    read: async () => ({ kind: "refused", why: "not yet" }),
-    readings: async () => ({ kind: "refused", why: "not yet" }),
-    unread: async () => ({ kind: "refused", why: "not yet" }),
+    read: async (dir, at) => {
+      const local = clones.get(dir.path)
+      if (local === undefined) return { kind: "missing", path: dir.path }
+      if (trees.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
+      const tip = local.fetched.get(DEFAULT)
+      if (tip === undefined) return { kind: "refused", why: `${local.remote} has no default branch` }
+      const was = readings.get(at)
+      readings.set(at, { dir: dir.path, tip, dirty: false })
+      return was?.dir === dir.path ? { kind: "refreshed" } : { kind: "placed" }
+    },
+    readings: async (dir) => {
+      if (!clones.has(dir.path)) return { kind: "missing", path: dir.path }
+      return { kind: "readings", readings: [...readings.entries()].filter(([, reading]) => reading.dir === dir.path).map(([at]) => at) }
+    },
+    unread: async (at) => (readings.delete(at) ? { kind: "unread" } : { kind: "missing", path: at }),
   }
 }

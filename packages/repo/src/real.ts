@@ -5,14 +5,16 @@ import { parseRemote, type Checkout, type Clone, type Remote, type Repo, type Re
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
-type Ledger = { readonly remote: Remote; readonly worktrees: readonly Kept[] }
+type Reading = { readonly at: string; readonly gitdir: string }
+
+type Ledger = { readonly remote: Remote; readonly worktrees: readonly Kept[]; readonly readings: readonly Reading[] }
 
 type Ran = { readonly ok: boolean; readonly code: number | null; readonly stdout: string; readonly stderr: string }
 
 type Where =
   | { readonly kind: "none" }
   | { readonly kind: "clone"; readonly clone: string }
-  | { readonly kind: "worktree"; readonly clone: string; readonly kept: Kept }
+  | { readonly kind: "worktree"; readonly clone: string; readonly kept: Reading }
 
 type Found = { readonly clone: string; readonly record: Ledger; readonly kept: Kept }
 
@@ -91,9 +93,18 @@ const tracking = (to: RefName): string | null => {
 
 const refusedBy = (why: string): RepoFault => ({ kind: "refused", why })
 
+const parsedReadings = (raw: unknown): readonly Reading[] | null => {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) return null
+  const readings = raw as { at?: unknown; gitdir?: unknown }[]
+  if (readings.some((each) => typeof each.at !== "string" || typeof each.gitdir !== "string")) return null
+  return readings.map((each) => ({ at: each.at as string, gitdir: each.gitdir as string }))
+}
+
 const parsedRecord = (text: string): Ledger | null => {
-  const raw = JSON.parse(text) as { remote?: unknown; worktrees?: unknown }
-  if (typeof raw.remote !== "string" || !Array.isArray(raw.worktrees)) return null
+  const raw = JSON.parse(text) as { remote?: unknown; worktrees?: unknown; readings?: unknown }
+  const readings = parsedReadings(raw.readings)
+  if (typeof raw.remote !== "string" || !Array.isArray(raw.worktrees) || readings === null) return null
   const remote = parseRemote(raw.remote)
   if (typeof remote !== "string") return null
   const worktrees: Kept[] = []
@@ -102,7 +113,7 @@ const parsedRecord = (text: string): Ledger | null => {
     if (typeof each.at !== "string" || typeof each.gitdir !== "string" || typeof branch !== "string") return null
     worktrees.push({ at: each.at, branch, gitdir: each.gitdir })
   }
-  return { remote, worktrees }
+  return { remote, worktrees, readings }
 }
 
 const handedOn = (reach: Pairs): Pairs => {
@@ -198,7 +209,14 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return { kind: "missing", path: at }
   }
 
-  const present = async (kept: Kept): Promise<boolean> =>
+  const madeAt = async (clone: string, at: string): Promise<string | null> => {
+    const pointer = decoder.decode(await files.read(`${at}/.git`)).trim()
+    const gitdir = pointer.startsWith("gitdir: ") ? pointer.slice("gitdir: ".length) : null
+    const home = await files.canonicalize(`${clone}/worktrees`)
+    return gitdir !== null && (await files.canonicalize(gitdir)).startsWith(`${home}/`) ? gitdir : null
+  }
+
+  const present = async (kept: Reading): Promise<boolean> =>
     (await files.kind(kept.at)).kind === "folder" && (await files.kind(`${kept.gitdir}/HEAD`)).kind === "file"
 
   const headOf = async (found: Found): Promise<string | RepoFault> => {
@@ -250,7 +268,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       await settle(clone, again)
       const unfetched = await fetch(clone, again, signal)
       if (unfetched !== null) return unfetched
-      if (record === null) await save(clone, { remote: again, worktrees: [] })
+      if (record === null) await save(clone, { remote: again, worktrees: [], readings: [] })
       return { kind: "ensured", dir: { path: clone } }
     })
 
@@ -269,6 +287,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       await settle(clone, record.remote)
       const same = record.worktrees.find((each) => each.at === at)
       if (same !== undefined && (await files.kind(at)).kind !== "missing") return refusedBy(`${at} is already in use`)
+      if (record.readings.some((each) => each.at === at)) return refusedBy(`${at} is already in use`)
       const others = record.worktrees.filter((each) => each.at !== at)
       const held = others.find((each) => each.branch === branch)
       if (held !== undefined) return { kind: "taken", branch, at: held.at }
@@ -282,11 +301,9 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const args = start === null ? ["worktree", "add", "--quiet", "--", at, branch] : ["worktree", "add", "--quiet", "--no-track", "-b", branch, "--", at, start]
       const added = await done(where, args)
       if (typeof added !== "string") return added
-      const pointer = decoder.decode(await files.read(`${at}/.git`)).trim()
-      const gitdir = pointer.startsWith("gitdir: ") ? pointer.slice("gitdir: ".length) : null
-      const home = await files.canonicalize(`${clone}/worktrees`)
-      if (gitdir === null || !(await files.canonicalize(gitdir)).startsWith(`${home}/`)) return refusedBy(`git made no worktree of ${clone} at ${at}`)
-      await save(clone, { remote: record.remote, worktrees: [...others, { at, branch, gitdir }] })
+      const gitdir = await madeAt(clone, at)
+      if (gitdir === null) return refusedBy(`git made no worktree of ${clone} at ${at}`)
+      await save(clone, { ...record, worktrees: [...others, { at, branch, gitdir }] })
       return { kind: "added" }
     })
 
@@ -316,7 +333,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
   const forget = async (found: Found): Promise<void> => {
     const record = await readRecord(found.clone)
     if (record === null || "kind" in record) return
-    await save(found.clone, { remote: record.remote, worktrees: record.worktrees.filter((each) => each.at !== found.kept.at) })
+    await save(found.clone, { ...record, worktrees: record.worktrees.filter((each) => each.at !== found.kept.at) })
   }
 
   const removeWorktree = (at: string): Promise<{ readonly kind: "removed" } | RepoFault> =>
@@ -411,7 +428,80 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return typeof moved === "string" ? { kind: "squashed", commit: squashed } : moved
     })
 
-  const read = async (): Promise<RepoFault> => refusedBy("not yet")
+  const readingAt = async (at: string): Promise<{ readonly clone: string; readonly record: Ledger; readonly reading: Reading } | RepoFault | null> => {
+    const listed = await recorded()
+    if ("kind" in listed) return listed
+    for (const [clone, record] of listed) {
+      const reading = record.readings.find((each) => each.at === at)
+      if (reading !== undefined) return { clone, record, reading }
+    }
+    return null
+  }
 
-  return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, read, readings: read, unread: read }
+  const emptied = async (at: string): Promise<void> => {
+    if ((await files.kind(at)).kind !== "folder") return
+    for (const inside of await files.list(at)) await files.remove(inside)
+  }
+
+  const left = async (clone: string, at: string): Promise<RepoFault | null> => {
+    await emptied(at)
+    const pruned = await done({ kind: "clone", clone }, ["worktree", "prune"])
+    if (typeof pruned !== "string") return pruned
+    const record = await readRecord(clone)
+    if (record === null || "kind" in record) return record
+    await save(clone, { ...record, readings: record.readings.filter((each) => each.at !== at) })
+    return null
+  }
+
+  const refreshed = async (clone: string, reading: Reading, tip: string): Promise<{ readonly kind: "refreshed" } | RepoFault> => {
+    const where: Where = { kind: "worktree", clone, kept: reading }
+    const moved = await done(where, ["checkout", "--quiet", "--detach", "--force", tip])
+    if (typeof moved !== "string") return moved
+    const cleaned = await done(where, ["clean", "--quiet", "-d", "--force"])
+    return typeof cleaned === "string" ? { kind: "refreshed" } : cleaned
+  }
+
+  const read = (dir: RepoDir, at: string): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | RepoFault> =>
+    serially(async () => {
+      const clone = dir.path
+      const record = await readRecord(clone)
+      if (record === null) return { kind: "missing", path: clone }
+      if ("kind" in record) return record
+      if (record.worktrees.some((each) => each.at === at)) return refusedBy(`${at} is already in use`)
+      await settle(clone, record.remote)
+      const tip = await resolve(clone, DEFAULT)
+      if (tip === null) return refusedBy(`${record.remote} has no default branch`)
+      const held = await readingAt(at)
+      if (held !== null && "kind" in held) return held
+      if (held !== null && held.clone === clone && (await present(held.reading))) return refreshed(clone, held.reading, tip)
+      const gone = held === null ? null : await left(held.clone, at)
+      if (gone !== null) return gone
+      await emptied(at)
+      const added = await done({ kind: "clone", clone }, ["worktree", "add", "--quiet", "--detach", "--", at, tip])
+      if (typeof added !== "string") return added
+      const gitdir = await madeAt(clone, at)
+      if (gitdir === null) return refusedBy(`git made no checkout of ${clone} at ${at}`)
+      const now = await readRecord(clone)
+      if (now === null || "kind" in now) return now ?? { kind: "missing", path: clone }
+      await save(clone, { ...now, readings: [...now.readings, { at, gitdir }] })
+      return { kind: "placed" }
+    })
+
+  const readings = async (dir: RepoDir): Promise<{ readonly kind: "readings"; readonly readings: readonly string[] } | RepoFault> => {
+    const record = await readRecord(dir.path)
+    if (record === null) return { kind: "missing", path: dir.path }
+    if ("kind" in record) return record
+    return { kind: "readings", readings: record.readings.map((each) => each.at).sort((a, b) => a.localeCompare(b)) }
+  }
+
+  const unread = (at: string): Promise<{ readonly kind: "unread" } | RepoFault> =>
+    serially(async () => {
+      const held = await readingAt(at)
+      if (held === null) return { kind: "missing", path: at }
+      if ("kind" in held) return held
+      const gone = await left(held.clone, at)
+      return gone ?? { kind: "unread" }
+    })
+
+  return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, read, readings, unread }
 }
