@@ -273,9 +273,12 @@ const lockBack = async (files: Files, folder: string, had: boolean, lines: reado
   await files.remove(`${folder}/${PLUGINS_LOCK}`)
 }
 
+const holdsParts = async (files: Files, folder: string): Promise<boolean> => (await Promise.all(PARTS.map((part) => files.kind(`${folder}/${part}`)))).some((one) => one.kind === "folder")
+
 const placedChecked = async (ports: PluginPorts, folder: string, read: Read, lines: readonly LockLine[]): Promise<void> => {
   const had = (await ports.files.kind(`${folder}/${PLUGINS_LOCK}`)).kind === "file"
   const before = await ports.served(folder)
+  if (before.kind === "refused" && (await holdsParts(ports.files, folder))) refuse(`your folder does not load as it is: ${before.why}. Put that right before installing a plugin: Tend placed nothing of ${read.manifest.name}`)
   await placedIn(ports.files, folder, read.placed)
   await lockWritten(ports.files, folder, [...lines, lineOf(read)])
   const wrong = definedWords(read.manifest, read.placed.map((one) => one.file), before, await ports.served(folder))
