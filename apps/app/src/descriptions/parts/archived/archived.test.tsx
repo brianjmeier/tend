@@ -12,6 +12,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { homeOf } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
 import { frame, openMenu } from "../../../../test-support/dom"
+import { drawnLive } from "../../../../test-support/descriptions/seen-live"
 import { portsFor } from "../../../../test-support/descriptions/ports"
 import { answersOn } from "../../../answers"
 import { ARCHIVE } from "../../../shipped/archive"
@@ -274,5 +275,15 @@ describe("what the archive says of other machines", () => {
     render(<Harness client={client} data={linkDownFixture()} opened={[]} />)
     await waitFor(() => expect(order().length).toBe(4))
     expect([...document.querySelectorAll('[data-archive-away][aria-live="polite"]')].map((line) => line.textContent)).toEqual(["devbox is not connected, so its archived Tendies may be missing or out of date."])
+  })
+})
+
+describe("the archive's head", () => {
+  test("a long title the description gives wraps whole, and the head grows to hold it", () => {
+    const title = "Tendies this garden ended and might want back, with the reasons each one gave"
+    const { view } = drawnLive(`root = Stack("stack", [Archived("${title}")])`, fixture())
+    const shown = view.container.querySelector("[data-page-title]")!
+    const head = view.container.querySelector("[data-page-header]")!
+    expect([shown.textContent, shown.className.split(" ").includes("truncate"), shown.className.includes("[overflow-wrap:anywhere]"), head.className.split(" ").includes("h-[50px]")]).toEqual([title, false, true, false])
   })
 })
