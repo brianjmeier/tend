@@ -10,9 +10,9 @@ export const RETRY_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 1
 
 export const PASSING = "unreachable"
 
-export const SAY_PATIENCE_MS = 10_000
+export const SAY_PATIENCE_MS = 30_000
 
-export const NO_ANSWER = `Tend did not answer within ${SAY_PATIENCE_MS / 1_000} seconds.`
+export const NO_ANSWER = "Tend did not answer."
 
 export type Travel =
   | { readonly kind: "attaching" }
