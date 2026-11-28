@@ -1318,7 +1318,7 @@ describe("the garden shell on the daemon's data", () => {
         }
       })
 
-      test("first run answered in one window with no program added, a second window on that Home opens on the board, and a fresh Home still asks", async () => {
+      test("first run answered in one window with no program added, a second window on that Home opens on the board, and a Home whose Safety was never chosen still asks", async () => {
         const kept = [keptAs("programs", []), keptAs("models.ladders", [LADDER])]
         const write = (input: unknown) => {
           const { id, value } = input as { readonly id: string; readonly value: unknown }
