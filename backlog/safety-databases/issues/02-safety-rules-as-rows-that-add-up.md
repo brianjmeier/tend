@@ -1,5 +1,5 @@
 ID: SAFE-02
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 **Ref**: `toolkits/safety-rules/rules.ts` (`decodeRules`, `stricter`), `apps/daemon/src/settings/index.ts` (`itemsOf`).
 
 ## Comments
+- 2026-11-28: built on brian/night-settings. The rules are a list of rows (Calls, Then, Pattern) in Settings; a value kept as one object reads as one row where it was kept. Layers are judged Home first: a garden row decides only what Home leaves unmatched or makes it stricter, and when both match the stricter tier wins, Home's at a tie. Tend's SDK gains items(id), a list setting's items with where each was chosen.

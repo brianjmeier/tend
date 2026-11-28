@@ -1,5 +1,5 @@
 ID: AFTER-06
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `toolkits/safety-rules/decisions.ts` (`untilOf`), `packages/tend/src/declare.ts` (`SettingDecl`).
 
 ## Comments
+- 2026-11-28: decided not to build. The two old reads are one line each and of different grain (a bare end time inside a decision; the rules object read as one row), while a declared step would be a required field on 43 declarations plus a call in settings: larger than what it replaces.

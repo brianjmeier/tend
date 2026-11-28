@@ -1,5 +1,5 @@
 ID: AFTER-07
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/daemon/src/machines/far.ts` (`farServed`, `unreadWords`), `apps/daemon/src/machines/listings.ts` (`caughtUp`, `settings`), `apps/daemon/src/compose.ts` (`far: (garden) => farListings.settings(garden)`).
 
 ## Comments
+- 2026-11-28: built on brian/night-settings. A link answer carries the answering machine's listing revision; the router waits on caughtUp after a kept procedure sent away, and ends it with the out-of-reach words when the listing does not arrive. The wait in homePlacedOn is removed; the two "with Home on devbox" tests passed 20 runs in a row.
