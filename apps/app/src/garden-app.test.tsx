@@ -144,15 +144,11 @@ const gardenLine = (id: TendyId): HTMLElement =>
   (body().getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: new RegExp(`^${nameOf(id)}`) })).find((line) => line !== null) ?? null) as HTMLElement
 const talk = (): HTMLElement => body().getByRole("complementary", { name: "Talk" })
 const headed = (words: string): HTMLElement => body().getByRole("heading", { name: words, level: 3 }).closest("section") as HTMLElement
+const proposals = (): HTMLElement => document.querySelector("[data-proposals-part]") as HTMLElement
 const strip = (): HTMLElement | null => document.querySelector("[data-board-refusal]")
 const lostLine = (): HTMLElement | null => document.querySelector("[data-board-lost]")
 const waited = (clock: ReturnType<typeof manualClock>, ms: number) => act(async () => clock.advance(ms))
 const callsTo = (client: ReturnType<typeof fakeClient>, name: string): readonly unknown[] => client.calls.filter((call) => call.name === name).map((call) => call.input)
-
-const fromTheBoardTendy = (press: string) => {
-  fireEvent.click(document.querySelector("[data-board-tendy] button") as HTMLElement)
-  fireEvent.click(within(document.querySelector("[data-chat-tray]") as HTMLElement).getByRole("button", { name: press }))
-}
 
 const menuOf = async (line: HTMLElement, verb: string) => {
   await act(async () => {
@@ -215,9 +211,9 @@ describe("the Settings tab", () => {
 
 describe("settings opened for the programs", () => {
   test("with no program on, the start's press to the garden's settings opens Home's on Programs and accounts, where the programs are", async () => {
-    mounted({ stream: [onTheOldLayout(fixture())] })
+    mounted({ stream: [fixture()] })
     await waitFor(() => gardenLine(MOSS))
-    fromTheBoardTendy("Start a Tendy")
+    fireEvent.click(startPress())
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
     const runs = await within(dialog).findByRole("button", { name: /^Runs on/ })
     await act(async () => fireEvent.click(runs))
@@ -257,11 +253,12 @@ describe("the Archive tab", () => {
   const archived = (): Script => ({ ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()) })
 
   test("a tab whose Tendy left the data offers the archive, whose press opens the Archive tab with the rows tendies.archived answers, read again on each new data frame", async () => {
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: archived() })
+    const { client } = mounted({ stream: [fixture()], script: archived() })
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     expect(selected()).toBe("Moss")
     const before = fixture()
-    act(() => client.show(onTheOldLayout({ ...before, tendies: before.tendies.filter((tendy) => tendy.id !== MOSS && tendy.parent !== MOSS) })))
+    const left = before.tendies.filter((tendy) => tendy.id !== MOSS && tendy.parent !== MOSS)
+    act(() => client.show({ ...before, tendies: left, descriptions: before.descriptions.filter((one) => left.some((tendy) => tendy.id === one.tendy)) }))
     const panel = await body().findByRole("tabpanel")
     expect(panel.textContent).toContain("Moss is no longer here. It may have been archived.")
     expect(callsTo(client, "tendies.archived")).toEqual([{}])
@@ -272,7 +269,7 @@ describe("the Archive tab", () => {
     await waitFor(() => expect([...archive.querySelectorAll("[data-archive-row]")].map((row) => row.getAttribute("data-archive-row"))).toEqual(["t-yarrow", "t-clover", "t-sorrel", "t-bracken"]))
     expect(callsTo(client, "tendies.archived")).toEqual([{}, {}])
 
-    await act(async () => client.show(onTheOldLayout(fixture())))
+    await act(async () => client.show(fixture()))
     expect(callsTo(client, "tendies.archived")).toEqual([{}, {}, {}])
   })
 
@@ -538,9 +535,9 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("Start a Tendy on Home offers the roles a Tendy may be given, the Gardener last, starts one under Home's Tendy on its machine with what it is for, and opens it once the daemon lists it", async () => {
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+    const { client } = mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))
-    fromTheBoardTendy("Start a Tendy")
+    fireEvent.click(startPress())
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     expect(body().getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer", "Plan", "Reviewer", "Gardener"])
@@ -553,7 +550,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null }])
     expect(body().queryByRole("dialog")).toBeNull()
     const before = fixture()
-    act(() => client.show(onTheOldLayout({ ...before, tendies: [...before.tendies, sprout] })))
+    act(() => client.show({ ...before, tendies: [...before.tendies, sprout] }))
     await waitFor(() => expect(selected()).toBe("sprout"))
   })
 
@@ -561,9 +558,9 @@ describe("the garden shell on the daemon's data", () => {
     const data = fixture()
     const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", slot: 6, pickable: false, worksIn: "folder" } as const
     const free = { id: RoleId.spelled("note-taker"), name: "Note taker", slot: 7, pickable: true, worksIn: "folder" } as const
-    mounted({ stream: [onTheOldLayout({ ...data, roles: [...data.roles, handedOnly, free] })] })
+    mounted({ stream: [{ ...data, roles: [...data.roles, handedOnly, free] }] })
     await waitFor(() => gardenLine(MOSS))
-    fromTheBoardTendy("Start a Tendy")
+    fireEvent.click(startPress())
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
@@ -586,9 +583,9 @@ describe("the garden shell on the daemon's data", () => {
     const spawned = async (write: () => ReturnType<typeof answered>) => {
       const data = fixture()
       const none = { ...data, repositories: data.repositories.map((one) => ({ ...one, repository: "", from: { kind: "default" }, above: { kind: "default" } }) as const) }
-      const { client, view } = mounted({ stream: [onTheOldLayout(none)], script: { ...NO_TRANSCRIPT, "settings.write": write, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+      const { client, view } = mounted({ stream: [none], script: { ...NO_TRANSCRIPT, "settings.write": write, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
       await waitFor(() => gardenLine(MOSS))
-      fromTheBoardTendy("Start a Tendy")
+      fireEvent.click(startPress())
       const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
       await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
       fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
@@ -613,9 +610,9 @@ describe("the garden shell on the daemon's data", () => {
 
   test("a name typed in the spawn dialog goes with the start, and a name the daemon refuses stays in the dialog with its words", async () => {
     const why = "Thistle is taken by Thistle: type a name no other Tendy here goes by."
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
+    const { client } = mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
     await waitFor(() => gardenLine(MOSS))
-    fromTheBoardTendy("Start a Tendy")
+    fireEvent.click(startPress())
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
     const name = within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement
     fireEvent.input(name, { target: { value: "Thistle" } })
@@ -627,8 +624,8 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a name a Tendy proposed is a row in Needs you in its own garden whose Keep sends tendies.keepName and whose Drop sends tendies.dropName, and the row leaves once the data holds no proposal", async () => {
-    const { client } = mountedIn(REED, { stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "done", done: { name: "rate limiter" } }), "tendies.dropName": () => answered({ kind: "done", done: { dropped: "rate limiter" } }) } })
-    const row = await waitFor(() => region("asks").querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
+    const { client } = mountedIn(REED, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "done", done: { name: "rate limiter" } }), "tendies.dropName": () => answered({ kind: "done", done: { dropped: "rate limiter" } }) } })
+    const row = await waitFor(() => proposals().querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
     expect(within(row).getByText("Proposes the name “rate limiter”")).toBeDefined()
     await act(async () => {
       fireEvent.click(within(row).getByRole("button", { name: "Keep" }))
@@ -636,10 +633,10 @@ describe("the garden shell on the daemon's data", () => {
     })
     expect([callsTo(client, "tendies.keepName"), strip()]).toEqual([[{ tendy: REED }], null])
     const before = fixture()
-    act(() => client.show(onTheOldLayout({ ...before, tendies: before.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, name: "rate limiter", proposedName: null } : tendy)) })))
-    expect(region("asks").querySelector(`[data-name="name-${REED}"]`)).toBeNull()
-    act(() => client.show(onTheOldLayout(before)))
-    const again = await waitFor(() => region("asks").querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
+    act(() => client.show({ ...before, tendies: before.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, name: "rate limiter", proposedName: null } : tendy)) }))
+    expect(proposals().querySelector(`[data-name="name-${REED}"]`)).toBeNull()
+    act(() => client.show(before))
+    const again = await waitFor(() => proposals().querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(again).getByRole("button", { name: "Drop" }))
       await frame()
@@ -649,8 +646,8 @@ describe("the garden shell on the daemon's data", () => {
 
   test("a deletion a Tendy proposed is a row in Needs you in the proposer's garden whose Delete sends tendies.forget and whose Keep sends tendies.dropDeletion, and the row leaves once the data holds no proposal", async () => {
     const clover = TendyId.spelled("t-clover")
-    const { client } = mountedIn(MOSS, { stream: [onTheOldLayout(deletionsFixture())], script: { ...NO_TRANSCRIPT, "tendies.forget": () => answered({ kind: "done", done: { forgotten: clover } }), "tendies.dropDeletion": () => answered({ kind: "done", done: { dropped: clover } }) } })
-    const row = await waitFor(() => region("asks").querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
+    const { client } = mountedIn(MOSS, { stream: [deletionsFixture()], script: { ...NO_TRANSCRIPT, "tendies.forget": () => answered({ kind: "done", done: { forgotten: clover } }), "tendies.dropDeletion": () => answered({ kind: "done", done: { dropped: clover } }) } })
+    const row = await waitFor(() => proposals().querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
     expect([within(row).getByText("Moss proposes deleting Clover for good") !== null, within(row).getByText("Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.") !== null]).toEqual([true, true])
     await act(async () => {
       fireEvent.click(within(row).getByRole("button", { name: "Delete" }))
@@ -658,10 +655,10 @@ describe("the garden shell on the daemon's data", () => {
     })
     expect([callsTo(client, "tendies.forget"), strip()]).toEqual([[{ tendy: clover }], null])
     const before = deletionsFixture()
-    act(() => client.show(onTheOldLayout({ ...before, deletions: before.deletions.filter((line) => line.id !== clover) })))
-    expect(region("asks").querySelector(`[data-deletion="deletion-${clover}"]`)).toBeNull()
-    act(() => client.show(onTheOldLayout(before)))
-    const again = await waitFor(() => region("asks").querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
+    act(() => client.show({ ...before, deletions: before.deletions.filter((line) => line.id !== clover) }))
+    expect(proposals().querySelector(`[data-deletion="deletion-${clover}"]`)).toBeNull()
+    act(() => client.show(before))
+    const again = await waitFor(() => proposals().querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(again).getByRole("button", { name: "Keep" }))
       await frame()
@@ -681,8 +678,8 @@ describe("the garden shell on the daemon's data", () => {
 
   test("a refused Keep shows the daemon's words in the strip and leaves the row free to press again", async () => {
     const why = "rate limiter is taken by Fern: type a name no other Tendy here goes by."
-    const { client } = mountedIn(REED, { stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
-    const row = await waitFor(() => region("asks").querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
+    const { client } = mountedIn(REED, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
+    const row = await waitFor(() => proposals().querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(row).getByRole("button", { name: "Keep" }))
       await frame()
@@ -787,10 +784,10 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("Needs you in the garden of the Tendy a call is about lists each call that waits and each refused when it landed, and Drop sends waiting.drop with its id", async () => {
-    const { client } = mountedIn(REED, { stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "waiting.drop": () => answered({ kind: "done", done: { dropped: true } }) } })
-    const line = await waitFor(() => region("asks").querySelector('[data-waiting-call="call-1"]') as HTMLElement)
+    const { client } = mountedIn(REED, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "waiting.drop": () => answered({ kind: "done", done: { dropped: true } }) } })
+    const line = await waitFor(() => proposals().querySelector('[data-waiting-call="call-1"]') as HTMLElement)
     expect(line.textContent).toContain("Words to Thistle")
-    expect(within(region("asks").querySelector('[data-waiting-call="call-2"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: t-reed has ended on devbox")
+    expect(within(proposals().querySelector('[data-waiting-call="call-2"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: t-reed has ended on devbox")
     await act(async () => {
       fireEvent.click(within(line).getByRole("button", { name: "Drop Words to Thistle" }))
       await frame()
@@ -800,8 +797,8 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a refused drop shows the daemon's words in the strip as an error and leaves the line free to press again", async () => {
-    const { client } = mountedIn(REED, { stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "waiting.drop": () => failed(404, "unknown", "nothing waits as call-1") } })
-    const line = await waitFor(() => region("asks").querySelector('[data-waiting-call="call-1"]') as HTMLElement)
+    const { client } = mountedIn(REED, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "waiting.drop": () => failed(404, "unknown", "nothing waits as call-1") } })
+    const line = await waitFor(() => proposals().querySelector('[data-waiting-call="call-1"]') as HTMLElement)
     await act(async () => {
       fireEvent.click(within(line).getByRole("button", { name: "Drop Words to Thistle" }))
       await frame()
@@ -1531,7 +1528,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   const connectedFromDevbox = (): Data => ({ ...fromDevboxFixture(), machines: [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local" }] })
   const spawnOnHome = async (): Promise<HTMLElement> => {
     await waitFor(() => gardenLine(MOSS))
-    fromTheBoardTendy("Start a Tendy")
+    fireEvent.click(startPress())
     return body().getByRole("dialog", { name: "Start a Tendy in Home" })
   }
   const startWith = async (dialog: HTMLElement) => {
@@ -1547,7 +1544,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   }
 
   test("with one machine the dialog offers no choice of where, and starts on the parent's machine", async () => {
-    const { client } = mounted({ script: STARTED, stream: [onTheOldLayout({ ...fixture(), machines: [{ kind: "here", machine: "local" }] })] })
+    const { client } = mounted({ script: STARTED, stream: [{ ...fixture(), machines: [{ kind: "here", machine: "local" }] }] })
     const dialog = await spawnOnHome()
     expect(within(dialog).queryByText("Machine")).toBeNull()
     await startWith(dialog)
@@ -1555,7 +1552,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   })
 
   test("with two it offers each machine, the parent's chosen at first, and the start goes to the machine chosen", async () => {
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: STARTED })
+    const { client } = mounted({ stream: [fixture()], script: STARTED })
     const dialog = await spawnOnHome()
     expect(await choose(dialog, "Home's machine · this machine", "devbox")).toEqual(["Home's machine · this machine", "devbox"])
     await startWith(dialog)
@@ -1574,7 +1571,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
 
   test("a machine whose link is down is still offered and says so, and choosing it is answered by the daemon's refusal, in the dialog", async () => {
     const why = "the link to devbox is down, so tendies.start got no answer"
-    mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(503, "machine", why) }, stream: [onTheOldLayout(linkDownFixture())] })
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(503, "machine", why) }, stream: [linkDownFixture()] })
     const dialog = await spawnOnHome()
     expect(await choose(dialog, "Home's machine · this machine", `devbox · ${LAST}`)).toEqual(["Home's machine · this machine", `devbox · ${LAST}`])
     await startWith(dialog)
@@ -1858,7 +1855,9 @@ describe("a machine out of reach, on the page", () => {
   })
 
   test("a conversation with a Tendy on a machine away past two minutes says so, with Retry, in place of its own line's banner", async () => {
-    const { client } = mountedOn({ stream: [onTheOldLayout(outOf(linkDownFixture(), false))], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { redialled: "devbox" } }) } }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
+    const { client, scroll } = mountedOn({ stream: [outOf(linkDownFixture(), false)], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { redialled: "devbox" } }) } }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
+    scroll.wide = MAC.width
+    await act(async () => scroll.resize())
     const conversation = await body().findByRole("region", { name: "Conversation with Poppy" })
     await waitFor(() => expect(within(conversation).getByRole("alert").textContent).toBe("devbox is unreachable. This chat stopped updating.Retry"))
     await act(async () => void fireEvent.click(within(conversation).getByRole("button", { name: "Retry" })))
@@ -2535,7 +2534,7 @@ describe("the toast's undo", () => {
   }
 
   test("a started Tendy's toast offers Call back, which archives it, and the archive's toast offers Restore, which brings it back", async () => {
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: {
+    const { client } = mounted({ stream: [fixture()], script: {
         ...NO_TRANSCRIPT,
         "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }),
         "tendies.end": () => answered({ kind: "done", done: { ended: true } }),
@@ -2543,7 +2542,7 @@ describe("the toast's undo", () => {
       },
     })
     await waitFor(() => gardenLine(MOSS))
-    fromTheBoardTendy("Start a Tendy")
+    fireEvent.click(startPress())
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
@@ -2551,7 +2550,7 @@ describe("the toast's undo", () => {
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
     await waitFor(() => expect(strip()?.textContent).toContain("Started a Tendy in Home."))
-    act(() => client.show(onTheOldLayout({ ...fixture(), tendies: [...fixture().tendies, sprout] })))
+    act(() => client.show({ ...fixture(), tendies: [...fixture().tendies, sprout] }))
 
     await press("Call back")
     expect(callsTo(client, "tendies.end")).toEqual([{ tendy: SPROUT, why: "Called back from the toast after it started." }])
