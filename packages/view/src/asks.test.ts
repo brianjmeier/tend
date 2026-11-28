@@ -141,3 +141,12 @@ describe("an ask's one line, what is being asked", () => {
     expect([view?.title, view?.line]).toEqual(["Claude Code asks", "Which checks? And one more question."])
   })
 })
+
+describe("an ask's card", () => {
+  test("is a new card once its question changes, so nothing chosen on the old question stays chosen", () => {
+    const cap = data.asks.find((ask) => ask.id === "ask-cap")!
+    const changed: Data = { ...data, asks: data.asks.map((ask) => (ask === cap ? { ...cap, version: cap.version + 1 } : ask)) }
+    const keyOf = (seen: Data): string | undefined => tendyAsks(seen, WREN, FIXTURE_NOW).find((ask) => ask.ask === cap.id)?.key
+    expect(keyOf(changed)).not.toBe(keyOf(data))
+  })
+})
