@@ -409,6 +409,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
     arm(unit.key, last)
   }
 
+  const readEach = (readings: readonly GardenReading[]): void => {
+    const now = clock.now()
+    readings.forEach((unit) => {
+      void readFor(unit, now).catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
+    })
+  }
+
   const showing = (): void => {
     if (stopped) return
     const next = gardenReadings(registry(), shows())
@@ -420,10 +427,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const fresh = next.filter((unit) => !units.has(unit.key) && next.find((other) => other.key === unit.key) === unit)
     fresh.forEach((unit) => units.set(unit.key, unit))
     if (unshown.length > 0) touched()
-    const now = clock.now()
-    fresh.forEach((unit) => {
-      void readFor(unit, now).catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
-    })
+    readEach(fresh)
   }
 
   const readingsOf = (garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[] => {
@@ -526,13 +530,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     reload,
     changed: follow,
     boardsChanged: showing,
-    readShown: (source) => {
-      const now = clock.now()
-      const shown = [...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && unit.named === source)
-      shown.forEach((unit) => {
-        void readFor(unit, now).catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
-      })
-    },
+    readShown: (source) => readEach([...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && unit.named === source)),
     stop: () => {
       stopped = true
       life.abort()
