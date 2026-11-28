@@ -229,7 +229,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   }
   const keepRefused = (refusals: readonly KeptRefusal[]): void => {
     void writer
-      .commit(() => new Map<PartKey, Json | null>([[REFUSED, refusals.length === 0 ? null : (refusals as unknown as Json)]]))
+      .commit(() => new Map<PartKey, Json | null>([[REFUSED, refusals.length === 0 ? null : refusals]]))
       .catch((error: unknown) => report("a call Safety refused was not kept in this daemon's state, so a restart does not list it", error))
   }
   const judged = gate(checker, safety, lookup, turns, world, life.signal, refusing, { before: readRefused(), keep: keepRefused })
