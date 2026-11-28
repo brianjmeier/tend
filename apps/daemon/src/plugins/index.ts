@@ -249,7 +249,10 @@ const idsOf = (serving: Serving): Ids => (serving.kind === "served" ? serving : 
 
 const outside = (ids: readonly string[], others: readonly string[]): readonly string[] => ids.filter((id) => !others.includes(id))
 
-const definedWords = (manifest: PluginManifest, before: Serving, after: Serving): string | null => {
+const ownRefused = (after: Extract<Serving, { readonly kind: "served" }>, placed: readonly string[]): readonly string[] =>
+  after.refused.filter((one) => placed.includes(one.name) || placed.includes(`${one.name}/index.ts`)).map((one) => `Tend refused its ${one.name}, which ${one.why}`)
+
+const definedWords = (manifest: PluginManifest, placed: readonly string[], before: Serving, after: Serving): string | null => {
   if (after.kind === "refused") return `Once ${manifest.name} was placed, your folder did not load: ${after.why}. Tend took out what it placed, so your folder is as it was.`
   const was = idsOf(before)
   const parts = (["toolkit", "role"] as const).flatMap((kind) => {
@@ -260,8 +263,9 @@ const definedWords = (manifest: PluginManifest, before: Serving, after: Serving)
       ...outside(listed, now).map((id) => `the ${kind} ${id} it lists did not load`),
     ]
   })
-  if (parts.length === 0) return null
-  return `The code of ${manifest.name} does not define what its plugin.json lists: ${parts.join(", and ")}. Tend took out what it placed, so your folder is as it was.`
+  const wrong = [...ownRefused(after, placed), ...parts]
+  if (wrong.length === 0) return null
+  return `The code of ${manifest.name} does not define what its plugin.json lists: ${wrong.join(", and ")}. Tend took out what it placed, so your folder is as it was.`
 }
 
 const lockBack = async (files: Files, folder: string, had: boolean, lines: readonly LockLine[]): Promise<void> => {
@@ -274,7 +278,7 @@ const placedChecked = async (ports: PluginPorts, folder: string, read: Read, lin
   const before = await ports.served(folder)
   await placedIn(ports.files, folder, read.placed)
   await lockWritten(ports.files, folder, [...lines, lineOf(read)])
-  const wrong = definedWords(read.manifest, before, await ports.served(folder))
+  const wrong = definedWords(read.manifest, read.placed.map((one) => one.file), before, await ports.served(folder))
   if (wrong === null) return
   await deleted(ports.files, folder, await deletableOf(ports.files, folder, read.placed.map((one) => one.file)))
   await lockBack(ports.files, folder, had, lines)
