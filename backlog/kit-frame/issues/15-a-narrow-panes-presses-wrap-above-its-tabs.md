@@ -1,5 +1,5 @@
 ID: FRAME-15
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `tmp/frame-shots/walk-17-split-two-gardens-1440.png`; the pane's strip in `apps/app/src/shell/shell.tsx`.
 
 ## Comments
+2026-11-28: built on brian/night-waits: a pane's strip is one row; the tabs scroll sideways and the presses stay whole beside them, and where even that does not fit the strip itself scrolls sideways.

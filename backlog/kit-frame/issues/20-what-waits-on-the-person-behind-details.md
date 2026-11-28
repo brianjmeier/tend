@@ -1,5 +1,5 @@
 ID: FRAME-20
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `toolkits/databases`, the `holds` and `listed` parts, the `More` part FRAME-17 added.
 
 ## Comments
+2026-11-28: built on brian/night-waits, as a count: a garden's Details press carries a count in the waits colour of the rows behind it that wait on the person (a Databases row waiting for room, now tone "waits", and a listener whose last failure came after its last look). No ask is raised; with nothing waiting the press is as before.

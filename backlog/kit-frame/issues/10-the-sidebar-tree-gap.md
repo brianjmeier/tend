@@ -1,5 +1,5 @@
 ID: FRAME-10
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `apps/app/src/descriptions/parts/gardens/gardens.tsx` (`depth === 1 && "mt-2 font-semibold"`).
 
 ## Comments
+2026-11-28: built on brian/night-waits: a top-level garden keeps no extra space above it; the tree's rows sit evenly apart.

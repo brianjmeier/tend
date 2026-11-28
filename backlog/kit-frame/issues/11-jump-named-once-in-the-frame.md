@@ -1,5 +1,5 @@
 ID: FRAME-11
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `apps/app/src/frame/frame.ts`, `apps/app/src/descriptions/parts/sidebar/sidebar.tsx` (`JUMP_ROW`).
 
 ## Comments
+2026-11-28: built on brian/night-waits: the frame names Jump once, in its Sidebar, which also draws it beside the unfold press in the top band; Jump fills its row by its own look and the sidebar reaches into no markup of it.

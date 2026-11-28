@@ -14,7 +14,7 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [BNC-01 — The test of a board in a chat's place, run on what is built](board-not-chat/issues/01-the-test-run-on-what-is-built.md) | task | ready-for-human |
-| [BNC-02 — Needs you shows what a Tendy went ahead on apart from what blocks it](board-not-chat/issues/02-what-a-tendy-went-ahead-on-stands-apart.md) | task | ready-for-agent |
+| [BNC-02 — Needs you shows what a Tendy went ahead on apart from what blocks it](board-not-chat/issues/02-what-a-tendy-went-ahead-on-stands-apart.md) | task | in-review |
 | [BNC-03 — A question changes in place, says why, and says what it holds up](board-not-chat/issues/03-a-question-changes-in-place.md) | task | ready-for-human |
 | [BNC-04 — A question opens the page that holds its argument](board-not-chat/issues/04-a-question-opens-its-argument.md) | task | ready-for-human |
 | [BNC-05 — Words you write on a question reach the Tendy as your typed line](board-not-chat/issues/05-words-on-a-question-are-your-typed-line.md) | task | ready-for-human |
@@ -76,17 +76,17 @@ What is left of the frame.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [FRAME-10 — The sidebar's tree leaves a larger gap between Home and the first garden](kit-frame/issues/10-the-sidebar-tree-gap.md) | task | needs-triage |
-| [FRAME-11 — The frame names Jump once](kit-frame/issues/11-jump-named-once-in-the-frame.md) | task | needs-triage |
+| [FRAME-10 — The sidebar's tree leaves a larger gap between Home and the first garden](kit-frame/issues/10-the-sidebar-tree-gap.md) | task | in-review |
+| [FRAME-11 — The frame names Jump once](kit-frame/issues/11-jump-named-once-in-the-frame.md) | task | in-review |
 | [FRAME-12 — The Theme press in the phone's sheet is offered and refused](kit-frame/issues/12-the-theme-press-in-the-phones-sheet.md) | task | needs-info |
 | [FRAME-13 — A kanban by workflow steps, as a kit part beside the kanban by state](kit-frame/issues/13-a-kanban-by-workflow-steps.md) | task | needs-triage |
 | [FRAME-14 — A Fixer's garden has no Open terminal press](kit-frame/issues/14-a-fixers-garden-has-no-open-terminal-press.md) | task | needs-triage |
-| [FRAME-15 — A narrow pane's presses wrap onto a row above its tabs](kit-frame/issues/15-a-narrow-panes-presses-wrap-above-its-tabs.md) | task | needs-triage |
+| [FRAME-15 — A narrow pane's presses wrap onto a row above its tabs](kit-frame/issues/15-a-narrow-panes-presses-wrap-above-its-tabs.md) | task | in-review |
 | [FRAME-16 — The foot on a phone takes three rows](kit-frame/issues/16-the-phones-foot-is-three-rows-tall.md) | task | needs-triage |
 | [FRAME-17 — A garden opens on its board with the talk beside it](kit-frame/issues/17-a-garden-opens-on-its-board-with-the-talk-beside-it.md) | task | done |
 | [FRAME-18 — The Start sheet's "Runs on" value is cut](kit-frame/issues/18-the-start-sheets-runs-on-value-is-cut.md) | bug | needs-triage |
 | [FRAME-19 — The talk panel's composer is clipped at the panel's bottom at times](kit-frame/issues/19-the-talk-panels-composer-is-clipped.md) | bug | needs-triage |
-| [FRAME-20 — Two things that wait on the person sit only behind Details](kit-frame/issues/20-what-waits-on-the-person-behind-details.md) | task | needs-triage |
+| [FRAME-20 — Two things that wait on the person sit only behind Details](kit-frame/issues/20-what-waits-on-the-person-behind-details.md) | task | in-review |
 | [FRAME-21 — A lead's garden starts with a canvas its Tendy can fill](kit-frame/issues/21-a-leads-garden-starts-with-a-canvas.md) | task | needs-triage |
 | [FRAME-22 — The conversation beside the board stops following new words after a scroll](kit-frame/issues/22-the-conversation-beside-the-board-follows-new-words.md) | bug | needs-triage |
 

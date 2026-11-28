@@ -1,5 +1,5 @@
 ID: BNC-02
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-24
 Blocked by: none
@@ -16,3 +16,4 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as ASK-
 **Ref**: `packages/protocol/src/ask.ts:24` (the wait), `toolkits/messages/index.ts:20-23`, `packages/view/src/fill.ts:222` (the asks a board shows).
 
 ## Comments
+2026-11-28: built on brian/night-waits: Needs you draws asks that block first, then each ask a Tendy went ahead on under "Went ahead on: <assumption>"; the heading counts the blocking ones and says "N went ahead" apart (AskView carries wentAheadOn; no new field on the ask).
