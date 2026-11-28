@@ -80,23 +80,22 @@ const RULES_LIST: ListControl = {
   ],
 }
 
-const layersOf = (items: readonly ListItem[]): readonly (readonly Json[])[] =>
-  items
-    .reduce<{ readonly from: string; readonly values: readonly Json[] }[]>((layers, item) => {
-      const from = JSON.stringify(item.from)
-      const last = layers.at(-1)
-      if (last !== undefined && last.from === from) return [...layers.slice(0, -1), { from, values: [...last.values, item.value] }]
-      return [...layers, { from, values: [item.value] }]
-    }, [])
-    .map((layer) => layer.values)
-    .reverse()
+const atOf = (from: ListItem["from"]): string | null => ("at" in from ? from.at : null)
 
-const decodedLayers = (layers: readonly (readonly Json[])[]): readonly Rules[] | string =>
-  layers.reduce<readonly Rules[] | string>((decoded, layer) => {
-    if (typeof decoded === "string") return decoded
-    const rules = decodeRules([...layer])
-    return typeof rules === "string" ? rules : [...decoded, rules]
-  }, [])
+const layersOf = (items: readonly ListItem[]): readonly (readonly Json[])[] => {
+  const layers: { readonly from: ListItem["from"]; readonly values: Json[] }[] = []
+  for (const item of items) {
+    const last = layers.at(-1)
+    if (last !== undefined && last.from.kind === item.from.kind && atOf(last.from) === atOf(item.from)) last.values.push(item.value)
+    else layers.push({ from: item.from, values: [item.value] })
+  }
+  return layers.map((layer) => layer.values).reverse()
+}
+
+const decodedLayers = (layers: readonly (readonly Json[])[]): readonly Rules[] | string => {
+  const decoded = layers.map((layer) => decodeRules([...layer]))
+  return decoded.find((one) => typeof one === "string") ?? (decoded as readonly Rules[])
+}
 
 const homeOf = (tend: Tend): string | null => {
   const home = tend.world.env.var("HOME")

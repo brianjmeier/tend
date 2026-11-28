@@ -73,7 +73,7 @@ const NO_RULES: Rules = { commands: NO_TIERS, program: Object.fromEntries(PROGRA
 
 const tiersWith = (tiers: Tiers, tier: (typeof TIER_NAMES)[number], pattern: string): Tiers => ({ ...tiers, [tier]: [...tiers[tier], pattern] })
 
-const rowRules = (row: Fields, at: number): Rules => {
+const withRow = (rules: Rules, row: Fields, at: number): Rules => {
   const stray = Object.keys(row).find((key) => !ROW_FIELDS.includes(key))
   if (stray !== undefined) throw new Malformed(`rule ${at} takes kind, tier and pattern, not "${stray}"`)
   const kind = row.kind as On
@@ -82,9 +82,9 @@ const rowRules = (row: Fields, at: number): Rules => {
   if (!TIER_NAMES.includes(tier)) throw new Malformed(`rule ${at}'s tier is none of ${TIER_NAMES.join(", ")}`)
   const pattern = row.pattern
   if (typeof pattern !== "string" || pattern.trim() === "") throw new Malformed(`rule ${at} needs a pattern`)
-  if (kind === "command") return { ...NO_RULES, commands: tiersWith(NO_TIERS, tier, pattern) }
-  if (kind === "tool") return { ...NO_RULES, tools: tiersWith(NO_TIERS, tier, pattern) }
-  return { ...NO_RULES, program: { ...NO_RULES.program, [kind]: tiersWith(NO_TIERS, tier, pattern) } }
+  if (kind === "command") return { ...rules, commands: tiersWith(rules.commands, tier, pattern) }
+  if (kind === "tool") return { ...rules, tools: tiersWith(rules.tools, tier, pattern) }
+  return { ...rules, program: { ...rules.program, [kind]: tiersWith(rules.program[kind], tier, pattern) } }
 }
 
 const joinedTiers = (one: Tiers, other: Tiers): Tiers => ({ allow: [...one.allow, ...other.allow], deny: [...one.deny, ...other.deny], check: [...one.check, ...other.check], denyAbsolute: [...one.denyAbsolute, ...other.denyAbsolute] })
@@ -95,14 +95,14 @@ const joined = (one: Rules, other: Rules): Rules => ({
   tools: joinedTiers(one.tools, other.tools),
 })
 
-const itemRules = (item: Json, at: number): Rules => {
+const withItem = (rules: Rules, item: Json, at: number): Rules => {
   if (!isFields(item)) throw new Malformed(`rule ${at} is not an object`)
-  return Object.keys(item).some((key) => ROW_FIELDS.includes(key)) ? rowRules(item, at) : objectRules(item)
+  return Object.keys(item).some((key) => ROW_FIELDS.includes(key)) ? withRow(rules, item, at) : joined(rules, objectRules(item))
 }
 
 export const decodeRules = (file: Json): Rules | string => {
   try {
-    if (Array.isArray(file)) return file.map((item, index) => itemRules(item, index + 1)).reduce(joined, NO_RULES)
+    if (Array.isArray(file)) return file.reduce<Rules>((rules, item, index) => withItem(rules, item, index + 1), NO_RULES)
     if (!isFields(file)) throw new Malformed("The rules must be a list of rules.")
     return objectRules(file)
   } catch (error) {
