@@ -28,13 +28,15 @@ const aroundIn = (live: Live): { readonly around: readonly GardenLine[] } | null
 function Steps({ name, around, live }: { readonly name: string; readonly around: readonly GardenLine[]; readonly live: Live }) {
   return (
     <nav aria-label={name} className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-      {around.map((line) => (
+      {around.map((line, index) => (
         <Fragment key={line.id}>
+          {index > 0 && (
+            <span aria-hidden="true" className="flex text-muted">
+              <Icon name="chevron_r" size={14} />
+            </span>
+          )}
           <span className={cx("flex min-w-0", GLYPH_MARK[line.palette])}>
             <PressButton look="ghost" glyph={line.glyph} word={line.name} onPress={() => void stepInto(live, line)} />
-          </span>
-          <span aria-hidden="true" className="flex text-muted">
-            <Icon name="chevron_r" size={14} />
           </span>
         </Fragment>
       ))}
