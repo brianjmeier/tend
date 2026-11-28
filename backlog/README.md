@@ -105,6 +105,7 @@ What follows the install.
 | [AFTER-09 — The board names every fault of a call at once](after-first-install/issues/09-the-board-names-every-fault-of-a-call-at-once.md) | task | needs-triage |
 | [AFTER-10 — On the phone, a page a Tendy drew reads "This is done on the Mac."](after-first-install/issues/10-the-phone-reads-a-tendys-page.md) | bug | needs-triage |
 | [AFTER-11 — The phone's pairing words send the person to a place Settings no longer has](after-first-install/issues/11-the-phones-pairing-words-name-settings-as-it-is.md) | bug | needs-triage |
+| [AFTER-12 — The composer names the model as the Start sheet does](after-first-install/issues/12-the-composer-names-the-model-as-the-start-sheet-does.md) | bug | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
