@@ -229,12 +229,22 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     await daemon.stop()
     expect(troubled).toEqual([
       {
-        subject: "Safety's reviewer on Home's machine",
+        subject: "Safety's reviewer for Home on Home's machine",
         words: "Safety could not judge a call: No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and the program stand-in-off is turned off: turn it on under Programs in the garden's settings.",
         count: 1,
       },
     ])
     expect([asks.length, ran, cleared]).toEqual([1, { kind: "done", done: { items: ["honey"] } }, []])
+  }, 60_000)
+
+  test("a reviewer's trouble in Health goes when the garden's Safety is turned off", async () => {
+    const daemon = await reviewing(reviewerMap("off-review", [own("stand-in-off")]))
+    await rpc(daemon, "tools.call", await builderOf(daemon), { call: "shelf.put", input: { item: "jam" } })
+    const troubled = await safetyTrouble(daemon)
+    await written(daemon, "gate.safety", "yolo")
+    const off = await safetyTrouble(daemon)
+    await daemon.stop()
+    expect([troubled.length, off]).toEqual([1, []])
   }, 60_000)
 
   test("a refusal names a machine as a person reads it and the reviewer by what it is", async () => {
