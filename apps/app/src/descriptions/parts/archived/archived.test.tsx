@@ -1,17 +1,24 @@
-import "../../test-support/dom"
+import "../../../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import type { Client } from "../../../../packages/client/src/index"
-import { answered, failed, fakeClient, type Frame, type Script } from "../../../../packages/client/src/fake"
-import { TendyId, type ArchivedLine } from "../../../../packages/protocol/src/index"
-import { NOT_KEPT } from "../../../../packages/view/src/archive"
-import { archivedFixture, FIXTURE_NOW, fixture, linkDownFixture } from "../../../../packages/view/src/fake"
-import type { Data } from "../../../../packages/view/src/index"
-import { frame, openMenu } from "../../test-support/dom"
-import { ArchivePage } from "./archive-page"
-import { clearedOf, useArchive } from "./use-archive"
+import type { Client } from "../../../../../../packages/client/src/index"
+import { answered, failed, fakeClient, type Frame, type Script } from "../../../../../../packages/client/src/fake"
+import { TendyId, type ArchivedLine } from "../../../../../../packages/protocol/src/index"
+import { NOT_KEPT } from "../../../../../../packages/view/src/archive"
+import { archivedFixture, FIXTURE_NOW, fixture, linkDownFixture } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { homeOf } from "../../../../../../packages/view/src/index"
+import { seqIds } from "../../../../../../packages/world/src/fake"
+import { frame, openMenu } from "../../../../test-support/dom"
+import { portsFor } from "../../../../test-support/descriptions/ports"
+import { answersOn } from "../../../answers"
+import { ARCHIVE } from "../../../shipped/archive"
+import { pressesOf } from "../../acts"
+import { Surface } from "../../description"
+import { GARDEN_IN_VIEW } from "../../live"
+import { clearedOf } from "./use-archive"
 
 afterEach(cleanup)
 
@@ -19,7 +26,10 @@ const CLOVER = TendyId.spelled("t-clover")
 const BRACKEN = TendyId.spelled("t-bracken")
 
 function Harness({ client, data, opened }: { readonly client: Client; readonly data: Data; readonly opened: TendyId[] }) {
-  return <ArchivePage archive={useArchive(client, data, (tendy) => opened.push(tendy))} data={data} now={FIXTURE_NOW} onRead={(tendy) => opened.push(tendy)} />
+  const presses = pressesOf((act) => {
+    if (act.kind === "readEnded") opened.push(act.tendy)
+  }, answersOn(client.call), seqIds())
+  return <Surface text={ARCHIVE} ports={portsFor({ data, now: FIXTURE_NOW, here: homeOf(data)!.id, inView: GARDEN_IN_VIEW }, presses, () => {})} />
 }
 
 const done = (field: string): Frame => answered({ kind: "done", done: { [field]: true } })

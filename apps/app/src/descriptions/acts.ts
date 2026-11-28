@@ -1,4 +1,4 @@
-import type { DaemonReport, Json, MachineLink, SayId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
+import type { ArchivedLine, DaemonReport, Json, MachineLink, SayId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
 import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
@@ -15,6 +15,10 @@ export type CommentAnswer = { readonly kind: "done" } | { readonly kind: "refuse
 
 export type LinksAnswer = { readonly kind: "read"; readonly links: readonly MachineLink[] } | { readonly kind: "unread" }
 
+export type ArchiveAnswer = { readonly kind: "read"; readonly lines: readonly ArchivedLine[] } | { readonly kind: "refused"; readonly why: string }
+
+export type ArchivedAnswer = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
+
 export type ReportAnswer = { readonly kind: "read"; readonly report: DaemonReport } | { readonly kind: "refused"; readonly why: string }
 
 export type Answers = {
@@ -28,6 +32,9 @@ export type Answers = {
   readonly sayTo: SayAnswer
   readonly readLinks: LinksAnswer
   readonly readReport: ReportAnswer
+  readonly readArchive: ArchiveAnswer
+  readonly restoreTendy: ArchivedAnswer
+  readonly forgetTendy: ArchivedAnswer
 }
 
 type Asks = {
@@ -41,6 +48,9 @@ type Asks = {
   readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId }
   readonly readLinks: Record<never, never>
   readonly readReport: { readonly machine: string }
+  readonly readArchive: Record<never, never>
+  readonly restoreTendy: { readonly tendy: TendyId }
+  readonly forgetTendy: { readonly tendy: TendyId }
 }
 
 export type Question<K extends keyof Answers> = { readonly kind: K } & Asks[K]

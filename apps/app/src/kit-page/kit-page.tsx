@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react"
 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
-import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
@@ -45,6 +45,7 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
 
 const actWords = (act: Act): string => {
   if (act.kind === "open" && act.subject.kind === "tendy") return `open ${act.subject.tendy}`
+  if (act.kind === "readEnded") return `read ${act.name}`
   if (act.kind === "answer") return `answer ${act.ask}: ${act.replies.map((reply) => (reply.kind === "picked" ? reply.labels.join(", ") : reply.words)).join("; ")}`
   return act.kind
 }
@@ -115,6 +116,9 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   sayTo: async ({ words }) => (did(`say to a Tendy: ${words}`), { kind: "sent" }),
   readLinks: async () => ({ kind: "read", links: [] }),
   readReport: async () => ({ kind: "read", report: KIT_REPORT }),
+  readArchive: async () => ({ kind: "read", lines: archivedFixture() }),
+  restoreTendy: async ({ tendy }) => (did(`restore ${tendy}`), { kind: "done" }),
+  forgetTendy: async ({ tendy }) => (did(`delete ${tendy} forever`), { kind: "done" }),
 })
 
 const kitPresses = (did: (words: string) => void): Presses => pressesOf((act) => did(actWords(act)), kitAnswers(did), seqIds())

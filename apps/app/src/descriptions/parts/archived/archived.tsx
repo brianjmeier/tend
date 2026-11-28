@@ -1,14 +1,18 @@
 import { useState, type KeyboardEvent } from "react"
 
-import type { TendyId } from "../../../../packages/protocol/src/index"
-import { archiveView, type ArchivedRowView } from "../../../../packages/view/src/archive"
-import type { Data } from "../../../../packages/view/src/index"
-import { Banner } from "../kit/banner"
-import { Confirm } from "../kit/confirm"
-import { cx, Icon } from "../kit/icons"
-import { MenuButton } from "../kit/menu"
-import { EmptyState, FOCUS_RING, pressClass } from "../kit/primitives"
-import type { HeldArchive } from "./use-archive"
+import { Archived } from "../../../../../../packages/kit/src/parts/archived/archived"
+import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import { archiveView, type ArchivedRowView } from "../../../../../../packages/view/src/archive"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { Banner } from "../../../kit/banner"
+import { Confirm } from "../../../kit/confirm"
+import { cx, Icon } from "../../../kit/icons"
+import { MenuButton } from "../../../kit/menu"
+import { EmptyState, FOCUS_RING, pressClass } from "../../../kit/primitives"
+import { useLive } from "../../live"
+import { usePresses } from "../../presses"
+import { drawn } from "../drawing"
+import { useArchive, type HeldArchive } from "./use-archive"
 
 const NO_ROWS: readonly ArchivedRowView[] = []
 
@@ -21,7 +25,7 @@ export const foreverAll = (count: number): string =>
 
 const nearest = (element: HTMLElement | null): void => element?.scrollIntoView?.({ block: "nearest" })
 
-export function ArchivePage({ archive, data, now, onRead }: { readonly archive: HeldArchive; readonly data: Data; readonly now: number; readonly onRead: (tendy: TendyId, name: string) => void }) {
+function ArchivePage({ title, archive, data, now, onRead }: { readonly title: string; readonly archive: HeldArchive; readonly data: Data; readonly now: number; readonly onRead: (tendy: TendyId, name: string) => void }) {
   const { surface } = archive
   const [query, setQuery] = useState("")
   const [selectedId, setSelectedId] = useState<TendyId | null>(null)
@@ -53,11 +57,11 @@ export function ArchivePage({ archive, data, now, onRead }: { readonly archive: 
     }
   }
   return (
-    <>
+    <div className="flex min-h-0 flex-col">
       <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
         <div className="min-w-0">
           <div data-page-title="" className="truncate text-pane-title font-semibold text-ink">
-            Archive
+            {title}
           </div>
           <div className="truncate text-meta text-muted">{view === null ? "" : view.sub}</div>
         </div>
@@ -98,7 +102,7 @@ export function ArchivePage({ archive, data, now, onRead }: { readonly archive: 
         {view === null
           ? null
           : view.away.map((words) => (
-              <p key={words} role="status" data-archive-away="" className="m-0 px-3 py-2 text-meta text-muted">
+              <p key={words} data-archive-away="" className="m-0 px-3 py-2 text-meta text-muted">
                 {words}
               </p>
             ))}
@@ -177,6 +181,15 @@ export function ArchivePage({ archive, data, now, onRead }: { readonly archive: 
           {confirm.kind === "delete" ? FOREVER_ONE : foreverAll(confirm.count)}
         </Confirm>
       )}
-    </>
+    </div>
   )
 }
+
+function Shown({ title }: { readonly title: string }) {
+  const live = useLive()
+  const presses = usePresses()
+  const read = (tendy: TendyId, name: string) => void presses.send({ kind: "readEnded", tendy, name })
+  return <ArchivePage title={title} archive={useArchive(presses.ask, live.data, read)} data={live.data} now={live.now} onRead={read} />
+}
+
+export const DrawnArchived = drawn(Archived, ({ props }) => <Shown title={props.title} />)

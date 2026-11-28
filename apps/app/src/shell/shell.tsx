@@ -135,7 +135,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presse
   }
   if (shownTab.kind === "archive") {
     return (
-      <div role="tabpanel" aria-label="Archive" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
+      <div role="tabpanel" aria-label="Archive" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SHIPPED_FILLS)}>
         {archive}
       </div>
     )

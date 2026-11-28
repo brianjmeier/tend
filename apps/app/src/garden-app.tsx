@@ -11,7 +11,6 @@ import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/w
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
 import type { Clock, Ids } from "../../../packages/world/src/index"
-import { ArchivePage } from "./archive/archive-page"
 import type { Alerts } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
@@ -23,6 +22,7 @@ import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descr
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor, WHERE_IN_A_PANE } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
+import { ARCHIVE } from "./shipped/archive"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
 import { useDownloadsFeed, type Reveal } from "./files/downloads"
@@ -36,7 +36,6 @@ import { useFolds, type Listing } from "./descriptions/listing"
 import { windowOf } from "./descriptions/window"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { restoreTendy } from "./archive/restore"
-import { useArchive } from "./archive/use-archive"
 import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
 import type { Stashes } from "./composer/stash"
@@ -371,6 +370,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_MAC)
     if (act.kind === "open") return tabs.open(act.subject)
     if (act.kind === "close") return tabs.close(act.subject)
+    if (act.kind === "readEnded") return tabs.openNamed(act.tendy, act.name)
     setRefusal(null)
     if (act.kind === "spawn") return setStarting(act.parent)
     if (act.kind === "jump") {
@@ -651,7 +651,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   onNotice={setRefusal}
                   surfaces={{ conversation: (tendy, started) => conversation(tendy, started, "shown") }}
                   settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} onKit={() => tabs.open({ kind: "kit" })} updates={updates} overlay={overlay} />}
-                  archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
+                  archive={shippedOf(ARCHIVE)}
                   ended={(tendy, gone) => (
                     <EndedOr
                       key={tendy}
@@ -751,10 +751,6 @@ function TendyTerminal({ client, ids, data, tendy, appearance, still }: { readon
   const lease = useCallback(() => ids.mint(), [ids])
   const found = data.tendies.find((each) => each.id === tendy)
   return <TerminalPanel port={port} lease={lease} appearance={appearance} still={still} machine={found === undefined ? GONE_MACHINE : machineWords(data, found.machine)} />
-}
-
-function Archive({ client, data, now, open }: { readonly client: Client; readonly data: Data; readonly now: number; readonly open: (tendy: TendyId, name: string) => void }) {
-  return <ArchivePage archive={useArchive(client, data, open)} data={data} now={now} onRead={open} />
 }
 
 type SetUpShown = "unseen" | "shown" | "left"
