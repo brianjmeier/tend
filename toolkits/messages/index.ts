@@ -2,6 +2,8 @@ import { ambiguousTendy, closest, defineToolkit, findTendy, refused, seenBy, sta
 
 const FLOOR_MINUTES = 10
 
+const CEILING_MINUTES = 7 * 24 * 60
+
 const MINUTE_MS = 60_000
 
 type OptionInput = { readonly label: string; readonly consequence: string; readonly lean: boolean; readonly whole?: { readonly label: string; readonly consequence: string } }
@@ -38,12 +40,15 @@ const NO_WAIT = "wait is blocks with no assumption, or assumption with the assum
 
 const TOO_SOON = `answerWithinMinutes is how many whole minutes the person has before you are past your time, at least ${FLOOR_MINUTES} minutes: give that and ask again`
 
+const TOO_LATE = `answerWithinMinutes is at most ${CEILING_MINUTES} minutes, seven days: give that or fewer and ask again`
+
 const NO_CHANGE = "change says what changed in the question and why, in a sentence the person reads on its card: give it and revise again"
 
 const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   if (input.key.trim() === "") return NO_KEY
   if (input.holdsUp.trim() === "") return NO_HOLDS_UP
   if (!Number.isInteger(input.answerWithinMinutes) || input.answerWithinMinutes < FLOOR_MINUTES) return TOO_SOON
+  if (input.answerWithinMinutes > CEILING_MINUTES) return TOO_LATE
   const waiting = waitOf(input.wait)
   if (waiting === null) return NO_WAIT
   return {
