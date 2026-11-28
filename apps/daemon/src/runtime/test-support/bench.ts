@@ -253,7 +253,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     sent.push({ from, to, body, key })
     return letters.send(from, to, body, key, ABOUT_NOTHING)
   }
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, say: (tendy, words, id) => roster.say({ tendy, words, id: SayId.spelled(id), goes: "after", files: [] }, []), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks

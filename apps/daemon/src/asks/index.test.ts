@@ -8,7 +8,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
+import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -88,6 +88,7 @@ type Bench = {
   readonly writer: Writer
   readonly asks: Asks
   readonly touches: () => number
+  readonly typed: { readonly tendy: TendyId; readonly words: string; readonly id: string }[]
 }
 
 const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs()): Promise<Bench> => {
@@ -96,9 +97,14 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   const writing = await openWriter(fake.world, STATE, "the asks test")
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
   let touched = 0
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, report: (what) => { reported.push(what) }, life: life.signal })
+  const typed: Bench["typed"] = []
+  const say: AsksOptions["say"] = async (tendy, words, id) => {
+    typed.push({ tendy, words, id })
+    return done("said", id)
+  }
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, say, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
-  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched }
+  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, typed }
 }
 
 const bench = async (mail: AsksOptions["mail"]): Promise<Bench> => opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail)
@@ -256,6 +262,39 @@ const revisionOf = (asked: Ask & { readonly key: string; readonly holdsUp: strin
   wait: asked.wait,
   answerBy: asked.answerBy,
   change,
+})
+
+describe("words the person writes on a Tendy's question", () => {
+  const twoQuestions = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => {
+    const asked = askOf(from, BLOCKS)
+    return { ...asked, questions: [asked.questions[0]!, { question: "Anything else for the payouts page?", options: [{ label: "No", consequence: "nothing more", lean: true, whole: null }], several: false, ownWords: "shown" }] }
+  }
+
+  test("reach the asker as the line the person typed, after which the letter names the picks and says which question was answered in their words", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const id = idOf(await b.asks.raise(handOf(FERN), twoQuestions(FERN)))
+    const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly"), { kind: "words", words: "this one now, and a ticket for the other" }] })
+    await settle()
+    expect(answered.kind).toBe("answered")
+    expect(b.typed).toEqual([{ tendy: FERN.id, words: "this one now, and a ticket for the other", id: `ask-words-${id}-0` }])
+    expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([["1. Ship the refunds page nightly? → Nightly", `2. Anything else for the payouts page? → ${IN_THEIR_WORDS}`]])
+  })
+
+  test("a pick reaches the asker only as Tend's letter, never as a typed line", async () => {
+    const b = await bench(recording().send)
+    const id = idOf(await b.asks.raise(handOf(FERN), twoQuestions(FERN)))
+    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly"), pickedReply("No")] })
+    await settle()
+    expect(b.typed).toEqual([])
+  })
+
+  test("words on a question that takes none are refused, and the ask stays open", async () => {
+    const b = await bench(recording().send)
+    const id = await raised(b, FERN, BLOCKS)
+    const refusedWords = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "weekly" }] })
+    expect([refusedWords.kind, b.typed, b.asks.open().map((one) => one.id)]).toEqual(["refused", [], [id]])
+  })
 })
 
 describe("revising an ask", () => {

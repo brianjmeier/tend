@@ -24,7 +24,7 @@ const waitOf = (wait: WaitInput): Ask["wait"] | null => {
 
 const optionOf = (option: OptionInput) => ({ label: option.label, consequence: option.consequence, lean: option.lean, whole: option.whole === undefined ? null : { ...option.whole } })
 
-type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[] }
+type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[]; readonly words: "none" | "shown" }
 
 type AskInput = { readonly key: string; readonly holdsUp: string; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: WaitInput }
 
@@ -45,7 +45,7 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
     key: input.key,
     holdsUp: input.holdsUp,
     context: input.context,
-    questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false, ownWords: "none" })),
+    questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false, ownWords: one.words })),
     wait: waiting,
     answerBy: stampOf(tend.world.clock.now() + ANSWER_WITHIN_MS),
     field: { kind: "choice" },
@@ -82,7 +82,7 @@ const asking = {
   key: "string",
   holdsUp: "string",
   context: "string",
-  questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option } } } },
+  questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option }, words: { type: "string", enum: ["none", "shown"] } } } },
   wait: { type: "object", properties: { kind: { type: "string", enum: ["blocks", "assumption"] }, assumption: { type: "string", optional: true } } },
 } as const
 
@@ -99,7 +99,7 @@ export default defineToolkit({
       call: async (tend, input) => mail(tend, input.to, input.body),
     },
     ask: {
-      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. When the question changes, revise it by its key instead of asking again.",
+      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
       call: async (tend, input) => ask(tend, input),

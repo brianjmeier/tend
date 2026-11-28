@@ -5254,7 +5254,7 @@ export default defineRole({
 })
 `
 
-const QUESTION = { question: "Ship the shelf tonight?", options: [{ label: "Yes", consequence: "it ships tonight", lean: true }, { label: "No", consequence: "it waits for morning", lean: false }] }
+const QUESTION = { question: "Ship the shelf tonight?", options: [{ label: "Yes", consequence: "it ships tonight", lean: true }, { label: "No", consequence: "it waits for morning", lean: false }], words: "none" }
 
 type Asking = Daemon & { restart(): Promise<Asking> }
 

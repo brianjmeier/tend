@@ -82,6 +82,11 @@ const turn = async (running: Running, tendy: string, words: string): Promise<str
   return nextWords(running, tendy, before)
 }
 
+const WORDS_ON_THE_CARD = "ship it tonight, and file a ticket for the cellar"
+
+const personRows = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> =>
+  ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row: TranscriptRow) => row.kind === "person")
+
 const stateOf = (running: Running, tendy: string): Promise<WorkState> =>
   running.waits.until(`${tendy} waiting on the person`, async () => (await running.rpc("tendies.state", { tendy })).body as WorkState, (state) => state.kind === "waitingOnYou")
 
@@ -96,6 +101,7 @@ type Seen = {
   readonly heard: string
   readonly left: readonly Ask[]
   readonly conversations: readonly string[]
+  readonly typed: readonly TranscriptRow[]
 }
 
 const ran = async (root: string): Promise<Seen> => {
@@ -129,8 +135,12 @@ const ran = async (root: string): Promise<Seen> => {
     const heard = await nextWords(second, builder, before)
     const left = (await second.rpc("asks.list", {})).body as readonly Ask[]
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
+    await turn(second, builder, 'ask through Tend "Anything to add before the shelf ships?"')
+    const open = (await second.rpc("asks.list", {})).body as readonly Ask[]
+    await second.rpc("asks.answer", { ask: open[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "words", words: WORDS_ON_THE_CARD }] })
+    const typed = await second.waits.until("the person's words on the card in the Builder's transcript", () => personRows(second, builder), (rows) => rows.some((row) => row.kind === "person" && row.words === WORDS_ON_THE_CARD))
     await stopped(second)
-    return { builder, asked, listed, state, firstExit, kept, answered, heard, left, conversations }
+    return { builder, asked, listed, state, firstExit, kept, answered, heard, left, conversations, typed }
   } finally {
     started.forEach((one) => one.daemon.kill("SIGKILL"))
   }
@@ -165,5 +175,9 @@ describe("the tracer: a Builder asks the person through Tend, and hears the answ
   test("the person's answer reaches the relaunched Builder, whose next words name it, and the ask leaves the list", () => {
     expect([seen.answered.status, (seen.answered.body as { readonly by: string }).by, seen.heard, seen.left]).toEqual([200, "person", "I heard the answer: Yes.", []])
     expect([seen.conversations.length, seen.conversations[1]]).toEqual([2, seen.conversations[0]])
+  })
+
+  test("words the person writes on the Builder's question reach it as a line the person typed", () => {
+    expect(seen.typed.filter((row) => row.kind === "person" && row.words === WORDS_ON_THE_CARD).map((row) => (row.kind === "person" ? row.how : null))).toEqual([{ kind: "typed" }])
   })
 })

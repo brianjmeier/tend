@@ -64,6 +64,7 @@ export type AsksOptions = {
   readonly writer: Writer
   readonly lookup: Pick<TendyLookup, "get" | "watch">
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
+  readonly say: (tendy: TendyId, words: string, id: string) => Promise<Answer>
   readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
   readonly programAsks: AsyncIterable<TendyTurnEvent>
   readonly touched: () => void
@@ -99,7 +100,7 @@ type Letter = { readonly from: Hand; readonly key: string; readonly body: string
 
 type State =
   | { readonly kind: "open" }
-  | { readonly kind: "answered"; readonly at: At; readonly values: readonly string[]; readonly order: number; readonly letter: Letter }
+  | { readonly kind: "answered"; readonly at: At; readonly values: readonly string[]; readonly typed: readonly string[]; readonly order: number; readonly letter: Letter }
   | { readonly kind: "withdrawn"; readonly at: At; readonly why: string; readonly order: number }
   | { readonly kind: "closed"; readonly at: At; readonly why: string; readonly closer: string; readonly order: number; readonly letter: Letter }
   | { readonly kind: "ended"; readonly at: At; readonly order: number }
@@ -117,7 +118,7 @@ const letterCodec = struct<Letter>({ from: handCodec, key: text, body: text, han
 
 const stateCodec = union<State>({
   open: {},
-  answered: { at: atCodec, values: list(text), order: whole, letter: letterCodec },
+  answered: { at: atCodec, values: list(text), typed: list(text), order: whole, letter: letterCodec },
   withdrawn: { at: atCodec, why: text, order: whole },
   closed: { at: atCodec, why: text, closer: text, order: whole, letter: letterCodec },
   ended: { at: atCodec, order: whole },
@@ -128,7 +129,11 @@ const stateCodec = union<State>({
 
 const partFields = struct<Part>({ n: whole, asker: text, ask: askCodec, raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), state: stateCodec })
 
-const partCodec: Decoder<Part> = { decode: (value, where, refuse) => partFields.decode(isRecord(value) && !Object.hasOwn(value, "raisedBy") ? { ...value, raisedBy: "code" } : value, where, refuse) }
+const stateBefore = (state: unknown): unknown => (isRecord(state) && state.kind === "answered" && !Object.hasOwn(state, "typed") ? { ...state, typed: [] } : state)
+
+const keptBefore = (value: unknown): unknown => (isRecord(value) ? { raisedBy: "code", ...value, state: stateBefore(value.state) } : value)
+
+const partCodec: Decoder<Part> = { decode: (value, where, refuse) => partFields.decode(keptBefore(value), where, refuse) }
 
 const PREFIX = "asks/"
 
@@ -206,6 +211,8 @@ const keptOf = (ask: Ask, replies: readonly AskReply[]): readonly KeptReply[] =>
 
 export const HIDDEN_ANSWER = "a hidden answer"
 
+export const IN_THEIR_WORDS = "in the person's own words, which reach you as the line they typed"
+
 export const hiddenAnswer = (asks: readonly Ask[], answering: Answering): boolean => {
   const ask = asks.find((one) => one.id === answering.ask)
   return ask !== undefined && answering.replies.some((reply, at) => isHidden(ask, reply, at))
@@ -229,7 +236,7 @@ const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => 
 }
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
-  const { world, writer, lookup, mail, program, programAsks, touched, answering, report, life } = options
+  const { world, writer, lookup, mail, say, program, programAsks, touched, answering, report, life } = options
   const parts = new Map<AskId, Part>()
   try {
     partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
@@ -270,10 +277,20 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       await keep([{ ...part, state: { ...state, letter: { ...state.letter, handed: true } } }])
     })
 
+  const typedOf = (part: Part): readonly string[] => (part.state.kind === "answered" ? part.state.typed : [])
+
+  const sayAll = async (part: Part): Promise<void> => {
+    for (const [at, words] of typedOf(part).entries()) {
+      const said = await say(part.ask.from, words, `ask-words-${part.ask.id}-${at}`)
+      if (said.kind === "refused") throw new Error(said.refusal.why)
+    }
+  }
+
   const send = (part: Part): void => {
     const letter = letterOf(part)
     if (letter === null || letter.handed) return
-    const sent = mail(letter.from, part.ask.from, letter.body, letter.key)
+    const sent = sayAll(part)
+      .then(() => mail(letter.from, part.ask.from, letter.body, letter.key))
       .then(() => handed(part.ask.id))
       .catch((error: unknown) => report(`the answer to ${part.ask.id} was not handed to mail`, error))
     sending.add(sent)
@@ -416,12 +433,13 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (seen.ask.askedBy === "program") return answerProgram(seen, given.replies)
       const wrong = tendyRefusal(seen.ask, given.replies)
       if (wrong !== null) return { kind: "refused", refusal: refusal("invalid", wrong) }
-      const values = given.replies.map((reply) => pickedOne(reply) ?? "")
+      const values = given.replies.map((reply) => pickedOne(reply) ?? IN_THEIR_WORDS)
+      const typed = given.replies.flatMap((reply, at) => (reply.kind === "words" && seen.ask.questions[at]?.ownWords === "shown" ? [reply.words] : []))
       const held = await answering(seen.ask, values)
       if (held !== null) return { kind: "refused", refusal: held }
       const now = nowAt(world.clock)
       const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, values), handed: false }
-      send(await settle(seen, { kind: "answered", at: now, values, order: nextOrder(), letter }))
+      send(await settle(seen, { kind: "answered", at: now, values, typed, order: nextOrder(), letter }))
       return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
     })
 

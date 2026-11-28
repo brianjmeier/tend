@@ -484,6 +484,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     writer,
     lookup,
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
+    say: (tendy, words, id) => roster.say({ tendy, words, id: SayId.spelled(id), goes: "after", files: [] }, []),
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
     programAsks,
     touched: changes.touch,
