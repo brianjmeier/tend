@@ -49,7 +49,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     folded.current?.querySelector("button")?.focus()
   }
   const press = (
-    <div ref={folded} data-side-folded="" className={cx("flex flex-none items-center gap-1.5", unfold === null && "p-2", FOLDED_AT[shown])}>
+    <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[shown])}>
       <PressButton look="ghost" glyph="tree" word={props.name} onPress={turnSide} />
       {unfold === null ? null : <span className="flex">{held(props.children.filter(isJump))}</span>}
     </div>

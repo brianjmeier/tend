@@ -12,10 +12,9 @@ export const Shell = part({
   sample: {
     text: lines(
       'root = Stack("stack", [frame])',
-      "frame = Shell([side, top, body, foot])",
+      "frame = Shell([side, body, foot])",
       'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Gardens("Gardens"), sideFoot])',
       'sideFoot = Bar("foot", [Machines("line"), Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")])',
-      'top = Bar("top", [Jump("Jump")])',
       'body = Stack("stack", [Head([Open("Settings", "settings", "settings")]), Says("Two gardens growing."), Section("Growing here", "cards", [Plot("t-moss", []), Plot("t-fern", [])])])',
       'foot = Bar("foot", [Tendy("on", "on", [Next("Tend")])])',
     ),
