@@ -117,4 +117,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["weigh", 1],
   ["whole", 1],
   ["words", 1],
+  ["CORE_SOURCES", 2],
+  ["GRID_COLUMNS", 2],
+  ["GRID_ROWS", 2],
 ]
