@@ -133,7 +133,10 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
 const selected = (): string => document.querySelector("[data-pane-focused]")?.getAttribute("aria-label") ?? document.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()
 const startPress = (): HTMLElement => within(document.querySelector<HTMLElement>("[data-shell]")!).getByRole("button", { name: "Start a Tendy" })
-const gardenLine = (id: TendyId): HTMLElement => region("gardens").querySelector(`[data-garden="${id}"]`) as HTMLElement
+const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name
+const gardenLine = (id: TendyId): HTMLElement =>
+  (body().getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: new RegExp(nameOf(id)) })).find((line) => line !== null) ?? null) as HTMLElement
+const headed = (words: string): HTMLElement => body().getByRole("heading", { name: words, level: 3 }).closest("section") as HTMLElement
 const strip = (): HTMLElement | null => document.querySelector("[data-board-refusal]")
 const lostLine = (): HTMLElement | null => document.querySelector("[data-board-lost]")
 const waited = (clock: ReturnType<typeof manualClock>, ms: number) => act(async () => clock.advance(ms))
@@ -477,7 +480,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(selected()).toBe("Home")
     expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
     expect(within(region("asks")).getByRole("heading", { name: "Needs you: 1 waiting on you, 1 went ahead" })).toBeDefined()
-    expect(region("databases").textContent).toContain("waiting for room: 8 of 8 are running")
+    expect(headed("Databases").textContent).toContain("waiting for room: 8 of 8 are running")
     expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens"])
   })
 
@@ -929,7 +932,7 @@ describe("the garden shell on the daemon's data", () => {
   test("Drop, Discard and Lock layout on Home's board each name the board by Home's Tendy, and a board the daemon changed leaves the strip empty", async () => {
     const changed = () => answered({ kind: "changed" })
     const { client } = mounted({ stream: [homeProposing()], script: { ...NO_TRANSCRIPT, "boards.drop": changed, "boards.discard": changed, "boards.lock": changed } })
-    const proposed = await waitFor(() => region("databases").querySelector(`[data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
+    const proposed = await waitFor(() => headed("Databases").querySelector(`[data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
     const layout = document.querySelector('[data-layout="changes"]') as HTMLElement
 
     await act(async () => {
@@ -958,7 +961,7 @@ describe("the garden shell on the daemon's data", () => {
 
   test("a layout change the daemon does not answer shows why in the strip", async () => {
     mounted({ stream: [homeProposing()] })
-    const proposed = await waitFor(() => region("databases").querySelector(`[data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
+    const proposed = await waitFor(() => headed("Databases").querySelector(`[data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
 
     await act(async () => {
       fireEvent.click(within(proposed).getByRole("button", { name: "Drop" }))

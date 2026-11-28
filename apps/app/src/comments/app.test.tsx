@@ -63,10 +63,15 @@ const mountedWith = (live: readonly LiveLine[], data: Data) => {
 
 const mounted = () => mountedWith([], fixture())
 
-const canvas = (): HTMLElement => document.querySelector('[data-region="canvas"] [data-commentable]') as HTMLElement
+const canvas = (): HTMLElement => document.querySelector("[data-commentable]") as HTMLElement
+const willow = (): HTMLElement => {
+  const line = within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Willow/ })).find((one) => one !== null)
+  if (line === undefined || line === null) throw new Error("no tree named Gardens lists Willow yet")
+  return line
+}
 
 const openOtter = async () => {
-  fireEvent.click(await waitFor(() => document.querySelector(`[data-garden="${OTTER}"]`) as HTMLElement))
+  fireEvent.click(await waitFor(() => willow()))
   await waitFor(() => expect(canvas()).not.toBeNull())
 }
 
@@ -144,7 +149,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await waitFor(() => expect(canvas()).toBeNull())
     client.reaches(false)
     await act(async () => client.breaks("the daemon ended the data stream"))
-    fireEvent.click(await waitFor(() => document.querySelector(`[data-garden="${OTTER}"]`) as HTMLElement))
+    fireEvent.click(await waitFor(() => willow()))
     await waitFor(() => expect(draftWords()).toEqual(["Kept for later."]))
     expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment not sent")).toBeDefined()
     expect(sent("comments.send")).toEqual([])

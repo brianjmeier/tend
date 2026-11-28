@@ -46,7 +46,12 @@ const thread = (resolved: Thread["resolved"]): Thread => ({
 
 const withThread = (resolved: Thread["resolved"]): Data => ({ ...fixture(), threads: [...fixture().threads, thread(resolved)] })
 
-const canvas = (): HTMLElement => document.querySelector('[data-region="canvas"] [data-commentable]') as HTMLElement
+const canvas = (): HTMLElement => document.querySelector("[data-commentable]") as HTMLElement
+const willow = (): HTMLElement => {
+  const line = within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Willow/ })).find((one) => one !== null)
+  if (line === undefined || line === null) throw new Error("no tree named Gardens lists Willow yet")
+  return line
+}
 
 const openedOn = async (client: ReturnType<typeof fakeClient>): Promise<HTMLElement> => {
   render(
@@ -73,7 +78,7 @@ const openedOn = async (client: ReturnType<typeof fakeClient>): Promise<HTMLElem
       reach={WINDOW_REACH}
     />,
   )
-  fireEvent.click(await waitFor(() => document.querySelector(`[data-garden="${OTTER}"]`) as HTMLElement))
+  fireEvent.click(await waitFor(() => willow()))
   await waitFor(() => expect(canvas()).not.toBeNull())
   const comments = within(canvas()).getByRole("button", { name: "Comments 1" })
   if (comments.getAttribute("aria-expanded") !== "true") fireEvent.click(comments)
