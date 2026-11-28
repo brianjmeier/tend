@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react"
+import { useId, useState, type KeyboardEvent } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { decodeWith, PLUGIN_GLYPH, pluginSheet, sheetWords, wantedOf, type Answer, type Done, type PluginAsking, type PluginPressing, type PluginSheet } from "../../../../packages/protocol/src/index"
@@ -10,7 +10,11 @@ import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
 import { MARK } from "./row"
 
-export const PLUGIN_LABEL = "A plugin to install: its git address, or the whole path of its folder"
+export const PLUGIN_LABEL = "A plugin to install"
+
+const PLUGIN_HINT = "Its git address, or the whole path of its folder"
+
+const PLUGINS = "Plugins"
 
 const UNANSWERED = "Tend did not answer about the plugin."
 
@@ -35,7 +39,7 @@ const sheetIn = (heard: Heard): Step => {
   return read.kind === "decoded" ? { kind: "sheet", sheet: read.value } : { kind: "refused", why: UNANSWERED }
 }
 
-function Rows({ rows, onLook }: { readonly rows: readonly YourPluginRow[]; readonly onLook: (asking: PluginAsking) => void }) {
+function Rows({ rows, open, onLook }: { readonly rows: readonly YourPluginRow[]; readonly open: string | null; readonly onLook: (asking: PluginAsking) => void }) {
   if (rows.length === 0) return null
   return (
     <div className="flex flex-col">
@@ -43,17 +47,27 @@ function Rows({ rows, onLook }: { readonly rows: readonly YourPluginRow[]; reado
         <div key={row.name} data-plugin={row.name} className="flex flex-wrap items-center gap-3 py-[2px] text-meta">
           <span className="w-[220px] flex-none break-words text-muted">{row.label}</span>
           <span className={cx("min-w-0 flex-1 break-words", MARK)}>{row.names}</span>
-          <Press kind="ghost" icon={PLUGIN_GLYPH.update} onClick={() => onLook({ kind: "update", name: row.name })}>
-            Update
-          </Press>
-          <Press kind="ghost" icon={PLUGIN_GLYPH.remove} onClick={() => onLook({ kind: "remove", name: row.name })}>
-            Remove
-          </Press>
+          {open === row.name ? null : <RowPresses name={row.name} onLook={onLook} />}
         </div>
       ))}
     </div>
   )
 }
+
+function RowPresses({ name, onLook }: { readonly name: string; readonly onLook: (asking: PluginAsking) => void }) {
+  return (
+    <>
+      <Press kind="ghost" icon={PLUGIN_GLYPH.update} onClick={() => onLook({ kind: "update", name })}>
+        Update
+      </Press>
+      <Press kind="ghost" icon={PLUGIN_GLYPH.remove} onClick={() => onLook({ kind: "remove", name })}>
+        Remove
+      </Press>
+    </>
+  )
+}
+
+const openFor = (step: Step): string | null => (step.kind === "sheet" && step.sheet.kind !== "install" ? step.sheet.name : null)
 
 function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readonly onPress: () => void; readonly onAway: () => void }) {
   const words = sheetWords(sheet)
@@ -88,6 +102,7 @@ function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readon
 export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly rows: readonly YourPluginRow[] }) {
   const [draft, setDraft] = useState("")
   const [step, setStep] = useState<Step>({ kind: "idle" })
+  const field = useId()
   const lookAt = async (asking: PluginAsking): Promise<void> => setStep(sheetIn(heardOf(await calls.look(asking))))
   const look = async (): Promise<void> => {
     const plugin = draft.trim()
@@ -104,13 +119,17 @@ export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly
     void look()
   }
   return (
-    <div className="flex flex-col gap-2 py-2">
-      <Rows rows={rows} onLook={(asking) => void lookAt(asking)} />
+    <div role="group" aria-label={PLUGINS} className="flex flex-col gap-2 py-2">
+      <p className="m-0 pb-1 text-meta font-medium text-muted">{PLUGINS}</p>
+      <Rows rows={rows} open={openFor(step)} onLook={(asking) => void lookAt(asking)} />
       <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor={field} className="text-meta text-muted">
+          {PLUGIN_LABEL}
+        </label>
         <input
+          id={field}
           type="text"
-          aria-label={PLUGIN_LABEL}
-          placeholder={PLUGIN_LABEL}
+          placeholder={PLUGIN_HINT}
           value={draft}
           className={cx(FIELD, "w-[420px] max-w-full font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint")}
           onChange={(event) => setDraft(event.currentTarget.value)}

@@ -17,11 +17,14 @@ const hexesOf = (hashing: Hashing, placed: readonly { readonly file: string; rea
 
 const SHORT_COMMIT = 10
 
-export const sourceWords = (source: PluginSource): string => {
-  if (source.kind === "folder") return `the folder ${source.path}`
+const gitWords = (source: Extract<PluginSource, { readonly kind: "git" }>): string => {
   const folder = source.folder === "." ? "" : `, its folder ${source.folder}`
   return `${source.address}${folder}, at commit ${source.revision.slice(0, SHORT_COMMIT)}`
 }
+
+export const sourceWords = (source: PluginSource): string => (source.kind === "folder" ? `the folder ${source.path}` : gitWords(source))
+
+const shortSourceWords = (source: PluginSource): string => (source.kind === "folder" ? `the folder ${source.path.split("/").at(-1)}` : gitWords(source))
 
 export const lockIn = async (files: Hashing["files"], folder: string): Promise<readonly LockLine[] | string> => {
   const path = `${folder}/${PLUGINS_LOCK}`
@@ -255,13 +258,13 @@ const definedWords = (manifest: PluginManifest, placed: readonly string[], befor
     const [had, now, listed] = kind === "toolkit" ? [was.toolkits, after.toolkits, manifest.toolkits] : [was.roles, after.roles, manifest.roles]
     return [
       ...outside(had, now).map((id) => `your ${kind} ${id} stopped loading beside it`),
-      ...outside(outside(now, had), listed).map((id) => `its code defines the ${kind} ${id}, which plugin.json does not list`),
-      ...outside(listed, now).map((id) => `the ${kind} ${id} it lists did not load`),
+      ...outside(outside(now, had), listed).map((id) => `it defines the ${kind} ${id}, which is not listed`),
+      ...outside(listed, now).map((id) => `the listed ${kind} ${id} did not load`),
     ]
   })
   const wrong = [...ownRefused(after, placed), ...parts]
   if (wrong.length === 0) return null
-  return `The code of ${manifest.name} does not define what its plugin.json lists: ${wrong.join(", and ")}. Tend took out what it placed, so your folder is as it was.`
+  return `The code of ${manifest.name} does not match its plugin.json: ${wrong.join(", and ")}. Tend took out what it placed, so your folder is as it was.`
 }
 
 const lockBack = async (files: Files, folder: string, had: boolean, lines: readonly LockLine[]): Promise<void> => {
@@ -290,7 +293,7 @@ const installPress = (ports: PluginPorts, source: PluginSource, sha256: string, 
     const folder = await yoursOf(ports)
     const lines = await lockOf(ports, folder)
     return opened(ports, sourceOpening(source), signal, async (read) => {
-      if (read.shown !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
+      if (read.shown !== sha256) refuse(`The files in ${shortSourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
       installedAlready(lines, read.manifest.name)
       await checked(ports, folder, read, null)
       await placedChecked(ports, folder, read, lines)
@@ -378,7 +381,7 @@ const updatePress = (ports: PluginPorts, name: string, source: PluginSource, sha
     const line = lineNamed(lines, name)
     await keptByHand(ports, folder, line)
     return opened(ports, sourceOpening(source), signal, async (read) => {
-      if (read.shown !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before updating it`)
+      if (read.shown !== sha256) refuse(`The files in ${shortSourceWords(read.source)} are not the ones you were shown: look at the plugin again before updating it`)
       sameName(read, line)
       await checked(ports, folder, read, line)
       const gone = await deletableOf(ports.files, folder, line.files.filter((file) => !read.placed.some((one) => one.file === file)))

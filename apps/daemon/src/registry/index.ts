@@ -108,7 +108,7 @@ const layoutOf = async (files: Files, folder: Folder): Promise<Layout> => {
   if (folder.kind === "shipped") return { code: folder.path, toolkits, roles: `${folder.path}/roles` }
   if ((await files.kind(folder.path)).kind === "missing") throw new Refused(`${folder.path} does not exist: your folder holds toolkits/, roles/ or both`)
   const layout = { code: folder.path, toolkits: await there(files, toolkits), roles: await there(files, `${folder.path}/roles`) }
-  if (layout.toolkits === null && layout.roles === null) throw new Refused(`${folder.path} holds neither toolkits/ nor roles/: your folder holds one of them or both`)
+  if (layout.toolkits === null && layout.roles === null) throw new Refused(`${folder.path} holds neither toolkits/ nor roles/ yet, so Tend loads nothing from it: install a plugin into it, or make toolkits/ or roles/ in it`)
   return layout
 }
 

@@ -166,7 +166,7 @@ export const LOADED_AFTER = "Once its files are placed, Tend loads them, and if 
 
 export type SheetWords = { readonly title: string; readonly said: readonly string[]; readonly listed: string; readonly files: readonly string[]; readonly press: string; readonly pressed: string }
 
-const idsWords = (kind: string, ids: readonly string[]): readonly string[] => (ids.length === 0 ? [] : [`the ${kind} id${ids.length === 1 ? "" : "s"} ${ids.join(", ")}`])
+const idsWords = (kind: string, ids: readonly string[]): readonly string[] => (ids.length === 0 ? [] : [`the ${kind}${ids.length === 1 ? "" : "s"} ${ids.join(", ")}`])
 
 const versionWords = (was: string, version: string): string => (was === version ? `at ${version}` : `from ${was} to ${version}`)
 

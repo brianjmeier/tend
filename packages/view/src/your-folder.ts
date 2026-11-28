@@ -19,7 +19,7 @@ const linesOf = (names: FolderNames, roles: string, toolkits: string): readonly 
 
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
 
-const ownStillRunning = (shipped: FolderNames): YourFolderLine => ({ label: "Still running of Tend's own", names: `${counted(shipped.roles.length, "role")} and ${counted(shipped.toolkits.length, "toolkit")}` })
+const ownStillRunning = (shipped: FolderNames): YourFolderLine => ({ label: "Still running from Tend itself", names: `${counted(shipped.roles.length, "role")} and ${counted(shipped.toolkits.length, "toolkit")}` })
 
 const stillRunning = (names: FolderNames): readonly YourFolderLine[] => (holdsNothing(names) ? [] : linesOf(names, "Roles still running from your folder", "Toolkits still running from your folder"))
 
