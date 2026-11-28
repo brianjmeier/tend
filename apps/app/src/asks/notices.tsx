@@ -17,6 +17,8 @@ const waits = (row: AskRow): boolean => row.ask.wait.kind === "blocks"
 
 const cut = (line: string): string => ([...line].length > NOTE_LINE_AT_MOST ? `${[...line].slice(0, NOTE_LINE_AT_MOST - 1).join("")}…` : line)
 
+export const pastTimeNoteOf = (name: string, ask: Ask): AskNote => ({ title: name, body: `Past its time, still waiting: ${cut(askLineOf(ask))}` })
+
 export const askNoteOf = (name: string, ask: Ask): AskNote => {
   const line = cut(askLineOf(ask))
   return { title: name, body: ask.wait.kind === "blocks" ? `Waiting: ${line}` : line }
@@ -55,6 +57,7 @@ export type AskNoticesProps = {
 export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, still, onOpenTendy, onOpenAll }: AskNoticesProps) {
   const [notices, setNotices] = useState<readonly AskNotice[]>([])
   const known = useRef(new Set<string>())
+  const pastTime = useRef(new Set<string>())
   const primed = useRef(false)
   const away = useRef<readonly AskRow[]>([])
   const latest = useRef({ nameOf, inView, notifier, focus, onOpenTendy, onOpenAll })
@@ -73,6 +76,9 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
     const rows = asks.map((ask): AskRow => ({ key: noticeKeyOf(ask), tendy: ask.from, name: now.nameOf(ask.from), ask }))
     const unknown = rows.filter((row) => !known.current.has(row.key))
     rows.forEach((row) => known.current.add(row.key))
+    const late = asks.filter((one) => one.overdue && !pastTime.current.has(one.id))
+    late.forEach((one) => pastTime.current.add(one.id))
+    if (primed.current) late.forEach((one) => void now.notifier.notify(pastTimeNoteOf(now.nameOf(one.from), one)).catch(() => {}))
     if (!primed.current) {
       primed.current = true
       return

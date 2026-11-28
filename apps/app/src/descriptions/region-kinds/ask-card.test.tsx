@@ -20,6 +20,7 @@ const CARD: AskView = {
   version: 3,
   holdsUp: "the rate limiter and the plans page",
   changed: "Changed 10m ago: a cap per user was measured too costly, so a cap per plan replaces it",
+  overdue: null,
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
@@ -43,4 +44,9 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
 test("a program's question on a card says nothing of what it holds up or of a change", () => {
   const view = render(<AskCard ask={{ ...CARD, holdsUp: null, changed: null }} onAct={() => {}} opens={false} />)
   expect([view.queryByText(/^Holds up/), view.queryByText(/^Changed /)]).toEqual([null, null])
+})
+
+test("an ask past its time says on its card how far past it is", () => {
+  const view = render(<AskCard ask={{ ...CARD, overdue: "Past its time by 12m, and still waiting" }} onAct={() => {}} opens={false} />)
+  expect(view.getByText("Past its time by 12m, and still waiting.")).toBeTruthy()
 })

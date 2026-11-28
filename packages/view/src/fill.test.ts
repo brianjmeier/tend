@@ -87,6 +87,7 @@ describe("the board filled for Home", () => {
           version: 2,
           holdsUp: "the rate limiter and the plans page",
           changed: "Changed 10m ago: A cap per user was measured too costly at scale, so a cap per plan replaces it",
+          overdue: null,
           title: "Cap per endpoint, or per plan?",
           line: "Cap per endpoint, or per plan?",
           why: "The rate limiter takes one cap.",

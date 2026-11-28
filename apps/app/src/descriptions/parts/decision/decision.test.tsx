@@ -44,6 +44,11 @@ test("a Decision says what waiting on it holds up, and what changed in it last a
   expect(decision.getByText("Changed 10m ago: A cap per user was measured too costly at scale, so a cap per plan replaces it.")).toBeTruthy()
 })
 
+test("a Decision past the time its asker gave says how far past, worked out from when it wanted an answer", () => {
+  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, overdue: true, answerBy: new Date(FIXTURE_NOW - 12 * 60_000).toISOString() })))
+  expect(within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" })).getByText("Past its time by 12m, and still waiting.")).toBeTruthy()
+})
+
 test("a Decision kept from before asks said what they hold up says it was not said, and one never changed shows no change", () => {
   const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, holdsUp: null, version: 1, changes: [] })))
   const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))

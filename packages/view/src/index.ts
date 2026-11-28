@@ -157,6 +157,7 @@ export type AskView = {
   readonly version: number
   readonly holdsUp: string | null
   readonly changed: string | null
+  readonly overdue: string | null
   readonly title: string
   readonly line: string
   readonly why: string | null

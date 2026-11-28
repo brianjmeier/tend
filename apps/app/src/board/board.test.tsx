@@ -90,6 +90,7 @@ const ASK: AskView = {
   version: 1,
   holdsUp: "the rate limiter",
   changed: null,
+  overdue: null,
   ask: AskId.spelled("ask-cap"),
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",

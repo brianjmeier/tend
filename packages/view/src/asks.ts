@@ -79,6 +79,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   version: ask.version,
   holdsUp: holdsUpOf(ask),
   changed: changedOf(ask, now),
+  overdue: ask.overdue ? `Past its time by ${ageOf(ask.answerBy, now)}, and still waiting` : null,
   title: titleOf(ask),
   line: askLineOf(ask),
   why: whyOf(ask),

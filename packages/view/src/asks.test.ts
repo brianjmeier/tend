@@ -50,6 +50,7 @@ describe("a program's question, seen as an ask", () => {
       version: 1,
       holdsUp: null,
       changed: null,
+      overdue: null,
       title: "Claude Code asks",
       line: "Which checks? And one more question.",
       why: null,
