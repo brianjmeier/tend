@@ -1032,6 +1032,27 @@ describe("a list", () => {
     expect([seen("safety-rules.rules").length, within(row("safety-rules.rules")).queryByText(REPLACES)]).toEqual([2, null])
   })
 
+  test("rules a garden keeps in an older shape that cannot be read are one sentence that says so and a press that removes them, and no JSON", async () => {
+    const control: Control = { kind: "list", titledBy: "pattern", shows: [], starts: { pattern: "" }, fields: [{ path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null }] }
+    const broken = { bash: "shred *" }
+    const listed: ListedSetting[] = [
+      {
+        setting: { id: SettingId.spelled("safety-rules.rules"), path: [], label: "The rules Safety judges every call by", control, value: broken },
+        heading: "Safety rules",
+        chosen: true,
+        from: { kind: "chosen", at: BUILDER },
+        above: { kind: "chosen", at: HOME },
+        default: [],
+        items: [{ value: broken, from: { kind: "chosen", at: BUILDER } }],
+      },
+    ]
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "tendies.settings": () => answered(listed), "settings.write": () => answered({ kind: "done", done: { cleared: "safety-rules.rules" } }) } })
+    await openSection(client, "builder 1")
+    const shown = [row("safety-rules.rules").textContent?.includes("{") ?? true, within(row("safety-rules.rules")).queryByText("These rules cannot be read, because they were kept in an older shape that holds something other than rules.") !== null, items("safety-rules.rules").length]
+    await press(within(row("safety-rules.rules")).getByRole("button", { name: "Remove these rules" }))
+    expect([shown, client.calls.filter((call) => call.name === "settings.write").map((call) => call.input)]).toEqual([[false, true, 0], [{ tendy: BUILDER, id: "safety-rules.rules", path: [], value: null }]])
+  })
+
   const entry = (id: string): HTMLElement => row(id).querySelector("[data-list-entry]") as HTMLElement
 
   const typed = (id: string, label: string): HTMLInputElement => within(entry(id)).getByRole("textbox", { name: label }) as HTMLInputElement
