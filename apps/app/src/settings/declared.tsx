@@ -16,7 +16,7 @@ import { groupsOf, isHere, shown, shownItems, type Shown } from "./edits"
 import { FallbackMaps, MODELS_LADDERS } from "./fallbacks"
 import { ListRows } from "./list-items"
 import { fieldPlaceOf, offersOf } from "./item-entry"
-import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
+import { machinesNamed, useMachineReads, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
 import { ProgramRows, PROGRAMS } from "./programs"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
@@ -227,7 +227,7 @@ const tendFirst = <G extends { readonly name: string }>(groups: readonly G[]): r
 export function DeclaredSettings({ settings, place, tendIs }: { readonly settings: DeclaredState; readonly place: Place; readonly tendIs: string }) {
   const { listing } = settings
   const routed = listing.kind === "read" && listing.listed.some((each) => each.setting.id === PROGRAMS || each.setting.id === MODELS_LADDERS)
-  const picks = useMachinePicks(place.readPicks, routed ? machinesNamed(place.machines.map((one) => one.value), programItems(listing)) : [], listing)
+  const picks = useMachineReads(place.readPicks, routed ? machinesNamed(place.machines.map((one) => one.value), programItems(listing)) : [], listing)
   if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${place.name}'s settings.`}</EmptyState>
   if (listing.kind === "refused")
     return (

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 
 import { SettingId, type ListedSetting, type Picked, type StartsOn, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
@@ -6,7 +6,7 @@ import { ReviewerPick } from "../kit/reviewer-pick"
 import type { Picks } from "../kit/route-picker"
 import type { Place } from "./declared"
 import { shown } from "./edits"
-import { allPicks, useMachinePicks } from "./machine-picks"
+import { allPicks, useMachineReads } from "./machine-picks"
 import type { DeclaredState } from "./use-declared"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
@@ -27,21 +27,11 @@ const lineOf = (machine: string, read: StartsRead): MachineLine | null => {
   return null
 }
 
+const UNHEARD: StartsRead = { kind: "unheard" }
+
 const useMachineLines = (read: ReviewerPlace["startsOn"], garden: TendyId | null, machines: readonly Choice<string>[], asked: unknown): readonly MachineLine[] => {
-  const [held, setHeld] = useState<ReadonlyMap<string, StartsRead>>(new Map())
-  const each = machines.map((one) => one.value).join("\n")
-  useEffect(() => {
-    if (garden === null || each === "") return
-    let live = true
-    each.split("\n").forEach((machine) => {
-      void read(garden, machine).then((starts) => {
-        if (live) setHeld((was) => new Map(was).set(machine, starts))
-      })
-    })
-    return () => {
-      live = false
-    }
-  }, [read, garden, each, asked])
+  const readOn = useCallback((machine: string): Promise<StartsRead> => (garden === null ? Promise.resolve(UNHEARD) : read(garden, machine)), [read, garden])
+  const held = useMachineReads(readOn, garden === null ? [] : machines.map((one) => one.value), asked)
   return machines.flatMap((one) => {
     const starts = held.get(one.value)
     const line = starts === undefined ? null : lineOf(one.label, starts)
@@ -70,7 +60,7 @@ export function SafetyRow({ listed, state, place, row }: { readonly listed: List
     }
   }, [garden, reviewing, read, asked])
   const none = reviewing && served.kind === "read" && served.pickable.ladders.length === 0
-  const picks = allPicks(useMachinePicks(place.readPicks, none ? place.machines.map((one) => one.value) : [], asked))
+  const picks = allPicks(useMachineReads(place.readPicks, none ? place.machines.map((one) => one.value) : [], asked))
   const lines = useMachineLines(place.reviewer.startsOn, reviewing ? garden : null, place.machines, asked)
   const keep = async (picked: Picked): Promise<void> => {
     await place.reviewer.keep(picked)

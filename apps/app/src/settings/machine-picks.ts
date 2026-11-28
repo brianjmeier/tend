@@ -14,8 +14,8 @@ export const textOf = (item: Json, field: string): string => {
 
 export const machinesNamed = (known: readonly string[], items: readonly ListItem[]): readonly string[] => [...new Set([...known, ...items.map((item) => textOf(item.value, "machine")).filter((machine) => machine !== "")])]
 
-export const useMachinePicks = (read: ReadMachinePicks, machines: readonly string[], after: unknown): MachinePicks => {
-  const [held, setHeld] = useState<MachinePicks>(new Map())
+export const useMachineReads = <T>(read: (machine: string) => Promise<T>, machines: readonly string[], after: unknown): ReadonlyMap<string, T> => {
+  const [held, setHeld] = useState<ReadonlyMap<string, T>>(new Map())
   const asked = machines.join("\n")
   useEffect(() => {
     let current = true
