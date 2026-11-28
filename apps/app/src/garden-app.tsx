@@ -340,9 +340,10 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
     if (tendy === undefined) return null
-    const text = data.descriptions.find((one) => one.tendy === tendy)?.text ?? (boardFor(tab) === null ? null : GARDEN)
+    const board = boardFor(tab)
+    const text = data.descriptions.find((one) => one.tendy === tendy)?.text ?? (board === null ? null : GARDEN)
     if (text === null) return null
-    const after = standardAfter(text, boardFor(tab)?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
+    const after = standardAfter(text, board?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
     const live: Moment = { data, now, here: tendy, inView: GARDEN_IN_VIEW }
     const covered = coveredBy(text)
     const inside: FrameHeld = { kind: "inside", acts: frameActs }
