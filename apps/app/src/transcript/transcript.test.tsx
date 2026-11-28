@@ -170,6 +170,24 @@ describe("the transcript's page", () => {
     expect(scroll.bottoms.count).toBeGreaterThan(followed)
   })
 
+  test("a message the person sends brings the page to its end though they read back and came back short of it, and the answer after it is followed", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
+    const sent: Mine = { kind: "words", key: "say-3", words: "three", carried: { kind: "sent", files: [] }, caption: { kind: "sending" } }
+    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with Moss" })
+    scroll.close = false
+    scroll.at = { row: 0, offset: -60 }
+    fireEvent.scroll(log)
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    const reading = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[sent]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    const sending = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, { kind: "person", words: "three", id: null, files: [], how: { kind: "typed" } }, { kind: "agent", words: "four", ended: { kind: "whole" } }])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([sending > reading, scroll.bottoms.count > sending]).toEqual([true, true])
+  })
+
   test("a page hidden while it followed the newest row goes back to the bottom when shown, though a scroll that came on the way back read as reading back, and follows what arrives after", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }

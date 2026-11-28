@@ -3203,6 +3203,42 @@ describe("a garden opens on its board with the talk beside it", () => {
     expect([talkColumn(), asks.compareDocumentPosition(main().querySelector('[data-region-part="plan"]')!) & Node.DOCUMENT_POSITION_FOLLOWING]).toEqual([null, Node.DOCUMENT_POSITION_FOLLOWING])
   })
 
+  const readBackShort = (log: HTMLElement, scroll: ReturnType<typeof fakeScroll>) => {
+    scroll.close = false
+    scroll.at = { row: 0, offset: -300 }
+    fireEvent.scroll(log)
+    scroll.at = { row: 0, offset: -60 }
+    fireEvent.scroll(log)
+  }
+
+  test("in the column, a message sent after reading back and coming back short of the end brings the conversation to its end", async () => {
+    const { client, scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: said })
+    await wide(scroll)
+    const box = (await waitFor(() => within(talkColumn()!).getByRole("textbox", { name: "Message" }))) as HTMLTextAreaElement
+    const log = within(talkColumn()!).getByRole("log")
+    readBackShort(log, scroll)
+    const read = scroll.bottoms.count
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toHaveLength(1))
+    expect([scroll.bottoms.count > read, scroll.bottomed.at(-1) === log]).toEqual([true, true])
+  })
+
+  test("in the talk panel, a message sent after reading back and coming back short of the end brings the conversation to its end", async () => {
+    const { client, scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: said })
+    await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
+    fireEvent.click(within(foot()).getByRole("button", { name: "Say something to Moss" }))
+    const talk = body().getByRole("dialog", { name: "Talking to Moss" })
+    const box = (await within(talk).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    const log = within(talk).getByRole("log")
+    readBackShort(log, scroll)
+    const read = scroll.bottoms.count
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toHaveLength(1))
+    expect([scroll.bottoms.count > read, scroll.bottomed.at(-1) === log]).toEqual([true, true])
+  })
+
   test("at a narrow width a garden's body holds no conversation, and the foot's talk field opens the panel as before", async () => {
     const { client } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: said })
     await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
