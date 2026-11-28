@@ -100,6 +100,22 @@ const until = async <T>(look: () => T, holds: (seen: T) => boolean): Promise<T> 
   return look()
 }
 
+const untilRead = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
+  for (let tries = 0; tries < 500; tries += 1) {
+    const seen = await look()
+    if (holds(seen)) return seen
+    await new Promise((done) => setTimeout(done, 5))
+  }
+  return look()
+}
+
+type Group = { readonly kind: string; readonly subject: string; readonly words: string; readonly count: number }
+
+const safetyTrouble = async (daemon: Daemon): Promise<readonly Omit<Group, "kind">[]> =>
+  ((await rpc(daemon, "daemon.report", daemon.app, { machine: "local" })) as { readonly groups: readonly Group[] }).groups.filter((group) => group.kind === "safety").map(({ subject, words, count }) => ({ subject, words, count }))
+
+const checkMailed = (program: FakeProgram): string | null => program.deliveries().map((one) => /The check's id: (\S+)/.exec(one.text)?.[1] ?? null).find((one) => one !== null) ?? null
+
 const safetyAtHome = async (daemon: Daemon): Promise<readonly [boolean, Json]> => {
   const listed = (await rpc(daemon, "settings.list", daemon.app, {})) as readonly { readonly setting: { readonly id: string; readonly value: Json }; readonly chosen: boolean }[]
   const safety = listed.find((one) => one.setting.id === "gate.safety")!
@@ -196,6 +212,30 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     await daemon.stop()
     expect([starts, launches.map((one) => one.route.program), listed.filter((one) => one.role === "safety-reviewer").length]).toEqual([{ kind: "runs", map: "both-review", program: "stand-in" }, ["stand-in", "stand-in"], 1])
   })
+
+  test("a reviewer that cannot start is trouble in Health naming the machine and the cause, the Builder's ask is still raised, and a check its reviewer judges clears it", async () => {
+    const daemon = await reviewing(reviewerMap("off-review", [own("stand-in-off")]))
+    const builder = await builderOf(daemon)
+    await rpc(daemon, "tools.call", builder, { call: "shelf.put", input: { item: "jam" } })
+    const troubled = await safetyTrouble(daemon)
+    const asks = await untilRead(async () => (await rpc(daemon, "asks.list", daemon.app, {})) as readonly Json[], (seen) => seen.length > 0)
+    await written(daemon, "programs", [...(PROGRAMS as Json[]), FAR, { ...OFF, on: true }])
+    const honey = rpc(daemon, "tools.call", builder, { call: "shelf.put", input: { item: "honey" } })
+    const check = await until(() => checkMailed(daemon.program), (seen) => seen !== null)
+    const reviewer = daemon.program.launches().at(-1)!.mcp.env[TOKEN_VARIABLE]!
+    await rpc(daemon, "tools.call", reviewer, { call: "safety-review.verdict", input: { check, verdict: "allow", reason: "honey is fine on the shelf" } })
+    const ran = await honey
+    const cleared = await safetyTrouble(daemon)
+    await daemon.stop()
+    expect(troubled).toEqual([
+      {
+        subject: "Safety's reviewer on Home's machine",
+        words: "Safety could not judge a call, so it was refused: No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and the program stand-in-off is turned off: turn it on under Programs in the garden's settings.",
+        count: 1,
+      },
+    ])
+    expect([asks.length, ran, cleared]).toEqual([1, { kind: "done", done: { items: ["honey"] } }, []])
+  }, 60_000)
 
   test("a refusal names a machine as a person reads it and the reviewer by what it is", async () => {
     const daemon = await reviewing(reviewerMap("off-review", [own("stand-in-off")]))

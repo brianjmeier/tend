@@ -247,12 +247,19 @@ export type Settle = { readonly kind: "allow"; readonly reason: string; readonly
 
 export type Stands = "until the person speaks" | "while what it read is so"
 
-export type Ruling = Extract<Settle, { readonly kind: "allow" }> | { readonly kind: "refuse"; readonly reason: string; readonly stands: Stands }
+export type Reviewed = Settle | { readonly kind: "unjudged"; readonly reason: string }
+
+export type Ruling = Extract<Settle, { readonly kind: "allow" }> | { readonly kind: "refuse"; readonly reason: string; readonly stands: Stands } | { readonly kind: "review"; readonly answer: Reviewed }
+
+const REVIEWED: readonly string[] = ["allow", "refuse", "unjudged"]
+
+const isReviewed = (answer: unknown): boolean => typeof answer === "object" && answer !== null && "kind" in answer && typeof answer.kind === "string" && REVIEWED.includes(answer.kind) && "reason" in answer && typeof answer.reason === "string"
 
 export const rulingOf = (named: string, made: unknown): Ruling => {
   const unread: Ruling = { kind: "refuse", reason: `${named} gave a ruling that is neither an allow nor a refusal, so the call stays refused`, stands: "until the person speaks" }
   if (typeof made !== "object" || made === null || !("kind" in made)) return unread
   if (made.kind === "allow") return made as Ruling
+  if (made.kind === "review") return "answer" in made && isReviewed(made.answer) ? (made as Ruling) : unread
   if (made.kind !== "refuse" || !("reason" in made) || typeof made.reason !== "string") return unread
   const said = "stands" in made && (made.stands === "until the person speaks" || made.stands === "while what it read is so")
   return said ? (made as Ruling) : { kind: "refuse", reason: `${made.reason} (${named} did not say how its refusal stands, so it stands until the person speaks)`, stands: "until the person speaks" }
@@ -266,7 +273,16 @@ export type Weighed = { readonly kind: "allowed"; readonly allowed: readonly All
 
 export const standsOf = (refusals: readonly Stands[]): Stands => (refusals.every((stands) => stands === "while what it read is so") ? "while what it read is so" : "until the person speaks")
 
-export const weigh = (heard: readonly Ruled[]): Weighed => {
+type Plain = Exclude<Ruling, { readonly kind: "review" }>
+
+const plainOf = (ruling: Ruling): Plain => {
+  if (ruling.kind !== "review") return ruling
+  if (ruling.answer.kind === "allow") return ruling.answer
+  return { kind: "refuse", reason: ruling.answer.reason, stands: "until the person speaks" }
+}
+
+export const weigh = (ruled: readonly Ruled[]): Weighed => {
+  const heard = ruled.map(({ by, ruling }) => ({ by, ruling: plainOf(ruling) }))
   const refusing = heard.flatMap(({ by, ruling }) => (ruling.kind === "refuse" ? [{ by, reason: ruling.reason, stands: ruling.stands }] : []))
   const stands = standsOf(refusing.map((one) => one.stands))
   const shown = refusing.find((one) => one.stands === stands) ?? refusing[0]

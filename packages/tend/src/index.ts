@@ -48,6 +48,7 @@ export type {
   Roster,
   RosterEntry,
   ArchivedEntry,
+  Reviewed,
   Ruled,
   Ruling,
   Said,

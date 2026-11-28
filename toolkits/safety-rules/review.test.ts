@@ -13,6 +13,8 @@ const AT = "2026-01-05T09:00:00.000Z"
 
 const asked = { needsWords: false }
 
+const ruled: Ruling[] = []
+
 const asSwept = (call: GatedCall): GatedCall => (call.gated.kind === "tool" && call.gated.call === "shelf.sweep" ? { ...call, gated: { kind: "command", line: "sweep the shelf", cwd: "/shelf" } } : call)
 
 const reviewing = {
@@ -23,7 +25,11 @@ const reviewing = {
       {
         id: ListenerId.spelled("review"),
         when: async (_tend: Tend, call: GatedCall) => (call.caller.kind === "tendy" && call.caller.role !== "aide" && call.gated.kind === "tool" && (call.gated.call === "shelf.put" || call.gated.call === "shelf.sweep") ? true : null),
-        then: (tend: Tend, call: GatedCall): Promise<Ruling> => safetyRules.review(tend, asSwept(call), { reason: LEFT_OPEN, helper: "aide", needsWords: asked.needsWords }),
+        then: async (tend: Tend, call: GatedCall): Promise<Ruling> => {
+          const ruling = await safetyRules.review(tend, asSwept(call), { reason: LEFT_OPEN, helper: "aide", needsWords: asked.needsWords })
+          ruled.push(ruling)
+          return ruling
+        },
       },
     ],
     helpers: ["aide" as RoleId],
@@ -61,6 +67,7 @@ type Bench = { readonly g: Garden; readonly planner: Tend; readonly id: TendyId 
 
 const bench = (): Bench => {
   asked.needsWords = false
+  ruled.splice(0, ruled.length)
   const g = garden({ toolkits: [reviewing, shelf], roles: [plain("aide", ["safety-rules.verdict"]), plain("planner", ["shelf.put", "shelf.sweep", "safety-rules.review", "safety-rules.verdict"])] })
   const planner = g.wear("planner")
   const who = planner.caller.who
@@ -439,5 +446,20 @@ describe("a check that needs the person's typed words", () => {
     const { check, reviewer } = await checking(g, planner, "cup")
     const pressedOnly = await verdict(g, reviewer, { check, verdict: "allow", reason: "the person approved", words: [], presses: [{ tendy: id, tool: "shelf.put", input: '{"item":"cup"}' }] })
     expect(why(pressedOnly)).toBe(`${check} is allowed only on the person's own typed words: send words: [{ tendy: the id of the Tendy they typed to, quote: their exact words }], or refuse it`)
+  })
+})
+
+describe("what the review answers the gate", () => {
+  test("a check its reviewer does not answer is not judged, in the words of why, and one it answers is judged", async () => {
+    const { g, planner } = bench()
+    const first = await checking(g, planner, "cup")
+    await polled(g, first.answer, WAIT_MS / POLL_MS + 1)
+    const second = await checking(g, planner, "plate")
+    await verdict(g, second.reviewer, allow(second.check, []))
+    await polled(g, second.answer, 4)
+    expect(ruled).toEqual([
+      { kind: "review", answer: { kind: "unjudged", reason: `Its reviewer ${nameOf(g, first.reviewer)} did not answer within 40 s, so the call is refused.` } },
+      { kind: "review", answer: { kind: "allow", reason: "it serves the brief", words: null } },
+    ])
   })
 })
