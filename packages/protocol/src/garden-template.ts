@@ -439,14 +439,19 @@ const laidOut = (template: Template): Parsed => {
   return { kind: "template", template }
 }
 
+const placedReasons = (template: Template, region: Region): string[] => {
+  const twice = template.regions.some((each) => each.id === region.id) ? [`Two regions are called "${region.id}".`] : []
+  if (areaReasons(`Region "${region.id}"`, region.area).length > 0) return twice
+  return [...twice, ...template.regions.filter((each) => each.id !== region.id && covers(each.area, region.area)).map((each) => `Regions "${each.id}" and "${region.id}" overlap.`)]
+}
+
 export const addRegion = (template: Template, region: Region, catalogue: Catalogue): Parsed => {
   const index = template.regions.length
   const crowded = regionsReason(index + 1)
   if (crowded !== null) return { kind: "refused", reasons: [crowded] }
-  const reasons = regionReasons(region, index, catalogue, "board")
+  const reasons = [...regionReasons(region, index, catalogue, "board"), ...placedReasons(template, region)]
   if (reasons.length > 0) return { kind: "refused", reasons }
   const added = regionOf(region as unknown as Record<string, unknown>, catalogue)
-  if (template.regions.some((each) => each.id === added.id)) return { kind: "refused", reasons: [`Two regions are called "${added.id}".`] }
   const regions = [...template.regions, added]
   const count = expandedBoard(regions, catalogue.components).count
   if (count > REGIONS_PER_BOARD) return { kind: "refused", reasons: [`A board draws at most ${REGIONS_PER_BOARD} regions, counting those inside the components it shows, not ${count}. Remove one first.`] }

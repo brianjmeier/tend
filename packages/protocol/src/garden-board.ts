@@ -132,7 +132,9 @@ const expectWhole = (value: unknown, least: number, most: number, where: string,
   return value
 }
 
-const decodeArea = (value: unknown, where: string, refuse: Refuse): GridArea => {
+type AreaDecoder = (value: unknown, where: string, refuse: Refuse) => GridArea
+
+const decodeArea: AreaDecoder = (value, where, refuse) => {
   const record = expectExactRecord(value, AREA_KEYS, where, refuse)
   return {
     column: expectWhole(record.column, 1, GRID_COLUMNS, `${where}.column`, refuse),
@@ -142,11 +144,21 @@ const decodeArea = (value: unknown, where: string, refuse: Refuse): GridArea => 
   }
 }
 
+const expectNumber = (value: unknown, where: string, refuse: Refuse): number => {
+  if (typeof value !== "number") refuse(`${where} must be a number`)
+  return value
+}
+
+const decodeAskedArea: AreaDecoder = (value, where, refuse) => {
+  const record = expectExactRecord(value, AREA_KEYS, where, refuse)
+  return { column: expectNumber(record.column, `${where}.column`, refuse), row: expectNumber(record.row, `${where}.row`, refuse), columns: expectNumber(record.columns, `${where}.columns`, refuse), rows: expectNumber(record.rows, `${where}.rows`, refuse) }
+}
+
 const decodeParams = (value: unknown, where: string, refuse: Refuse): Record<string, string> =>
   Object.fromEntries(Object.entries(expectRecord(value, where, refuse)).map(([key, param]) => [key, expectString(param, `${where}.${key}`, refuse)]))
 
 const decodeDrawnRegion = (value: unknown, where: string, refuse: Refuse): Region => {
-  const region = decodeRegion(value, where, refuse)
+  const region = regionWith(decodeAskedArea)(value, where, refuse)
   if (bindsSource(region) && !isComponent(region.component) && ComponentId.parse(region.component).kind === "refused") refuse(`${where}.component must be one of ${Object.keys(COMPONENTS).join(", ")}, or a component a toolkit declares, as board.garden`)
   return region
 }
@@ -156,7 +168,7 @@ const keysOf = (shows: Record<string, unknown>): readonly string[] => {
   return Object.hasOwn(shows, "params") ? DECLARED_REGION_KEYS : DECLARED_REGION_KEYS.filter((key) => key !== "params")
 }
 
-const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => {
+const regionWith = (decodeArea: AreaDecoder) => (value: unknown, where: string, refuse: Refuse): Region => {
   const shows = expectRecord(value, where, refuse)
   const record = expectExactRecord(value, keysOf(shows), where, refuse)
   const placed = { id: expectNonEmptyString(record.id, `${where}.id`, refuse), title: expectNullableString(record.title, `${where}.title`, refuse), area: decodeArea(record.area, `${where}.area`, refuse) }
@@ -172,6 +184,8 @@ const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => 
   }
 }
 
+const decodeRegion = regionWith(decodeArea)
+
 export const listedComponent = struct<ListedComponent>({ id: ComponentId, params: list(text), regions: list({ decode: decodeRegion } as Decoder<Region>), troubles: list(regionTrouble) })
 
 export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): Template => {
@@ -181,7 +195,7 @@ export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): T
 
 const EDIT_KINDS = Object.keys(EDIT_KEYS) as (keyof typeof EDIT_KEYS)[]
 
-const editWith = (added: (value: unknown, where: string, refuse: Refuse) => Region) => (value: unknown, where: string, refuse: Refuse): BoardEdit => {
+const editWith = (added: (value: unknown, where: string, refuse: Refuse) => Region, decodeArea: AreaDecoder) => (value: unknown, where: string, refuse: Refuse): BoardEdit => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, EDIT_KINDS, `${where}.kind`, refuse)
   const record = expectExactRecord(value, EDIT_KEYS[kind], where, refuse)
   if (kind === "add") return { kind, region: added(record.region, `${where}.region`, refuse) }
@@ -190,9 +204,9 @@ const editWith = (added: (value: unknown, where: string, refuse: Refuse) => Regi
   return { kind, region }
 }
 
-export const decodeEdit = editWith(decodeDrawnRegion)
+export const decodeEdit = editWith(decodeDrawnRegion, decodeAskedArea)
 
-const decodeKeptEdit = editWith(decodeRegion)
+const decodeKeptEdit = editWith(decodeRegion, decodeArea)
 
 const decodeProposer = (value: unknown, where: string, refuse: Refuse): Proposer => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["person", "tendy", "role"] as const, `${where}.kind`, refuse)

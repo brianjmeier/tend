@@ -115,17 +115,24 @@ export const drawerOf = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | nu
 
 export const fillable = (board: GardenBoard): readonly RegionId[] => board.template.regions.filter(bindsSource).filter((one) => FILLED_BY_TENDY.includes(one.source.name)).map((one) => one.id as RegionId)
 
+const proposedFillable = (board: GardenBoard, region: RegionId): boolean =>
+  board.proposals.some((one) => one.edit.kind === "add" && one.edit.region.id === region && bindsSource(one.edit.region) && FILLED_BY_TENDY.includes(one.edit.region.source.name))
+
 export const regionRefusal = (name: string, board: GardenBoard, region: RegionId): string | null => {
   const open = fillable(board)
   if (open.includes(region)) return null
+  if (proposedFillable(board, region)) return `"${region}" is a change to ${name}'s board that waits on the person, so it cannot be filled yet: it can once the person presses "Lock layout" on the board`
   if (open.length === 0) return `${name}'s board leaves no region to ${name} to fill, so "${region}" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`
   return `${name}'s board has no region "${region}" left to ${name} to fill: ${name} can fill ${open.join(", ")}`
 }
 
-export const drawnRefusal = (view: View, inputOf: InputOf): string | null => {
-  const wrong = [undrawnRefusal(view), progressRefusal(view), ...pressesOf(view).map((press) => pressDrawnRefusal(press, takenNames(inputOf(press.tool))))].find((words) => words !== null)
-  return wrong === undefined ? null : `${wrong}: nothing was drawn`
+const faultsOf = (found: readonly (string | null)[]): string | null => {
+  const wrong = found.filter((words) => words !== null)
+  return wrong.length === 0 ? null : `${wrong.join("; ")}: nothing was drawn`
 }
+
+export const drawnRefusal = (view: View, inputOf: InputOf): string | null =>
+  faultsOf([undrawnRefusal(view), progressRefusal(view), ...pressesOf(view).map((press) => pressDrawnRefusal(press, takenNames(inputOf(press.tool))))])
 
 const takenNames = (schema: ToolInputSchema | null): readonly string[] | null => (schema === null ? null : Object.keys(schema))
 
@@ -137,8 +144,7 @@ const twiceLabelled = (presses: readonly Press[]): string | null => {
 
 export const pageRefusal = (body: PageBody, inputOf: InputOf): string | null => {
   if (body.kind !== "scripted") return null
-  const wrong = [twiceLabelled(body.presses), ...body.presses.map((press) => pressDrawnRefusal(press, takenNames(inputOf(press.tool))))].find((words) => words !== null)
-  return wrong === undefined ? null : `${wrong}: nothing was drawn`
+  return faultsOf([twiceLabelled(body.presses), ...body.presses.map((press) => pressDrawnRefusal(press, takenNames(inputOf(press.tool))))])
 }
 
 export const tellWaitsWords = (name: string, region: RegionId): string =>

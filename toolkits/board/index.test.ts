@@ -283,8 +283,8 @@ describe("board.add, board.show, board.move and board.remove", () => {
     const waiting = g.board(tendyOf(drawer.caller.who)).proposals
     expect([given, waiting.map((one) => one.edit)]).toEqual([done("proposed", waiting[0]!.id), [{ kind: "add", region: { id: "todo", title: null, area: AREA, component: "shelf.kind", params: { kind: "to do" } } }]] as never)
     expect(answers.map(whyOf)).toEqual([
-      'The proposal does not apply: Region "bare": shelf.kind needs kind. Missing: kind.',
-      'The proposal does not apply: Region "more": shelf.kind needs kind. Not taken: sort.',
+      'The proposal does not apply: Region "bare": shelf.kind needs kind. Missing: kind. Regions "todo" and "bare" overlap.',
+      'The proposal does not apply: Region "more": shelf.kind needs kind. Not taken: sort. Regions "todo" and "more" overlap.',
       "params names kind twice: give each parameter once, as name=value pairs joined by &",
     ])
   })
@@ -324,7 +324,7 @@ describe("board.add, board.show, board.move and board.remove", () => {
     const unknown = await drawer.call("board.add", { region: "x", component: "carousel", source: "garden.running", ...AREA })
     const missing = await drawer.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", ...AREA })
     const twice = await drawer.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", params: "drawing=a&drawing=b", ...AREA })
-    expect(whyOf(offGrid)).toBe("a board does not take this edit: edit.area.column must be a whole number from 1 to 12")
+    expect(whyOf(offGrid)).toBe('The proposal does not apply: Region "asks": column must be a whole number from 1 to 12.')
     expect([kindOf(unknown), whyOf(unknown)]).toEqual(["invalid", expect.stringContaining('"always-running"') as never])
     expect(whyOf(missing)).toBe('The proposal does not apply: Region "sketch": garden.drawing needs drawing. Missing: drawing.')
     expect(whyOf(twice)).toBe("params names drawing twice: give each parameter once, as name=value pairs joined by &")
