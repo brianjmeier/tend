@@ -4342,6 +4342,19 @@ describe("a Tendy says where it stands in one line that replaces the last", () =
     await b.stop()
   })
 
+  test("an ended Tendy restored stands where it stood, with the time it said so", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake)
+    const tendy = await builderUnder(b, b.roster.root()!)
+    await b.roster.stand(tendy, "Slice 2 is in review.")
+    const stood = { kind: "set", line: "Slice 2 is in review.", at: atNow(fake) }
+    fake.clock.advance(5 * 60_000)
+    await b.roster.end(tendy, PERSON, "done with it")
+    expect(kindOf(await b.roster.restore(tendy, PERSON))).toBe("done")
+    expect(standingOf(b, tendy)).toEqual(stood)
+    await b.stop()
+  })
+
   test("a record kept before a Tendy could say where it stands reads as no standing after a restart", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
