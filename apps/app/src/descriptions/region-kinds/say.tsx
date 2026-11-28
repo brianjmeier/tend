@@ -1,8 +1,8 @@
 import { useState, type KeyboardEvent, type SyntheticEvent } from "react"
 
 import { SayId, type TendyId } from "../../../../../packages/protocol/src/index"
+import { FIELD } from "../../kit/field"
 import { cx, Icon } from "../../kit/icons"
-import { FOCUS_RING } from "../../kit/primitives"
 import { PressButton } from "../parts/press/press"
 import { usePresses } from "../presses"
 
@@ -13,8 +13,6 @@ type Saying =
 const SAY = "Say…"
 
 const SHUT: Saying = { kind: "shut", said: null }
-
-const FIELD = cx("h-7 min-w-0 flex-1 basis-40 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none touch:min-h-11", FOCUS_RING)
 
 const keep = (event: SyntheticEvent) => event.stopPropagation()
 
@@ -64,7 +62,7 @@ export function SayTo({ tendy, name, waitsSaid }: { readonly tendy: TendyId; rea
           aria-busy={saying.sending || undefined}
           readOnly={saying.sending}
           placeholder={`Say something to ${name}`}
-          className={FIELD}
+          className={cx(FIELD, "flex-1 basis-40 touch:min-h-11")}
           value={saying.words}
           onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, id: minted(), refused: null })}
           onKeyDown={onKeyDown}
