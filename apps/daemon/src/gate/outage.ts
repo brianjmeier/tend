@@ -39,5 +39,11 @@ export const outages = (clock: Pick<Clock, "now">, reads: OutageReads): Outages 
 
 export type OutageWords = { readonly tendy: (tendy: TendyId) => string; readonly program: (tendy: TendyId) => string | null; readonly machine: string }
 
+const reviewerWords = (subject: TendyId, words: OutageWords): string => {
+  const reviewer = `${words.tendy(subject)}'s Safety reviewer on ${words.machine}`
+  const program = words.program(subject)
+  return program === null ? reviewer : `${reviewer}, which runs on ${program}`
+}
+
 export const outageGroups = (held: readonly HeldOutage[], words: OutageWords): readonly LogGroup[] =>
-  held.map(({ garden, outage }) => ({ kind: "safety", reason: "not judged", subject: `Safety's reviewer for ${words.tendy(garden)} on ${words.machine}`, words: `Safety could not judge a call: ${outage.cause}`, count: outage.count, firstSeen: outage.firstSeen, lastSeen: outage.lastSeen }))
+  held.map(({ subject, outage }) => ({ kind: "safety", reason: "not judged", subject: reviewerWords(subject, words), words: `Safety could not judge a call: ${outage.cause}`, count: outage.count, firstSeen: outage.firstSeen, lastSeen: outage.lastSeen }))

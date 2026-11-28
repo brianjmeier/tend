@@ -226,10 +226,11 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     await rpc(daemon, "tools.call", reviewer, { call: "safety-review.verdict", input: { check, verdict: "allow", reason: "honey is fine on the shelf" } })
     const ran = await honey
     const cleared = await safetyTrouble(daemon)
+    const named = ((await rpc(daemon, "tendies.list", daemon.app, {})) as readonly { readonly role: string; readonly name: string }[]).find((one) => one.role === "builder")!.name
     await daemon.stop()
     expect(troubled).toEqual([
       {
-        subject: "Safety's reviewer for Tendy on Home's machine",
+        subject: `${named}'s Safety reviewer on Home's machine, which runs on stand-in-off`,
         words: "Safety could not judge a call: No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and the program stand-in-off is turned off: turn it on under Programs in the garden's settings.",
         count: 1,
       },
