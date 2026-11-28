@@ -130,7 +130,7 @@ const offer = () => {
   return sheet === null ? null : within(sheet)
 }
 
-const gardenShown = () => document.querySelector('[data-region="gardens"]') !== null
+const gardenShown = () => body().queryByRole("tabpanel", { name: "Home" }) !== null
 
 const pairPressed = async (): Promise<void> => {
   await waitFor(() => expect(offer()?.queryByRole("button", { name: "Pair with this Mac" })).not.toBeNull())

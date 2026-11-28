@@ -87,7 +87,12 @@ const panes = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[
 const shownIn = (pane: HTMLElement): string => pane.getAttribute("aria-label")!
 const tabsIn = (pane: HTMLElement): string[] => (pane.querySelector("[data-pane-strip]") === null ? [shownIn(pane)] : [...pane.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent!.trim()))
 const focusedPane = (): HTMLElement => document.querySelector("[data-pane-focused]") as HTMLElement
-const gardenLine = (id: TendyId): HTMLElement => document.querySelector(`[data-pane-focused] [data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
+const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name
+const gardenLine = (id: TendyId): HTMLElement => {
+  const trees = body().queryAllByRole("tree", { name: "Gardens" })
+  const inPane = trees.filter((tree) => focusedPane()?.contains(tree) === true)
+  return ([...inPane, ...trees].map((tree) => within(tree).queryByRole("treeitem", { name: new RegExp(nameOf(id)) })).find((line) => line !== null) ?? null) as HTMLElement
+}
 const key = (target: Element, key: string, mods: { readonly metaKey?: boolean; readonly shiftKey?: boolean } = {}) => act(async () => void fireEvent.keyDown(target, { key, ...mods }))
 const cmd = (key: string, shiftKey = false) => ({ key, metaKey: true, shiftKey })
 const press = (target: Element, chord: { readonly key: string; readonly metaKey: boolean; readonly shiftKey: boolean }) => act(async () => void fireEvent.keyDown(target, chord))

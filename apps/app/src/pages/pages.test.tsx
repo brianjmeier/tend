@@ -350,10 +350,15 @@ describe("the words held, across the app", () => {
       />,
     )
 
-  const canvas = (): HTMLElement => document.querySelector('[data-region="canvas"]') as HTMLElement
+  const canvas = (): HTMLElement => within(document.body).getByRole("tabpanel", { name: "Willow" })
+  const willow = (): HTMLElement => {
+    const line = within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Willow/ })).find((one) => one !== null)
+    if (line === undefined || line === null) throw new Error("no tree named Gardens lists Willow yet")
+    return line
+  }
 
   const openOtter = async () => {
-    fireEvent.click(await waitFor(() => document.querySelector(`[data-garden="${OTTER}"]`) as HTMLElement))
+    fireEvent.click(await waitFor(() => willow()))
     await waitFor(() => expect(canvas().querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
   }
 

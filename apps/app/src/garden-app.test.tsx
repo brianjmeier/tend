@@ -20,7 +20,7 @@ import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
 import { FOUR_KINDS, markBeside, markOf } from "../test-support/program-marks"
-import { DESK_SCREENS } from "../test-support/screens"
+import { DESK_SCREENS, MAC } from "../test-support/screens"
 import { answersBodies } from "../test-support/pages"
 import { fakeScroll } from "../test-support/scroll"
 import { pickingNothing } from "../test-support/files"
@@ -88,6 +88,12 @@ const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [],
 
 const mounted = (scene: Partial<Scene>) => mountedOn(scene, HOME_OPENING, { runs: [] })
 
+const mountedWide = (scene: Partial<Scene>) => {
+  const mount = mounted(scene)
+  mount.scroll.wide = MAC.width
+  return mount
+}
+
 const mountedIn = (tendy: TendyId, scene: Partial<Scene>) => mountedOn(scene, openingOf([{ kind: "tendy", tendy }], { kind: "tendy", tendy }), { runs: [] })
 
 type KeptRuns = { runs: readonly PaletteRunRecord[] }
@@ -136,6 +142,7 @@ const startPress = (): HTMLElement => within(document.querySelector<HTMLElement>
 const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name
 const gardenLine = (id: TendyId): HTMLElement =>
   (body().getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: new RegExp(nameOf(id)) })).find((line) => line !== null) ?? null) as HTMLElement
+const talk = (): HTMLElement => body().getByRole("complementary", { name: "Talk" })
 const headed = (words: string): HTMLElement => body().getByRole("heading", { name: words, level: 3 }).closest("section") as HTMLElement
 const strip = (): HTMLElement | null => document.querySelector("[data-board-refusal]")
 const lostLine = (): HTMLElement | null => document.querySelector("[data-board-lost]")
@@ -224,8 +231,7 @@ describe("a garden whose automations are off", () => {
   const FERN = TendyId.spelled("t-fern")
   const sectionShown = (panel: HTMLElement): string | null => panel.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null
   const openSettingsFromBand = async (): Promise<HTMLElement> => {
-    const band = await waitFor(() => document.querySelector('[data-board] > [data-automations="off"]') as HTMLElement)
-    fireEvent.click(within(band).getByRole("button", { name: "Open settings" }))
+    fireEvent.click(await waitFor(() => within(body().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
     return body().findByRole("tabpanel", { name: "Settings" })
   }
 
@@ -485,11 +491,11 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a garden pressed opens its tab and its board, where the conversation region talks to that Tendy", async () => {
-    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
+    const { client } = mountedWide({ script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     expect(selected()).toBe("Moss")
-    const box = (await within(region("conversation")).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
-    expect(within(region("conversation")).getByRole("region", { name: "Conversation with Moss" })).toBeDefined()
+    const box = (await within(talk()).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    expect(within(talk()).getByRole("region", { name: "Conversation with Moss" })).toBeDefined()
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
     await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
@@ -505,22 +511,22 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a draft is kept per Tendy while the page is open: it survives stepping out to Home and back, and nothing is sent", async () => {
-    const { client } = mounted({})
+    const { client } = mountedWide({})
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
-    fireEvent.change(await within(region("conversation")).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
+    fireEvent.change(await within(talk()).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
     fireEvent.click(within(body().getByRole("navigation", { name: "Where you are" })).getByRole("button", { name: "Home" }))
     await waitFor(() => expect(selected()).toBe("Home"))
-    expect(document.querySelector('[data-region="conversation"]')).toBeNull()
+    expect(body().queryByRole("complementary", { name: "Talk" })).toBeNull()
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
-    const box = (await within(region("conversation")).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    const box = (await within(talk()).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
     expect(box.value).toBe("half a thought")
     expect(callsTo(client, "tendies.say")).toEqual([])
   })
 
   test("the conversation's paperclip opens the picker, and with nothing picked the strip under the board says nothing", async () => {
-    mounted({})
+    mountedWide({})
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
-    fireEvent.click(await within(region("conversation")).findByRole("button", { name: "Attach" }))
+    fireEvent.click(await within(talk()).findByRole("button", { name: "Attach" }))
     await act(async () => {})
     expect(strip()).toBeNull()
   })
@@ -1504,16 +1510,16 @@ describe("the garden shell on the daemon's data", () => {
     })
 
     test("a draft typed before the loss is in its box while the line shows and after the daemon is back", async () => {
-      const { client, clock } = mounted({})
+      const { client, clock } = mountedWide({})
       fireEvent.click(await waitFor(() => gardenLine(MOSS)))
-      fireEvent.change(await within(region("conversation")).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
+      fireEvent.change(await within(talk()).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
       client.reaches(false)
       await act(async () => client.breaks("the daemon ended the data stream"))
-      expect((within(region("conversation")).getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("half a thought")
+      expect((within(talk()).getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("half a thought")
       client.reaches(true)
       await waited(clock, 1_000)
       await waitFor(() => expect(lostLine()).toBeNull())
-      expect((within(region("conversation")).getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("half a thought")
+      expect((within(talk()).getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("half a thought")
     })
   })
 })
@@ -2741,21 +2747,21 @@ describe("a press on a garden's board reaches the daemon through the page", () =
     "boards.fields": () => answered([{ name: "method", required: true, says: null, takes: { kind: "choice", of: ["squash", "rebase"] } }]),
     "boards.press": () => answered({ kind: "done", done: { merged: 42 } }),
   }
-  const planButton = (name: string): HTMLElement => within(region(PLAN)).getByRole("button", { name })
+  const planButton = (name: string): HTMLElement => within(headed("Plan")).getByRole("button", { name })
 
   test("a region's press with no open field sends boards.press with the board, the region, its place, its label, its tool and its input, and shows that it ran", async () => {
     const { client } = mountedIn(MOSS, { stream: [pressing()], script: pressScript })
     await waitFor(() => planButton("Ping"))
     await act(async () => fireEvent.click(planButton("Ping")))
     await waitFor(() => expect(callsTo(client, "boards.press")).toEqual([{ board: { kind: "tendy", tendy: MOSS }, region: PLAN, at: 0, label: "Ping", tool: "pr.ping", input: {} }]))
-    await waitFor(() => expect(region(PLAN).querySelector('[data-press="0"] [data-ran]')?.getAttribute("aria-hidden")).toBeNull())
+    await waitFor(() => expect(headed("Plan").querySelector('[data-press="0"] [data-ran]')?.getAttribute("aria-hidden")).toBeNull())
   })
 
   test("a press with an open field asks boards.fields what it takes, then sends what is chosen in it", async () => {
     const { client } = mountedIn(MOSS, { stream: [pressing()], script: pressScript })
-    await waitFor(() => expect(region(PLAN).querySelector("select")).not.toBeNull())
+    await waitFor(() => expect(headed("Plan").querySelector("select")).not.toBeNull())
     expect(callsTo(client, "boards.fields")).toEqual([{ board: { kind: "tendy", tendy: MOSS }, tool: "pr.merge" }])
-    fireEvent.change(region(PLAN).querySelector("select")!, { target: { value: "rebase" } })
+    fireEvent.change(headed("Plan").querySelector("select")!, { target: { value: "rebase" } })
     await act(async () => fireEvent.click(planButton("Merge")))
     await waitFor(() => expect(callsTo(client, "boards.press")).toEqual([{ board: { kind: "tendy", tendy: MOSS }, region: PLAN, at: 1, label: "Merge", tool: "pr.merge", input: { pr: 42, method: "rebase" } }]))
   })
@@ -2764,7 +2770,7 @@ describe("a press on a garden's board reaches the daemon through the page", () =
     mountedIn(MOSS, { stream: [pressing()], script: { ...pressScript, "boards.press": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "pr 42 is closed" } }) } })
     await waitFor(() => planButton("Ping"))
     await act(async () => fireEvent.click(planButton("Ping")))
-    await waitFor(() => expect(region(PLAN).querySelector("[data-press-refused]")?.textContent).toBe("pr 42 is closed"))
+    await waitFor(() => expect(headed("Plan").querySelector("[data-press-refused]")?.textContent).toBe("pr 42 is closed"))
   })
 
   test("the repository line's way back writes the garden's own repository as settings.write, and a refusal is told on the line", async () => {
@@ -2780,7 +2786,7 @@ describe("a press on a garden's board reaches the daemon through the page", () =
   test("the repository line's Change browses the garden's own machine as folders.list", async () => {
     const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "folders.list": () => answered({ at: "/Users/you", folders: ["code"], known: [] }) } })
     const line = await waitFor(() => document.querySelector("[data-repository-line]") as HTMLElement)
-    fireEvent.click(within(line).getByRole("button", { name: "Change" }))
+    fireEvent.click(within(line).getByRole("button", { name: /^Change/ }))
     await waitFor(() => body().getByRole("option", { name: "code" }))
     expect(callsTo(client, "folders.list")[0]).toEqual({ on: { kind: "garden", garden: MOSS }, at: "/Users/you/code/shelf" })
   })
