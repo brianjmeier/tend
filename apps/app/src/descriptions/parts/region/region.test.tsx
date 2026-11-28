@@ -1,7 +1,7 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent } from "@testing-library/react"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
@@ -9,6 +9,8 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
+
+const FERN = TendyId.spelled("t-fern")
 
 test("Region draws one region of the garden in view as its board draws it: Needs you with its names and waiting calls", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Region("asks")])', fixture(), TendyId.spelled("t-reed"))
@@ -22,6 +24,27 @@ test("Region shows each change proposed to it, and Drop sends the drop", () => {
   expect(proposal.textContent).toContain("removes this")
   fireEvent.click(view.getByRole("button", { name: "Drop" }))
   expect(seen.acts).toEqual([{ kind: "drop", tendy: TendyId.spelled("t-fern"), proposal: proposal.getAttribute("data-proposal")! }])
+})
+
+test("Region's Keep and Drop each carry a glyph: Keep settles the change in place and sends nothing, and Drop sends the drop with the Tendy and the change", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
+  const proposal = view.container.querySelector("[data-proposal]") as HTMLElement
+  const keep = within(proposal).getByRole("button", { name: "Keep" })
+  expect([keep, within(proposal).getByRole("button", { name: "Drop" })].every((press) => press.querySelector("svg") !== null)).toBe(true)
+  fireEvent.click(keep)
+  expect([within(proposal).queryByRole("button", { name: "Keep" }), proposal.textContent?.startsWith("Kept · Proposed by"), seen.acts]).toEqual([null, true, []])
+  fireEvent.click(within(proposal).getByRole("button", { name: "Drop" }))
+  expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: proposal.getAttribute("data-proposal")! }])
+})
+
+test("Region lists each change waiting on one region with its own Keep and Drop, and a Drop sends only its own", () => {
+  const given = fixture()
+  const twice: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [...one.board.proposals, { ...one.board.proposals[0]!, id: "p-pairing-2" }] } } : one)) }
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', twice, FERN)
+  const proposals = [...view.container.querySelectorAll("[data-proposal]")]
+  expect([proposals.map((one) => one.getAttribute("data-proposal")), view.getAllByRole("button", { name: "Keep" }).length]).toEqual([["p-pairing-1", "p-pairing-2"], 2])
+  fireEvent.click(within(proposals[1] as HTMLElement).getByRole("button", { name: "Drop" }))
+  expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-2" }])
 })
 
 test("Region of a region the garden lacks draws one plain line", () => {

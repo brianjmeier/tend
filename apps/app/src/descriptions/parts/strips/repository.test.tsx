@@ -82,6 +82,12 @@ describe("Strips' repository presses", () => {
     expect(values(written)).toEqual([[FERN, "repository", "git@github.com:you/shelf.git"]])
   })
 
+  test("from a garden above, Change writes this garden's own, even the same repository", async () => {
+    const { view, written } = drawn(FERN, [DONE], [])
+    await typed(view, `${ME}/code/shelf`, "shelf")
+    expect(values(written)).toEqual([[FERN, "repository", `${ME}/code/shelf`]])
+  })
+
   test("a write the daemon refuses is shown on the line in the daemon's words", async () => {
     const why = '"the shelf" is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from'
     const { view } = drawn(FERN, [{ kind: "refused", why }], [])
