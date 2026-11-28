@@ -222,6 +222,11 @@ const shownOn = (first: FirstSection, client: Client, updates: UpdatesPort | nul
     ),
   )
 
+const CHOICES = 'button, [role="radio"], [role="tab"], [role="switch"], input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea'
+
+const shortOnAPhone = (page: HTMLElement): readonly string[] =>
+  [...page.querySelectorAll<HTMLElement>(CHOICES)].filter((one) => !one.className.split(/\s+/).includes("touch:min-h-11")).map((one) => `${one.tagName.toLowerCase()} ${one.getAttribute("role") ?? ""} ${one.getAttribute("aria-label") ?? one.textContent ?? ""}`.trim())
+
 const openTab = (): string => document.querySelector('[role="tablist"][aria-label="Settings"] [role="tab"][aria-selected="true"]')?.textContent ?? ""
 
 const pickedGarden = (): string => document.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? ""
@@ -1202,6 +1207,13 @@ describe("a list", () => {
     await waitFor(() => expect(seen(SHAPES.id).map(([title]) => title)).toEqual(["wide"]))
     expect([entry(SHAPES.id) === null, within(row(SHAPES.id)).queryByRole("alert") === null]).toEqual([true, true])
     expect(sent(shown, before)).toEqual([[{ name: "wide", shape: { columns: 3 } }]])
+  })
+
+  test("on a phone every press and choice of a Safety rule being added, and the Settings tabs, are as tall as the foot's presses", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await openHome(shown.client)
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
+    expect(shortOnAPhone(document.querySelector<HTMLElement>("[data-settings]")!)).toEqual([])
   })
 
   test("a whole new item the daemon refuses is said under the item, which stays open with what was chosen; a later good save closes it and clears the words", async () => {

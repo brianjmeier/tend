@@ -104,6 +104,12 @@ const lookedAt = async (folder: HTMLElement, plugin: string) => {
 const callsOf = (client: ReturnType<typeof daemonWith>, name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
 
 describe("installing a plugin from this machine's settings", () => {
+  test("on a phone the plugin field and its press are as tall as the foot's presses", async () => {
+    const folder = await opened(daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "done", done: {} }), yours: LOADED }))
+    const touchHeight = (one: HTMLElement): boolean => one.className.split(/\s+/).includes("touch:min-h-11")
+    expect([within(folder).getByRole("textbox", { name: PLUGIN_LABEL }), within(folder).getByRole("button", { name: "Look at it" })].map(touchHeight)).toEqual([true, true])
+  })
+
   test("looking shows what the plugin places before anything is written, and the press installs exactly what was shown", async () => {
     const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "done", done: { installed: { name: "Lamps", version: "1.0.0", files: SHEET.files } } }), yours: LOADED })
     const folder = await opened(client)
