@@ -1,5 +1,5 @@
 ID: PLUG-05
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [Sharing toolkits as plugins](../plan.md)
 **Ref**: `backlog/toolkit-plugins/plan.md`.
 
 ## Comments
+
+2026-11-28: built on `brian/night-plug`. `packages/protocol/src/plugins.ts` decodes `plugin.json` (name, version, writtenFor, toolkits, roles) and `plugins.lock` (plugins: name, version, source git{address, revision, folder} or folder{path}, toolkits, roles, files, sha256), each in one place, refused in words when malformed. The Reviewers copy in the person's folder was not touched; its line is in `night-plug-REPORT.md`. How the sha256 is computed is left to PLUG-04.

@@ -1,5 +1,5 @@
 ID: PLUG-02
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [Sharing toolkits as plugins](../plan.md)
 **Ref**: `KIT_VERSION` is the precedent; `backlog/toolkit-plugins/map.md`.
 
 ## Comments
+
+2026-11-28: built on `brian/night-plug`. `SDK_INTERFACE` (1) in `packages/tend/src/version.ts`, exported by the SDK; an entry says what it was written for as `export const writtenFor = 1` beside its default export; one written for a newer number, or naming something that is no whole number from 1, is refused by name and the rest serve (`apps/daemon/src/registry/index.ts`). No check yet forces the number up when the interface changes.

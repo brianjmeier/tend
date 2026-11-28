@@ -1,5 +1,5 @@
 ID: PLUG-03
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [Sharing toolkits as plugins](../plan.md)
 **Ref**: `apps/daemon/src/registry/index.ts`.
 
 ## Comments
+
+2026-11-28: built on `brian/night-plug`. `loadRegistry` takes the entries that served before; when two of yours share an id and exactly one of them served, it keeps serving and the newcomer is refused "has the id X, as <the one there> does, which serves already". When neither served (a fresh start) both are still refused, as PLUG-01 left it. Proved in `apps/daemon/src/loader/index.test.ts`.
