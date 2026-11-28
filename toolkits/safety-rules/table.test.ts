@@ -125,7 +125,7 @@ describe("real command lines and what the rules say of each", () => {
   })
   for (const [line, expected] of ROWS) {
     test(`${JSON.stringify(line)} is ${expected}`, () => {
-      expect(ruled(ruleOn(command(line), { rules: RULES, narrow: null, home: HOME, decisions: [] }))).toBe(expected)
+      expect(ruled(ruleOn(command(line), { rules: [RULES], narrow: null, home: HOME, decisions: [] }))).toBe(expected)
     })
   }
 })

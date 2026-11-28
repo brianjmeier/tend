@@ -103,7 +103,7 @@ describe("the window's credential is never a Tendy's to read", () => {
     })
     const g = garden({ toolkits: [safetyRulesToolkit, reader], roles: [defineRole({ id: "builder", tools: ["reader.read"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })] })
     g.world.env.set("HOME", HOME)
-    g.choose("safety-rules.rules", { tend: { tend: { allow: ["reader.read *"] } } })
+    g.choose("safety-rules.rules", [{ tend: { tend: { allow: ["reader.read *"] } } }])
     g.choose("safety-rules.decisions", [{ says: "read anything you need", grants: { kind: "allow", on: "tool", pattern: "reader.read *" }, role: null, until: "2099-01-01T00:00:00.000Z" }])
     const tend = g.wear("builder")
     const answers: Answer[] = [await tend.call("reader.read", { path: `${APP}/credentials/app` }), await tend.call("reader.read", { path: `${APP}/state/notes` })]

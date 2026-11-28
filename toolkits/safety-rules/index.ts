@@ -1,4 +1,4 @@
-import { defineToolkit, doneAll, json, list, nowAt, refused, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type Ruling, type Settle, type Tend } from "tend"
+import { defineToolkit, doneAll, json, list, nowAt, refused, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
 
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
@@ -12,7 +12,7 @@ const RULES = "safety-rules.rules"
 const OWN_RULES = ".pi/permissions.json"
 const DECISIONS = "safety-rules.decisions"
 
-type Loaded = { readonly kind: "loaded"; readonly rules: Rules; readonly narrow: Rules | null; readonly home: string } | { readonly kind: "refused"; readonly why: string }
+type Loaded = { readonly kind: "loaded"; readonly rules: readonly Rules[]; readonly narrow: Rules | null; readonly home: string } | { readonly kind: "refused"; readonly why: string }
 
 type Bytes = { readonly kind: "text"; readonly text: string } | { readonly kind: "missing" } | { readonly kind: "failed"; readonly why: string }
 
@@ -43,8 +43,6 @@ const ownRules = async (tend: Tend, cwd: string | null): Promise<Rules | null | 
   return file === null ? null : narrowing(file)
 }
 
-const NO_TIERS = { allow: [], deny: [], check: [], denyAbsolute: [] }
-
 const ALLOWS_OR_REFUSES = { path: ["grants", "kind"], is: ["allow", "refuse"] }
 
 const DECISIONS_LIST: ListControl = {
@@ -63,7 +61,42 @@ const DECISIONS_LIST: ListControl = {
   ],
 }
 
-const NO_RULES = { bash: NO_TIERS, tend: { edit: NO_TIERS, read: NO_TIERS, mcp: NO_TIERS, web: NO_TIERS, other: NO_TIERS, tend: NO_TIERS } }
+const TIER_OPTIONS = [
+  { value: "allow", words: "Allow" },
+  { value: "deny", words: "Refuse, unless a more exact rule allows" },
+  { value: "check", words: "Ask the reviewer" },
+  { value: "denyAbsolute", words: "Always refuse" },
+]
+
+const RULES_LIST: ListControl = {
+  kind: "list",
+  titledBy: "pattern",
+  shows: [["kind"], ["tier"]],
+  starts: { kind: "command", tier: "allow", pattern: "" },
+  fields: [
+    { path: ["kind"], label: "Calls", control: { kind: "select", options: ON_OPTIONS }, when: null },
+    { path: ["tier"], label: "Then", control: { kind: "select", options: TIER_OPTIONS }, when: null },
+    { path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null },
+  ],
+}
+
+const layersOf = (items: readonly ListItem[]): readonly (readonly Json[])[] =>
+  items
+    .reduce<{ readonly from: string; readonly values: readonly Json[] }[]>((layers, item) => {
+      const from = JSON.stringify(item.from)
+      const last = layers.at(-1)
+      if (last !== undefined && last.from === from) return [...layers.slice(0, -1), { from, values: [...last.values, item.value] }]
+      return [...layers, { from, values: [item.value] }]
+    }, [])
+    .map((layer) => layer.values)
+    .reverse()
+
+const decodedLayers = (layers: readonly (readonly Json[])[]): readonly Rules[] | string =>
+  layers.reduce<readonly Rules[] | string>((decoded, layer) => {
+    if (typeof decoded === "string") return decoded
+    const rules = decodeRules([...layer])
+    return typeof rules === "string" ? rules : [...decoded, rules]
+  }, [])
 
 const homeOf = (tend: Tend): string | null => {
   const home = tend.world.env.var("HOME")
@@ -71,9 +104,7 @@ const homeOf = (tend: Tend): string | null => {
 }
 
 const load = async (tend: Tend, cwd: string | null): Promise<Loaded> => {
-  const chosen = tend.setting(RULES, json)
-  if (chosen.kind === "refused") return { kind: "refused", why: chosen.refusal.why }
-  const rules = decodeRules(chosen.value)
+  const rules = decodedLayers(layersOf(tend.items(RULES)))
   if (typeof rules === "string") return { kind: "refused", why: `${RULES} is not rules (${rules}), so Safety judges nothing: choose it again in settings` }
   const home = homeOf(tend)
   if (home === null) return { kind: "refused", why: "Safety needs HOME to expand ~/ in its rules." }
@@ -132,7 +163,7 @@ export default defineToolkit({
   id: "safety-rules",
   name: "Safety rules",
   settings: [
-    { id: RULES, label: "The rules Safety judges every call by", default: NO_RULES, control: { kind: "json" }, refuses: rulesRefusal },
+    { id: RULES, label: "The rules Safety judges every call by", default: [], control: RULES_LIST, refuses: rulesRefusal },
     { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: DECISIONS_LIST, refuses: decisionsRefusal },
   ],
   secrets: [],

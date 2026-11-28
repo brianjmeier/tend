@@ -524,6 +524,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return listed.result === null ? done("none", `${listed.name} has left no result`) : done("result", listed.result as unknown as Json)
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
+    items: (garden, id) => settings.items(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null, ABOUT_NOTHING),
     told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND))),
     ask: (by, ask) => asks.raise(by, ask),

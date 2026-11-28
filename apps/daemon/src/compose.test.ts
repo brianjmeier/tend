@@ -7429,7 +7429,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const daemon = await openLoop(code, await scratch(), clock, github)
     await ownFolderLoaded(daemon, clock)
     const home = await homeOf(daemon)
-    for (const [id, value] of [["gate.safety", safety], ["repository", SHELF], ["safety-rules.rules", {}], ["roles.carry", [{ role: "builder", toolkit: "review-loop" }]]] as const) {
+    for (const [id, value] of [["gate.safety", safety], ["repository", SHELF], ["safety-rules.rules", []], ["roles.carry", [{ role: "builder", toolkit: "review-loop" }]]] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
       if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
     }
@@ -8545,7 +8545,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
 })
 
 describe("what Safety learned from the person is settings on gardens", () => {
-  const PEERS_ALLOWED = { tend: { tend: { allow: ["garden.peers*"] } } }
+  const PEERS_ALLOWED = [{ kind: "tool", tier: "allow", pattern: "garden.peers*" }]
   const peersRow = (tier: string, pattern: string): Json => ({ kind: "tool", tier, pattern })
   const UNTIL = "2099-01-01T00:00:00.000Z"
   const refusing = (says: string): Json => ({ says, grants: { kind: "refuse", on: "tool", pattern: "garden.peers*" }, role: null, until: UNTIL })

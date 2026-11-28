@@ -317,6 +317,11 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       const read = settings.read(garden, id)
       return chosen.has(id) ? { chosen: chosen.get(id) ?? null, default: read?.default ?? null } : read
     },
+    items: (garden, id) => {
+      const own = chosen.get(id)
+      if (own === undefined) return settings.items(garden, id)
+      return Array.isArray(own) ? own.map((value) => ({ value, from: { kind: "chosen", at: garden } as const })) : []
+    },
     mail: (from, to, body) => send(from, to, body, null),
     told: (tendy) => roster.told(tendy),
     ask: (by, ask) => asks.raise(by, ask),

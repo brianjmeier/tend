@@ -121,7 +121,7 @@ export const chosenHere = (doc: Pick<Doc, "part">, id: SettingId): Json | null =
 const givenIn = (value: Json | null): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [])
 
 
-const itemsOf = (value: Json, from: From): readonly ListItem[] => (Array.isArray(value) ? value.map((item: Json) => ({ value: item, from })) : [])
+const itemsOf = (value: Json, from: From): readonly ListItem[] => (Array.isArray(value) ? value.map((item: Json) => ({ value: item, from })) : [{ value, from }])
 
 const without = (choices: Choices, id: string): Choices => Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id))
 

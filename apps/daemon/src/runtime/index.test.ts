@@ -69,6 +69,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     endedBy: () => null,
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: () => null,
+    items: () => [],
     mail: async (from, to) => done("mailed", { from: from.kind, to }),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),
     ask: async () => refused("unreachable", "no asks in this test"),

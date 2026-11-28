@@ -109,7 +109,7 @@ const ran = async (root: string): Promise<Seen> => {
   const started: Running[] = [first]
   try {
     const home = (await linesOf(first)).find((tendy) => tendy.parent === null)!.id
-    await first.rpc("settings.write", { tendy: home, id: "safety-rules.rules", path: [], value: rules })
+    await first.rpc("settings.write", { tendy: home, id: "safety-rules.rules", path: [], value: [rules] })
     await first.rpc("settings.write", { tendy: home, id: "repository", path: [], value: remote })
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "keep the shelf", machine: "local", route: null })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")

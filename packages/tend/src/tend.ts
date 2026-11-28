@@ -16,6 +16,7 @@ import {
   type Described,
   type IdKind,
   type Json,
+  type ListItem,
   type PageBody,
   type Refusal,
   type Region,
@@ -116,6 +117,7 @@ export type Tend = {
   board(tendy: TendyId): BoardRead
   code(): Promise<CodeHere>
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>
+  items(id: string): readonly ListItem[]
   listen(listener: ListenerText): Promise<Answer>
   unlisten(id: string): Promise<Answer>
   listeners(): readonly ListenerSource[]
@@ -169,6 +171,7 @@ export type Host = {
   give(tend: Tend, path: string, label: string | null): Promise<Answer>
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>
   setting(tend: Tend, id: SettingId): SettingValue | null
+  items(tend: Tend, id: SettingId): readonly ListItem[]
   roster(tend: Tend): Roster
   covered(tend: Tend): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
@@ -376,6 +379,7 @@ export const openTend = (opening: Opening): Opened => {
       if (value === null) throw new Error(`nothing declares the setting ${id}`)
       return settingRead(setting, value, as)
     },
+    items: (id) => host.items(tend, SettingId.spelled(id)),
     listen: (listener) => notThePerson(PERSON_LISTENS_TO_NOTHING, () => listening(listener)),
     unlisten: (id) => notThePerson(PERSON_LISTENS_TO_NOTHING, () => spelled(ListenerId, id, (listener) => host.unlisten(tend, listener))),
     listeners: () => host.listeners(tend),

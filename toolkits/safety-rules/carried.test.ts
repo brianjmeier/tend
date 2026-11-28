@@ -11,7 +11,7 @@ const decision = (says: string, grants: Grants, role: string | null): Decision =
 const NO_RULES = commands([], [], [], [])
 
 const rule = (line: string, rules: Rules, decisions: readonly Decision[], caller = callerIn("t-lead", "builder", "t-7")): Answered =>
-  ruleOn(command(line, "/work/tend", caller), { rules, narrow: null, home: HOME, decisions })
+  ruleOn(command(line, "/work/tend", caller), { rules: [rules], narrow: null, home: HOME, decisions })
 
 const READ_ONLY_GIT = decision("read-only git for Builders", { kind: "readOnlyGit" }, "builder")
 
@@ -149,7 +149,7 @@ test("R-625: no pattern vouches for a write to git's own files, however the shel
   }
   expect(rule("cp x .git/config", writes, [])).toEqual({ kind: "review", reason: GIT_FILES })
   const edit = ruleOn(programCall("edit", "/work/tend/.git/hooks/post-index-change"), {
-    rules: { ...NO_RULES, program: { ...NO_RULES.program, edit: { allow: ["{cwd}/*"], deny: [], check: [], denyAbsolute: [] } } },
+    rules: [{ ...NO_RULES, program: { ...NO_RULES.program, edit: { allow: ["{cwd}/*"], deny: [], check: [], denyAbsolute: [] } } }],
     narrow: null,
     home: HOME,
     decisions: [],
@@ -160,10 +160,10 @@ test("R-625: no pattern vouches for a write to git's own files, however the shel
 test("R-615: a program's own subagents are refused and pointed at delegate, whatever a rule or decision allows", () => {
   const allowEverything = decision("anything goes", { kind: "allow", on: "other", pattern: "*" }, null)
   for (const tool of ["Agent", "Task", "subagent"]) {
-    const answer = ruleOn(programCall("other", `${tool} {}`, tool), { rules: NO_RULES, narrow: null, home: HOME, decisions: [allowEverything] })
+    const answer = ruleOn(programCall("other", `${tool} {}`, tool), { rules: [NO_RULES], narrow: null, home: HOME, decisions: [allowEverything] })
     expect(answer).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: DELEGATE } })
   }
   expect(DELEGATE).toContain("delegate")
-  const todo = ruleOn(programCall("other", "TodoWrite {}", "TodoWrite"), { rules: NO_RULES, narrow: null, home: HOME, decisions: [allowEverything] })
+  const todo = ruleOn(programCall("other", "TodoWrite {}", "TodoWrite"), { rules: [NO_RULES], narrow: null, home: HOME, decisions: [allowEverything] })
   expect(todo.kind).toBe("ruled")
 })

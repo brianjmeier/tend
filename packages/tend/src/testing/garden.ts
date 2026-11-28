@@ -40,6 +40,7 @@ import {
   type Hand,
   type HeldPage,
   type Json,
+  type ListItem,
   type Letter,
   type Maker,
   type PageBody,
@@ -920,6 +921,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const own = chosen.get(setting) ?? null
       if (own === null || declared.control.kind !== "list" || !Array.isArray(own) || !Array.isArray(declared.default)) return { chosen: own, default: declared.default }
       return { chosen: [...own, ...declared.default], default: declared.default }
+    },
+    items: (_tend, setting) => {
+      const declared = settings.get(setting)
+      const own = chosen.get(setting) ?? []
+      const fallen = declared === undefined || !Array.isArray(declared.default) ? [] : declared.default
+      const items = (values: Json, from: ListItem["from"]): readonly ListItem[] => (Array.isArray(values) ? values.map((value) => ({ value, from })) : [])
+      return [...items(own, { kind: "chosen", at: HOME }), ...items(fallen, { kind: "default" })]
     },
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
     covered: (tend) => coveredFor(roster.roster(), tend.caller),

@@ -45,7 +45,7 @@ const planted = (): Planted => {
 const homed = (g: Garden): void => g.world.env.set("HOME", "/Users/person")
 
 const ruled = async (g: Garden, tend: Tend, rules: Json): Promise<void> => {
-  g.choose("safety-rules.rules", rules)
+  g.choose("safety-rules.rules", [rules])
   homed(g)
 }
 
@@ -205,7 +205,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
 
   test("with no HOME, Safety cannot tell where Tend's data folder is: every call a Tendy makes is refused in words naming HOME, a read and one left to a reviewer too, and no reviewer starts", async () => {
     const { g, tend, id } = planted()
-    g.choose("safety-rules.rules", LEFT_OPEN)
+    g.choose("safety-rules.rules", [LEFT_OPEN])
     const answers = [await tend.call(VIEW, {}), await tend.call("tendy.result", { of: id }), await tend.call("pr.requestReview", { reviewers: ["someone"] })]
     expect([answers.map(whyOf), g.record().starts.length]).toEqual([[VIEW, "tendy.result", "pr.requestReview"].map((call) => `safety-rules refused ${call}: ${NEEDS_HOME}`), 0])
   })

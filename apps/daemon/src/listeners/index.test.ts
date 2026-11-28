@@ -208,6 +208,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     endedBy: () => null,
     resultOf: async () => refused("unreachable", "no result is read on the listeners bench"),
     setting: () => null,
+    items: () => [],
     mail: async (_from, to) => done("mailed", to),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),
     ask: async () => done("asked", null),

@@ -13,7 +13,7 @@ const decision = (says: string, grants: Grants, role: string | null, until: stri
 const allowMake = (role: string | null): Decision => decision("make is fine", { kind: "allow", on: "command", pattern: "make *" }, role)
 
 const rule = (line: string, decisions: readonly Decision[], caller = callerIn("t-lead", "builder", "t-7"), at: string = AT): Answered =>
-  ruleOn(command(line, "/work/tend", caller, at), { rules: commands(["ls*"], ["make deploy*"], [], ["make nuke*"]), narrow: null, home: HOME, decisions })
+  ruleOn(command(line, "/work/tend", caller, at), { rules: [commands(["ls*"], ["make deploy*"], [], ["make nuke*"])], narrow: null, home: HOME, decisions })
 
 const allowed = (reason: string): Answered => ({ kind: "ruled", ruling: { kind: "allow", reason, words: null } })
 

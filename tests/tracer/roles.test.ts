@@ -113,7 +113,7 @@ const ran = async (root: string): Promise<Seen> => {
     const listedSettings = (await rpc("settings.list", app, {})).body as readonly ListedSetting[]
     const unsetSaid = await turn("run `touch before-rules`")
     const rules = { bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["garden.start *", "push.push *", "pr.view *"] } } }
-    const written = await rpc("settings.write", app, { tendy: home.id, id: "safety-rules.rules", path: [], value: rules })
+    const written = await rpc("settings.write", app, { tendy: home.id, id: "safety-rules.rules", path: [], value: [rules] })
     await turn("run `touch allowed`")
     const unmatchedSaid = await turn("run `touch unmatched`")
     const before = await agentRows()

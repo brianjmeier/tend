@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import type { Json } from "tend"
 
 import { command, commands, CWD, HOME, programCall, rulesOf, toolCall } from "./calls"
-import { classify, decodeRules, GIT_FILES, narrowing, UNMATCHED, UNREAD, UNVOUCHED, type Classified, type Rules } from "./rules"
+import { classify, decodeRules, ruleOn, GIT_FILES, narrowing, UNMATCHED, UNREAD, UNVOUCHED, type Classified, type Rules } from "./rules"
 
 const said = (tier: Classified["tier"], reason: string): Classified => ({ tier, reason })
 
@@ -316,4 +316,19 @@ test("a row that is not a rule is refused, naming which row and what is wrong wi
   expect(decodeRules([{ kind: "command", tier: "allow", pattern: " " }])).toBe("rule 1 needs a pattern")
   expect(decodeRules([{ kind: "command", tier: "allow", pattern: "ls", bash: {} }])).toBe('rule 1 takes kind, tier and pattern, not "bash"')
   expect(decodeRules(["hg *"])).toBe("rule 1 is not an object")
+})
+
+test("a garden's rows add to Home's: they judge what Home's leave open and tighten what Home's allow, and never loosen what Home's refuse or send to the reviewer", () => {
+  const home = rulesOf([{ kind: "command", tier: "deny", pattern: "rm *" }, { kind: "command", tier: "check", pattern: "hg push*" }, { kind: "command", tier: "allow", pattern: "ls*" }])
+  const garden = rulesOf([{ kind: "command", tier: "allow", pattern: "rm -r build" }, { kind: "command", tier: "allow", pattern: "hg push origin main" }, { kind: "command", tier: "deny", pattern: "ls -R*" }, { kind: "command", tier: "allow", pattern: "make*" }])
+  const ruled = (line: string, layers: readonly Rules[]) => ruleOn(command(line), { rules: layers, narrow: null, home: HOME, decisions: [] })
+  const lines = ["rm -r build", "hg push origin main", "ls -R /", "ls", "make test"]
+  expect(lines.map((line) => ruled(line, [home, garden]))).toEqual([
+    { kind: "ruled", ruling: { kind: "refuse", reason: "Matched rm *" } },
+    { kind: "review", reason: "Matched hg push*" },
+    { kind: "ruled", ruling: { kind: "refuse", reason: "Matched ls -R*" } },
+    { kind: "ruled", ruling: { kind: "allow", reason: "Matched ls*", words: null } },
+    { kind: "ruled", ruling: { kind: "allow", reason: "Matched make*", words: null } },
+  ])
+  expect(ruled("rm -r build", [rulesOf([{ kind: "command", tier: "deny", pattern: "rm *" }, { kind: "command", tier: "allow", pattern: "rm -r build" }])])).toEqual({ kind: "ruled", ruling: { kind: "allow", reason: "Matched rm -r build", words: null } })
 })

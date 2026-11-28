@@ -342,6 +342,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     endedBy: (tendy) => c.endedBy(tendy),
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
+    items: () => [],
     mail: async (from, to, body) => {
       mailed.push(`${handWords(from)} mailed ${to}: ${body}`)
       return done("mailed", to)

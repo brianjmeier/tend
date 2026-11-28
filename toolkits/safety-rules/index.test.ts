@@ -20,7 +20,7 @@ const write = (tend: Tend, path: string, value: Json | string): Promise<void> =>
   tend.world.files.writeAtomic(path, new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value)))
 
 const ready = (g: Garden, tend: Tend, rules: Json): void => {
-  g.choose("safety-rules.rules", rules)
+  g.choose("safety-rules.rules", [rules])
   homed(g, HOME)
 }
 
@@ -144,16 +144,21 @@ test("classify judges a command by the shared rules, the repository's own, and t
   expect(await classify("git log -1", "/repo")).toEqual(doneAll({ answer: "allow", reason: `Decision "${READ_ONLY_GIT.says}": read-only git` }))
 })
 
-test("the rules accept what the rules decoder reads, and refuse in its words what it does not", () => {
+test("the rules accept what the rules decoder reads, rows and the object they were once kept as, and refuse in its words what it does not", () => {
   const { refuses } = declaredAs("safety-rules.rules")
-  expect([refuses(declaredAs("safety-rules.rules").default), refuses({ bash: { allow: ["ls"] } }), refuses({})]).toEqual([null, null, null])
-  expect([refuses({ bash: { allow: "ls" } }), refuses(["ls"]), refuses({ tend: { files: {} } })]).toEqual(["bash.allow must be a list of patterns", "The rules must be a JSON object.", 'tend names no kind "files"'])
+  expect([refuses(declaredAs("safety-rules.rules").default), refuses([{ kind: "command", tier: "allow", pattern: "ls" }]), refuses([{ bash: { allow: ["ls"] } }])]).toEqual([null, null, null])
+  expect([refuses([{ bash: { allow: "ls" } }]), refuses(["ls"]), refuses([{ kind: "files", tier: "allow", pattern: "ls" }])]).toEqual(["bash.allow must be a list of patterns", "rule 1 is not an object", "rule 1's kind is none of command, tool, edit, read, mcp, web, other"])
 })
 
-test("the rules are a JSON setting whose default has every tier empty", () => {
-  const declared = safetyRulesToolkit.settings.find((setting) => String(setting.id) === "safety-rules.rules")
-  const none = { allow: [], deny: [], check: [], denyAbsolute: [] }
-  expect([declared?.control, declared?.default]).toEqual([{ kind: "json" }, { bash: none, tend: { edit: none, read: none, mcp: none, web: none, other: none, tend: none } }])
+test("the rules are a list of rows, each the calls it covers, what then happens and a pattern, titled by its pattern and empty until chosen", () => {
+  const { control, default: fallen } = declaredAs("safety-rules.rules")
+  const fields = control.kind === "list" ? control.fields : []
+  expect([fallen, control.kind === "list" ? [control.titledBy, control.shows, control.starts] : null]).toEqual([[], ["pattern", [["kind"], ["tier"]], { kind: "command", tier: "allow", pattern: "" }]])
+  expect(fields.map((field) => [field.path.join("."), field.label, field.control.kind])).toEqual([
+    ["kind", "Calls", "select"],
+    ["tier", "Then", "select"],
+    ["pattern", "Pattern", "text"],
+  ])
   expect(safetyRulesToolkit.settings.map((setting) => String(setting.id))).toEqual(["safety-rules.rules", "safety-rules.decisions"])
 })
 
@@ -164,10 +169,10 @@ test("with nothing chosen the empty rules allow and deny nothing, so a command g
   expect(fieldOf(await classified(), "reason")).toBe("Safety needs HOME to expand ~/ in its rules.")
   homed(g, HOME)
   expect(await classified()).toEqual(doneAll({ answer: "review", reason: "No allow, deny or check rule matched." }))
-  g.choose("safety-rules.rules", { bash: { allow: "ls" } })
+  g.choose("safety-rules.rules", [{ bash: { allow: "ls" } }])
   expect(await classified()).toEqual(doneAll({ answer: "refuse", reason: "safety-rules.rules is not rules (bash.allow must be a list of patterns), so Safety judges nothing: choose it again in settings" }))
   g.choose("safety-rules.rules", ["ls"])
-  expect(fieldOf(await classified(), "reason")).toBe("safety-rules.rules is not rules (The rules must be a JSON object.), so Safety judges nothing: choose it again in settings")
+  expect(fieldOf(await classified(), "reason")).toBe("safety-rules.rules is not rules (rule 1 is not an object), so Safety judges nothing: choose it again in settings")
 })
 
 test("the Safety tool's rule answers a gated call with safetyRules.rule, over the decisions chosen for the caller's garden", async () => {
