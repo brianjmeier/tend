@@ -424,7 +424,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const held = holding(() => code, carriedOver, (entry) => handedTo(entry.id))
   const made = new Map<TendyId, readonly string[]>()
   const missed = new Map<TendyId, readonly Missed[]>()
-  const openKeyed = (tendy: TendyId, key: string): Ask | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id))
+  const ownAsks = new Set<AskId>()
+  const openKeyed = (tendy: TendyId, key: string): Ask | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id) && ownAsks.has(one.id))
   const raiseAs = (tendy: TendyId, trouble: Trouble): Answer => {
     const id = `ask-${mint()}` as AskId
     openAsks.set(id, { kind: "tendy", tendy })
@@ -791,6 +792,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (same !== undefined && ask.key !== null) return refused("invalid", REVISE_THE_ASK(ask.key, same.id))
       const id = `ask-${mint()}` as AskId
       openAsks.set(id, who)
+      ownAsks.add(id)
       kept.asks.push({ ...ask, id, from: who.tendy, raisedAt: at(), version: 1, changes: [] })
       return queued("the person to answer", { kind: "asks", asks: [id] })
     },
