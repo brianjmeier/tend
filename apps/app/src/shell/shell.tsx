@@ -92,9 +92,7 @@ type PanelProps = ShellProps & {
 
 const PAGE_PADDING = "px-6 py-5 @max-[560px]/shell:px-4"
 
-const SHIPPED_FILLS = "[&_div:has([data-page-header])]:h-full"
-
-const SETTINGS_FILLS = "[&_div:has([data-settings])]:h-full"
+const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
 
 const GARDEN_SIDES = "px-8 @max-[560px]/shell:px-3.5"
 
@@ -130,7 +128,7 @@ function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presse
   const key = tabKey(shownTab)
   if (shownTab.kind === "settings") {
     return (
-      <div role="tabpanel" aria-label="Settings" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SETTINGS_FILLS)}>
+      <div role="tabpanel" aria-label="Settings" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SHIPPED_FILLS)}>
         {settings}
       </div>
     )
