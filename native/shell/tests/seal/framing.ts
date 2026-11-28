@@ -30,7 +30,7 @@ import { scriptedFraming, windowNonce } from "../../../../apps/app/src/descripti
 import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { AskId, ProgramName as Program, RoleId, TendyId, type LiveLine, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { AskId, ProgramName as Program, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
@@ -349,6 +349,8 @@ const measureKit = async () => {
   return { samples: drawn.length, controls, problems, cut: [...cut, ...(await talksWhole())], tip: await tipWhole() }
 }
 
+const SAID_IN: Readonly<Record<Subject["kind"], string | null>> = { settings: "What can be set", archive: "What ended", health: "How each machine is", kit: "Every part of the kit", terminal: null, home: null, tendy: null }
+
 const PANE_OPENING = openingOf([{ kind: "settings" }, { kind: "kit" }], { kind: "kit" })
 
 function PanedShell() {
@@ -356,18 +358,10 @@ function PanedShell() {
   return createElement(GardenShell, {
     layout: "panes",
     held,
-    home: KIT_HERE,
-    boardOf: () => null,
-    describedOf: () => null,
+    drawnOf: (tab) => SAID_IN[tab.kind],
     whereOf: () => null,
     presses: PRESSES,
-    surfaces: { conversation: () => null },
-    settings: "What can be set",
-    archive: "What ended",
     ended: (_tendy, gone) => gone,
-    health: "How each machine is",
-    kit: "Every part of the kit",
-    terminal: () => null,
     onWindow: () => {},
     onNotice: () => {},
   })

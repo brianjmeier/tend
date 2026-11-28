@@ -2,16 +2,13 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { useOffered } from "../kit/offered"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
-import type { Board } from "../../../../packages/view/src/index"
 import type { Presses, Send as Acts } from "../descriptions/acts"
 import type { Layout } from "../screen/screen"
-import { GardenBoard, type Arranged, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"
 import type { MenuEntry } from "../kit/menu"
 import { EmptyState, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
-import { Surfacing, type Surfaces } from "../descriptions/room"
 import { dropWords, washRectOf } from "./drag-target"
 import { printedFor } from "./keys"
 import {
@@ -42,7 +39,6 @@ import {
 } from "./layout"
 import { TAB_ICON, type HeldTabs } from "./tabs"
 import { shownIn } from "./shown"
-import { withoutTree } from "./tree"
 import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
 import { GROUND_UNDER_HOME_BAR, SAFE_BOTTOM } from "../screen/ground"
 
@@ -58,18 +54,10 @@ export const NARROW_WORDS = "This pane is too narrow to split."
 export type ShellProps = {
   readonly layout: Layout
   readonly held: HeldTabs
-  readonly home: TendyId
-  readonly boardOf: (tab: Subject) => Board | null
-  readonly describedOf: (tab: Subject, listing: Listing) => ReactNode | null
+  readonly drawnOf: (tab: Subject, listing: Listing) => ReactNode | null
   readonly whereOf: (tab: Subject, listing: Listing) => ReactNode | null
   readonly presses: Presses
-  readonly surfaces: Surfaces
-  readonly settings: ReactNode
-  readonly archive: ReactNode
   readonly ended: (tendy: TendyId, gone: ReactNode) => ReactNode
-  readonly health: ReactNode
-  readonly kit: ReactNode
-  readonly terminal: (tendy: TendyId) => ReactNode
   readonly onWindow: (tab: Subject, from: PaneId) => void
   readonly onNotice: (words: string) => void
 }
@@ -78,21 +66,23 @@ type PaneProps = ShellProps & {
   readonly leaf: Leaf
   readonly many: boolean
   readonly focused: boolean
-  readonly seats: ReadonlyMap<string, Seat>
-  readonly onSeat: (key: string, seat: Seat) => void
   readonly drag: PaneDrag
 }
 
-type PanelProps = ShellProps & {
-  readonly shownTab: Subject
-  readonly arranged: Arranged
-  readonly seats: ReadonlyMap<string, Seat>
-  readonly onSeat: (key: string, seat: Seat) => void
-}
+type PanelProps = ShellProps & { readonly shownTab: Subject }
+
+type Placement = "screen" | "page" | "garden"
+
+const PLACEMENT: Readonly<Record<Subject["kind"], Placement>> = { settings: "screen", archive: "screen", health: "screen", kit: "page", terminal: "page", home: "garden", tendy: "garden" }
 
 const PAGE_PADDING = "px-6 py-5 @max-[560px]/shell:px-4"
 
 const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
+
+const PLACED: Readonly<Record<Exclude<Placement, "garden">, string>> = {
+  screen: cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SHIPPED_FILLS),
+  page: cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR),
+}
 
 const GARDEN_SIDES = "px-8 @max-[560px]/shell:px-3.5"
 
@@ -120,69 +110,26 @@ function Where({ where }: { readonly where: ReactNode | null }) {
   return <div className={cx("flex-none pt-7 @max-[560px]/shell:pt-[18px]", GARDEN_SIDES)}>{where}</div>
 }
 
-function Panel({ shownTab, arranged, held, boardOf, describedOf, whereOf, presses, surfaces, settings, archive, ended, health, kit, terminal, seats, onSeat }: PanelProps) {
+function Panel({ shownTab, held, drawnOf, whereOf, presses, ended }: PanelProps) {
   const listing = useListing()
   const { tabs } = held
   const offers = useOffered()
   const label = tabs.labelOf(shownTab)
-  const key = tabKey(shownTab)
-  if (shownTab.kind === "settings") {
-    return (
-      <div role="tabpanel" aria-label="Settings" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SHIPPED_FILLS)}>
-        {settings}
-      </div>
-    )
-  }
-  if (shownTab.kind === "archive") {
-    return (
-      <div role="tabpanel" aria-label="Archive" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SHIPPED_FILLS)}>
-        {archive}
-      </div>
-    )
-  }
-  if (shownTab.kind === "health") {
-    return (
-      <div role="tabpanel" aria-label="Health" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SHIPPED_FILLS)}>
-        {health}
-      </div>
-    )
-  }
-  if (shownTab.kind === "kit") {
-    return (
-      <div role="tabpanel" aria-label="The kit" className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
-        {kit}
-      </div>
-    )
-  }
-  if (shownTab.kind === "terminal") {
-    return (
-      <div role="tabpanel" aria-label={label} className={cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)}>
-        {terminal(shownTab.tendy)}
-      </div>
-    )
-  }
-  const described = describedOf(shownTab, listing)
-  if (described !== null)
+  const placement = PLACEMENT[shownTab.kind]
+  const drawn = drawnOf(shownTab, listing)
+  if (drawn !== null && placement === "garden")
     return (
       <div role="tabpanel" aria-label={label} data-described="" className="relative flex min-h-0 flex-1 flex-col">
         <Where where={whereOf(shownTab, listing)} />
-        <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto", GARDEN_BODY)}>{described}</div>
+        <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto", GARDEN_BODY)}>{drawn}</div>
       </div>
     )
-  const drawn = boardOf(shownTab)
-  if (drawn !== null) {
-    const board = tabs.workspace.tree === "hidden" && arranged === "grid" ? withoutTree(drawn) : drawn
+  if (drawn !== null && placement !== "garden")
     return (
-      <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
-        <Where where={whereOf(shownTab, listing)} />
-        <div className={cx("flex min-h-0 flex-1 flex-col", GARDEN_BODY)}>
-          <Surfacing.Provider value={surfaces}>
-            <GardenBoard key={key} board={board} presses={presses} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} arranged={arranged} />
-          </Surfacing.Provider>
-        </div>
+      <div role="tabpanel" aria-label={label} className={PLACED[placement]}>
+        {drawn}
       </div>
     )
-  }
   const gone =
     shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy) ? (
       <Gone label={label} archived={offers.readArchive} onAct={presses.send} />
@@ -271,7 +218,7 @@ function Pane(props: PaneProps) {
           </span>
         </div>
       ) : null}
-      <Panel {...props} shownTab={leaf.active} arranged="grid" />
+      <Panel {...props} shownTab={leaf.active} />
     </section>
   )
 }
@@ -378,23 +325,21 @@ const treeRowAt = (target: Element): TendyId | null => {
 
 export const SAFE_EDGES = `pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] ${SAFE_BOTTOM} pl-[env(safe-area-inset-left)]`
 
-type Seated = { readonly seats: ReadonlyMap<string, Seat>; readonly onSeat: (key: string, seat: Seat) => void }
-
-function OnePane(props: ShellProps & Seated & { readonly shown: Subject }) {
+function OnePane(props: ShellProps & { readonly shown: Subject }) {
   const { shown } = props
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink" data-layout="one">
-      <Panel {...props} shownTab={shown} arranged="list" />
+      <Panel {...props} shownTab={shown} />
     </div>
   )
 }
 
-function Beside(props: ShellProps & Seated & { readonly shown: Subject | null }) {
+function Beside(props: ShellProps & { readonly shown: Subject | null }) {
   const { shown } = props
   return (
     <div className="flex h-full min-h-0 flex-1 bg-paper text-ink" data-layout="beside">
       <div className="relative flex w-[380px] flex-none flex-col border-r border-line">
-        <Panel {...props} shownTab={HOME} arranged="list" />
+        <Panel {...props} shownTab={HOME} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         {shown === null ? (
@@ -402,7 +347,7 @@ function Beside(props: ShellProps & Seated & { readonly shown: Subject | null })
             <EmptyState icon="sprout">Open a Tendy from the list.</EmptyState>
           </div>
         ) : (
-          <Panel {...props} shownTab={shown} arranged="list" />
+          <Panel {...props} shownTab={shown} />
         )}
       </div>
     </div>
@@ -413,7 +358,6 @@ export function GardenShell(props: ShellProps) {
   const { held, onWindow, onNotice } = props
   const { workspace } = held.tabs
   const root = useRef<HTMLDivElement | null>(null)
-  const [seats, setSeats] = useState<ReadonlyMap<string, Seat>>(new Map())
   const focusedTab = focusedLeaf(workspace).active
   const [last, setLast] = useState<TendyId | null>(held.left)
   if (focusedTab.kind === "tendy" && focusedTab.tendy !== last) setLast(focusedTab.tendy)
@@ -451,17 +395,16 @@ export function GardenShell(props: ShellProps) {
   const all = leaves(workspace.panes)
   const wash = drag.target === null ? null : washRectOf(drag.target)
   const shown = shownIn(workspace, props.layout)
-  const seated = { seats, onSeat: (key: string, seat: Seat) => setSeats(new Map([...seats, [key, seat]])) }
   if (shown.kind === "one")
     return (
       <ListingKept current={lastIn}>
-        <OnePane {...props} {...seated} shown={shown.shown} />
+        <OnePane {...props} shown={shown.shown} />
       </ListingKept>
     )
   if (shown.kind === "beside")
     return (
       <ListingKept current={lastIn}>
-        <Beside {...props} {...seated} shown={shown.shown} />
+        <Beside {...props} shown={shown.shown} />
       </ListingKept>
     )
   return (
@@ -470,7 +413,7 @@ export function GardenShell(props: ShellProps) {
       className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink"
     >
       <ListingKept current={lastIn}>
-        <PaneTree {...props} {...seated} panes={workspace.panes} path={[]} focusId={focusedLeaf(workspace).id} many={all.length > 1} drag={drag} />
+        <PaneTree {...props} panes={workspace.panes} path={[]} focusId={focusedLeaf(workspace).id} many={all.length > 1} drag={drag} />
       </ListingKept>
       {wash === null || drag.target === null ? null : (
         <div

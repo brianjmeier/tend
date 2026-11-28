@@ -644,20 +644,24 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     )
   }
 
+  const tabDrawn = (tab: Subject, listing: Listing): ReactNode | null => {
+    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", call: client.call, appearance, updates, overlay, opensOn: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })) })} />
+    if (tab.kind === "archive") return shippedOf(ARCHIVE)
+    if (tab.kind === "health") return shippedOf(HEALTH)
+    if (tab.kind === "kit") return <KitPage />
+    if (tab.kind === "terminal") return <TerminalSeat hosts={terminalHosts} tendy={tab.tendy} />
+    return describedOf(tab, listing)
+  }
+
   const gardens = (): ReactNode => (
                 <GardenShell
                   layout={layout}
                   held={tabs}
-                  home={home.id}
-                  boardOf={boardFor}
-                  describedOf={describedOf}
+                  drawnOf={tabDrawn}
                   whereOf={whereOf}
                   presses={presses}
                   onWindow={openWindow}
                   onNotice={setRefusal}
-                  surfaces={{ conversation: (tendy, started) => conversation(tendy, started, "shown") }}
-                  settings={<Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", call: client.call, appearance, updates, overlay, opensOn: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })) })} />}
-                  archive={shippedOf(ARCHIVE)}
                   ended={(tendy, gone) => (
                     <EndedOr
                       key={tendy}
@@ -671,9 +675,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                       )}
                     />
                   )}
-                  health={shippedOf(HEALTH)}
-                  kit={<KitPage />}
-                  terminal={(tendy) => <TerminalSeat hosts={terminalHosts} tendy={tendy} />}
                 />
   )
 
