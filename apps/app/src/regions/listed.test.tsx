@@ -116,4 +116,15 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     await waitFor(() => expect(sent).toHaveLength(1))
     expect([labels, sent]).toEqual([["Open #12", "Keep #12"], [{ board: { kind: "tendy", tendy: OTTER }, region: "waiting", at: 1, label: "Keep #12", tool: "pulls.keep", input: { pr: 12 } }]])
   })
+
+  test("a row's second press follows its first on the same line, and on a row whose first press asks first neither spells out what it runs", () => {
+    const numbered = presser()
+    const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
+    const asks = { question: "Close #12?", says: "It is closed on GitHub." }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks }] }
+    const row = listed(view, {}).querySelector("[data-list-row='#12']")!
+    const [first, second] = [...row.querySelectorAll("[data-press]")]
+    expect([first?.parentElement?.nextElementSibling === second, row.querySelectorAll("[data-runs]").length]).toEqual([true, 0])
+  })
 })
+
