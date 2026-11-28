@@ -122,8 +122,10 @@ test("the board's own Tendy offers Say… in the board's head, which sends to it
 test("a description's own field and press named Say… go to its Tendy as a press, never as a line the person typed", async () => {
   const { view, told, says } = drawnSaying('root = Stack("stack", [TextField("Say…", "", @Do("Say this to Moss."))])', MOSS, () => DONE, fixture())
   expect(view.queryByRole("textbox", { name: /^Say to / })).toBeNull()
+  const field = view.getByRole("textbox", { name: "Say…" })
+  await act(async () => typed(field, "stop, and reverse that"))
+  expect(told).toEqual(["Say this to Moss."])
   expect(says()).toEqual([])
-  expect(told.every((what) => !what.includes("tendies.say"))).toBe(true)
 })
 
 test("a try whose answer is lost and the next Enter send the same line with the same id, so the Tendy hears it once", async () => {
