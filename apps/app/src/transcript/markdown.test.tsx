@@ -635,6 +635,7 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
     const glued = [...view.container.querySelectorAll("[data-tendy-ref]")].map((chip) => (chip.parentElement!.className.includes("whitespace-nowrap") ? chip.parentElement!.textContent : null))
     expect(glued).toEqual(["Moss's", "Moss.", null])
     expect(view.container.textContent).toBe(`Moss's board has no region "notes" left to Moss. {"to":"Moss","body":"Which bed first?"}`)
+    expect(named("Ask Moss,Linden now.").view.container.textContent).toBe("Ask Moss,Linden now.")
   })
 
   test("the longest name that starts at a word wins, and a name inside a longer word or in another case stays words", () => {

@@ -66,7 +66,7 @@ export function RegionBody({ region, view, trouble }: { readonly region: Region;
         <RegionHeading title={region.title} count={null} said={null} voice="quiet" end={null} />
         <p className="m-0 flex items-center gap-2 text-meta text-muted">
           <Icon name="clock" size={13} />
-          Nothing from {bindsSource(region) ? region.source.name : region.component} yet.
+          Nothing has arrived here yet.
         </p>
       </>
     )
