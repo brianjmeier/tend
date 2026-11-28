@@ -48,9 +48,13 @@ const refusalOf = (check: Check): KeptRefusal | null => {
   return check.decided.kind === "refused" && who.kind === "tendy" ? { check: check.check, tendy: who.tendy, call: gatedWords(check.call.gated), reason: check.decided.reason, at: check.at } : null
 }
 
+const sameRefusal = (one: KeptRefusal, other: KeptRefusal | null): boolean => other !== null && one.tendy === other.tendy && one.call === other.call && one.reason === other.reason && one.at === other.at
+
 const refusalsAfter = (refusals: readonly KeptRefusal[], check: Check): readonly KeptRefusal[] => {
   const refusal = refusalOf(check)
-  if (!refusals.some((one) => one.check === check.check)) return refusal === null ? refusals : [refusal, ...refusals].slice(0, REFUSALS_KEPT)
+  const was = refusals.find((one) => one.check === check.check)
+  if (was === undefined) return refusal === null ? refusals : [refusal, ...refusals].slice(0, REFUSALS_KEPT)
+  if (sameRefusal(was, refusal)) return refusals
   return refusals.flatMap((one) => (one.check === check.check ? (refusal ?? []) : [one]))
 }
 
