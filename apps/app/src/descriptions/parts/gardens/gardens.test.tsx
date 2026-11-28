@@ -102,3 +102,17 @@ test("no row of the tree keeps space of its own above it, so Home and each garde
   const { view } = drawnLive(GARDENS, fixture())
   expect(tree(view).getAllByRole("treeitem").filter((one) => /(^|\s)(mt|my|m)-/.test(one.className)).map((one) => one.dataset.garden)).toEqual([])
 })
+
+test("an ask Safety raised on a garden's own Tendy marks that garden as waiting on you while it is out of view, as any ask does; the garden in view says it on its card instead", () => {
+  const data = fixture()
+  const refused = {
+    ...data.asks[1]!,
+    from: at("t-moss"),
+    context: "Moss made a call, and Safety refused it: Its reviewer did not answer within 40 s, so the call is refused.",
+    questions: [{ ...data.asks[1]!.questions[0]!, question: 'Safety refused "echo sowing": let it run?' }],
+  }
+  const safety = { ...data, asks: [refused], waiting: [], deletions: [] }
+  expect(tree(drawnLiveAt(GARDENS, safety, at("t-fern")).view).getByRole("treeitem", { name: "Moss, waits on you" }).querySelector(".bg-waits")).not.toBeNull()
+  cleanup()
+  expect(tree(drawnLiveAt(GARDENS, safety, at("t-moss")).view).getByRole("treeitem", { name: "Moss" })).toBeTruthy()
+})
