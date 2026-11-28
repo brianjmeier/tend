@@ -357,7 +357,7 @@ describe("the lines a refusal or a wake follows from a card", () => {
       ["a pin or an unpin", decide(at(null, true), { kind: "pinned" }, elsewhere, ledger()), stay],
       ["a pin, its card spent", decide(at(null, true), { kind: "pinned" }, elsewhere, spentC), { kind: "hold", until: noon }],
       ["a model change it serves", decide(at(wanting("small", true), false), { kind: "pinned" }, elsewhere, ledger()), stay],
-      ["a wanted model it cannot run, pinned", decide(at(wanting("big", true), false), { kind: "pinned" }, elsewhere, ledger()), stay],
+      ["a wanted model it cannot run, pinned", decide(at(wanting("big", true), false), { kind: "pinned" }, elsewhere, ledger()), { kind: "hold", until: null }],
       ["a wanted model it cannot run, idle", decide(at(wanting("big", true), false), { kind: "idle" }, elsewhere, ledger()), stay],
       ["a wanted model it cannot run, refused", decide(at(wanting("big", true), false), refused, elsewhere, spentC), { kind: "hold", until: noon }],
     ]

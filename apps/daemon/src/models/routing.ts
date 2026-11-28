@@ -277,7 +277,7 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
     return other !== null && !warnedOff(other) ? move(other, { kind: "warned" }) : STAY
   }
   if (event.kind === "pinned") {
-    if (best === null) return hold
+    if (best === null) return card !== null && freeIn([current]) !== null ? STAY : hold
     return rankOf(best) < rankOf(current) ? move(best, { kind: "pinned" }) : STAY
   }
   if (event.kind === "wake" && !free(current)) {
