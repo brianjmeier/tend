@@ -3250,6 +3250,29 @@ describe("a garden opens on its board with the talk beside it", () => {
     expect(selected()).toBe("Moss")
   })
 
+  test("a line sent at once after the talk moves from its panel to the column leaves no draft kept for the Tendy", async () => {
+    const daemon = { draft: "" }
+    const keeping = {
+      ...said,
+      "tendies.draft": () => answered(daemon.draft),
+      "tendies.keepDraft": (input: { readonly draft: string }) => {
+        daemon.draft = input.draft
+        return answered({ kind: "done", done: { kept: true } })
+      },
+    }
+    const { client, scroll } = mountedIn(REED, { stream: [described(fixture(), [[REED, GARDEN_TEMPLATE]])], script: keeping })
+    fireEvent.click(await waitFor(() => within(foot()).getByRole("button", { name: "Say something to Thistle" })))
+    const typed = await within(body().getByRole("dialog", { name: "Talking to Thistle" })).findByRole("textbox", { name: "Message" })
+    fireEvent.change(typed, { target: { value: "put jam on the shelf" } })
+    await wide(scroll)
+    const box = (await waitFor(() => within(talkColumn()!).getByRole("textbox", { name: "Message" }))) as HTMLTextAreaElement
+    await waitFor(() => expect(daemon.draft).toBe("put jam on the shelf"))
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toHaveLength(1))
+    await act(async () => {})
+    expect([box.value, daemon.draft]).toEqual(["", ""])
+  })
+
   test("at a narrow width what waits on the person still sits on top of the board", async () => {
     const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
     mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })

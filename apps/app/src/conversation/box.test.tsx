@@ -239,6 +239,25 @@ describe("the box's draft is the daemon's to keep", () => {
     await advance(box, DRAFT_SAVE_MS)
     await waitFor(() => expect(daemon.saves).toEqual(["new words"]))
   })
+
+  test("a line sent before its draft was saved still empties what the daemon keeps, and a page mounted anew opens empty", async () => {
+    const daemon = daemonOf()
+    daemon.draft = "put jam on the shelf"
+    const client = clientOf(daemon)
+    const release = client.holds()
+    const box = boxed(daemon, { client })
+    fireEvent.change(box.field(), { target: { value: "put honey on the shelf" } })
+    release()
+    await settle()
+    keyIn(box.field(), "Enter")
+    await waitFor(() => expect(daemon.said).toEqual([{ words: "put honey on the shelf", goes: "now" }]))
+    await advance(box, DRAFT_SAVE_MS)
+    expect(daemon.draft).toBe("")
+    box.leave()
+    const again = boxed(daemon)
+    await settle()
+    expect(again.field().value).toBe("")
+  })
 })
 
 describe("⌘S puts the draft aside", () => {
