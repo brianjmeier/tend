@@ -111,6 +111,8 @@ const heldAnswer = async (tend: Tend, tendy: string | null): Promise<Answer> => 
 
 const entryOf = (tend: Tend, tendy: string): RosterEntry | null => tend.roster().entries.find((entry) => entry.id === tendy) ?? null
 
+const nameIn = (tend: Tend, tendy: string): string => entryOf(tend, tendy)?.name ?? tendy
+
 const callerTendy = (tend: Tend): TendyId | null => (tend.caller.kind === "tendy" ? tend.caller.who.tendy : null)
 
 const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
@@ -407,8 +409,8 @@ const addressOf = (held: Held): string | null => {
 
 const notOwnWords = (tend: Tend, tendy: string, kept: boolean): string => {
   const me = callerTendy(tend)
-  const who = me === null ? "A toolkit's own hand" : (entryOf(tend, me)?.name ?? me)
-  const name = entryOf(tend, tendy)?.name ?? tendy
+  const who = me === null ? "A toolkit's own hand" : nameIn(tend, me)
+  const name = nameIn(tend, tendy)
   const left = kept ? "it was not kept: the person keeps any database with Keep" : "it is kept as it was: the person stops keeping any database with Stop keeping"
   return `${who} keeps only its own database, and ${name}'s is not its own, so ${left} on its row in Databases.`
 }
@@ -422,7 +424,7 @@ const keep = async (tend: Tend, tendy: string, kept: boolean): Promise<Answer> =
   })
   if (changed.kind !== "written") return refused("gone", CLOSED)
   if (changed.value) return doneAll({ tendy, kept })
-  const name = entryOf(tend, tendy)?.name ?? tendy
+  const name = nameIn(tend, tendy)
   return refused("invalid", `${name} holds no database you can see, so ${kept ? "none was kept" : "there is none to stop keeping"}`)
 }
 
@@ -452,7 +454,7 @@ const published = async (tend: Tend): Promise<Json> => {
     .sort((left, right) => left.tendy.localeCompare(right.tendy))
     .map((one) => {
       const held = heldOf(one, leases, most)
-      const name = entryOf(tend, one.tendy)?.name ?? one.tendy
+      const name = nameIn(tend, one.tendy)
       return {
         id: one.tendy,
         title: name,
