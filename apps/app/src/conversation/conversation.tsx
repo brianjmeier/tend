@@ -741,7 +741,7 @@ export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, le
             </NotesContext.Provider>
           </WholesContext.Provider>
         </div>
-        <div className="row-span-2 grid min-h-0 grid-rows-subgrid px-5" data-composer-column="">
+        <div className="row-span-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid px-5" data-composer-column="">
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
             {asks.length === 0 || asked === "left to the garden" ? null : (
               <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
