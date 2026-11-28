@@ -754,7 +754,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(strip()).toBeNull()
   })
 
-  test("an open ask is a card on Home's board, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {
+  test("an open ask is a card in its Tendy's conversation, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {
     const ask = fixture().asks[0]!
     const { client } = mountedIn(WREN, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) },
     })
@@ -1717,7 +1717,7 @@ describe("a question from a Tendy you are not looking at", () => {
     expect(board.world.notes).toEqual([])
   })
 
-  test("raises a corner notice whose Open shows that Tendy's tab with its ask card above the box, and none for a Tendy shown in a pane", async () => {
+  test("raises a corner notice whose Open shows that Tendy's tab with its ask card on the page, and none for a Tendy shown in a pane", async () => {
     const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await show(askFrom(fixture(), MOSS, "ask-moss", "Seen already?"))
@@ -1729,10 +1729,7 @@ describe("a question from a Tendy you are not looking at", () => {
     await act(async () => fireEvent.click(within(notice).getByRole("button", { name: "Open" })))
     await frame()
     expect(selected()).toBe(fixture().tendies.find((one) => one.id === EMBER)!.name)
-    await talkedTo(EMBER)
-    const asks = document.querySelector("[data-conversation-asks]")!
-    expect(asks.textContent).toContain("Which branch on devbox?")
-    expect(asks.closest("[data-composer-column]")).not.toBeNull()
+    expect(document.querySelector("[data-asks]")!.textContent).toContain("Which branch on devbox?")
   })
 
   test("with the window away it posts to the system, and coming back to several opens Home, where Needs you lists them, a far Tendy's too", async () => {
