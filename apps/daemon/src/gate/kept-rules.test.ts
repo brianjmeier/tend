@@ -53,6 +53,15 @@ describe("a garden's rules kept as one object, as before rows, replace Home's in
     expect([before, await judged(kept.inner, "git push"), saved]).toEqual(["review", "allow", doneAll({ written: RULES, replaced: "These rules replaced the ones from Home here until now. Now that they are saved, the ones from Home apply here too." })])
   })
 
+  test("an empty object kept on a garden replaces Home's with nothing, as before: every call there goes to the reviewer, the call that asks Safety too, and what Home refuses with it", async () => {
+    const empty = await planted([row("deny", "git *")])
+    await empty.b.keptAsBefore(empty.garden, RULES, {})
+    const asking = await judged(empty.inner, "git push")
+    const bare = await planted([row("deny", "git *")])
+    await bare.b.keptAsBefore(bare.garden, RULES, keptWhole({}))
+    expect([asking.includes("safety-rules refused safety-rules.classify: No reviewer could be started"), await judged(bare.inner, "git push")]).toEqual([true, "review"])
+  })
+
   test("Home refuses git: a garden's kept object that allows git push exactly allows it there, as before, and the same rule as a row cannot loosen Home's refusal", async () => {
     const kept = await planted([row("deny", "git *")])
     await kept.b.keptAsBefore(kept.garden, RULES, keptWhole({ allow: ["git push"] }))
