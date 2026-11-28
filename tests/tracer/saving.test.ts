@@ -83,8 +83,8 @@ const DRAWING = (component: string): string => component.replace('component: "dr
 type Ran = { readonly code: number; readonly said: string }
 
 type State =
-  | { readonly kind: "loaded"; readonly notes: readonly string[]; readonly refused: readonly { readonly name: string; readonly why: string }[]; readonly toolkits: readonly string[]; readonly roles: readonly string[] }
-  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "loaded"; readonly notes: readonly string[]; readonly refused: readonly { readonly name: string; readonly why: string }[]; readonly toolkits: readonly string[]; readonly roles: readonly string[]; readonly plugins: readonly unknown[] }
+  | { readonly kind: "refused"; readonly why: string; readonly plugins: readonly unknown[] }
   | { readonly kind: "reading"; readonly words: string }
 
 const loadedWith = (state: State, toolkit: string): boolean => state.kind === "loaded" && state.toolkits.includes(toolkit)
@@ -285,7 +285,7 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
       true,
       {
         folder: seen.own,
-        state: { kind: "refused", why: `${seen.own} holds neither toolkits/ nor roles/: your folder holds one of them or both` },
+        state: { kind: "refused", why: `${seen.own} holds neither toolkits/ nor roles/: your folder holds one of them or both`, plugins: [] },
         namesThisGarden: [],
         unread: [],
         typeCheck: `BUN_BE_BUN=1 '${program}' '${seen.code}/node_modules/typescript/lib/tsc.js' -p '${seen.own}'`,
@@ -302,7 +302,7 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
 
   test("a saved file that still names the Tendy that wrote it is answered by name, and once it is generalised the folder is loaded with nothing named", () => {
     expect(seen.leaked.namesThisGarden).toEqual([{ file: "toolkits/lamp/index.ts", words: [seen.saverName] }])
-    expect([seen.saved.state, seen.saved.namesThisGarden]).toEqual([{ kind: "loaded", notes: [], refused: [], toolkits: ["Lamp"], roles: [] }, []])
+    expect([seen.saved.state, seen.saved.namesThisGarden]).toEqual([{ kind: "loaded", notes: [], refused: [], toolkits: ["Lamp"], roles: [], plugins: [] }, []])
   })
 
   test("run as given, the type-check line passes and the test line passes the toolkit's test in a fake garden", () => {
@@ -325,13 +325,13 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
     expect(seen.locked).toEqual({ kind: "changed" })
     expect(seen.component).toContain('{ id: "notes", title: "Kept notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: {"drawing":"notes"} } },')
     expect(seen.keptTyped).toEqual({ code: 0, said: "" })
-    expect(seen.keptLoaded.state).toEqual({ kind: "loaded", notes: [], refused: [], toolkits: ["Kept", "Lamp"], roles: ["keeper"] })
+    expect(seen.keptLoaded.state).toEqual({ kind: "loaded", notes: [], refused: [], toolkits: ["Kept", "Lamp"], roles: ["keeper"], plugins: [] })
     expect(seen.keeperBoard).toBe(seen.component)
   })
 
   test("the same text with a component Tend does not draw still type-checks, and turns that toolkit refused in words that name the region and the components there are, while its last good version runs on", () => {
     expect(seen.mangledTyped).toEqual({ code: 0, said: "" })
-    expect(seen.mangled.state).toEqual({ kind: "loaded", notes: [], refused: [{ name: "toolkits/kept", why: 'the component kept.desk is no board: Region "notes": "drawing" is not a component. The components are: always-running, bound-list, canvas, conversation, drawn, gardens, holds, needs-you, tendies, tendies-started, tendy-header; the last version that loaded runs until this one does' }], toolkits: ["Kept", "Lamp"], roles: ["keeper"] })
+    expect(seen.mangled.state).toEqual({ kind: "loaded", notes: [], refused: [{ name: "toolkits/kept", why: 'the component kept.desk is no board: Region "notes": "drawing" is not a component. The components are: always-running, bound-list, canvas, conversation, drawn, gardens, holds, needs-you, tendies, tendies-started, tendy-header; the last version that loaded runs until this one does' }], toolkits: ["Kept", "Lamp"], roles: ["keeper"], plugins: [] })
   })
 
   test("an example broken in the code folder, and one dropped from it, turn the examples' type-check red", () => {
