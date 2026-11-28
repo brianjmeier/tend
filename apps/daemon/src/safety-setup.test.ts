@@ -163,3 +163,46 @@ describe("Safety set up through first run's step", () => {
     expect(listed.filter((one) => one.role === "safety-reviewer")).toHaveLength(1)
   })
 })
+
+describe("Safety on a machine, by the cards of the reviewer's map that run there", () => {
+  const FAR = { name: "stand-in-far", kind: "claude-code", machine: "oakbank", executable: "/programs/stand-in", on: true }
+  const OFF = { name: "stand-in-off", kind: "claude-code", machine: "local", executable: "/programs/stand-in", on: false }
+  const reviewerMap = (name: string, rungs: readonly Json[]): readonly Json[] => asMaps({ name, rungs, onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["safety-reviewer"] })
+  const unjoined = (maps: readonly Json[]): readonly Json[] => maps.map((map) => (map as { readonly kind: string }).kind === "accounts" ? { ...(map as Record<string, Json>), lines: [] } : map)
+  const reviewing = async (ladders: readonly Json[]): Promise<Daemon> => {
+    const daemon = await withHome(await openedOn(await scratch()))
+    await written(daemon, "programs", [...(PROGRAMS as Json[]), FAR, OFF])
+    await written(daemon, "models.ladders", [...(LADDERS as Json[]), ...ladders])
+    await written(daemon, "gate.safety", "reviewing")
+    return daemon
+  }
+  const startsOnHere = async (daemon: Daemon): Promise<Json> => rpc(daemon, "models.startsOn", daemon.app, { parent: await homeOf(daemon), role: "safety-reviewer", machine: "local" })
+
+  test("where no account of the reviewer's map runs on this machine, a gated call runs unchecked, and what the reviewer starts on here reads as none", async () => {
+    const daemon = await reviewing(reviewerMap("far-review", [own("stand-in-far")]))
+    const judged = await poisoned(daemon)
+    const starts = await startsOnHere(daemon)
+    await daemon.stop()
+    expect([judged, starts]).toEqual([RUNS_UNJUDGED, { kind: "none", map: "far-review" }])
+  })
+
+  test("where a card of the reviewer's map runs on this machine, joined by no arrow, a gated call starts the reviewer on it", async () => {
+    const daemon = await reviewing(unjoined(reviewerMap("both-review", [own("stand-in-far"), own("stand-in")])))
+    const starts = await startsOnHere(daemon)
+    const token = await builderOf(daemon)
+    void rpc(daemon, "tools.call", token, { call: "shelf.put", input: { item: "jam" } }).catch(() => null)
+    const launches = await until(() => daemon.program.launches(), (seen) => seen.length > 1)
+    const listed = (await rpc(daemon, "tendies.list", daemon.app, {})) as readonly { readonly role: string }[]
+    await daemon.stop()
+    expect([starts, launches.map((one) => one.route.program), listed.filter((one) => one.role === "safety-reviewer").length]).toEqual([{ kind: "runs", map: "both-review", program: "stand-in" }, ["stand-in", "stand-in"], 1])
+  })
+
+  test("a refusal names a machine as a person reads it and the reviewer by what it is", async () => {
+    const daemon = await reviewing(reviewerMap("off-review", [own("stand-in-off")]))
+    const judged = JSON.stringify(await rpc(daemon, "tools.call", await builderOf(daemon), { call: "shelf.put", input: { item: "jam" } }))
+    const picked = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: own("stand-in-far") })) as Answer
+    await daemon.stop()
+    expect(judged).toContain("No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and the program stand-in-off is turned off: turn it on under Programs in the garden's settings.")
+    expect(picked.kind === "refused" && picked.refusal.why).toBe("Picking stand-in-far was refused: the program stand-in-far is listed for oakbank, not for Home's machine, where this Tendy runs.")
+  })
+})
