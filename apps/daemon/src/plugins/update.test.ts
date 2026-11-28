@@ -165,6 +165,29 @@ describe("removing a plugin", () => {
     ] as never)
   })
 
+  test("a placed folder later replaced by a link is refused in words by Remove and Update, and nothing is deleted where it leads", async () => {
+    const linkedAway = async (pressing: "remove" | "update") => {
+      const { files, plugins } = await installed()
+      const removing = sheetIn(await plugins.look({ kind: "remove", name: "Reviewers" }, signal)).press
+      await movedOn(files)
+      const updating = sheetIn(await plugins.look({ kind: "update", name: "Reviewers" }, signal)).press
+      await files.createDirAll("/repository")
+      await write(files, "/repository/pull-reviewer.ts", "export default pullReviewer")
+      await files.remove("/mine/roles")
+      await files.symlink("/repository", "/mine/roles")
+      return [await refusedWritingNothing(files, () => plugins.press(pressing === "remove" ? removing : updating, signal)), await everything(files, "/repository")]
+    }
+    const words = "roles in your folder is a link, so roles/pull-reviewer.ts is not a file in your folder: Tend deletes nothing"
+    const kept = [
+      ["/repository", "folder"],
+      ["/repository/pull-reviewer.ts", "export default pullReviewer"],
+    ]
+    expect([await linkedAway("update"), await linkedAway("remove")]).toEqual([
+      [[words, true], kept],
+      [[words, true], kept],
+    ] as never)
+  })
+
   test("a copy changed by hand says that removing it deletes the changes too", async () => {
     const { files, plugins } = await installed()
     await write(files, "/mine/toolkits/reviewers/words.ts", "export const words = 'mine'")
