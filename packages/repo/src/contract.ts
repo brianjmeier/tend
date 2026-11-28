@@ -14,6 +14,7 @@ export type Bench = {
   advance(branch: Branch): Promise<CommitId>
   cut(): Promise<void>
   mend(): Promise<void>
+  head(at: string): Promise<{ readonly commit: CommitId; readonly changed: boolean }>
 }
 
 export type RepoSubject = {
@@ -189,6 +190,36 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     faulted(await repo.squash(`${bench.base}/nowhere`, main, "Squashed"), "missing", "a squash where no worktree is did not answer missing")
     await bench.commit(at)
     done("removeWorktree", await repo.removeWorktree(at))
+  },
+
+  "a reading checkout stands on no branch at the default branch the clone last fetched, is brought to it again with what was written in it thrown away, the remote cut off or not, and is listed until it is unread": async (subject) => {
+    const { repo, bench } = subject
+    const [at, work] = [`${bench.base}/reads`, `${bench.base}/work`]
+    const main = await bench.advance(branch(MAIN))
+    const dir = await ensured(subject)
+    same("read", await repo.read(dir, at), { kind: "placed" }, "a first reading checkout was not placed")
+    same("head", await bench.head(at), { commit: main, changed: false }, "a reading checkout does not stand at the default branch")
+    same("readings", done("readings", await repo.readings(dir)).readings, [at], "the clone does not list just the reading checkout it placed")
+    same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [], "a reading checkout is listed as a worktree on a branch")
+    faulted(await repo.addWorktree(dir, branch(WORK), at), "refused", "a worktree was added where a reading checkout stands")
+    await bench.touch(at)
+    await bench.create(at)
+    const moved = await bench.advance(branch(MAIN))
+    await bench.cut()
+    same("read", await repo.read(dir, at), { kind: "refreshed" }, "a reading checkout was not brought back with the remote cut off")
+    same("head", await bench.head(at), { commit: main, changed: false }, "a refresh with the remote cut off did not throw away what was written, or moved past what the clone fetched")
+    await bench.mend()
+    done("an ensure after main moved", await repo.ensure(bench.remote, null))
+    same("read", await repo.read(dir, at), { kind: "refreshed" }, "a reading checkout was placed again instead of refreshed")
+    same("head", await bench.head(at), { commit: moved, changed: false }, "a refresh did not move to the default branch as fetched")
+    await worktree(subject, work, branch(WORK))
+    same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at: work, branch: branch(WORK) }], "a worktree beside a reading checkout is not listed alone")
+    done("unread", await repo.unread(at))
+    same("readings", done("readings", await repo.readings(dir)).readings, [], "an unread checkout is still listed")
+    same("read", await repo.read(dir, at), { kind: "placed" }, "a checkout read again after an unread was not placed")
+    done("unread", await repo.unread(at))
+    faulted(await repo.unread(at), "missing", "a reading checkout was unread twice")
+    done("removeWorktree", await repo.removeWorktree(work))
   },
 }
 

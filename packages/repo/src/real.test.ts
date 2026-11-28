@@ -90,6 +90,7 @@ const serve = async (): Promise<Served> => {
     },
     cut: async () => { await rename(bare, away) },
     mend: async () => { await rename(away, bare) },
+    head: async (at) => ({ commit: (await benchGit(["rev-parse", "HEAD"], at)) as CommitId, changed: (await benchGit(["status", "--porcelain"], at)) !== "" }),
   }
   return { folder, remote: bench.remote, bare, under: join(folder, "tend"), bench }
 }

@@ -10,6 +10,7 @@ export type FakeRepo = Repo & {
   tip(remote: Remote, to: RefName): CommitId | null
   cut(remote: Remote): void
   mend(remote: Remote): void
+  reading(at: string): { readonly commit: CommitId; readonly changed: boolean } | null
 }
 
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean }
@@ -121,6 +122,7 @@ export const fakeRepo = (): FakeRepo => {
       const served = remotes.get(remote)
       if (served !== undefined) served.reachable = true
     },
+    reading: () => null,
 
     ensure: async (remote, signal) => {
       given(signal)
@@ -209,5 +211,8 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
+    read: async () => ({ kind: "refused", why: "not yet" }),
+    readings: async () => ({ kind: "refused", why: "not yet" }),
+    unread: async () => ({ kind: "refused", why: "not yet" }),
   }
 }

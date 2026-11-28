@@ -411,5 +411,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return typeof moved === "string" ? { kind: "squashed", commit: squashed } : moved
     })
 
-  return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash }
+  const read = async (): Promise<RepoFault> => refusedBy("not yet")
+
+  return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, read, readings: read, unread: read }
 }
