@@ -110,3 +110,22 @@ test("a description's own field and press named Say… go to its Tendy as a pres
   expect(says()).toEqual([])
   expect(told.every((what) => !what.includes("tendies.say"))).toBe(true)
 })
+
+test("a try whose answer is lost and the next Enter send the same line with the same id, so the Tendy hears it once", async () => {
+  const tries: Array<() => Frame> = [
+    () => {
+      throw new Error("the socket closed")
+    },
+    () => DONE,
+  ]
+  const { view, says } = drawnSaying(HOME_TEMPLATE, HOME, () => tries.shift()!())
+  const moss = card(view, "Moss")
+  fireEvent.click(moss.getByRole("button", { name: "Say…" }))
+  const field = moss.getByRole("textbox", { name: "Say to Moss" })
+  await act(async () => typed(field, "stop, and reverse that"))
+  expect(await moss.findByText(/^Your line was not sent/)).toBeTruthy()
+  await act(async () => fireEvent.keyDown(moss.getByRole("textbox", { name: "Say to Moss" }), { key: "Enter" }))
+  await waitFor(() => expect(says().length).toBe(2))
+  const [first, second] = says() as readonly { readonly id: string }[]
+  expect(second!.id).toBe(first!.id)
+})
