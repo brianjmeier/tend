@@ -691,36 +691,36 @@ describe("databases.leases", () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     const itemOf = (id: string): Row | null => (rowsOn(g, g.home) ?? []).find((one) => rowId(one) === id) ?? null
     const said = (): Row | null => itemOf(tendy)
-    const row = (end: string, word: string, tone: string, address: string | null) => ({ id: tendy, title: "sprout 1", end, word, tone, address, opens: tendy, asks: askedOf("sprout 1"), press: releaseOf(tendy), also: keepOf(tendy) })
+    const row = (end: string, word: string, tone: string, address: string | null, also: Json | null) => ({ id: tendy, title: "sprout 1", end, word, tone, address, opens: tendy, asks: askedOf("sprout 1"), press: releaseOf(tendy), also })
     notUpOnce(g, tendy)
     g.world.processes.scriptOnce("supabase", ["start"], RUNS)
     await tend.call("databases.lease", { needs: "db" })
     await g.advance(IDLE_LOOK_MS)
-    expect(said()).toEqual(row("database only", "being built", "plain", null))
+    expect(said()).toEqual(row("database only", "being built", "plain", null, null))
     g.world.processes.scriptArgs("supabase", ["start"], ends(0, "", ""))
     await g.acted()
     await look(g, IDLE_LOOK_MS)
-    expect(said()).toEqual(row("database only", "ready", "ok", "127.0.0.1:55022"))
+    expect(said()).toEqual(row("database only", "ready", "ok", "127.0.0.1:55022", keepOf(tendy)))
     g.choose("databases.maxRunning", 1)
     const other = g.wear("builder")
     const waiting = await placed(g, other, PROJECT)
     await other.call("databases.lease", { needs: "auth" })
     await look(g, IDLE_LOOK_MS)
     const name = g.roster.roster().entries.find((one) => one.id === waiting)!.name
-    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting), also: keepOf(waiting) })
+    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting), also: null })
     await other.call("databases.release", {})
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     await look(g, 2 * 3_600_000 + 2 * IDLE_LOOK_MS)
-    expect(said()).toEqual(row("database only", "stopped after 2 h unused", "plain", null))
+    expect(said()).toEqual(row("database only", "stopped after 2 h unused", "plain", null, keepOf(tendy)))
     g.world.processes.scriptArgs("supabase", ["start"], ends(1, "", "Applying migration 20260101000000_init.sql...\nERROR: the migration broke\n"))
     notUpOnce(g, tendy)
     await tend.call("databases.lease", { needs: "full" })
     await look(g, IDLE_LOOK_MS)
-    expect(said()).toEqual(row("database, API, sign-in and realtime", "Applying migration 20260101000000_init.sql...\nERROR: the migration broke", "warn", null))
+    expect(said()).toEqual(row("database, API, sign-in and realtime", "Applying migration 20260101000000_init.sql...\nERROR: the migration broke", "warn", null, null))
     g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], RUNS)
     await tend.call("databases.release", {})
     await g.advance(IDLE_LOOK_MS)
-    expect(said()).toEqual(row("database, API, sign-in and realtime", "being removed", "plain", null))
+    expect(said()).toEqual(row("database, API, sign-in and realtime", "being removed", "plain", null, null))
   })
 
   test("the list is named Databases, the toolkit's own name", async () => {
@@ -781,14 +781,45 @@ describe("databases.keep", () => {
     expect([unkeeping, stateOf(await tend.call("databases.held", {})), (rowOf(g, tendy) as { readonly end: string }).end]).toEqual([{ kind: "done", done: { tendy, kept: false } }, "stopped", "database only"])
   })
 
-  test("a Tendy's keep does what the press does for a database it can see, and is refused naming a Tendy that holds none", async () => {
+  test("a Tendy's keep does what the press does for its own database, and a Tendy that holds none is told so", async () => {
     const { g, tend, tendy } = await idle()
-    const apartId = await placed(g, g.wear("builder"), PROJECT)
     const own = await tend.call("databases.keep", { tendy, kept: true })
     await look(g, IDLE_LIMIT + IDLE_LOOK_MS)
+    const apart = g.wear("builder")
+    const apartId = await placed(g, apart, PROJECT)
+    const none = await apart.call("databases.keep", { tendy: apartId, kept: true })
     const name = g.roster.roster().entries.find((one) => one.id === apartId)!.name
-    const none = await tend.call("databases.keep", { tendy: apartId, kept: true })
     expect([own, stateOf(await tend.call("databases.held", {})), kindOf(none), why(none)]).toEqual([{ kind: "done", done: { tendy, kept: true } }, "ready", "invalid", `${name} holds no database you can see, so none was kept`])
+  })
+
+  test("a Tendy cannot keep or stop keeping a database it does not hold, even one in its own garden, and the person's press still can", async () => {
+    const { g, tendy } = await idle()
+    const sibling = g.wear("builder")
+    const siblingId = await placed(g, sibling, PROJECT)
+    const siblingName = g.roster.roster().entries.find((one) => one.id === siblingId)!.name
+    const name = g.roster.roster().entries.find((one) => one.id === tendy)!.name
+    const keeping = await sibling.call("databases.keep", { tendy, kept: true })
+    const unkeeping = await sibling.call("databases.keep", { tendy, kept: false })
+    const row = rowOf(g, tendy) as { readonly end: string }
+    const pressed = await g.pressOn(g.home, { region: "databases" as never, at: 1, label: "Keep", tool: "databases.keep", input: { tendy, kept: true } })
+    expect([kindOf(keeping), why(keeping), why(unkeeping), row.end, kindOf(pressed)]).toEqual([
+      "denied",
+      `${siblingName} keeps only its own database, and ${name}'s is not its own, so it was not kept: the person keeps any database with Keep on its row in Databases.`,
+      `${siblingName} keeps only its own database, and ${name}'s is not its own, so it is kept as it was: the person stops keeping any database with Stop keeping on its row in Databases.`,
+      "database only",
+      "done",
+    ])
+  })
+
+  test("a database waiting for room says how many of those running are kept, so the person sees where room can come from", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    await tend.call("databases.keep", { tendy, kept: true })
+    g.choose("databases.maxRunning", 1)
+    const other = g.wear("builder")
+    const waiting = await placed(g, other, PROJECT)
+    await other.call("databases.lease", { needs: "db" })
+    await look(g, IDLE_LOOK_MS)
+    expect((rowOf(g, waiting) as { readonly word: string }).word).toBe("waiting for room: 1 of 1 are running, 1 of them kept")
   })
 })
 
