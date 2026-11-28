@@ -33,7 +33,10 @@ export const sourceWords = (source: PluginSource): string => {
 
 export const lockIn = async (files: Hashing["files"], folder: string): Promise<readonly LockLine[] | string> => {
   const path = `${folder}/${PLUGINS_LOCK}`
-  if ((await files.kind(path)).kind !== "file") return []
+  const kind = (await files.kind(path)).kind
+  if (kind === "missing") return []
+  if (kind === "symlink") return `${PLUGINS_LOCK} in your folder is a link, not a file`
+  if (kind !== "file") return `${PLUGINS_LOCK} in your folder is not a file`
   const read = pluginsLockOf(new TextDecoder().decode(await files.read(path)))
   return read.kind === "refused" ? read.why : read.value.plugins
 }
