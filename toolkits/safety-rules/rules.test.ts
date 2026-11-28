@@ -315,7 +315,7 @@ test("a row that is not a rule is refused, naming which row and what is wrong wi
   expect(decodeRules([AS_ROWS[0]!, { kind: "command", tier: "maybe", pattern: "ls" }])).toBe("rule 2's tier is none of allow, deny, check, denyAbsolute")
   expect(decodeRules([{ kind: "command", tier: "allow", pattern: " " }])).toBe("rule 1 needs a pattern")
   expect(decodeRules([{ kind: "command", tier: "allow", pattern: "ls", bash: {} }])).toBe('rule 1 takes kind, tier and pattern, not "bash"')
-  expect(decodeRules(["hg *"])).toBe("rule 1 is not an object")
+  expect([decodeRules(["hg *"]), decodeRules([AS_ROWS[0]!, 3]), decodeRules([null])]).toEqual(['rule 1 is the text "hg *", and a rule is an object of kind, tier and pattern', "rule 2 is the number 3, and a rule is an object of kind, tier and pattern", "rule 1 is empty, and a rule is an object of kind, tier and pattern"])
 })
 
 test("a garden's rows add to Home's: they judge what Home's leave open and tighten what Home's allow, and never loosen what Home's refuse or send to the reviewer", () => {

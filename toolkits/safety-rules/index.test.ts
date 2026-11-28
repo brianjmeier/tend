@@ -147,7 +147,7 @@ test("classify judges a command by the shared rules, the repository's own, and t
 test("the rules accept what the rules decoder reads, rows and the object they were once kept as, and refuse in its words what it does not", () => {
   const { refuses } = declaredAs("safety-rules.rules")
   expect([refuses(declaredAs("safety-rules.rules").default), refuses([{ kind: "command", tier: "allow", pattern: "ls" }]), refuses([{ bash: { allow: ["ls"] } }])]).toEqual([null, null, null])
-  expect([refuses([{ bash: { allow: "ls" } }]), refuses(["ls"]), refuses([{ kind: "files", tier: "allow", pattern: "ls" }])]).toEqual(["bash.allow must be a list of patterns", "rule 1 is not an object", "rule 1's kind is none of command, tool, edit, read, mcp, web, other"])
+  expect([refuses([{ bash: { allow: "ls" } }]), refuses(["ls"]), refuses([{ kind: "files", tier: "allow", pattern: "ls" }])]).toEqual(["bash.allow must be a list of patterns", 'rule 1 is the text "ls", and a rule is an object of kind, tier and pattern', "rule 1's kind is none of command, tool, edit, read, mcp, web, other"])
 })
 
 test("the rules are a list of rows, each the calls it covers, what then happens and a pattern, titled by its pattern and empty until chosen", () => {
@@ -172,7 +172,9 @@ test("with nothing chosen the empty rules allow and deny nothing, so a command g
   g.choose("safety-rules.rules", { bash: { allow: "ls" } })
   expect(await classified()).toEqual(doneAll({ answer: "refuse", reason: "safety-rules.rules is not rules (bash.allow must be a list of patterns), so Safety judges nothing: choose it again in settings" }))
   g.choose("safety-rules.rules", ["ls"])
-  expect(fieldOf(await classified(), "reason")).toBe("safety-rules.rules is not rules (rule 1 is not an object), so Safety judges nothing: choose it again in settings")
+  expect(fieldOf(await classified(), "reason")).toBe('safety-rules.rules is not rules (rule 1 is the text "ls", and a rule is an object of kind, tier and pattern), so Safety judges nothing: choose it again in settings')
+  g.choose("safety-rules.rules", "shred *")
+  expect(fieldOf(await classified(), "reason")).toBe('safety-rules.rules is not rules (rule 1 is the text "shred *", and a rule is an object of kind, tier and pattern), so Safety judges nothing: choose it again in settings')
 })
 
 test("the Safety tool's rule answers a gated call with safetyRules.rule, over the decisions chosen for the caller's garden", async () => {
