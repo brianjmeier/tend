@@ -31,11 +31,11 @@ export type Shown = {
   followStrays(pulse: Pick<Pulse, "sequence" | "after">, signal: AbortSignal): Promise<void>
 }
 
-const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result, runsOn: one.runsOn })
+const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result, runsOn: null })
 
 const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, turns: one.turns, result: markOf(one.result), proposedName: one.proposedName })
 
-const believedTendy = ({ result: _result, turns: _turns, runsOn: _runsOn, ...tendy }: FarTendy): Tendy => tendy
+const believedTendy = ({ result: _result, turns: _turns, ...tendy }: FarTendy): Tendy => tendy
 
 export const farEntriesOf =
   (far: Pick<Listings, "tendies">): (() => readonly RosterEntry[]) =>

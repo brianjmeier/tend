@@ -39,7 +39,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   helping: null,
   state: { kind: "idle" },
   turns: 0,
-  result: { id: ResultId.spelled("r-landed"), outcome: "landed", words: "The shelf holds.", at: new Date(FAKE_START).toISOString() }, runsOn: null,
+  result: { id: ResultId.spelled("r-landed"), outcome: "landed", words: "The shelf holds.", at: new Date(FAKE_START).toISOString() },
   proposedName: "jam shelf",
   line: "",
   startedAt: new Date(FAKE_START).toISOString(),
@@ -247,7 +247,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a line this daemon sends for a Tendy that runs on a program is read by a daemon on main, which reads exactly its own fields", () => {
     const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), proposedName: nullable(text), line: text, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)) })
-    const shown = Object.fromEntries(Object.entries(tendy("t-a")).filter(([key]) => !["turns", "result", "runsOn"].includes(key))) as unknown as Tendy
+    const shown = Object.fromEntries(Object.entries(tendy("t-a")).filter(([key]) => !["turns", "result"].includes(key))) as unknown as Tendy
     const entry: RosterEntry = { id: shown.id, name: shown.name, role: shown.role, parent: shown.parent, machine: devbox, worktree: null, state: shown.state, helping: null, turns: 3, result: null, runsOn: { program: ProgramName.spelled("stand-in"), model: "a-model", effort: "high" } }
     expect(decodeWith(onMain, JSON.parse(JSON.stringify(farLine(shown, entry))))).toEqual({ kind: "decoded", value: { ...shown, turns: 3, result: null } })
   })
