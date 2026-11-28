@@ -36,3 +36,12 @@ test("a Tendy's description that already names Archived or Reports draws the ref
     ["In root, Archived belongs to Tend's own screens, so a garden's description cannot name it and it is left out", "In root, Reports belongs to Tend's own screens, so a garden's description cannot name it and it is left out"],
   ])
 })
+
+test("a Tendy's description that names Settings draws the refusal in its place, and no settings", () => {
+  const view = drawnFrom('root = Stack("stack", [Title("Kept"), Settings("Every setting")])')
+  expect([view.getByText("Kept").textContent, view.container.querySelector("[data-settings]"), problemsOf(view)]).toEqual([
+    "Kept",
+    null,
+    ["In root, Settings belongs to Tend's own screens, so a garden's description cannot name it and it is left out"],
+  ])
+})
