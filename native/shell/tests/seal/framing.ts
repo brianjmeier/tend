@@ -43,6 +43,8 @@ import { WordsContext } from "../../../../apps/app/src/transcript/markdown"
 import { ScrollContext } from "../../../../apps/app/src/transcript/scroll"
 import { NO_TENDY_REFS } from "../../../../apps/app/src/transcript/tendy-refs"
 import { VisibilityContext } from "../../../../apps/app/src/transcript/visibility"
+import { GardenShell } from "../../../../apps/app/src/shell/shell"
+import { openingOf, useTabs } from "../../../../apps/app/src/shell/tabs"
 
 const timers = browserClock
 
@@ -344,4 +346,69 @@ const measureKit = async () => {
   return { samples: drawn.length, controls, problems, cut: [...cut, ...(await talksWhole())], tip: await tipWhole() }
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, drawKit, measureKit }) })
+const PANE_OPENING = openingOf([{ kind: "settings" }, { kind: "kit" }], { kind: "kit" })
+
+function PanedShell() {
+  const held = useTabs(PANE_OPENING, () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
+  return createElement(GardenShell, {
+    layout: "panes",
+    held,
+    home: KIT_HERE,
+    boardOf: () => null,
+    describedOf: () => null,
+    whereOf: () => null,
+    presses: PRESSES,
+    surfaces: { conversation: () => null },
+    settings: "What can be set",
+    archive: "What ended",
+    ended: (_tendy, gone) => gone,
+    health: "How each machine is",
+    kit: "Every part of the kit",
+    terminal: () => null,
+    onWindow: () => {},
+    onNotice: () => {},
+  })
+}
+
+const inside = (rect: DOMRect, edge: DOMRect): boolean => rect.left >= edge.left - 1 && rect.right <= edge.right + 1 && rect.top >= edge.top - 1 && rect.bottom <= edge.bottom + 1
+
+const stripsIn = (holder: HTMLElement, where: string): readonly string[] =>
+  [...holder.querySelectorAll<HTMLElement>("[data-pane]")].flatMap((pane) => {
+    const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")
+    const tablist = strip?.querySelector<HTMLElement>('[role="tablist"]')
+    if (strip === null || strip === undefined || tablist === null || tablist === undefined) return [`${where}: a pane drew no strip of tabs`]
+    const paneBox = pane.getBoundingClientRect()
+    const listBox = tablist.getBoundingClientRect()
+    const tabs = [...tablist.querySelectorAll<HTMLElement>('[role="tab"]')].filter((tab) => {
+      const rect = tab.getBoundingClientRect()
+      return rect.right > listBox.left && rect.left < listBox.right
+    })
+    const presses = [...strip.querySelectorAll<HTMLElement>("button")].filter((press) => !tablist.contains(press))
+    const outside = [...tabs, ...presses].filter((one) => !inside(one.getBoundingClientRect(), paneBox)).map((one) => `${where}: ${saidBy(one)} lies outside its pane`)
+    const cut = tabs.filter((tab) => !inside(tab.getBoundingClientRect(), listBox)).map((tab) => `${where}: the tab ${saidBy(tab)} is cut by the tabs' edge`)
+    const above = presses.filter((press) => press.getBoundingClientRect().bottom <= listBox.top + 1).map((press) => `${where}: ${saidBy(press)} sits above the tabs`)
+    const crowded = tablist.scrollWidth > tablist.clientWidth + 1 && presses.some((press) => press.getBoundingClientRect().top < listBox.bottom - 1) ? [`${where}: the tabs scroll while the presses share their row`] : []
+    return [...outside, ...cut, ...above, ...crowded]
+  })
+
+const measurePanes = async () => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: absolute; left: 0; top: 0; width: 1440px; height: 600px; display: flex"
+  document.body.append(holder)
+  const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(PanedShell) }))
+  await document.fonts.ready
+  await nextTask()
+  const split = [...holder.querySelectorAll<HTMLElement>("button")].find((press) => press.textContent === "Split right")
+  flushSync(() => split?.click())
+  await nextTask()
+  const panes = holder.querySelectorAll("[data-pane]").length
+  const wide = stripsIn(holder, "two panes in a 1440 px window")
+  holder.style.width = "840px"
+  await nextTask()
+  const narrow = stripsIn(holder, "two 420 px panes")
+  root.unmount()
+  holder.remove()
+  return { panes, cut: panes === 2 ? [...wide, ...narrow] : [`pressing Split right left ${panes} panes, not two`] }
+}
+
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, drawKit, measureKit, measurePanes }) })

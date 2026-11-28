@@ -141,6 +141,13 @@ const kitWhole = async () => {
   for (const one of found) row(0, "something in the kit is cut", "reached", one)
 }
 
+const panesWhole = async () => {
+  const measured = await tendFraming.measurePanes().catch((error) => ({ failed: String(error) }))
+  const found = measured.failed === undefined ? measured.cut : [measured.failed]
+  row(0, "two panes side by side in a 1440 px window and squeezed to 420 px each keep every tab shown whole and every press inside its pane, the presses on the tabs' row or below it, never above", found.length === 0 ? "tried" : "reached", found.length === 0 ? "every tab and press of both panes measured inside its pane" : `${found.length} found, each in a row of its own`)
+  for (const one of found) row(0, "something in a pane's strip is cut", "reached", one)
+}
+
 const run = async () => {
   if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
   await ownPage()
@@ -163,6 +170,7 @@ const run = async () => {
   row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
   await kitDrawn()
   if (MEASURES_KIT) await kitWhole()
+  if (MEASURES_KIT) await panesWhole()
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows, nonce: NONCE })
