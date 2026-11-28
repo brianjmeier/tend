@@ -4367,6 +4367,20 @@ describe("a Tendy says where it stands in one line that replaces the last", () =
     expect([nameIn(again, tendy) !== "", standingOf(again, tendy)]).toEqual([true, { kind: "none" }])
     await again.stop()
   })
+
+  test("an ended record kept before a Tendy could say where it stands reads as no standing after a restart, and restored it stands nowhere", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    await first.roster.stand(tendy, "Slice 2 is in review.")
+    await first.roster.end(tendy, PERSON, "done with it")
+    const { standing: _standing, ...older } = recordOf(first, tendy)
+    await first.writer.commit(() => new Map([[partKey(["roster", "tendies", tendy]), older as Json]]))
+    await first.stop()
+    const again = await bench(fake)
+    expect([again.roster.archived().some((one) => one.id === tendy), kindOf(await again.roster.restore(tendy, PERSON)), standingOf(again, tendy)]).toEqual([true, "done", { kind: "none" }])
+    await again.stop()
+  })
 })
 
 describe("the person names a Tendy at its start", () => {
