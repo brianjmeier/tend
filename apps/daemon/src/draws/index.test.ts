@@ -416,6 +416,16 @@ describe("a drawing says what made it", () => {
     ])
   })
 
+  test("a drawing kept before drawings kept their time, drawn again the same, takes the time of that draw", async () => {
+    const bench = await opened()
+    await keepBoard(bench, FERN, boardOf([region("canvas", 1, "garden.canvas")]))
+    await bench.writer.commit(() => new Map([[drawsKey(FERN), { revision: 1, draws: [{ region: "canvas", view: prose("fern's"), made: { kind: "tendy", tendy: FERN } }], pages: [] }]]))
+    const again = await bench.restart()
+    again.fake.clock.advance(60_000)
+    await again.draws.draw(FERN, CANVAS, prose("fern's"), byTendy(FERN))
+    expect(again.draws.drawn().map((one) => one.at)).toEqual([new Date(again.fake.clock.now()).toISOString()])
+  })
+
   test("a press is held as drawn by what made the drawing it is in", async () => {
     const bench = await opened()
     await bench.draws.draw(FERN, CANVAS, pressing("pr.merge"), byTendy(FERN))
