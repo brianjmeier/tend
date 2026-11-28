@@ -32,7 +32,7 @@ import { yoursOf } from "./loader/yours"
 import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { endedRefusal } from "./machines/forwarded"
-import { FAR_LISTED, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
+import { FAR_LISTED, farLine, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
 import { farEntriesOf, shown } from "./machines/shown"
 import { askedAgain, forPeers, route, type RouteOptions } from "./machines/route"
 import { heardKept } from "./machines/heard"
@@ -937,7 +937,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))
       const live = roster.data().tendies.flatMap((one) => {
         const entry = entries.get(one.id)
-        return entry === undefined ? [] : [{ ...one, turns: entry.turns, result: entry.result, runsOn: entry.runsOn }]
+        return entry === undefined ? [] : [farLine(one, entry)]
       })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
       const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), relayed: relayedTo(from), listed })

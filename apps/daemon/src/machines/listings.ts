@@ -1,5 +1,5 @@
 import { type GardenDescription, archivedLine, ask, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, tendyHolds, decodeWith, from, isRecord, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, runsOn, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type RunsOn, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
-import { tendiesNamed } from "../../../../packages/tend/src/ports"
+import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import { listedAt, type Link, type ListedAt } from "../link/index"
@@ -120,6 +120,8 @@ const listingFields = { live: list(farTendy), archived: list(archivedLine), sett
 export const farListing = sinceOf(LISTING_SINCE, struct<FarListing>(listingFields))
 
 const keptCodec = sinceOf(LISTING_SINCE, struct<Kept>({ machine: text, ...listingFields }))
+
+export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({ ...one, turns: entry.turns, result: entry.result, runsOn: entry.runsOn })
 
 export const listingOf = (listing: FarListing): FarListing => {
   const lists = (tendy: TendyId): boolean => listing.live.some((one) => one.id === tendy)
