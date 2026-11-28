@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -87,6 +87,7 @@ export type RuntimeOptions = {
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
   readonly ask: (by: Hand, ask: Ask) => Promise<Answer>
+  readonly revise: (by: Hand, revision: Revision) => Promise<Answer>
   readonly withdraw: (by: Hand, ask: AskId, why: string) => Promise<Answer>
   readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
   readonly draw: (tendy: TendyId, region: RegionId, view: View, made: Maker) => Promise<Answer>
@@ -194,7 +195,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, items, mail, told, ask, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
+  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -491,6 +492,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     resultOf: (_tend, tendy) => resultOf(tendy),
     proposeName: async (tend, name) => asTendy(tend.caller, refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (tendy) => proposeName(tendy, name)),
     ask: (tend, raised) => ask(tend.caller.who, raised),
+    revise: (tend, revision) => revise(tend.caller.who, revision),
     trouble: async (tend, toolkit, tendies, trouble) => asTendy(tend.caller, refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT), (owner) => owing.trouble(owner, toolkit, tendies, trouble)),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),

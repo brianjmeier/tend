@@ -267,6 +267,10 @@ const askBy = (tend: Tend): Ask => ({
   id: AskId.spelled("ask-named"),
   from: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : TendyId.spelled("t-nobody"),
   askedBy: "tendy",
+  key: "the-shelf",
+  holdsUp: "the shelf",
+  version: 1,
+  changes: [],
   context: "shelving",
   questions: [],
   wait: { kind: "blocks" },
@@ -352,6 +356,10 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     ask: async (by, ask) => {
       asked.push(`${handWords(by)} asked ${ask.context}`)
       return done("asked", ask.context)
+    },
+    revise: async (by, revision) => {
+      asked.push(`${handWords(by)} revised ${revision.key}: ${revision.change}`)
+      return done("revised", revision.key)
     },
     withdraw: async (by, ask, why) => {
       asked.push(`${handWords(by)} withdrew ${ask}: ${why}`)

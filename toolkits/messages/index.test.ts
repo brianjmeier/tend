@@ -98,12 +98,15 @@ describe("messages.ask", () => {
     const talker = g.wear("talker")
     const id = await raise(talker)
     const raisedAt = new Date(g.clock.now()).toISOString()
-    expect(g.record().asks).toEqual([expect.objectContaining({ key: "refunds-schedule", holdsUp: "the refunds page", version: 1, changes: [] })])
     expect(g.record().asks).toEqual([
       {
         id,
         from: tendyOf(talker),
         askedBy: "tendy",
+        key: "refunds-schedule",
+        holdsUp: "the refunds page",
+        version: 1,
+        changes: [],
         context: "choosing when refunds go out",
         questions: [
           {

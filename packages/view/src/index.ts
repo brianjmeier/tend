@@ -154,6 +154,9 @@ export type AskView = {
   readonly ask: AskId
   readonly who: AskWho
   readonly at: string
+  readonly version: number
+  readonly holdsUp: string | null
+  readonly changed: string | null
   readonly title: string
   readonly line: string
   readonly why: string | null
@@ -165,7 +168,7 @@ export type AskView = {
   readonly wentAheadOn: string | null
 }
 
-export type BoxAnswer = { readonly ask: AskId; readonly placeholder: string }
+export type BoxAnswer = { readonly ask: AskId; readonly version: number; readonly placeholder: string }
 
 export type Trouble = { readonly role: string; readonly words: string }
 
@@ -276,7 +279,7 @@ export type Board = {
 export type Act =
   | { readonly kind: "open"; readonly subject: Subject }
   | { readonly kind: "close"; readonly subject: Subject }
-  | { readonly kind: "answer"; readonly ask: AskId; readonly replies: readonly AskReply[] }
+  | { readonly kind: "answer"; readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }
   | { readonly kind: "dismiss"; readonly ask: AskId }
   | { readonly kind: "rename"; readonly tendy: TendyId; readonly spot: string }
   | { readonly kind: "name"; readonly tendy: TendyId; readonly name: string }

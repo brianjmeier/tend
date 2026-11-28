@@ -561,6 +561,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     mail: (from, to, body) => letters.send(from, to, body, null, ABOUT_NOTHING),
     told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND))),
     ask: (by, ask) => asks.raise(by, ask),
+    revise: (by, revision) => asks.revise(by, revision),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
     draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),

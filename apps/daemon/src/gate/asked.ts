@@ -54,6 +54,8 @@ const wholeOf = (call: GatedCall): string => {
 export const refusedTrouble = (name: string, call: GatedCall, reason: string, now: number): Trouble => {
   const short = shortOf(call)
   return {
+    key: `refused-${short}`,
+    holdsUp: `${short}, which did not run`,
     context: `${name} made a call, and Safety refused it: ${reason}\n\nThe call, as made: ${wholeOf(call)}`,
     questions: [
       {

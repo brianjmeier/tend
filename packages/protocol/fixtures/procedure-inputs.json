@@ -325,6 +325,7 @@
   "asks.list": {},
   "asks.answer": {
     "ask": "ask-7",
+    "version": 1,
     "replies": [
       {
         "kind": "picked",

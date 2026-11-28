@@ -62,11 +62,23 @@ export const askLineOf = (ask: Ask): string => {
 const waitsFor = (data: Data, ask: Ask): string | null =>
   data.waiting.find((call) => isWaiting(call) && (call.procedure === "asks.answer" || call.procedure === "asks.dismiss") && isAboutKept(call, "ask", ask.id))?.machine ?? null
 
+export const HOLDS_UP_NOT_SAID = "not said"
+
+const holdsUpOf = (ask: Ask): string | null => (ask.askedBy === "program" ? null : (ask.holdsUp ?? HOLDS_UP_NOT_SAID))
+
+const changedOf = (ask: Ask, now: number): string | null => {
+  const last = ask.changes.at(-1)
+  return last === undefined ? null : `Changed ${ageOf(last.at, now)} ago: ${last.why}`
+}
+
 export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskView => ({
   key: ask.id,
   ask: ask.id,
   who: askWhoOf(data, tendy),
   at: ageOf(ask.raisedAt, now),
+  version: ask.version,
+  holdsUp: holdsUpOf(ask),
+  changed: changedOf(ask, now),
   title: titleOf(ask),
   line: askLineOf(ask),
   why: whyOf(ask),
@@ -112,5 +124,5 @@ export const boxAnswerOf = (data: Data, tendy: TendyId): BoxAnswer | null => {
   if (open.length !== 1 || only === undefined) return null
   const [question] = only.questions
   if (only.questions.length !== 1 || question === undefined || question.ownWords !== "shown") return null
-  return { ask: only.id, placeholder: `Enter answers “${question.question}”…` }
+  return { ask: only.id, version: only.version, placeholder: `Enter answers “${question.question}”…` }
 }

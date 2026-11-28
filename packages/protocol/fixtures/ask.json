@@ -3,6 +3,10 @@
     "id": "ask-7",
     "from": "quiet-heron",
     "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
     "context": "The spec names two ticket sources.",
     "questions": [
       {
@@ -38,6 +42,10 @@
     "id": "ask-8",
     "from": "bold-finch",
     "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
     "context": "The test suite has no fixture for 401.",
     "questions": [
       {
@@ -71,6 +79,10 @@
     "id": "ask-9",
     "from": "github",
     "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
     "context": "#418's checks never finished at its last three heads.",
     "questions": [
       {
@@ -106,6 +118,10 @@
     "id": "ask-9",
     "from": "quiet-heron",
     "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
     "context": "gcloud needs the code its sign-in page shows.",
     "questions": [
       {
@@ -129,6 +145,10 @@
     "id": "ask-10",
     "from": "bold-finch",
     "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
     "context": "GitHub wants this machine signed in.",
     "questions": [
       {
@@ -152,6 +172,10 @@
     "id": "ask-11",
     "from": "quiet-heron",
     "askedBy": "program",
+    "key": null,
+    "holdsUp": null,
+    "version": 1,
+    "changes": [],
     "context": "Claude Code asks",
     "questions": [
       {

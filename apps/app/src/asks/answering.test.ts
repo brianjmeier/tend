@@ -19,7 +19,7 @@ const capView = (): AskView => {
   return askViewOf(data, data.tendies.find((tendy) => tendy.id === ask.from)!, ask, FIXTURE_NOW)
 }
 
-const answer = (label: string): Act => ({ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: [label] }] })
+const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: [label] }] })
 
 type Held = { readonly acts: Act[]; readonly settle: Array<(refused: boolean) => void> }
 

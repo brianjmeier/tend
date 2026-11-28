@@ -4,7 +4,7 @@ import type { Client, Refused, Waits } from "../../../../packages/client/src/ind
 import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
-import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
+import type { Acts, BoxAnswer, Data, Tendy } from "../../../../packages/view/src/index"
 import { stampOf, type Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
 import {
@@ -291,8 +291,8 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
   const asks = tendyAsks(data, tendy.id, now)
   const boxAnswer = boxAnswerOf(data, tendy.id)
 
-  const answerFromBox = (ask: AskId, words: string): void => {
-    const answering = Promise.resolve(onAct({ kind: "answer", ask, replies: [{ kind: "words", words }] }))
+  const answerFromBox = (answer: BoxAnswer, words: string): void => {
+    const answering = Promise.resolve(onAct({ kind: "answer", ask: answer.ask, version: answer.version, replies: [{ kind: "words", words }] }))
     void answering.then(
       () => onHeld((now) => ({ ...now, draft: now.draft === words ? "" : now.draft })),
       () => undefined,
@@ -382,7 +382,7 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
     const words = held.draft.trim()
     if (words.length === 0 && held.files.length === 0) return
     if (held.files.length === 0 && ranHere(words)) return
-    if (boxAnswer !== null && goes === "now") return held.files.length > 0 ? refused(ANSWER_TAKES_WORDS) : answerFromBox(boxAnswer.ask, held.draft)
+    if (boxAnswer !== null && goes === "now") return held.files.length > 0 ? refused(ANSWER_TAKES_WORDS) : answerFromBox(boxAnswer, held.draft)
     if (isLongMessage(words)) return void sendLong(words, goes)
     go(words, goes, held.files)
   }

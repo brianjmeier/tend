@@ -172,6 +172,10 @@ const asks = (): readonly Ask[] => [
     id: ASK_CAP,
     from: TIDAL_WREN,
     askedBy: "tendy",
+    key: "rate-limit-cap",
+    holdsUp: "the rate limiter and the plans page",
+    version: 2,
+    changes: [{ at: "2026-11-11T11:20:00Z", why: "A cap per user was measured too costly at scale, so a cap per plan replaces it", options: "changed" }],
     context: "The rate limiter takes one cap.",
     questions: [
       {
@@ -193,6 +197,10 @@ const asks = (): readonly Ask[] => [
     id: ASK_GATE,
     from: CALM_MOTH,
     askedBy: "tendy",
+    key: "install-packages",
+    holdsUp: "Maple's checkout, which has no packages yet",
+    version: 1,
+    changes: [],
     context: "Maple wants to install packages in its checkout.",
     questions: [
       {

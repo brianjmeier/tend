@@ -19,6 +19,8 @@ const briefOf = (link: string): string => `The review of ${link} keeps asking fo
 const quoted = (words: string): string => words.split("\n").map((line) => `> ${line}`).join("\n")
 
 export const proposalTrouble = (name: string, link: string, rounds: number, proposal: string, now: number): Trouble => ({
+  key: "step-back-proposal",
+  holdsUp: `${link}, which waits on where the design goes`,
   context: `${link}, which ${name} holds, drew a blocking review at ${rounds} commits. An advisor read it and proposes:\n\n${quoted(proposal)}`,
   questions: [
     {

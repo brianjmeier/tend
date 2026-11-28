@@ -120,7 +120,7 @@ const ran = async (root: string): Promise<Seen> => {
     await rpc("tendies.say", app, { tendy: home.id, words: 'ask the person "Shall I go on?"', id: nextSay(), goes: "now", files: [] })
     const programAsks = async (): Promise<readonly Ask[]> => ((await rpc("asks.list", app, {})).body as readonly Ask[]).filter((ask) => ask.askedBy === "program")
     const raised = (await waits.until("the program's ask", programAsks, (seen) => seen.length > 0))[0]
-    await rpc("asks.answer", app, { ask: raised?.id ?? "ask-none", replies: [{ kind: "picked", labels: ["Yes"] }] })
+    await rpc("asks.answer", app, { ask: raised?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
     const asked = lastWords(await waits.until("the answer after the ask", rows, (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     const token = await readFile(`${work}/token`, "utf8")
     const safety = await rpc("tools.call", token, { call: "garden.start", input: { role: "safety-reviewer", brief: "judge the garden", place: "inside" } })

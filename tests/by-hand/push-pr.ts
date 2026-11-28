@@ -125,6 +125,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>, toke
     proposeDeletion: absent("proposeDeletion"),
     archived: absent("archived"),
     ask: absent("ask"),
+    revise: absent("revise"),
     trouble: absent("trouble"),
     withdraw: absent("withdraw"),
     close: absent("close"),

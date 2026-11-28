@@ -39,7 +39,7 @@ describe("Region of a garden's Needs you", () => {
   test("a lettered option pressed sends one answer with its ask and label", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
     await act(async () => fireEvent.click(within(card(view.container, CAP)).getByRole("button", { name: "B · Per plan" })))
-    expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
+    expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
   })
 
   test("an option's letter typed while the card has focus sends one answer with that ask and label", async () => {
@@ -49,7 +49,7 @@ describe("Region of a garden's Needs you", () => {
       fireEvent.keyDown(card(view.container, CAP), { key: "a" })
       fireEvent.keyDown(card(view.container, CAP), { key: "z" })
     })
-    expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: ["Per endpoint"] }] }])
+    expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per endpoint"] }] }])
   })
 
   test("who asks, pressed, opens the asker", async () => {
@@ -79,7 +79,7 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
   test("answered, it sends one answer as an ask that blocks does", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
     await act(async () => fireEvent.click(within(card(view.container, GATE)).getByRole("button", { name: "B · Refuse" })))
-    expect(seen.acts).toEqual([{ kind: "answer", ask: GATE, replies: [{ kind: "picked", labels: ["Refuse"] }] }])
+    expect(seen.acts).toEqual([{ kind: "answer", ask: GATE, version: 1, replies: [{ kind: "picked", labels: ["Refuse"] }] }])
   })
 
   test("its heading is said once, in words: what waits on you, then what went ahead, and the assumption's section is named by its own line", () => {

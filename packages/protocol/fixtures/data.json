@@ -1091,6 +1091,10 @@
         "id": "ask-cap",
         "from": "t-tidal-wren",
         "askedBy": "tendy",
+        "key": "ticket-source",
+        "holdsUp": "the import of tickets",
+        "version": 1,
+        "changes": [],
         "context": "The rate limiter takes one cap.",
         "questions": [
           {
@@ -1126,6 +1130,10 @@
         "id": "ask-gate",
         "from": "t-calm-moth",
         "askedBy": "tendy",
+        "key": "ticket-source",
+        "holdsUp": "the import of tickets",
+        "version": 1,
+        "changes": [],
         "context": "Maple wants to install packages in its checkout.",
         "questions": [
           {

@@ -4037,7 +4037,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const { far, token } = await farBuilder(pair, "yolo")
     const tool = async (call: string, input: Json): Promise<Answer> => await rpcAnswer(pair.far(), "tools.call", token, { call, input })
     await tool("board.page", { region: "canvas", page: "plan", markdown: "# Plan" })
-    const asked = await tool("messages.ask", { context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } })
+    const asked = await tool("messages.ask", shelfAsk())
     const ask = asked.kind === "queued" && asked.condition.on.kind === "asks" ? asked.condition.on.asks[0]! : JSON.stringify(asked)
     await until(() => firstData(pair.home), (seen) => seen.data.asks.length > 0 && seen.data.pages.length > 0)
     await cutOff(pair)
@@ -4045,7 +4045,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const answers = [
       await rpc(pair.home, "tendies.rename", pair.home.app, { tendy: far, name: "Shelf Keeper" }),
       await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "gate.safety", path: [], value: "reviewing" }),
-      await rpc(pair.home, "asks.answer", pair.home.app, { ask, replies: [{ kind: "picked", labels: ["No"] }] }),
+      await rpc(pair.home, "asks.answer", pair.home.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["No"] }] }),
       await rpc(pair.home, "comments.send", pair.home.app, { letter, key: "draft-1" }),
     ]
     const listed = (await waitingOn(pair.home)).map((one) => one.procedure)
@@ -4070,7 +4070,7 @@ describe("with the link down, a change waits in the router's list, which the app
     await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "publish it", id: sayOf("publish it"), goes: "now", files: [] })
     const ask = (await until(() => firstData(pair.home), (seen) => seen.data.asks.length > 0)).data.asks[0]!.id
     await cutOff(pair)
-    const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, replies: [{ kind: "words", words: "npm_4471_hidden" }] })
+    const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, version: 1, replies: [{ kind: "words", words: "npm_4471_hidden" }] })
     const waiting = await waitingOn(pair.home)
     const parts = join(pair.home.under, "state/parts")
     const kept = await Promise.all((await readdir(parts)).filter((file) => !file.startsWith(".")).map((file) => readFile(join(parts, file), "utf8")))
@@ -4189,10 +4189,10 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
   test("it raises an ask; Home's data shows it, the person answers it from Home, the answer reaches it on devbox, and the ask leaves both daemons' data", async () => {
     const pair = await linkedPairOn(await askingCode(), BUILT, FAKE_REPO, "yolo", "dialing")
     const { far, token } = await farBuilder(pair, "yolo")
-    const asked = await tool(pair.far(), token, "messages.ask", { context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } })
+    const asked = await tool(pair.far(), token, "messages.ask", shelfAsk())
     const ask = asked.kind === "queued" && asked.condition.on.kind === "asks" ? asked.condition.on.asks[0]! : JSON.stringify(asked)
     const shown = await dataUntil(pair.home, (data) => data.asks.length > 0)
-    const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, replies: [{ kind: "picked", labels: ["No"] }] })
+    const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
     const mails = await until(async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail"), (rows) => rows.length > 0)
     const left = await dataUntil(pair.home, (data) => data.asks.length === 0)
     const leftOnDevbox = (await firstData(pair.far())).data.asks
@@ -4255,7 +4255,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
   const paged = (daemon: Daemon, token: string): Promise<Answer> => tool(daemon, token, "board.page", { region: "canvas", page: PLAN, markdown: PLAN_WORDS })
 
   const raised = async (daemon: Daemon, token: string): Promise<string> => {
-    const answer = await tool(daemon, token, "messages.ask", { context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } })
+    const answer = await tool(daemon, token, "messages.ask", shelfAsk())
     return answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : JSON.stringify(answer)
   }
 
@@ -4298,7 +4298,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const { near, token } = await atHome(pair)
     const ask = await raised(pair.home, token)
     const shown = await dataUntil(pair.far(), (data) => data.asks.length > 0)
-    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, replies: [{ kind: "picked", labels: ["No"] }] })
+    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
     const mails = await until(async () => (await rowsOf(pair.home, near)).filter((row) => row.kind === "mail"), (rows) => rows.length > 0)
     const left = await dataUntil(pair.far(), (data) => data.asks.length === 0)
     const leftHome = (await firstData(pair.home)).data
@@ -4318,7 +4318,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     }
     const first = await asked("ask the person whether to go on")
     const one = first.asks.find((ask) => ask.askedBy === "program")!.id
-    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask: one, replies: [{ kind: "picked", labels: ["Yes"] }] })
+    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask: one, version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
     await dataUntil(pair.far(), (data) => data.asks.length === 0)
     const second = await asked("ask the person again")
     const two = second.asks.find((ask) => ask.askedBy === "program")!.id
@@ -4363,7 +4363,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const before = await dataUntil(pair.far(), (data) => data.asks.length > 0 && data.pages.length > 0)
     await pair.home.stop()
     const cut = (await firstData(pair.far())).data
-    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, replies: [{ kind: "picked", labels: ["No"] }] })
+    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
     const waiting = (await firstData(pair.far())).data.waiting
     await pair.stopFar()
     expect([cut.asks, cut.drawn, cut.pages, boardOn(cut, near)]).toEqual([before.asks, before.drawn, before.pages, boardOn(before, near)])
@@ -4477,7 +4477,7 @@ export default defineToolkit({
     const rootToken = await rootSpoken(pair, root)
     const ask = await raised(pair.home, rootToken)
     await dataUntil(pair.far(), (data) => data.asks.some((one) => one.id === ask))
-    const answered = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, replies: [{ kind: "picked", labels: ["No"] }] })
+    const answered = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
     const proposed = await rpc(pair.far(), "boards.propose", pair.far().app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
     const rows = await until(() => rowsOf(pair.home, root), (seen) => seen.some((row) => row.kind === "mail"))
     const shown = await dataUntil(pair.far(), (data) => (boardOn(data, root)?.proposals.length ?? 0) > 0)
@@ -4499,7 +4499,7 @@ export default defineToolkit({
     await until(() => firstData(pair.far()), () => true)
     const answers = [
       await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: root, words: "while the link was down", id: sayOf("while the link was down"), goes: "now", files: [] }),
-      await rpc(pair.far(), "asks.answer", pair.far().app, { ask, replies: [{ kind: "picked", labels: ["No"] }] }),
+      await rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["No"] }] }),
       await rpc(pair.far(), "boards.propose", pair.far().app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } }),
     ]
     const listed = (await firstData(pair.far())).data.waiting.map((one) => [one.procedure, one.about])
@@ -5276,8 +5276,12 @@ const asking = async (): Promise<Asking> => {
   return askingOn(code, await scratch())
 }
 
+let shelfAsks = 0
+
+const shelfAsk = (): Json => ({ key: `shelf-${(shelfAsks += 1)}`, holdsUp: "the shelf going out", context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } })
+
 const raiseAsk = async (daemon: Daemon, token: string): Promise<{ readonly body: Json; readonly id: string }> => {
-  const body = (await rpc(daemon, "tools.call", token, { call: "messages.ask", input: { context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } } })).body
+  const body = (await rpc(daemon, "tools.call", token, { call: "messages.ask", input: shelfAsk() })).body
   const answer = decoded(answerCodec, body)
   return { body, id: answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : "" }
 }
@@ -5299,10 +5303,10 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     const raised = await raiseAsk(daemon, token)
     const listed = await listedAsks(daemon)
     const { data } = await firstData(daemon)
-    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, replies: [{ kind: "picked", labels: ["No"] }] })
+    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
     const after = await listedAsks(daemon)
     const mails = await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
-    const again = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, replies: [{ kind: "picked", labels: ["Yes"] }] })
+    const again = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
     const undo = await rpc(daemon, "asks.undo", daemon.app, { ask: raised.id })
     await settleFor(50)
     const later = await mailRows(daemon, asker)
@@ -5329,8 +5333,8 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     await startUnder(daemon, "asker", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
     const raised = await raiseAsk(daemon, token)
-    const wrong = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, replies: [{ kind: "picked", labels: ["Maybe"] }] })
-    const byTendy = await rpc(daemon, "asks.answer", token, { ask: raised.id, replies: [{ kind: "picked", labels: ["Yes"] }] })
+    const wrong = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["Maybe"] }] })
+    const byTendy = await rpc(daemon, "asks.answer", token, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
     const listByTendy = await rpc(daemon, "asks.list", token, {})
     const listed = await listedAsks(daemon)
     await daemon.stop()
@@ -5368,7 +5372,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     const raised = await raiseAsk(daemon, tendyToken(daemon, 0))
     await rpc(daemon, "tendies.end", daemon.app, { tendy: asker, why: "done" })
     const listed = await until(() => listedAsks(daemon), (seen) => seen.length === 0)
-    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, replies: [{ kind: "picked", labels: ["Yes"] }] })
+    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
     await daemon.stop()
     expect([listed, answer.status, errorOf(answer.body).why]).toEqual([[], 410, `${raised.id} was closed when ${askerName}, which asked it, ended`])
   })

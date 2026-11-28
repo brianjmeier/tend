@@ -27,6 +27,9 @@ const CAP_ASK: AskView = {
   ask: CAP,
   who: { id: TIDAL_WREN, name: "Linden", role: "Fixer", palette: "role-2", garden: "Moss" },
   at: "41 min",
+  version: 1,
+  holdsUp: "the rate limiter",
+  changed: null,
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
@@ -43,6 +46,9 @@ const SPLIT_ASK: AskView = {
   ask: SPLIT,
   who: { id: CALM_MOTH, name: "Maple", role: "Plan", palette: "role-3", garden: "Rowan" },
   at: "2 h",
+  version: 1,
+  holdsUp: "the rate limiter",
+  changed: null,
   title: "Which slice goes first?",
   line: "Which slice goes first? And one more question.",
   why: null,
@@ -57,7 +63,7 @@ const SPLIT_ASK: AskView = {
   wentAheadOn: null,
 }
 
-const picked = (ask: AskId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, replies: labels.map((label) => ({ kind: "picked", labels: [label] })) })
+const picked = (ask: AskId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, version: 1, replies: labels.map((label) => ({ kind: "picked", labels: [label] })) })
 
 const labelOf = (each: Acted): string => (each.kind === "answer" && each.replies[0]?.kind === "picked" ? each.replies[0].labels.join(", ") : each.kind)
 

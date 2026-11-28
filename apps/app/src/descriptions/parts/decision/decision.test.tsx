@@ -17,7 +17,7 @@ import { Timed } from "../../../../test-support/descriptions/seen"
 afterEach(cleanup)
 
 const CAP = AskId.spelled("ask-cap")
-const answer = (label: string): Act => ({ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: [label] }] })
+const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: [label] }] })
 const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, WREN)
 const DECIDES = 'root = Stack("stack", [Decision("ask-cap")])'
 
@@ -183,7 +183,7 @@ test("several choices are ticked one by one and go together on Answer", () => {
   fireEvent.click(view.getByRole("checkbox", { name: /Per plan/ }))
   expect(seen.acts).toEqual([])
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }] }])
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }] }])
 })
 
 test("a choice that also takes own words sends the words when some are written", () => {
@@ -191,7 +191,7 @@ test("a choice that also takes own words sends the words when some are written",
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   typed(view.getByRole("textbox"), "Per plan, but double for the free tier")
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "words", words: "Per plan, but double for the free tier" }] }])
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "Per plan, but double for the free tier" }] }])
 })
 
 test("free text is written and sent, with no option to pick", () => {
@@ -201,7 +201,7 @@ test("free text is written and sent, with no option to pick", () => {
   expect(press.hasAttribute("disabled")).toBe(true)
   typed(view.getByRole("textbox"), "Ten a minute")
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "words", words: "Ten a minute" }] }])
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "Ten a minute" }] }])
 })
 
 test("a secret is typed into a masked field, and where to sign in is shown in full", () => {
@@ -212,7 +212,7 @@ test("a secret is typed into a masked field, and where to sign in is shown in fu
   expect(view.getByText("https://accounts.example.test/keys/new?scope=rate-limiter")).toBeTruthy()
   typed(field, "sk-test-1234")
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, replies: [{ kind: "words", words: "sk-test-1234" }] }])
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "sk-test-1234" }] }])
 })
 
 test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {

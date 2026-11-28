@@ -125,7 +125,7 @@ const ran = async (root: string): Promise<Seen> => {
     started.push(second)
     const kept = (await second.rpc("asks.list", {})).body as readonly Ask[]
     const before = (await agentWords(second, builder)).length
-    const answered = await second.rpc("asks.answer", { ask: kept[0]?.id ?? "ask-none", replies: [{ kind: "picked", labels: ["Yes"] }] })
+    const answered = await second.rpc("asks.answer", { ask: kept[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
     const heard = await nextWords(second, builder, before)
     const left = (await second.rpc("asks.list", {})).body as readonly Ask[]
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")

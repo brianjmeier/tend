@@ -47,7 +47,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     Promise.resolve(act(doing)).then(done, free)
   }
   const send = () => {
-    if (replies !== null) acting("send", { kind: "answer", ask: ask.ask, replies }, () => setSent(replies))
+    if (replies !== null) acting("send", { kind: "answer", ask: ask.ask, version: ask.version, replies }, () => setSent(replies))
   }
   const choose = (at: number, label: string) => {
     const question = ask.questions[at]
@@ -59,7 +59,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     if (!ask.sendsOnPick) return choose(at, label)
     const key = question.options.find((option) => option.label === label)?.key ?? label
     const picked: readonly AskReply[] = [{ kind: "picked", labels: [label] }]
-    acting(key, { kind: "answer", ask: ask.ask, replies: picked }, () => setSent(picked))
+    acting(key, { kind: "answer", ask: ask.ask, version: ask.version, replies: picked }, () => setSent(picked))
   }
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
   const dismissing = ask.dismiss

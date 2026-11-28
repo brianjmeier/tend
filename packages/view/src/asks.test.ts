@@ -16,6 +16,10 @@ const programAsk = (id: string, title: string, questions: readonly Question[]): 
   id: AskId.spelled(id),
   from: WREN,
   askedBy: "program",
+  key: null,
+  holdsUp: null,
+  version: 1,
+  changes: [],
   context: title,
   questions,
   wait: { kind: "blocks" },
@@ -42,6 +46,9 @@ describe("a program's question, seen as an ask", () => {
       ask: AskId.spelled("ask-group"),
       who: expect.objectContaining({ id: WREN, name: "Linden" }),
       at: "2m",
+      version: 1,
+      holdsUp: null,
+      changed: null,
       title: "Claude Code asks",
       line: "Which checks? And one more question.",
       why: null,
@@ -107,7 +114,7 @@ describe("what the person chose becomes one reply per question", () => {
 
 describe("the box answers a program's question", () => {
   test("while exactly one program ask is open with one question that takes shown words, naming that question; never for masked words, a group, two asks, or a Tendy's own ask", () => {
-    expect(boxAnswerOf(holding([WORDS]), WREN)).toEqual({ ask: WORDS.id, placeholder: "Enter answers “Name the branch”…" })
+    expect(boxAnswerOf(holding([WORDS]), WREN)).toEqual({ ask: WORDS.id, version: 1, placeholder: "Enter answers “Name the branch”…" })
     const masked = programAsk("ask-masked", "Pi asks", [question("Your token?", [], false, "masked")])
     expect([boxAnswerOf(holding([masked]), WREN), boxAnswerOf(holding([GROUP]), WREN), boxAnswerOf(holding([WORDS, NOTHING]), WREN), boxAnswerOf(data, WREN)]).toEqual([null, null, null, null])
   })

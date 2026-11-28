@@ -1401,7 +1401,7 @@ export const places = (make: MakeBench): void => {
 
 export const asks = (make: MakeBench): void => {
   describe("asks", () => {
-    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
+    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
 
     const raisedId = (answer: Answer): AskId => {
       if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
@@ -1436,6 +1436,18 @@ export const asks = (make: MakeBench): void => {
       expect(await raiser.withdraw(id, "found it")).toEqual(done("withdrawn", id))
       expect(kindOf(await raiser.withdraw(id, "again"))).toBe("gone")
       expect(kindOf(await raiser.withdraw("ask-9" as AskId, "never raised"))).toBe("unknown")
+    })
+
+    test("an ask revised by its key keeps its id and stands once, changed; asking again with that key, or another Tendy revising it, is refused", async () => {
+      const b = await make([], [plain("planner", [])])
+      const raiser = await b.wear("planner")
+      const asked = askBy(raiser, [])
+      const id = raisedId(await raiser.ask(asked))
+      const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, raisedAt: _raisedAt, field: _field, ...raising } = asked
+      const revision = { ...raising, key: asked.key ?? "", holdsUp: "the week's plan and the shop's rota", change: "the rota waits on it too" }
+      expect([kindOf(await raiser.ask(asked)), kindOf(await (await b.wear("planner")).revise(revision))]).toEqual(["invalid", "invalid"])
+      expect(await raiser.revise(revision)).toEqual(queued("the person to answer the changed question", { kind: "asks", asks: [id] }))
+      expect(b.asks().filter((one) => one.from === tendyOf(raiser)).map((one) => [one.id, one.version, one.holdsUp, one.changes.map((change) => change.why)])).toEqual([[id, 2, "the week's plan and the shop's rota", ["the rota waits on it too"]]])
     })
   })
 }
@@ -1855,6 +1867,8 @@ export const handing = (make: MakeBench): void => {
     const turning = toolkit("turn", { take: { says: "Takes the role named, for the caller.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.takeRole(input.role) } }, [])
 
     const STUCK: Trouble = {
+      key: "locked-shelf",
+      holdsUp: "the job on the shelf",
       context: "The job's shelf is locked.",
       questions: [{ question: "Unlock the shelf?", options: [{ label: "Unlock it", consequence: "The job goes on.", lean: true, whole: null }, { label: "Leave it", consequence: "The job waits.", lean: false, whole: null }], several: false, ownWords: "none" }],
       wait: { kind: "blocks" },

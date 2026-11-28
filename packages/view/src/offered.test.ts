@@ -89,7 +89,7 @@ test("an act is let through only when what it needs is offered; opening, answeri
   const tendy = TendyId.spelled("t-moss")
   const acts: readonly Act[] = [
     { kind: "open", subject: { kind: "tendy", tendy } },
-    { kind: "answer", ask: AskId.spelled("a-1"), replies: [] },
+    { kind: "answer", ask: AskId.spelled("a-1"), version: 1, replies: [] },
     { kind: "jump", tendy },
     { kind: "spawn", parent: tendy },
     { kind: "rename", tendy, spot: "head" },

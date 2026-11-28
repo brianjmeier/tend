@@ -335,6 +335,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     mail: (from, to, body) => send(from, to, body, null),
     told: (tendy) => roster.told(tendy),
     ask: (by, ask) => asks.raise(by, ask),
+    revise: (by, revision) => asks.revise(by, revision),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
     draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),
@@ -498,7 +499,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       return structuredClone(w.acts)
     },
     answer: async (ask, label) => {
-      const read = await up.asks.answer({ ask, replies: [pickedReply(label)] })
+      const version = up.asks.open().find((one) => one.id === ask)?.version ?? 0
+      const read = await up.asks.answer({ ask, version, replies: [pickedReply(label)] })
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
     published: (name): Json | null => up.looking.published().find((one) => one.name === name)?.value ?? null,

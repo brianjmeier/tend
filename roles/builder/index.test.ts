@@ -133,8 +133,9 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
 
   test("it asks the person through Tend, and withdraws its own ask; its skills say to ask only when a question the person must answer blocks the work", () => {
     const picked: readonly string[] = builder.tools
-    expect([picked.includes("messages.ask"), picked.includes("messages.withdraw")]).toEqual([true, true])
+    expect([picked.includes("messages.ask"), picked.includes("messages.revise"), picked.includes("messages.withdraw")]).toEqual([true, true, true])
     expect(builder.skills.map((skill) => skill.body).join("\n")).toContain("Only when a question the person must answer blocks the work, ask it in one or two sentences and wait for them.")
+    expect(builder.skills.map((skill) => skill.body).join("\n")).toContain("change it in place with `messages.revise` under the same key")
   })
 
   test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {

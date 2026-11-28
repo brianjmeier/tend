@@ -22,6 +22,10 @@ const asked = (id: string, words: string, change: Partial<Question>, field: AskF
   id: AskId.spelled(id),
   from: WREN,
   askedBy,
+  key: null,
+  holdsUp: null,
+  version: 1,
+  changes: [],
   context: `Why ${words}`,
   questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", ...change }],
   wait: { kind: "blocks" },
@@ -46,7 +50,7 @@ const withAsks = (asks: readonly Ask[]): Data => {
   return { ...data, asks: [...asks, ...data.asks.filter((ask) => ask.from !== WREN)] }
 }
 
-const answering = (id: string, replies: readonly AskReply[]): Act => ({ kind: "answer", ask: AskId.spelled(id), replies })
+const answering = (id: string, replies: readonly AskReply[]): Act => ({ kind: "answer", ask: AskId.spelled(id), version: 1, replies })
 
 test("a worker's template draws each of its own questions as a kit Decision, and every kind of answer reaches the asks call", () => {
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks(EVERY_KIND), WREN)

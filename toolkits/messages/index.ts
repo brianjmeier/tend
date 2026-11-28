@@ -1,4 +1,4 @@
-import { ambiguousTendy, closest, defineToolkit, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Tend, type TendyId } from "tend"
+import { ambiguousTendy, closest, defineToolkit, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type Tend, type TendyId } from "tend"
 
 const ANSWER_WITHIN_MS = 3_600_000
 
@@ -24,23 +24,48 @@ const waitOf = (wait: WaitInput): Ask["wait"] | null => {
 
 const optionOf = (option: OptionInput) => ({ label: option.label, consequence: option.consequence, lean: option.lean, whole: option.whole === undefined ? null : { ...option.whole } })
 
-const ask = async (tend: Tend, context: string, questions: readonly { readonly question: string; readonly options: readonly OptionInput[] }[], wait: WaitInput): Promise<Answer> => {
+type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[] }
+
+type AskInput = { readonly key: string; readonly holdsUp: string; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: WaitInput }
+
+const NO_KEY = "key is a short name for this question, unique among your open asks, by which you revise it later: give one and ask again"
+
+const NO_HOLDS_UP = "holdsUp says in a few words what waiting on the answer holds up now: give it and ask again"
+
+const NO_WAIT = "wait is blocks with no assumption, or assumption with the assumption you work on meanwhile: give one of the two and ask again"
+
+const NO_CHANGE = "change says what changed in the question and why, in a sentence the person reads on its card: give it and revise again"
+
+const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
+  if (input.key.trim() === "") return NO_KEY
+  if (input.holdsUp.trim() === "") return NO_HOLDS_UP
+  const waiting = waitOf(input.wait)
+  if (waiting === null) return NO_WAIT
+  return {
+    key: input.key,
+    holdsUp: input.holdsUp,
+    context: input.context,
+    questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false, ownWords: "none" })),
+    wait: waiting,
+    answerBy: stampOf(tend.world.clock.now() + ANSWER_WITHIN_MS),
+    field: { kind: "choice" },
+  }
+}
+
+const ask = async (tend: Tend, input: AskInput): Promise<Answer> => {
   const who = tend.caller.who
   if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy")
-  const waiting = waitOf(wait)
-  if (waiting === null) return refused("invalid", "wait is blocks with no assumption, or assumption with the assumption you work on meanwhile")
-  const raisedAt = tend.world.clock.now()
-  return tend.ask({
-    id: `ask-${tend.world.ids.mint()}` as AskId,
-    from: who.tendy,
-    askedBy: "tendy",
-    context,
-    questions: questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false, ownWords: "none" })),
-    wait: waiting,
-    raisedAt: stampOf(raisedAt),
-    answerBy: stampOf(raisedAt + ANSWER_WITHIN_MS),
-    field: { kind: "choice" },
-  })
+  const raising = raisingOf(tend, input)
+  if (typeof raising === "string") return refused("invalid", raising)
+  return tend.ask({ ...raising, id: `ask-${tend.world.ids.mint()}` as AskId, from: who.tendy, askedBy: "tendy", version: 1, changes: [], raisedAt: stampOf(tend.world.clock.now()) })
+}
+
+const revise = async (tend: Tend, input: AskInput & { readonly change: string }): Promise<Answer> => {
+  if (input.change.trim() === "") return refused("invalid", NO_CHANGE)
+  const raising = raisingOf(tend, input)
+  if (typeof raising === "string") return refused("invalid", raising)
+  const { field: _field, ...revision } = raising
+  return tend.revise({ ...revision, change: input.change })
 }
 
 const option = {
@@ -51,6 +76,14 @@ const option = {
     lean: "boolean",
     whole: { type: "object", optional: true, properties: { label: "string", consequence: "string" } },
   },
+} as const
+
+const asking = {
+  key: "string",
+  holdsUp: "string",
+  context: "string",
+  questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option } } } },
+  wait: { type: "object", properties: { kind: { type: "string", enum: ["blocks", "assumption"] }, assumption: { type: "string", optional: true } } },
 } as const
 
 export default defineToolkit({
@@ -66,14 +99,16 @@ export default defineToolkit({
       call: async (tend, input) => mail(tend, input.to, input.body),
     },
     ask: {
-      says: "Asks the person your questions, as your own ask; it waits on the person, blocking you or on an assumption you name.",
-      input: {
-        context: "string",
-        questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option } } } },
-        wait: { type: "object", properties: { kind: { type: "string", enum: ["blocks", "assumption"] }, assumption: { type: "string", optional: true } } },
-      },
+      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. When the question changes, revise it by its key instead of asking again.",
+      input: asking,
       onlyReads: false,
-      call: async (tend, input) => ask(tend, input.context, input.questions, input.wait),
+      call: async (tend, input) => ask(tend, input),
+    },
+    revise: {
+      says: "Changes your open ask with this key in place: the person's card shows the new question, what it holds up now, and your change line saying what changed and why. An answer to the old version is refused.",
+      input: { ...asking, change: "string" },
+      onlyReads: false,
+      call: async (tend, input) => revise(tend, input),
     },
     withdraw: {
       says: "Closes an ask, saying why: your own, or another Tendy's that went stale or was answered elsewhere, whose asker then hears answeredElsewhere in your words.",

@@ -5,6 +5,9 @@ import {
   BOARD_COMPONENTS,
   BuildId,
   askerOf,
+  NO_ASK_KEYED,
+  REVISE_THE_ASK,
+  revised,
   closest,
   CORE_SOURCES,
   GARDENER,
@@ -421,10 +424,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const held = holding(() => code, carriedOver, (entry) => handedTo(entry.id))
   const made = new Map<TendyId, readonly string[]>()
   const missed = new Map<TendyId, readonly Missed[]>()
+  const openKeyed = (tendy: TendyId, key: string): Ask | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id))
   const raiseAs = (tendy: TendyId, trouble: Trouble): Answer => {
     const id = `ask-${mint()}` as AskId
     openAsks.set(id, { kind: "tendy", tendy })
-    kept.asks.push({ ...trouble, id, from: tendy, askedBy: "tendy", raisedAt: at() })
+    kept.asks.push({ ...trouble, id, from: tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [] })
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
   const madeAs = (caller: Caller, call: CallName, answer: Answer): void => {
@@ -783,10 +787,20 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     ask: async (tend, ask) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
+      const same = ask.key === null ? undefined : openKeyed(who.tendy, ask.key)
+      if (same !== undefined && ask.key !== null) return refused("invalid", REVISE_THE_ASK(ask.key, same.id))
       const id = `ask-${mint()}` as AskId
       openAsks.set(id, who)
-      kept.asks.push({ ...ask, id, from: who.tendy, raisedAt: at() })
+      kept.asks.push({ ...ask, id, from: who.tendy, raisedAt: at(), version: 1, changes: [] })
       return queued("the person to answer", { kind: "asks", asks: [id] })
+    },
+    revise: async (tend, revision) => {
+      const who = tend.caller.who
+      if (who.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it")
+      const was = openKeyed(who.tendy, revision.key)
+      if (was === undefined) return refused("invalid", NO_ASK_KEYED(revision.key))
+      kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at())
+      return queued("the person to answer the changed question", { kind: "asks", asks: [was.id] })
     },
     trouble: async (tend, toolkit, tendies, trouble) => {
       const owner = tend.caller.who

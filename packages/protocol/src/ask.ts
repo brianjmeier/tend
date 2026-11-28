@@ -1,4 +1,4 @@
-import { at, flag, list, nullable, refined, struct, text, union, words, type At } from "./decode"
+import { at, flag, isRecord, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import type { Hand } from "./answer"
 import { AskId, TendyId } from "./ids"
 
@@ -52,10 +52,20 @@ export type AskedBy = "tendy" | "program"
 
 export const askedByCodec = words<AskedBy>(["tendy", "program"])
 
+export type OptionsChanged = "changed" | "kept"
+
+export type AskChange = { readonly at: At; readonly why: string; readonly options: OptionsChanged }
+
+const askChange = struct<AskChange>({ at, why: text, options: words<OptionsChanged>(["changed", "kept"]) })
+
 export type Ask = {
   readonly id: AskId
   readonly from: TendyId
   readonly askedBy: AskedBy
+  readonly key: string | null
+  readonly holdsUp: string | null
+  readonly version: number
+  readonly changes: readonly AskChange[]
   readonly context: string
   readonly questions: readonly Question[]
   readonly wait: Wait
@@ -64,7 +74,18 @@ export type Ask = {
   readonly field: AskField
 }
 
-export const ask = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
+const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
+
+const RAISED_BEFORE_KEYS = { key: null, holdsUp: null, version: 1, changes: [] } as const
+
+const raisedBefore = (value: unknown): unknown =>
+  isRecord(value) ? { ...Object.fromEntries(Object.entries(RAISED_BEFORE_KEYS).filter(([name]) => !Object.hasOwn(value, name))), ...value } : value
+
+export const ask: Decoder<Ask> = { decode: (value, where, refuse) => askFields.decode(raisedBefore(value), where, refuse) }
+
+export type Raising = Pick<Ask, "context" | "questions" | "wait" | "answerBy" | "field"> & { readonly key: string; readonly holdsUp: string }
+
+export type Revision = Omit<Raising, "field"> & { readonly change: string }
 
 export type AnsweredBy = "person" | "tendy"
 
@@ -82,10 +103,28 @@ export type Answered = { readonly ask: AskId; readonly by: AnsweredBy; readonly 
 
 export const answered = struct<Answered>({ ask: AskId, by: words<AnsweredBy>(["person", "tendy"]), at, replies: list(keptReply), undoUntil: at })
 
-export type Answering = { readonly ask: AskId; readonly replies: readonly AskReply[] }
+export type Answering = { readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }
 
-export const answering = struct<Answering>({ ask: AskId, replies: list(askReply) })
+export const answering = struct<Answering>({ ask: AskId, version: whole, replies: list(askReply) })
 
 export type Dismissing = { readonly ask: AskId }
 
 export const dismissing = struct<Dismissing>({ ask: AskId })
+
+export const REVISE_THE_ASK = (key: string, id: AskId): string =>
+  `you already have an open ask keyed ${JSON.stringify(key)}, ${id}: change it in place with messages.revise, giving what changed and why, or withdraw it before you ask again`
+
+export const NO_ASK_KEYED = (key: string): string => `you have no open ask keyed ${JSON.stringify(key)} to change: raise it with messages.ask, or revise one of your own open asks by its key`
+
+const labelsOf = (questions: readonly Question[]): string => JSON.stringify(questions.map((one) => one.options.map((option) => option.label)))
+
+export const revised = (ask: Ask, revision: Revision, at: At): Ask => ({
+  ...ask,
+  context: revision.context,
+  questions: revision.questions,
+  wait: revision.wait,
+  holdsUp: revision.holdsUp,
+  answerBy: revision.answerBy,
+  version: ask.version + 1,
+  changes: [...ask.changes, { at, why: revision.change, options: labelsOf(ask.questions) === labelsOf(revision.questions) ? "kept" : "changed" }],
+})

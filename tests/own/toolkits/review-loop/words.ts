@@ -25,6 +25,8 @@ export const approvedUnpulledLetter = (words: string): string => `Your work was 
 export const NOT_A_PULL_REQUEST = "pullRequest is the link of your work's pull request, as https://github.com/<owner>/<repository>/pull/<number>, or the word none when the work has none: nothing is handed in"
 
 export const approvedNoPullTrouble = (name: string, now: number): Trouble => ({
+  key: "approved-no-pull-request",
+  holdsUp: `what is done with ${name}'s approved work`,
   context: `${name}'s work was reviewed and approved. It was handed in with no pull request, so nothing is marked ready.`,
   questions: [
     {
@@ -53,6 +55,8 @@ export const handedInWords = "Your work is handed in. The review comes back to y
 export const NO_MORE_ROUNDS = `${ROUNDS_AT_MOST} rounds of review ran on your work, and no more start by themselves: the person is asked what comes next.`
 
 export const reviewerGoneTrouble = (name: string, now: number): Trouble => ({
+  key: "reviewer-gone",
+  holdsUp: `the review of ${name}'s work`,
   context: `The Reviewer of ${name}'s work ended before it posted its review, so that work is not reviewed.`,
   questions: [
     {
@@ -71,6 +75,8 @@ export const reviewerGoneTrouble = (name: string, now: number): Trouble => ({
 })
 
 export const roundsTrouble = (name: string, now: number): Trouble => ({
+  key: "rounds-of-review",
+  holdsUp: `${name}'s work, which waits for another review`,
   context: `${name} handed its work in again after ${ROUNDS_AT_MOST} rounds of review, and no fourth review starts by itself.`,
   questions: [
     {

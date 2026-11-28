@@ -11,6 +11,7 @@ import {
   type Answer,
   type Ask,
   type AskId,
+  type Revision,
   type BuildId,
   type BoardEdit,
   type Decoder,
@@ -102,6 +103,7 @@ export type Tend = {
   resultOf(tendy: TendyRef): Promise<Answer>
   proposeName(name: string): Promise<Answer>
   ask(ask: Ask): Promise<Answer>
+  revise(revision: Revision): Promise<Answer>
   trouble(tendies: Named, trouble: Trouble): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
@@ -151,6 +153,7 @@ export type Host = {
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, name: string): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
+  revise(tend: Tend, revision: Revision): Promise<Answer>
   trouble(tend: Tend, toolkit: ToolkitId, tendies: Named, trouble: Trouble): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
@@ -357,6 +360,7 @@ export const openTend = (opening: Opening): Opened => {
       notThePerson(PERSON_ASKS_NOBODY, () =>
         askerOf(caller.who) === ask.from ? act(() => host.ask(tend, ask)) : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),
       ),
+    revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
     trouble: (tendies, trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, toolkit, tendies, trouble))),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),

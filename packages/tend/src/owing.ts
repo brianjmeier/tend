@@ -1,11 +1,11 @@
-import type { Answer, Ask, TendyId } from "../../protocol/src/index"
+import type { Answer, Raising, TendyId } from "../../protocol/src/index"
 import { stampOf } from "../../world/src/index"
 import { doneAll, refused } from "./answers"
 import type { CallName, ToolkitId } from "./ids"
 import type { Handed } from "./holding"
 import { getTendy, type Roster, type RosterEntry } from "./ports"
 
-export type Trouble = Pick<Ask, "context" | "questions" | "wait" | "answerBy" | "field">
+export type Trouble = Raising
 
 
 export const owedReminder = (call: CallName): string => `Your turn ended without a call to ${call}, which the work you hold owes. Call ${call} once that work is done.`
@@ -15,6 +15,8 @@ export const owedContext = (name: string, call: CallName): string => `${name}'s 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
 export const owedTrouble = (name: string, call: CallName, now: number): Trouble => ({
+  key: `owes-${call}`,
+  holdsUp: `the work ${name} holds, which owes a call to ${call}`,
   context: owedContext(name, call),
   questions: [
     {

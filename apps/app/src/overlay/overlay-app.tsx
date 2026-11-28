@@ -143,7 +143,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
 
   const onAct: Acts = async (act) => {
     if (act.kind === "answer" || act.kind === "dismiss") {
-      const called = act.kind === "answer" ? await client.call("asks.answer", { ask: act.ask, replies: act.replies }) : await client.call("asks.dismiss", { ask: act.ask })
+      const called = act.kind === "answer" ? await client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }) : await client.call("asks.dismiss", { ask: act.ask })
       const outcome = outcomeOf(called)
       if (outcome.kind === "refused") throw new Error(outcome.why)
       return

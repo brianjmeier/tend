@@ -213,6 +213,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     mail: async (_from, to) => done("mailed", to),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),
     ask: async () => done("asked", null),
+    revise: async () => done("revised", null),
     withdraw: async () => done("withdrawn", null),
     close: async () => done("closed", null),
     draw: async () => refused("unreachable", "no board is filled in this test"),

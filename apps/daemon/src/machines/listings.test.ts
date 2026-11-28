@@ -84,7 +84,7 @@ const liveLines = (live: readonly Json[]): Json => ({ ...liveOnly([]), live })
 
 const AT = new Date(FAKE_START).toISOString()
 
-const askOf = (id: string, from: string): Ask => ({ id: AskId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", context: "the shelf", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none" }], wait: { kind: "blocks" }, raisedAt: AT, answerBy: AT, field: { kind: "choice" } })
+const askOf = (id: string, from: string): Ask => ({ id: AskId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", key: "the-shelf", holdsUp: "the shelf", version: 1, changes: [], context: "the shelf", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none" }], wait: { kind: "blocks" }, raisedAt: AT, answerBy: AT, field: { kind: "choice" } })
 
 const drawnOf = (by: string): Drawn => ({ by: TendyId.spelled(by), region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "tendy", tendy: TendyId.spelled(by) }, at: null })
 
@@ -224,6 +224,17 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     b.life.abort()
     expect(b.listings.tendies().map((one) => one.readings)).toEqual([read.readings])
+  })
+
+  test("an ask revised on the machine is listed once under its id with its key, version, holds-up line and change; one from a daemon built before asks had keys reads as its first version, unsaid", async () => {
+    const b = await bench()
+    const revisedAsk: Ask = { ...askOf("ask-1", "t-a"), version: 2, holdsUp: "the shelf and the cellar", changes: [{ at: AT, why: "the cellar waits on it too", options: "kept" }] }
+    const { key: _key, holdsUp: _holdsUp, version: _version, changes: _changes, ...older } = askOf("ask-2", "t-a")
+    b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [revisedAsk, older] } as unknown as Json
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.asks(), reported.splice(0)]).toEqual([[revisedAsk, { ...older, key: null, holdsUp: null, version: 1, changes: [] }], []])
   })
 
   test("a listing from a daemon built before gardens were described reads as one with no descriptions, and nothing is reported", async () => {

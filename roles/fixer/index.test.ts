@@ -55,6 +55,7 @@ const PICKS = [
   "messages.mail",
   "files.give",
   "messages.ask",
+  "messages.revise",
   "messages.withdraw",
   "tendy.listen",
   "tendy.unlisten",

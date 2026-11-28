@@ -150,6 +150,10 @@ const programAsk = (id: string, questions: Ask["questions"]): Ask => ({
   id: AskId.spelled(id),
   from: REED,
   askedBy: "program",
+  key: null,
+  holdsUp: null,
+  version: 1,
+  changes: [],
   context: "Claude Code asks",
   questions,
   wait: { kind: "blocks" },
@@ -174,7 +178,7 @@ describe("a program's question in the conversation", () => {
         fireEvent.keyDown(card, { key })
       })
     }
-    expect(acts).toEqual([{ kind: "answer", ask: GO_ON.id, replies: [{ kind: "picked", labels: ["No"] }] }])
+    expect(acts).toEqual([{ kind: "answer", ask: GO_ON.id, version: 1, replies: [{ kind: "picked", labels: ["No"] }] }])
     show(fixture())
     expect(body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-conversation-asks]")).toBeNull()
   })
@@ -203,7 +207,7 @@ describe("a program's question in the conversation", () => {
       fireEvent.keyDown(field, { key: "Enter" })
     })
     await waitFor(() => expect(field.value).toBe(""))
-    const answer: Act = { kind: "answer", ask: BRANCH.id, replies: [{ kind: "words", words: "fix/refunds" }] }
+    const answer: Act = { kind: "answer", ask: BRANCH.id, version: 1, replies: [{ kind: "words", words: "fix/refunds" }] }
     expect([acts, callsOf(client.calls, "tendies.say")]).toEqual([[answer, answer], 0])
   })
 

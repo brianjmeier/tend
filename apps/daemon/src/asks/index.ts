@@ -9,6 +9,9 @@ import {
   list,
   nullable,
   keptReply,
+  NO_ASK_KEYED,
+  REVISE_THE_ASK,
+  revised,
   struct,
   text,
   union,
@@ -24,6 +27,7 @@ import {
   type KeptReply,
   type Question,
   type Refusal,
+  type Revision,
   type TendyId,
 } from "../../../../packages/protocol/src/index"
 import { answerRefusal, pickedOne } from "../../../../packages/programs/src/asking"
@@ -72,6 +76,7 @@ export type Waiting = { readonly ask: AskId; readonly since: At; readonly progra
 export type Asks = {
   raise(by: Hand, ask: Ask): Promise<Answer>
   raiseAs(tendy: TendyId, raised: Trouble): Promise<Answer>
+  revise(by: Hand, revision: Revision): Promise<Answer>
   answer(answering: Answering): Promise<AnswerRead>
   undo(ask: AskId): Promise<Refusal>
   dismiss(ask: AskId): Promise<Answer>
@@ -146,10 +151,14 @@ const header = (tag: string, ask: Ask): string => `[${tag}] ${ask.id} — asked 
 
 const assumed = (ask: Ask): readonly string[] => (ask.wait.kind === "assumption" ? [`You went on assuming: ${ask.wait.assumption}.`] : [])
 
+const changeLines = (ask: Ask): readonly string[] =>
+  ask.changes.length === 0 ? [] : ["You changed this question before it was answered:", ...ask.changes.map((change) => `- ${change.at.slice(11, 16)} UTC: ${change.why}`)]
+
 const answerBody = (ask: Ask, values: readonly string[]): string =>
   [
     header("tend answer", ask),
     ...ask.questions.map((one, index) => `${index + 1}. ${one.question} → ${values[index]}`),
+    ...changeLines(ask),
     ...assumed(ask),
     ...(ask.wait.kind === "assumption" ? ["Check the work since then that relied on this, redo what the answer changes, and say what changed."] : []),
   ].join("\n")
@@ -316,6 +325,10 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         id,
         from: tendy,
         askedBy: "program",
+        key: null,
+        holdsUp: null,
+        version: 1,
+        changes: [],
         context: asked.title,
         questions: asked.questions.map(tendyQuestion),
         wait: { kind: "blocks" },
@@ -351,18 +364,46 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (asker === null) return refused("gone", `${tendy} is not on the roster, so nothing would hear the answer`)
       const id = AskId.spelled(`ask-${world.ids.mint()}`)
       const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
-      const { context, questions, wait, answerBy, field } = raised
-      await keep([{ n, asker: asker.name, ask: { id, from: tendy, askedBy: "tendy", context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }, programId: null, state: { kind: "open" } }])
+      const { key, holdsUp, context, questions, wait, answerBy, field } = raised
+      const ask: Ask = { id, from: tendy, askedBy: "tendy", key, holdsUp, version: 1, changes: [], context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
+      await keep([{ n, asker: asker.name, ask, programId: null, state: { kind: "open" } }])
       return queued("the person to answer", { kind: "asks", asks: [id] })
     })
 
-  const raise = (by: Hand, ask: Ask): Promise<Answer> => (by.kind === "tendy" ? raiseAs(by.tendy, ask) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
+  const keyed = (tendy: TendyId, key: string): Part | null => openParts().find((part) => part.ask.from === tendy && part.ask.askedBy === "tendy" && part.ask.key === key) ?? null
+
+  const raiseOwn = async (tendy: TendyId, ask: Ask): Promise<Answer> => {
+    const { key, holdsUp } = ask
+    if (key === null || key.trim() === "") return refused("invalid", "an ask needs a key: a short name for the question, unique among your open asks, by which you revise it")
+    if (holdsUp === null || holdsUp.trim() === "") return refused("invalid", "an ask needs a holds-up line: say what waiting on the answer holds up now")
+    const same = keyed(tendy, key)
+    if (same !== null) return refused("invalid", REVISE_THE_ASK(key, same.ask.id))
+    return raiseAs(tendy, { ...ask, key, holdsUp })
+  }
+
+  const raise = (by: Hand, ask: Ask): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, ask) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
+
+  const revise = (by: Hand, revision: Revision): Promise<Answer> =>
+    serial(async () => {
+      if (by.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it, as its own")
+      const part = keyed(by.tendy, revision.key)
+      if (part === null) return refused("invalid", NO_ASK_KEYED(revision.key))
+      await keep([{ ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }])
+      return queued("the person to answer the changed question", { kind: "asks", asks: [part.ask.id] })
+    })
+
+  const changedSince = (part: Part): string => {
+    const last = part.ask.changes.at(-1)
+    const why = last === undefined ? "" : ` at ${last.at.slice(11, 16)} UTC: ${last.why}`
+    return `Your answer was not sent, because ${part.asker} changed this question since you read it${why}. The card now shows the question as it stands; answer that one.`
+  }
 
   const answer = (given: Answering): Promise<AnswerRead> =>
     serial(async () => {
       const seen = found(given.ask)
       if (!isPart(seen)) return { kind: "refused", refusal: seen }
       if (seen.state.kind !== "open") return { kind: "refused", refusal: refusal("gone", settledWords(seen, seen.state)) }
+      if (given.version !== seen.ask.version) return { kind: "refused", refusal: refusal("invalid", changedSince(seen)) }
       if (seen.ask.askedBy === "program") return answerProgram(seen, given.replies)
       const wrong = tendyRefusal(seen.ask, given.replies)
       if (wrong !== null) return { kind: "refused", refusal: refusal("invalid", wrong) }
@@ -483,6 +524,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     asks: {
       raise,
       raiseAs,
+      revise,
       answer,
       undo,
       dismiss,
