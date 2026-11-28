@@ -88,18 +88,19 @@ export const RENDER_CARRIED_FILE = "tooling/render-carried.json"
 
 const RENDER_RULES: readonly RenderRule[] = ["drawings", "oldDrawing", "host"]
 const DESCRIPTIONS = "apps/app/src/descriptions/"
-const HOST = ["apps/app/src/garden-app.tsx", "apps/app/src/frame/frame.ts"]
+const SHIPPED = "apps/app/src/shipped/"
+const isHost = (name: string): boolean => name === "apps/app/src/garden-app.tsx" || name.startsWith(SHIPPED)
 const SCREEN_FOLDERS = ["kit", "settings", "health", "archive", "spawn", "rename", "palette", "kit-page", "board"]
 const RENDER_BREAKS: Readonly<Record<RenderRule, (name: string, target: string) => boolean>> = {
   drawings: (name, target) => target.startsWith(`${DESCRIPTIONS}parts/`) && !name.startsWith(DESCRIPTIONS),
   oldDrawing: (name, target) => name.startsWith(DESCRIPTIONS) && /^apps\/app\/src\/(board|regions)\//.test(target),
-  host: (name, target) => HOST.includes(name) && SCREEN_FOLDERS.some((folder) => target.startsWith(`apps/app/src/${folder}/`)),
+  host: (name, target) => isHost(name) && SCREEN_FOLDERS.some((folder) => target.startsWith(`apps/app/src/${folder}/`)),
 }
 const relaysDrawing = (name: string, target: string): boolean => target.startsWith(`${DESCRIPTIONS}parts/`) && name.startsWith(DESCRIPTIONS) && !name.startsWith(`${DESCRIPTIONS}parts/`) && name !== `${DESCRIPTIONS}drawn.tsx`
 const RENDER_SAYS: Readonly<Record<RenderRule, string>> = {
   drawings: `a part's drawing is reached through ${DESCRIPTIONS}drawn.tsx alone`,
   oldDrawing: "the descriptions draw without the old drawing in apps/app/src/board/ and apps/app/src/regions/",
-  host: `the host and the frame's text import no primitive (apps/app/src/kit/) and no screen's folder (${SCREEN_FOLDERS.filter((folder) => folder !== "kit").join(", ")})`,
+  host: `the host and the descriptions Tend ships (${SHIPPED}) import no primitive (apps/app/src/kit/) and no screen's folder (${SCREEN_FOLDERS.filter((folder) => folder !== "kit").join(", ")})`,
 }
 
 const renderCarriedIn = async (root: string, files: BoundaryFilesystem): Promise<RenderCarried> => {

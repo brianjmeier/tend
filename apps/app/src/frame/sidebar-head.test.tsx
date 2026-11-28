@@ -6,7 +6,7 @@ import { cleanup, within } from "@testing-library/react"
 import { fixture } from "../../../../packages/view/src/fake"
 import { drawnLive } from "../../test-support/descriptions/seen-live"
 import { WINDOW_REACH } from "../kit/offered"
-import { frameFor } from "./frame"
+import { frameFor } from "../shipped/frame"
 
 afterEach(cleanup)
 

@@ -8,7 +8,7 @@ import { fixture } from "../../../../../../packages/view/src/fake"
 import { PHONE_CALLS } from "../../../../../../packages/protocol/src/phone"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
 import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
-import { frameFor, WHERE_IN_A_PANE } from "../../../frame/frame"
+import { frameFor, WHERE_IN_A_PANE } from "../../../shipped/frame"
 
 afterEach(cleanup)
 
