@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react"
 
-import type { Ask, AskId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Ask, TendyId } from "../../../../packages/protocol/src/index"
 import { askLineOf } from "../../../../packages/view/src/asks"
 import { Suggestion, SUGGESTION_MS } from "../kit/suggestion"
 import type { AskNote, AskNotifier, WindowFocus } from "./alerts"
 
 export const NOTE_LINE_AT_MOST = 1_000
 
-type AskRow = { readonly key: AskId; readonly tendy: TendyId; readonly name: string; readonly ask: Ask }
+type AskRow = { readonly key: string; readonly tendy: TendyId; readonly name: string; readonly ask: Ask }
+
+const noticeKeyOf = (ask: Ask): string => `${ask.id} ${ask.changes.filter((change) => change.options === "changed").length}`
 
 type AskNotice = { readonly kind: "one"; readonly key: string; readonly row: AskRow } | { readonly kind: "many"; readonly key: string; readonly rows: readonly AskRow[] }
 
@@ -52,7 +54,7 @@ export type AskNoticesProps = {
 
 export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, still, onOpenTendy, onOpenAll }: AskNoticesProps) {
   const [notices, setNotices] = useState<readonly AskNotice[]>([])
-  const known = useRef(new Set<AskId>())
+  const known = useRef(new Set<string>())
   const primed = useRef(false)
   const away = useRef<readonly AskRow[]>([])
   const latest = useRef({ nameOf, inView, notifier, focus, onOpenTendy, onOpenAll })
@@ -68,7 +70,7 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
       return
     }
     const now = latest.current
-    const rows = asks.map((ask): AskRow => ({ key: ask.id, tendy: ask.from, name: now.nameOf(ask.from), ask }))
+    const rows = asks.map((ask): AskRow => ({ key: noticeKeyOf(ask), tendy: ask.from, name: now.nameOf(ask.from), ask }))
     const unknown = rows.filter((row) => !known.current.has(row.key))
     rows.forEach((row) => known.current.add(row.key))
     if (!primed.current) {
