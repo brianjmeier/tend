@@ -190,15 +190,17 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
   )
 }
 
-function AlsoPress({ press, on }: { readonly press: PressShown; readonly on: PressedOn }) {
+function AlsoPress({ press, on, asks }: { readonly press: PressShown; readonly on: PressedOn; readonly asks: RowAsks | null }) {
   const pressing = usePressing(press, on)
   return (
-    <span data-press={press.at} className="inline-flex min-w-0 max-w-full flex-col items-end gap-1">
-      <span className="inline-flex items-center gap-1">
+    <>
+      <span data-press={press.at} className="inline-flex items-center gap-1">
         <PressButton pressing={pressing} asks={null} kind="quiet" />
       </span>
-      <PressSaid pressing={pressing} asks={null} />
-    </span>
+      <div className="flex basis-full flex-col items-start gap-1 empty:hidden">
+        <PressSaid pressing={pressing} asks={asks} />
+      </div>
+    </>
   )
 }
 
@@ -211,8 +213,8 @@ export function RowPress({ press, also, on, asks, before }: { readonly press: Pr
         <span data-press={press.at} className="inline-flex items-center gap-1">
           <PressButton pressing={pressing} asks={asks} kind="quiet" />
         </span>
-        {also === null ? null : <AlsoPress press={also} on={on} />}
       </span>
+      {also === null ? null : <AlsoPress press={also} on={on} asks={asks} />}
       <div className="flex basis-full flex-col items-start gap-1 empty:hidden">
         <PressSaid pressing={pressing} asks={asks} />
       </div>
