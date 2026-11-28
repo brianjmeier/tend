@@ -362,7 +362,7 @@ test("a crossing the render layer carries today passes while it is listed, and a
   const root = await tree({
     ...renderTree,
     "tooling/render-carried.json": JSON.stringify({
-      drawings: ["apps/app/src/kit-page/sample.tsx -> apps/app/src/descriptions/parts/press/press.tsx", "apps/app/src/x.ts -> apps/app/src/descriptions/region-kinds/lines.ts", "apps/app/src/relay/kept.ts -> apps/app/src/descriptions/region-kinds/lines.ts"],
+      drawings: ["apps/app/src/kit-page/sample.tsx -> apps/app/src/descriptions/parts/press/press.tsx", "apps/app/src/x.ts -> apps/app/src/descriptions/region-kinds/lines.ts", "apps/app/src/descriptions/kinds.ts -> apps/app/src/descriptions/region-kinds/lines.ts", "apps/app/src/relay/kept.ts -> apps/app/src/descriptions/region-kinds/lines.ts"],
       host: ["apps/app/src/garden-app.tsx -> apps/app/src/kit/icons.tsx", "apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx", "apps/app/src/shipped/frame.ts -> apps/app/src/settings/settings-page.tsx", "apps/app/src/shipped/health.ts -> apps/app/src/kit/icons.tsx"],
     }),
   })
