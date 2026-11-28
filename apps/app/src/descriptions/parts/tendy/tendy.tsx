@@ -11,6 +11,7 @@ import { footOf, Reading, tendyIn, useLive, whoIn, type Live } from "../../live"
 import { useSeats, type Seat } from "../../seats"
 import { useFrame } from "../../frame-state"
 import { drawn } from "../drawing"
+import { Opens } from "../more/more"
 import { PressButton } from "../press/press"
 import { FOOT_SPOT, NameInPlace } from "../../name-in-place"
 import { useShellOver } from "../shell/shell"
@@ -20,6 +21,8 @@ const NOT_HERE = { words: "The garden in view is not here.", id: null }
 const START = "Start a Tendy"
 
 const PUT_AWAY = "Put away"
+
+const ACTIONS = "Actions"
 
 type Here = { readonly tendy: Planted; readonly who: AskWho }
 
@@ -83,11 +86,22 @@ function Seated({ here, live, talk, start, children }: { readonly here: Here; re
   }, [talking])
   const away = () => setTalking(false)
   const talks = seats.talk !== null && !seats.beside.shown(here.tendy.id)
+  const acts = (
+    <>
+      {children}
+      {start ? <StartPress parent={here.tendy.id} live={live} /> : null}
+      {seats.stop === null ? null : (
+        <span data-bar-stop="" className="contents">
+          {seats.stop(here.tendy.id)}
+        </span>
+      )}
+    </>
+  )
   return (
     <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
       {talking && talks && seats.talk !== null ? <Talk here={here} talk={seats.talk} onAway={away} /> : null}
       <Sprite palette={here.who.palette} size="seated" pose={faceOf(here.tendy.state).pose} ahead={null} />
-      <div className="flex min-w-0 flex-col @max-[720px]/shell:flex-1 @max-[720px]/shell:basis-32">
+      <div className="flex min-w-0 flex-col @max-[720px]/shell:flex-1 @max-[720px]/shell:basis-32 @max-[560px]/shell:hidden">
         <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">
           <NameInPlace tendy={here.tendy.id} name={here.tendy.name} spot={FOOT_SPOT} act={live.act}>
             {here.tendy.name}
@@ -102,21 +116,24 @@ function Seated({ here, live, talk, start, children }: { readonly here: Here; re
           data-talk-field=""
           aria-expanded={talking}
           onClick={() => setTalking(true)}
-          className="flex min-h-9 min-w-[min(220px,100%)] max-w-[560px] flex-[1_1_220px] cursor-text @max-[720px]/shell:order-last @max-[720px]/shell:max-w-none @max-[720px]/shell:basis-full items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
+          className="flex min-h-9 min-w-[min(220px,100%)] max-w-[560px] flex-[1_1_220px] cursor-text @max-[720px]/shell:order-last @max-[720px]/shell:max-w-none @max-[720px]/shell:basis-full @max-[560px]/shell:order-none @max-[560px]/shell:min-w-[min(140px,100%)] @max-[560px]/shell:basis-0 items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
         >
           <Icon name="comment" size={14} />
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">Say something to {here.tendy.name}</span>
           <KeyHint command="talk" />
         </button>
       ) : null}
-      <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-        {children}
-        {start ? <StartPress parent={here.tendy.id} live={live} /> : null}
-        {seats.stop === null ? null : (
-          <span data-bar-stop="" className="contents">
-            {seats.stop(here.tendy.id)}
-          </span>
-        )}
+      <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @max-[560px]/shell:hidden">{acts}</span>
+      <span data-foot-more="" className="hidden flex-none @max-[560px]/shell:flex">
+        <Opens
+          word={ACTIONS}
+          glyph="list"
+          held={(putAway) => (
+            <div className="flex flex-wrap items-center gap-1.5" onClick={putAway}>
+              {acts}
+            </div>
+          )}
+        />
       </span>
     </div>
   )

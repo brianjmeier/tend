@@ -9,7 +9,7 @@ import { Sheeted } from "../sheet/sheet"
 
 const OWN_HIDING = { hidden: false, hide: () => {} }
 
-function Opens({ word, glyph, held }: { readonly word: string; readonly glyph: Glyph; readonly held: ReactNode }) {
+export function Opens({ word, glyph, held }: { readonly word: string; readonly glyph: Glyph; readonly held: (putAway: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const close: Acting = { word: "Close", sentence: `Close ${word} and go back to the garden.`, act: () => setOpen(false) }
   return (
@@ -17,11 +17,11 @@ function Opens({ word, glyph, held }: { readonly word: string; readonly glyph: G
       <PressButton look="ghost" glyph={glyph} word={word} onPress={() => setOpen(true)} />
       {open ? (
         <Hides.Provider value={OWN_HIDING}>
-          <Sheeted name={word} close={close} held={held} />
+          <Sheeted name={word} close={close} held={held(close.act)} />
         </Hides.Provider>
       ) : null}
     </>
   )
 }
 
-export const DrawnMore = drawn(More, ({ props, held }) => <Opens word={props.word} glyph={props.glyph} held={held(props.children) ?? <Nothing />} />)
+export const DrawnMore = drawn(More, ({ props, held }) => <Opens word={props.word} glyph={props.glyph} held={() => held(props.children) ?? <Nothing />} />)
