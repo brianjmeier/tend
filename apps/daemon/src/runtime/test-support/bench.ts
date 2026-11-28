@@ -7,7 +7,7 @@ import { fakeRepo } from "../../../../../packages/repo/src/fake"
 import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../../packages/tend/src/answers"
-import { type Listener } from "../../../../../packages/tend/src/declare"
+import { keptAs, olderOf, type Listener } from "../../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../../packages/tend/src/role"
 import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
@@ -325,8 +325,11 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     },
     items: (garden, id) => {
       const own = chosen.get(id)
-      if (own === undefined) return settings.items(garden, id)
-      return Array.isArray(own) ? own.map((value) => ({ value, from: { kind: "chosen", at: garden } as const })) : []
+      const declared = registry.toolkits().flatMap((toolkit) => toolkit.settings).find((setting) => setting.id === id)
+      if (own === undefined || declared === undefined) return settings.items(garden, id)
+      const kept = keptAs(olderOf(declared), own)
+      const fallen = kept.kind === "replaces" ? [] : keptAs(olderOf(declared), declared.default).items.map((value) => ({ value, from: { kind: "default" } as const }))
+      return [...kept.items.map((value) => ({ value, from: { kind: "chosen", at: garden } as const })), ...fallen]
     },
     mail: (from, to, body) => send(from, to, body, null),
     told: (tendy) => roster.told(tendy),

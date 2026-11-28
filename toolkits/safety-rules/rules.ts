@@ -111,6 +111,14 @@ export const decodeRules = (file: Json): Rules | string => {
   }
 }
 
+const rowsOf = (kind: On, tiers: Tiers): readonly Json[] => TIER_NAMES.flatMap((tier) => tiers[tier].map((pattern) => ({ kind, tier, pattern })))
+
+export const olderRows = (kept: Json): readonly Json[] => {
+  const rules = isFields(kept) ? decodeRules(kept) : "not an object"
+  if (typeof rules === "string") return [kept]
+  return [...rowsOf("command", rules.commands), ...PROGRAM_KINDS.flatMap((kind) => rowsOf(kind, rules.program[kind])), ...rowsOf("tool", rules.tools)]
+}
+
 export const rulesRefusal = (value: Json): string | null => {
   const rules = decodeRules(value)
   return typeof rules === "string" ? rules : null

@@ -1,4 +1,4 @@
-import { canWrite, control, declaredIn, decodeWith, fieldsRefusal, idRefusalWords, isRecord, SettingId, type Control, type FieldControl, type IdKind, type Json } from "../../protocol/src/index"
+import { canWrite, control, declaredIn, decodeWith, fieldsRefusal, idRefusalWords, isRecord, SettingId, type Control, type FieldControl, type IdKind, type Json, type ListControl } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { ListenerId } from "./ids"
 import type { Tend } from "./tend"
@@ -7,7 +7,22 @@ export type Refuses = (value: Json) => string | null
 
 export const refusesNothing: Refuses = () => null
 
-export type SettingDecl = { readonly id: SettingId; readonly label: string; readonly default: Json; readonly control: Control; readonly refuses: Refuses }
+export type OlderItems = (kept: Json) => readonly Json[]
+
+type Declares<Id> = { readonly id: Id; readonly label: string; readonly default: Json; readonly refuses: Refuses }
+
+type Declaring<Id> = (Declares<Id> & { readonly control: Control }) | (Declares<Id> & { readonly control: ListControl; readonly older: OlderItems })
+
+export type SettingDecl = Declaring<SettingId>
+
+export type Kept = { readonly kind: "grows"; readonly items: readonly Json[] } | { readonly kind: "replaces"; readonly items: readonly Json[] }
+
+export const olderOf = (setting: SettingDecl): OlderItems | null => ("older" in setting ? setting.older : null)
+
+export const keptAs = (older: OlderItems | null, kept: Json): Kept => {
+  if (Array.isArray(kept)) return { kind: "grows", items: kept }
+  return older === null ? { kind: "grows", items: [] } : { kind: "replaces", items: older(kept) }
+}
 
 export type SecretDecl = { readonly id: SettingId; readonly label: string }
 
@@ -18,7 +33,7 @@ export type Listener<T = unknown> = {
   then(tend: Tend, seen: T): Promise<Outcome>
 }
 
-export type SettingDeclaration = { readonly id: string; readonly label: string; readonly default: Json; readonly control: Control; readonly refuses: Refuses }
+export type SettingDeclaration = Declaring<string>
 
 export type SecretDeclaration = { readonly id: string; readonly label: string }
 
@@ -146,7 +161,10 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     const refuses = fn(setting.refuses, `${field}.refuses`, fault)
     const refusal = refuses(setting.default)
     if (refusal !== null) fault(`${field}.default`, `is refused by its own refuses: ${refusal}`)
-    return { id, label: words(setting.label, `${field}.label`, fault), default: structuredClone(setting.default), control: structuredClone(setting.control), refuses }
+    const declares = { id, label: words(setting.label, `${field}.label`, fault), default: structuredClone(setting.default), refuses }
+    if (!("older" in setting)) return { ...declares, control: structuredClone(setting.control) }
+    if (setting.control.kind !== "list") fault(`${field}.older`, "reads an older shape as items, so only a list setting has one")
+    return { ...declares, control: structuredClone(setting.control as ListControl), older: fn(setting.older, `${field}.older`, fault) }
   })
 
 const secretsOf = (owner: string, secrets: unknown, fault: Fault): readonly SecretDecl[] =>

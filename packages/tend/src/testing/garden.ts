@@ -65,7 +65,7 @@ import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
-import { refusesNothing, type Listener, type Refuses } from "../declare"
+import { keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { REPOSITORY_SETTING } from "../repository"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
@@ -313,13 +313,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (unstarted !== null) throw new Error(unstarted)
   })
   const roles = new Map([...given].map(([id, role]) => [id, holdingBase(role, toolkits.values())]))
-  const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses }> =>
+  const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses; readonly older: OlderItems | null }> =>
     new Map([
-      [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing }] as const,
-      [REPOSITORY_SETTING.id, { default: REPOSITORY_SETTING.default, control: REPOSITORY_SETTING.control, refuses: REPOSITORY_SETTING.refuses }] as const,
+      [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing, older: null }] as const,
+      [REPOSITORY_SETTING.id, { default: REPOSITORY_SETTING.default, control: REPOSITORY_SETTING.control, refuses: REPOSITORY_SETTING.refuses, older: null }] as const,
       ...[...toolkits.values(), ...roles.values()].flatMap((owner) => [
-        ...owner.settings.map((setting) => [setting.id, { default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
-        ...owner.secrets.map((secret) => [secret.id, { default: null, control: { kind: "secret" } as Control, refuses: refusesNothing }] as const),
+        ...owner.settings.map((setting) => [setting.id, { default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting) }] as const),
+        ...owner.secrets.map((secret) => [secret.id, { default: null, control: { kind: "secret" } as Control, refuses: refusesNothing, older: null }] as const),
       ]),
     ])
   let settings = declaredSettings()
@@ -924,10 +924,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     items: (_tend, setting) => {
       const declared = settings.get(setting)
-      const own = chosen.get(setting) ?? []
-      const fallen = declared === undefined || !Array.isArray(declared.default) ? [] : declared.default
-      const items = (values: Json, from: ListItem["from"]): readonly ListItem[] => (Array.isArray(values) ? values.map((value) => ({ value, from })) : [])
-      return [...items(own, { kind: "chosen", at: HOME }), ...items(fallen, { kind: "default" })]
+      if (declared === undefined) return []
+      const kept = keptAs(declared.older, chosen.get(setting) ?? [])
+      const fallen = kept.kind === "replaces" ? [] : keptAs(declared.older, declared.default).items
+      const items = (values: readonly Json[], from: ListItem["from"]): readonly ListItem[] => values.map((value) => ({ value, from }))
+      return [...items(kept.items, { kind: "chosen", at: HOME }), ...items(fallen, { kind: "default" })]
     },
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
     covered: (tend) => coveredFor(roster.roster(), tend.caller),
@@ -1232,7 +1233,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       chosen.delete(setting as SettingId)
       return
     }
-    const unwritable = kindRefusal(declared.control, value)
+    const unwritable = keptAs(declared.older, value).kind === "replaces" ? null : kindRefusal(declared.control, value)
     if (unwritable !== null) throw new Error(`the setting ${setting} is edited with a ${declared.control.kind} field, which cannot write ${JSON.stringify(value)}: ${unwritable}`)
     chosen.set(setting as SettingId, value)
   }

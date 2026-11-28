@@ -1,6 +1,6 @@
 import { isRecord, kindRefusal, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { refusesNothing, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
+import { keptAs, olderOf, refusesNothing, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -17,6 +17,7 @@ type Declared = {
   readonly default: Json
   readonly control: Control
   readonly refuses: Refuses
+  readonly older: OlderItems | null
 }
 
 const opaque: unique symbol = Symbol("declarations")
@@ -72,8 +73,8 @@ const isUnder = (owner: string, id: string): boolean => id === owner || id.start
 export const TEND_HEADING = "Tend"
 
 const declaredOf = (owner: Owner, heading: string, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
-  ...settings.map((setting) => [setting.id, { owner, heading, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
-  ...secrets.map((secret) => [secret.id, { owner, heading, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing }] as const),
+  ...settings.map((setting) => [setting.id, { owner, heading, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting) }] as const),
+  ...secrets.map((secret) => [secret.id, { owner, heading, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing, older: null }] as const),
 ]
 
 export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]): { readonly kind: "declared"; readonly declarations: Declarations } | { readonly kind: "refused"; readonly why: string } => {
@@ -121,7 +122,7 @@ export const chosenHere = (doc: Pick<Doc, "part">, id: SettingId): Json | null =
 const givenIn = (value: Json | null): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [])
 
 
-const itemsOf = (value: Json, from: From): readonly ListItem[] => (Array.isArray(value) ? value.map((item: Json) => ({ value: item, from })) : [{ value, from }])
+const itemsOf = (declared: Declared, value: Json, from: From): readonly ListItem[] => keptAs(declared.older, value).items.map((item: Json) => ({ value: item, from }))
 
 const without = (choices: Choices, id: string): Choices => Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id))
 
@@ -181,7 +182,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
 
   const fallen = (declared: Declared): Seen => {
     const from: From = { kind: "default" }
-    return { value: declared.default, from, items: declared.control.kind === "list" ? itemsOf(declared.default, from) : null }
+    return { value: declared.default, from, items: declared.control.kind === "list" ? itemsOf(declared, declared.default, from) : null }
   }
 
   const listedFor = (garden: TendyId, id: SettingId, declared: Declared): Seen => {
@@ -191,8 +192,8 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     return found === undefined ? fallen(declared) : { value: found.value, from: found.from, items: found.items }
   }
 
-  const grown = (own: Json, from: From, further: Seen): Seen => {
-    const items = [...itemsOf(own, from), ...(further.items ?? [])]
+  const grown = (own: readonly ListItem[], from: From, further: Seen): Seen => {
+    const items = [...own, ...(further.items ?? [])]
     return { value: items.map((item) => item.value), from, items }
   }
 
@@ -203,15 +204,17 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const choices = choicesIn(part(partOf(at).key))
     if (!Object.hasOwn(choices, id)) return walked(part, rest, id, declared)
     const from: From = { kind: "chosen", at }
-    if (declared.control.kind === "list") return grown(choices[id]!, from, walked(part, rest, id, declared))
-    return { value: choices[id]!, from, items: null }
+    if (declared.control.kind !== "list") return { value: choices[id]!, from, items: null }
+    const kept = keptAs(declared.older, choices[id]!)
+    const own = kept.items.map((item: Json) => ({ value: item, from }))
+    return kept.kind === "replaces" ? { value: choices[id]!, from, items: own } : grown(own, from, walked(part, rest, id, declared))
   }
 
   const seenHere = (part: (key: PartKey) => Json | null, id: SettingId, declared: Declared): Seen => {
     const choices = choicesIn(part(MACHINE_PART))
     if (!Object.hasOwn(choices, id)) return fallen(declared)
     const from: From = { kind: "machine" }
-    return { value: choices[id]!, from, items: declared.control.kind === "list" ? itemsOf(choices[id]!, from) : null }
+    return { value: choices[id]!, from, items: declared.control.kind === "list" ? itemsOf(declared, choices[id]!, from) : null }
   }
 
   const seen = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => {

@@ -164,8 +164,12 @@ function SettingRow({ listed, state, place, below }: { readonly listed: ListedSe
   )
 }
 
+const replacedWords = (listed: ListedSetting, place: Place): string | null =>
+  listed.chosen && !Array.isArray(listed.setting.value) && listed.above.kind === "chosen" ? `These replace the ones from ${place.nameOf(listed.above.at)} until they are saved again.` : null
+
 function ListRow({ listed, control, state, place }: { readonly listed: ListedSetting; readonly control: ListControl; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
+  const replaced = replacedWords(listed, place)
   return (
     <div data-setting={setting.id}>
       <ListRows
@@ -181,6 +185,7 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
         write={(own) => state.write(setting, { kind: "value", value: [...own] })}
         save={(own) => state.save(setting, own)}
       />
+      {replaced === null ? null : <p className="m-0 pb-1 text-meta text-muted">{replaced}</p>}
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )

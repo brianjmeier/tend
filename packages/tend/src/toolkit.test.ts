@@ -114,6 +114,14 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ settings: [{ id: "builder.zone", label: "Zone", default: "UTC", control: { kind: "text", trims: false } } as never] }))).toThrow('role "builder": settings[0].refuses must be a function')
   })
 
+  test("a list setting may say how a value kept in an older shape reads as its items, and only a list may", () => {
+    const shifts = { id: "hours.shifts", label: "Shifts", default: [], control: { kind: "list", titledBy: "name", shows: [], starts: { name: "" }, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] }, refuses: refusesNothing, older: (kept: unknown) => [{ name: String(kept) }] } as const
+    const [declared] = defineToolkit(toolkit({ settings: [shifts] })).settings
+    expect(declared !== undefined && "older" in declared ? declared.older("night") : null).toEqual([{ name: "night" }])
+    expect(() => defineToolkit(toolkit({ settings: [{ ...shifts, older: "night" as never }] }))).toThrow('toolkit "hours": settings[0].older must be a function')
+    expect(() => defineToolkit(toolkit({ settings: [{ id: "hours.zone", label: "Zone", default: "UTC", control: { kind: "text", trims: false }, refuses: refusesNothing, older: shifts.older } as never] }))).toThrow('toolkit "hours": settings[0].older reads an older shape as items, so only a list setting has one')
+  })
+
   test("a setting whose default it refuses itself is refused when declared, in its own words", () => {
     const zone = { id: "hours.zone", label: "Zone", default: "Mars", control: { kind: "text", trims: false }, refuses: (value: unknown) => (value === "Mars" ? "no clock runs on Mars" : null) } as const
     expect(() => defineToolkit(toolkit({ settings: [zone] }))).toThrow('toolkit "hours": settings[0].default is refused by its own refuses: no clock runs on Mars')

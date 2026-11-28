@@ -6,7 +6,7 @@ import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, UNTIL_OPTIONS, ty
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { callOf, reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
 import { MINUTE, refusedList } from "./refused"
-import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
+import { decodeRules, narrowing, olderRows, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
 const RULES = "safety-rules.rules"
 const OWN_RULES = ".pi/permissions.json"
@@ -163,7 +163,7 @@ export default defineToolkit({
   id: "safety-rules",
   name: "Safety rules",
   settings: [
-    { id: RULES, label: "The rules Safety judges every call by", default: [], control: RULES_LIST, refuses: rulesRefusal },
+    { id: RULES, label: "The rules Safety judges every call by", default: [], control: RULES_LIST, refuses: rulesRefusal, older: olderRows },
     { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: DECISIONS_LIST, refuses: decisionsRefusal },
   ],
   secrets: [],
