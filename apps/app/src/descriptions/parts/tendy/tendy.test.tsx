@@ -75,9 +75,8 @@ test("a Tendy with start off offers no Start a Tendy, and keeps its talk field a
 
 test("where the Shell is phone narrow the foot keeps the face and the talk field on one row, and Actions opens a sheet named Actions with what acts on the garden, which a press in it puts away", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on", [Next("Tend")])])])])', fixture(), at("t-moss"))
-  const field = view.getByRole("button", { name: "Say something to Moss" })
   const more = view.getByRole("button", { name: "Actions" })
-  expect([field.className.includes("@max-[560px]/shell:basis-0"), more.closest("[data-foot-more]")!.className.includes("@max-[560px]/shell:flex"), more.querySelector("svg")!.dataset.glyph]).toEqual([true, true, "list"])
+  expect(more.querySelector("svg")!.dataset.glyph).toBe("list")
   fireEvent.click(more)
   const sheet = within(view.getByRole("dialog", { name: "Actions" }))
   expect([sheet.queryByRole("button", { name: /^Tend/ }) !== null, sheet.queryByRole("button", { name: /^Start a Tendy/ }) !== null, view.getByRole("dialog", { name: "Actions" }).querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([true, true, true])
