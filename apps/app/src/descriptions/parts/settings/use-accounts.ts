@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 
-import type { ProgramAccounts } from "../../../../packages/protocol/src/index"
-import { outcomeOf } from "../outcome"
+import type { ProgramAccounts } from "../../../../../../packages/protocol/src/index"
+import { outcomeOf } from "../../../outcome"
 import type { AccountCalls } from "./accounts"
 
 export type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly programs: readonly ProgramAccounts[] } | { readonly kind: "refused"; readonly why: string }

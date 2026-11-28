@@ -13,7 +13,7 @@ import { TimersContext } from "../kit/timers"
 import { KEY_ROWS } from "../shell/keys"
 import { ScrollContext } from "../transcript/scroll"
 import { keptAppearance } from "./appearance"
-import { SettingsPage } from "./settings-page"
+import { SettingsPage } from "../descriptions/parts/settings/settings-page"
 
 afterEach(cleanup)
 

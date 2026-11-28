@@ -15,7 +15,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
-import { SettingsPage } from "./settings-page"
+import { SettingsPage } from "../descriptions/parts/settings/settings-page"
 
 afterEach(cleanup)
 

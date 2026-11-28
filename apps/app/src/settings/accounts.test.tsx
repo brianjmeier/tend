@@ -9,7 +9,7 @@ import { TEST_VIEWER } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
-import { AccountsSection, type AccountCalls } from "./accounts"
+import { AccountsSection, type AccountCalls } from "../descriptions/parts/settings/accounts"
 
 afterEach(cleanup)
 

@@ -10,7 +10,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { SettingsPage } from "./settings-page"
+import { SettingsPage } from "../descriptions/parts/settings/settings-page"
 import { YOUR_FOLDER_EVERY_MS } from "./your-folder"
 
 afterEach(cleanup)

@@ -4,7 +4,7 @@ import { homeOf, type Choice, type Tendy } from "../../../../../../packages/view
 import { homeSettingsWords, machineWords, secretWords } from "../../../../../../packages/view/src/machines"
 import { daemonFactsOf } from "../../../settings/daemon-row"
 import { gardensOf } from "../../../settings/gardens"
-import { SettingsPage } from "../../../settings/settings-page"
+import { SettingsPage } from "./settings-page"
 import { Reading, type Live } from "../../live"
 import { usePresses } from "../../presses"
 import { useSettingsPort, type SettingsPort } from "../../settings-port"

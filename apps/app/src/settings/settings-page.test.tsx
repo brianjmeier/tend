@@ -17,7 +17,7 @@ import { TEST_VIEWER } from "../../test-support/picker"
 import { keptAppearance } from "./appearance"
 import type { SecretWords } from "../../../../packages/view/src/fill"
 import { LINKS_EVERY_MS } from "../use-machine-links"
-import { SettingsPage, type FirstSection } from "./settings-page"
+import { SettingsPage, type FirstSection } from "../descriptions/parts/settings/settings-page"
 import type { UpdatesPort } from "../updates/updates"
 
 afterEach(cleanup)

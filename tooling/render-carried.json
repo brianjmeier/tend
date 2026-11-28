@@ -11,12 +11,7 @@
     "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
     "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
     "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/routefield/routefield.tsx",
-    "apps/app/src/overlay/overlay-settings.tsx -> apps/app/src/descriptions/parts/fields.tsx",
-    "apps/app/src/settings/accounts.tsx -> apps/app/src/descriptions/parts/combobox/combobox.tsx",
-    "apps/app/src/settings/appearance-section.tsx -> apps/app/src/descriptions/parts/fields.tsx",
-    "apps/app/src/settings/settings-page.tsx -> apps/app/src/descriptions/parts/fields.tsx",
-    "apps/app/src/settings/settings-page.tsx -> apps/app/src/descriptions/parts/head/head.tsx",
-    "apps/app/src/settings/settings-page.tsx -> apps/app/src/descriptions/parts/tabs/tabs.tsx"
+    "apps/app/src/overlay/overlay-settings.tsx -> apps/app/src/descriptions/parts/fields.tsx"
   ],
   "oldDrawing": [],
   "host": [

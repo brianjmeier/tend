@@ -10,7 +10,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "./timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { SettingsPage, type FirstSection } from "../settings/settings-page"
+import { SettingsPage, type FirstSection } from "../descriptions/parts/settings/settings-page"
 
 afterEach(cleanup)
 

@@ -1,8 +1,8 @@
 import { useState, useSyncExternalStore } from "react"
 
-import { Segmented, type SegmentedOption } from "../kit/segmented"
-import type { Appearance, Appearances } from "./appearance"
-import { FieldRow } from "../descriptions/parts/fields"
+import { Segmented, type SegmentedOption } from "../../../kit/segmented"
+import type { Appearance, Appearances } from "../../../settings/appearance"
+import { FieldRow } from "../fields"
 
 const APPEARANCE_OPTIONS: readonly SegmentedOption<Appearance>[] = [
   { value: "light", label: "Light" },
