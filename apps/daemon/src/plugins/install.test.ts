@@ -154,6 +154,19 @@ describe("installing a plugin into your folder, on your press", () => {
     ])
   })
 
+  test("into your folder while it is already refused, the press places nothing and says the folder's own words; a folder holding neither toolkits/ nor roles/ yet takes the plugin", async () => {
+    const files = await planted(MANIFEST, {})
+    const bench = benchOf(files, MINE, [LAMP])
+    const broken = pluginsOf({ ...bench.ports, served: async () => ({ kind: "refused", why: "toolkits/lamp.ts does not build" }) })
+    const sheet = sheetOf(await broken.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
+    const fresh = pluginsOf(benchOf(files, { kind: "named", folder: "/fresh" }, []).ports)
+    const freshSheet = sheetOf(await fresh.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
+    expect([await refusedWritingNothing(files, () => broken.press(sheet.press, signal)), (await fresh.press(freshSheet.press, signal)).kind]).toEqual([
+      ["your folder does not load as it is: toolkits/lamp.ts does not build. Put that right before installing a plugin: Tend placed nothing of Reviewers", true],
+      "done",
+    ] as never)
+  })
+
   test("a git address is looked at its newest commit, and the press fetches that same whole commit and writes it in the lock", async () => {
     const files = await planted(MANIFEST, {})
     const bench = benchOf(files, MINE, [])
