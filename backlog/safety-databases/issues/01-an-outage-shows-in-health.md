@@ -1,5 +1,5 @@
 ID: SAFE-01
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 **Ref**: `toolkits/safety-rules/review.ts`, `apps/daemon/src/gate/`; branch `brian/stations-seen`.
 
 ## Comments
+- 2026-11-28: Built. The review answers a third answer, not judged, when no reviewer starts, it leaves, the check does not reach it or it does not answer in 40 s; the gate refuses the call as before, so the Tendy's ask is raised as today. One module (`apps/daemon/src/gate/outage.ts`) turns those answers into Health trouble on that machine, "About Safety's reviewer on <machine>" with the newest cause, counted from the first check not judged, and clears it at the next check the review judges; a call the rules decide alone neither starts nor clears it.

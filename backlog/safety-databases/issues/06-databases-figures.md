@@ -1,5 +1,5 @@
 ID: SAFE-06
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 **Ref**: `toolkits/databases/index.ts` (`published`).
 
 ## Comments
+- 2026-11-28: The count is built: a list a board draws says beside its title how many rows it holds, as a bound list region already did, so the Databases heading counts its databases. Disk free and memory are not built.

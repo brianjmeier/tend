@@ -1,5 +1,5 @@
 ID: SAFE-05
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 **Ref**: `toolkits/databases/index.ts` (`watch`).
 
 ## Comments
+- 2026-11-28: Built. Each database row has Keep beside Release, and Stop keeping once kept; `databases.keep { tendy, kept }` is the same thing for an agent (the Builder holds it), for a database in the caller's garden's tree. A kept database is not stopped by the idle watch; its row ends "kept, so it is not stopped when unused". A list row can now carry a second press (`also`).
