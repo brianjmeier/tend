@@ -415,6 +415,12 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const keyed = (tendy: TendyId, key: string): Part | null => openParts().find((part) => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key) ?? null
 
+  const noneOpen = (tendy: TendyId, key: string): Answer => {
+    const last = [...parts.values()].filter((part) => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key).sort((a, b) => b.n - a.n)[0]
+    if (last === undefined || last.state.kind !== "answered") return refused("invalid", NO_ASK_KEYED(key))
+    return refused("gone", `${last.ask.id} was answered at ${last.state.at} before your change landed, and its answer is on its way to you: wait for it`)
+  }
+
   const raiseOwn = (tendy: TendyId, ask: Ask): Promise<Answer> =>
     serial(async () => {
       const { key, holdsUp } = ask
@@ -431,7 +437,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     serial(async () => {
       if (by.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it, as its own")
       const part = keyed(by.tendy, revision.key)
-      if (part === null) return refused("invalid", NO_ASK_KEYED(revision.key))
+      if (part === null) return noneOpen(by.tendy, revision.key)
       const next: Part = { ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }
       await keep([next])
       timed(next)
