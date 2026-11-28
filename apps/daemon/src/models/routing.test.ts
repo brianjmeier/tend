@@ -320,6 +320,16 @@ describe("the lines a refusal or a wake follows from a card", () => {
     ])
   })
 
+  test("a start may take a card no arrow reaches, after the reached ones, but a refusal while running follows arrows only, never onto it", () => {
+    const joinedToB = lined([{ from: id("s"), on: "any-refusal", to: id("b") }])
+    const alone = lined([])
+    expect(orderOf(joinedToB, null)).toEqual([onCard("s"), onCard("b"), onCard("c")])
+    expect([decide(standing, refused, joinedToB, ledger(until("s", "five_hour", noon))), decide(standing, refused, alone, ledger(until("s", "five_hour", noon)))]).toEqual([
+      { kind: "move", to: onCard("b"), why: { kind: "left", refusal: spent } },
+      { kind: "hold", until: noon },
+    ])
+  })
+
   test("Usage limit reached catches a usage limit no line on its own window catches, and Any refusal catches what no other line does", () => {
     const fallbacks = lined([{ from: id("s"), on: "any-refusal", to: id("b") }, { from: id("s"), on: "usage", to: id("c") }])
     const tooMany: ModelRefusal = { kind: "rate-limited", resets: null }

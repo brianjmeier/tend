@@ -175,6 +175,30 @@ describe("spawn resolution", () => {
   })
 })
 
+describe("a start on each machine an Accounts map's cards run on", () => {
+  const ROWAN = ProgramName.spelled("rowan-code")
+  const ALDER = ProgramName.spelled("alder-code")
+  const card = (id: string, program: ProgramName) => ({ id: CardId.spelled(id), program, credential: { kind: "own" } as const, serves: [{ kind: "default" } as const], restore: true, at: { x: 0, y: 0 } })
+  const shared: FallbackItem = { kind: "accounts", name: LadderName.spelled("shared"), applies: { kind: "everything" }, start: CardId.spelled("rowan"), cards: [card("rowan", ROWAN), card("alder", ALDER)], lines: [] }
+  const listedFor = (program: ProgramName, machine: string): Usable => ({ kind: "elsewhere", why: `the program ${program} is listed for ${machine}, not for this one, where this Tendy runs` })
+  const on = (program: ProgramName): Route => route(program, { kind: "own" }, null)
+  const startOn = async (elsewhere: readonly [ProgramName, string][]) => {
+    const { models } = await bench({ ...standard(), ladders: [shared], refusing: new Map(elsewhere.map(([program, machine]) => [program, listedFor(program, machine)])) })
+    return models().resolveSpawn(GARDEN, BUILDER, null)
+  }
+
+  test("a start takes the card that runs on its machine: the start card where it runs, else the first other card in the map's order that does, joined by an arrow or not", async () => {
+    const onFernhill = await startOn([[ALDER, "oakbank"]])
+    const onOakbank = await startOn([[ROWAN, "fernhill"]])
+    expect([routeOf(onFernhill), routeOf(onOakbank)]).toEqual([on(ROWAN), on(ALDER)])
+  })
+
+  test("a start on a machine none of the map's cards runs on is refused naming the map, saying none of its accounts runs there and where to add one", async () => {
+    const spawn = await startOn([[ROWAN, "fernhill"], [ALDER, "oakbank"]])
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.")
+  })
+})
+
 describe("an Accounts map and a Models map", () => {
   const id = (name: string): CardId => CardId.spelled(name)
   const big = { kind: "model", model: ModelId.spelled("big") } as const
