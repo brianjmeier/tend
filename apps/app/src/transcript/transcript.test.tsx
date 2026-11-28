@@ -217,6 +217,21 @@ describe("the transcript's page", () => {
     expect(scroll.bottoms.count).toBeGreaterThan(reading)
   })
 
+  test("words the person sent from another window, waiting in the queue, leave this page where they read back", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const elsewhere: Mine = { kind: "words", key: "say-7", words: "from the phone", carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: null, onTakeBack: null } }
+    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with Moss" })
+    scroll.top = -240
+    scroll.close = false
+    scroll.at = { row: 0, offset: -30 }
+    fireEvent.scroll(log)
+    const reading = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[elsewhere]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([reading, { row: 0, offset: -30 }])
+  })
+
   test("a nudge up of a few pixels while an answer streams stops following, and the next words do not pull it back", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
