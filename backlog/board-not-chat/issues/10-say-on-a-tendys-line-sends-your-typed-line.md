@@ -16,4 +16,4 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as SAY-
 **Ref**: `packages/protocol/src/transcript.ts:54` (typed or pressed), `apps/app/src/board/board.tsx:142-146` (the board's Tendy's chat), decision R8 (a press reaches only its own machine).
 
 ## Comments
-- 2026-11-28: Built on brian/night-say. Each Tendy's card in a list (Home's Growing here, a lead's Working here, any Plot) and the board's own Tendy in the foot offer Say…, a one-line field Tend draws that sends the composer's own tendies.say with no files, so the line is typed; the row says Sent to …, or that it waits for the link, or the refusal whole with the words kept. The side tree and the old layout's line rows are left alone.
+- 2026-11-28: Built on brian/night-say. Each Tendy's card in a list (Home's Growing here, a lead's Working here, any Plot) and the board's own Tendy in the board's head offer Say…, a one-line field Tend draws that sends the composer's own tendies.say with no files, so the line is typed; the row says Sent to …, or that it waits for the link, or the refusal whole with the words kept. The side tree and the old layout's line rows are left alone.
