@@ -83,6 +83,15 @@ export const timeContract = (adapter: string, make: () => TimeSubject): void => 
       expect(ran).toEqual(["soon", "late"])
     })
 
+    test("a timer longer than the platform holds in one go does not run early", async () => {
+      const { clock, pass } = make()
+      const ran: string[] = []
+      const handle = clock.setTimeout(() => ran.push("early"), 2 ** 31)
+      await pass(STEP * 2)
+      clock.clearTimeout(handle)
+      expect(ran).toEqual([])
+    })
+
     test("a cleared timer never runs", async () => {
       const { clock, pass } = make()
       const ran: string[] = []
