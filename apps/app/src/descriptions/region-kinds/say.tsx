@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type SyntheticEvent } from "react"
+import { createContext, useContext, useMemo, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react"
 
 import { SayId, type TendyId } from "../../../../../packages/protocol/src/index"
 import { FIELD } from "../../kit/field"
@@ -16,6 +16,22 @@ const SHUT: Saying = { kind: "shut", said: null }
 
 const keep = (event: SyntheticEvent) => event.stopPropagation()
 
+type Sayings = { readonly of: (tendy: TendyId) => Saying; readonly set: (tendy: TendyId, saying: Saying) => void }
+
+const Kept = createContext<Sayings | null>(null)
+
+export function SayingsKept({ children }: { readonly children: ReactNode }) {
+  const [held, setHeld] = useState<ReadonlyMap<TendyId, Saying>>(new Map())
+  const sayings = useMemo<Sayings>(() => ({ of: (tendy) => held.get(tendy) ?? SHUT, set: (tendy, saying) => setHeld((was) => new Map([...was, [tendy, saying]])) }), [held])
+  return <Kept.Provider value={sayings}>{children}</Kept.Provider>
+}
+
+const useSaying = (tendy: TendyId): readonly [Saying, (saying: Saying) => void] => {
+  const sayings = useContext(Kept)
+  if (sayings === null) throw new Error("A Say… field is drawn outside the page that keeps its words.")
+  return [sayings.of(tendy), (saying) => sayings.set(tendy, saying)]
+}
+
 function Said({ words, tone }: { readonly words: string; readonly tone: "said" | "refused" }) {
   return (
     <p role="status" className={cx("m-0 flex min-w-0 basis-full items-start gap-[6px] text-meta [overflow-wrap:anywhere]", tone === "refused" ? "text-red" : "text-muted")}>
@@ -29,7 +45,7 @@ function Said({ words, tone }: { readonly words: string; readonly tone: "said" |
 
 export function SayTo({ tendy, name, waitsSaid }: { readonly tendy: TendyId; readonly name: string; readonly waitsSaid: "here" | "by the needs" }) {
   const presses = usePresses()
-  const [saying, setSaying] = useState<Saying>(SHUT)
+  const [saying, setSaying] = useSaying(tendy)
   const minted = (): SayId => SayId.spelled(presses.ids.mint())
   const send = async (words: string, id: SayId) => {
     const line = words.trim()

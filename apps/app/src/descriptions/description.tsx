@@ -20,6 +20,7 @@ import { RoutesHere, type RoutesOffered } from "./parts/routefield/routefield"
 import { OverlaysIn, type Place } from "./place"
 import { SeatsIn, type Seats } from "./seats"
 import { Naming, type Renaming } from "./name-in-place"
+import { SayingsKept } from "./region-kinds/say"
 
 export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index"
 
@@ -142,7 +143,9 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
                   <Offered offers={ports.offers}>
                     <Naming.Provider value={{ renaming: ports.renaming }}>
                       <Framed frame={ports.frame}>
-                        <Description text={text} writer={ports.writer} onDo={ports.toTendy} />
+                        <SayingsKept>
+                          <Description text={text} writer={ports.writer} onDo={ports.toTendy} />
+                        </SayingsKept>
                       </Framed>
                     </Naming.Provider>
                   </Offered>
