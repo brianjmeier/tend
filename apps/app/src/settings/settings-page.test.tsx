@@ -1053,6 +1053,33 @@ describe("a list", () => {
     expect([shown, client.calls.filter((call) => call.name === "settings.write").map((call) => call.input)]).toEqual([[false, true, 0], [{ tendy: BUILDER, id: "safety-rules.rules", path: [], value: null }]])
   })
 
+  test("beside Remove these rules on rules that cannot be read, a sentence says every call is refused until then and whose rules apply once they are gone", async () => {
+    const control: Control = { kind: "list", titledBy: "pattern", shows: [], starts: { pattern: "" }, fields: [{ path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null }] }
+    const broken = { bash: "shred *" }
+    const listedUnder = (above: From): ListedSetting[] => [
+      {
+        setting: { id: SettingId.spelled("safety-rules.rules"), path: [], label: "The rules Safety judges every call by", control, value: broken },
+        heading: "Safety rules",
+        chosen: true,
+        from: { kind: "chosen", at: BUILDER },
+        above,
+        default: [],
+        items: [{ value: broken, from: { kind: "chosen", at: BUILDER } }],
+      },
+    ]
+    const said = async (above: From): Promise<readonly boolean[]> => {
+      const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "tendies.settings": () => answered(listedUnder(above)) } })
+      await openSection(client, "builder 1")
+      const shown = [
+        within(row("safety-rules.rules")).queryByText("Until they are removed, every call here is refused. Once they are removed, the rules from Home apply here.") !== null,
+        within(row("safety-rules.rules")).queryByText("Until they are removed, every call here is refused. Once they are removed, no rules apply here, so Safety asks the reviewer about every call.") !== null,
+      ]
+      cleanup()
+      return shown
+    }
+    expect([await said({ kind: "chosen", at: HOME }), await said({ kind: "default" })]).toEqual([[true, false], [false, true]])
+  })
+
   const entry = (id: string): HTMLElement => row(id).querySelector("[data-list-entry]") as HTMLElement
 
   const typed = (id: string, label: string): HTMLInputElement => within(entry(id)).getByRole("textbox", { name: label }) as HTMLInputElement
