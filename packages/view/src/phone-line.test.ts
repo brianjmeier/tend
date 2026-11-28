@@ -11,7 +11,7 @@ const RELAY = "https://relay.example:8443"
 const AT = 1_000_000
 
 test("the pairing screen says what to do on the Mac and with the camera, step by step", () => {
-  expect(PAIRING_STEPS).toEqual(["On your Mac, open Settings, then Phone, then that Mac's block, and make a new pairing code.", "Point this phone's camera at the code the Mac shows, and open the link it finds."])
+  expect(PAIRING_STEPS).toEqual(["On your Mac, open Settings, then Phone, find your Mac's name, and make a new pairing code.", "Point this phone's camera at the code the Mac shows, and open the link it finds."])
 })
 
 test("while pairing, each step is said; each way it can end is said with what to do next", () => {
@@ -34,15 +34,15 @@ test("while pairing, each step is said; each way it can end is said with what to
     { tone: "working", words: "Reaching the relay at relay.example:8443." },
     { tone: "working", words: "Opening a sealed line to the Mac through relay.example:8443." },
     { tone: "working", words: "Pairing with the Mac through relay.example:8443." },
-    { tone: "refused", words: "That is not a pairing link. On your Mac, open Settings, then Phone, then that Mac's block, make a new pairing code, and open its link on this phone." },
-    { tone: "refused", words: "That link is too long to be a pairing link. On your Mac, open Settings, then Phone, then that Mac's block, make a new pairing code, and open its link on this phone." },
+    { tone: "refused", words: "That is not a pairing link. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone." },
+    { tone: "refused", words: "That link is too long to be a pairing link. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone." },
     { tone: "refused", words: "This phone's name was refused: a phone's name holds no control characters." },
-    { tone: "refused", words: "The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then Phone, then that Mac's block, and make a new pairing code." },
+    { tone: "refused", words: "The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then Phone, find your Mac's name, and make a new pairing code." },
     { tone: "refused", words: "This phone cannot reach the relay. Check this phone is online, then open the link again." },
     { tone: "refused", words: "The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, then open the link again." },
-    { tone: "refused", words: "The Mac did not let this phone in in time. On your Mac, open Settings, then Phone, then that Mac's block, make a new pairing code, and open its link on this phone." },
-    { tone: "refused", words: "The line to the Mac closed before pairing. On your Mac, open Settings, then Phone, then that Mac's block, make a new pairing code, and open its link on this phone." },
-    { tone: "refused", words: "The Mac refused this phone: this pairing was revoked. On your Mac, open Settings, then Phone, then that Mac's block, make a new pairing code, and open its link on this phone." },
+    { tone: "refused", words: "The Mac did not let this phone in in time. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone." },
+    { tone: "refused", words: "The line to the Mac closed before pairing. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone." },
+    { tone: "refused", words: "The Mac refused this phone: this pairing was revoked. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone." },
     { tone: "refused", words: outdatedWords(met) },
   ])
 })
@@ -137,8 +137,8 @@ test("a pairing link that arrives over a kept pairing shows its code, names both
     { title: "A pairing link arrived", code: CODE, words: `It would pair this phone with the Mac that shows this code, through relay.example:8443 instead of relay.tend.dev. The pairing it has now is then removed from its Mac. If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
     { title: "A pairing link arrived", code: CODE, words: `It would pair this phone again, with the Mac that shows this code, through relay.tend.dev. ${REPLACES} If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
     { title: "Pairing with the new link", code: null, words: "Opening a sealed line to the Mac through relay.example:8443.", tone: "working", presses: [] },
-    { title: "This phone stays paired as it was", code: null, words: "That link is too long to be a pairing link. On your Mac, open Settings, then Phone, then that Mac's block, make a new pairing code, and open its link on this phone.", tone: "refused", presses: ["close"] },
-    { title: "This phone stays paired as it was", code: null, words: "The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then Phone, then that Mac's block, and make a new pairing code.", tone: "refused", presses: ["close"] },
+    { title: "This phone stays paired as it was", code: null, words: "That link is too long to be a pairing link. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone.", tone: "refused", presses: ["close"] },
+    { title: "This phone stays paired as it was", code: null, words: "The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then Phone, find your Mac's name, and make a new pairing code.", tone: "refused", presses: ["close"] },
   ])
 })
 
@@ -155,7 +155,7 @@ test("a pairing kept in place of another, when the Mac it was paired with before
 test("a pairing link that arrives while another pairing is on its way shows its code, names both relays and pairs with it only on a press", () => {
   expect([offerShown({ kind: "offered", link: LINK }, { kind: "pairing", relay: "https://relay.tend.dev" }), offerShown({ kind: "ended", ended: { kind: "not-a-link" } }, { kind: "pairing", relay: "https://relay.tend.dev" })]).toEqual([
     { title: "A pairing link arrived", code: CODE, words: "It would pair this phone with the Mac that shows this code, through relay.example:8443 instead of relay.tend.dev. If your Mac is not showing this code, close this.", tone: "working", presses: ["replace", "close"] },
-    { title: "That link was not used", code: null, words: "That is not a pairing link. On your Mac, open Settings, then Phone, then that Mac's block, make a new pairing code, and open its link on this phone.", tone: "refused", presses: ["close"] },
+    { title: "That link was not used", code: null, words: "That is not a pairing link. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone.", tone: "refused", presses: ["close"] },
   ])
 })
 
@@ -174,7 +174,7 @@ test("one word names the device in every sentence about it: an iPad and a tablet
   ]).toEqual([
     "This iPad",
     "Pair this iPad with Tend",
-    ["On your Mac, open Settings, then Phone, then that Mac's block, and make a new pairing code.", "Point this iPad's camera at the code the Mac shows, and open the link it finds."],
+    ["On your Mac, open Settings, then Phone, find your Mac's name, and make a new pairing code.", "Point this iPad's camera at the code the Mac shows, and open the link it finds."],
     "This iPad stays listed on the Mac until you remove it there.",
     "This iPad forgot its pairing. The Mac did not confirm, so it may still list this iPad: revoke it there if it does.",
     "Asking the Mac to remove this iPad from its list.",
