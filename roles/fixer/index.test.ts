@@ -63,6 +63,7 @@ const PICKS = [
   "tendy.leaveResult",
   "tendy.result",
   "tendy.proposeName",
+  "tendy.standing",
   "pr.gates",
   "pr.ready",
 ]
@@ -111,6 +112,18 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
   test("every call it picks is a tool of a real tool", async () => {
     const code = await registry()
     expect(fixer.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
+  })
+
+  test("it picks tendy.standing; its fixing skill says, in the Builder's own words, to set where it stands after each step, that a choice made without the person and a step the person does outside Tend are asks, and never to restate an ask or its standing in a message", () => {
+    const standing = (role: typeof fixer): string => role.skills.map((skill) => skill.body).join("\n\n").split("\n\n").find((paragraph) => paragraph.startsWith("After each step, set where you stand")) ?? ""
+    expect(fixer.tools.includes(CallName.spelled("tendy.standing"))).toBe(true)
+    expect(["After each step, set where you stand with `tendy.standing`.", "A choice you make without the person is an ask that waits on the assumption you act on.", "A step the person does outside Tend is an ask with one option.", "Never restate an open question or where you stand in a message."].filter((sentence) => !said().includes(sentence))).toEqual([])
+    expect(standing(fixer)).toBe(standing(builder))
+  })
+
+  test("its fixing skill says to ask when a question blocks the round, and to change that ask in place with messages.revise instead of asking again", () => {
+    expect(said()).toContain("When a question the person must answer blocks the round, ask it with `messages.ask` in one or two sentences and wait for them.")
+    expect(said()).toContain("change it in place with `messages.revise` under the same key, saying what changed and why, and never ask it again.")
   })
 
   test("it picks what a fix round calls and nothing else", () => {

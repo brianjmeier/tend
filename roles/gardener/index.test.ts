@@ -18,7 +18,11 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave", "tendy.standing"], false, [], []] as never)
+  })
+
+  test("its skill says not to pass on what a Tendy's line or ask already shows", () => {
+    expect(gardener.skills[0]!.body).toContain("Do not pass on what a Tendy's line or ask already shows.")
   })
 
   test("its skill opens on what the Tendy at the head of any garden is for, the person feeling in control of what runs in it, and to keep everything tidied up, and never says Home", () => {

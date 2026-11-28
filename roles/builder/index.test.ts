@@ -131,11 +131,17 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(unpicked).toEqual([["pull-requests", []], ["fixing", []], ["delegating", []], ["saving", []]])
   })
 
-  test("it asks the person through Tend, and withdraws its own ask; its skills say to ask only when a question the person must answer blocks the work", () => {
+  test("it asks the person through Tend, and withdraws its own ask; its skills say to ask when a question the person must answer blocks the work", () => {
     const picked: readonly string[] = builder.tools
     expect([picked.includes("messages.ask"), picked.includes("messages.revise"), picked.includes("messages.withdraw")]).toEqual([true, true, true])
-    expect(builder.skills.map((skill) => skill.body).join("\n")).toContain("Only when a question the person must answer blocks the work, ask it in one or two sentences and wait for them.")
+    expect(builder.skills.map((skill) => skill.body).join("\n")).toContain("When a question the person must answer blocks the work, ask it in one or two sentences and wait for them.")
     expect(builder.skills.map((skill) => skill.body).join("\n")).toContain("change it in place with `messages.revise` under the same key")
+  })
+
+  test("it picks tendy.standing; its words say to set where it stands after each step, that a choice made without the person and a step the person does outside Tend are asks, and never to restate an ask or its standing in a message", () => {
+    const words = builder.skills.map((skill) => skill.body).join("\n").replace(/\s+/g, " ")
+    expect(builder.tools.includes(CallName.spelled("tendy.standing"))).toBe(true)
+    expect(["After each step, set where you stand with `tendy.standing`.", "A choice you make without the person is an ask that waits on the assumption you act on.", "A step the person does outside Tend is an ask with one option.", "Never restate an open question or where you stand in a message."].filter((sentence) => !words.includes(sentence))).toEqual([])
   })
 
   test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {
