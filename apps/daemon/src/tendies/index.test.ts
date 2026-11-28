@@ -4355,6 +4355,21 @@ describe("a Tendy says where it stands in one line that replaces the last", () =
     await b.stop()
   })
 
+  test("control and format characters are dropped from a standing, so none can turn its age around, and the 80 characters count what is left", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake)
+    const tendy = await builderUnder(b, b.roster.root()!)
+    await b.roster.stand(tendy, "\u202eSlice 2\u200b is\u0007 in\nreview.\u2066")
+    const first = standingOf(b, tendy)
+    const long = `\u202e${"x".repeat(80)}\u200f`
+    expect([first, kindOf(await b.roster.stand(tendy, long)), standingOf(b, tendy)]).toEqual([
+      { kind: "set", line: "Slice 2 is in review.", at: atNow(fake) },
+      "done",
+      { kind: "set", line: "x".repeat(80), at: atNow(fake) },
+    ])
+    await b.stop()
+  })
+
   test("a record kept before a Tendy could say where it stands reads as no standing after a restart", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
