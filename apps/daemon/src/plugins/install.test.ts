@@ -217,6 +217,20 @@ describe("installing a plugin into your folder, on your press", () => {
     ])
   })
 
+  test("a plugins.lock in your folder that is a link is refused in words at the look and at the press, and nothing is written, the lines it reaches kept", async () => {
+    const files = await planted(MANIFEST, {})
+    await write(files, "/elsewhere/plugins.lock", JSON.stringify({ plugins: [] }))
+    await files.symlink("/elsewhere/plugins.lock", "/mine/plugins.lock")
+    const plugins = pluginsOf(benchOf(files, MINE, [LAMP]).ports)
+    const sheet = sheetOf(await pluginsOf(benchOf(await planted(MANIFEST, {}), MINE, [LAMP]).ports).look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
+    const words = "plugins.lock in your folder is a link, not a file: put it right before installing, updating or removing a plugin"
+    expect([
+      await refusedWritingNothing(files, () => plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal)),
+      await refusedWritingNothing(files, () => plugins.press(sheet.press, signal)),
+      await everything(files, "/elsewhere"),
+    ]).toEqual([[words, true], [words, true], [["/elsewhere/plugins.lock", JSON.stringify({ plugins: [] })]]] as never)
+  })
+
   test("a folder inside a repository reached through a link is refused in words, and nothing is written", async () => {
     const files = await planted(MANIFEST, {})
     await write(files, "/outside/inner/plugin.json", JSON.stringify(MANIFEST))
