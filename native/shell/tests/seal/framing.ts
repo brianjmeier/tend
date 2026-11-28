@@ -188,6 +188,20 @@ const tipWhole = async (): Promise<string | null> => {
   return onScreen && whole ? null : `the tooltip of a ${LONG.length}-character sentence sat at ${Math.round(rect.left)},${Math.round(rect.top)} to ${Math.round(rect.right)},${Math.round(rect.bottom)} in a ${innerWidth}x${innerHeight} window${whole ? "" : ", and its words were cut"}`
 }
 
+const ONE_ROW_FROM = 360
+
+const footInOneRow = (box: HTMLElement, where: string): readonly string[] => {
+  const foot = box.querySelector<HTMLElement>("[data-shell-foot]")
+  const picture = foot?.querySelector<HTMLElement>("[data-sprite]") ?? null
+  const field = foot?.querySelector<HTMLElement>("[data-talk-field]") ?? null
+  if (foot === null || picture === null || field === null) return [`${where}: the foot draws no Tendy's picture beside a talk field`]
+  const face = picture.getBoundingClientRect()
+  const talk = field.getBoundingClientRect()
+  const presses = [...foot.querySelectorAll<HTMLElement>("button")].filter((one) => one !== field && one.getBoundingClientRect().width > 0)
+  const rows = face.top < talk.bottom && talk.top < face.bottom ? [] : [`${where}: the Tendy's picture and the talk field are on two rows`]
+  return presses.length === 1 ? rows : [...rows, `${where}: the foot shows ${presses.length} presses beside the talk field, where one opens the rest`]
+}
+
 const LINED = [{ window: 1440, body: 1186, arranged: "grid" }, { window: 380, body: 380, arranged: "list" }] as const
 
 const spilled = (box: HTMLElement, where: string): readonly string[] =>
@@ -293,6 +307,7 @@ const measureKit = async () => {
   holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
   document.body.append(holder)
   const boxes = [...KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, height: "auto", text: part.sample.text }))), ...PHONES.map((width) => ({ where: `the frame at ${width} px`, width, height: "820px", text: frameFor(WINDOW_REACH.offered) }))]
+  const footed = new Set(PHONES.filter((width) => width >= ONE_ROW_FROM).map((width) => `the frame at ${width} px`))
   const boxed = portsIn(IN_THE_BOX, () => {})
   const board = boardIn({ ...HOME, act: PRESSES.send, offered: WINDOW_REACH.offered })!
   drawnInto(holder, [
@@ -322,7 +337,7 @@ const measureKit = async () => {
   await document.fonts.ready
   await nextTask()
   const drawn = [...holder.querySelectorAll<HTMLElement>("[data-box]")]
-  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? ""), ...(box.dataset.box === WIDE_COMPOSER ? wrappedWithRoom(box) : [])])
+  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? ""), ...(box.dataset.box === WIDE_COMPOSER ? wrappedWithRoom(box) : []), ...(footed.has(box.dataset.box ?? "") ? footInOneRow(box, box.dataset.box ?? "") : [])])
   const controls = drawn.reduce((count, box) => count + box.querySelectorAll(CONTROLS).length, 0)
   const problems = holder.querySelectorAll("[data-problems]").length
   holder.remove()

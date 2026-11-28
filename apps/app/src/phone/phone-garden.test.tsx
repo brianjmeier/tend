@@ -315,6 +315,15 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([[...new Set(outsideOf(client))], presses().filter((name) => name.includes("Approve the plan")), document.querySelector("[data-page-fetching]") === null]).toEqual([[], [], true])
   })
 
+  test("the phone's sheet of gardens offers no Theme press, since the phone follows its own light and dark", async () => {
+    mountedOnPhone(fixture())
+    await waitFor(() => expect(document.querySelector("[data-side-folded] button")).not.toBeNull())
+    await act(async () => void fireEvent.click(document.querySelector<HTMLElement>("[data-side-folded] button")!))
+    await settled()
+    const sheet = document.querySelector<HTMLElement>('nav[aria-label="Gardens"]')!
+    expect([document.querySelector("[data-side]")?.getAttribute("data-side"), within(sheet).queryAllByRole("button", { name: /^(Light|Dark|System)/ }).length]).toEqual(["turned", 0])
+  })
+
   test("a garden drawn from its description, whose canvas holds a page, asks for no page and draws nothing in its place, with no refusal and no Try again", async () => {
     const client = mountedOnPhone(pagedOnMoss(templated(fixture())))
     const card = await waitFor(() => document.querySelector<HTMLElement>('[data-shell-body] button[aria-label="Moss"]')!)

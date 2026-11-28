@@ -72,3 +72,15 @@ test("a Tendy with start off offers no Start a Tendy, and keeps its talk field a
   const { view } = drawnLiveAt('root = Stack("stack", [Tendy("on", "off", [])])', fixture(), at("t-moss"))
   expect([view.queryByRole("button", { name: /^Start a Tendy/ }), view.getByRole("button", { name: "Say something to Moss" }) !== null, view.container.querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([null, true, true])
 })
+
+test("where the Shell is phone narrow the foot keeps the face and the talk field on one row, and More opens a sheet named More with what acts on the garden, which a press in it puts away", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on", [Next("Tend")])])])])', fixture(), at("t-moss"))
+  const field = view.getByRole("button", { name: "Say something to Moss" })
+  const more = view.getByRole("button", { name: "More" })
+  expect([field.className.includes("@max-[560px]/shell:basis-0"), more.closest("[data-foot-more]")!.className.includes("@max-[560px]/shell:flex"), more.querySelector("svg")!.dataset.glyph]).toEqual([true, true, "list"])
+  fireEvent.click(more)
+  const sheet = within(view.getByRole("dialog", { name: "More" }))
+  expect([sheet.queryByRole("button", { name: /^Tend/ }) !== null, sheet.queryByRole("button", { name: /^Start a Tendy/ }) !== null, view.getByRole("dialog", { name: "More" }).querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([true, true, true])
+  fireEvent.click(sheet.getByRole("button", { name: /^Start a Tendy/ }))
+  expect([seen.acts, view.queryByRole("dialog", { name: "More" })]).toEqual([[{ kind: "spawn", parent: at("t-moss") }], null])
+})
