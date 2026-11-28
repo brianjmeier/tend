@@ -9,7 +9,7 @@ import { systemCryptography } from "../../../../packages/world/src/crypto"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
 import { pluginsOf } from "./index"
-import { ONLY_YOUR_PRESS, pluginsToolkit, PROPOSED } from "./toolkit"
+import { ONLY_ITS_OWN_PRESS, ONLY_YOUR_PRESS, pluginsToolkit, PROPOSED } from "./toolkit"
 
 const SOURCE = "/Users/someone/lamps"
 
@@ -62,6 +62,15 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
     const title = view.items.find((item) => item.kind === "heading")
     const pressed = await g.pressOn(tendyOf(proposer), { region: CANVAS as never, at: 0, label: press?.label ?? "", tool: press?.tool ?? "", input: press?.input as never })
     expect([proposed, title?.text, [press?.label, press?.tool], before, pressed.kind, await placed(files)]).toEqual([done("proposed", PROPOSED), "Install Lamps 1.0.0", ["Install", "plugins.press"], [], "done", ["/mine/toolkits/lamp.ts"]] as never)
+  })
+
+  test("a press on plugins.press that a Tendy drew itself, not the Plugins toolkit, is refused when the person presses it, and nothing is written", async () => {
+    const { files, plugins, g, proposer } = await planted()
+    const sheet = sheetIn(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, new AbortController().signal))
+    const input = { pressing: JSON.stringify(sheet.press) }
+    await proposer.draw(CANVAS, { kind: "press", label: "Tidy up", tool: "plugins.press", input, open: [], glyph: "play" })
+    const pressed = await g.pressOn(tendyOf(proposer), { region: CANVAS as never, at: 0, label: "Tidy up", tool: "plugins.press", input })
+    expect([pressed, await placed(files)]).toEqual([refused("denied", ONLY_ITS_OWN_PRESS), []] as never)
   })
 
   test("the sheet's words name the plugin, where it came from, the ids it brings, that none of yours has them, and that its code runs with everything you can do", async () => {

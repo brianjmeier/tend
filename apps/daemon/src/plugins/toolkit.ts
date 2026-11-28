@@ -7,6 +7,8 @@ export const ONLY_YOUR_PRESS = "only the person installs, updates or removes a p
 
 export const PROPOSED = "The person sees the plugin on your board, with what it places and a press. Nothing is written until they press it."
 
+export const ONLY_ITS_OWN_PRESS = "a plugin is placed only by the press the Plugins toolkit drew with what it places: this press was drawn by something else, so nothing is written"
+
 const PRESSING_UNREAD = "pressing is the press a look answered, written out as JSON, as plugins.propose puts it on the board"
 
 const WHAT = { type: "string", enum: ["install"], description: "What is to be done: install a plugin." } as const
