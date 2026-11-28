@@ -93,3 +93,15 @@ test("a dismissal is offered only when the ask can be dismissed, and goes out on
   act(() => result.current.dismiss!())
   expect(held.acts).toEqual([{ kind: "dismiss", ask: CAP }])
 })
+
+test("words typed on a question that changed are kept only where it takes words the same way, so words typed hidden never show", () => {
+  const held = acting()
+  const view = capView()
+  const taking = (ownWords: "shown" | "masked"): AskView => ({ ...view, questions: view.questions.map((one) => ({ ...one, ownWords })) })
+  const { result, rerender } = answered(taking("masked"), held.act)
+  act(() => result.current.write(0, "sk-test-1234"))
+  rerender({ ask: { ...taking("masked"), version: view.version + 1 } })
+  expect(result.current.chosen[0]?.words).toBe("sk-test-1234")
+  rerender({ ask: { ...taking("shown"), version: view.version + 2 } })
+  expect(result.current.chosen[0]?.words).toBe("")
+})
