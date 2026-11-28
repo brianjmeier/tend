@@ -165,7 +165,7 @@ function SettingRow({ listed, state, place, below }: { readonly listed: ListedSe
 }
 
 const replacedWords = (listed: ListedSetting, place: Place): string | null =>
-  listed.chosen && !Array.isArray(listed.setting.value) && listed.above.kind === "chosen" ? `These replace the ones from ${place.nameOf(listed.above.at)} until they are saved again.` : null
+  listed.chosen && !Array.isArray(listed.setting.value) && listed.above.kind === "chosen" ? `These rules replace the ones from ${place.nameOf(listed.above.at)} today. Once they are saved, the ones from ${place.nameOf(listed.above.at)} apply here too.` : null
 
 function ListRow({ listed, control, state, place }: { readonly listed: ListedSetting; readonly control: ListControl; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed

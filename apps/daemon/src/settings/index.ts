@@ -1,5 +1,5 @@
 import { isRecord, kindRefusal, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
-import { done, refused } from "../../../../packages/tend/src/answers"
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { keptAs, olderOf, refusesNothing, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
@@ -111,6 +111,8 @@ type Choices = { readonly [id: string]: Json }
 const HOME_PART = partKey(["settings", "home"])
 const MACHINE_PART = partKey(["settings", "machine"])
 const GIVEN_PART = partKey(["settings", "secrets"])
+
+const REPLACED_UNTIL_SAVED = "These rules replaced the ones from Home here until now. Now that they are saved, the ones from Home apply here too."
 
 const choicesIn = (value: Json | null): Choices => (isRecord(value) ? (value as Choices) : {})
 
@@ -313,6 +315,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
         answer = refused("invalid", `${id} cannot take that value: ${refusal}`)
         return new Map()
       }
+      if (part.key !== HOME_PART && part.key !== MACHINE_PART && Object.hasOwn(choices, id) && Array.isArray(whole) && keptAs(declared.older, choices[id]!).kind === "replaces") answer = doneAll({ written: id, replaced: REPLACED_UNTIL_SAVED })
       return new Map([[part.key, { ...choices, [id]: whole }]])
     })
     return failed ?? answer
