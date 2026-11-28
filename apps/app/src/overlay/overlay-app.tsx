@@ -183,7 +183,6 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                       ids={ids}
                       data={talking.data}
                       tendy={talking.home}
-                      started={null}
                       now={now}
                       viewer={viewer}
                       outside={outside}

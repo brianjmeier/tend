@@ -82,7 +82,7 @@ const noting = (first: Data, seeded: Held) => {
             ids={seqIds()}
             data={first}
             tendy={first.tendies.find((each) => each.id === tendy)!}
-            started={null}
+           
             now={Date.parse("2026-11-11T12:00:00.000Z")}
             viewer={{ timeZone: "UTC", locale: "en-US" }}
             outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}

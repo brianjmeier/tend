@@ -262,7 +262,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         return left
       })
   }, [])
-  const beside: Beside = { talk: (tendy) => conversation(tendy, null, "left to the garden"), shown: (tendy) => besides.has(tendy), drawn: drawnBeside }
+  const beside: Beside = { talk: (tendy) => conversation(tendy, "left to the garden"), shown: (tendy) => besides.has(tendy), drawn: drawnBeside }
   useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
   const talkingBeside = foot === null || !frameState.talking ? undefined : besides.get(foot)
   useLayoutEffect(() => {
@@ -295,7 +295,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const press = (tendy: TendyId, pressed: Pressed): void => void client.call("gardens.press", { tendy, ...pressed }).then(said)
 
   const seats: Seats = {
-    talk: foot === null ? null : (tendy) => conversation(tendy, null, "shown"),
+    talk: foot === null ? null : (tendy) => conversation(tendy, "shown"),
     beside,
     stop: foot === null || !offered.stopTurns ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
@@ -615,7 +615,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     setRenaming(null)
   }
 
-  const conversation = (tendy: TendyId, started: ReactNode, asked: Asked): ReactNode => {
+  const conversation = (tendy: TendyId, asked: Asked): ReactNode => {
     const found = data.tendies.find((each) => each.id === tendy)
     if (found === undefined) return null
     return (
@@ -626,7 +626,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         ids={ids}
         data={data}
         tendy={found}
-        started={started}
         now={now}
         viewer={viewer}
         outside={outside}

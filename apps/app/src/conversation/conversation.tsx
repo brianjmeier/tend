@@ -251,7 +251,6 @@ export type TalkProps = {
   readonly ids: Ids
   readonly data: Data
   readonly tendy: Tendy
-  readonly started: ReactNode
   readonly now: number
   readonly viewer: ViewerClock
   readonly outside: Outside
@@ -267,7 +266,7 @@ export type TalkProps = {
   readonly files: FilePorts
 }
 
-export function Talk({ asked, client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, onAct, files }: TalkProps) {
+export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, onAct, files }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -751,7 +750,6 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
                 ))}
               </div>
             )}
-            <div className="pt-2 @container">{started}</div>
             {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
             {stoppable ? (
               <div className="pt-2 @container">

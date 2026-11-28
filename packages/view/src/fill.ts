@@ -394,7 +394,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
         return drawn === null ? null : { shape: "drawing", view: drawn }
       }
       case "conversation":
-        return { shape: "conversation", view: { tendy: owner.id, started: startedOf(owner.id).map(rowOf) } }
+        return { shape: "conversation", view: { tendy: owner.id } }
       case "canvas":
         return { shape: "canvas", view: { tendy: owner.id, drawn: drawnOn(region) } }
       case "holds":

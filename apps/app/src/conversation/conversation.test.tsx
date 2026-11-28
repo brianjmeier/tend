@@ -115,7 +115,6 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
             ids={ids}
             data={data}
             tendy={data.tendies.find((each) => each.id === tendy)!}
-            started={<p>deck</p>}
             now={Date.parse("2026-11-11T12:00:00.000Z")}
             viewer={{ timeZone: "UTC", locale: "en-US" }}
             outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
@@ -274,7 +273,7 @@ describe("the conversation region", () => {
     expect(surface.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)]")
   })
 
-  test("draws the newest page's person, tool, mail, agent and note rows in order, with the Tendies it started above the composer", async () => {
+  test("draws the newest page's person, tool, mail, agent and note rows in order, above the composer", async () => {
     const { client } = talking({}, REED, fixture(), ROWS)
     const log = await body().findByRole("log", { name: "Transcript with Thistle" })
     await waitFor(() => expect(log.querySelectorAll("[data-entry-key]").length).toBe(6))
@@ -287,7 +286,6 @@ describe("the conversation region", () => {
       "Stopped.",
     ])
     const column = body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-composer-column]")!
-    expect(column.textContent).toContain("deck")
     expect(column.querySelector("[data-composer]")).not.toBeNull()
     expect([client.follows, callsOf(client.calls, "tendies.transcript")]).toEqual([[{ tendy: REED, since: null }], 0])
   })
@@ -1010,7 +1008,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk asked="shown" client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
+          <OnTheMac><Talk asked="shown" client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>,
     )

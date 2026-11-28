@@ -59,6 +59,11 @@ const viewOf = <S extends Shape>(board: Board, region: string, shape: S): ShapeV
   return found.view as ShapeViews[S]
 }
 
+const startedRows = (data: Data, tendy: TendyId, now: number): readonly TendyRowView[] => {
+  const listing = onBoard(data, tendy, withRegions(boardOf(data, opened(tendy))!, [regionAt("started", 9, "tendies-started", "garden.tendies")]))
+  return viewOf(fillBoard(opened(tendy), boardOf(listing, opened(tendy))!, listing, now), "started", "tendies").tendies
+}
+
 const ids = (rows: readonly TendyRowView[]): readonly unknown[] => rows.map((row) => (row.started.length === 0 ? row.id : [row.id, ids(row.started)]))
 
 describe("the board filled for Home", () => {
@@ -211,18 +216,17 @@ describe("the board filled for a Tendy", () => {
   const data = fixture()
   const moss = filled(data, opened(MOSS))
 
-  test("draws its own board: its conversation with the Tendies it started, and what it drew", () => {
+  test("draws its own board: its conversation and what it drew, and a list of it lists the Tendies it started", () => {
     expect(moss.of).toBe(MOSS)
     expect(moss.regions.map(({ region }) => region.id)).toEqual(["canvas", "asks", "conversation", "plan"])
-    const conversation = viewOf(moss, "conversation", "conversation")
-    expect(conversation.tendy).toBe(MOSS)
-    expect(ids(conversation.started)).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
+    expect(viewOf(moss, "conversation", "conversation").tendy).toBe(MOSS)
+    expect(ids(startedRows(data, MOSS, FIXTURE_NOW))).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
     expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
     expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", line: "Drawn by Moss 12m ago.", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
   test("a row says who it is, where it grows, what it last said, how long ago, and its state", () => {
-    const [wren, heron] = viewOf(moss, "conversation", "conversation").started
+    const [wren, heron] = startedRows(data, MOSS, FIXTURE_NOW)
     expect(wren).toMatchObject({ name: "Linden", role: "Fixer", palette: "role-2", place: "Moss", line: "Cap per endpoint, or per plan?", age: "10m", state: "needs", machine: null })
     expect(heron!.started[0]).toMatchObject({ id: CALM_MOTH, role: "Plan", palette: "role-3", place: "Rowan", state: "needs" })
     expect(viewOf(filled(data, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "Slice 3 is up; the rounding cap waits on you.", state: "working", place: "Home" })
@@ -238,7 +242,7 @@ describe("the board filled for a Tendy", () => {
       gardenTreeOf(three, FIXTURE_NOW)!.gardens[0]!.line,
       viewOf(filled(onBoard(three, MOSS, header), opened(MOSS)), "tendy", "tendy").said,
       gardenFactsOf(opened(MOSS), three, FIXTURE_NOW).details.said,
-      viewOf(filled(three, opened(MOSS)), "conversation", "conversation").started[0]!.line,
+      startedRows(three, MOSS, FIXTURE_NOW)[0]!.line,
       viewOf(filled(standing("2026-11-11T11:29:30.000Z"), HOME), "gardens", "tendies").tendies[0]!.line,
     ]).toEqual([shown, shown, shown, shown, "Cap per endpoint, or per plan?", "Slice 4 is in review. · just now"])
     const held = { ...three, tendies: three.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "held", until: { kind: "checking" } } as const } : tendy)) }
@@ -247,7 +251,7 @@ describe("the board filled for a Tendy", () => {
 
   test("a row waiting on an ask of several questions says the first and how many more", () => {
     const two = { ...data, asks: data.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, questions: [...ask.questions, { ...ask.questions[0]!, question: "Who reviews it?" }] } : ask)) }
-    const [wren] = viewOf(filled(two, opened(MOSS)), "conversation", "conversation").started
+    const [wren] = startedRows(two, MOSS, FIXTURE_NOW)
     expect(wren).toMatchObject({ line: "Cap per endpoint, or per plan? And one more question." })
   })
 
@@ -590,11 +594,11 @@ describe("which Tendies a row started and which help it", () => {
     expect(rows.find((row) => row.id === STILL_SEDGE)).toMatchObject({ name: "Alder", role: "Safety reviewer", state: "working", place: "Fern" })
   })
 
-  test("the tendies and conversation sources list what the board's owner started, never a helper, Home's own helper too", () => {
+  test("the tendies source lists what the board's owner started, never a helper, Home's own helper too", () => {
     const helped = { ...data, tendies: [...data.tendies, { ...data.tendies.find((tendy) => tendy.id === STILL_SEDGE)!, id: TendyId.spelled("t-home-sedge"), parent: JUNIPER }] }
     expect(viewOf(filled(helped, HOME), "gardens", "tendies").tendies.map((row) => row.id)).toEqual([MOSS, FERN])
-    expect(viewOf(filled(data, opened(FERN)), "conversation", "conversation").started.map((row) => row.id)).toEqual([EMBER])
-    expect(viewOf(filled(data, opened(REED)), "conversation", "conversation").started).toEqual([])
+    expect(startedRows(data, FERN, FIXTURE_NOW).map((row) => row.id)).toEqual([EMBER])
+    expect(startedRows(data, REED, FIXTURE_NOW)).toEqual([])
   })
 
   test("the count of a garden's Tendies leaves its helpers out", () => {
@@ -701,8 +705,7 @@ describe("filling is a function of its arguments", () => {
     const data = fixture()
     const board = boardOf(data, opened(MOSS))!
     expect(fillBoard(opened(MOSS), board, data, FIXTURE_NOW)).toEqual(fillBoard(opened(MOSS), board, fixture(), FIXTURE_NOW))
-    const later = fillBoard(opened(MOSS), board, data, FIXTURE_NOW + 2 * 60 * 60_000)
-    expect(viewOf(later, "conversation", "conversation").started[0]!.age).toBe("2h")
+    expect(startedRows(data, MOSS, FIXTURE_NOW + 2 * 60 * 60_000)[0]!.age).toBe("2h")
   })
 
   test("a subject whose Tendy the data does not hold fills nothing it could be blamed for: it is refused", () => {

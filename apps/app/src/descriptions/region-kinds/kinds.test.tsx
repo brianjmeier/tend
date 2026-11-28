@@ -578,7 +578,6 @@ const inRegion = (board: Board, id: string, change: (rows: readonly TendyRowView
     const view = each.view
     if (each.region.id !== id || view === null) return each
     if (view.shape === "tendies") return { ...each, view: { shape: "tendies", view: { tendies: change(view.view.tendies) } } }
-    if (view.shape === "conversation") return { ...each, view: { shape: "conversation", view: { ...view.view, started: change(view.view.started) } } }
     return each
   }),
 })

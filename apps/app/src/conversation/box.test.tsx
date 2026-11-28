@@ -127,7 +127,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             ids={seqIds()}
             data={data}
             tendy={data.tendies.find((each) => each.id === tendy)!}
-            started={null}
+           
             now={0}
             viewer={{ timeZone: "UTC", locale: "en-US" }}
             outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}

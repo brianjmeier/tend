@@ -108,7 +108,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
             ids={ids}
             data={data}
             tendy={data.tendies.find((each) => each.id === given.tendy)!}
-            started={null}
+           
             now={Date.parse("2026-11-11T12:00:00.000Z")}
             viewer={{ timeZone: "UTC", locale: "en-US" }}
             outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}

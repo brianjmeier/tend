@@ -221,7 +221,7 @@ export type DrawingView = { readonly by: string; readonly maker: string | null; 
 
 export type SurfaceView = { readonly tendy: TendyId }
 
-export type ConversationView = SurfaceView & { readonly started: readonly TendyRowView[] }
+export type ConversationView = SurfaceView
 
 export type CanvasView = SurfaceView & { readonly drawn: DrawingView | null }
 
