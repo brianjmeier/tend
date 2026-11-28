@@ -967,15 +967,14 @@ describe("the composed daemon, while its code changes", () => {
     const lockBefore = await readFile(`${own}/plugins.lock`, "utf8")
     await writeFile(`${source}/plugin.json`, JSON.stringify({ name: "Lanterns", version: "1.1.0", writtenFor: 1, toolkits: ["torch"], roles: [] }))
     await writeFile(`${source}/toolkits/torch.ts`, kit("lamp"))
-    await writeFile(`${source}/toolkits/wick.ts`, kit("torch"))
     const updated = await rpc(daemon, "plugins.press", daemon.app, await sheetPress({ kind: "update", name: "Lanterns" }))
     const after = await yours()
-    const left = [await readFile(`${own}/toolkits/torch.ts`, "utf8"), (await realWorld().files.kind(`${own}/toolkits/wick.ts`)).kind, (await readFile(`${own}/plugins.lock`, "utf8")) === lockBefore]
+    const left = [await readFile(`${own}/toolkits/torch.ts`, "utf8"), (await readFile(`${own}/plugins.lock`, "utf8")) === lockBefore]
     await daemon.stop()
     expect([kindOfBody(installed.body), updated.body, left, after.includes('"lamp"'), after.includes('"torch"')]).toEqual([
       "done",
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Once Lanterns was placed, its code did not load as it should beside yours: your toolkit lamp stopped loading beside it. Tend took out what it placed, so your folder is as it was." } },
-      [kit("torch"), "missing", true],
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Once Lanterns was placed, its code did not load as it should beside yours: Tend refused its toolkits/torch.ts, which toolkits/lamp.ts and toolkits/torch.ts both have the id lamp: give each an id of its own; the last version that loaded runs until this one does. Tend took out what it placed, so your folder is as it was." } },
+      [kit("torch"), true],
       true,
       true,
     ] as never)

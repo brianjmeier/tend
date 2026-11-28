@@ -274,15 +274,26 @@ const lockBack = async (files: Files, folder: string, had: boolean, lines: reado
 
 const holdsParts = async (files: Files, folder: string): Promise<boolean> => (await Promise.all(PARTS.map((part) => files.kind(`${folder}/${part}`)))).some((one) => one.kind === "folder")
 
-const placedChecked = async (ports: PluginPorts, folder: string, read: Read, lines: readonly LockLine[]): Promise<void> => {
+const withoutOwn = (serving: Serving, was: LockLine | null): Serving => {
+  if (was === null || serving.kind === "refused") return serving
+  return { ...serving, toolkits: outside(serving.toolkits, was.toolkits), roles: outside(serving.roles, was.roles) }
+}
+
+const placedChecked = async (ports: PluginPorts, folder: string, read: Read, lines: readonly LockLine[], was: LockLine | null): Promise<void> => {
   const had = (await ports.files.kind(`${folder}/${PLUGINS_LOCK}`)).kind === "file"
   const before = await ports.served(folder)
   if (before.kind === "refused" && (await holdsParts(ports.files, folder))) refuse(`your folder does not load as it is: ${before.why}. Put that right before installing a plugin: Tend placed nothing of ${read.manifest.name}`)
+  const wasFiles = was === null ? [] : was.files
+  const placedFiles = read.placed.map((one) => one.file)
+  const gone = await deletableOf(ports.files, folder, wasFiles.filter((file) => !placedFiles.includes(file)))
+  const kept = await Promise.all(wasFiles.map(async (file): Promise<Placed> => ({ file, bytes: await ports.files.read(`${folder}/${file}`) })))
   await placedIn(ports.files, folder, read.placed)
-  await lockWritten(ports.files, folder, [...lines, lineOf(read)])
-  const wrong = definedWords(read.manifest, read.placed.map((one) => one.file), before, await ports.served(folder))
+  await deleted(ports.files, folder, gone)
+  await lockWritten(ports.files, folder, was === null ? [...lines, lineOf(read)] : lines.map((one) => (one.name === was.name ? lineOf(read) : one)))
+  const wrong = definedWords(read.manifest, placedFiles, withoutOwn(before, was), await ports.served(folder))
   if (wrong === null) return
-  await deleted(ports.files, folder, await deletableOf(ports.files, folder, read.placed.map((one) => one.file)))
+  await deleted(ports.files, folder, await deletableOf(ports.files, folder, placedFiles.filter((file) => !wasFiles.includes(file))))
+  await placedIn(ports.files, folder, kept)
   await lockBack(ports.files, folder, had, lines)
   await ports.served(folder)
   refuse(wrong)
@@ -296,7 +307,7 @@ const installPress = (ports: PluginPorts, source: PluginSource, sha256: string, 
       if (read.shown !== sha256) refuse(`The files in ${shortSourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
       installedAlready(lines, read.manifest.name)
       await checked(ports, folder, read, null)
-      await placedChecked(ports, folder, read, lines)
+      await placedChecked(ports, folder, read, lines, null)
       return done("installed", { name: read.manifest.name, version: read.manifest.version, files: read.placed.map((one) => one.file) })
     })
   })
@@ -384,10 +395,7 @@ const updatePress = (ports: PluginPorts, name: string, source: PluginSource, sha
       if (read.shown !== sha256) refuse(`The files in ${shortSourceWords(read.source)} are not the ones you were shown: look at the plugin again before updating it`)
       sameName(read, line)
       await checked(ports, folder, read, line)
-      const gone = await deletableOf(ports.files, folder, line.files.filter((file) => !read.placed.some((one) => one.file === file)))
-      await placedIn(ports.files, folder, read.placed)
-      await deleted(ports.files, folder, gone)
-      await lockWritten(ports.files, folder, lines.map((one) => (one.name === line.name ? lineOf(read) : one)))
+      await placedChecked(ports, folder, read, lines, line)
       return done("updated", { name: line.name, version: read.manifest.version })
     })
   })

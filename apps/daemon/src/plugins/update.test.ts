@@ -68,7 +68,7 @@ const installed = async () => {
 }
 
 const movedOn = async (files: Files): Promise<void> => {
-  await write(files, `${SOURCE}/plugin.json`, JSON.stringify({ ...MANIFEST, version: "0.2.0" }))
+  await write(files, `${SOURCE}/plugin.json`, JSON.stringify({ ...MANIFEST, version: "0.2.0", roles: [] }))
   await write(files, `${SOURCE}/toolkits/reviewers/words.ts`, "export const words = 2")
   await write(files, `${SOURCE}/toolkits/reviewers/extra.ts`, "export const extra = true")
   await files.remove(`${SOURCE}/roles/pull-reviewer.ts`)
