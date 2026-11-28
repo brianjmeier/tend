@@ -1,4 +1,4 @@
-import { bindsSource, filledInput, FILLED_BY_TENDY, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type PageBody, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
+import { bindsSource, filledInput, FILLED_BY_TENDY, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type PageBody, type Press, type PressEnded, type Region, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { CallName, toolkitOf } from "./ids"
 import { canonical, type Caller, type MadeBy } from "./ports"
@@ -113,10 +113,11 @@ export const drawerOf = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | nu
   return caller.kind === "toolkit" || pressed ? { board: caller.garden, made: { kind: "toolkit", toolkit } } : null
 }
 
-export const fillable = (board: GardenBoard): readonly RegionId[] => board.template.regions.filter(bindsSource).filter((one) => FILLED_BY_TENDY.includes(one.source.name)).map((one) => one.id as RegionId)
+const filledByTendy = (region: Region): boolean => bindsSource(region) && FILLED_BY_TENDY.includes(region.source.name)
 
-const proposedFillable = (board: GardenBoard, region: RegionId): boolean =>
-  board.proposals.some((one) => one.edit.kind === "add" && one.edit.region.id === region && bindsSource(one.edit.region) && FILLED_BY_TENDY.includes(one.edit.region.source.name))
+export const fillable = (board: GardenBoard): readonly RegionId[] => board.template.regions.filter(filledByTendy).map((one) => one.id as RegionId)
+
+const proposedFillable = (board: GardenBoard, region: RegionId): boolean => board.proposals.some((one) => one.edit.kind === "add" && one.edit.region.id === region && filledByTendy(one.edit.region))
 
 export const regionRefusal = (name: string, board: GardenBoard, region: RegionId): string | null => {
   const open = fillable(board)
