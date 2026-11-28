@@ -237,3 +237,9 @@
 - How a write leaves it: (a) the Settings screen alone is handed the daemon's call, and the part belongs to Tend's own screens only (Q42), so no garden can reach it; (b) one typed question per call through the one route parts already use: about 33 new ones that only pass through.
 - Taken for the plan: one part for the screen, and the call handed to that screen alone. Four small slices: page tests first, then the mechanical change, then the part, then the move. It starts after the small tickets land, because two of them change Settings.
 
+## Q45. Home's head and foot both offer to say something to its Tendy (found by the third look by eye)
+- What it is about: new this night, on main after 0.1.13. "Say…" was added to every Tendy's card and, for the board's own Tendy, to the board's head. Home's foot already has "Say something to Tendy", which opens the conversation on a desktop and is a field on a phone.
+- How it reads: on Home, two places a few hundred pixels apart offer to say something to the same Tendy. They do different things: the head's sends one line and opens nothing; the foot's opens the conversation.
+- Options: (a) leave both; (b) the head's "Say…" is not drawn where the foot already offers a field or press for the same Tendy, so only cards of other Tendies carry it; (c) the foot's press becomes the one-line field everywhere, and the conversation opens from the Tendy's name.
+- Taken: (a) for the night, and it breaks your rule that nothing is said twice. (b) is a few lines; (c) changes the foot your ruling of 27 November placed.
+

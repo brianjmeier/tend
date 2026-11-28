@@ -1,0 +1,19 @@
+ID: AFTER-21
+Status: todo
+Type: improvement
+Created: 2026-11-28
+Project: upkeep
+Blocked by: nothing
+Spec: [After the first install](../spec.md)
+
+# An Accounts map may have a space in its name
+
+**Why**: A map named "Meadow accounts" is refused with "use 1 to 128 letters, digits, '.', '_', ':' or '-'". A person names things with spaces.
+
+**What**: A map's name may hold spaces between words; what the daemon uses as its key is derived from it if a key must stay without spaces. Names that differ only by spacing are refused in words.
+
+**How it is proved**: A settings test that a name with a space is kept and shown as typed, and that a second map differing only by spaces is refused.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/eye3-REPORT.md`, "Other things that looked wrong"; `apps/app/src/settings/accounts.tsx`.
+
+## Comments
