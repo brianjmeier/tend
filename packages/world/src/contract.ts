@@ -92,6 +92,11 @@ export const timeContract = (adapter: string, make: () => TimeSubject): void => 
       expect(ran).toEqual([])
     })
 
+    test("clearing a timer that was never set does nothing", () => {
+      const { clock } = make()
+      expect(() => clock.clearTimeout(undefined)).not.toThrow()
+    })
+
     test("a cleared timer never runs", async () => {
       const { clock, pass } = make()
       const ran: string[] = []
