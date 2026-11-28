@@ -42,6 +42,7 @@ export type ListedRow = {
   readonly word: string | null
   readonly tone: RowTone
   readonly press: Press | null
+  readonly also: Press | null
   readonly address: string | null
   readonly opens: TendyId | null
   readonly asks: RowAsks | null
@@ -53,9 +54,9 @@ export type Listed = ListedRows | { readonly from: string; readonly kind: "not h
 
 const rowAsks = struct<RowAsks>({ question: text, says: text })
 
-const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words<RowTone>(["plain", "ok", "warn", "waits"]), press: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks) })
+const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words<RowTone>(["plain", "ok", "warn", "waits"]), press: nullable(press), also: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks) })
 
-const LEFT_OUT = ["press", "address", "opens", "asks"] as const
+const LEFT_OUT = ["press", "also", "address", "opens", "asks"] as const
 
 const withNoneLeftOut = (value: unknown): unknown => (isRecord(value) ? { ...Object.fromEntries(LEFT_OUT.map((key) => [key, null])), ...value } : value)
 

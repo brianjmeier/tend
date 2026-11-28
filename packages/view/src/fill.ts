@@ -5,6 +5,7 @@ import {
   inReadingOrder,
   listed,
   pressesIn,
+  type RowSlot,
   shapeOfComponent,
   decodeWith,
   givenIn,
@@ -100,7 +101,7 @@ export const staysWords = (leaves: Leaves): string => {
   return "Nothing of it stays."
 }
 
-type Place = { readonly at: (within: readonly string[], row: number) => PressShown | null; readonly on: PressedOn; readonly unpressed: string | null }
+type Place = { readonly at: (within: readonly string[], row: number, slot: RowSlot) => PressShown | null; readonly on: PressedOn; readonly unpressed: string | null }
 
 const UNLOCKED = "These rows can be pressed once you lock the layout."
 
@@ -109,7 +110,7 @@ const unpressedOf = (read: SourceRead, pressable: boolean, place: Place): string
   return pressable ? place.unpressed : null
 }
 
-const placeKey = (within: readonly string[], row: number): string => JSON.stringify([within, row])
+const placeKey = (within: readonly string[], row: number, slot: RowSlot): string => JSON.stringify([within, row, slot])
 
 const isWords = (said: string): boolean => said !== ""
 
@@ -409,8 +410,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (decoded.kind === "refused") return null
     const rows = rowsOf(decoded.value)
     const each = rows ?? []
-    const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index), also: null, address: row.address, opens: row.opens, asks: row.asks }))
-    const unpressed = unpressedOf(read, each.some((row) => row.press !== null), place)
+    const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index, "press"), also: place.at(within, index, "also"), address: row.address, opens: row.opens, asks: row.asks }))
+    const unpressed = unpressedOf(read, each.some((row) => row.press !== null || row.also !== null), place)
     return { shape: "list", view: { from: decoded.value.from, items, on: place.on, unpressed, here: rows !== null } }
   }
 
@@ -458,8 +459,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const pressedIn = (region: Region): Place => {
     const presses = pressesIn({ board, troubles: owner.troubles, components: owner.components, readings: owner.readings ?? [] }, region.id)
     const numbered = presser()
-    const placed = new Map(presses.kind === "listed" ? presses.presses.map((one) => [placeKey(one.within, one.row), numbered(one.press)]) : [])
-    return { at: (within, row) => placed.get(placeKey(within, row)) ?? null, on: { board: subject, region: RegionId.spelled(region.id) }, unpressed: presses.kind === "unkept" ? UNLOCKED : null }
+    const placed = new Map(presses.kind === "listed" ? presses.presses.map((one) => [placeKey(one.within, one.row, one.slot), numbered(one.press)]) : [])
+    return { at: (within, row, slot) => placed.get(placeKey(within, row, slot)) ?? null, on: { board: subject, region: RegionId.spelled(region.id) }, unpressed: presses.kind === "unkept" ? UNLOCKED : null }
   }
 
   const boardTrouble = (region: Region, why: string | null): string | null => {

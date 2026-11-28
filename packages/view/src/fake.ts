@@ -35,6 +35,7 @@ const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone:
   opens: tendy,
   asks: { question: `Release ${name}'s database?`, says: `It is stopped and removed with all its data, and nothing of it is left. ${name} is not told; it asks for a new one when it needs one.` },
   press: { label: "Release", tool: "databases.releaseFor", input: { tendy }, open: [], glyph: "trash" },
+  also: null,
 })
 
 const SAFETY_RULES = ToolkitId.spelled("safety-rules")

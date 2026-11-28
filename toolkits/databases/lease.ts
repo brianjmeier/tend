@@ -1,4 +1,4 @@
-import { decodedOr, dict, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
+import { decodedOr, dict, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
 import { BLOCKS, NEEDS, type Connect, type Needs } from "./supabase"
 
@@ -22,6 +22,7 @@ export type Lease = {
   readonly workdir: string
   readonly envFile: string | null
   readonly usedAt: number
+  readonly kept: boolean
   readonly state: State
 }
 
@@ -66,7 +67,7 @@ const state = kinded<State>({
   leaving: struct({ kind: words(["leaving"]) }),
 })
 
-const lease = struct<Lease>({
+const leaseStruct = struct<Lease>({
   tendy: text,
   needs,
   wanted: text,
@@ -75,8 +76,11 @@ const lease = struct<Lease>({
   workdir: text,
   envFile: nullable(text),
   usedAt: whole,
+  kept: flag,
   state,
 })
+
+const lease: Decoder<Lease> = { decode: (value, where, refuse) => leaseStruct.decode(isRecord(value) && !Object.hasOwn(value, "kept") ? { ...value, kept: false } : value, where, refuse) }
 
 export const leasesOf = (kept: Json | null): Leases => decodedOr(dict(text, lease), kept, {})
 
@@ -97,9 +101,9 @@ export const freeBlock = (leases: Leases, tendy: string, tried: readonly number[
 export const sameBuild = (built: Built | null, held: Lease): boolean => built !== null && built.digest === held.wanted && built.needs === held.needs
 
 export const asked = (before: Lease | null, ask: Ask): Lease => {
-  const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, envFile: null, usedAt: ask.at, state: { kind: "asked", building: false } }
+  const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, envFile: null, usedAt: ask.at, kept: false, state: { kind: "asked", building: false } }
   if (before === null) return fresh
-  if (before.state.kind === "failed" || before.state.kind === "leaving") return { ...fresh, built: before.built, block: before.block, workdir: before.workdir, envFile: before.envFile }
+  if (before.state.kind === "failed" || before.state.kind === "leaving") return { ...fresh, built: before.built, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
   const same = before.wanted === ask.wanted && before.needs === ask.needs
   if (same && before.state.kind === "stopped") return { ...before, usedAt: ask.at, state: { kind: "asked", building: false } }
   if (same) return before

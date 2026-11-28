@@ -17,7 +17,9 @@ export const boardShownOf = (board: GardenBoard, catalogue: Catalogue, read: (so
 
 export const FILLED_BY_TENDY: readonly string[] = ["garden.canvas", "garden.drawing"]
 
-export type RowPress = { readonly within: readonly string[]; readonly row: number; readonly source: string; readonly press: Press }
+export type RowSlot = "press" | "also"
+
+export type RowPress = { readonly within: readonly string[]; readonly row: number; readonly slot: RowSlot; readonly source: string; readonly press: Press }
 
 export type RegionPresses = { readonly kind: "listed"; readonly presses: readonly RowPress[] } | { readonly kind: "drawn" } | { readonly kind: "unkept" } | { readonly kind: "none" }
 
@@ -27,7 +29,8 @@ const listedRows = (region: Region, given: Params, shown: BoardShown, within: re
   if (read === null || read.kind !== "read") return []
   const rows = decodeWith(listed, read.value)
   if (rows.kind === "refused") return []
-  return (rowsOf(rows.value) ?? []).flatMap((row, index) => (row.press === null ? [] : [{ within, row: index, source: region.source.name, press: row.press }]))
+  const placed = (index: number, slot: RowSlot, press: Press | null): readonly RowPress[] => (press === null ? [] : [{ within, row: index, slot, source: region.source.name, press }])
+  return (rowsOf(rows.value) ?? []).flatMap((row, index) => [...placed(index, "press", row.press), ...placed(index, "also", row.also)])
 }
 
 const rowsWithin = (region: Region, given: Params, shown: BoardShown, within: readonly string[], through: readonly ComponentId[]): readonly RowPress[] => {

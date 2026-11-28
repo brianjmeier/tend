@@ -82,6 +82,7 @@ export default defineRole({
     "databases.lease",
     "databases.held",
     "databases.release",
+    "databases.keep",
     "messages.mail",
     "files.give",
     "messages.ask",

@@ -34,7 +34,7 @@ export function ListRow({ item, on, onOpen }: { readonly item: ListItem; readonl
       <Named item={item} onOpen={onOpen} />
       {item.word === null ? null : <span className={cx("min-w-0 text-meta [overflow-wrap:anywhere]", TONE[item.tone])}>{item.word}</span>}
       {item.address === null ? null : <span className={cx(FACT, "min-w-0 [overflow-wrap:anywhere]")}>{item.address}</span>}
-      {item.press === null ? <span className="ml-auto">{end}</span> : <RowPress press={item.press} on={on} asks={item.asks} before={end} />}
+      {item.press === null ? <span className="ml-auto">{end}</span> : <RowPress press={item.press} also={item.also} on={on} asks={item.asks} before={end} />}
     </div>
   )
 }

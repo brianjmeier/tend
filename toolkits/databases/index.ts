@@ -1,4 +1,4 @@
-import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, doneAll, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, needsWords, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
@@ -364,7 +364,7 @@ const watch = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const used = typeof read === "string" || read.connections > 0 || (counted !== null && read.transactions !== counted) || !atRest
   const nowCounted = typeof read === "string" ? counted : read.transactions
   const usedAt = used ? now : seen.usedAt
-  if (now - usedAt >= settingOf(tend, IDLE, whole)) {
+  if (!seen.kept && now - usedAt >= settingOf(tend, IDLE, whole)) {
     await stopKeeping(driver, seen.workdir)
     await change(tend, (leases) => {
       const held = leases[seen.tendy] ?? null
@@ -405,6 +405,23 @@ const addressOf = (held: Held): string | null => {
   }
 }
 
+const keep = async (tend: Tend, tendy: string, kept: boolean): Promise<Answer> => {
+  const seen = heldInTree(tend)
+  const changed = await change(tend, (leases) => {
+    const own = leases[tendy] ?? null
+    return own === null || !seen(tendy) ? [leases, false] : [withLease(leases, tendy, { ...own, kept }), true]
+  })
+  if (changed.kind !== "written") return refused("gone", CLOSED)
+  if (changed.value) return doneAll({ tendy, kept })
+  const name = entryOf(tend, tendy)?.name ?? tendy
+  return refused("invalid", `${name} holds no database you can see, so ${kept ? "none was kept" : "there is none to stop keeping"}`)
+}
+
+const KEPT_WORDS = "kept, so it is not stopped when unused"
+
+const keepPress = (tendy: string, kept: boolean): Json =>
+  kept ? { label: "Stop keeping", tool: "databases.keep", input: { tendy, kept: false }, open: [], glyph: "off" } : { label: "Keep", tool: "databases.keep", input: { tendy, kept: true }, open: [], glyph: "on" }
+
 const releaseAsked = (name: string): Json => ({ question: `Release ${name}'s database?`, says: `It is stopped and removed with all its data, and nothing of it is left. ${name} is not told; it asks for a new one when it needs one.` })
 
 const isHome = (tend: Tend): boolean => getTendy(tend.roster(), tend.caller.garden)?.parent === null
@@ -430,13 +447,14 @@ const published = async (tend: Tend): Promise<Json> => {
       return {
         id: one.tendy,
         title: name,
-        end: needsWords(one.needs),
+        end: one.kept ? `${needsWords(one.needs)}; ${KEPT_WORDS}` : needsWords(one.needs),
         word: heldWords(held),
         tone: toneOf(held),
         address: addressOf(held),
         opens: one.tendy,
         asks: releaseAsked(name),
         press: { label: "Release", tool: "databases.releaseFor", input: { tendy: one.tendy }, open: [], glyph: "trash" },
+        also: keepPress(one.tendy, one.kept),
       }
     })
   if (items.length === 0 && !isHome(tend)) return { from: DATABASES, kind: "not here" }
@@ -475,6 +493,12 @@ export default defineToolkit({
       input: {},
       onlyReads: false,
       call: release,
+    },
+    keep: {
+      says: "Keeps the database of the Tendy it names, one you can see, from the idle stop: with kept true it is not stopped however long it sits unused, and with kept false it is stopped again once it sits unused for the idle limit. It is the person's Keep and Stop keeping on a database's row.",
+      input: { tendy: "string", kept: "boolean" },
+      onlyReads: false,
+      call: (tend, input) => keep(tend, input.tendy, input.kept),
     },
     releaseFor: {
       says: "The person's Release press on a database's row: gives back the database of the Tendy it names, as that Tendy's own release would, and tells it nothing. Refused to anyone but the person.",
