@@ -22,6 +22,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeVisibility } from "../../test-support/visibility"
 import { GARDEN, GARDEN_WITHOUT_ASKS } from "./garden"
+import { fakeStored } from "../stored/fake"
 
 afterEach(cleanup)
 
@@ -41,6 +42,7 @@ const mountedIn = (tendy: TendyId, data: Data) => {
   render(
     <GardenApp
       stashes={() => NOWHERE}
+      stored={fakeStored()}
       starts={memoryNotes().notes}
       client={fakeClient({ live: [], reachable: true, script: ON_THE_PAGE, stream: [data] })}
       clock={manualClock(FIXTURE_NOW)}

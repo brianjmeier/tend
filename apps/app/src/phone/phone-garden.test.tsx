@@ -26,6 +26,7 @@ import { relayReach } from "../kit/offered"
 import { fakeVisibility } from "../../test-support/visibility"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { memoryNotes } from "../../test-support/starts"
+import { fakeStored } from "../stored/fake"
 
 afterEach(cleanup)
 
@@ -58,6 +59,7 @@ const mountedAs = ({ data, opening, screens, script }: OnPhone) => {
   render(
     <GardenApp
       stashes={() => NOWHERE}
+      stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
       clock={manualClock(FIXTURE_NOW)}
@@ -448,6 +450,7 @@ describe("the garden's opening", () => {
     const page = (opening: Opening) => (
       <GardenApp
         stashes={() => NOWHERE}
+        stored={fakeStored()}
         starts={memoryNotes().notes}
         client={client}
         clock={manualClock(FIXTURE_NOW)}

@@ -21,6 +21,7 @@ import { NOWHERE, openingOf, type Opening } from "../shell/tabs"
 import { fakeVisibility } from "../../test-support/visibility"
 import { memoryNotes } from "../../test-support/starts"
 import { Timed } from "../../test-support/descriptions/seen"
+import { fakeStored } from "../stored/fake"
 
 afterEach(cleanup)
 
@@ -39,6 +40,7 @@ const mountedOn = (opening: Opening) =>
   render(
     <GardenApp
       stashes={() => NOWHERE}
+      stored={fakeStored()}
       starts={memoryNotes().notes}
       client={fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [fixture()] })}
       clock={manualClock(FIXTURE_NOW)}

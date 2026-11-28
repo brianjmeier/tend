@@ -20,6 +20,7 @@ import { DESK_SCREENS, heldScreens } from "./screens"
 import { fakeScroll, type FakeScroll } from "./scroll"
 import { memoryNotes } from "./starts"
 import { fakeVisibility, type FakeVisibility } from "./visibility"
+import { fakeStored } from "../src/stored/fake"
 
 export const ON_THE_PAGE: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
@@ -54,6 +55,7 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
+      stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
       clock={clock}

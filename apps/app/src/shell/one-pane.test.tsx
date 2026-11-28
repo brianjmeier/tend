@@ -23,6 +23,7 @@ import type { Layout } from "../screen/screen"
 import { fakeVisibility } from "../../test-support/visibility"
 import { fakeScroll } from "../../test-support/scroll"
 import { memoryNotes } from "../../test-support/starts"
+import { fakeStored } from "../stored/fake"
 
 afterEach(cleanup)
 
@@ -207,6 +208,7 @@ describe("the app's edges on a touch screen", () => {
     renderOnTheMac(
       <GardenApp
         stashes={() => NOWHERE}
+        stored={fakeStored()}
         starts={memoryNotes().notes}
         client={client}
         clock={manualClock(FIXTURE_NOW)}

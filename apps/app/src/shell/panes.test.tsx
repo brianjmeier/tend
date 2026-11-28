@@ -27,6 +27,7 @@ import { revealInBrowser } from "../files/downloads"
 import { NO_ALERTS } from "../asks/alerts"
 import { fakeVisibility } from "../../test-support/visibility"
 import { memoryNotes } from "../../test-support/starts"
+import { fakeStored } from "../stored/fake"
 
 afterEach(cleanup)
 
@@ -61,6 +62,7 @@ const mountedOn = (data: Data, stored: string | null, windowRefusal: string | nu
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
+      stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
       clock={manualClock(FIXTURE_NOW)}

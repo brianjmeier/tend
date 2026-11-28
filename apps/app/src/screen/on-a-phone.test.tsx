@@ -24,6 +24,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import { screensOf, type Layout, type ScreenKind, type Screens } from "./screen"
 import { fakeVisibility } from "../../test-support/visibility"
 import { memoryNotes } from "../../test-support/starts"
+import { fakeStored } from "../stored/fake"
 
 afterEach(cleanup)
 
@@ -44,6 +45,7 @@ const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
+      stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
       clock={clock}

@@ -39,6 +39,7 @@ import { devPhoneShell } from "./dev-shell"
 import type { Shell } from "../shell-bridge"
 import { fakeVisibility } from "../../test-support/visibility"
 import { memoryNotes } from "../../test-support/starts"
+import { fakeStored } from "../stored/fake"
 
 afterEach(cleanup)
 
@@ -82,6 +83,7 @@ const PHONE_LINKS: Links = { take: async () => null, shown: () => () => {} }
 const garden = (client: Client, reach: GardenReach) => (
   <GardenApp
     stashes={() => NOWHERE}
+    stored={fakeStored()}
     starts={memoryNotes().notes}
     client={client}
     clock={manualClock(FIXTURE_NOW)}

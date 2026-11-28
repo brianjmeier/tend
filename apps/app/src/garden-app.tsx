@@ -41,6 +41,7 @@ import { restoreTendy } from "./archive/restore"
 import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
 import { sendsKey, stashKey, type Stashes } from "./composer/stash"
+import type { Stored } from "./stored/stored"
 import { NOTHING_HELD, Talk, type Asked, type Boxes, type Held } from "./conversation/conversation"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
@@ -113,6 +114,7 @@ const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): N
 
 export type GardenAppProps = {
   readonly stashes: Stashes
+  readonly stored: Stored
   readonly starts: StartNotes
   readonly client: Client
   readonly clock: Clock
