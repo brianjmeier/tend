@@ -888,8 +888,8 @@ describe("what a garden's roles carry", () => {
     const toolless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hour" }])
     const shapeless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder" }])
     expect([roleless, toolless].map((answer) => (answer.kind === "refused" ? answer.refusal.why : ""))).toEqual([
-      'roles.carry cannot take that value: no role is called "fixer" to carry hours: the closest are gardener, builder',
-      'roles.carry cannot take that value: no toolkit called "hour" is loaded, and the loaded ones closest to it are hours',
+      'Toolkits each role carries here cannot take that value: no role is called "fixer" to carry hours: the closest are gardener, builder.',
+      'Toolkits each role carries here cannot take that value: no toolkit called "hour" is loaded, and the loaded ones closest to it are hours.',
     ])
     expect([kindOf(shapeless), settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["refused invalid", null])
   })
@@ -908,7 +908,7 @@ describe("which component a garden's boards start from", () => {
   }
   const from = (settings: Settings, at: TendyId, name: string): string | null => startedFrom(now, RoleId.spelled(name), keptStarts(settings.items(at, ROLES_BOARD)))
   const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
-  const UNDECLARED = 'roles.board cannot take that value: no loaded toolkit declares the component "board.desk": the closest are board.blank, board.garden, board.home'
+  const UNDECLARED = 'The board each role starts from here cannot take that value: no loaded toolkit declares the component "board.desk": the closest are board.blank, board.garden, board.home.'
 
   test("pairs of a role and a component are kept per garden and read down the gardens; the nearest pair for a role wins, and with none the role's own pick does", async () => {
     const { write, settings } = await opening(() => now)
@@ -926,7 +926,7 @@ describe("which component a garden's boards start from", () => {
       await write(OUTER, ROLES_BOARD, [], [{ role: "builder", component: "garden" }]),
     ]
     expect(answers.map(why)).toEqual([
-      'roles.board cannot take that value: no role is called "fixer" to start its board from board.garden: the closest are gardener, builder',
+      'The board each role starts from here cannot take that value: no role is called "fixer" to start its board from board.garden: the closest are gardener, builder.',
       UNDECLARED,
       'The board each role starts from here cannot take that value: item 1\'s Board starts from: a component is a toolkit\'s id, a dot and one of its components, like board.garden, and "garden" is not one.',
     ])
@@ -937,7 +937,7 @@ describe("which component a garden's boards start from", () => {
     const { write, settings } = await opening(() => now)
     const answers = await Promise.all(["board.constructor", "board.toString"].map((component) => write(OUTER, ROLES_BOARD, [], [{ role: "builder", component }])))
     expect([answers.map((answer) => why(answer).split(": the closest")[0]), settings.read(OUTER, ROLES_BOARD)?.chosen ?? null]).toEqual([
-      ['roles.board cannot take that value: no loaded toolkit declares the component "board.constructor"', 'roles.board cannot take that value: no loaded toolkit declares the component "board.toString"'],
+      ['The board each role starts from here cannot take that value: no loaded toolkit declares the component "board.constructor"', 'The board each role starts from here cannot take that value: no loaded toolkit declares the component "board.toString"'],
       null,
     ])
   })
@@ -1037,7 +1037,7 @@ describe("the board each role starts from, as the page picks it", () => {
       { role: "greeter", component: "board.blank", from: { kind: "garden", at: OUTER }, skipped: [], kept: [{ component: "board.blank", at: OUTER }] },
     ] as never)
     expect(kindOf(await write(OUTER, ROLES_BOARD, [], [{ role: "builder", component: "greeting.desk" }, { role: "greeter", component: "board.blank" }, { role: GARDENER, component: "board.garden" }]))).toBe("done")
-    expect(why(await write(INNER, ROLES_BOARD, [], [{ role: "builder", component: "greeting.desk" }]))).toStartWith('roles.board cannot take that value: no loaded toolkit declares the component "greeting.desk"')
+    expect(why(await write(INNER, ROLES_BOARD, [], [{ role: "builder", component: "greeting.desk" }]))).toStartWith('The board each role starts from here cannot take that value: no loaded toolkit declares the component "greeting.desk"')
   }, 30_000)
 
   const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
@@ -1098,7 +1098,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], root: () => HOME })
     const again = await write(OUTER, ROLES_CARRY, [], [{ role: "keeper", toolkit: "hours" }])
-    expect([again.kind === "refused" ? again.refusal.why : again.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["roles.carry cannot take that value: keeper always carries Working hours, so a garden does not add it", null])
+    expect([again.kind === "refused" ? again.refusal.why : again.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["Toolkits each role carries here cannot take that value: keeper always carries Working hours, so a garden does not add it.", null])
   })
 
   test("a pair this garden already keeps stays when what it names is no longer loaded, so the rest of the garden's list is still written; a new pair naming what is not loaded is still refused", async () => {
@@ -1118,8 +1118,8 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
     expect([first, removed, added].map(kindOf)).toEqual(["done", "done", "done"])
     expect([why(fromAbove), why(unknown)]).toEqual([
-      'roles.carry cannot take that value: no toolkit called "dusk" is loaded, and the loaded ones closest to it are hours',
-      'roles.carry cannot take that value: no toolkit called "dawn" is loaded, and the loaded ones closest to it are hours',
+      'Toolkits each role carries here cannot take that value: no toolkit called "dusk" is loaded, and the loaded ones closest to it are hours.',
+      'Toolkits each role carries here cannot take that value: no toolkit called "dawn" is loaded, and the loaded ones closest to it are hours.',
     ])
     expect(carriedIn(settings.read(OUTER, ROLES_CARRY)).map((pair) => `${pair.role} ${pair.toolkit}`)).toEqual(["builder dusk", "builder tally", "night-owl hours", "gardener hours", "gardener dusk"])
   })
@@ -1130,7 +1130,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], root: () => HOME })
     const based = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "clock" }])
-    expect([based.kind === "refused" ? based.refusal.why : based.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["roles.carry cannot take that value: every role has Clock already, so a garden does not add it to builder", null])
+    expect([based.kind === "refused" ? based.refusal.why : based.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["Toolkits each role carries here cannot take that value: every role has Clock already, so a garden does not add it to builder.", null])
   })
 })
 

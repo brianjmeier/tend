@@ -319,7 +319,7 @@ describe("settings", () => {
     const g = garden({ toolkits: [late], roles: [role("reader", ["late.week"])] })
     const end = { id: "late.week" as never, path: ["end"], label: "End", value: 18, control: { kind: "json" } } as const
     asked.length = 0
-    expect(() => g.write(end, 25)).toThrow("late.week cannot take that value: no day has 25 hours")
+    expect(() => g.write(end, 25)).toThrow("Week cannot take that value: no day has 25 hours.")
     g.write(end, 17)
     expect(asked).toEqual([{ start: 9, end: 25 }, { start: 9, end: 17 }])
     expect(await g.wear("reader").call("late.week", {})).toEqual(done("week", { kind: "value", value: { start: 9, end: 17 } }))

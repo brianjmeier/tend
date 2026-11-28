@@ -1525,7 +1525,7 @@ export const boardStarts = (make: MakeProposingBench): void => {
 
     test("a pair naming a component that takes parameters is refused when written, since a board a role starts from is given none", async () => {
       const b = await make([desks], [desked("planner", "desks.plain")])
-      expect(await b.startFrom(b.home, "planner", "desks.drawn")).toEqual(refused("invalid", "roles.board cannot take that value: planner cannot start its board from desks.drawn, which takes the parameter drawing, and a role's board is given none: start it from a component that takes none"))
+      expect(await b.startFrom(b.home, "planner", "desks.drawn")).toEqual(refused("invalid", "The board each role starts from here cannot take that value: planner cannot start its board from desks.drawn, which takes the parameter drawing, and a role's board is given none: start it from a component that takes none."))
     })
 
     test("a role's board starts from the component it names, a pair a garden keeps starts the board of every Tendy of that role there that nobody locked, and a pair naming what no toolkit declares is refused in words", async () => {
@@ -1540,7 +1540,7 @@ export const boardStarts = (make: MakeProposingBench): void => {
         "done",
         { id: "desks.wide", regions: desks.components.wide!.regions },
         "board.garden",
-        refused("invalid", 'roles.board cannot take that value: no loaded toolkit declares the component "desks.gone": the closest are desks.plain, desks.wide, desks.drawn'),
+        refused("invalid", 'The board each role starts from here cannot take that value: no loaded toolkit declares the component "desks.gone": the closest are desks.plain, desks.wide, desks.drawn.'),
       ] as never)
     })
   })
