@@ -289,11 +289,11 @@ describe("only a region left to its Tendy is filled", () => {
     expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `home's board leaves no region to home to fill, so "canvas" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills` } })
   })
 
-  test("a region only proposed is not yet the board's", async () => {
+  test("a region only proposed is not yet the board's, and the refusal names the press the person has left to make", async () => {
     const bench = await opened()
     const board: GardenBoard = { template: { id: "drawn", regions: [] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: region("canvas", 1, "garden.canvas") } }] }
     await keepBoard(bench, FERN, board)
-    expect(why(await bench.draws.draw(FERN, CANVAS, prose("x"), byTendy(FERN)))).toBe(`fern's board leaves no region to fern to fill, so "canvas" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`)
+    expect(why(await bench.draws.draw(FERN, CANVAS, prose("x"), byTendy(FERN)))).toBe(`"canvas" is a change to fern's board that waits on the person, so it cannot be filled yet: it can once the person presses "Lock layout" on the board`)
   })
 
   test("a layout that removes the region stops sending its draw and page; the kept draw stays, and is sent again once the region is back", async () => {
