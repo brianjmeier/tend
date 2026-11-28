@@ -8,7 +8,7 @@ import messages from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
-const planted = () => garden({ toolkits: [messages], roles: [role("talker", ["messages.mail", "messages.ask", "messages.withdraw"]), role("quiet", [])] })
+const planted = () => garden({ toolkits: [messages], roles: [role("talker", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw"]), role("quiet", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -26,8 +26,10 @@ const QUESTION: Json & { readonly question: string } = {
   ],
 }
 
+const ASKING = { key: "refunds-schedule", holdsUp: "the refunds page", context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } } as const
+
 const raise = async (tend: Tend): Promise<AskId> => {
-  const answer = await tend.call("messages.ask", { context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } })
+  const answer = await tend.call("messages.ask", ASKING)
   if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
   return answer.condition.on.asks[0]!
 }
@@ -96,6 +98,7 @@ describe("messages.ask", () => {
     const talker = g.wear("talker")
     const id = await raise(talker)
     const raisedAt = new Date(g.clock.now()).toISOString()
+    expect(g.record().asks).toEqual([expect.objectContaining({ key: "refunds-schedule", holdsUp: "the refunds page", version: 1, changes: [] })])
     expect(g.record().asks).toEqual([
       {
         id,
@@ -124,7 +127,7 @@ describe("messages.ask", () => {
   test("an ask on an assumption carries the assumption the caller works on meanwhile", async () => {
     const g = planted()
     const talker = g.wear("talker")
-    const answer = await talker.call("messages.ask", { context: "c", questions: [QUESTION], wait: { kind: "assumption", assumption: "nightly" } })
+    const answer = await talker.call("messages.ask", { ...ASKING, wait: { kind: "assumption", assumption: "nightly" } })
     expect(answer).toEqual(queued("the person to answer", { kind: "asks", asks: [g.record().asks[0]!.id] }))
     expect(g.record().asks[0]!.wait).toEqual({ kind: "assumption", assumption: "nightly" })
   })
@@ -133,7 +136,7 @@ describe("messages.ask", () => {
     const g = planted()
     const talker = g.wear("talker")
     const waits: readonly Json[] = [{ kind: "blocks", assumption: "nightly" }, { kind: "assumption" }, { kind: "assumption", assumption: " " }, { kind: "later" }]
-    for (const wait of waits) expect(kindOf(await talker.call("messages.ask", { context: "c", questions: [QUESTION], wait }))).toBe("invalid")
+    for (const wait of waits) expect(kindOf(await talker.call("messages.ask", { ...ASKING, wait }))).toBe("invalid")
     expect(g.record().asks).toEqual([])
   })
 
@@ -143,9 +146,93 @@ describe("messages.ask", () => {
     const other = tendyOf(g.wear("quiet"))
     const extras: readonly { readonly [field: string]: Json }[] = [{ from: other }, { id: "ask-mine" }, { field: { kind: "secret" } }]
     for (const extra of extras) {
-      expect(kindOf(await talker.call("messages.ask", { context: "c", questions: [QUESTION], wait: { kind: "blocks" }, ...extra }))).toBe("invalid")
+      expect(kindOf(await talker.call("messages.ask", { ...ASKING, ...extra }))).toBe("invalid")
     }
     expect(g.record().asks).toEqual([])
+  })
+})
+
+describe("messages.ask's key and holds-up line", () => {
+  test("an ask with no key or no holds-up line is refused in words naming what to give, and nothing is asked", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const { key: _key, ...keyless } = ASKING
+    const { holdsUp: _holdsUp, ...unsaid } = ASKING
+    for (const input of [keyless, unsaid, { ...ASKING, key: " " }, { ...ASKING, holdsUp: "" }] as readonly Json[]) expect(kindOf(await talker.call("messages.ask", input))).toBe("invalid")
+    expect(g.record().asks).toEqual([])
+  })
+
+  test("asking again with a key already open is refused naming messages.revise, and the first ask stands alone", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await raise(talker)
+    const again = await talker.call("messages.ask", ASKING)
+    expect(kindOf(again)).toBe("invalid")
+    expect(again.kind === "refused" ? again.refusal.why : "").toContain("messages.revise")
+    expect(again.kind === "refused" ? again.refusal.why : "").toContain(id)
+    expect(g.record().asks.map((one) => one.id)).toEqual([id])
+  })
+
+  test("another Tendy may ask with the same key, which is unique only among the asker's own open asks", async () => {
+    const g = planted()
+    await raise(g.wear("talker"))
+    await raise(g.wear("talker"))
+    expect(g.record().asks.length).toBe(2)
+  })
+})
+
+const NEXT = {
+  question: "Ship the refunds page nightly or weekly?",
+  options: [
+    { label: "Nightly", consequence: "it runs at midnight", lean: false },
+    { label: "Weekly", consequence: "it runs on Sundays", lean: true },
+  ],
+}
+
+describe("messages.revise", () => {
+  test("changes the caller's open ask in place: the same id, one ask, a new version and the change line with when", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await raise(talker)
+    g.clock.advance(60_000)
+    const revised = await talker.call("messages.revise", { ...ASKING, holdsUp: "the refunds page and the payouts page", questions: [NEXT], change: "Hourly was measured too slow at scale, so weekly replaces it" })
+    expect(revised).toEqual(queued("the person to answer the changed question", { kind: "asks", asks: [id] }))
+    expect(g.record().asks).toEqual([
+      expect.objectContaining({
+        id,
+        version: 2,
+        holdsUp: "the refunds page and the payouts page",
+        questions: [expect.objectContaining({ question: NEXT.question })],
+        changes: [{ at: new Date(g.clock.now()).toISOString(), why: "Hourly was measured too slow at scale, so weekly replaces it", options: "changed" }],
+      }),
+    ])
+  })
+
+  test("a change that keeps every option says the options were kept", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await raise(talker)
+    await talker.call("messages.revise", { ...ASKING, holdsUp: "the refunds page and its tests", change: "the tests wait on it too" })
+    expect(g.record().asks).toEqual([expect.objectContaining({ changes: [expect.objectContaining({ options: "kept" })] })])
+  })
+
+  test("a key the caller holds no open ask for is refused naming messages.ask, also when another Tendy holds it", async () => {
+    const g = planted()
+    const asker = g.wear("talker")
+    await raise(asker)
+    const other = g.wear("talker")
+    const refusedRevise = await other.call("messages.revise", { ...ASKING, change: "I think weekly" })
+    expect(kindOf(refusedRevise)).toBe("invalid")
+    expect(refusedRevise.kind === "refused" ? refusedRevise.refusal.why : "").toContain("messages.ask")
+    expect(g.record().asks).toEqual([expect.objectContaining({ version: 1 })])
+  })
+
+  test("a revise with no change line is refused, and the ask stays as it was", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await raise(talker)
+    for (const change of ["", "  "]) expect(kindOf(await talker.call("messages.revise", { ...ASKING, change }))).toBe("invalid")
+    expect(g.record().asks).toEqual([expect.objectContaining({ version: 1, changes: [] })])
   })
 })
 
@@ -190,7 +277,8 @@ describe("admission", () => {
     const quiet = g.wear("quiet")
     const inputs: readonly [string, Json][] = [
       ["messages.mail", { to: tendyOf(talker), body: "hi" }],
-      ["messages.ask", { context: "c", questions: [QUESTION], wait: { kind: "blocks" } }],
+      ["messages.ask", ASKING],
+      ["messages.revise", { ...ASKING, change: "Hourly was measured too slow" }],
       ["messages.withdraw", { ask: id, why: "stale" }],
     ]
     for (const [call, input] of inputs) {

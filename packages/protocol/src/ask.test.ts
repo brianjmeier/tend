@@ -8,6 +8,10 @@ const anAsk = (options: readonly unknown[]): unknown => ({
   id: "ask-7",
   from: "t-quiet-heron",
   askedBy: "tendy",
+  key: "ticket-source",
+  holdsUp: "the import of tickets",
+  version: 1,
+  changes: [],
   context: "Two ticket sources.",
   questions: [{ question: "Which wins?", options, several: false, ownWords: "none" }],
   wait: { kind: "blocks" },
@@ -42,6 +46,18 @@ describe("an ask", () => {
     expect(decodeWith(ask, { ...(anAsk([]) as object), questions: [{ question: "Which?", options: [], several: false, ownWords: "hidden" }] }).kind).toBe("refused")
     const { askedBy: _, ...unsaid } = anAsk([]) as Record<string, unknown>
     expect(decodeWith(ask, unsaid).kind).toBe("refused")
+  })
+
+  test("carries its key, what waiting on it holds up, its version and each change with when and whether its options changed", () => {
+    const change = { at: "2026-10-28T10:30:00Z", why: "GitHub was measured too slow", options: "changed" }
+    const decoded = decodeWith(ask, { ...(anAsk([option("Linear", true)]) as object), version: 2, changes: [change] })
+    expect(decoded).toEqual({ kind: "decoded", value: expect.objectContaining({ key: "ticket-source", holdsUp: "the import of tickets", version: 2, changes: [change] }) })
+    expect(decodeWith(ask, { ...(anAsk([]) as object), changes: [{ ...change, options: "some" }] }).kind).toBe("refused")
+  })
+
+  test("an ask kept before it had a key reads with no key, no holds-up line, as its first version, never changed", () => {
+    const { key: _key, holdsUp: _holdsUp, version: _version, changes: _changes, ...kept } = anAsk([]) as Record<string, unknown>
+    expect(decodeWith(ask, kept)).toEqual({ kind: "decoded", value: expect.objectContaining({ key: null, holdsUp: null, version: 1, changes: [] }) })
   })
 
   test("is asked by a Tendy; the person and Tend ask nothing", () => {
