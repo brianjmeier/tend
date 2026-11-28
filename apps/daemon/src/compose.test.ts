@@ -10050,15 +10050,15 @@ export default defineToolkit({
     ])
   }, 30_000)
 
-  test("a toolkit's tool on devbox reads from the roster what its own Tendy and a Tendy on local run on, and nothing for Home, which has not run", async () => {
+  test("a toolkit's tool reads from the roster what each Tendy on its own machine runs on, and nothing for a Tendy across the link or for Home, which has not run", async () => {
     const { pair, root, far, farToken } = await factsPair()
     const near = await startOn(pair.home, root, "local", "yolo")
     await listedOn(pair.far(), near)
-    const read = await factsCall(pair, farToken, "facts.runsOn")
+    const runsOnOf = (read: Json): ReadonlyMap<string, Json> => new Map((read as { readonly done: { readonly runsOn: readonly (readonly [string, Json])[] } }).done.runsOn)
+    const onDevbox = runsOnOf(await factsCall(pair, farToken, "facts.runsOn"))
+    const onLocal = runsOnOf((await rpc(pair.home, "tools.call", lastToken(pair.home), { call: "facts.runsOn", input: {} })).body as Json)
     await pair.stop()
-    const runsOn = read as { readonly done: { readonly runsOn: readonly (readonly [string, Json])[] } }
-    const of = new Map(runsOn.done.runsOn)
-    expect([of.get(far), of.get(near), of.get(root)]).toEqual([{ program: "stand-in-devbox", model: null, effort: null }, { program: "stand-in", model: null, effort: null }, null])
+    expect([onDevbox.get(far), onDevbox.get(near), onLocal.get(near), onLocal.get(far), onLocal.get(root)]).toEqual([{ program: "stand-in-devbox", model: null, effort: null }, null, { program: "stand-in", model: null, effort: null }, null, null])
   }, 30_000)
 
   test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming local and tools.run", async () => {
