@@ -22,7 +22,7 @@ export const tendyRefsOf = (tendies: readonly TendyRef[], open: (tendy: TendyId)
   for (const tendy of tendies) if (counted.get(tendy.name) === 1 && tendy.name.trim() !== "") byWord.set(tendy.name, tendy)
   for (const tendy of tendies) byWord.set(tendy.id, tendy)
   const words = [...byWord.keys()].sort((one, other) => other.length - one.length)
-  const pattern = words.length === 0 ? null : new RegExp(`(?:(?<=^|\\s)(\\S))?(${BEFORE}(?:${words.map(escaped).join("|")})${AFTER})(?:(\\S{1,3})(?=\\s|$))?`, "gu")
+  const pattern = words.length === 0 ? null : new RegExp(`(\\S)?(${BEFORE}(?:${words.map(escaped).join("|")})${AFTER})(\\S{1,3}(?=\\s|$)|\\S)?`, "gu")
   return { pattern, find: (word) => byWord.get(word) ?? null, open }
 }
 
