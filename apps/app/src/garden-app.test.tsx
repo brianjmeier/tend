@@ -2338,6 +2338,20 @@ describe("the design's keys", () => {
     expect(callsTo(client, "tendies.stop")).toHaveLength(1)
   })
 
+  test("after the foot's Actions sheet is opened and closed, the foot holds one Stop and Esc still stops the live run", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    const foot = () => within(frameOf().querySelector<HTMLElement>("[data-shell-foot]")!)
+    fireEvent.click(await waitFor(() => foot().getByRole("button", { name: "Actions" })))
+    const sheet = await waitFor(() => within(frameOf()).getByRole("dialog", { name: "Actions" }))
+    expect(new Set([...foot().queryAllByRole("button", { name: "Stop", hidden: true }), ...within(sheet).queryAllByRole("button", { name: "Stop", hidden: true })]).size).toBe(1)
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
+    await waitFor(() => expect(within(frameOf()).queryByRole("dialog", { name: "Actions" })).toBeNull())
+    expect(foot().getAllByRole("button", { name: "Stop", hidden: true })).toHaveLength(1)
+    await pressed("Escape", gardenOf())
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+  })
+
   test("Stop is offered while a Tendy's turn is held open by its program's ask, and sends the stop; a Tendy resting on its own ask keeps it off", async () => {
     const programAsked = { ...fixture(), asks: fixture().asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, askedBy: "program" as const, context: "Pi asks" } : ask)) }
     const stopIn = () => within(frameOf().querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Stop" })
