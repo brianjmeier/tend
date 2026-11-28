@@ -299,7 +299,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const seats: Seats = {
     talk: foot === null ? null : (tendy) => conversation(tendy, null, "shown"),
     beside,
-    stop: foot === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
+    stop: foot === null || !offered.stopTurns ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
     toast: () => (

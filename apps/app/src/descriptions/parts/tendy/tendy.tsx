@@ -74,7 +74,7 @@ function Talk({ here, talk, onAway }: { readonly here: Here; readonly talk: Seat
       )
 }
 
-function Seated({ here, live, talk, start, children }: { readonly here: Here; readonly live: Live; readonly talk: boolean; readonly start: boolean; readonly children: ReactNode }) {
+function Seated({ here, live, talk, start, holds, children }: { readonly here: Here; readonly live: Live; readonly talk: boolean; readonly start: boolean; readonly holds: number; readonly children: ReactNode }) {
   const seats = useSeats()
   const { talking, talk: setTalking } = useFrame()
   const field = useRef<HTMLButtonElement | null>(null)
@@ -87,6 +87,7 @@ function Seated({ here, live, talk, start, children }: { readonly here: Here; re
   const away = () => setTalking(false)
   const talks = seats.talk !== null && !seats.beside.shown(here.tendy.id)
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
+  const gathered = holds + (start ? 1 : 0) + (seats.stop === null ? 0 : 1) > 1
   const acts = (
     <>
       {children}
@@ -124,18 +125,20 @@ function Seated({ here, live, talk, start, children }: { readonly here: Here; re
           <KeyHint command="talk" />
         </button>
       ) : null}
-      <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @max-[560px]/shell:hidden">{sheet === null ? acts : null}</span>
-      <span data-foot-more="" className="hidden flex-none @max-[560px]/shell:flex">
-        <Opens
-          word={ACTIONS}
-          glyph="list"
-          held={(putAway) => (
-            <div ref={setSheet} className="flex flex-wrap items-center gap-1.5" onClick={putAway}>
-              {acts}
-            </div>
-          )}
-        />
-      </span>
+      <span className={cx("ml-auto flex flex-wrap items-center justify-end gap-1.5", gathered && "@max-[560px]/shell:hidden")}>{sheet === null ? acts : null}</span>
+      {gathered ? (
+        <span data-foot-more="" className="hidden flex-none @max-[560px]/shell:flex">
+          <Opens
+            word={ACTIONS}
+            glyph="list"
+            held={(putAway) => (
+              <div ref={setSheet} className="flex flex-wrap items-center gap-1.5" onClick={putAway}>
+                {acts}
+              </div>
+            )}
+          />
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -154,7 +157,7 @@ export const DrawnTendy = drawn(Tendy, ({ props, held }) => {
   return (
     <Reading find={(live) => hereIn(live, foot)} missing={NOT_HERE}>
       {(here, live) => (
-        <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} start={props.start === "on"}>
+        <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} start={props.start === "on"} holds={props.children.length}>
           {held(props.children)}
         </Seated>
       )}
