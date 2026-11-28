@@ -250,20 +250,38 @@ export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
   )
 }
 
+const wentAheadOn = (asks: readonly AskView[]): readonly string[] => [...new Set(asks.flatMap((ask) => (ask.wentAheadOn === null ? [] : [ask.wentAheadOn])))]
+
+function WentAhead({ assumption, asks }: { readonly assumption: string; readonly asks: readonly AskView[] }) {
+  const act = usePresses().send
+  return (
+    <section aria-label={`Went ahead on: ${assumption}`} className="mt-3 flex min-w-0 flex-col">
+      <p className="m-0 text-meta font-semibold text-muted [overflow-wrap:anywhere]">Went ahead on: {assumption}</p>
+      <div className="divide-y divide-line">
+        {asks.map((ask) => (
+          <AskCard key={ask.key} ask={ask} onAct={act} opens />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
   const act = usePresses().send
   const refused = view.waiting.filter((line) => line.refused !== null).length
-  const waiting = view.asks.length + view.troubles.length + view.names.length + view.deletions.length + refused
-  const shown = waiting + view.waiting.length - refused
+  const blocking = view.asks.filter((ask) => ask.wentAheadOn === null)
+  const wentAhead = view.asks.length - blocking.length
+  const waiting = blocking.length + view.troubles.length + view.names.length + view.deletions.length + refused
+  const shown = waiting + wentAhead + view.waiting.length - refused
   return (
     <>
-      <RegionHeading title={title} count={waiting} voice={waiting === 0 ? "quiet" : "loud"} end={null} />
+      <RegionHeading title={title} count={waiting} voice={waiting === 0 ? "quiet" : "loud"} end={wentAhead === 0 ? null : <span className={COUNT_VOICE.quiet}>{wentAhead} went ahead</span>} />
       {shown === 0 ? <Quiet words="Nothing waits on you." /> : null}
       {view.troubles.map((trouble) => (
         <TroubleLine key={trouble.role} trouble={trouble} />
       ))}
       <div className="divide-y divide-line">
-        {view.asks.map((ask) => (
+        {blocking.map((ask) => (
           <AskCard key={ask.key} ask={ask} onAct={act} opens />
         ))}
         {view.names.map((name) => (
@@ -276,6 +294,9 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
           <WaitingCallLine key={line.key} line={line} />
         ))}
       </div>
+      {wentAheadOn(view.asks).map((assumption) => (
+        <WentAhead key={assumption} assumption={assumption} asks={view.asks.filter((ask) => ask.wentAheadOn === assumption)} />
+      ))}
     </>
   )
 }

@@ -262,6 +262,8 @@ export const stateWordsOf = (tendy: Tendy, now: number): { readonly word: string
   return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.startedAt, now)] }
 }
 
+const blockingFirst = (asks: readonly AskView[]): readonly AskView[] => [...asks.filter((ask) => ask.wentAheadOn === null), ...asks.filter((ask) => ask.wentAheadOn !== null)]
+
 export type GardenFacts = { readonly header: TendyHeaderView; readonly details: DetailsView; readonly running: RunningView; readonly holds: HoldsView }
 
 export const gardenFactsOf = (subject: Subject, data: Data, now: number): GardenFacts => {
@@ -332,7 +334,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     refused: call.refused === null ? null : call.refused.why,
     drop: { kind: "dropWaiting", waiting: call.id },
   })
-  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(data, tendy, ask, now))), troubles: [], names, deletions, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
+  const asks: AsksView = { asks: blockingFirst(members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(data, tendy, ask, now)))), troubles: [], names, deletions, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
   const { header, running, holds } = gardenFactsOf(subject, data, now)
   const { facts, heard } = header
 

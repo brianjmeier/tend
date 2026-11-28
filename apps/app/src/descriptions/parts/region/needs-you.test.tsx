@@ -71,9 +71,9 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
   test("draws after the ones that block, under the assumption it went ahead on, and the heading counts the two apart", () => {
     const { view } = drawnIn(reversed(fixture()), MOSS)
     const keys = [...view.container.querySelectorAll<HTMLElement>("[data-ask]")].map((one) => one.dataset.ask)
-    const went = view.getByRole("heading", { name: "Went ahead on: The install stays refused." })
+    const went = view.getByRole("region", { name: "Went ahead on: The install stays refused." })
     expect([keys, heading(view.container)]).toEqual([[CAP, GATE], "Needs you11 went ahead"])
-    expect([card(view.container, CAP).compareDocumentPosition(went) & Node.DOCUMENT_POSITION_FOLLOWING, went.compareDocumentPosition(card(view.container, GATE)) & Node.DOCUMENT_POSITION_FOLLOWING]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING])
+    expect([card(view.container, CAP).compareDocumentPosition(went) & Node.DOCUMENT_POSITION_FOLLOWING, went.contains(card(view.container, GATE)), went.contains(card(view.container, CAP))]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, true, false])
   })
 
   test("answered, it sends one answer as an ask that blocks does", async () => {
@@ -84,7 +84,7 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
 
   test("with only asks that block, no went-ahead count and no assumption heading", () => {
     const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => one.wait.kind === "blocks") }, MOSS)
-    expect([heading(view.container), view.queryByRole("heading", { name: /^Went ahead on/ })]).toEqual(["Needs you1", null])
+    expect([heading(view.container), view.queryByRole("region", { name: /^Went ahead on/ })]).toEqual(["Needs you1", null])
   })
 })
 
