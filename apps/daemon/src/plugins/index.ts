@@ -1,4 +1,5 @@
-import { pluginsLockOf, PLUGINS_LOCK, type LockLine, type PluginLine, type PluginSource } from "../../../../packages/protocol/src/index"
+import { pluginsLockOf, PLUGINS_LOCK, type Answer, type LockLine, type PluginAsking, type PluginLine, type PluginPressing, type PluginSource } from "../../../../packages/protocol/src/index"
+import { refused } from "../../../../packages/tend/src/answers"
 import { hexOf, type Files } from "../../../../packages/world/src/index"
 
 export type Hashing = { readonly files: Pick<Files, "read" | "kind">; readonly digest: (bytes: Uint8Array) => Promise<Uint8Array> }
@@ -40,3 +41,20 @@ export const linesIn = async (hashing: Hashing, folder: string): Promise<readonl
     lines.map(async (line): Promise<PluginLine> => ({ name: line.name, version: line.version, from: sourceWords(line.source), state: (await placedSha256(hashing, folder, line.files)) === line.sha256 ? "as-placed" : "changed" })),
   )
 }
+
+export type Fetched = { readonly kind: "fetched"; readonly folder: string; readonly revision: string; readonly done: () => Promise<void> } | { readonly kind: "refused"; readonly why: string }
+
+export type Fetch = (address: string, revision: string | null, signal: AbortSignal) => Promise<Fetched>
+
+export type HeldId = { readonly kind: "toolkit" | "role"; readonly id: string; readonly name: string; readonly yours: boolean }
+
+export type YourPlace = { readonly kind: "named"; readonly folder: string } | { readonly kind: "refused"; readonly why: string }
+
+export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[] }
+
+export type Plugins = {
+  look(asking: PluginAsking, signal: AbortSignal): Promise<Answer>
+  press(pressing: PluginPressing, signal: AbortSignal): Promise<Answer>
+}
+
+export const pluginsOf = (_ports: PluginPorts): Plugins => ({ look: async () => refused("invalid", "not yet"), press: async () => refused("invalid", "not yet") })

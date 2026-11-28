@@ -31,13 +31,19 @@ const inFolder = (path: string): boolean => /^(toolkits|roles)\/./.test(path) &&
 
 const writtenFor = refined(whole, (number) => (number >= 1 ? null : "must be the version of Tend's toolkit interface the plugin is written for, a whole number from 1"))
 
+const sha256 = refined(said, (sha) => (SHA256.test(sha) ? null : "must be a sha256, 64 hexadecimal characters"))
+
+const repositoryFolder = refined(said, (folder) => (folder === "." || segmentsHeld(folder) ? null : "must be a path inside the repository, as plugins/reviewers, or . for its root"))
+
+const wholePath = refined(said, (path) => (path.startsWith("/") ? null : "must be the whole path of a folder on this machine, starting with /"))
+
 const source = union<PluginSource>({
   git: {
     address: said,
     revision: refined(said, (revision) => (COMMIT.test(revision) ? null : "must be a whole commit id, 40 or 64 hexadecimal characters, not a branch or a tag")),
-    folder: refined(said, (folder) => (folder === "." || segmentsHeld(folder) ? null : "must be a path inside the repository, as plugins/reviewers, or . for its root")),
+    folder: repositoryFolder,
   },
-  folder: { path: refined(said, (path) => (path.startsWith("/") ? null : "must be the whole path of a folder on this machine, starting with /")) },
+  folder: { path: wholePath },
 })
 
 const file = refined(said, (path) => (inFolder(path) ? null : "must be a path inside toolkits/ or roles/ of your folder, as toolkits/reviewers/index.ts"))
@@ -52,7 +58,7 @@ const lockLine = struct<LockLine>({
   toolkits: list(ToolkitId),
   roles: list(RoleId),
   files: refined(list(file), (files) => (files.length > 0 ? null : "must name at least one file the plugin placed")),
-  sha256: refined(said, (sha) => (SHA256.test(sha) ? null : "must be a sha256, 64 hexadecimal characters")),
+  sha256,
 })
 
 const lock = struct<PluginsLock>({ plugins: list(lockLine) })
@@ -108,3 +114,25 @@ export const writtenForWords = (written: number, has: number): string | null =>
 export const pluginManifestOf = readAs(PLUGIN_MANIFEST, '{"name": "Reviewers", "version": "1.0.0", "writtenFor": 1, "toolkits": ["reviewers"], "roles": []}', manifest, manifestWords)
 
 export const pluginsLockOf = readAs(PLUGINS_LOCK, '{"plugins": []}', lock, lockWords)
+
+export const placeable = inFolder
+
+export type Wanted = { readonly kind: "git"; readonly address: string; readonly folder: string } | { readonly kind: "folder"; readonly path: string }
+
+export const wanted = union<Wanted>({ git: { address: said, folder: repositoryFolder }, folder: { path: wholePath } })
+
+export const wantedOf = (plugin: string): Wanted => (plugin.startsWith("/") ? { kind: "folder", path: plugin } : { kind: "git", address: plugin, folder: "." })
+
+export type PluginAsking = { readonly kind: "install"; readonly wanted: Wanted }
+
+export const pluginAsking = union<PluginAsking>({ install: { wanted } })
+
+export type PluginPressing = { readonly kind: "install"; readonly source: PluginSource; readonly sha256: string }
+
+export const pluginPressing = union<PluginPressing>({ install: { source, sha256 } })
+
+export type PluginSheet = { readonly kind: "install"; readonly name: string; readonly version: string; readonly from: string; readonly files: readonly string[]; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[]; readonly press: PluginPressing }
+
+export const pluginSheet = union<PluginSheet>({ install: { name: said, version: said, from: said, files: list(said), toolkits: list(ToolkitId), roles: list(RoleId), press: pluginPressing } })
+
+export const RUNS_WITH_ALL = "Its code runs inside Tend with everything you can do: it can read and change your files, run programs, reach the network and call every tool."
