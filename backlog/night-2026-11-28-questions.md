@@ -279,3 +279,27 @@
 - Now: "Reading the program…" until the first answer. If the first read fails, the press says "Unknown program" and a line under it says "The program could not be read: why." If a later read fails, the press keeps the last program and the line says "The program was not read again: why."
 - Options for the failed first read: (a) "Unknown program" on the press and the reason under it; (b) "The program could not be read" on the press and no line, which loses the reason on a phone; (c) both, which says it twice.
 - Taken: (a). The words are yours to change.
+
+## Q52. "Say…" on another Tendy's card stays; only the one under a garden's own name goes (FRAME-26, building)
+- Your ruling: "Say… goes; S focuses the composer", because "Say is even redundant if it does the same as just typing in the chat."
+- The case: Home's cards and a lead's board each carry "Say…" for a Tendy whose conversation is not on screen (FD-R70). That one does not repeat a composer you can see.
+- Options: (a) only the press under a garden's own name goes; (b) every "Say…" goes, and speaking to a Tendy means opening it.
+- Taken: (a). (b) is a deletion if you meant all of them.
+
+## Q53. The canvas, the drawings and the comments: fifteen choices the five rulings left open (FRAME-23, FRAME-24, FRAME-27, planned)
+The plan is `/Users/brianmeier/dev/tend-worktrees/night-framebody-PLAN.md`. Each line: the choice, what was taken, and the other way.
+- Home's body: stays a column of cards, because its page holds lists and plots, not drawings, and FD-R44 left Home unchanged. Other way: Home on a canvas with its talk floating too.
+- Board tabs and the tool island of the old desk: neither is built. A garden has one board, and the island held the person's own drawing tools, which no longer exist. Fit and zoom are the corner that has work. Other way: an island with nothing in it.
+- A phone and a narrow pane: the canvas at every width; below 720 px the talk opens from the foot as today; one finger pans, two pinch. Other way: a plain column on a phone.
+- Where you were on the canvas is not kept: it opens at the drawing's own size, top left, each time. Other way: kept per garden.
+- The talk folded into the foot: one setting for the whole window, open at start, not kept across a reload. Other way: per garden, or kept.
+- How a page of words and pictures (no script) gets its own size: read from the size its drawing declares (an `svg`'s width and height); a page that declares none takes the column's width. Other way: let Tend's own measuring script run inside such a page, which changes the promise that a words page runs no script at all. That is a security line, so it is yours.
+- A drawing that changed while the garden was closed gets no outline on opening. Other way: the daemon keeps what you last saw.
+- The turn's card of what it drew: words and a glyph ("Drew sketch on the board"), which lights and finds its region. The prototype shows a small picture; that needs a second sealed copy of every drawing. Other way: the picture.
+- A spot cannot be chosen by keyboard; the keyboard comments on the page as a whole or on a block of a markdown page. Other way: arrow keys walking a crosshair.
+- A proposed region's bar holds Keep and Drop, not Keep alone, so nothing you can do today is lost.
+- A region with no title is named by the page's name as the Tendy wrote it ("sketch"). Other way: the word "Drawing".
+- The word "new" beside an arriving drawing is left out: the outline says it.
+- Comment only on regions that show a page. A list or "Working here" takes no comment in this round. Other way: a new kind of comment on a region, with a wire and daemon change.
+- Asks and proposals sit on the canvas, first, where it opens. Other way: pinned over it, where they would cover drawings.
+- Comments are still sent as one batch with one Send, so a review is one turn for the Tendy. Other way: each comment sent from its bubble.
