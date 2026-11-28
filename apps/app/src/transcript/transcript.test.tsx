@@ -217,6 +217,49 @@ describe("the transcript's page", () => {
     expect(scroll.bottoms.count).toBeGreaterThan(reading)
   })
 
+  test("a nudge up of a few pixels while an answer streams stops following, and the next words do not pull it back", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
+    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with Moss" })
+    scroll.top = -20
+    scroll.at = { row: 0, offset: -20 }
+    fireEvent.scroll(log)
+    const nudged = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([nudged, { row: 0, offset: -20 }])
+  })
+
+  test("a nudge up of a few pixels the page has not been told of yet when an answer arrives stops following", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
+    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const following = scroll.bottoms.count
+    scroll.top = -20
+    scroll.at = { row: 0, offset: -20 }
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([following, { row: 0, offset: -20 }])
+  })
+
+  test("a scroll down to the end as an answer taller than the reach lands is read against the end it reached, and the answer is followed", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
+    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with Moss" })
+    scroll.top = -240
+    scroll.close = false
+    scroll.at = { row: 0, offset: -30 }
+    fireEvent.scroll(log)
+    const reading = scroll.bottoms.count
+    scroll.top = 0
+    scroll.foot = 200
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect(scroll.bottoms.count).toBeGreaterThan(reading)
+  })
+
   test("a page hidden while it followed the newest row goes back to the bottom when shown, though a scroll that came on the way back read as reading back, and follows what arrives after", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
