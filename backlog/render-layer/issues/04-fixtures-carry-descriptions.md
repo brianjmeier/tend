@@ -1,5 +1,5 @@
 ID: RENDER-04
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [The render layer: every screen is a description](../spec.md)
 **Ref**: Branch `brian/render-layer` (at the joined tip, no slice 4 commits). The move of `frame.ts` sits uncommitted in the `render-build` worktree. The builder's three questions, answered by the lead: the two test files that import `./frame` change that one import line; the order above is accepted; pane and navigation tests change only their locating lines, never an assertion, and each is listed. Tests that look for Tend, Jump or the foot were changed by the frame work of 27 November and must be re-read first.
 
 ## Comments
+- 2026-11-28: The frame moved to shipped/ with the host rule covering that folder. Page tests find things by role and words. Test gardens carry Home's and the worker's templates. 71 tests of what only the old layout draws are pinned through onTheOldLayout until RENDER-06; the table and three probes are in night-render4-REPORT.md.
