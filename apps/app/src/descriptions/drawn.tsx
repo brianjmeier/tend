@@ -80,6 +80,8 @@ import { DrawnRouteField } from "./parts/routefield/routefield"
 import { DrawnMarkdown } from "./parts/markdown/markdown"
 import { DrawnItem, DrawnRecords } from "./parts/records/records"
 import { DrawnRegions } from "./parts/regions/regions"
+import { DrawnConversation } from "./parts/conversation/conversation"
+import { DrawnMore } from "./parts/more/more"
 import { DrawnPlots } from "./parts/plots/plots"
 import { DrawnTendies } from "./parts/tendies/tendies"
 import { DrawnPage } from "./parts/page/page"
@@ -178,6 +180,8 @@ const DRAWINGS = {
   Holds: DrawnHolds,
   Running: DrawnRunning,
   Regions: DrawnRegions,
+  Conversation: DrawnConversation,
+  More: DrawnMore,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 export const KIT_DRAWN = createLibrary({ root: KIT_ROOT, components: Object.values(DRAWINGS), actions: [Do] })

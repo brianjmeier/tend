@@ -20,14 +20,14 @@ import { answersOn } from "../../src/answers"
 import { pressesOf, type Presses, type Send } from "../../src/descriptions/acts"
 import type { Moment } from "../../src/descriptions/live"
 import { IN_THE_WINDOW } from "../../src/descriptions/place"
-import type { Seats } from "../../src/descriptions/seats"
+import { NOTHING_BESIDE, type Seats } from "../../src/descriptions/seats"
 import { WINDOW_REACH } from "../../src/kit/offered"
 
 export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
 
 export const stopShownFor = (tendy: TendyId): ReactNode => <p data-stop-seat={tendy}>Stop {tendy}</p>
 
-export const SEEN_SEATS: Seats = { talk: talkShownFor, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, toast: () => null }
+export const SEEN_SEATS: Seats = { talk: talkShownFor, beside: NOTHING_BESIDE, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, toast: () => null }
 
 export const UNSCRIPTED: Call = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
 

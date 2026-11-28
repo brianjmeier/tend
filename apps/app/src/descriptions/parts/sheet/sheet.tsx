@@ -5,7 +5,7 @@ import { Nothing, drawn, type Acting, type PropsOf } from "../drawing"
 import { Cover } from "../../place"
 import { ClosePress } from "../overlay/overlay"
 
-function Sheeted({ name, close, held }: Pick<PropsOf<typeof Sheet>, "name"> & { readonly close: Acting; readonly held: ReactNode }) {
+export function Sheeted({ name, close, held }: Pick<PropsOf<typeof Sheet>, "name"> & { readonly close: Acting; readonly held: ReactNode }) {
   return (
     <Cover name={name} role="dialog" into="[role=dialog]" surface="m-auto w-full max-w-[800px]" onClose={close.act}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 pb-0 pl-5 pr-3 pt-3">

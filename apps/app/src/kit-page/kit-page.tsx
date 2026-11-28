@@ -11,7 +11,7 @@ import { Surface, type Ports, type Pressed } from "../descriptions/description"
 import { useFolds } from "../descriptions/listing"
 import { useWindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW, type Moment } from "../descriptions/live"
-import type { Seats } from "../descriptions/seats"
+import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
 import { LadderName, ProgramName, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { IN_THE_BOX } from "./box"
@@ -56,12 +56,15 @@ const toldWords = (part: Part, pressed: Pressed): string => {
 
 export const KIT_HERE = TendyId.spelled("t-juniper")
 
+const KIT_TALK: Seat = (tendy) => (
+  <p className="m-0 text-meta text-muted">
+    In the app, what was said with <code className="font-mono">{tendy}</code> and the field to say more sit here.
+  </p>
+)
+
 export const KIT_SEATS: Seats = {
-  talk: (tendy) => (
-    <p className="m-0 text-meta text-muted">
-      In the app, what was said with <code className="font-mono">{tendy}</code> and the field to say more sit here.
-    </p>
-  ),
+  talk: KIT_TALK,
+  beside: { ...NOTHING_BESIDE, talk: KIT_TALK },
   outlet: () => <p className="m-0 text-meta text-muted">In the app, the gardens in their tabs and panes, and Tend's own pages, sit here.</p>,
   stop: () => <PressButton look="plain" glyph="square" word="Stop" disabled={true} onPress={() => {}} />,
   toast: () => null,

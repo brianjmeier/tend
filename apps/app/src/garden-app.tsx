@@ -18,7 +18,7 @@ import { turnOpen } from "../../../packages/view/src/asks"
 import { HealthPage } from "./health/health-page"
 import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
-import type { Seats } from "./descriptions/seats"
+import { NOTHING_BESIDE, type Beside, type Seats } from "./descriptions/seats"
 import { Surface, type FrameHeld, type Offers, type Ports, type Pressed } from "./descriptions/description"
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
@@ -164,7 +164,7 @@ const SEATS_NOTHING = (): ReactNode => null
 
 const ASKS_REGION = "asks"
 
-const INERT_SEATS: Seats = { talk: null, stop: null, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, toast: SEATS_NOTHING }
+const INERT_SEATS: Seats = { talk: null, beside: NOTHING_BESIDE, stop: null, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, toast: SEATS_NOTHING }
 
 const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
 
@@ -253,6 +253,18 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const inView: InView = inViewOf(tabs.tabs.active, board !== null)
   const foot = footOf({ data, now, here: onScreen, inView })
   const { talk: talkInFrame } = frameState
+  const [besides, setBesides] = useState<ReadonlyMap<TendyId, () => void>>(new Map())
+  const drawnBeside = useCallback((tendy: TendyId, focus: () => void): (() => void) => {
+    setBesides((was) => new Map(was).set(tendy, focus))
+    return () =>
+      setBesides((was) => {
+        if (was.get(tendy) !== focus) return was
+        const left = new Map(was)
+        left.delete(tendy)
+        return left
+      })
+  }, [])
+  const beside: Beside = { talk: (tendy) => conversation(tendy, null), shown: (tendy) => besides.has(tendy), drawn: drawnBeside }
   useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
@@ -280,6 +292,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   const seats: Seats = {
     talk: foot === null ? null : (tendy) => conversation(tendy, null),
+    beside,
     stop: foot === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
@@ -326,9 +339,10 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const live: Moment = { data, now, here: tendy, inView: GARDEN_IN_VIEW }
     const covered = coveredBy(found.text)
     const inside: FrameHeld = { kind: "inside", acts: frameActs }
+    const talking: Seats = { ...INERT_SEATS, beside }
     return (
       <>
-        <Surface text={found.text} ports={drawnOf(live, (pressed) => press(tendy, pressed), INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />
+        <Surface text={found.text} ports={drawnOf(live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
         {after === null ? null : <Surface text={after} ports={drawnOf(live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
       </>
     )
@@ -457,7 +471,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       if (splitting.kind === "narrow") return setRefusal(NARROW_WORDS)
       return tabs.change(() => splitting.workspace)
     }
-    if (order.kind === "talk") return foot === null ? undefined : frameState.talk(true)
+    if (order.kind === "talk") return foot === null ? undefined : talkTo(foot)
     if (order.kind === "start") return foot === null ? undefined : void onAct({ kind: "spawn", parent: foot })
     if (order.kind === "kit") return tabs.open({ kind: "kit" })
     if (order.kind === "sidebar") return frameState.turnSide()
@@ -472,6 +486,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (order.kind === "rename") return renameHere(target)
     if (tendy === null) return
     if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
+  }
+  const talkTo = (tendy: TendyId): void => {
+    const focus = besides.get(tendy)
+    if (focus === undefined) return frameState.talk(true)
+    focus()
   }
   const renameHere = (target: EventTarget | null): void => {
     const row = rowTendyOf(target)
