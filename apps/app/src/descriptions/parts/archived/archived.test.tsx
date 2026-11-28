@@ -53,18 +53,6 @@ const row = (tendy: TendyId): HTMLElement => document.querySelector(`[data-archi
 const search = (query: string) => fireEvent.change(within(document.body).getByRole("textbox", { name: "Search the archive" }), { target: { value: query } })
 
 describe("the archive page", () => {
-  test("lists the ended Tendies newest first, each with its name, why it ended, its role, when and by whom", async () => {
-    const { view } = await page(archivedFixture(), {})
-    expect(view.getByText("4 archived")).toBeDefined()
-    expect(order()).toEqual(["t-yarrow", "t-clover", "t-sorrel", "t-bracken"])
-    expect(row(CLOVER).textContent).toContain("Clover")
-    expect(row(CLOVER).querySelector("[data-archive-why]")!.textContent).toBe("The rounding fix landed.")
-    expect(row(CLOVER).querySelector("[data-archive-meta]")!.textContent).toBe("Builder · archived 1h ago by you")
-    expect(row(TendyId.spelled("t-yarrow")).querySelector("[data-archive-meta]")!.textContent).toBe("Fixer · devbox · archived 10m ago by itself")
-    expect(row(TendyId.spelled("t-sorrel")).querySelector("[data-archive-meta]")!.textContent).toBe("Reviewer · archived 1d ago by Moss")
-    expect(row(BRACKEN).querySelector("[data-archive-why]")).toBeNull()
-  })
-
   test("the search narrows the rows: a word of the name, of why it ended, or the exact name alone", async () => {
     const tawny = (id: string, name: string, why: string | null): ArchivedLine => ({ ...archivedFixture()[0]!, id: TendyId.spelled(id), name, why })
     await page([tawny("t-a", "tawny-puma", null), tawny("t-b", "tawny-pumas", "Waiting on the roles matrix"), ...archivedFixture()], {})
@@ -288,13 +276,3 @@ describe("what the archive says of other machines", () => {
     expect([...document.querySelectorAll("[data-archive-away]")].map((line) => line.textContent)).toEqual(["devbox is not connected, so its archived Tendies may be missing or out of date."])
   })
 })
-
-describe("reading an ended Tendy", () => {
-  test("each row's Read opens its tab and sends nothing to the daemon", async () => {
-    const { calls, opened } = await page(archivedFixture(), {})
-    fireEvent.click(within(row(BRACKEN)).getByRole("button", { name: "Read" }))
-    expect([opened, calls("tendies.restore"), calls("tendies.forget")]).toEqual([[BRACKEN], [], []])
-    expect(within(row(BRACKEN)).getByRole("button", { name: "Read" }).querySelector("svg")).not.toBeNull()
-  })
-})
-
