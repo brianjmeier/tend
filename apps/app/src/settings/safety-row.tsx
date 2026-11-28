@@ -11,7 +11,7 @@ import type { DeclaredState } from "./use-declared"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
-export type StartsRead = { readonly kind: "read"; readonly starts: StartsOn } | { readonly kind: "unheard" }
+export type StartsRead = { readonly kind: "read"; readonly starts: StartsOn } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "unheard" }
 
 export type ReviewerPlace = { readonly served: (garden: TendyId) => Promise<Picks>; readonly keep: (picked: Picked) => Promise<void>; readonly startsOn: (garden: TendyId, machine: string) => Promise<StartsRead> }
 
@@ -19,6 +19,7 @@ type MachineLine = { readonly machine: string; readonly words: string; readonly 
 
 const lineOf = (machine: string, read: StartsRead): MachineLine | null => {
   if (read.kind === "unheard") return { machine, words: `What the reviewer runs on ${machine} is not known: ${machine} cannot be heard.`, off: false }
+  if (read.kind === "refused") return { machine, words: `${machine} refused to say what the reviewer runs on there: ${read.why}`, off: false }
   const starts = read.starts
   if (starts.kind === "runs") return { machine, words: `On ${machine} the reviewer runs on ${starts.program}.`, off: false }
   if (starts.kind === "refused") return { machine, words: `The reviewer cannot start on ${machine}. ${starts.why}`, off: false }

@@ -277,7 +277,8 @@ function EverySetting({
   }
   const startsOn = useCallback(async (garden: TendyId, machine: string): Promise<StartsRead> => {
     const outcome = outcomeOf(await client.call("models.startsOn", { parent: garden, role: REVIEWER_ROLE, machine }))
-    return outcome.kind === "answer" ? { kind: "read", starts: outcome.answer } : { kind: "unheard" }
+    if (outcome.kind === "answer") return { kind: "read", starts: outcome.answer }
+    return outcome.kind === "refused" && outcome.cause !== "unreachable" ? { kind: "refused", why: outcome.why } : { kind: "unheard" }
   }, [client])
   const reviewer = { served, keep: keepReviewer, startsOn }
   const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
