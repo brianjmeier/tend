@@ -64,11 +64,12 @@ type Daemon = {
   sent: readonly string[]
   readonly said: unknown[]
   hosting: TendyHosting
+  hostingRefused: string | null
   picks: Pickable
   readonly pins: PinnedOn[]
 }
 
-const daemonOf = (): Daemon => ({ draft: "", saves: [], failures: [], sent: [], said: [], hosting: hostingOn("low"), picks: picksOf(LEVELS), pins: [] })
+const daemonOf = (): Daemon => ({ draft: "", saves: [], failures: [], sent: [], said: [], hosting: hostingOn("low"), hostingRefused: null, picks: picksOf(LEVELS), pins: [] })
 
 const clientOf = (daemon: Daemon): FakeClient =>
   fakeClient({
@@ -89,7 +90,7 @@ const clientOf = (daemon: Daemon): FakeClient =>
         daemon.said.push({ words: input.words, goes: input.goes })
         return answered({ kind: "done", done: { said: true } })
       },
-      "tendies.hosting": () => answered(daemon.hosting),
+      "tendies.hosting": () => (daemon.hostingRefused === null ? answered(daemon.hosting) : failed(503, "unreachable", daemon.hostingRefused)),
       "tendies.picks": () => answered(daemon.picks),
       "tendies.pin": ({ on }) => {
         daemon.pins.push(on)
@@ -347,6 +348,18 @@ describe("⌥↑ and ⌥↓ step the effort", () => {
     await waitFor(() => expect(routeLine()).toBe("claude-code · opus-x · high"))
     expect(daemon.pins.map((on) => (on.kind === "route" ? String(on.route.effort) : null))).toEqual(["medium", "high", "low", "high"])
     expect(daemon.pins[0]).toEqual({ kind: "route", route: { program: ProgramName.spelled("claude-code"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("medium") } })
+  })
+
+  test("while the program shown was not read again, the keys are refused in the words for a program with no effort, and nothing is pinned", async () => {
+    const daemon = daemonOf()
+    const box = boxed(daemon)
+    await waitFor(() => expect(routeLine()).toBe("claude-code · opus-x · low"))
+    daemon.hostingRefused = "nothing answers at the daemon's address"
+    keyIn(box.field(), "ArrowUp", { altKey: true })
+    await waitFor(() => expect(document.querySelector("[data-route-unread]")).not.toBeNull())
+    keyIn(box.field(), "ArrowUp", { altKey: true })
+    await waitFor(() => expect(box.notices).toEqual([{ words: "The program has not described its effort yet.", tone: "error" }]))
+    expect(daemon.pins.length).toBe(1)
   })
 
   test("with no levels on the model the keys do nothing", async () => {
