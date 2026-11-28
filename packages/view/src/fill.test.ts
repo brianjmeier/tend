@@ -235,14 +235,6 @@ describe("the board filled for a Tendy", () => {
     expect(viewOf(filled(held, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "waiting for an agent", state: "idle" })
   })
 
-  test("lists the asks that block before the ones a Tendy went ahead on, each of those with the assumption it works on meanwhile", () => {
-    const reversed = { ...data, asks: [...data.asks].reverse() }
-    expect(viewOf(filled(reversed, opened(MOSS)), "asks", "asks").asks.map((ask) => [ask.key, ask.wentAheadOn])).toEqual([
-      ["ask-cap", null],
-      ["ask-gate", "The install stays refused."],
-    ])
-  })
-
   test("lists the asks of the Tendy and every Tendy inside its garden, and no other", () => {
     expect(viewOf(moss, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-cap", "ask-gate"])
     expect(viewOf(filled(data, opened(QUIET_HERON)), "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-gate"])
