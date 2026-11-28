@@ -984,11 +984,13 @@ describe("the garden shell on the daemon's data", () => {
     expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
   })
 
-  test("ages on the page are never more than a second behind the clock, so a reload would show the same", async () => {
+  test("the page's ages move once a minute, so nothing redraws at rest in between", async () => {
     const { clock, ticks } = mounted({})
     await waitFor(() => gardenLine(MOSS))
     clock.advance(2 * 60 * 60_000)
     act(() => ticks.tick(1_000))
+    expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("10m")
+    act(() => ticks.tick(60_000))
     expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
   })
 
