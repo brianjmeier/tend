@@ -81,6 +81,7 @@ export const draftKeeper = (save: (text: string) => Promise<void>, failed: (erro
       observed = kept
       if (dirty) {
         if (!writing && timer === null && queued === null && saved === value && kept === value) dirty = false
+        saved = null
         return
       }
       saved = kept
