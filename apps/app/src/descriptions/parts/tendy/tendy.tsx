@@ -82,9 +82,10 @@ function Seated({ here, live, talk, start, children }: { readonly here: Here; re
     if (returning) field.current?.focus()
   }, [talking])
   const away = () => setTalking(false)
+  const talks = seats.talk !== null && !seats.beside.shown(here.tendy.id)
   return (
     <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
-      {talking && seats.talk !== null ? <Talk here={here} talk={seats.talk} onAway={away} /> : null}
+      {talking && talks && seats.talk !== null ? <Talk here={here} talk={seats.talk} onAway={away} /> : null}
       <Sprite palette={here.who.palette} size="seated" pose={faceOf(here.tendy.state).pose} ahead={null} />
       <div className="flex min-w-0 flex-col @max-[720px]/shell:flex-1 @max-[720px]/shell:basis-32">
         <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">
@@ -94,7 +95,7 @@ function Seated({ here, live, talk, start, children }: { readonly here: Here; re
         </b>
         <span className="text-meta text-muted">{here.who.role}</span>
       </div>
-      {talk && !talking && seats.talk !== null ? (
+      {talk && !talking && talks ? (
         <button
           ref={field}
           type="button"

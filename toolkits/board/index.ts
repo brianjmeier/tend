@@ -2,9 +2,9 @@ import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONE
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
-export const LEAD_TEMPLATE = statements('root = Stack("stack", [head, details, asks, waiting, work, held, databases, safety, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'work = Tendies("Working here")', 'held = Holds("Held here")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
+export const LEAD_TEMPLATE = statements('root = Stack("stack", [head, state, asks, waiting, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [held, databases, safety])', 'state = Details("State")', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [work, regions])', 'work = Tendies("Working here")', 'held = Holds("Held here")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
-export const GARDEN_TEMPLATE = statements('root = Stack("stack", [head, details, asks, page, waiting, held, databases, regions])', "head = Head([strips])", "strips = Strips()", 'details = Details("Details")', 'asks = Asks("inside")', 'page = Page("canvas")', 'waiting = Proposals("asks")', 'held = Holds("Held here")', 'databases = Listed("databases")', "regions = Regions()")
+export const GARDEN_TEMPLATE = statements('root = Stack("stack", [head, state, asks, waiting, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [held, databases])', 'state = Details("State")', 'asks = Asks("inside")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [page, regions])', 'page = Page("canvas")', 'held = Holds("Held here")', 'databases = Listed("databases")', "regions = Regions()")
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }

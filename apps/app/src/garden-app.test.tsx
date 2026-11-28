@@ -2935,7 +2935,10 @@ describe("the Databases region", () => {
     const base = fixture()
     return { ...base, tendies: base.tendies.map(holding(MOSS, { from: "Databases", items: [wrenRow] })).map(holding(FERN, { from: "Databases", kind: "not here" })), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
   }
-  const databases = () => within(main()).getByRole("region", { name: "Databases" })
+  const databases = () => {
+    if (document.querySelector('[role="dialog"][aria-label="Details"]') === null) fireEvent.click(within(main()).getByRole("button", { name: /^Details/ }))
+    return within(body().getByRole("dialog", { name: "Details" })).getByRole("region", { name: "Databases" })
+  }
 
   test("a garden that holds one lists it under Databases: who holds it, its state, what it needs and where it is reached, and no id", async () => {
     mountedIn(MOSS, { stream: [data()], script: NO_TRANSCRIPT })

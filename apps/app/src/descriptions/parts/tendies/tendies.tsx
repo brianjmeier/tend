@@ -11,20 +11,18 @@ const COLUMNS: readonly { readonly state: FaceState; readonly name: string }[] =
   { state: "idle", name: "Idle" },
 ]
 
-const WORDS = { none: "No Tendy works here yet.", away: "The garden in view is not here." } as const
+const WORDS = { away: "The garden in view is not here." } as const
 
 const stateOf = (grown: Grown): FaceState => (grown.needs.some((need) => need.on === "you") ? "needs" : faceOf(grown.tendy.state).state)
 
 function Kanban({ name, live }: { readonly name: string; readonly live: Live }) {
   const grown = growingIn(live, live.here).flatMap((tendy) => grownOf(live, tendy.id) ?? [])
   const columns = COLUMNS.map((column) => ({ ...column, held: grown.filter((one) => stateOf(one) === column.state) })).filter((column) => column.held.length > 0)
+  if (columns.length === 0) return null
   return (
     <section aria-label={name} className="@container/tendies flex min-w-0 flex-col gap-2.5">
       <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
-      {columns.length === 0 ? (
-        <p className="m-0 text-meta text-muted">{WORDS.none}</p>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))] items-start gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))] items-start gap-3">
           {columns.map((column) => (
             <section key={column.state} data-column={column.state} aria-label={column.name} className="flex min-w-0 flex-col gap-2 rounded-card bg-paper-deep p-2.5">
               <h4 className="m-0 flex items-center gap-2 text-row-title font-semibold text-ink">
@@ -36,8 +34,7 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
               ))}
             </section>
           ))}
-        </div>
-      )}
+      </div>
     </section>
   )
 }

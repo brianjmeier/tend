@@ -17,16 +17,16 @@ const wrenHolding = (data: Data): Data => ({ ...data, tendies: data.tendies.map(
 
 const regionsIn = (container: HTMLElement): readonly string[] => [...container.querySelectorAll("section[aria-label], section[aria-labelledby]")].map((one) => one.getAttribute("aria-label") ?? document.getElementById(one.getAttribute("aria-labelledby") ?? "")?.textContent ?? "")
 
-test("a lead's template says its Tendy's details under the head and what its Tendies hold after its work, and counts them by role nowhere", () => {
+test("a lead's template says its Tendy's state under the head and its Tendies' work in its body, keeps what they hold behind Details, and counts them by role nowhere", () => {
   const { view } = drawnLiveAt(LEAD_TEMPLATE, wrenHolding(fixture()), TendyId.spelled("t-moss"))
   const regions = regionsIn(view.container)
-  expect(regions[0]).toBe("Details")
-  expect([regions.includes("Working here"), regions.includes("Always running"), regions.at(-1)]).toEqual([true, false, "Held here"])
+  expect(regions[0]).toBe("State")
+  expect([regions.includes("Working here"), regions.includes("Always running"), regions.includes("Held here")]).toEqual([true, false, false])
 })
 
-test("a worker's template says its Tendy's details under the head and what it holds last", () => {
+test("a worker's template says its Tendy's state under the head and keeps what it holds behind Details", () => {
   const { view } = drawnLiveAt(GARDEN_TEMPLATE, wrenHolding(fixture()), WREN)
   const regions = regionsIn(view.container)
-  expect(regions[0]).toBe("Details")
-  expect(regions.at(-1)).toBe("Held here")
+  expect(regions[0]).toBe("State")
+  expect(regions.includes("Held here")).toBe(false)
 })

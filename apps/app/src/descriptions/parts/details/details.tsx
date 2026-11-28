@@ -3,6 +3,7 @@ import { gardenFactsOf } from "../../../../../../packages/view/src/fill"
 import type { DetailsView } from "../../../../../../packages/view/src/index"
 import { useOffered } from "../../../kit/offered"
 import { Reading, subjectOf, tendyIn, type Live } from "../../live"
+import { useSeats } from "../../seats"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 
@@ -15,11 +16,13 @@ const detailsIn = (live: Live): DetailsView | null => {
 
 function Shown({ name, details, live }: { readonly name: string; readonly details: DetailsView; readonly live: Live }) {
   const offers = useOffered()
+  const { beside } = useSeats()
+  const said = beside.shown(details.tendy) ? "" : details.said
   return (
     <section aria-label={name} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <div className="flex min-w-0 flex-col gap-0.5">
         {details.state === "" ? null : <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{details.state}</p>}
-        {details.said === "" ? null : <p className="m-0 max-w-[60ch] text-pretty text-pane-title font-normal text-muted [overflow-wrap:anywhere]">{details.said}</p>}
+        {said === "" ? null : <p className="m-0 max-w-[60ch] text-pretty text-pane-title font-normal text-muted [overflow-wrap:anywhere]">{said}</p>}
       </div>
       {offers.openTerminals ? <PressButton look="ghost" glyph="terminal" word="Open terminal" onPress={() => void live.act({ kind: "open", subject: { kind: "terminal", tendy: details.tendy } })} /> : null}
     </section>

@@ -56,9 +56,9 @@ test("a card's line is its Tendy's own state, short and quiet, without its colum
   expect(line(0).className.split(" ")).toContain("text-muted")
 })
 
-test("a garden with no Tendy working in it says so", () => {
+test("a garden with no Tendy working in it draws nothing", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), TendyId.spelled("t-reed"))
-  expect(view.getByText("No Tendy works here yet.")).toBeTruthy()
+  expect([view.queryByRole("region", { name: "Working here" }), view.container.textContent]).toEqual([null, ""])
 })
 
 test("a card's need box carries the alert glyph, not a small dot", () => {
