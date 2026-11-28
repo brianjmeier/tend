@@ -184,7 +184,7 @@ describe("your folder in this machine's settings", () => {
     expect(linesIn("mac")).toEqual([
       ["Roles still running from your folder", "lighter"],
       ["Toolkits still running from your folder", "Lamp"],
-      ["Still running of Tend's own", "4 roles and 3 toolkits"],
+      ["Still running from Tend itself", "4 roles and 3 toolkits"],
     ])
   })
 })

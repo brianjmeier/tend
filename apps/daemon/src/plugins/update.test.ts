@@ -139,7 +139,7 @@ describe("updating a plugin when you ask", () => {
     expect([same, none, await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))]).toEqual([
       ["Reviewers is as its source has it: there is nothing to update", true],
       ["no plugin named Lamps is in your folder", true],
-      [`the files at the folder ${SOURCE} are not the ones you were shown: look at the plugin again before updating it`, true],
+      ["The files in the folder garden-tools are not the ones you were shown: look at the plugin again before updating it", true],
     ])
   })
 })

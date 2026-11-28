@@ -285,7 +285,7 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
       true,
       {
         folder: seen.own,
-        state: { kind: "refused", why: `${seen.own} holds neither toolkits/ nor roles/: your folder holds one of them or both`, plugins: [] },
+        state: { kind: "refused", why: `${seen.own} holds neither toolkits/ nor roles/ yet, so Tend loads nothing from it: install a plugin into it, or make toolkits/ or roles/ in it`, plugins: [] },
         namesThisGarden: [],
         unread: [],
         typeCheck: `BUN_BE_BUN=1 '${program}' '${seen.code}/node_modules/typescript/lib/tsc.js' -p '${seen.own}'`,

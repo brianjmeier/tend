@@ -119,7 +119,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const before = await everything(files, "/mine")
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before), await servedIn(files)("/mine")]).toEqual([
-      "The code of Lamps does not define what its plugin.json lists: your toolkit reviewers stopped loading beside it, and the toolkit torch it lists did not load. Tend took out what it placed, so your folder is as it was.",
+      "The code of Lamps does not match its plugin.json: your toolkit reviewers stopped loading beside it, and the listed toolkit torch did not load. Tend took out what it placed, so your folder is as it was.",
       true,
       { kind: "served", toolkits: ["lamp", "reviewers"], roles: [], refused: [] },
     ] as never)
@@ -134,7 +134,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const before = await everything(files, "/mine")
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)]).toEqual([
-      "The code of Lamps does not define what its plugin.json lists: its code defines the toolkit lantern, which plugin.json does not list, and the toolkit torch it lists did not load. Tend took out what it placed, so your folder is as it was.",
+      "The code of Lamps does not match its plugin.json: it defines the toolkit lantern, which is not listed, and the listed toolkit torch did not load. Tend took out what it placed, so your folder is as it was.",
       true,
     ])
   })
@@ -149,7 +149,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const before = await everything(files, "/mine")
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)]).toEqual([
-      "The code of Lamps does not define what its plugin.json lists: Tend refused its toolkits/wick.ts, which does not build: an import is missing. Tend took out what it placed, so your folder is as it was.",
+      "The code of Lamps does not match its plugin.json: Tend refused its toolkits/wick.ts, which does not build: an import is missing. Tend took out what it placed, so your folder is as it was.",
       true,
     ])
   })
@@ -182,7 +182,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const plugins = pluginsOf(benchOf(files, MINE, []).ports)
     const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
     await write(files, `${SOURCE}/toolkits/reviewers/words.ts`, "export const words = 'changed'")
-    expect(await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))).toEqual([`the files at the folder ${SOURCE} are not the ones you were shown: look at the plugin again before installing it`, true])
+    expect(await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))).toEqual(["The files in the folder garden-tools are not the ones you were shown: look at the plugin again before installing it", true])
   })
 
   test("a folder source whose plugin.json changed since it was shown, with the same files, is refused in words, and nothing is written", async () => {
@@ -190,7 +190,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const plugins = pluginsOf(benchOf(files, MINE, []).ports)
     const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
     await write(files, `${SOURCE}/plugin.json`, JSON.stringify({ ...MANIFEST, name: "Other reviewers", roles: [] }))
-    expect(await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))).toEqual([`the files at the folder ${SOURCE} are not the ones you were shown: look at the plugin again before installing it`, true])
+    expect(await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))).toEqual(["The files in the folder garden-tools are not the ones you were shown: look at the plugin again before installing it", true])
   })
 
   test("a plugin that brings an id already in your folder, or one of Tend's own, is refused naming both before anything is written, at the look and at the press", async () => {
@@ -199,7 +199,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const pressed = { kind: "install", source: { kind: "folder", path: SOURCE }, sha256: "ab".repeat(32) } as const
     expect([await refusedWritingNothing(files, () => plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal)), await refusedWritingNothing(files, () => plugins.press(pressed, signal))]).toEqual([
       ["Reviewers brings the toolkit lamp, and Lamp, a toolkit in your folder, has that id: Tend places nothing of it, so give one of them an id of its own", true],
-      [`the files at the folder ${SOURCE} are not the ones you were shown: look at the plugin again before installing it`, true],
+      ["The files in the folder garden-tools are not the ones you were shown: look at the plugin again before installing it", true],
     ])
   })
 

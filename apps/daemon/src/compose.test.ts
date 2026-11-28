@@ -910,7 +910,7 @@ describe("the composed daemon, while its code changes", () => {
     expect([kindOfBody(written.body), loaded.includes('"lamp"'), pressed.body, left, after.includes('"lamp"'), after.includes("lantern")]).toEqual([
       "done",
       true,
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "The code of Lanterns does not define what its plugin.json lists: its code defines the toolkit lantern, which plugin.json does not list, and the toolkit torch it lists did not load. Tend took out what it placed, so your folder is as it was." } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "The code of Lanterns does not match its plugin.json: it defines the toolkit lantern, which is not listed, and the listed toolkit torch did not load. Tend took out what it placed, so your folder is as it was." } },
       ["missing", "missing"],
       true,
       false,

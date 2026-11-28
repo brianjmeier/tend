@@ -108,7 +108,7 @@ describe("installing a plugin from this machine's settings", () => {
     const folder = await opened(client)
     await lookedAt(folder, ` ${SOURCE} `)
     const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Install Lamps 1.0.0" }))
-    const shown = [sheet.textContent?.includes(`From the folder ${SOURCE}.`), sheet.textContent?.includes("It says it brings the toolkit id lamp, and the role id lighter."), sheet.textContent?.includes(RUNS_WITH_ALL), within(sheet).getAllByRole("listitem").map((item) => item.textContent)]
+    const shown = [sheet.textContent?.includes(`From the folder ${SOURCE}.`), sheet.textContent?.includes("It says it brings the toolkit lamp, and the role lighter."), sheet.textContent?.includes(RUNS_WITH_ALL), within(sheet).getAllByRole("listitem").map((item) => item.textContent)]
     const pressedBefore = callsOf(client, "plugins.press").length
     await act(async () => void fireEvent.click(within(sheet).getByRole("button", { name: "Install" })))
     await waitFor(() => expect(folder.textContent).toContain("Installed Lamps 1.0.0 in your folder."))
@@ -141,7 +141,7 @@ describe("installing a plugin from this machine's settings", () => {
   })
 
   test("Not now puts the sheet away and nothing is pressed; a refused press is said in its words", async () => {
-    const why = "the files at the folder /Users/someone/lamps are not the ones you were shown: look at the plugin again before installing it"
+    const why = "The files in the folder lamps are not the ones you were shown: look at the plugin again before installing it"
     const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), yours: LOADED })
     const folder = await opened(client)
     await lookedAt(folder, SOURCE)
@@ -208,6 +208,27 @@ describe("updating and removing a plugin from this machine's settings", () => {
     await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Update" })))
     await waitFor(() => expect(folder.textContent).toContain(why))
     expect([said?.includes("and changed by hand since it was placed."), within(folder).queryAllByRole("region").length, callsOf(client, "plugins.press")]).toEqual([true, 0, []] as never)
+  })
+
+  test("while a plugin's Update or Remove sheet is open, its row no longer offers Update and Remove, so each word shows once", async () => {
+    const shownWith = async (sheet: PluginSheet, word: string): Promise<readonly [number, boolean]> => {
+      const client = daemonWith({ look: () => ({ kind: "done", done: { sheet } }), press: () => ({ kind: "done", done: {} }), yours: WITH_REVIEWERS })
+      const folder = await opened(client)
+      const row = await waitFor(() => rowOf(folder, "Reviewers"))
+      await act(async () => void fireEvent.click(within(row).getByRole("button", { name: word })))
+      await waitFor(() => within(folder).getByRole("region"))
+      const seen = [within(folder).getAllByRole("button", { name: word }).length, within(rowOf(folder, "Reviewers")).queryByRole("button", { name: word === "Update" ? "Remove" : "Update" }) === null] as const
+      cleanup()
+      return seen
+    }
+    expect([await shownWith(UPDATE, "Update"), await shownWith(REMOVE, "Remove")]).toEqual([[1, true], [1, true]])
+  })
+
+  test("the plugin field sits under a visible heading, with its label shown beside it", async () => {
+    const folder = await opened(daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "done", done: {} }), yours: LOADED }))
+    const group = within(folder).getByRole("group", { name: "Plugins" })
+    const field = within(group).getByRole("textbox", { name: PLUGIN_LABEL })
+    expect([within(group).getByText("Plugins").tagName, within(group).getByText(PLUGIN_LABEL).tagName, field.id === within(group).getByText(PLUGIN_LABEL).getAttribute("for")]).toEqual(["P", "LABEL", true])
   })
 
   test("Remove says which gardens' roles carry it and every file it deletes before the press removes it", async () => {

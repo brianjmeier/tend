@@ -509,7 +509,7 @@ describe("the registry over several folders", () => {
     await files.writeAtomic("/empty/notes.md", new Uint8Array())
     expect([await loadRegistry(files, load, ["/code", "/gone"], []), await loadRegistry(files, load, ["/code", "/empty"], [])]).toEqual([
       { kind: "refused", why: "/gone does not exist: your folder holds toolkits/, roles/ or both" },
-      { kind: "refused", why: "/empty holds neither toolkits/ nor roles/: your folder holds one of them or both" },
+      { kind: "refused", why: "/empty holds neither toolkits/ nor roles/ yet, so Tend loads nothing from it: install a plugin into it, or make toolkits/ or roles/ in it" },
     ])
   })
 

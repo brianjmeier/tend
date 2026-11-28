@@ -89,7 +89,7 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
     const sheet = sheetIn(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, new AbortController().signal))
     expect(sheetWords(sheet)).toEqual({
       title: "Install Lamps 1.0.0",
-      said: [`From the folder ${SOURCE}.`, "It says it brings the toolkit id lamp.", "Once its files are placed, Tend loads them, and if its code defines other ids than these or one of yours stops loading, Tend takes out what it placed and says why.", "Its code runs inside Tend with everything you can do: it can read and change your files, run programs, reach the network and call every tool."],
+      said: ["From the folder lamps.", "It says it brings the toolkit lamp.", "Once its files are placed, Tend loads them, and if its code defines other ids than these or one of yours stops loading, Tend takes out what it placed and says why.", "Its code runs inside Tend with everything you can do: it can read and change your files, run programs, reach the network and call every tool."],
       listed: "It places these files in your folder:",
       files: ["toolkits/lamp.ts"],
       press: "Install",

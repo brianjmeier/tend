@@ -80,13 +80,13 @@ describe("your folder, as the settings page says it", () => {
         lines: [
           { label: "Roles still running from your folder", names: "lighter" },
           { label: "Toolkits still running from your folder", names: "Lamp" },
-          { label: "Still running of Tend's own", names: "1 role and 2 toolkits" },
+          { label: "Still running from Tend itself", names: "1 role and 2 toolkits" },
         ],
       },
       {
         tone: "refused",
         words: `Refused: ${why}`,
-        lines: [{ label: "Still running of Tend's own", names: "1 role and 2 toolkits" }],
+        lines: [{ label: "Still running from Tend itself", names: "1 role and 2 toolkits" }],
       },
     ])
   })
@@ -106,7 +106,7 @@ describe("your folder, as the settings page says it", () => {
       { tone: "working", words: "Loading.", lines: [handed] },
       { tone: "quiet", words: "Loaded.", lines: [handed, { label: "Roles from your folder", names: "lighter" }, { label: "Toolkits from your folder", names: "none" }] },
       { tone: "quiet", words: "Loaded, and it holds no toolkit or role yet.", lines: [handed] },
-      { tone: "refused", words: `Refused: ${why}`, lines: [handed, { label: "Still running of Tend's own", names: "1 role and 0 toolkits" }] },
+      { tone: "refused", words: `Refused: ${why}`, lines: [handed, { label: "Still running from Tend itself", names: "1 role and 0 toolkits" }] },
     ])
   })
 })
