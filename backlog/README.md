@@ -55,6 +55,7 @@ Safety and Databases gaps. What the old app had and the new lacks: [safety-datab
 | [SAFE-05 — Keep on a held database stops its idle take-back](safety-databases/issues/05-keep-on-a-held-database.md) | task | ready-for-agent |
 | [SAFE-06 — The Databases region says how many it holds; disk and memory need new reads](safety-databases/issues/06-databases-figures.md) | task | needs-triage |
 | [SAFE-07 — The Databases recipe is set in fields, not a box of JSON](safety-databases/issues/07-the-databases-recipe-as-fields.md) | task | needs-triage |
+| [SAFE-08 — A role finds its program on any machine it runs on, the Safety reviewer included](safety-databases/issues/08-a-role-finds-its-program-on-any-machine.md) | bug | in-progress |
 
 Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins/plan.md](toolkit-plugins/plan.md).
 
@@ -80,6 +81,9 @@ What is left of the frame.
 | [FRAME-14 — A Fixer's garden has no Open terminal press](kit-frame/issues/14-a-fixers-garden-has-no-open-terminal-press.md) | task | needs-triage |
 | [FRAME-15 — A narrow pane's presses wrap onto a row above its tabs](kit-frame/issues/15-a-narrow-panes-presses-wrap-above-its-tabs.md) | task | needs-triage |
 | [FRAME-16 — The foot on a phone takes three rows](kit-frame/issues/16-the-phones-foot-is-three-rows-tall.md) | task | needs-triage |
+| [FRAME-17 — A garden opens on its board with the talk beside it](kit-frame/issues/17-a-garden-opens-on-its-board-with-the-talk-beside-it.md) | task | in-progress |
+| [FRAME-18 — The Start sheet's "Runs on" value is cut](kit-frame/issues/18-the-start-sheets-runs-on-value-is-cut.md) | bug | needs-triage |
+| [FRAME-19 — The talk panel's composer is clipped at the panel's bottom at times](kit-frame/issues/19-the-talk-panels-composer-is-clipped.md) | bug | needs-triage |
 
 What follows the install.
 
@@ -93,6 +97,7 @@ What follows the install.
 | [AFTER-06 — A setting kept in an older shape is read in one declared place](after-first-install/issues/06-a-setting-kept-in-an-older-shape.md) | task | needs-triage |
 | [AFTER-07 — A setting written to a Home on another machine reads back at once on this one](after-first-install/issues/07-a-setting-written-across-machines-reads-back-at-once.md) | bug | ready-for-agent |
 | [AFTER-08 — First run asks about programs again in every new window until one is added](after-first-install/issues/08-first-run-asks-again-in-a-new-window.md) | task | needs-triage |
+| [AFTER-09 — The board names every fault of a call at once](after-first-install/issues/09-the-board-names-every-fault-of-a-call-at-once.md) | task | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

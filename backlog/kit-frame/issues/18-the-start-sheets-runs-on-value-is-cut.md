@@ -1,0 +1,19 @@
+ID: FRAME-18
+Status: needs-triage
+Type: bug
+Created: 2026-11-27
+Project: upkeep
+Blocked by: the first install being tested, and Brian's word (FD-R38)
+Spec: [The app drawn from the kit](../spec.md)
+
+# The Start sheet's "Runs on" value is cut
+
+**Why**: Seen on 0.1.9 on 27 November when starting a Tendy on dev-brian: the sheet's "Runs on" read "claude-code-dev-brian · Haiku 5.5 · effort preview unav…". Every action states its whole message, never cut.
+
+**What**: The chosen program, model and effort show whole, wrapping onto a second line when they do not fit.
+
+**How it is proved**: A shot of the Start sheet with the longest program name the fixtures hold, nothing ending in an ellipsis.
+
+**Ref**: `apps/app/src/spawn/spawn.tsx`, `packages/kit` route picker.
+
+## Comments
