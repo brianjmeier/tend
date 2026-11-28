@@ -39,6 +39,8 @@ export type Delivery = { readonly by: Hand; readonly words: string; readonly kin
 
 export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Prepared>
 
+export type Ready = (tendy: TendyId) => Promise<string | null>
+
 export type Delivered =
   | { readonly kind: "started" }
   | { readonly kind: "queued" }
@@ -259,6 +261,7 @@ type Parts = {
   readonly can: Capabilities
   readonly limits: TurnLimits
   readonly prepare: Prepare
+  readonly ready: Ready
   readonly callOf: (programTool: string) => string
   readonly life: AbortSignal
   readonly owner: Owner
@@ -302,7 +305,7 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
 
-const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, report }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, limits, prepare, ready, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, report }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -558,7 +561,9 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   const begin = async (delivery: Delivery, since: number): Promise<Delivered> => {
     const told = notice
     const lead = told.handOff === null ? [] : [await handedOff(told.handOff)]
-    const text = [...lead, ...(told.words === null ? [] : [told.words]), delivery.words].join("\n\n")
+    const readied = await ready(tendy)
+    const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
+    const text = [...lead, ...tendSaid, delivery.words].join("\n\n")
     const answer = await given(text, delivery.files, "prompt")
     if (answer.kind === "busy") {
       queue.unshift(delivery)
@@ -573,7 +578,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     turn = live
     tell(tendy, { kind: "started" })
     listen()
-    await write([...(told.words === null ? [] : [{ kind: "mail", from: TEND, words: told.words, about: ABOUT_NOTHING } as const]), said(delivery)])
+    await write([...tendSaid.map((words) => ({ kind: "mail", from: TEND, words, about: ABOUT_NOTHING }) as const), said(delivery)])
     if (since < stops && !live.aborted) interrupt(live)
     return STARTED
   }
@@ -1028,6 +1033,7 @@ export const conversations = (
   world: Pick<World, "files" | "clock" | "ids">,
   under: string,
   prepare: Prepare,
+  ready: Ready,
   callOf: (programTool: string) => string,
   life: AbortSignal,
   touched: () => void,
@@ -1139,7 +1145,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, report })
+      const made = owned({ world, tendy, running, can, limits, prepare, ready, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, report })
       owner.current = made
       return made.conversation
     },

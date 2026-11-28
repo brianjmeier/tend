@@ -60,7 +60,7 @@ const boardOf = (declaration: object, fault: Fault): RoleBoard => {
 
 const worksInOf = (worksIn: unknown, fault: Fault): WorksIn => {
   const declared = worksIn as { readonly kind?: unknown } | null | undefined
-  if (declared?.kind !== "folder" && declared?.kind !== "worktree") return fault("worksIn", 'must be { kind: "folder" } or { kind: "worktree" }')
+  if (declared?.kind !== "folder" && declared?.kind !== "worktree" && declared?.kind !== "reading") return fault("worksIn", 'must be { kind: "folder" }, { kind: "worktree" } or { kind: "reading" }')
   if ("repository" in declared) return fault("worksIn.repository", 'is chosen for each garden, on its board, and never named by a role: write { kind: "worktree" }')
   return { kind: declared.kind }
 }

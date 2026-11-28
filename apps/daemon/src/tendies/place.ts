@@ -4,7 +4,7 @@ import type { Role } from "../../../../packages/tend/src/role"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 
-export type Place = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly remote: Remote }
+export type Place = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly remote: Remote } | { readonly kind: "reading"; readonly remote: Remote | null }
 
 export type Placing = Place | Extract<Answer, { readonly kind: "refused" }>
 
@@ -20,8 +20,9 @@ export const placeOf = (
   const own = named(garden)
   const name = own ?? "Home"
   const above = own === null ? "" : ", nor any garden above it"
+  if (value === "" && role.worksIn.kind === "reading") return { kind: "reading", remote: null }
   if (value === "") return { kind: "refused", refusal: refusal("invalid", `${name} has no repository chosen${above}, and a ${role.id} works in a worktree of one: choose the repository on ${name}'s board, then start it again`) }
   const parsed = typeof value === "string" ? parseRemote(value) : null
   if (typeof parsed !== "string") return { kind: "refused", refusal: refusal("invalid", `The repository ${name} works in is ${JSON.stringify(value)}, which is not a repository git can fetch: choose another on ${name}'s board`) }
-  return { kind: "worktree", remote: parsed }
+  return role.worksIn.kind === "reading" ? { kind: "reading", remote: parsed } : { kind: "worktree", remote: parsed }
 }

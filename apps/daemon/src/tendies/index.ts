@@ -98,7 +98,7 @@ import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Claim, Doc, PartKey, Writer } from "../state/index"
 import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type Offers } from "../turns/index"
-import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
+import { faultWords, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
 
@@ -114,7 +114,7 @@ export type TendiesOptions = {
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
-  readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
+  readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp" | "read" | "unread">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
   readonly touched: () => void
@@ -186,7 +186,10 @@ export type Tendies = {
   revive(tendy: TendyId): Promise<Revived>
   release(tendy: TendyId): Promise<void>
   atWork(): number
+  ready(tendy: TendyId): Promise<string | null>
 }
+
+export const READ_MS = 60_000
 
 export type Hosted = { readonly kind: "hosting"; readonly hosting: TendyHosting } | Refused
 
@@ -591,7 +594,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   type CheckedOut = { readonly kind: "checked-out"; readonly at: string | null } | Refused
 
+  const reads = (role: RoleId): boolean => registry().role(role)?.worksIn.kind === "reading"
+
   const checkedOut = async (entry: Kept, place: Place, failed: (remote: Remote, why: string) => string): Promise<CheckedOut> => {
+    if (place.kind === "reading") return { kind: "checked-out", at: (await worktrees.read(entry.id, place.remote, null)).at }
     if (place.kind !== "worktree") return { kind: "checked-out", at: null }
     const branch = parseBranch(entry.id)
     if (typeof branch !== "string") return refusedWith("invalid", failed(place.remote, `its id ${entry.id} cannot name a branch`))
@@ -605,8 +611,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const heldAt = (at: string, tendy: TendyId): Worktree => ({ at, branch: parseBranch(tendy) as Branch })
 
+  const unreading = async (entry: Kept): Promise<GivenUp> => {
+    const given = await worktrees.unread(entry.id)
+    if (given.kind === "kept") report(`giving back the checkout ${given.at} of ${entry.name}`, new Error(given.why))
+    return given
+  }
+
   const releasing = async (entry: Live): Promise<void> => {
     if (entry.worktree === null) return
+    if (reads(entry.role)) {
+      await unreading(entry)
+      return
+    }
     const released = await worktrees.release(heldAt(entry.worktree, entry.id), null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (released.kind !== "removed") report(`giving back the worktree ${entry.worktree} of ${entry.name}`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
   }
@@ -928,7 +944,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await relaunching.get(tendy)?.catch(() => undefined)
       await runs.end(tendy, by)
-      const given = entry.worktree === null ? null : await worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
+      const given = await givenUp(entry)
       await forget(tendy)
       await writer.commit(() => new Map<PartKey, Json | null>([[handedKey(tendy), null], [missedKey(tendy), null]]))
       const { kind: _live, worktree: _held, turn: _turn, interrupted: _interrupted, id, name, role, parent, startedAt, turns, result, proposedName, standing, ...life } = entry
@@ -939,6 +955,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       ending.delete(tendy)
     }
     return done("ended", tendy)
+  }
+
+  const givenUp = (entry: Live): Promise<GivenUp | null> => {
+    if (entry.worktree === null) return Promise.resolve(null)
+    return reads(entry.role) ? unreading(entry) : worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
   }
 
   const settling = new Map<TendyId, Promise<Answer>>()
@@ -1037,6 +1058,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const given = record.worktree
     if (given?.kind === "archived") report(`forgetting ${record.name}: its archived commits stay at ${given.ref}`, new Error("Tend has no way to remove a ref from a remote yet"))
     if (given?.kind !== "kept") return
+    if (reads(record.role)) {
+      await unreading(record)
+      return
+    }
     const released = await worktrees.release(heldAt(given.at, record.id), null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (released.kind !== "removed") report(`forgetting ${record.name}: its worktree stays at ${given.at}`, new Error(released.kind === "unpushed" ? `${released.commits.length} commits are not pushed` : faultWords(released)))
   }
@@ -1650,7 +1675,46 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return templateOf(code, startedFrom(code, record.role, startsOf(record, starts(record.id))))
   }
 
+  const keptSaid = new Map<TendyId, string>()
+
+  const readWords = (read: ReadingAt, remote: Remote | null): string | null => {
+    if (read.kind === "placed") return `Your folder ${read.at} is now a checkout of ${read.remote}, on no branch of its own, at its default branch. Tend brings it up to date before each of your turns. Read the code there and do not change it: start a Tendy that works in a worktree for a change.`
+    if (read.kind === "folder" && read.cleared) return `Your garden has no repository now, so your folder ${read.at} is an empty folder again.`
+    if (read.kind !== "kept") return null
+    return `Tend could not bring your folder ${read.at} up to date with ${remote ?? "your garden's repository"} before this turn (${read.why}), so it stays as it was.`
+  }
+
+  const saidOnce = (tendy: TendyId, read: ReadingAt, words: string | null): string | null => {
+    if (read.kind !== "kept" || words === null) {
+      keptSaid.delete(tendy)
+      return words
+    }
+    if (keptSaid.get(tendy) === words) return null
+    keptSaid.set(tendy, words)
+    return words
+  }
+
+  const readIn = async (entry: Live, at: string, signal: AbortSignal): Promise<string | null> => {
+    const place = placeIn(registry().role(entry.role)!, entry.id)
+    const remote = place.kind === "reading" ? place.remote : null
+    const read: ReadingAt = place.kind === "refused" ? { kind: "kept", at, why: place.refusal.why } : await worktrees.read(entry.id, remote, signal)
+    return saidOnce(entry.id, read, readWords(read, remote))
+  }
+
+  const ready = async (tendy: TendyId): Promise<string | null> => {
+    const entry = find(tendy)
+    if (entry === null || entry.kind !== "live" || entry.worktree === null || !reads(entry.role)) return null
+    const bounded = new AbortController()
+    const timer = world.clock.setTimeout(() => bounded.abort(new Error(`it took longer than ${READ_MS / 1000} seconds`)), READ_MS)
+    try {
+      return await readIn(entry, entry.worktree, bounded.signal)
+    } finally {
+      world.clock.clearTimeout(timer)
+    }
+  }
+
   return {
+    ready,
     root,
     homeOn,
     startHome,

@@ -15,7 +15,7 @@ export type GivenUp = { readonly kind: "removed" } | { readonly kind: "archived"
 
 export type Swept = { readonly at: string; readonly owner: TendyId; readonly given: GivenUp }
 
-export type Read =
+export type Reading =
   | { readonly kind: "placed"; readonly at: string; readonly remote: Remote }
   | { readonly kind: "refreshed"; readonly at: string }
   | { readonly kind: "folder"; readonly at: string; readonly cleared: boolean }
@@ -28,7 +28,7 @@ export type Worktrees = {
   giveUp(worktree: Worktree, signal: AbortSignal | null): Promise<GivenUp>
   held(): Promise<{ readonly kind: "held"; readonly held: readonly Held[] } | RepoFault>
   sweep(live: () => readonly TendyId[], signal: AbortSignal | null): Promise<{ readonly kind: "swept"; readonly swept: readonly Swept[] } | RepoFault>
-  read(owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Read>
+  read(owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Reading>
   unread(owner: TendyId): Promise<GivenUp>
 }
 
@@ -151,18 +151,18 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     return { kind: "swept", swept }
   }
 
-  const folder = async (at: string, read: Read): Promise<Read> => {
+  const folder = async (at: string, read: Reading): Promise<Reading> => {
     await files.createDirAll(at)
     return read
   }
 
-  const cleared = async (at: string): Promise<Read> => {
+  const cleared = async (at: string): Promise<Reading> => {
     const unread = await repo.unread(at)
     if (unread.kind !== "unread" && unread.kind !== "missing") return folder(at, { kind: "kept", at, why: faultWords(unread) })
     return folder(at, { kind: "folder", at, cleared: unread.kind === "unread" })
   }
 
-  const reading = async (at: string, remote: Remote, signal: AbortSignal | null): Promise<Read> => {
+  const reading = async (at: string, remote: Remote, signal: AbortSignal | null): Promise<Reading> => {
     const ensured = await repo.ensure(remote, signal)
     if (ensured.kind !== "ensured") return folder(at, { kind: "kept", at, why: faultWords(ensured) })
     const read = await repo.read(ensured.dir, at)
@@ -171,7 +171,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     return folder(at, { kind: "kept", at, why: faultWords(read) })
   }
 
-  const read = (owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Read> => {
+  const read = (owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Reading> => {
     const at = pathOf(owner)
     const answer = remote === null ? cleared(at) : reading(at, remote, signal)
     return answer.catch((error: unknown) => folder(at, { kind: "kept", at, why: thrownWords(error) }))
