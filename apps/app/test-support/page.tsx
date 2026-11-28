@@ -50,12 +50,13 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
     return () => void ticks.delete(entry)
   }
   const client = fakeClient({ live: [], reachable: true, script: { ...ON_THE_PAGE, ...script }, stream: [data] })
+  const clock = manualClock(FIXTURE_NOW)
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
       starts={memoryNotes().notes}
       client={client}
-      clock={manualClock(FIXTURE_NOW)}
+      clock={clock}
       every={every}
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
@@ -76,7 +77,7 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
   )
   const tick = (ms: number) => act(async () => [...ticks].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()))
   const callsTo = (name: string): readonly unknown[] => client.calls.filter((call) => call.name === name).map((call) => call.input)
-  return { client, tick, callsTo, view }
+  return { client, clock, tick, callsTo, view }
 }
 
 export const pageOn = (data: Data, script: Script) => pageAs(data, script, WINDOW_REACH, null)

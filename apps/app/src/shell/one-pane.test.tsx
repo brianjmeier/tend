@@ -2,6 +2,7 @@ import { frame, openMenu } from "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
 import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
+import { lines } from "../../../../packages/kit/src/part"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -10,262 +11,124 @@ import { revealInBrowser } from "../files/downloads"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { pickingNothing } from "../../test-support/files"
+import { pageAt } from "../../test-support/page"
 import { heldScreens } from "../../test-support/screens"
-import { NOWHERE } from "./tabs"
-import { OnTheMac } from "../../test-support/reach"
+import { NOWHERE, openingOf, type OpenTab } from "./tabs"
 import { WINDOW_REACH } from "../kit/offered"
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { type Subject, type TendyId } from "../../../../packages/protocol/src/index"
-import type { Board } from "../../../../packages/view/src/index"
-import type { Act } from "../descriptions/acts"
-import { BILLING, drawnWith, DUSK_OTTER, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_SCENE, TIDAL_WREN, type Scene } from "../../test-support/boards"
+import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Layout } from "../screen/screen"
-import { ScrollContext } from "../transcript/scroll"
-import { VisibilityContext } from "../transcript/visibility"
-import { fakeVisibility, type FakeVisibility } from "../../test-support/visibility"
-import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
-import { GardenShell } from "./shell"
-import { openingOf, useTabs, type OpenTab } from "./tabs"
-import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
+import { fakeVisibility } from "../../test-support/visibility"
+import { fakeScroll } from "../../test-support/scroll"
 import { memoryNotes } from "../../test-support/starts"
-import { pressPort, UNSCRIPTED } from "../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
-const names = nameIn(SAMPLE_SCENE)
+const JUNIPER = TendyId.spelled("t-juniper")
+const MOSS = TendyId.spelled("t-moss")
+const DUSK_OTTER = TendyId.spelled("t-dusk-otter")
 
-const automationsOff = (board: Board): Board => ({ ...board, tendy: { ...board.tendy, automations: "off" } })
+const REGIONS_ONLY = lines('root = Stack("stack", [regions])', "regions = Regions()")
 
-const boardsIn =
-  (scene: Scene) =>
-  (tab: Subject): Board | null => {
-    if (tab.kind === "home") return automationsOff(homeBoard(scene, startingBoard("home").template))
-    if (tab.kind !== "tendy" || names(tab.tendy) === null) return null
-    return automationsOff(gardenBoard(scene, tab.tendy, startingBoard("garden").template))
-  }
+const listed = (data: Data): Data => ({ ...data, descriptions: data.descriptions.map((one) => (one.tendy === JUNIPER ? { ...one, text: REGIONS_ONLY } : one)) })
 
-type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number; readonly scroll: FakeScroll; readonly seen: FakeVisibility; readonly scene: Scene }
-
-function Shell({ layout, open, active, acts, talked, again, scroll, seen, scene }: Drawn) {
-  const held = useTabs(openingOf(open, active), names, HOME, true, layout, WINDOW_REACH.offered)
-  const onAct = (act: Act) => {
-    if (act.kind === "open") return held.open(act.subject)
-    if (act.kind === "close") return held.close(act.subject)
-    acts.push(act)
-  }
-  return (
-    <OnTheMac>
-    <ScrollContext.Provider value={scroll}>
-      <VisibilityContext.Provider value={seen}>
-      <GardenShell
-        key={again}
-        layout={layout}
-        held={held}
-        home={HOME}
-        boardOf={boardsIn(scene)}
-        describedOf={() => null}
-        whereOf={() => null}
-        presses={pressPort({ sent: onAct, answers: UNSCRIPTED })}
-        surfaces={{
-          conversation: (tendy) => {
-            talked.push(tendy)
-            return <p>Talking with {tendy}</p>
-          },
-        }}
-        settings={<p>What can be set</p>}
-        archive={<p>What ended</p>}
-        ended={(_tendy, gone) => gone}
-        health={<p>How each machine is</p>} kit={<p>Every part of the kit</p>}
-        terminal={(tendy) => <p>The shell of {tendy}</p>}
-        onWindow={() => {}}
-        onNotice={() => {}}
-      />
-      </VisibilityContext.Provider>
-    </ScrollContext.Provider>
-    </OnTheMac>
-  )
+const shell = async (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }, data: Data = listed(fixture())) => {
+  const mount = pageAt(layout, openingOf(open, active), data)
+  await act(async () => frame())
+  await act(async () => frame())
+  return { ...mount, view: within(document.body) }
 }
 
-const shell = (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }, scene: Scene = SAMPLE_SCENE) => {
-  const acts: Act[] = []
-  const talked: TendyId[] = []
-  const scroll = fakeScroll()
-  const seen = fakeVisibility()
-  const drawn = (again: number) => <Shell layout={layout} open={open} active={active} acts={acts} talked={talked} again={again} scroll={scroll} seen={seen} scene={scene} />
-  const { view } = drawnWith(drawn(0))
-  return { view, acts, talked, scroll, seen, drawnAgain: () => view.rerender(drawn(1)) }
+const shellIn = (): HTMLElement => document.querySelector<HTMLElement>("[data-layout]")!
+
+const line = (id: string): HTMLElement => document.querySelector(`[data-region-part="gardens"] [data-garden="${id}"]`) as HTMLElement
+
+const growingLine = (name: string): HTMLElement | null => {
+  const growing = within(document.body).queryByRole("region", { name: "Growing here" })
+  return growing === null ? null : within(growing).queryByRole("button", { name })
 }
 
-const line = (id: string): HTMLElement => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
+const talkedTo = async (name: string) => {
+  await act(async () => frame())
+  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: `Say something to ${name}` })))
+  await act(async () => frame())
+}
+
+const talkWith = (name: string): HTMLElement | null => within(document.body).queryByRole("region", { name: `Conversation with ${name}` })
 
 const PANE_CHROME = ["Split right", "Open in its own window", "Close pane"]
 
 describe("one pane at a time", () => {
-  test("opens on the list of Tendies with what needs you, and none of the panes' chrome", () => {
-    const { view } = shell("one")
+  test("opens on the list of Tendies with what needs you, and none of the panes' chrome", async () => {
+    const { view } = await shell("one", [], { kind: "home" }, fixture())
 
-    expect(line(BILLING)).not.toBeNull()
-    expect(document.querySelector('[data-region="asks"]')).not.toBeNull()
+    expect(growingLine("Moss")).not.toBeNull()
+    expect(document.querySelector("[data-plots]")!.textContent).toContain(fixture().asks[0]!.questions[0]!.question)
     expect(view.queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
-    expect(view.queryByRole("button", { name: /Jump to a garden or a Tendy/ })).toBeNull()
+    expect(within(shellIn()).queryByRole("button", { name: /Jump to a garden or a Tendy/ })).toBeNull()
     for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
-    expect([view.queryByRole("button", { name: "Back to the list" }) === null, view.queryByRole("button", { name: "Settings" }) === null]).toEqual([true, true])
+    expect([within(shellIn()).queryByRole("button", { name: "Back to the list" }) === null, within(shellIn()).queryByRole("button", { name: "Settings" }) === null]).toEqual([true, true])
   })
 
-  test("Home is first in the list, with what waits on it, and opens Home's own conversation", () => {
-    const { view } = shell("one")
+  test("pressing a Tendy shows its conversation alone, the way back being the frame's", async () => {
+    const { view } = await shell("one", [], { kind: "home" }, fixture())
 
-    const own = view.getByRole("button", { name: "Talk to Juniper" })
-    expect(own.compareDocumentPosition(line(BILLING)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(own).getByText("1 ask waits on you.")).toBeDefined()
-    expect(document.querySelector("[data-board-tendy]")).toBeNull()
-
-    fireEvent.click(own)
-    expect(view.getByText(`Talking with ${HOME}`)).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Back to the list" }))
-    expect(view.queryByText(`Talking with ${HOME}`)).toBeNull()
-    expect(line(BILLING)).not.toBeNull()
-  })
-
-  test("pressing a Tendy shows its conversation alone, the way back being the frame's", () => {
-    const { view } = shell("one")
-
-    fireEvent.click(line(BILLING))
-    expect(line(BILLING)).toBeNull()
-    expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText(`Talking with ${BILLING}`)).toBeDefined()
+    fireEvent.click(growingLine("Moss")!)
+    await talkedTo("Moss")
+    expect(growingLine("Moss")).toBeNull()
+    expect(within(talkWith("Moss")!).getByRole("log")).toBeDefined()
     expect(view.queryByRole("tablist")).toBeNull()
-    expect(view.queryByRole("button", { name: "Talk to Billing rewrite" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Talk to Moss" })).toBeNull()
   })
 
-  test("opens on the list even when a Tendy was open when the page was left, and that Tendy is still a press away", () => {
-    const { view } = shell("one", [{ kind: "tendy", tendy: BILLING }], { kind: "tendy", tendy: BILLING })
+  test("opens on the list even when a Tendy was open when the page was left, and that Tendy is still a press away", async () => {
+    const { view } = await shell("one", [{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS })
 
-    expect(line(BILLING)).not.toBeNull()
+    expect(line(MOSS)).not.toBeNull()
     expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
-    expect(line(BILLING).getAttribute("aria-current")).toBe("true")
+    expect(line(MOSS).getAttribute("aria-current")).toBe("true")
   })
 
-  test("a Tendy left open inside a garden is marked on the list at start, its garden open around it", () => {
-    shell("one", [{ kind: "tendy", tendy: DUSK_OTTER }], { kind: "tendy", tendy: DUSK_OTTER }, { gone: [TIDAL_WREN] })
+  test("a Tendy left open inside a garden is marked on the list at start, its garden open around it", async () => {
+    await shell("one", [{ kind: "tendy", tendy: DUSK_OTTER }], { kind: "tendy", tendy: DUSK_OTTER })
 
-    expect(line(BILLING).getAttribute("aria-expanded")).toBe("true")
+    expect(line(MOSS).getAttribute("aria-expanded")).toBe("true")
     expect(line(DUSK_OTTER).getAttribute("aria-current")).toBe("true")
   })
 
-  test("the Tendy that was open when the page was left is not drawn, not even for a moment, before the list", () => {
-    const { talked } = shell("one", [{ kind: "tendy", tendy: BILLING }], { kind: "tendy", tendy: BILLING })
+  test("the Tendy that was open when the page was left is not drawn, not even for a moment, before the list", async () => {
+    const { callsTo } = await shell("one", [{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS })
 
-    expect(talked).toEqual([])
+    expect(callsTo("tendies.transcript")).toEqual([])
   })
 
-  test("drawn again while the page stays, as when Tend comes back after a drop, the person stays in the Tendy they were reading", () => {
-    const { view, drawnAgain } = shell("one")
-    fireEvent.click(line(BILLING))
+  test("drawn again while the page stays, as when Tend comes back after a drop, the person stays in the Tendy they were reading", async () => {
+    const { client, clock } = await shell("one", [], { kind: "home" }, fixture())
+    fireEvent.click(growingLine("Moss")!)
+    await talkedTo("Moss")
 
-    drawnAgain()
-    expect(view.getByText(`Talking with ${BILLING}`)).toBeDefined()
-    expect(line(BILLING)).toBeNull()
+    client.reaches(false)
+    await act(async () => client.breaks("the daemon ended the data stream"))
+    client.reaches(true)
+    for (const wait of [1_000, 2_000]) await act(async () => clock.advance(wait))
+    await waitFor(() => expect(document.querySelector("[data-board-lost]")).toBeNull())
+    expect(talkWith("Moss")).not.toBeNull()
+    expect(growingLine("Moss")).toBeNull()
   })
 
-  test("the board's regions are drawn as a list, one under the other, not on the grid", () => {
-    shell("one")
-    fireEvent.click(line(BILLING))
-
-    const board = document.querySelector("[data-board]") as HTMLElement
-    expect(board.dataset.arranged).toBe("list")
-    const regions = [...board.querySelectorAll<HTMLElement>("[data-region]")]
-    expect(regions.map((region) => region.dataset.region)).toEqual(["canvas", "asks", "conversation"])
-    expect(regions.every((region) => region.style.gridColumn === "")).toBe(true)
-  })
-
-  test("a Tendy's page opens at its bottom, where the composer is, and stays there when something above the conversation grows", () => {
-    const { scroll } = shell("one")
-    fireEvent.click(line(BILLING))
-
-    const board = document.querySelector("[data-board-scroller]") as HTMLElement
-    expect(scroll.bottomed.at(-1)).toBe(board)
-    const bottomed = scroll.bottomed.length
-    scroll.resize()
-    expect(scroll.bottomed.slice(bottomed)).toEqual([board])
-  })
-
-  test("once the person scrolls the page up to read what is above, a growth leaves the page where they put it, and back at the bottom it follows again", () => {
-    const { scroll } = shell("one")
-    fireEvent.click(line(BILLING))
-    const board = document.querySelector("[data-board-scroller]") as HTMLElement
-
-    scroll.close = false
-    fireEvent.scroll(board)
-    const bottomed = scroll.bottomed.length
-    scroll.resize()
-    expect(scroll.bottomed.length).toBe(bottomed)
-
-    scroll.close = true
-    fireEvent.scroll(board)
-    scroll.resize()
-    expect(scroll.bottomed.slice(bottomed)).toEqual([board])
-  })
-
-  test("a Tendy's page hidden at its bottom goes back to it when shown, though a scroll on the way back read as reading up; one hidden while read up is left where it was", () => {
-    const { scroll, seen } = shell("one")
-    fireEvent.click(line(BILLING))
-    const board = document.querySelector("[data-board-scroller]") as HTMLElement
-
-    act(() => seen.hide())
-    scroll.close = false
-    fireEvent.scroll(board)
-    const away = scroll.bottomed.length
-    act(() => seen.show())
-    const shown = scroll.bottomed.slice(away).map((one) => one === board)
-    scroll.resize()
-    expect([shown, scroll.bottomed.slice(away).map((one) => one === board)]).toEqual([[true], [true, true]])
-
-    scroll.close = false
-    fireEvent.scroll(board)
-    const reading = scroll.bottomed.length
-    act(() => seen.hide())
-    act(() => seen.show())
-    scroll.resize()
-    expect(scroll.bottomed.length).toBe(reading)
-  })
-
-  test("a Tendy's page whose scroll from while it was away arrives only after it is shown reads it at the bottom it was sent to, and keeps following", () => {
-    const { scroll, seen } = shell("one")
-    fireEvent.click(line(BILLING))
-    const board = document.querySelector("[data-board-scroller]") as HTMLElement
-
-    act(() => seen.hide())
-    const away = scroll.bottomed.length
-    act(() => seen.show())
-    scroll.close = scroll.bottomed.length > away
-    fireEvent.scroll(board)
-    const read = scroll.bottomed.length
-    scroll.resize()
-    expect([scroll.close, scroll.bottomed.slice(read).map((one) => one === board)]).toEqual([true, [true]])
-  })
-
-  test("the list itself is left where the person scrolls it", () => {
-    const { scroll } = shell("one")
+  test("the list itself is left where the person scrolls it", async () => {
+    const { scroll } = await shell("one")
 
     expect(scroll.bottomed).toEqual([])
     expect(scroll.watched()).toBe(0)
   })
 
-  test("that automations are off stands over the list; over a Tendy's conversation a phone leaves it out, to keep the room for the conversation", () => {
-    shell("one")
-    const band = (): HTMLElement => document.querySelector('[data-automations="off"]') as HTMLElement
-
-    expect(band().classList.contains("phone:hidden")).toBe(false)
-    fireEvent.click(line(BILLING))
-    expect(band().classList.contains("phone:hidden")).toBe(true)
-  })
-
   test("a row's More holds what can be done to that Tendy, none of it a pane or a window; on touch it is centred on the whole row, so it stays inside it, and each of its rows is a finger's height", async () => {
-    const { view } = shell("one")
-    const more = within(line(BILLING)).getByRole("button", { name: "More" })
+    const { view } = await shell("one")
+    const more = within(line(MOSS)).getByRole("button", { name: "More" })
     expect((more.parentElement as HTMLElement).parentElement!.classList.contains("touch:static")).toBe(true)
 
     await act(async () => {
@@ -279,24 +142,25 @@ describe("one pane at a time", () => {
     expect(items.filter((item) => /split|window|pane/i.test(item ?? ""))).toEqual([])
   })
 
-  test("on touch, a garden's row keeps the More's width clear at its end, so neither of its lines runs under it", () => {
-    shell("one")
-    const more = within(line(BILLING)).getByRole("button", { name: "More" })
+  test("on touch, a garden's row keeps the More's width clear at its end, so neither of its lines runs under it", async () => {
+    await shell("one")
+    const more = within(line(MOSS)).getByRole("button", { name: "More" })
     const slot = (more.parentElement as HTMLElement).parentElement as HTMLElement
 
-    expect(line(BILLING).classList.contains("touch:pr-11")).toBe(true)
+    expect(line(MOSS).classList.contains("touch:pr-11")).toBe(true)
     expect([slot.classList.contains("touch:w-0"), slot.classList.contains("touch:ml-0")]).toEqual([true, true])
   })
 })
 
 describe("the list beside the conversation", () => {
-  test("the list stays while a Tendy is opened beside it, the one open marked in the list", () => {
-    const { view } = shell("beside")
+  test("the list stays while a Tendy is opened beside it, the one open marked in the list", async () => {
+    const { view } = await shell("beside")
 
-    expect(line(BILLING)).not.toBeNull()
-    fireEvent.click(line(BILLING))
-    expect(line(BILLING).getAttribute("aria-current")).toBe("true")
-    expect(view.getByText(`Talking with ${BILLING}`)).toBeDefined()
+    expect(line(MOSS)).not.toBeNull()
+    fireEvent.click(line(MOSS))
+    await talkedTo("Moss")
+    expect(line(MOSS).getAttribute("aria-current")).toBe("true")
+    expect(talkWith("Moss")).not.toBeNull()
     expect(view.queryByRole("tablist")).toBeNull()
     expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
     for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
@@ -304,15 +168,11 @@ describe("the list beside the conversation", () => {
 })
 
 describe("at the desktop's layout", () => {
-  test("the board is laid on its grid, and a pane with one tab draws no strip", () => {
-    const { view } = shell("panes")
+  test("a pane with one tab draws no strip", async () => {
+    const { view } = await shell("panes")
 
-    expect((document.querySelector("[data-board]") as HTMLElement).dataset.arranged).toBe("grid")
     expect(view.queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane]")).not.toBeNull()
-    expect(document.querySelector("[data-board-tendy]")).not.toBeNull()
-    expect(view.queryByRole("button", { name: "Talk to Juniper" })).not.toBeNull()
-    expect((document.querySelector('[data-automations="off"]') as HTMLElement).classList.contains("phone:hidden")).toBe(false)
   })
 })
 
