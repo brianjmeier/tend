@@ -1,6 +1,6 @@
 import { TendyId } from "../../../../packages/protocol/src/index"
 import type { Remote, Repo, RepoFault, Worktree } from "../../../../packages/repo/src/index"
-import { parseRefName, sleep, thrownWords, type Branch, type CommitId, type RefName, type Timers } from "../../../../packages/world/src/index"
+import { parseRefName, sleep, thrownWords, type Branch, type CommitId, type Files, type RefName, type Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 
 export type CheckoutSpec = { readonly remote: Remote; readonly branch: Branch }
@@ -15,6 +15,12 @@ export type GivenUp = { readonly kind: "removed" } | { readonly kind: "archived"
 
 export type Swept = { readonly at: string; readonly owner: TendyId; readonly given: GivenUp }
 
+export type Read =
+  | { readonly kind: "placed"; readonly at: string; readonly remote: Remote }
+  | { readonly kind: "refreshed"; readonly at: string }
+  | { readonly kind: "folder"; readonly at: string; readonly cleared: boolean }
+  | { readonly kind: "kept"; readonly at: string; readonly why: string }
+
 export type Worktrees = {
   checkout(owner: TendyId, spec: CheckoutSpec, signal: AbortSignal | null): Promise<CheckedOut>
   release(worktree: Worktree, signal: AbortSignal | null): Promise<Released>
@@ -22,6 +28,8 @@ export type Worktrees = {
   giveUp(worktree: Worktree, signal: AbortSignal | null): Promise<GivenUp>
   held(): Promise<{ readonly kind: "held"; readonly held: readonly Held[] } | RepoFault>
   sweep(live: () => readonly TendyId[], signal: AbortSignal | null): Promise<{ readonly kind: "swept"; readonly swept: readonly Swept[] } | RepoFault>
+  read(owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Read>
+  unread(owner: TendyId): Promise<GivenUp>
 }
 
 export const SWEEP_EVERY_MS = 60 * 60 * 1000
@@ -50,7 +58,7 @@ const given = (signal: AbortSignal | null): void => {
   if (signal !== null && signal.aborted) throw signal.reason
 }
 
-export const worktrees = (repo: Repo, root: string): Worktrees | { readonly kind: "refused"; readonly why: string } => {
+export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | { readonly kind: "refused"; readonly why: string } => {
   const why = rootRefusal(root)
   if (why !== null) return { kind: "refused", why }
 
@@ -138,7 +146,10 @@ export const worktrees = (repo: Repo, root: string): Worktrees | { readonly kind
     return { kind: "swept", swept }
   }
 
-  return { checkout, release, archive, giveUp, held, sweep }
+  const read = async (owner: TendyId): Promise<Read> => ({ kind: "kept", at: pathOf(owner), why: "not yet" })
+  const unread = async (owner: TendyId): Promise<GivenUp> => ({ kind: "kept", at: pathOf(owner), why: `not yet ${files === null}` })
+
+  return { checkout, release, archive, giveUp, held, sweep, read, unread }
 }
 
 export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, live: () => readonly TendyId[], clock: Timers, report: Report, signal: AbortSignal): Promise<void> => {

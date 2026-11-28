@@ -230,7 +230,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const refusal = await refusedUnder(world, under, home)
   if (refusal !== null) return { kind: "refused", why: refusal }
   await madeHere(world, under)
-  const trees = worktrees(repo, composition.worktrees)
+  const trees = worktrees(repo, world.files, composition.worktrees)
   if ("kind" in trees) return { kind: "refused", why: trees.why }
   const state = `${under}/state`
   await steps.next("the state document")

@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo, type Worktree } from "../../../../packages/repo/src/index"
-import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
-import { parseBranch, parseRefName, type Branch, type RefName } from "../../../../packages/world/src/index"
+import { FAKE_START, manualClock, memFiles } from "../../../../packages/world/src/fake"
+import { parseBranch, parseRefName, type Branch, type Files, type RefName } from "../../../../packages/world/src/index"
 import { SWEEP_EVERY_MS, sweepEvery, worktrees, type CheckedOut, type Held, type Swept, type Worktrees } from "./index"
 
 const ROOT = "/work/tendies"
@@ -20,11 +20,13 @@ const served = (): FakeRepo => {
   return repo
 }
 
-const over = (repo: Repo): Worktrees => {
-  const made = worktrees(repo, ROOT)
+const overIn = (repo: Repo, files: Files): Worktrees => {
+  const made = worktrees(repo, files, ROOT)
   if ("kind" in made) throw new Error(made.why)
   return made
 }
+
+const over = (repo: Repo): Worktrees => overIn(repo, memFiles())
 
 const heldBy = async (kept: Worktrees): Promise<readonly Held[]> => {
   const answer = await kept.held()
@@ -142,7 +144,7 @@ describe("worktrees", () => {
   })
 
   test("a root with a dot-folder segment is refused, saying why", () => {
-    const made = worktrees(served(), "/a/.local/b")
+    const made = worktrees(served(), memFiles(), "/a/.local/b")
 
     expect("kind" in made ? made.kind : null).toBe("refused")
     expect("kind" in made ? made.why : "").toContain("dot-folder")
@@ -150,7 +152,7 @@ describe("worktrees", () => {
 
   test("a root that is not an absolute path, or has an empty segment, is refused", () => {
     expect(["work/tendies", "/work//tendies", "/work/tendies/", ""].map((root) => {
-      const made = worktrees(served(), root)
+      const made = worktrees(served(), memFiles(), root)
       return "kind" in made ? made.kind : "made"
     })).toEqual(["refused", "refused", "refused", "refused"])
   })
@@ -371,5 +373,67 @@ describe("a worktree given up is checked out again by its owner's next checkout"
     const repo = served()
     const seen = await given(repo, over(repo), (at) => { repo.touch(at) })
     expect([seen.up, seen.read.changed, seen.held]).toEqual([{ kind: "kept", at: `${ROOT}/${ash}`, why: `${ROOT}/${ash} has changes that are not committed` }, true, [ash]])
+  })
+})
+
+describe("a reader of code", () => {
+  const other = parseRemote("ssh://git.example/rota.git") as Remote
+  const at = `${ROOT}/${ash}`
+
+  test("stands in a folder under the root until it has a repository, then in a checkout of it in that same folder, refreshed after that, and in an empty folder again once the repository is taken away", async () => {
+    const repo = served()
+    const files = memFiles()
+    const kept = overIn(repo, files)
+
+    expect(await kept.read(ash, null, null)).toEqual({ kind: "folder", at, cleared: false })
+    expect((await files.kind(at)).kind).toBe("folder")
+    expect(await kept.read(ash, remote, null)).toEqual({ kind: "placed", at, remote })
+    expect(repo.reading(at)).toEqual({ commit: repo.tip(remote, parseRefName("refs/heads/main") as RefName)!, changed: false })
+    repo.touch(at)
+    const moved = repo.advance(remote, branch("main"))
+    if (moved.kind !== "advanced") throw new Error(JSON.stringify(moved))
+    expect(await kept.read(ash, remote, null)).toEqual({ kind: "refreshed", at })
+    expect(repo.reading(at)).toEqual({ commit: moved.commit, changed: false })
+    expect(await kept.read(ash, null, null)).toEqual({ kind: "folder", at, cleared: true })
+    expect(repo.reading(at)).toBeNull()
+    expect((await files.kind(at)).kind).toBe("folder")
+    expect(await heldBy(kept)).toEqual([])
+  })
+
+  test("whose repository cannot be reached keeps what it has and says why, and is brought up to date once it can be", async () => {
+    const repo = served()
+    const kept = over(repo)
+    await kept.read(ash, remote, null)
+    repo.cut(remote)
+
+    expect(await kept.read(ash, remote, null)).toEqual({ kind: "kept", at, why: `${remote} cannot be reached` })
+    expect(repo.reading(at)?.changed).toBe(false)
+    repo.mend(remote)
+    expect(await kept.read(ash, remote, null)).toEqual({ kind: "refreshed", at })
+  })
+
+  test("moves to another repository in its same folder", async () => {
+    const repo = served()
+    repo.serve(other)
+    const kept = over(repo)
+    await kept.read(ash, remote, null)
+
+    expect(await kept.read(ash, other, null)).toEqual({ kind: "placed", at, remote: other })
+    expect(repo.reading(at)).toEqual({ commit: repo.tip(other, parseRefName("refs/heads/main") as RefName)!, changed: false })
+  })
+
+  test("is unread with its folder at its end, and a sweep unreads one whose owner is not live", async () => {
+    const repo = served()
+    const files = memFiles()
+    const kept = overIn(repo, files)
+    await kept.read(ash, remote, null)
+    await kept.read(birch, remote, null)
+    tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work") }, null))
+
+    expect(await kept.unread(ash)).toEqual({ kind: "removed" })
+    expect((await files.kind(at)).kind).toBe("missing")
+    expect(await sweptBy(kept, [cedar])).toEqual([{ at: `${ROOT}/${birch}`, owner: birch, given: { kind: "removed" } }])
+    expect(repo.reading(`${ROOT}/${birch}`)).toBeNull()
+    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar])
   })
 })

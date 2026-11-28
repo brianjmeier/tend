@@ -221,7 +221,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials, words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
   const forgotten: TendyId[] = []
   const repinned: TendyId[] = []
-  const trees = worktrees(setup.repo, TREES)
+  const trees = worktrees(setup.repo, fake.world.files, TREES)
   if ("kind" in trees) throw new Error(trees.why)
   const asked: (readonly [TendyId, SettingId])[] = []
   const waits = new Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>()

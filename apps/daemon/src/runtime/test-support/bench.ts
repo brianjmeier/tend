@@ -213,7 +213,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({ world, adapters: fakeAdapters(() => program), here: { machine, words: (one) => one }, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => talks.open(tendy, running, able, limits), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy) })
   const choices = models({ world, writer, ladders: () => itemsOf(SOLO), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, credentials: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
-  const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
+  const trees = worktrees(fakeRepo(), world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
   const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null), template: (tendy) => roster.template(tendy) })

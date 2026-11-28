@@ -4828,7 +4828,7 @@ const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
   const root = `${under}/worktrees`
   if (orphan !== null) {
     await writeFile(`${under}/tend-daemon-folder`, "")
-    const left = worktrees(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]]), root)
+    const left = worktrees(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]]), world.files, root)
     if ("kind" in left) throw new Error(left.why)
     const out = await left.checkout(orphan, { remote: parseRemote(remote) as Remote, branch: parseBranch(orphan) as Branch }, null)
     if (out.kind !== "checked-out") throw new Error(JSON.stringify(out))
