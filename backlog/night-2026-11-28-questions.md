@@ -133,8 +133,27 @@
 - How it works today: same shape as Q25. A devbox still on the older build refuses the Mac's listing from the moment the Mac is updated until the Mac replaces the devbox's build, about 2 minutes, and the devbox is being restarted in that stretch anyway. The Mac reads the older devbox's listing without trouble (a drawing without a time reads "time unknown").
 - Options: (a) let the time cross; (b) keep it off the link, so every drawing by a devbox Tendy reads without an age on the Mac; (c) as Q25 (c).
 - Taken: (a) for this one field, against Q25's (b). The difference: nothing reads "what a Tendy runs on" across the link yet, and you read a drawing's age yourself.
+- The same goes for one more field found while joining: a database row's second press (Keep, SAFE-05) rides in a Tendy's readings, which cross the same way. Taken the same: it crosses.
 
 ## Q27. Home lists what waits on you beneath it (found by the look by eye)
 - How it works today: a garden's "Needs you" lists its own asks and those of the Tendies it started. Home shows an ask from further down only as a line in the waiting colour on that garden's card ("Redwood asks: Go on?"); it has no "Needs you" list of its own for them.
 - Options: (a) leave it: the card says it, and the sidebar marks the garden; (b) Home's "Needs you" lists every ask beneath it, however deep.
+- Taken: (a).
+
+## Q28. Safety rules while two machines run different builds (SAFE-02, AFTER-06)
+- What it is about: new this night. Safety rules are now rows, and a garden's rows add to Home's. The older build reads rules only as one object.
+- How it works in the stretch between the Mac updating and the devbox getting its build (about 2 minutes): a Tendy on the devbox whose rules come from the Mac has every call refused with "Safety judges nothing". Nothing is allowed that was not allowed before. The other way round (the Mac on the new build reading rules kept on a devbox on the older one) judges exactly as before.
+- Options: (a) accept it: it refuses, never allows, and the devbox daemon is restarted in that stretch anyway; (b) hold the rows back until a build that reads both shapes has been on both machines for one install.
+- Taken: (a), after three isolated reviews; the third said safe to ship.
+
+## Q29. What an Update of a plugin checks after your press (PLUG-07)
+- What it is about: new this night. Install checks, after your press, that the placed code defines exactly the ids its sheet listed, and undoes itself if not. Update does not: new code that defines an id one of your own toolkits or roles already has turns yours off until you press Remove.
+- The Update sheet promises nothing about ids, so no sentence on it is false. The third reviewer judged this harmless for someone who installs his own plugins.
+- Options: (a) leave it; (b) Update runs the same check and writes the old files back on a mismatch, about ten lines.
+- Taken: (a), as a ticket.
+
+## Q30. What an undone install may already have done (PLUG-06)
+- What it is about: new this night. Between your Install press and the undo of an install that fails its check, the new code is loaded: it may already have run, a running Tendy whose role's tools changed may have been retired, and a linked machine may have been handed the folder.
+- The sheet says the code runs with everything you can do. It does not mention the retired Tendy.
+- Options: (a) leave it and keep the warning; (b) check the code in a second daemon process before the real one loads it: a new mechanism.
 - Taken: (a).
