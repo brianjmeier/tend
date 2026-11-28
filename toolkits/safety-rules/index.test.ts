@@ -20,7 +20,7 @@ const write = (tend: Tend, path: string, value: Json | string): Promise<void> =>
   tend.world.files.writeAtomic(path, new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value)))
 
 const ready = (g: Garden, tend: Tend, rules: Json): void => {
-  g.choose("safety-rules.rules", [rules])
+  g.choose("safety-rules.rules", rules)
   homed(g, HOME)
 }
 
@@ -169,7 +169,7 @@ test("with nothing chosen the empty rules allow and deny nothing, so a command g
   expect(fieldOf(await classified(), "reason")).toBe("Safety needs HOME to expand ~/ in its rules.")
   homed(g, HOME)
   expect(await classified()).toEqual(doneAll({ answer: "review", reason: "No allow, deny or check rule matched." }))
-  g.choose("safety-rules.rules", [{ bash: { allow: "ls" } }])
+  g.choose("safety-rules.rules", { bash: { allow: "ls" } })
   expect(await classified()).toEqual(doneAll({ answer: "refuse", reason: "safety-rules.rules is not rules (bash.allow must be a list of patterns), so Safety judges nothing: choose it again in settings" }))
   g.choose("safety-rules.rules", ["ls"])
   expect(fieldOf(await classified(), "reason")).toBe("safety-rules.rules is not rules (rule 1 is not an object), so Safety judges nothing: choose it again in settings")

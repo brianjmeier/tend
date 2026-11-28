@@ -15,7 +15,7 @@ const builder = defineRole({ id: "builder", tools: ["tendy.result"], listens: []
 
 const planted = (): Garden => {
   const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit, boardToolkit], roles: [reviewer, builder] })
-  g.choose("safety-rules.rules", [{ bash: { deny: ["make deploy*", "rm -r *"] } }])
+  g.choose("safety-rules.rules", { bash: { deny: ["make deploy*", "rm -r *"] } })
   g.world.env.set("HOME", "/Users/person")
   return g
 }

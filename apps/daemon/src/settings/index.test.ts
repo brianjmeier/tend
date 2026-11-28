@@ -12,6 +12,7 @@ import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry, type Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { partKey } from "../runtime/stores"
+import safetyRules from "../../../../toolkits/safety-rules/index"
 import { fakeSecretStore } from "./fake"
 import { startedFrom, startOf } from "../../../../packages/tend/src/starts"
 import { carriedIn, gardenWrite, REPOSITORY, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf, rolesStartedOf } from "./tend"
@@ -756,15 +757,35 @@ describe("a list grows down the gardens", () => {
     expect(listing(settings, INNER, NOTES)).toMatchObject({ chosen: true, from: at(INNER), setting: { value: [note("home"), note("from the code")] } })
   })
 
-  test("a value kept for a list before it was a list reads as one item where it was kept, so nothing kept is lost", async () => {
+  test("a value kept for a list that declares no older shape is not an array: it is passed over as before, and what is above it is read", async () => {
     const { settings, writer } = await listBench()
     await settings.write(garden(INNER), NOTES, [], [note("inner")])
     await writer.commit(() => new Map([[partKey(["settings", "home"]), { "hours.notes": { says: "kept whole" } }]]))
     expect(listing(settings, INNER, NOTES)?.items).toEqual([
       { value: note("inner"), from: at(INNER) },
-      { value: { says: "kept whole" }, from: at(HOME) },
       { value: note("from the code"), from: DEFAULT },
     ])
+  })
+
+  test("Safety's rules kept as one object read as the rows they mean where they were kept: at Home they are Home's, on a garden they replace what is above it until rows are saved there", async () => {
+    const made = await bench()
+    made.declarations = declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()]))
+    const { settings, writer } = made
+    const RULES = id("safety-rules.rules")
+    const kept = (part: readonly string[], value: Json) => writer.commit(() => new Map([[partKey(part), { "safety-rules.rules": value }]]))
+    const row = (tier: string, pattern: string): Json => ({ kind: "command", tier, pattern })
+    await kept(["settings", "home"], { bash: { allow: ["git *"], deny: ["rm *"] } })
+    const atHome = listing(settings, HOME, RULES)
+    await kept(["settings", "gardens", OUTER], { bash: { allow: ["ls"] }, tend: { tend: { check: ["pr.*"] } } })
+    const onGarden = [listing(settings, OUTER, RULES), listing(settings, INNER, RULES)?.items]
+    expect(kindOf(await settings.write(garden(OUTER), RULES, [], [row("allow", "ls")]))).toBe("done")
+    const savedAgain = listing(settings, OUTER, RULES)?.items
+    expect(atHome).toMatchObject({ chosen: true, from: at(HOME), setting: { value: { bash: { allow: ["git *"], deny: ["rm *"] } } }, items: [{ value: row("allow", "git *"), from: at(HOME) }, { value: row("deny", "rm *"), from: at(HOME) }] })
+    expect(onGarden).toMatchObject([
+      { chosen: true, from: at(OUTER), above: at(HOME), setting: { value: { bash: { allow: ["ls"] }, tend: { tend: { check: ["pr.*"] } } } }, items: [{ value: row("allow", "ls"), from: at(OUTER) }, { value: { kind: "tool", tier: "check", pattern: "pr.*" }, from: at(OUTER) }] },
+      [{ value: row("allow", "ls"), from: at(OUTER) }, { value: { kind: "tool", tier: "check", pattern: "pr.*" }, from: at(OUTER) }],
+    ])
+    expect(savedAgain).toEqual([{ value: row("allow", "ls"), from: at(OUTER) }, { value: row("allow", "git *"), from: at(HOME) }, { value: row("deny", "rm *"), from: at(HOME) }])
   })
 
   test("a write that is not an array is refused and writes nothing", async () => {

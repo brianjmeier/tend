@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -43,7 +43,7 @@ import { conversations } from "../../turns/index"
 import { attached } from "../../attached/index"
 import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
-import { storeOver } from "../stores"
+import { partKey, storeOver } from "../stores"
 import { owing } from "../../owing/index"
 import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
@@ -162,7 +162,13 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = { readonly env: FakeEnv; helpers(): readonly TendyId[] } & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
+type DaemonBench = {
+  readonly env: FakeEnv
+  helpers(): readonly TendyId[]
+  wearUnder(parent: TendyId, role: string): Promise<Tend>
+  write(garden: TendyId, id: string, value: Json): Promise<Answer>
+  keptAsBefore(garden: TendyId, id: string, value: Json): Promise<void>
+} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -463,6 +469,17 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
+    },
+    wearUnder: async (parent, role) => {
+      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)
+      await seated()
+      return tendOf(tendy)
+    },
+    write: (garden, id, value) => up.writeSetting(garden, SettingId.spelled(id), [], value),
+    keptAsBefore: async (garden, id, value) => {
+      const key = partKey(garden === up.home ? ["settings", "home"] : ["settings", "gardens", garden])
+      const part = up.writer.doc().part(key)
+      await up.writer.commit(() => new Map([[key, { ...(isRecord(part) ? part : {}), [id]: value }]]))
     },
     tendOf,
     own: (tendy, gated) => up.calls.judge(tendy, gated, null),

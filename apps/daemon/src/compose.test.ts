@@ -1932,10 +1932,11 @@ const SHELF = "file:///shelf.git"
 
 type Builders = Posted & { readonly home: TendyId; readonly builder: TendyId }
 
-const buildersAtHome = async (): Promise<Builders> => {
+const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch())
+
+const buildersIn = async (under: string): Promise<Builders> => {
   const reports: string[] = []
   const code = await realRolesCode()
-  const under = await scratch()
   const clock = manualClock(FAKE_START)
   const world = { ...helperStandIn(realWorld()), clock }
   const runtime = createDaemonRuntime()
@@ -8594,10 +8595,16 @@ describe("what Safety learned from the person is settings on gardens", () => {
   }, 60_000)
 
   test("rules kept at Home as one object still judge; a garden's rows add to Home's inside it and not beside it, and cannot loosen what Home's refuse", async () => {
-    const daemon = await buildersAtHome()
+    const under = await scratch()
+    await (await buildersIn(under)).stop()
+    const opened = await openWriter(realWorld(), `${under}/state`, "the compose test")
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const homePart = partKey(["settings", "home"])
+    await opened.writer.commit((doc) => new Map([[homePart, { ...(doc.part(homePart) as { readonly [id: string]: Json }), "safety-rules.rules": { tend: { tend: { allow: ["garden.peers*"] } } } }]]))
+    await opened.writer.close()
+    const daemon = await buildersIn(under)
     const home = daemon.home
     await choose(daemon, home, "gate.safety", "reviewing")
-    await rulesChosen(daemon, home, [{ tend: { tend: { allow: ["garden.peers*"] } } }])
     const outer = await startUnder(daemon, "builder", home)
     await startUnder(daemon, "builder", outer)
     await launched(daemon, 3)

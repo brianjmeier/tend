@@ -42,7 +42,7 @@ const RESTARTED = "Tend restarted since this call was refused, so it cannot be a
 
 const planted = async () => {
   const b = await safetyDaemon([safetyRules, SHELF], [BUILDER, safetyReviewer])
-  b.choose("safety-rules.rules", [RULES])
+  b.choose("safety-rules.rules", RULES)
   b.env.set("HOME", "/Users/person")
   const tend = await b.wear("builder")
   if (tend.caller.who.kind !== "tendy") throw new Error("the bench wore no Tendy")
@@ -157,7 +157,7 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
 
   test("a call its own Safety reviewer makes is refused and raises no ask, while the Tendy it judges still gets one for its refused call", async () => {
     const b = await safetyDaemon([safetyRules, SHELF, garden], [BUILDER, safetyReviewer])
-    b.choose("safety-rules.rules", [RULES])
+    b.choose("safety-rules.rules", RULES)
     b.env.set("HOME", "/Users/person")
     const tend = await b.wear("builder")
     const taken = { done: false }

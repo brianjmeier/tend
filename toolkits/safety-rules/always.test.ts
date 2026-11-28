@@ -11,7 +11,7 @@ const HOME = "/Users/person"
 const planted = () => {
   const builder = defineRole({ id: "builder", tools: ["safety-rules.alwaysAllow"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
   const g = garden({ toolkits: [{ ...safetyRulesToolkit, supervises: null }], roles: [builder] })
-  g.choose("safety-rules.rules", [{ bash: { deny: ["rm -r *"] } }])
+  g.choose("safety-rules.rules", { bash: { deny: ["rm -r *"] } })
   g.world.env.set("HOME", HOME)
   const builderTend = g.wear("builder")
   return { g, builderTend, person: g.press(g.home) }
