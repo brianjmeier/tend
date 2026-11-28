@@ -10,6 +10,7 @@ import { Reading, tendyIn, whoIn } from "../../live"
 import { gardenLineOf } from "../../../../../../packages/view/src/fill"
 import { drawn } from "../drawing"
 import { HEAD_SPOT, NameInPlace } from "../../name-in-place"
+import { SayTo } from "../../region-kinds/say"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
@@ -56,12 +57,15 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
         <PageHead
           title={isName ? named(line.name) : line.name}
           under={
-            <p className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
-              {isName ? null : named(tendy.name)}
-              {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
-              <span>on {machineWords(live.data, tendy.machine)}</span>
-              <Folder data={live.data} garden={tendy.id} />
-            </p>
+            <>
+              <p className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
+                {isName ? null : named(tendy.name)}
+                {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
+                <span>on {machineWords(live.data, tendy.machine)}</span>
+                <Folder data={live.data} garden={tendy.id} />
+              </p>
+              <SayTo tendy={tendy.id} name={tendy.name} />
+            </>
           }
           ends={held(props.children)}
         />

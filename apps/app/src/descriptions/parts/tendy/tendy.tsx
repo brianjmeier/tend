@@ -15,7 +15,6 @@ import { Opens } from "../more/more"
 import { PressButton } from "../press/press"
 import { FOOT_SPOT, NameInPlace } from "../../name-in-place"
 import { useShellOver } from "../shell/shell"
-import { SayTo } from "../../region-kinds/say"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
@@ -126,9 +125,6 @@ function Seated({ here, live, talk, start, holds, children }: { readonly here: H
           <KeyHint command="talk" />
         </button>
       ) : null}
-      <span data-foot-say="" className="contents">
-        <SayTo tendy={here.tendy.id} name={here.tendy.name} />
-      </span>
       <span className={cx("ml-auto flex flex-wrap items-center justify-end gap-1.5", gathered && "@max-[560px]/shell:hidden")}>{sheet === null ? acts : null}</span>
       {gathered ? (
         <span data-foot-more="" className="hidden flex-none @max-[560px]/shell:flex">

@@ -94,8 +94,9 @@ test("a Tendy on another machine is said to through the same call, and a line th
   expect(await poppy.findByText("Your line to Poppy waits for the link to devbox.")).toBeTruthy()
 })
 
-test("the board's own Tendy offers Say… beside it, which sends to it and opens no conversation", async () => {
-  const { view, says } = drawnSaying('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on", [])])])])', MOSS, () => DONE)
+test("the board's own Tendy offers Say… in the board's head, which sends to it and opens no conversation", async () => {
+  const { view, says } = drawnSaying('root = Stack("stack", [Shell([Head([]), Bar("foot", [Tendy("on", "on", [])])])])', MOSS, () => DONE)
+  expect(view.container.querySelector("[data-shell-foot] [data-say]")).toBeNull()
   fireEvent.click(view.getByRole("button", { name: "Say…" }))
   await act(async () => typed(view.getByRole("textbox", { name: "Say to Moss" }), "stop"))
   await waitFor(() => expect(says()).toEqual([{ tendy: MOSS, words: "stop", id: "id-1", goes: "now", files: [] }]))
