@@ -1,5 +1,4 @@
 import {
-  askerOf,
   closest,
   decodeEdit,
   decodeWith,
@@ -9,9 +8,8 @@ import {
   RoleId,
   SettingId,
   type Answer,
-  type Ask,
-  type OwnAsk,
   type AskId,
+  type Raising,
   type Revision,
   type BuildId,
   type BoardEdit,
@@ -103,7 +101,7 @@ export type Tend = {
   leaveResult(outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyRef): Promise<Answer>
   proposeName(name: string): Promise<Answer>
-  ask(ask: OwnAsk): Promise<Answer>
+  ask(raising: Raising): Promise<Answer>
   revise(revision: Revision): Promise<Answer>
   trouble(tendies: Named, trouble: Trouble): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
@@ -153,7 +151,7 @@ export type Host = {
   leaveResult(tend: Tend, outcome: string, words: string): Promise<Answer>
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, name: string): Promise<Answer>
-  ask(tend: Tend, ask: OwnAsk): Promise<Answer>
+  ask(tend: Tend, raising: Raising): Promise<Answer>
   revise(tend: Tend, revision: Revision): Promise<Answer>
   trouble(tend: Tend, toolkit: ToolkitId, tendies: Named, trouble: Trouble): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
@@ -357,10 +355,7 @@ export const openTend = (opening: Opening): Opened => {
     leaveResult: leaving,
     resultOf: reading,
     proposeName: (name) => act(() => host.proposeName(tend, name)),
-    ask: (ask) =>
-      notThePerson(PERSON_ASKS_NOBODY, () =>
-        askerOf(caller.who) === ask.from ? act(() => host.ask(tend, ask)) : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),
-      ),
+    ask: (raising) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.ask(tend, raising))),
     revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
     trouble: (tendies, trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, toolkit, tendies, trouble))),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),

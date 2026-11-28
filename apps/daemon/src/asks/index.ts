@@ -22,7 +22,6 @@ import {
   type Answered,
   type Answering,
   type Ask,
-  type OwnAsk,
   type AskReply,
   type At,
   type Decoder,
@@ -30,6 +29,7 @@ import {
   type Json,
   type KeptReply,
   type Question,
+  type Raising,
   type Refusal,
   type Revision,
   type TendyId,
@@ -79,7 +79,7 @@ export type AnswerRead = { readonly kind: "answered"; readonly answered: Answere
 export type Waiting = { readonly ask: AskId; readonly since: At; readonly program: boolean }
 
 export type Asks = {
-  raise(by: Hand, ask: OwnAsk): Promise<Answer>
+  raise(by: Hand, asked: Raising): Promise<Answer>
   raiseAs(tendy: TendyId, raised: Trouble): Promise<Answer>
   revise(by: Hand, revision: Revision): Promise<Answer>
   answer(answering: Answering): Promise<AnswerRead>
@@ -438,14 +438,14 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return refused("gone", `${last.ask.id} was answered at ${last.state.at} before your change landed, and its answer is on its way to you: wait for it`)
   }
 
-  const raiseOwn = (tendy: TendyId, ask: OwnAsk): Promise<Answer> =>
+  const raiseOwn = (tendy: TendyId, asked: Raising): Promise<Answer> =>
     serial(async () => {
-      const same = keyed(tendy, ask.key)
-      if (same !== null) return refused("invalid", REVISE_THE_ASK(ask.key, same.ask.id))
-      return raising(tendy, ask, "itself")
+      const same = keyed(tendy, asked.key)
+      if (same !== null) return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id))
+      return raising(tendy, asked, "itself")
     })
 
-  const raise = (by: Hand, ask: OwnAsk): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, ask) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
+  const raise = (by: Hand, asked: Raising): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, asked) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
 
   const revise = (by: Hand, revision: Revision): Promise<Answer> =>
     serial(async () => {

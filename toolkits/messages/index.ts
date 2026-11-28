@@ -67,7 +67,7 @@ const ask = async (tend: Tend, input: AskInput): Promise<Answer> => {
   if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy")
   const raising = raisingOf(tend, input)
   if (typeof raising === "string") return refused("invalid", raising)
-  return tend.ask({ ...raising, id: `ask-${tend.world.ids.mint()}` as AskId, from: who.tendy, askedBy: "tendy", version: 1, changes: [], overdue: false, raisedAt: stampOf(tend.world.clock.now()) })
+  return tend.ask(raising)
 }
 
 const revise = async (tend: Tend, input: AskInput & { readonly change: string }): Promise<Answer> => {

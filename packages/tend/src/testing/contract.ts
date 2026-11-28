@@ -13,7 +13,7 @@ import {
   type ToolInputs,
   type Answer,
   type Ask,
-  type OwnAsk,
+  type Raising,
   type AskId,
   type BoardEdit,
   type Covers,
@@ -1402,7 +1402,7 @@ export const places = (make: MakeBench): void => {
 
 export const asks = (make: MakeBench): void => {
   describe("asks", () => {
-    const askBy = (raiser: Tend, questions: Ask["questions"]): OwnAsk => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
+    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask & Raising => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
 
     const raisedId = (answer: Answer): AskId => {
       if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
@@ -1445,7 +1445,7 @@ export const asks = (make: MakeBench): void => {
       const asked = askBy(raiser, [])
       const id = raisedId(await raiser.ask(asked))
       const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, raisedAt: _raisedAt, field: _field, ...raising } = asked
-      const revision = { ...raising, key: asked.key ?? "", holdsUp: "the week's plan and the shop's rota", change: "the rota waits on it too" }
+      const revision = { ...raising, key: asked.key, holdsUp: "the week's plan and the shop's rota", change: "the rota waits on it too" }
       expect([kindOf(await raiser.ask(asked)), kindOf(await (await b.wear("planner")).revise(revision))]).toEqual(["invalid", "invalid"])
       expect(await raiser.revise(revision)).toEqual(queued("the person to answer the changed question", { kind: "asks", asks: [id] }))
       expect(b.asks().filter((one) => one.from === tendyOf(raiser)).map((one) => [one.id, one.version, one.holdsUp, one.changes.map((change) => change.why)])).toEqual([[id, 2, "the week's plan and the shop's rota", ["the rota waits on it too"]]])

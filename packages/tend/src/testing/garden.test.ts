@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
 
-import { defineRole, defineToolkit, done, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type OwnAsk, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { fixtureRole, fixtureToolkit, garden, KEEPS_NO_DESCRIPTION } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
@@ -117,7 +117,7 @@ const planted = () =>
     roles: [fixtureRole, role("planner", HOURS), role("counter", ["databases.lease", "databases.held"])],
   })
 
-const askOf = (id: string, from: TendyId): OwnAsk => ({
+const askOf = (id: string, from: TendyId): Ask & Raising => ({
   id: id as AskId,
   from,
   askedBy: "tendy",

@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type OwnAsk, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -86,7 +86,7 @@ export type RuntimeOptions = {
   readonly items: (garden: TendyId, id: SettingId) => readonly ListItem[]
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
-  readonly ask: (by: Hand, ask: OwnAsk) => Promise<Answer>
+  readonly ask: (by: Hand, raising: Raising) => Promise<Answer>
   readonly revise: (by: Hand, revision: Revision) => Promise<Answer>
   readonly withdraw: (by: Hand, ask: AskId, why: string) => Promise<Answer>
   readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>

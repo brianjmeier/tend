@@ -408,7 +408,7 @@ describe("revising an ask", () => {
     expect([kindOf(again), kindOf(other), kindOf(person)]).toEqual(["invalid", "invalid", "denied"])
     expect([again.kind === "refused" && again.refusal.why.includes("messages.revise") && again.refusal.why.includes(id), other.kind === "refused" && other.refusal.why.includes("messages.ask")]).toEqual([true, true])
     expect(b.asks.open().map((one) => [one.id, one.version])).toEqual([[id, 1]])
-    expect(kindOf(await b.asks.raise(handOf(MOSS), { ...asked, from: MOSS.id }))).toBe("queued")
+    expect(kindOf(await b.asks.raise(handOf(MOSS), askOf(MOSS, BLOCKS)))).toBe("queued")
   })
 
   test("a change that lands after the person answered is refused saying it was answered and its answer is on its way, naming no tool", async () => {

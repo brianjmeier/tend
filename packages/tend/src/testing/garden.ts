@@ -785,15 +785,15 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),
     resultOf: async (_tend, tendy) => resultNow(tendy),
     proposeName: async (tend, name) => proposeNow(tend, name),
-    ask: async (tend, ask) => {
+    ask: async (tend, raising) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
-      const same = ask.key === null ? undefined : openKeyed(who.tendy, ask.key)
-      if (same !== undefined && ask.key !== null) return refused("invalid", REVISE_THE_ASK(ask.key, same.id))
+      const same = openKeyed(who.tendy, raising.key)
+      if (same !== undefined) return refused("invalid", REVISE_THE_ASK(raising.key, same.id))
       const id = `ask-${mint()}` as AskId
       openAsks.set(id, who)
       ownAsks.add(id)
-      kept.asks.push({ ...ask, id, from: who.tendy, raisedAt: at(), version: 1, changes: [], overdue: false })
+      kept.asks.push({ ...raising, id, from: who.tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
       return queued("the person to answer", { kind: "asks", asks: [id] })
     },
     revise: async (tend, revision) => {
