@@ -508,7 +508,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
   const nextThatNeedsYou = (target: EventTarget | null): void => {
     if (nextNeedFrom(target)) return
-    const waiting = nearestWaiting({ data, now, here: foot ?? onScreen, inView, act: onAct, offered })
+    const waiting = nearestWaiting({ data, now, here: foot ?? onScreen, inView, act: onAct })
     if (waiting !== null && waiting.inside) return gardenOpened(waiting.asker.id)
     setNexting({ kind: "open", waiting })
   }

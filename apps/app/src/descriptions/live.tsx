@@ -26,7 +26,7 @@ export const footOf = ({ inView, here }: Moment): TendyId | null => {
 
 export type Moment = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly inView: InView }
 
-export type Live = Moment & { readonly act: Send; readonly offered: Offered }
+export type Live = Moment & { readonly act: Send }
 
 export const gardenInView = (live: Live): TendyId | null => (live.inView.kind === "garden" ? live.here : null)
 
@@ -150,23 +150,23 @@ const wholeBoardIn = (live: Live): Board | null => {
   return tendy === null ? null : fillBoard(subjectOf(live.data, tendy), tendy.board, live.data, live.now)
 }
 
-export const boardIn = (live: Live): Board | null => {
+export const boardIn = (live: Live, offered: Offered): Board | null => {
   const whole = wholeBoardIn(live)
-  return whole === null ? null : boardOffered(whole, live.offered)
+  return whole === null ? null : boardOffered(whole, offered)
 }
 
 export type Placed = { readonly kind: "shown"; readonly shown: BoardRegion } | { readonly kind: "withheld" }
 
 const WITHHELD: Placed = { kind: "withheld" }
 
-export const placedIn = (live: Live, region: string): Placed | null => {
+export const placedIn = (live: Live, region: string, offered: Offered): Placed | null => {
   const whole = wholeBoardIn(live)
   if (whole === null || !whole.regions.some((shown) => shown.region.id === region)) return null
-  const shown = boardOffered(whole, live.offered).regions.find((one) => one.region.id === region)
+  const shown = boardOffered(whole, offered).regions.find((one) => one.region.id === region)
   return shown === undefined ? WITHHELD : { kind: "shown", shown }
 }
 
-export const regionIn = (live: Live, region: string): BoardRegion | null => {
-  const placed = placedIn(live, region)
+export const regionIn = (live: Live, region: string, offered: Offered): BoardRegion | null => {
+  const placed = placedIn(live, region, offered)
   return placed !== null && placed.kind === "shown" ? placed.shown : null
 }

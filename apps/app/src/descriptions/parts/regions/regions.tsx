@@ -1,6 +1,7 @@
 import { Regions } from "../../../../../../packages/kit/src/parts/regions/regions"
 import type { Board } from "../../../../../../packages/view/src/index"
 import { useCovered, type Covered } from "../../covered"
+import { useOffered } from "../../../kit/offered"
 import { boardIn, Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { Changes, Shown } from "../region/region"
@@ -20,8 +21,11 @@ function Every({ board, live }: { readonly board: Board; readonly live: Live }) 
   )
 }
 
-export const DrawnRegions = drawn(Regions, () => (
-  <Reading find={boardIn} missing={NOT_HERE}>
-    {(board, live) => <Every board={board} live={live} />}
-  </Reading>
-))
+export const DrawnRegions = drawn(Regions, () => {
+  const offered = useOffered()
+  return (
+    <Reading find={(live) => boardIn(live, offered)} missing={NOT_HERE}>
+      {(board, live) => <Every board={board} live={live} />}
+    </Reading>
+  )
+})

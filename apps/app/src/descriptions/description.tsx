@@ -132,7 +132,7 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
   return (
     <WindowGiven window={ports.window}>
       <ListingIn listing={ports.listing}>
-        <LiveData live={{ ...ports.live, act: ports.presses.send, offered: ports.window.granted.offered }}>
+        <LiveData live={{ ...ports.live, act: ports.presses.send }}>
         <PressesIn presses={ports.presses}>
           <SeatsIn seats={ports.seats}>
             <OverlaysIn place={ports.place}>

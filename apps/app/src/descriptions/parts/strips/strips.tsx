@@ -51,8 +51,11 @@ function Lines({ board, live }: { readonly board: Board; readonly live: Live }) 
   )
 }
 
-export const DrawnStrips = drawn(Strips, () => (
-  <Reading find={boardIn} missing={NOT_HERE}>
-    {(board, live) => <Lines board={board} live={live} />}
-  </Reading>
-))
+export const DrawnStrips = drawn(Strips, () => {
+  const offered = useOffered()
+  return (
+    <Reading find={(live) => boardIn(live, offered)} missing={NOT_HERE}>
+      {(board, live) => <Lines board={board} live={live} />}
+    </Reading>
+  )
+})

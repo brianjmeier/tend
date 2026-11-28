@@ -1,6 +1,7 @@
 import { Listed } from "../../../../../../packages/kit/src/parts/listed/listed"
 import type { BoardRegion, ListView } from "../../../../../../packages/view/src/index"
 import { ListRow } from "../../../kit/list-row"
+import { useOffered } from "../../../kit/offered"
 import { Reading, regionIn, Unread, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"
 
@@ -31,8 +32,11 @@ function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Li
   return <Rows title={shown.region.title ?? shown.region.id} view={view.view} act={live.act} />
 }
 
-export const DrawnListed = drawn(Listed, ({ props }) => (
-  <Reading find={(live) => regionIn(live, props.region)} missing={noRegion(props.region)}>
-    {(shown, live) => <Shown shown={shown} live={live} />}
-  </Reading>
-))
+export const DrawnListed = drawn(Listed, ({ props }) => {
+  const offered = useOffered()
+  return (
+    <Reading find={(live) => regionIn(live, props.region, offered)} missing={noRegion(props.region)}>
+      {(shown, live) => <Shown shown={shown} live={live} />}
+    </Reading>
+  )
+})
