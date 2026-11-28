@@ -226,7 +226,7 @@ const spilled = (box: HTMLElement, where: string): readonly string[] =>
 const LONGEST_ROUTE: Route = { program: "claude-code", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "claude-code" }
 
 const composing = (route: Route) =>
-  createElement(Composer, { placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route, onRoute: () => {}, picker: null, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED })
+  createElement(Composer, { placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, onRoute: () => {}, picker: null, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED })
 
 const WIDE_ROUTE: Route = { program: "pi-stand-in-on-the-far-machine", model: "litellm/openai/gpt-6-luna-preview", effort: "high", kind: "pi" }
 

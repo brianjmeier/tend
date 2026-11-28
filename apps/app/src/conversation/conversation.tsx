@@ -30,7 +30,7 @@ import {
   type Uploaded,
 } from "../composer/attachments"
 import { tendCommandsFor } from "../composer/commands"
-import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route } from "../composer/composer"
+import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import { useBoxCommands, type Boxes } from "./use-box-commands"
@@ -59,7 +59,7 @@ import { usePlaces } from "../comments/aim"
 import { ANSWER_FIRST, noted, notesIntoDraft, ReviewNotes, withoutNote } from "./notes"
 import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
-import { useHosting, type Hosting } from "./hosting"
+import { lastRead, useHosting, type Hosting } from "./hosting"
 import { useReach } from "../kit/offered"
 import { commandOffered, type Offered } from "../../../../packages/view/src/offered"
 import { DropTarget, useFileDrop } from "./file-drop"
@@ -107,26 +107,28 @@ const sameKeys = (left: readonly Slot[], right: readonly Slot[]): boolean => lef
 
 const messagePicked = (bytes: Uint8Array, name: string, mimeType: string): Picked => ({ name, mimeType, sizeBytes: bytes.byteLength, bytes: async () => bytes })
 
-const runsOnOf = (hosting: Hosting): RunsOn | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
+const runsOnOf = (hosting: Hosting): RunsOn | null => lastRead(hosting)?.runsOn ?? null
 
-const printedOf = (hosting: Hosting, now: number, zone: string, state: WorkState): PrintLine =>
-  hosting.kind === "read" ? printLineOf(hosting.hosting.facts, hosting.hosting.limit, stampOf(now), zone, state.kind === "held" ? "held" : "free") : NO_PRINT_LINE
+const printedOf = (hosting: Hosting, now: number, zone: string, state: WorkState): PrintLine => {
+  const read = lastRead(hosting)
+  return read === null ? NO_PRINT_LINE : printLineOf(read.facts, read.limit, stampOf(now), zone, state.kind === "held" ? "held" : "free")
+}
 
 export const waitingWords = (until: Until, now: number, zone: string): string => `Waiting for an agent: ${untilWords(until, stampOf(now), zone)}`
 
-const steersOf = (hosting: Hosting): boolean => hosting.kind !== "read" || hosting.hosting.can.steer
+const steersOf = (hosting: Hosting): boolean => lastRead(hosting)?.can.steer ?? true
 
 const NOTHING_KNOWN: ProgramCan = { steer: false, compact: false }
 
 const commandsOf = (hosting: Hosting, offered: Offered): Commands => {
-  const can = hosting.kind === "read" ? hosting.hosting.can : NOTHING_KNOWN
-  const listed: readonly ProgramCommand[] = hosting.kind === "read" ? hosting.hosting.commands : []
+  const can = lastRead(hosting)?.can ?? NOTHING_KNOWN
+  const listed: readonly ProgramCommand[] = lastRead(hosting)?.commands ?? []
   const on = runsOnOf(hosting)
   const foot = on === null ? null : skillsLineOf(on.program, listed)
   return { tend: tendCommandsFor(can).filter((row) => commandOffered(row.id, offered)), program: listed.map((command) => ({ id: command.name, description: command.description })), foot }
 }
 
-const widgetsOf = (hosting: Hosting): readonly ProgramWidget[] => (hosting.kind === "read" ? hosting.hosting.widgets : [])
+const widgetsOf = (hosting: Hosting): readonly ProgramWidget[] => lastRead(hosting)?.widgets ?? []
 
 export const STOPPED_BY_DAEMON = "Tend stopped during this turn. The agent picks it up when it is back, or answers you first if you write."
 
@@ -149,12 +151,22 @@ const reloadWaits = (busy: string): string => `Wait for the program to finish ${
 
 type Stepped = { readonly on: RunsOn; readonly effort: Effort }
 
-const keptOf = (hosting: Hosting): readonly KeptProgram[] => (hosting.kind === "read" ? hosting.hosting.programs : [])
+const keptOf = (hosting: Hosting): readonly KeptProgram[] => lastRead(hosting)?.programs ?? []
 
 const shownRoute = (on: RunsOn | null, kind: string | null, stepped: Stepped | null): Route | null => {
   if (on === null) return null
   if (stepped === null || stepped.on !== on) return { ...on, kind }
   return { ...on, kind, effort: stepped.effort }
+}
+
+export const NOT_ASKED = "this page cannot ask Tend for it"
+
+const routeShownOf = (hosting: Hosting, route: Route | null): RouteShown => {
+  if (hosting.kind === "reading") return { kind: "reading" }
+  if (hosting.kind === "unasked") return { kind: "unread", why: NOT_ASKED }
+  if (hosting.kind === "unread") return { kind: "unread", why: hosting.why }
+  if (route === null) return { kind: "none" }
+  return hosting.kind === "stale" ? { kind: "stale", route, why: hosting.why } : { kind: "chosen", route }
 }
 
 export const effortStep = (levels: readonly Effort[], at: Effort | null, delta: 1 | -1): Effort | null => {
@@ -176,7 +188,10 @@ const choiceOf = (on: PinnedOn | null): RouteChoice => {
   return on.kind === "ladder" ? { kind: "ladder", ladder: on.ladder } : { kind: "picked", picked: on.route }
 }
 
-const chosenOf = (hosting: Hosting): RouteChoice | null => (hosting.kind === "read" ? choiceOf(hosting.hosting.pinned) : null)
+const chosenOf = (hosting: Hosting): RouteChoice | null => {
+  const read = lastRead(hosting)
+  return read === null ? null : choiceOf(read.pinned)
+}
 
 const pinnedCredential = (hosting: Hosting, program: string): PickedCredential => {
   const chosen = chosenOf(hosting)
@@ -582,7 +597,7 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
   }
 
   const reload = (): void => {
-    if (hosting.kind !== "read" || !hosting.hosting.commands.some((command) => command.name === "reload")) return refused(NO_RELOAD)
+    if (!(lastRead(hosting)?.commands ?? []).some((command) => command.name === "reload")) return refused(NO_RELOAD)
     if (tendy.state.kind === "working" && tendy.state.verb === COMPACTING) return refused(reloadWaits(COMPACTING))
     if (tendy.state.kind === "working") return refused(RELOAD_AFTER_RUN)
     go("/reload", "after", [])
@@ -679,7 +694,7 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
     if (why !== null) refused(why)
     hostAgain()
   }
-  const interruptedTurn = hosting.kind === "read" && hosting.hosting.interrupted
+  const interruptedTurn = lastRead(hosting)?.interrupted ?? false
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
   const offered = offers.continueTurns && interruptedTurn && tendy.state.kind === "idle" && asks.length === 0 && boxAnswer === null && nothingOnTheWay
 
@@ -776,7 +791,7 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
               draft={held.draft}
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
-              route={route}
+              route={routeShownOf(hosting, route)}
               onRoute={offers.pickPrograms ? openPicker : null}
               picker={
                 picking === null ? null : (

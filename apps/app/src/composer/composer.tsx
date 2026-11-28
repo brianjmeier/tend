@@ -18,6 +18,13 @@ export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "hi
 
 export type Route = { readonly program: string; readonly model: string | null; readonly effort: string | null; readonly kind: string | null }
 
+export type RouteShown =
+  | { readonly kind: "chosen"; readonly route: Route }
+  | { readonly kind: "stale"; readonly route: Route; readonly why: string }
+  | { readonly kind: "reading" }
+  | { readonly kind: "unread"; readonly why: string }
+  | { readonly kind: "none" }
+
 export type Commands = { readonly tend: readonly CommandRow[]; readonly program: readonly CommandRow[]; readonly foot: string | null }
 
 export type ForkRow = { readonly key: string; readonly label: string; readonly choose: () => void }
@@ -43,7 +50,7 @@ export type ComposerProps = {
   readonly draft: string
   readonly onDraft: (draft: string) => void
   readonly working: boolean
-  readonly route: Route | null
+  readonly route: RouteShown
   readonly onRoute: (() => void) | null
   readonly picker: ReactNode
   readonly routeRefusal: string | null
@@ -161,26 +168,41 @@ function BoxFiles({ files, onRemove }: { readonly files: readonly Slot[]; readon
 
 const NO_ROUTE = "Choose a program"
 
-export const routeWords = (route: Omit<Route, "kind"> | null): string => {
-  if (route === null) return NO_ROUTE
+const READING_ROUTE = "Reading the program…"
+
+const UNREAD_ROUTE = "The program could not be read"
+
+const sentence = (why: string): string => (/[.!?…]$/.test(why) ? why : `${why}.`)
+
+export const routeWords = (route: Omit<Route, "kind">): string => {
   const model = route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(route.model)
   return [route.program, model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
 }
 
-function RoutePress({ route, open, onPress }: { readonly route: Route | null; readonly open: boolean; readonly onPress: () => void }) {
-  const words = routeWords(route)
+type Pressed = { readonly words: string; readonly title: string; readonly kind: string | null }
+
+const pressedOf = (shown: RouteShown): Pressed => {
+  if (shown.kind === "chosen") return { words: routeWords(shown.route), title: routeWords(shown.route), kind: shown.route.kind }
+  if (shown.kind === "stale") return { words: routeWords(shown.route), title: `Not read again: ${sentence(shown.why)}`, kind: shown.route.kind }
+  if (shown.kind === "reading") return { words: READING_ROUTE, title: READING_ROUTE, kind: null }
+  if (shown.kind === "unread") return { words: UNREAD_ROUTE, title: `Not read: ${sentence(shown.why)}`, kind: null }
+  return { words: NO_ROUTE, title: NO_ROUTE, kind: null }
+}
+
+function RoutePress({ route, open, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly onPress: () => void }) {
+  const { words, title, kind } = pressedOf(route)
   return (
     <button
       type="button"
       aria-label={`Runs on: ${words}`}
       aria-haspopup="dialog"
       aria-expanded={open}
-      title={words}
+      title={title}
       data-route-press=""
       className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
       onClick={onPress}
     >
-      <ChosenRoute kind={route === null ? null : route.kind} words={words} />
+      <ChosenRoute kind={kind} words={words} />
       <Icon name="chevron_d" size={10} />
     </button>
   )

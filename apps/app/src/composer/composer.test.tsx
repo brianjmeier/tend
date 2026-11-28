@@ -8,19 +8,21 @@ import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
 import type { Slot } from "./attachments"
 import { TEND_COMMANDS, type CommandRow } from "./commands"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
-import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type Forks, type Route, type Stop } from "./composer"
+import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type Forks, type Route, type RouteShown, type Stop } from "./composer"
 import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 
 afterEach(cleanup)
 
-const NO_ROUTE: Route | null = null
+const NO_ROUTE: RouteShown = { kind: "none" }
+
+const chosen = (route: Route): RouteShown => ({ kind: "chosen", route })
 
 const NOT_STOPPING: Stop = { kind: "none" }
 
 const NO_FILES: readonly Slot[] = []
 
-const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES, printLine: PrintLine = NO_PRINT_LINE) => {
+const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES, printLine: PrintLine = NO_PRINT_LINE) => {
   const sent: string[] = []
   const attaches: string[] = []
   const given: string[] = []
@@ -100,27 +102,27 @@ describe("the composer box", () => {
   })
 
   test("the route press names the program, the short model and the effort; with no route it asks for a program, and a route with no model names the program's own choice", () => {
-    const { view } = composing(false, { program: "work-pi", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "pi" })
+    const { view } = composing(false, chosen({ program: "work-pi", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Runs on: work-pi · Claude Opus 5 · high" })
     expect([press.textContent, press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual(["work-pi · Claude Opus 5 · high", "work-pi · Claude Opus 5 · high", true])
     cleanup()
     const bare = composing(false)
     expect(bare.view.getByRole("button", { name: "Runs on: Choose a program" }).textContent).toBe("Choose a program")
     cleanup()
-    const own = composing(false, { program: "work-pi", model: null, effort: null, kind: "pi" })
+    const own = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
     expect(own.view.getByRole("button", { name: "Runs on: work-pi · the program's own choice" }).textContent).toBe("work-pi · the program's own choice")
   })
 
   test("the route press draws the mark of the kind it is handed before the program's name, and the plain glyph when the kind is not known", () => {
-    const marked = composing(false, { program: "work-pi", model: null, effort: null, kind: "pi" })
+    const marked = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
     expect(markBeside(marked.view.getByRole("button", { name: /^Runs on: work-pi/ }))).toBe(markOf("pi"))
     cleanup()
-    const unknown = composing(false, { program: "gone", model: null, effort: null, kind: null })
+    const unknown = composing(false, chosen({ program: "gone", model: null, effort: null, kind: null }))
     expect(markBeside(unknown.view.getByRole("button", { name: /^Runs on: gone/ }))).toBe(PLAIN)
   })
 
   test("what it runs on is never cut: the words wrap and the press grows with them, on touch to a finger's height", () => {
-    const { view } = composing(false, { program: "stand-in", model: null, effort: null, kind: "claude-code" })
+    const { view } = composing(false, chosen({ program: "stand-in", model: null, effort: null, kind: "claude-code" }))
     const press = view.getByRole("button", { name: "Runs on: stand-in · the program's own choice" })
     const words = [...press.querySelectorAll("span")].find((one) => one.textContent === "stand-in · the program's own choice") as HTMLElement
     expect([words.classList.contains("whitespace-normal"), words.classList.contains("truncate")]).toEqual([true, false])
