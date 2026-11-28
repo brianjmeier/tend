@@ -9,6 +9,7 @@ import { boardRefusal, componentCatalogue, toolkitSources } from "../../../../pa
 import { callName, sourceName, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, thrownWords, type Files } from "../../../../packages/world/src/index"
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 
 export type Load = (path: string) => Promise<unknown>
 
@@ -137,9 +138,18 @@ const refusedAs = <T>(entry: Entry, why: string, id: string | null): Tried<T> =>
   return { kind: "refused", refusal: { entry, why, id, needs: null } }
 }
 
+const writtenForWords = (module: unknown): string | null => {
+  if (!isRecord(module) || !Object.hasOwn(module, "writtenFor")) return null
+  const said = module.writtenFor
+  if (typeof said !== "number" || !Number.isSafeInteger(said) || said < 1) return `says it is written for ${JSON.stringify(said)}, which is no version of Tend's toolkit interface: write a whole number, as export const writtenFor = ${SDK_INTERFACE}`
+  return said > SDK_INTERFACE ? `is written for version ${said} of Tend's toolkit interface, and this Tend has version ${SDK_INTERFACE}: update Tend to load it, or use a copy written for version ${SDK_INTERFACE}` : null
+}
+
 const tried = async <T extends { readonly id: string }>(load: Load, entry: Entry, shape: Shape<T>): Promise<Tried<T>> => {
   const module = entry.yours ? await load(entry.path).catch((error: unknown) => new Thrown(thrownWords(error))) : await load(entry.path)
   if (module instanceof Thrown) return refusedAs(entry, module.message, null)
+  const written = writtenForWords(module)
+  if (written !== null) return refusedAs(entry, written, null)
   const value = isRecord(module) ? module.default : null
   if (!shape.is(value)) return refusedAs(entry, `does not default-export a ${shape.what} made by ${shape.maker}`, null)
   const refused = shape.refusal(value)

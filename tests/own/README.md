@@ -4,6 +4,7 @@ This folder is laid out as your folder: toolkits in `tests/own/toolkits`, roles 
 The tree's tests load it through the real loader beside the shipped folder (`tests/own/index.test.ts`), so each example runs as a toolkit of yours would.
 Each entry says what goes wrong when agents do it by prose, what code decides, what an agent still does, and how to put it on a role of a garden.
 Paths are from the root of the repository. To use an example, you copy it into your folder; Tend never loads `tests/own` itself.
+An entry may say which version of Tend's toolkit interface it was written for, as `export const writtenFor = 1` beside its default export. Tend refuses one written for a newer version than its own, by name, and the rest of your folder serves.
 
 ## Greeting: the smallest toolkit
 
