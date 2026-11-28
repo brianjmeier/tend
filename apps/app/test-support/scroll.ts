@@ -38,6 +38,7 @@ export const fakeScroll = (): FakeScroll => {
     seen: () => fake.shown,
     near: () => fake.close,
     position: () => fake.top,
+    end: () => fake.foot,
     bottom: (log) => {
       fake.bottoms.count += 1
       fake.bottomed.push(log)

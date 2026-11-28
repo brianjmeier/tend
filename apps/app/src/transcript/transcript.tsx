@@ -149,6 +149,8 @@ export type Mine =
 
 const sentKeys = (mine: readonly Mine[]): readonly string[] => mine.filter((one) => one.kind === "words").map((one) => one.key)
 
+type Placed = { readonly top: number; readonly end: number }
+
 export const INTERRUPTED = "Live output was interrupted. Waiting for the completed message."
 
 export function TranscriptView({
@@ -184,7 +186,16 @@ export function TranscriptView({
   const [detailed, setDetailed] = useState<Detailed | null>(null)
   const pin = paging.pin
   const sent = useRef<readonly string[]>(sentKeys(mine))
-  const placed = useRef<number | null>(null)
+  const placed = useRef<Placed | null>(null)
+  const placing = (log: HTMLElement): Placed => ({ top: scroll.position(log), end: scroll.end(log) })
+  const judged = (log: HTMLElement): boolean => {
+    const was = placed.current
+    const top = scroll.position(log)
+    placed.current = placing(log)
+    anchor.current = scroll.anchor(log)
+    if (was !== null && top < was.top) return false
+    return scroll.near(log, STICKS_WITHIN_PX) || (was !== null && top > was.top && top >= was.end - STICKS_WITHIN_PX)
+  }
   const latest = (): void => {
     anchor.current = null
     setReveal(NOTHING_REVEALED)
@@ -197,12 +208,11 @@ export function TranscriptView({
     const fresh = keys.some((key) => !sent.current.includes(key))
     sent.current = keys
     if (fresh && !following) return latest()
-    const moved = placed.current !== null && placed.current !== scroll.position(log)
-    if (moved) anchor.current = scroll.anchor(log)
-    const follows = moved ? scroll.near(log, STICKS_WITHIN_PX) : following
+    const moved = placed.current !== null && placed.current.top !== scroll.position(log)
+    const follows = moved ? judged(log) : following
     if (follows) scroll.bottom(log)
     else if (anchor.current !== null && !scroll.hold(log, anchor.current)) anchor.current = scroll.anchor(log)
-    placed.current = scroll.position(log)
+    placed.current = placing(log)
     if (follows !== following) setFollowing(follows)
     pin(scroll.seen(log))
   }, [scroll, pin, following, reveal, transcript, open, interrupted, mine])
@@ -211,7 +221,7 @@ export function TranscriptView({
     if (log === null || !following) return
     return scroll.resized(log, () => {
       scroll.bottom(log)
-      placed.current = scroll.position(log)
+      placed.current = placing(log)
     })
   }, [scroll, following])
   useFollowedWhenShown(following, () => {
@@ -241,9 +251,7 @@ export function TranscriptView({
       tabIndex={-1}
       onScroll={(event) => {
         const log = event.currentTarget
-        placed.current = scroll.position(log)
-        anchor.current = scroll.anchor(log)
-        setFollowing(scroll.near(log, STICKS_WITHIN_PX))
+        setFollowing(judged(log))
         pin(scroll.seen(log))
       }}
     >

@@ -34,6 +34,7 @@ export const browserScroll: Scroll = {
   },
   near: (log, within) => log.scrollTop + log.clientHeight >= log.scrollHeight - within,
   position: (log) => log.scrollTop,
+  end: (log) => log.scrollHeight - log.clientHeight,
   bottom: (log) => {
     log.scrollTop = log.scrollHeight
   },
