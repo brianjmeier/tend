@@ -13,7 +13,6 @@
     "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/routefield/routefield.tsx",
     "apps/app/src/overlay/overlay-settings.tsx -> apps/app/src/descriptions/parts/fields.tsx"
   ],
-  "oldDrawing": [],
   "host": [
     "apps/app/src/garden-app.tsx -> apps/app/src/archive/restore.ts",
     "apps/app/src/garden-app.tsx -> apps/app/src/archive/use-archived-while-open.ts",

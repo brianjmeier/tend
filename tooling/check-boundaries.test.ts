@@ -34,7 +34,7 @@ const check = async (root: string, files?: BoundaryFilesystem) => {
 
 const daemonOwner = `import { Effect, Scope } from "effect"\nexport const owner = Effect.scoped(Scope.make())\n`
 const plainKit = `export const token = "--tend-space-1"\n`
-const CARRIES_NOTHING = { "tooling/render-carried.json": JSON.stringify({ drawings: [], oldDrawing: [], host: [] }) }
+const CARRIES_NOTHING = { "tooling/render-carried.json": JSON.stringify({ drawings: [], host: [] }) }
 
 test("a shared package that imports effect as a value fails the check", async () => {
   const root = await tree({
@@ -324,56 +324,34 @@ test("the repository's own drawings import neither OpenUI, zod nor the kit's inn
 })
 
 const DRAWINGS_RULE = "a part's drawing is reached through apps/app/src/descriptions/drawn.tsx alone, and this imports"
-const OLD_DRAWING_RULE = "the descriptions draw without the old drawing in apps/app/src/board/ and apps/app/src/regions/, and this imports"
-const HOST_RULE = "the host and the descriptions Tend ships (apps/app/src/shipped/) import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page, board), and this imports"
+const HOST_RULE = "the host and the descriptions Tend ships (apps/app/src/shipped/) import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page), and this imports"
 const renderTree = {
   ...CARRIES_NOTHING,
   "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n`,
-  "apps/app/src/descriptions/parts/head/head.tsx": `import { DrawnPress } from "../press/press"\nimport { RoleChip } from "../../../regions/role-chip"\nexport const DrawnHead = [DrawnPress, RoleChip]\n`,
-  "apps/app/src/descriptions/parts/region/region.tsx": `import type { Seat } from "../../../board/board"\nexport type Held = Seat\n`,
-  "apps/app/src/descriptions/parts/region/region.test.tsx": `import { GardenBoard } from "../../../board/board"\nexport const tested = GardenBoard\n`,
-  "apps/app/src/descriptions/drawn.tsx": `import { DrawnPress } from "./parts/press/press"\nimport { DrawnHead } from "./parts/head/head"\nexport const DRAWINGS = [DrawnPress, DrawnHead]\n`,
+  "apps/app/src/descriptions/region-kinds/lines.ts": `export const ROW_STATE = 1\n`,
+  "apps/app/src/descriptions/parts/gardens/gardens.tsx": `import { ROW_STATE } from "../../region-kinds/lines"\nexport const DrawnGardens = ROW_STATE\n`,
+  "apps/app/src/descriptions/drawn.tsx": `import { DrawnPress } from "./parts/press/press"\nimport { DrawnGardens } from "./parts/gardens/gardens"\nexport const DRAWINGS = [DrawnPress, DrawnGardens]\n`,
   "apps/app/src/descriptions/description.tsx": `import { DRAWINGS } from "./drawn"\nexport const Description = DRAWINGS\n`,
-  "apps/app/src/regions/role-chip.tsx": `export const RoleChip = 1\n`,
-  "apps/app/src/board/board.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport type Seat = string\nexport const GardenBoard = DrawnPress\n`,
+  "apps/app/src/x.ts": `import { ROW_STATE } from "./descriptions/region-kinds/lines"\nexport const x = ROW_STATE\n`,
+  "apps/app/src/kit-page/sample.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport const Sample = DrawnPress\n`,
   "apps/app/src/kit/icons.tsx": `export const Icon = 1\n`,
   "apps/app/src/settings/settings-page.tsx": `import { Icon } from "../kit/icons"\nexport const SettingsPage = Icon\n`,
   "apps/app/src/garden-app.tsx": `import { Description } from "./descriptions/description"\nimport { Icon } from "./kit/icons"\nimport { SettingsPage } from "./settings/settings-page"\nexport const GardenApp = [Description, Icon, SettingsPage]\n`,
-  "apps/app/src/shipped/frame.ts": `import type { GardenBoard } from "../board/board"\nexport type Frame = typeof GardenBoard\n`,
+  "apps/app/src/shipped/frame.ts": `import type { SettingsPage } from "../settings/settings-page"\nexport type Frame = typeof SettingsPage\n`,
   "apps/app/src/shipped/health.ts": `import { Icon } from "../kit/icons"\nexport const HEALTH = Icon\n`,
   "apps/app/src/frame/next.ts": `import { Icon } from "../kit/icons"\nexport const next = Icon\n`,
-  "apps/app/src/garden-app.test.tsx": `import { DrawnPress } from "./descriptions/parts/press/press"\nexport const tested = DrawnPress\n`,
+  "apps/app/src/garden-app.test.tsx": `import { DrawnPress } from "./descriptions/parts/press/press"\nimport { ROW_STATE } from "./descriptions/region-kinds/lines"\nexport const tested = [DrawnPress, ROW_STATE]\n`,
 }
 
-test("the render layer's rules: only the registry reaches a part's drawing, the descriptions reach no old drawing, and the host and every description Tend ships reach no primitive or screen; tests are outside them", async () => {
+test("the render layer's rules: only the registry reaches a part's drawing, only the descriptions reach a region kind, and the host and every description Tend ships reach no primitive or screen; tests are outside them", async () => {
   const root = await tree(renderTree)
   expect((await check(root)).violations).toEqual([
-    `apps/app/src/board/board.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
-    `apps/app/src/descriptions/parts/head/head.tsx: ${OLD_DRAWING_RULE} apps/app/src/regions/role-chip.tsx`,
-    `apps/app/src/descriptions/parts/region/region.tsx: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
     `apps/app/src/garden-app.tsx: ${HOST_RULE} apps/app/src/kit/icons.tsx`,
     `apps/app/src/garden-app.tsx: ${HOST_RULE} apps/app/src/settings/settings-page.tsx`,
-    `apps/app/src/shipped/frame.ts: ${HOST_RULE} apps/app/src/board/board.tsx`,
+    `apps/app/src/kit-page/sample.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/shipped/frame.ts: ${HOST_RULE} apps/app/src/settings/settings-page.tsx`,
     `apps/app/src/shipped/health.ts: ${HOST_RULE} apps/app/src/kit/icons.tsx`,
-  ])
-})
-
-test("the descriptions reach no old drawing through another folder's re-export, exported binding or chain of them", async () => {
-  const root = await tree({
-    ...renderTree,
-    "apps/app/src/relay/relay.ts": `export { GardenBoard } from "../board/board"\n`,
-    "apps/app/src/relay/kept.ts": `import { RoleChip } from "../regions/role-chip"\nexport const Kept = RoleChip\n`,
-    "apps/app/src/relay/far.ts": `export * from "./relay"\n`,
-    "apps/app/src/descriptions/third.ts": `import { GardenBoard } from "../relay/relay"\nexport const third = GardenBoard\n`,
-    "apps/app/src/descriptions/kept.ts": `import { Kept } from "../relay/kept"\nexport const kept = Kept\n`,
-    "apps/app/src/descriptions/far.ts": `import { GardenBoard } from "../relay/far"\nexport const far = GardenBoard\n`,
-  })
-  expect((await check(root)).violations.filter((one) => one.includes(OLD_DRAWING_RULE))).toEqual([
-    `apps/app/src/descriptions/far.ts: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
-    `apps/app/src/descriptions/kept.ts: ${OLD_DRAWING_RULE} apps/app/src/regions/role-chip.tsx`,
-    `apps/app/src/descriptions/parts/head/head.tsx: ${OLD_DRAWING_RULE} apps/app/src/regions/role-chip.tsx`,
-    `apps/app/src/descriptions/parts/region/region.tsx: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
-    `apps/app/src/descriptions/third.ts: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
+    `apps/app/src/x.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/region-kinds/lines.ts`,
   ])
 })
 
@@ -381,28 +359,26 @@ test("a crossing the render layer carries today passes while it is listed, and a
   const root = await tree({
     ...renderTree,
     "tooling/render-carried.json": JSON.stringify({
-      drawings: ["apps/app/src/board/board.tsx -> apps/app/src/descriptions/parts/press/press.tsx"],
-      oldDrawing: ["apps/app/src/descriptions/parts/head/head.tsx -> apps/app/src/regions/role-chip.tsx", "apps/app/src/descriptions/parts/piece/piece.tsx -> apps/app/src/regions/role-chip.tsx"],
-      host: ["apps/app/src/garden-app.tsx -> apps/app/src/kit/icons.tsx", "apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx", "apps/app/src/shipped/frame.ts -> apps/app/src/board/board.tsx", "apps/app/src/shipped/health.ts -> apps/app/src/kit/icons.tsx"],
+      drawings: ["apps/app/src/kit-page/sample.tsx -> apps/app/src/descriptions/parts/press/press.tsx", "apps/app/src/x.ts -> apps/app/src/descriptions/region-kinds/lines.ts", "apps/app/src/relay/kept.ts -> apps/app/src/descriptions/region-kinds/lines.ts"],
+      host: ["apps/app/src/garden-app.tsx -> apps/app/src/kit/icons.tsx", "apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx", "apps/app/src/shipped/frame.ts -> apps/app/src/settings/settings-page.tsx", "apps/app/src/shipped/health.ts -> apps/app/src/kit/icons.tsx"],
     }),
   })
   expect((await check(root)).violations).toEqual([
-    `apps/app/src/descriptions/parts/region/region.tsx: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
     `apps/app/src/garden-app.tsx: ${HOST_RULE} apps/app/src/settings/settings-page.tsx`,
+    "tooling/render-carried.json: drawings lists apps/app/src/relay/kept.ts -> apps/app/src/descriptions/region-kinds/lines.ts, which no longer crosses; take it off the list",
     "tooling/render-carried.json: host lists apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx, which no longer crosses; take it off the list",
-    "tooling/render-carried.json: oldDrawing lists apps/app/src/descriptions/parts/piece/piece.tsx -> apps/app/src/regions/role-chip.tsx, which no longer crosses; take it off the list",
   ])
 })
 
 test("a carried list that is not one list of crossings per rule fails the check", async () => {
-  const root = await tree({ ...renderTree, "tooling/render-carried.json": JSON.stringify({ drawings: [], oldDrawing: [] }) })
-  await expect(checkBoundaries(root)).rejects.toThrow(`tooling/render-carried.json holds { "drawings": ["from -> to", ...], "oldDrawing": ["from -> to", ...], "host": ["from -> to", ...] } and nothing else`)
-  const listed = await tree({ ...renderTree, "tooling/render-carried.json": JSON.stringify({ drawings: [1], oldDrawing: [], host: [] }) })
+  const root = await tree({ ...renderTree, "tooling/render-carried.json": JSON.stringify({ drawings: [], oldDrawing: [], host: [] }) })
+  await expect(checkBoundaries(root)).rejects.toThrow(`tooling/render-carried.json holds { "drawings": ["from -> to", ...], "host": ["from -> to", ...] } and nothing else`)
+  const listed = await tree({ ...renderTree, "tooling/render-carried.json": JSON.stringify({ drawings: [1], host: [] }) })
   await expect(checkBoundaries(listed)).rejects.toThrow("tooling/render-carried.json holds")
 })
 
 test("the repository's render layer crosses only where its carried list says, and every listed crossing still occurs", async () => {
-  expect((await check(repository)).violations.filter((one) => [DRAWINGS_RULE, OLD_DRAWING_RULE, HOST_RULE, "render-carried.json"].some((rule) => one.includes(rule)))).toEqual([])
+  expect((await check(repository)).violations.filter((one) => [DRAWINGS_RULE, HOST_RULE, "render-carried.json"].some((rule) => one.includes(rule)))).toEqual([])
 })
 
 test("the SDK carried into a person's folder imports neither the kit, OpenUI nor zod, while its tests and the daemon may", async () => {
@@ -601,7 +577,7 @@ test("a scratch tree whose carried list is empty carries nothing, so each crossi
 
 test("a descriptions file that exports a part's drawing under a binding of its own, or one made from it, is a crossing; one that only uses it is not", async () => {
   const root = await tree({
-    "tooling/render-carried.json": JSON.stringify({ drawings: [], oldDrawing: [], host: [] }),
+    "tooling/render-carried.json": JSON.stringify({ drawings: [], host: [] }),
     "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n`,
     "apps/app/src/descriptions/drawn.tsx": `export { DrawnPress } from "./parts/press/press"\n`,
     "apps/app/src/descriptions/launder-const.ts": `import { DrawnPress } from "./parts/press/press"\nexport const Held = DrawnPress\n`,

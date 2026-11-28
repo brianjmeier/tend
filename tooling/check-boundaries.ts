@@ -82,24 +82,22 @@ export const reexportsOf = (syntax: ts.SourceFile): readonly string[] => {
 
 const THE_REPOSITORY = resolve(import.meta.dir, "..")
 
-export type RenderRule = "drawings" | "oldDrawing" | "host"
+export type RenderRule = "drawings" | "host"
 export type RenderCarried = Readonly<Record<RenderRule, readonly string[]>>
 export const RENDER_CARRIED_FILE = "tooling/render-carried.json"
 
-const RENDER_RULES: readonly RenderRule[] = ["drawings", "oldDrawing", "host"]
+const RENDER_RULES: readonly RenderRule[] = ["drawings", "host"]
 const DESCRIPTIONS = "apps/app/src/descriptions/"
 const SHIPPED = "apps/app/src/shipped/"
 const isHost = (name: string): boolean => name === "apps/app/src/garden-app.tsx" || name.startsWith(SHIPPED)
-const SCREEN_FOLDERS = ["kit", "settings", "health", "archive", "spawn", "rename", "palette", "kit-page", "board"]
+const SCREEN_FOLDERS = ["kit", "settings", "health", "archive", "spawn", "rename", "palette", "kit-page"]
 const RENDER_BREAKS: Readonly<Record<RenderRule, (name: string, target: string) => boolean>> = {
-  drawings: (name, target) => target.startsWith(`${DESCRIPTIONS}parts/`) && !name.startsWith(DESCRIPTIONS),
-  oldDrawing: (name, target) => name.startsWith(DESCRIPTIONS) && /^apps\/app\/src\/(board|regions)\//.test(target),
+  drawings: (name, target) => (target.startsWith(`${DESCRIPTIONS}parts/`) || target.startsWith(`${DESCRIPTIONS}region-kinds/`)) && !name.startsWith(DESCRIPTIONS),
   host: (name, target) => isHost(name) && SCREEN_FOLDERS.some((folder) => target.startsWith(`apps/app/src/${folder}/`)),
 }
 const relaysDrawing = (name: string, target: string): boolean => target.startsWith(`${DESCRIPTIONS}parts/`) && name.startsWith(DESCRIPTIONS) && !name.startsWith(`${DESCRIPTIONS}parts/`) && name !== `${DESCRIPTIONS}drawn.tsx`
 const RENDER_SAYS: Readonly<Record<RenderRule, string>> = {
   drawings: `a part's drawing is reached through ${DESCRIPTIONS}drawn.tsx alone`,
-  oldDrawing: "the descriptions draw without the old drawing in apps/app/src/board/ and apps/app/src/regions/",
   host: `the host and the descriptions Tend ships (${SHIPPED}) import no primitive (apps/app/src/kit/) and no screen's folder (${SCREEN_FOLDERS.filter((folder) => folder !== "kit").join(", ")})`,
 }
 
@@ -108,7 +106,7 @@ const renderCarriedIn = async (root: string, files: BoundaryFilesystem): Promise
     if (error.code === "ENOENT") return false
     throw error
   })
-  if (!described) return { drawings: [], oldDrawing: [], host: [] }
+  if (!described) return { drawings: [], host: [] }
   const text = await files.readFile(resolve(root, RENDER_CARRIED_FILE), "utf8").catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") throw new Error(`${RENDER_CARRIED_FILE} is missing, and the repository carries its render layer's crossings there`)
     throw error
@@ -198,9 +196,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const violations: string[] = []
   const graph = new Map<string, string[]>()
   const carried = await renderCarriedIn(root, files)
-  const crossed: Record<RenderRule, Set<string>> = { drawings: new Set(), oldDrawing: new Set(), host: new Set() }
-  const relays = new Map<string, string[]>()
-  const described: (readonly [string, string])[] = []
+  const crossed: Record<RenderRule, Set<string>> = { drawings: new Set(), host: new Set() }
   for (const file of [...sources, ...runtimeOnly]) {
     const name = relative(root, file)
     const text = await files.readFile(file, "utf8")
@@ -230,8 +226,6 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (isDrawing(name) && kitInside(targetName)) violations.push(drawingTakes(name, targetName))
       for (const rule of RENDER_RULES) if (RENDER_BREAKS[rule](name, targetName)) crossed[rule].add(`${name} -> ${targetName}`)
       if (reexported.has(specifier) && relaysDrawing(name, targetName)) crossed.drawings.add(`${name} -> ${targetName}`)
-      if (reexported.has(specifier) && !name.startsWith(DESCRIPTIONS)) relays.set(name, [...(relays.get(name) ?? []), targetName])
-      if (name.startsWith(DESCRIPTIONS)) described.push([name, targetName])
       if (name.startsWith("packages/") && targetName.startsWith("apps/")) violations.push(`${name}: shared code imports application ${targetName}`)
       if (name.startsWith("packages/kit/") && targetName.startsWith("packages/renderer/")) violations.push(`${name}: public kit imports application renderer ${targetName}`)
       if (name.startsWith("apps/daemon/") && /^apps\/(desktop|mobile|relay)\//.test(targetName)) violations.push(`${name}: daemon imports another runtime ${targetName}`)
@@ -254,9 +248,6 @@ for (const file of sources) {
   }
   if (!PROGRAM_VOCABULARY_CARRIED.has(name)) violations.push(`${name}: names an agent program's vocabulary (${words.join(", ")}); a program's words belong in its transport adapter`)
 }
-  const relayedFrom = (start: string, seen: ReadonlySet<string>): readonly string[] =>
-    (relays.get(start) ?? []).filter((next) => !seen.has(next)).flatMap((next) => [next, ...relayedFrom(next, new Set([...seen, next]))])
-  for (const [name, target] of described) for (const through of relayedFrom(target, new Set([target]))) if (RENDER_BREAKS.oldDrawing(name, through)) crossed.oldDrawing.add(`${name} -> ${through}`)
   for (const rule of RENDER_RULES) {
     const listed = new Set(carried[rule])
     for (const [from, to] of [...crossed[rule]].filter((one) => !listed.has(one)).map((one) => one.split(" -> "))) violations.push(`${from}: ${RENDER_SAYS[rule]}, and this imports ${to}`)
