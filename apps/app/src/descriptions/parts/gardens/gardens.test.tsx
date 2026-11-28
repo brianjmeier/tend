@@ -97,3 +97,8 @@ test("a garden with calls waiting for a link says how many", () => {
   const { view } = drawnLive(GARDENS, fixture())
   expect(tree(view).getByRole("treeitem", { name: /^Thistle/ }).querySelector("[data-row-waiting]")?.textContent).toBe("1 waiting")
 })
+
+test("no row of the tree keeps space of its own above it, so Home and each garden under it sit as evenly apart as every other row", () => {
+  const { view } = drawnLive(GARDENS, fixture())
+  expect(tree(view).getAllByRole("treeitem").filter((one) => /(^|\s)(mt|my|m)-/.test(one.className)).map((one) => one.dataset.garden)).toEqual([])
+})
