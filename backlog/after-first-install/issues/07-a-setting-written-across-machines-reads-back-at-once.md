@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 - 2026-11-28: built on brian/night-settings. A link answer carries the answering machine's listing revision; the router waits on caughtUp after a kept procedure sent away, and ends it with the out-of-reach words when the listing does not arrive. The wait in homePlacedOn is removed; the two "with Home on devbox" tests passed 20 runs in a row.
+- 2026-11-28 (review fixes): the link's answer frame is as on main again, so an older and a newer machine still talk. After a kept write answers, the calling side waits for a listing read begun after the answer (`readAfter`, beside `caughtUp` and sharing its wait); if none is kept within the listing wait, the write is answered with its own answer.
