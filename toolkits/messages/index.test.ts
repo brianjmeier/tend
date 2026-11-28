@@ -24,6 +24,7 @@ const QUESTION: Json & { readonly question: string } = {
     { label: "Nightly", consequence: "it runs at midnight", lean: true },
     { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
   ],
+  words: "none",
 }
 
 const ASKING = { key: "refunds-schedule", holdsUp: "the refunds page", context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } } as const
@@ -190,7 +191,25 @@ const NEXT = {
     { label: "Nightly", consequence: "it runs at midnight", lean: false },
     { label: "Weekly", consequence: "it runs on Sundays", lean: true },
   ],
+  words: "shown",
 }
+
+describe("words on a question", () => {
+  test("each question says whether it takes the person's own words, shown as they type, or none", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await talker.call("messages.ask", { ...ASKING, questions: [QUESTION, { ...NEXT, words: "shown" }] })
+    expect(g.record().asks).toEqual([expect.objectContaining({ questions: [expect.objectContaining({ ownWords: "none" }), expect.objectContaining({ ownWords: "shown" })] })])
+  })
+
+  test("a question that does not say whether it takes words, or asks them masked, is refused and nothing is asked", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const { words: _words, ...unsaid } = NEXT
+    for (const question of [unsaid, { ...NEXT, words: "masked" }] as readonly Json[]) expect(kindOf(await talker.call("messages.ask", { ...ASKING, questions: [question] }))).toBe("invalid")
+    expect(g.record().asks).toEqual([])
+  })
+})
 
 describe("messages.revise", () => {
   test("changes the caller's open ask in place: the same id, one ask, a new version and the change line with when", async () => {
