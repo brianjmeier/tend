@@ -162,7 +162,7 @@ const idsWords = (kind: string, ids: readonly string[]): readonly string[] => (i
 const versionWords = (was: string, version: string): string => (was === version ? `at ${version}` : `from ${was} to ${version}`)
 
 const removedWords = (sheet: Extract<PluginSheet, { readonly kind: "remove" }>): readonly string[] => [
-  ...(sheet.carried.length === 0 ? ["No garden's roles carry its toolkits."] : sheet.carried),
+  ...(sheet.carried.length === 0 ? ["No role carries its toolkits, and no Tendy runs on its roles."] : sheet.carried),
   ...(sheet.changed ? ["You changed its files by hand since it was placed, and removing it deletes your changes too."] : []),
 ]
 
