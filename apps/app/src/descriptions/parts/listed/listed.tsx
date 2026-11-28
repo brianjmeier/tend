@@ -12,7 +12,7 @@ const noRegion = (region: string): Missing => ({ words: WORDS.region, id: region
 function Rows({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
   if (!view.here) return null
   return (
-    <section aria-label={title} className="flex min-w-0 flex-col">
+    <section aria-label={title} className="flex min-w-0 flex-col self-stretch">
       <div className="flex flex-wrap items-baseline justify-between gap-2 pb-1">
         <div className="flex min-w-0 items-baseline gap-2">
           <h3 className="m-0 text-pane-title font-semibold text-ink">{title}</h3>

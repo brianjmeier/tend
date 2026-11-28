@@ -57,7 +57,7 @@ const worthSaying = (holding: HoldingView): boolean => holding.held.kind === "ea
 function Shown({ name, tendies }: { readonly name: string; readonly tendies: readonly HoldingView[] }) {
   if (tendies.length === 0) return null
   return (
-    <Named name={name} level="h3" className="flex min-w-0 flex-col gap-1">
+    <Named name={name} level="h3" className="flex min-w-0 flex-col gap-1 self-stretch">
       <ul className="m-0 list-none divide-y divide-line p-0">
         {tendies.map((holding) => (
           <Holding key={holding.tendy} holding={holding} />
