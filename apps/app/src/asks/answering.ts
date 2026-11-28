@@ -32,15 +32,15 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const [pressed, setPressed] = useState<string | null>(null)
   const [sent, setSent] = useState<readonly AskReply[] | null>(null)
   const [chosen, setChosen] = useState<readonly Chosen[]>(() => ask.questions.map(() => NOTHING_CHOSEN))
-  const [version, setVersion] = useState(ask.version)
+  const [seen, setSeen] = useState(ask)
   const free = () => {
     latch.current = null
     setPressed(null)
     setSent(null)
   }
-  if (version !== ask.version) {
-    setVersion(ask.version)
-    setChosen((was) => ask.questions.map((_, at) => ({ ...NOTHING_CHOSEN, words: was[at]?.words ?? "" })))
+  if (seen.version !== ask.version) {
+    setSeen(ask)
+    setChosen((was) => ask.questions.map((question, at) => ({ ...NOTHING_CHOSEN, words: seen.questions[at]?.ownWords === question.ownWords ? (was[at]?.words ?? "") : "" })))
     free()
   }
   useWaitEnds(ask.waitsFor, free)
