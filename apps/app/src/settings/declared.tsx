@@ -169,24 +169,31 @@ const replacedLine = (listed: ListedSetting, place: Place): string | null =>
 
 const UNREADABLE = "These rules cannot be read, because they were kept in an older shape that holds something other than rules."
 
+const removedWords = (above: From, place: Place): string => {
+  const after = above.kind === "chosen" ? `the rules from ${place.nameOf(above.at)} apply here` : "no rules apply here, so Safety asks the reviewer about every call"
+  return `Until they are removed, every call here is refused. Once they are removed, ${after}.`
+}
+
 const unreadable = (listed: ListedSetting): boolean => !Array.isArray(listed.setting.value) && listed.items?.length === 1 && same(listed.items[0]!.value, listed.setting.value)
 
 function ListRow({ listed, control, state, place }: { readonly listed: ListedSetting; readonly control: ListControl; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
   const replaced = replacedLine(listed, place)
+  const own = isHere(listed.from, place.here)
   if (unreadable(listed))
     return (
       <div data-setting={setting.id}>
         <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
           <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
           <SourceMarkOrNone from={fromWords(listed.from, place)} back={null} />
-          {isHere(listed.from, place.here) ? (
+          {own ? (
             <Press kind="ghost" icon="trash" onClick={() => state.write(setting, { kind: "default" })}>
               Remove these rules
             </Press>
           ) : null}
         </div>
         <p className="m-0 pb-1 text-meta text-muted">{UNREADABLE}</p>
+        {own ? <p className="m-0 pb-1 text-meta text-muted">{removedWords(listed.above, place)}</p> : null}
         <Note notice={state.notes.get(setting.id) ?? null} />
       </div>
     )
