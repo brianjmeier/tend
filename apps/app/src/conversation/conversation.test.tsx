@@ -336,6 +336,51 @@ describe("the conversation region", () => {
     expect(body().queryByText("Not delivered")).toBeNull()
   })
 
+  test("a send Tend never answers is given up after 10 s, tried again on the same ladder under the same id, and ends as Not delivered saying Tend did not answer", async () => {
+    const says: SayId[] = []
+    const { clock } = talkingThrough({}, (call) => (name, input) => {
+      if (name !== "tendies.say") return call(name, input)
+      says.push((input as { readonly id: SayId }).id)
+      return new Promise(() => {})
+    }, REED, fixture(), [], [])
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
+    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
+      await waitFor(() => expect(clock.pending()).toEqual([10_000]))
+      act(() => clock.advance(10_000))
+      await waitFor(() => expect(clock.pending()).toEqual([wait]))
+      expect(body().getByText("Trying again…")).toBeDefined()
+      expect(body().getByRole("status", { name: "Sending" }).getAttribute("title")).toBe("Tend did not answer within 10 seconds.")
+      act(() => clock.advance(wait))
+    }
+    await waitFor(() => expect(clock.pending()).toEqual([10_000]))
+    act(() => clock.advance(10_000))
+    const failed_ = (await body().findByText("Not delivered")).closest("[data-not-delivered]")!
+    expect(failed_.textContent).toBe("Not deliveredTend did not answer within 10 seconds.RetryDelete")
+    expect(says).toEqual(Array.from({ length: 6 }, () => ID_1))
+    expect(clock.pending()).toEqual([])
+  })
+
+  test("a link that drops while a line is on its way and comes back delivers the line once", async () => {
+    const tries: { current: number } = { current: 0 }
+    const { client, clock } = talkingThrough({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, (call) => (name, input) => {
+      if (name !== "tendies.say") return call(name, input)
+      tries.current += 1
+      return tries.current === 1 ? new Promise(() => {}) : call(name, input)
+    }, REED, fixture(), [], [])
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
+    act(() => client.reaches(false))
+    await waitFor(() => expect(clock.pending()).toEqual([10_000]))
+    act(() => clock.advance(10_000))
+    await waitFor(() => expect(clock.pending()).toEqual([1_000]))
+    act(() => client.reaches(true))
+    act(() => clock.advance(1_000))
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], how: { kind: "typed" } } } } }))
+    await waitFor(() => expect(body().getAllByText("put jam on the shelf").length).toBe(1))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] }])
+    expect(body().queryByText("Not delivered")).toBeNull()
+  })
+
   test("after the last wait the send stands as Not delivered with why; a refusal that is not passing is not tried again", async () => {
     const { client, clock } = talking({}, REED, fixture(), [])
     const field = await typed("put jam on the shelf")
