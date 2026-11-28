@@ -11,6 +11,7 @@ import { AskId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId
 import type { Act, Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import type { Ids } from "../../../../packages/world/src/index"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
 import { NOWHERE, type Place } from "../shell/tabs"
@@ -83,11 +84,13 @@ const straight: Through = (call) => call
 
 const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => talkingThrough(script, straight, tendy, first, rows, queued, NOWHERE)
 
-const talkingThrough = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place) => {
+const talkingThrough = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place) =>
+  talkingWith(script, through, tendy, first, rows, queued, sendsAt, seqIds())
+
+const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place, ids: Ids) => {
   const client = fakeClient({ live: [standOf(rows, queued)], reachable: true, script, stream: [] })
   const reached = { ...client, call: through(client.call) }
   const clock = manualClock(0)
-  const ids = seqIds()
   const scroll = fakeScroll()
   const notices: Notice[] = []
   const settings: TendyId[] = []
@@ -134,8 +137,8 @@ const talkingThrough = (script: Script, through: Through, tendy: TendyId, first:
       </TimersContext.Provider>
     )
   }
-  render(<Held />)
-  return { client, clock, notices, settings, acts, refusing, show: (data: Data) => act(() => shown.current(data)), remount: () => act(() => mounts.current()) }
+  const view = render(<Held />)
+  return { view, client, clock, notices, settings, acts, refusing, show: (data: Data) => act(() => shown.current(data)), remount: () => act(() => mounts.current()) }
 }
 
 const takenBack = (): Promise<HTMLElement> =>
@@ -424,6 +427,62 @@ describe("the conversation region", () => {
     await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
     expect(body().getAllByText("put jam on the shelf").length).toBe(1)
     expect(callsOf(client.calls, "tendies.say")).toBe(0)
+  })
+
+  const pageIds = (page: string): Ids => {
+    const minted = { current: 0 }
+    return {
+      mint: () => {
+        minted.current += 1
+        return `${page}-${minted.current}`
+      },
+    }
+  }
+
+  const sharedPlace = (kept: Map<string, string>): Place => ({ read: () => kept.get("sends") ?? null, write: (text) => void kept.set("sends", text) })
+
+  const keptWords = (kept: Map<string, string>): readonly string[] => (JSON.parse(kept.get("sends") ?? "[]") as readonly { readonly words: string }[]).map((one) => one.words)
+
+  const typedIn = async (view: ReturnType<typeof render>, words: string): Promise<HTMLTextAreaElement> => {
+    const field = (await within(view.container).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(field, { target: { value: words } })
+    return field
+  }
+
+  const REFUSING_SAYS: Script = { "tendies.say": () => answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "Thistle has ended" } }) }
+
+  test("two windows on one Tendy keep each other's unlanded lines: the second's save keeps the first's line", async () => {
+    const kept = new Map<string, string>()
+    const first = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"))
+    const second = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"))
+    await within(second.view.container).findByRole("textbox", { name: "Message" })
+    fireEvent.keyDown(await typedIn(first.view, "put jam on the shelf"), { key: "Enter" })
+    await within(first.view.container).findByRole("status", { name: "Sending" })
+    fireEvent.keyDown(await typedIn(second.view, "fetch the bread"), { key: "Enter" })
+    await within(second.view.container).findByRole("status", { name: "Sending" })
+    expect(keptWords(kept)).toEqual(["put jam on the shelf", "fetch the bread"])
+    cleanup()
+    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"))
+    await waitFor(() => expect(body().getAllByText("Not delivered").length).toBe(2))
+  })
+
+  test("a line deleted in one window is gone from what is kept and does not come back on a reload of either", async () => {
+    const kept = new Map<string, string>()
+    const first = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"))
+    fireEvent.keyDown(await typedIn(first.view, "put jam on the shelf"), { key: "Enter" })
+    await within(first.view.container).findByText("Not delivered")
+    const second = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"))
+    await within(second.view.container).findByText("Not delivered")
+    fireEvent.keyDown(await typedIn(second.view, "fetch the bread"), { key: "Enter" })
+    await waitFor(() => expect(within(second.view.container).getAllByText("Not delivered").length).toBe(2))
+    const jam = within(first.view.container).getByText("Not delivered").closest("[data-not-delivered]") as HTMLElement
+    fireEvent.click(within(jam).getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(within(first.view.container).queryByText("Not delivered")).toBeNull())
+    expect(keptWords(kept)).toEqual(["fetch the bread"])
+    cleanup()
+    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"))
+    await waitFor(() => expect(body().getAllByText("Not delivered").length).toBe(1))
+    expect(body().queryByText("put jam on the shelf")).toBeNull()
   })
 
   test("after the last wait the send stands as Not delivered with why; a refusal that is not passing is not tried again", async () => {
