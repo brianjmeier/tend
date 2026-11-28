@@ -28,4 +28,4 @@ export const outages = (clock: Pick<Clock, "now">): Outages => {
 export const outageGroups = (outage: Outage | null, machine: string): readonly LogGroup[] =>
   outage === null
     ? []
-    : [{ kind: "safety", reason: "not judged", subject: `Safety's reviewer on ${machine}`, words: `Safety could not judge a call, so it was refused: ${outage.cause}`, count: outage.count, firstSeen: outage.firstSeen, lastSeen: outage.lastSeen }]
+    : [{ kind: "safety", reason: "not judged", subject: `Safety's reviewer on ${machine}`, words: `Safety could not judge a call: ${outage.cause}`, count: outage.count, firstSeen: outage.firstSeen, lastSeen: outage.lastSeen }]
