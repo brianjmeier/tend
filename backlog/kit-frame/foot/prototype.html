@@ -268,7 +268,7 @@ const tabs = (names) => `<div class="tabs">${names.map((n, i) => `<span class="t
 /* what floats on a garden's canvas, per option */
 const overlay = (g, opt, o) => {
   const narrow = o.width < 700;
-  const talkW = opt === "C" ? (narrow ? (o.talkOpen ? 400 : 500) : 470) : (narrow ? 250 : 340);
+  const talkW = opt === "C" ? (narrow ? (o.talkOpen ? 400 : 552) : 560) : (narrow ? 250 : 340);
   let out = "";
   if (opt === "A") {
     out += `<div class="stander" style="left:16px;bottom:14px">${tendy(narrow ? "lg" : "xl")}<div class="float pill presses">${actions(g, { sm: true })}</div></div>`;
@@ -367,7 +367,7 @@ const OPTIONS = [
   { id: "today", glyph: "window", name: "Today", note: "One band under the whole window that follows the pane in focus: the right pane's Tendy shows where it stands only while its conversation is open, and on a phone the band takes about 150 px of 800." },
   { id: "A", glyph: "sprout", name: "A · The Tendy stands on the board", note: "<b>No foot; each pane's Tendy stands in its canvas's bottom-left corner with its presses beside it, and the folded conversation is a pill at the bottom-right.</b> A split pane shows where both Tendies stand and the phone gets its full height back; the cost is a corner of every canvas, and in a 590 px pane the two pills nearly meet." },
   { id: "B", glyph: "strip", name: "B · The presses join the strip", note: "<b>No foot; Tend, Start a Tendy and Stop sit in the head strip before the repository, and the folded conversation is the same pill as in A.</b> Nothing covers the canvas; the cost is that in a split pane and on a phone Start a Tendy and Stop are one press further, inside ⋯." },
-  { id: "C", glyph: "say", name: "C · The conversation carries them", note: "<b>No foot; the floating conversation's first row holds the Tendy, where it stands and its presses, and folded it shrinks to that one row.</b> One thing per pane, open or folded, and one bar on a phone; the cost is a row about 470 px wide over the canvas's bottom edge, and on a phone Start a Tendy and Stop show only their glyph." },
+  { id: "C", glyph: "say", name: "C · The conversation carries them", note: "<b>No foot; the floating conversation's first row holds the Tendy, where it stands and its presses, and folded it shrinks to that one row.</b> One thing per pane, open or folded, and one bar on a phone; the cost is a row about 560 px wide over the canvas's bottom edge, and on a phone Start a Tendy and Stop show only their glyph." },
   { id: "D", glyph: "thinbar", name: "D · A thin foot in each pane", note: "<b>The foot stays as one 32 px row inside each pane; pressing the standing, or S, opens the conversation.</b> Closest to today, and a split pane shows both standings while the phone's foot drops from about 150 px to 48; the cost is still a band across every pane, and on a phone Start a Tendy and Stop show only their glyph." },
 ];
 
