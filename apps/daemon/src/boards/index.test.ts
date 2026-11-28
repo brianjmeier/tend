@@ -541,7 +541,7 @@ describe("the stock board a Fixer gets", () => {
     const data = fixture()
     const owner = data.tendies[1]!
     const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, tendies: data.tendies.map((each) => (each.id === owner.id ? { ...each, readings: [{ source: { name: "pr.landable", params: {} }, read: { kind: "read" as const, value: MAY_MERGE } }] } : each)) }, FIXTURE_NOW)
-    expect(shown.regions.find((one) => one.region.id === "landable")?.view).toEqual({ shape: "list", view: { from: MAY_MERGE.from, items: MAY_MERGE.items.map((item) => ({ ...item, press: null, address: null, opens: null, asks: null })), on: { board: { kind: "tendy", tendy: owner.id }, region: RegionId.spelled("landable") }, unpressed: null, here: true } })
+    expect(shown.regions.find((one) => one.region.id === "landable")?.view).toEqual({ shape: "list", view: { from: MAY_MERGE.from, items: MAY_MERGE.items.map((item) => ({ ...item, press: null, also: null, address: null, opens: null, asks: null })), on: { board: { kind: "tendy", tendy: owner.id }, region: RegionId.spelled("landable") }, unpressed: null, here: true } })
   })
 })
 

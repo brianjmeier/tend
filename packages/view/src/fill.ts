@@ -409,7 +409,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (decoded.kind === "refused") return null
     const rows = rowsOf(decoded.value)
     const each = rows ?? []
-    const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index), address: row.address, opens: row.opens, asks: row.asks }))
+    const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index), also: null, address: row.address, opens: row.opens, asks: row.asks }))
     const unpressed = unpressedOf(read, each.some((row) => row.press !== null), place)
     return { shape: "list", view: { from: decoded.value.from, items, on: place.on, unpressed, here: rows !== null } }
   }

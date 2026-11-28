@@ -43,4 +43,20 @@ describe("the presses a board's region holds", () => {
     const shown: BoardShown = { board: lockedBoard({ id: "garden", regions: [bound("drawing", "garden.drawing"), bound("canvas", "garden.canvas"), bound("tendies", "garden.tendies")] }), troubles: [], components: [], readings: [] }
     expect(["drawing", "canvas", "tendies"].map((region) => pressesIn(shown, region).kind)).toEqual(["drawn", "drawn", "none"])
   })
+
+  test("a row's second press is held right after its first, and a row with only a second holds that one", () => {
+    const press = (label: string) => ({ label, tool: "ledger.open", input: { item: label }, open: [], glyph: null })
+    const items: readonly Json[] = [
+      { id: "a", title: "a", end: "", word: null, tone: "plain", press: press("Release a"), also: press("Keep a") },
+      { id: "b", title: "b", end: "", word: null, tone: "plain", press: null, also: press("Keep b") },
+      { id: "c", title: "c", end: "", word: null, tone: "plain", press: press("Release c") },
+    ]
+    const shown: BoardShown = {
+      board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, area: at(1), component: "bound-list", source: { name: "ledger.items", params: {} } } as Region] }),
+      troubles: [],
+      components: [],
+      readings: [{ source: { name: "ledger.items", params: {} }, read: { kind: "read", value: { from: "ledger", items } } }],
+    }
+    expect(labels(shown)).toEqual(["Release a", "Keep a", "Keep b", "Release c"])
+  })
 })

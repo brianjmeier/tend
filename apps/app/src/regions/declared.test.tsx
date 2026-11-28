@@ -27,7 +27,7 @@ const asks: BoardRegion = {
 }
 const leases: BoardRegion = {
   region: { id: "leases", title: "Leases", area: at(7, 1, 6), component: "bound-list", source: own("databases.leases") },
-  view: { shape: "list", view: { from: "databases", items: [{ id: "l1", title: "billing-db", end: "2 h", word: null, tone: "plain", press: null, address: null, opens: null, asks: null }], on: { board: { kind: "tendy", tendy: BILLING }, region: RegionId.spelled("leases") }, unpressed: null, here: true } },
+  view: { shape: "list", view: { from: "databases", items: [{ id: "l1", title: "billing-db", end: "2 h", word: null, tone: "plain", press: null, also: null, address: null, opens: null, asks: null }], on: { board: { kind: "tendy", tendy: BILLING }, region: RegionId.spelled("leases") }, unpressed: null, here: true } },
   trouble: null,
   proposals: [],
 }

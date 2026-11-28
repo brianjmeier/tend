@@ -11,7 +11,7 @@ import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
 import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
 
-const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor"]
+const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor", "databases.keep"]
 
 const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
@@ -172,6 +172,10 @@ const rowsOn = (g: Planted, tendy: TendyId): readonly Row[] | null => {
 }
 
 const releaseOf = (tendy: TendyId) => ({ label: "Release", tool: "databases.releaseFor", input: { tendy }, open: [], glyph: "trash" })
+
+const keepOf = (tendy: TendyId) => ({ label: "Keep", tool: "databases.keep", input: { tendy, kept: true }, open: [], glyph: "on" })
+
+const unkeepOf = (tendy: TendyId) => ({ label: "Stop keeping", tool: "databases.keep", input: { tendy, kept: false }, open: [], glyph: "off" })
 
 const askedOf = (name: string) => ({ question: `Release ${name}'s database?`, says: `It is stopped and removed with all its data, and nothing of it is left. ${name} is not told; it asks for a new one when it needs one.` })
 
@@ -687,7 +691,7 @@ describe("databases.leases", () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     const itemOf = (id: string): Row | null => (rowsOn(g, g.home) ?? []).find((one) => rowId(one) === id) ?? null
     const said = (): Row | null => itemOf(tendy)
-    const row = (end: string, word: string, tone: string, address: string | null) => ({ id: tendy, title: "sprout 1", end, word, tone, address, opens: tendy, asks: askedOf("sprout 1"), press: releaseOf(tendy) })
+    const row = (end: string, word: string, tone: string, address: string | null) => ({ id: tendy, title: "sprout 1", end, word, tone, address, opens: tendy, asks: askedOf("sprout 1"), press: releaseOf(tendy), also: keepOf(tendy) })
     notUpOnce(g, tendy)
     g.world.processes.scriptOnce("supabase", ["start"], RUNS)
     await tend.call("databases.lease", { needs: "db" })
@@ -703,7 +707,7 @@ describe("databases.leases", () => {
     await other.call("databases.lease", { needs: "auth" })
     await look(g, IDLE_LOOK_MS)
     const name = g.roster.roster().entries.find((one) => one.id === waiting)!.name
-    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting) })
+    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting), also: keepOf(waiting) })
     await other.call("databases.release", {})
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     await look(g, 2 * 3_600_000 + 2 * IDLE_LOOK_MS)
@@ -749,6 +753,42 @@ describe("databases.leases", () => {
       return read === null || read.kind !== "read" ? null : read.value
     }
     expect([valueOn(g.home), valueOn(apart)]).toEqual([{ from: "Databases", items: [] }, { from: "Databases", kind: "not here" }])
+  })
+})
+
+describe("databases.keep", () => {
+  const IDLE_LIMIT = 3 * IDLE_LOOK_MS
+
+  const idle = async () => {
+    const planting = await readyOne("db")
+    planting.g.choose("databases.idleLimit", IDLE_LIMIT)
+    planting.g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    return planting
+  }
+
+  const rowOf = (g: Planted, tendy: TendyId): Row | null => (rowsOn(g, g.home) ?? []).find((one) => rowId(one) === tendy) ?? null
+
+  test("the person's Keep on a row stops the idle take-back for that one database, the row says it is kept, and Stop keeping lets the next look stop it", async () => {
+    const { g, tend, tendy } = await idle()
+    await look(g, IDLE_LOOK_MS)
+    const keeping = await g.pressOn(g.home, { region: "databases" as never, at: 1, label: "Keep", tool: "databases.keep", input: { tendy, kept: true } })
+    await look(g, IDLE_LIMIT + IDLE_LOOK_MS)
+    const kept = stateOf(await tend.call("databases.held", {}))
+    const row = rowOf(g, tendy) as { readonly end: string; readonly also: Json }
+    const unkeeping = await g.pressOn(g.home, { region: "databases" as never, at: 1, label: "Stop keeping", tool: "databases.keep", input: { tendy, kept: false } })
+    await look(g, IDLE_LOOK_MS)
+    expect([keeping, kept, row.end, row.also]).toEqual([{ kind: "done", done: { tendy, kept: true } }, "ready", "database only; kept, so it is not stopped when unused", unkeepOf(tendy)])
+    expect([unkeeping, stateOf(await tend.call("databases.held", {})), (rowOf(g, tendy) as { readonly end: string }).end]).toEqual([{ kind: "done", done: { tendy, kept: false } }, "stopped", "database only"])
+  })
+
+  test("a Tendy's keep does what the press does for a database it can see, and is refused naming a Tendy that holds none", async () => {
+    const { g, tend, tendy } = await idle()
+    const apartId = await placed(g, g.wear("builder"), PROJECT)
+    const own = await tend.call("databases.keep", { tendy, kept: true })
+    await look(g, IDLE_LIMIT + IDLE_LOOK_MS)
+    const name = g.roster.roster().entries.find((one) => one.id === apartId)!.name
+    const none = await tend.call("databases.keep", { tendy: apartId, kept: true })
+    expect([own, stateOf(await tend.call("databases.held", {})), kindOf(none), why(none)]).toEqual([{ kind: "done", done: { tendy, kept: true } }, "ready", "invalid", `${name} holds no database you can see, so none was kept`])
   })
 })
 

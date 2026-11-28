@@ -21,7 +21,7 @@ const listOf = (rows: readonly { readonly id: string; readonly press: Press | nu
   const numbered = presser()
   return {
     from: "made up for the example",
-    items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press), address: null, opens: null, asks: null })),
+    items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press), also: null, address: null, opens: null, asks: null })),
     on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
     unpressed: null,
     here: true,
@@ -97,5 +97,23 @@ describe("a press on a row of a list a toolkit's source reads", () => {
   test("a row's press keeps a finger's height on a touch screen and wraps whole", () => {
     const button = listed(listOf([{ id: "#12", press: opening(12) }]), {}).querySelector("[data-list-row] button")!
     expect([button.className.includes("touch:min-h-11"), button.className.includes("whitespace-normal")]).toEqual([true, true])
+  })
+
+  test("a row's second press is drawn beside its first, and sends its own place among the list's presses", async () => {
+    const sent: unknown[] = []
+    const script: Script = {
+      "boards.press": (input) => {
+        sent.push(input)
+        return answered({ kind: "done", done: { kept: true } })
+      },
+    }
+    const numbered = presser()
+    const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null }] }
+    const shownOn = listed(view, script)
+    const labels = [...shownOn.querySelectorAll("[data-list-row='#12'] [data-press] bdi")].map((one) => one.textContent)
+    fireEvent.click(buttonNamed(shownOn, "Keep #12"))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect([labels, sent]).toEqual([["Open #12", "Keep #12"], [{ board: { kind: "tendy", tendy: OTTER }, region: "waiting", at: 1, label: "Keep #12", tool: "pulls.keep", input: { pr: 12 } }]])
   })
 })
