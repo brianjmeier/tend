@@ -32,9 +32,6 @@
     "apps/app/src/garden-app.tsx -> apps/app/src/palette/palette.tsx",
     "apps/app/src/garden-app.tsx -> apps/app/src/palette/use-palette-history.ts",
     "apps/app/src/garden-app.tsx -> apps/app/src/settings/appearance.ts",
-    "apps/app/src/garden-app.tsx -> apps/app/src/settings/daemon-row.tsx",
-    "apps/app/src/garden-app.tsx -> apps/app/src/settings/gardens.ts",
-    "apps/app/src/garden-app.tsx -> apps/app/src/settings/settings-page.tsx",
     "apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx"
   ]
 }

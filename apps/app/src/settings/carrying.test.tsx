@@ -96,7 +96,7 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
   act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage
+        <SettingsPage title="Settings"
           first={OUTER}
           onShown={() => {}}
           call={client.call}

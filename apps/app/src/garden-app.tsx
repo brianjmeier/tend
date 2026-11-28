@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
 import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard } from "../../../packages/view/src/fill"
-import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
+import { machineChoices, machineWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, type Act, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
@@ -17,12 +17,13 @@ import { turnOpen } from "../../../packages/view/src/asks"
 import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats } from "./descriptions/seats"
-import { Surface, type FrameHeld, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
+import { NO_SETTINGS, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
 import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor, WHERE_IN_A_PANE } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
 import { ARCHIVE } from "./shipped/archive"
+import { SETTINGS } from "./shipped/settings"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
 import { useDownloadsFeed, type Reveal } from "./files/downloads"
@@ -50,11 +51,8 @@ import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./o
 import { TimersContext } from "./kit/timers"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
-import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
 import { FOOT_SPOT, HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
-import { daemonFactsOf } from "./settings/daemon-row"
-import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { foldersOfGarden } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { homeNeedsSetUp } from "./use-set-up"
@@ -335,6 +333,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     offers: NOTHING_OFFERED,
     listing,
     renaming,
+    settings: NO_SETTINGS,
   })
 
   const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
@@ -354,7 +353,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     )
   }
 
-  const shippedOf = (text: string): ReactNode => <Surface text={text} ports={drawnOf("tend", { data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, frameListing)} />
+  const shippedPorts = (settings: SettingsPort): Ports => ({ ...drawnOf("tend", { data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, frameListing), settings })
+
+  const shippedOf = (text: string): ReactNode => <Surface text={text} ports={shippedPorts(NO_SETTINGS)} />
 
   const whereOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
@@ -651,7 +652,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   onWindow={openWindow}
                   onNotice={setRefusal}
                   surfaces={{ conversation: (tendy, started) => conversation(tendy, started, "shown") }}
-                  settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} onShown={(first) => setSettingsAt((was) => ({ first, times: was.times }))} call={client.call} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} onKit={() => tabs.open({ kind: "kit" })} updates={updates} overlay={overlay} />}
+                  settings={<Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", call: client.call, appearance, updates, overlay, opensOn: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })) })} />}
                   archive={shippedOf(ARCHIVE)}
                   ended={(tendy, gone) => (
                     <EndedOr

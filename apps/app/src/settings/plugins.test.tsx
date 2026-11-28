@@ -68,7 +68,7 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
   await act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={clock}>
-        <SettingsPage
+        <SettingsPage title="Settings"
           first="machine"
           onShown={() => {}}
           call={client.call}

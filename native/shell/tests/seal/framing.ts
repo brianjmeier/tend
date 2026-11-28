@@ -10,7 +10,7 @@ import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake
 import { answersOn } from "../../../../apps/app/src/answers"
 import { pressesOf } from "../../../../apps/app/src/descriptions/acts"
 import { NOTHING_COVERED } from "../../../../apps/app/src/descriptions/covered"
-import { Surface, type Ports, type Pressed } from "../../../../apps/app/src/descriptions/description"
+import { NO_SETTINGS, Surface, type Ports, type Pressed } from "../../../../apps/app/src/descriptions/description"
 import { boardIn, GARDEN_IN_VIEW, LiveData, type Moment } from "../../../../apps/app/src/descriptions/live"
 import { ListingKept, type Listing } from "../../../../apps/app/src/descriptions/listing"
 import { IN_THE_WINDOW, OverlaysIn, type Place } from "../../../../apps/app/src/descriptions/place"
@@ -103,6 +103,7 @@ const portsIn = (place: Place, toTendy: (pressed: Pressed) => void): Ports => ({
   offers: { folders: FOLDERS, routes: ROUTES },
   listing: NO_FOLDS,
   renaming: null,
+  settings: NO_SETTINGS,
 })
 
 const drawKit = (text: string) => {

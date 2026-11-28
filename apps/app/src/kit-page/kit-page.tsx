@@ -8,7 +8,7 @@ import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
 import { pressesOf, type Answering, type Presses } from "../descriptions/acts"
 import { NOTHING_COVERED } from "../descriptions/covered"
-import { Surface, type Ports, type Pressed } from "../descriptions/description"
+import { NO_SETTINGS, Surface, type Ports, type Pressed } from "../descriptions/description"
 import { useFolds } from "../descriptions/listing"
 import { useWindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW, type Moment } from "../descriptions/live"
@@ -144,6 +144,7 @@ export function KitPage() {
     offers: { folders: KIT_FOLDERS, routes: KIT_ROUTES },
     listing,
     renaming: null,
+    settings: NO_SETTINGS,
   })
   return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

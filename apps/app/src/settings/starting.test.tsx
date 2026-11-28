@@ -110,7 +110,7 @@ const ONLY_OUTER: Gardens = [{ id: OUTER, name: "Outer" }]
 
 const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, roles: typeof ROLES) => (
   <TimersContext.Provider value={manualClock(0)}>
-    <SettingsPage
+    <SettingsPage title="Settings"
       first={OUTER}
       onShown={() => {}}
       call={client.call}

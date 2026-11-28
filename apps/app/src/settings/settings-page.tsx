@@ -44,10 +44,9 @@ import { useEvery } from "../kit/timers"
 import { useMachineLinks, type MachineLinks } from "../use-machine-links"
 import { ThisPhoneSection } from "../phone/this-phone"
 import { useReach, type ThisPhone } from "../kit/offered"
+import type { FirstSection, NamedSection } from "../descriptions/settings-port"
 
-type NamedSection = "appearance" | "keyboard" | "machine" | "programs" | "phone" | "updates" | "home"
-
-export type FirstSection = NamedSection | TendyId
+export type { FirstSection } from "../descriptions/settings-port"
 
 type TabKind = "appearance" | "keyboard" | "programs" | "machines" | "phone" | "updates" | "gardens"
 
@@ -188,15 +187,15 @@ type SettingsProps = Parameters<typeof EverySetting>[0]
 
 export function SettingsPage(props: SettingsProps) {
   const held = useReach().settings
-  return held.kind === "every" ? <EverySetting {...props} /> : <OwnSettings phone={held.phone} />
+  return held.kind === "every" ? <EverySetting {...props} /> : <OwnSettings title={props.title} phone={held.phone} />
 }
 
-function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
+function OwnSettings({ title, phone }: { readonly title: string; readonly phone: ThisPhone }) {
   const heading = useId()
   return (
     <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
       <div className="flex w-full flex-col gap-4">
-        <PageHead title="Settings" under={null} ends={null} />
+        <PageHead title={title} under={null} ends={null} />
         <div data-settings-section="phone" className="flex min-w-0 flex-col gap-2">
           <GroupHeading id={heading}>{phone.words.title}</GroupHeading>
           <SettingsCard>
@@ -209,6 +208,7 @@ function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
 }
 
 function EverySetting({
+  title,
   first,
   onShown,
   call,
@@ -228,6 +228,7 @@ function EverySetting({
   updates,
   overlay,
 }: {
+  readonly title: string
   readonly first: FirstSection
   readonly onShown: (shown: FirstSection) => void
   readonly call: Call
@@ -372,7 +373,7 @@ function EverySetting({
   return (
     <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
       <div data-settings-measure="" className="flex w-full flex-col gap-4" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
-        <PageHead title="Settings" under={null} ends={null} />
+        <PageHead title={title} under={null} ends={null} />
         <TabsFace
           name="Settings"
           panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: <div data-settings-section={kind} className="flex min-w-0 flex-col gap-4">{drawnOf(kind)}</div> }))}

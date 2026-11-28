@@ -83,7 +83,7 @@ itself, and `index.ts` does not need it.
   - more than 500 statements (`MOST_STATEMENTS`);
   - more than 2000 parts once names are followed (`MOST_PARTS`);
   - parts nested more than 32 deep once names are followed (`DEEPEST_PARTS`).
-- `Reports` and `Archived` belong to Tend's own screens (`OWN_PARTS` in
+- `Reports`, `Archived` and `Settings` belong to Tend's own screens (`OWN_PARTS` in
   `src/kit.ts`). Only a description Tend ships names them: a garden's
   description that names one is refused at write, and one already kept is
   drawn without it, with the refusal listed under it. `problemsIn` is a

@@ -21,8 +21,10 @@ import { OverlaysIn, type Place } from "./place"
 import { SeatsIn, type Seats } from "./seats"
 import { Naming, type Renaming } from "./name-in-place"
 import { SayingsKept } from "./region-kinds/say"
+import { SettingsHere, type SettingsPort } from "./settings-port"
 
 export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index"
+export { NO_SETTINGS, type FirstSection, type SettingsPort } from "./settings-port"
 
 function Laid({ piece }: { readonly piece: Piece }): ReactNode {
   if (piece.kind === "statement") return <code className="font-mono">{piece.text}</code>
@@ -103,6 +105,7 @@ export type Ports = {
   readonly offers: Offers
   readonly listing: Listing
   readonly renaming: Renaming | null
+  readonly settings: SettingsPort
 }
 
 
@@ -142,11 +145,13 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
                 <CoveredIn covered={ports.covered}>
                   <Offered offers={ports.offers}>
                     <Naming.Provider value={{ renaming: ports.renaming }}>
-                      <Framed frame={ports.frame}>
-                        <SayingsKept>
-                          <Description text={text} writer={ports.writer} onDo={ports.toTendy} />
-                        </SayingsKept>
-                      </Framed>
+                      <SettingsHere settings={ports.settings}>
+                        <Framed frame={ports.frame}>
+                          <SayingsKept>
+                            <Description text={text} writer={ports.writer} onDo={ports.toTendy} />
+                          </SayingsKept>
+                        </Framed>
+                      </SettingsHere>
                     </Naming.Provider>
                   </Offered>
                 </CoveredIn>

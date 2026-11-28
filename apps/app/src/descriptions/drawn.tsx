@@ -92,6 +92,7 @@ import { DrawnStrips } from "./parts/strips/strips"
 import { DrawnAsks } from "./parts/asks/asks"
 import { DrawnReports } from "./parts/reports/reports"
 import { DrawnArchived } from "./parts/archived/archived"
+import { DrawnSettings } from "./parts/settings/settings"
 
 const DRAWINGS = {
   Stack: DrawnStack,
@@ -186,6 +187,7 @@ const DRAWINGS = {
   More: DrawnMore,
   Reports: DrawnReports,
   Archived: DrawnArchived,
+  Settings: DrawnSettings,
 } satisfies { readonly [N in PartName]: { readonly name: N } }
 
 const libraryOf = (components: readonly (typeof DRAWINGS)[PartName][]) => createLibrary({ root: KIT_ROOT, components: [...components], actions: [Do] })

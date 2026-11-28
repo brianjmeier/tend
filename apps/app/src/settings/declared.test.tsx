@@ -61,7 +61,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
   act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage
+        <SettingsPage title="Settings"
           first="home"
           onShown={() => {}}
           call={client.call}

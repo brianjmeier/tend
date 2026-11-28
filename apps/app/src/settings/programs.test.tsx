@@ -100,7 +100,7 @@ const ROLES = [
 
 const opened = async (client: FakeClient) => {
   const view = await act(async () =>
-    renderOnTheMac(<ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}><SettingsPage first="home" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} /></TimersContext.Provider></ScrollContext.Provider>),
+    renderOnTheMac(<ScrollContext.Provider value={fakeScroll()}><TimersContext.Provider value={manualClock(0)}><SettingsPage title="Settings" first="home" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} /></TimersContext.Provider></ScrollContext.Provider>),
   )
   await act(async () => void fireEvent.click(view.getByRole("tab", { name: "Programs and accounts" })))
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())

@@ -70,7 +70,7 @@ const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: s
   const clock = manualClock(0)
   const page = (now: number) => (
     <TimersContext.Provider value={clock}>
-      <SettingsPage
+      <SettingsPage title="Settings"
         first="machine"
         onShown={() => {}}
         call={client.call}

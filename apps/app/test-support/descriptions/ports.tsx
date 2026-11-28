@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NOTHING_COVERED } from "../../src/descriptions/covered"
-import { Surface, type Ports, type Pressed } from "../../src/descriptions/description"
+import { NO_SETTINGS, Surface, type Ports, type Pressed } from "../../src/descriptions/description"
 import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Drafting } from "../../src/comments/book"
@@ -71,6 +71,7 @@ export const portsFor = (live: Moment, presses: Presses, toTendy: (pressed: Pres
     offers: { folders: null, routes: null },
     listing: NO_FOLDS,
     renaming: null,
+    settings: NO_SETTINGS,
   })
 
 export const drawnWith = (text: string, ports: Ports) => {
