@@ -284,18 +284,30 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const typedOf = (part: Part): readonly string[] => (part.state.kind === "answered" ? part.state.typed : [])
 
-  const sayAll = async (part: Part): Promise<void> => {
+  const sayAll = async (part: Part): Promise<readonly (string | null)[]> => {
+    const refusals: (string | null)[] = []
     for (const [at, words] of typedOf(part).entries()) {
       const said = await say(part.ask.from, words, `ask-words-${part.ask.id}-${at}`)
-      if (said.kind === "refused") throw new Error(said.refusal.why)
+      refusals.push(said.kind === "refused" ? said.refusal.why : null)
     }
+    return refusals
+  }
+
+  const bodyOf = (part: Part, letter: Letter, refusals: readonly (string | null)[]): string => {
+    if (part.state.kind !== "answered" || refusals.every((why) => why === null)) return letter.body
+    const values = part.state.values
+    const theirs = values.flatMap((value, at) => (value === IN_THEIR_WORDS ? [at] : []))
+    return answerBody(part.ask, values.map((value, at) => {
+      const why = refusals[theirs.indexOf(at)] ?? null
+      return why === null ? value : notPassedOn(why)
+    }))
   }
 
   const send = (part: Part): void => {
     const letter = letterOf(part)
     if (letter === null || letter.handed) return
     const sent = sayAll(part)
-      .then(() => mail(letter.from, part.ask.from, letter.body, letter.key))
+      .then((refusals) => mail(letter.from, part.ask.from, bodyOf(part, letter, refusals), letter.key))
       .then(() => handed(part.ask.id))
       .catch((error: unknown) => report(`the answer to ${part.ask.id} was not handed to mail`, error))
     sending.add(sent)
