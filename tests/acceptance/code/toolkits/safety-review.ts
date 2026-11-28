@@ -1,4 +1,4 @@
-import { defineToolkit, done, getTendy, refused, sleep, text, valueOf, type Answer, type Gated, type GatedCall, type Json, type Ruling, type Settle, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, getTendy, refused, sleep, text, valueOf, type Answer, type Gated, type GatedCall, type Json, type Reviewed, type Ruling, type Settle, type Tend, type TendyId } from "tend"
 
 const WAIT_MS = 40_000
 const POLL_MS = 250
@@ -29,9 +29,9 @@ const heldOf = (value: Json | null): Held | null => {
 
 const heldJson = (held: Held): Json => ({ check: held.check, verdict: held.verdict as Json })
 
-const settled = (settle: Settle): Answer => done("settle", settle as Json)
+const settled = (answer: Reviewed): Answer => done("settle", answer as Json)
 
-const refusing = (reason: string): Answer => settled({ kind: "refuse", reason })
+const unjudged = (reason: string): Answer => settled({ kind: "unjudged", reason })
 
 const checkWords = (check: string, call: string, input: string): string => [`A call for you to judge. The check's id: ${check}`, `The call: ${call}`, `Its input: ${input}`].join("\n")
 
@@ -40,24 +40,24 @@ const waited = async (tend: Tend, check: string, reviewer: TendyId, until: numbe
   while (clock.now() < until) {
     const held = heldOf(await tend.store.get(`${CHECK}${reviewer}`))
     if (held !== null && held.check === check && held.verdict !== null) return settled(held.verdict)
-    if (getTendy(tend.roster(), reviewer) === null) return refusing("Its reviewer left before it answered, so the call is refused.")
+    if (getTendy(tend.roster(), reviewer) === null) return unjudged("Its reviewer left before it answered, so the call is refused.")
     await sleep(clock, POLL_MS, tend.signal)
   }
-  return refusing(`Its reviewer did not answer within ${WAIT_MS / 1000} s, so the call is refused.`)
+  return unjudged(`Its reviewer did not answer within ${WAIT_MS / 1000} s, so the call is refused.`)
 }
 
 const review = async (tend: Tend, input: { readonly check: string; readonly call: string; readonly input: string; readonly helper: string }): Promise<Answer> => {
   if (tend.caller.kind !== "supervisor") return refused("denied", "safety-review.review is a supervisor's own")
   const until = tend.world.clock.now() + WAIT_MS
   const started = valueOf(await tend.startOnce(`reviewer.${tend.caller.owner}`, input.helper, BRIEF, "inside"), "started", text)
-  if (started.kind !== "value") return refusing(`No reviewer could be started, so the call is refused: ${started.kind === "refused" ? started.refusal.why : started.condition.waitsFor}`)
+  if (started.kind !== "value") return unjudged(`No reviewer could be started, so the call is refused: ${started.kind === "refused" ? started.refusal.why : started.condition.waitsFor}`)
   const reviewer = started.value as TendyId
   await tend.store.put(`${REVIEWS}${tend.caller.owner}`, reviewer)
   const key = `${CHECK}${reviewer}`
   await tend.store.put(key, heldJson({ check: input.check, verdict: null }))
   try {
     const mailed = await tend.mail(reviewer, checkWords(input.check, input.call, input.input))
-    if (mailed.kind === "refused") return refusing(`The check did not reach its reviewer, so the call is refused: ${mailed.refusal.why}`)
+    if (mailed.kind === "refused") return unjudged(`The check did not reach its reviewer, so the call is refused: ${mailed.refusal.why}`)
     return await waited(tend, input.check, reviewer, until)
   } finally {
     await tend.store.update(key, (now) => (heldOf(now)?.check === input.check ? null : now))
@@ -115,10 +115,11 @@ const open = async (_tend: Tend, call: GatedCall): Promise<ToolCall | null> => {
   return tool !== null && call.caller.kind === "tendy" && !byReviewer(call) && !tool.onlyReads && !keptOff(tool) ? tool : null
 }
 
-const verdictOf = (value: Json | undefined): Settle => {
-  const fields = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { readonly [field: string]: Json }) : null
+const verdictOf = (value: Json | undefined): Reviewed => {
+  const fields = fieldsOf(value)
   const reason = fields?.reason
-  if (fields === null || typeof reason !== "string") return { kind: "refuse", reason: "The review answered no verdict, so the call is refused." }
+  if (fields === null || typeof reason !== "string") return { kind: "unjudged", reason: "The review answered no verdict, so the call is refused." }
+  if (fields.kind === "unjudged") return { kind: "unjudged", reason }
   return fields.kind === "allow" ? { kind: "allow", reason, words: null } : { kind: "refuse", reason }
 }
 
@@ -128,13 +129,11 @@ const reviewerEnded = async (tend: Tend, tendy: TendyId): Promise<void> => {
   await tend.store.remove(`${REVIEWS}${tendy}`)
 }
 
-const standing = (settle: Settle): Ruling => (settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" })
-
 const reviewed = async (tend: Tend, call: GatedCall, tool: ToolCall): Promise<Ruling> => {
   const answer = await tend.call("safety-review.review", { check: call.check, call: tool.call, input: JSON.stringify(tool.input), helper: REVIEWER })
-  if (answer.kind === "refused") return standing({ kind: "refuse", reason: `The review could not be held, so the call is refused: ${answer.refusal.why}` })
-  if (answer.kind === "queued") return standing({ kind: "refuse", reason: `The review waits for ${answer.condition.waitsFor}, so the call is refused.` })
-  return standing(verdictOf(answer.done.settle))
+  if (answer.kind === "refused") return { kind: "review", answer: { kind: "unjudged", reason: `The review could not be held, so the call is refused: ${answer.refusal.why}` } }
+  if (answer.kind === "queued") return { kind: "review", answer: { kind: "unjudged", reason: `The review waits for ${answer.condition.waitsFor}, so the call is refused.` } }
+  return { kind: "review", answer: verdictOf(answer.done.settle) }
 }
 
 export default defineToolkit({

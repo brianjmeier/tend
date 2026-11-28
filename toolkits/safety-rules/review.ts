@@ -1,4 +1,4 @@
-import { callHash, done, gardensAbove, getTendy, refused, sleep, valueOf, text, type Answer, type CallName, type Cited, type Gated, type GatedCall, type Json, type PressCited, type Quoted, type Settle, type Tend, type TendyId, type Telling } from "tend"
+import { callHash, done, gardensAbove, getTendy, refused, sleep, valueOf, text, type Answer, type CallName, type Cited, type Gated, type GatedCall, type Json, type PressCited, type Quoted, type Reviewed, type Settle, type Tend, type TendyId, type Telling } from "tend"
 
 export const WAIT_MS = 40_000
 export const POLL_MS = 250
@@ -151,9 +151,9 @@ const above = (tend: Tend, tendy: TendyId): readonly TendyId[] => [tendy, ...gar
 
 const toldChain = async (tend: Tend, tendy: TendyId): Promise<Chain> => Promise.all(above(tend, tendy).map(async (one) => ({ tendy: one, telling: await tend.told(one) })))
 
-const settled = (settle: Settle): Answer => done("settle", settle as Json)
+const settled = (answer: Reviewed): Answer => done("settle", answer as Json)
 
-const refusing = (reason: string): Answer => settled({ kind: "refuse", reason })
+const unjudged = (reason: string): Answer => settled({ kind: "unjudged", reason })
 
 type Picked = { readonly kind: "reviewer"; readonly reviewer: TendyId } | { readonly kind: "refused"; readonly why: string }
 
@@ -187,11 +187,11 @@ const waited = async (tend: Tend, check: string, reviewer: TendyId, said: string
     const held = heldOf(await tend.store.get(`${CHECK}${reviewer}`))
     const own = held !== null && held.check === check
     if (own && held.verdict !== null) return settled(held.verdict)
-    if (getTendy(tend.roster(), reviewer) === null) return refusing(`${said} left before it answered, so the call is refused; the next check starts a new reviewer.`)
-    if (!own) return refusing(`${said} was handed a newer check before it answered this one, so the call is refused.`)
+    if (getTendy(tend.roster(), reviewer) === null) return unjudged(`${said} left before it answered, so the call is refused; the next check starts a new reviewer.`)
+    if (!own) return settled({ kind: "refuse", reason: `${said} was handed a newer check before it answered this one, so the call is refused.` })
     await sleep(clock, POLL_MS, tend.signal)
   }
-  return refusing(`${said} did not answer within ${WAIT_MS / 1000} s, so the call is refused.`)
+  return unjudged(`${said} did not answer within ${WAIT_MS / 1000} s, so the call is refused.`)
 }
 
 export const reviewCall = async (tend: Tend, input: { readonly call: string; readonly reason: string; readonly helper: string; readonly needsWords: boolean }): Promise<Answer> => {
@@ -202,14 +202,14 @@ export const reviewCall = async (tend: Tend, input: { readonly call: string; rea
   const who = call.caller.who
   if (who.kind !== "tendy") return refused("invalid", "a check is of a Tendy's call")
   const picked = await reviewerFor(tend, who.tendy, input.helper)
-  if (picked.kind === "refused") return refusing(`No reviewer could be started, so the call is refused: ${picked.why}`)
+  if (picked.kind === "refused") return unjudged(`No reviewer could be started, so the call is refused: ${picked.why}`)
   const key = `${CHECK}${picked.reviewer}`
   const said = reviewerWords(tend, picked.reviewer)
   await tend.store.put(key, heldJson({ check: call.check, tendy: who.tendy, needsWords: input.needsWords, pressable: pressableOf(call.gated), verdict: null }))
   try {
     await counted(tend, who.tendy)
     const mailed = await tend.mail(picked.reviewer, checkWords(call, input, await toldChain(tend, who.tendy)))
-    if (mailed.kind === "refused") return refusing(`${said} was not reached by the check, so the call is refused: ${mailed.refusal.why}`)
+    if (mailed.kind === "refused") return unjudged(`${said} was not reached by the check, so the call is refused: ${mailed.refusal.why}`)
     return await waited(tend, call.check, picked.reviewer, said, until)
   } finally {
     await tend.store.update(key, (now) => (heldOf(now)?.check === call.check ? null : now))
@@ -309,8 +309,15 @@ export const reviewerEnded = async (tend: Tend, tendy: TendyId): Promise<void> =
   await tend.store.remove(key)
 }
 
-export const settleFrom = (answer: Answer): Settle => {
-  if (answer.kind === "queued") return { kind: "refuse", reason: `The review waits for ${answer.condition.waitsFor}, so the call is refused.` }
-  if (answer.kind === "refused") return { kind: "refuse", reason: `The review could not be held, so the call is refused: ${answer.refusal.why}` }
-  return settleOf(answer.done.settle) ?? { kind: "refuse", reason: "The review answered no ruling, so the call is refused." }
+const reviewedOf = (value: Json | undefined): Reviewed | null => {
+  const fields = fieldsOf(value ?? null)
+  const reason = words(fields?.reason)
+  if (fields?.kind === "unjudged" && reason !== null) return { kind: "unjudged", reason }
+  return settleOf(value)
+}
+
+export const reviewedFrom = (answer: Answer): Reviewed => {
+  if (answer.kind === "queued") return { kind: "unjudged", reason: `The review waits for ${answer.condition.waitsFor}, so the call is refused.` }
+  if (answer.kind === "refused") return { kind: "unjudged", reason: `The review could not be held, so the call is refused: ${answer.refusal.why}` }
+  return reviewedOf(answer.done.settle) ?? { kind: "unjudged", reason: "The review answered no ruling, so the call is refused." }
 }

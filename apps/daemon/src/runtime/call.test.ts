@@ -24,7 +24,7 @@ import { ASK_AGAIN_MS } from "../machines/waiting"
 import { runtime, UNFINISHED, UNFINISHED_AT_MOST, type Runtime } from "./index"
 import { codeHolding } from "./ports"
 import safetyRulesToolkit from "../../../../toolkits/safety-rules/index"
-import { POLL_MS, reviewCall, settleFrom, WAIT_MS } from "../../../../toolkits/safety-rules/review"
+import { POLL_MS, reviewCall, reviewedFrom, WAIT_MS } from "../../../../toolkits/safety-rules/review"
 
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
@@ -700,10 +700,7 @@ describe("the gate in the call path", () => {
   test("a reviewer that never answers is refused in the reviewer's words before the gate stops waiting, and the tool has not run", async () => {
     const b = await bench(asIs)
     b.watch()
-    b.c.ruling = async (gated, tend) => {
-      const settle = settleFrom(await tend.call("watch.review", { call: JSON.stringify(gated), reason: "no rule matched", helper: "fixer", needsWords: false }))
-      return settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" }
-    }
+    b.c.ruling = async (gated, tend) => ({ kind: "review", answer: reviewedFrom(await tend.call("watch.review", { call: JSON.stringify(gated), reason: "no rule matched", helper: "fixer", needsWords: false })) })
     const seen: { answer: Answer | null } = { answer: null }
     void call(b, "shelf.put", { item: "jam" }).then((answer) => {
       seen.answer = answer

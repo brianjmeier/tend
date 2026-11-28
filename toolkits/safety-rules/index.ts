@@ -4,7 +4,7 @@ import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
 import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, UNTIL_OPTIONS, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
-import { callOf, reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
+import { callOf, reviewCall, reviewedFrom, reviewerEnded, verdictCall, type Asked } from "./review"
 import { MINUTE, refusedList } from "./refused"
 import { decodeRules, narrowing, olderRows, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
@@ -241,6 +241,8 @@ export const safetyRules = {
     if (typeof read === "string") return { kind: "ruled", ruling: { kind: "refuse", reason: `The person's decisions could not be read, so the rules judge nothing: ${read}` } }
     return answered(tend, call, read.decisions)
   },
-  review: async (tend: Tend, call: GatedCall, asked: Asked): Promise<Ruling> =>
-    standing(settleFrom(await tend.call("safety-rules.review", { call: JSON.stringify(call), reason: asked.reason, helper: asked.helper, needsWords: asked.needsWords }))),
+  review: async (tend: Tend, call: GatedCall, asked: Asked): Promise<Ruling> => ({
+    kind: "review",
+    answer: reviewedFrom(await tend.call("safety-rules.review", { call: JSON.stringify(call), reason: asked.reason, helper: asked.helper, needsWords: asked.needsWords })),
+  }),
 }
