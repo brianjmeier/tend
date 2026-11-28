@@ -10,9 +10,11 @@ const OWN: Pairs = [
   ["GIT_CONFIG_GLOBAL", "/dev/null"],
 ]
 
+export const GIT_TRANSPORTS = "https:ssh"
+
 const lastLine = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).trim().split("\n").at(-1) ?? ""
 
-export const gitFetch = (world: Pick<World, "processes" | "files" | "ids">, scratch: string, reach: () => Pairs): Fetch => async (address, revision, signal): Promise<Fetched> => {
+export const gitFetch = (world: Pick<World, "processes" | "files" | "ids">, scratch: string, reach: () => Pairs, _transports: string): Fetch => async (address, revision, signal): Promise<Fetched> => {
   const folder = `${scratch}/${world.ids.mint()}`
   const git = (args: readonly string[], cwd: string) => world.processes.run({ ...command("git", args, cwd), env: [...reach(), ...OWN] }, signal)
   const gone = async (why: string): Promise<Fetched> => {

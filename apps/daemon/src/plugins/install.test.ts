@@ -158,6 +158,15 @@ describe("installing a plugin into your folder, on your press", () => {
     ])
   })
 
+  test("a folder inside a repository reached through a link is refused in words, and nothing is written", async () => {
+    const files = await planted(MANIFEST, {})
+    await write(files, "/outside/inner/plugin.json", JSON.stringify(MANIFEST))
+    await write(files, "/outside/inner/toolkits/reviewers/index.ts", "export default reviewers")
+    await files.symlink("/outside", `${SOURCE}/plugins`)
+    const plugins = pluginsOf(benchOf(files, MINE, []).ports)
+    expect(await refusedWritingNothing(files, () => plugins.look({ kind: "install", wanted: { kind: "git", address: ADDRESS, folder: "plugins/inner" } }, signal))).toEqual([`plugins in ${ADDRESS} is a link: a plugin is a real folder inside its repository, so Tend places nothing of it`, true])
+  })
+
   test("a folder inside a repository that climbs out of it, or a folder not given whole, is refused as the ask is read", () => {
     const asked = (wanted: object) => decodeWith(pluginAsking, { kind: "install", wanted })
     expect([asked({ kind: "git", address: ADDRESS, folder: "../elsewhere" }), asked({ kind: "git", address: ADDRESS, folder: "/etc" }), asked({ kind: "folder", path: "garden-tools" })].map((read) => (read.kind === "refused" ? read.why : "read"))).toEqual([

@@ -68,7 +68,7 @@ import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, au
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
-import { gitFetch } from "./plugins/git"
+import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
 import { linesIn, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type YourPlace } from "./plugins/index"
 import { pluginsToolkit } from "./plugins/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -281,7 +281,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         .filter((kept) => kept.at === entry.id && toolkits.includes(kept.toolkit))
         .map((kept) => `In the garden ${entry.name}, ${registry().roles().find((role) => role.id === kept.role)?.name ?? kept.role} carries ${registry().toolkit(kept.toolkit)?.name ?? kept.toolkit}.`),
     )
-  const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env)), place: pluginPlace, held: pluginIdsHeld, carriers: (toolkits) => pluginCarriers(toolkits) })
+  const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (toolkits) => pluginCarriers(toolkits) })
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : linesIn(hashing, folders[0]))

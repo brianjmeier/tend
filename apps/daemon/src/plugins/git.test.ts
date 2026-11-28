@@ -41,7 +41,7 @@ const repository = async () => {
 describe("fetching a plugin's git address", () => {
   test("with no commit asked it checks out the newest and names it whole; asked for a commit it checks out that one; done leaves nothing behind", async () => {
     const { root, first, second, scratch } = await repository()
-    const fetch = gitFetch(world, scratch, () => gitReach(world.env))
+    const fetch = gitFetch(world, scratch, () => gitReach(world.env), "file")
     const signal = new AbortController().signal
     const newest = await fetch(root, null, signal)
     const older = await fetch(root, first, signal)
@@ -54,10 +54,30 @@ describe("fetching a plugin's git address", () => {
 
   test("an address that cannot be fetched, and a commit it does not hold, are refused in words and leave nothing behind", async () => {
     const { root, scratch } = await repository()
-    const fetch = gitFetch(world, scratch, () => gitReach(world.env))
+    const fetch = gitFetch(world, scratch, () => gitReach(world.env), "file")
     const signal = new AbortController().signal
     const missing = await fetch(`${root}-gone`, null, signal)
     const absent = await fetch(root, "ab".repeat(20), signal)
     expect([missing.kind === "refused" ? missing.why.split(":")[0] : missing.kind, absent.kind === "refused" ? absent.why.split(":")[0] : absent.kind, await world.files.list(scratch)]).toEqual([`${root}-gone could not be fetched`, `${root} holds no commit ${"ab".repeat(20)}`, []])
+  })
+
+  test("only the transports named are fetched: a helper address runs no git-remote program on the PATH, and an address over another transport is refused in words", async () => {
+    const { root, scratch } = await repository()
+    const bin = await realpath(await mkdtemp(`${tmpdir()}/plugin-helpers-`))
+    made.push(bin)
+    const ran = `${bin}/ran`
+    await world.files.writeAtomic(`${bin}/git-remote-x`, new TextEncoder().encode(`#!/bin/sh\ntouch ${ran}\n`))
+    await world.processes.run({ ...command("chmod", ["+x", `${bin}/git-remote-x`], bin), env: reach() }, null)
+    const onPath = () => gitReach(world.env).map(([name, value]): readonly [string, string] => (name === "PATH" ? [name, `${bin}:${value}`] : [name, value]))
+    const fetch = gitFetch(world, scratch, onPath, "https:ssh")
+    const signal = new AbortController().signal
+    const helped = await fetch("x::anything", null, signal)
+    const local = await fetch(root, null, signal)
+    expect([helped.kind === "refused" ? helped.why : helped.kind, local.kind === "refused" ? local.why : local.kind, (await world.files.kind(ran)).kind, await world.files.list(scratch)]).toEqual([
+      "x::anything is not an https or ssh address: Tend fetches a plugin's git address over https or ssh only",
+      `${root} is not an https or ssh address: Tend fetches a plugin's git address over https or ssh only`,
+      "missing",
+      [],
+    ] as never)
   })
 })
