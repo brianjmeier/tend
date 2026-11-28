@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { decodeWith, PROCEDURES, RoleId, TendyId, type Addressing, type Answer, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, PROCEDURES, RoleId, TendyId, type Addressing, type Answer, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
@@ -57,6 +57,10 @@ const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
   "tools.run": { kind: "read", answer: { kind: "done", done: { ran: "on devbox" } } },
 }
 
+const REFUSED_SETTING = "hours.never"
+
+const REFUSED_WRITE: Read<unknown> = { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "nothing declares the setting hours.never" } } }
+
 const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
   "tendies.state": { kind: "working", verb: "here" },
   "tendies.list": [],
@@ -82,7 +86,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     call: async (id, by, name, input) => {
       sentUnder.push(id)
       away.push({ name, by, input })
-      return { kind: "answered", value: (AWAY_ANSWERS[name] ?? null) as Json }
+      return { kind: "answered", value: (isRecord(input) && input.id === REFUSED_SETTING ? REFUSED_WRITE : (AWAY_ANSWERS[name] ?? null)) as Json }
     },
     frames: async function* () {},
     listedAt: () => LISTS_NOTHING,
@@ -225,6 +229,14 @@ describe("a write that crosses to another machine answers once this machine has 
     const roled = await run("tendies.takeRole", { tendy: FAR, role: "builder" })
     life.abort()
     expect([said, roled, caught]).toEqual([AWAY_ANSWERS["tendies.say"]!, AWAY_ANSWERS["tendies.takeRole"]!, []])
+  })
+
+  test("a setting devbox refuses to write answers with devbox's refusal at once, and reads no listing", async () => {
+    const { run, life, caught, catchUp } = await bench({ reachable: true })
+    catchUp(() => new Promise<boolean>(() => {}))
+    const written = await run("settings.write", { tendy: FAR, id: REFUSED_SETTING, path: [], value: "utc" })
+    life.abort()
+    expect([written, caught]).toEqual([REFUSED_WRITE, []])
   })
 
   test("when this machine's listing of devbox is not read again within the wait on the clock, the write that landed is answered with devbox's answer", async () => {
