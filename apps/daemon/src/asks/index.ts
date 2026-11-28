@@ -213,6 +213,8 @@ export const HIDDEN_ANSWER = "a hidden answer"
 
 export const IN_THEIR_WORDS = "in the person's own words, which reach you as the line they typed"
 
+const KEPT_FROM_YOU = "in words the person gave, which are kept from you"
+
 export const hiddenAnswer = (asks: readonly Ask[], answering: Answering): boolean => {
   const ask = asks.find((one) => one.id === answering.ask)
   return ask !== undefined && answering.replies.some((reply, at) => isHidden(ask, reply, at))
@@ -459,7 +461,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (seen.ask.askedBy === "program") return answerProgram(seen, given.replies)
       const wrong = tendyRefusal(seen.ask, given.replies)
       if (wrong !== null) return { kind: "refused", refusal: refusal("invalid", wrong) }
-      const values = given.replies.map((reply) => pickedOne(reply) ?? IN_THEIR_WORDS)
+      const values = given.replies.map((reply, at) => pickedOne(reply) ?? (isHidden(seen.ask, reply, at) ? KEPT_FROM_YOU : IN_THEIR_WORDS))
       const typed = given.replies.flatMap((reply, at) => (reply.kind === "words" && seen.ask.questions[at]?.ownWords === "shown" ? [reply.words] : []))
       const held = await answering(seen.ask, values)
       if (held !== null) return { kind: "refused", refusal: held }
