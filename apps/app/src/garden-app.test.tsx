@@ -6,8 +6,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
-import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../toolkits/board/index"
-import { AskId, GIVE_CALL, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
+import { AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -3067,5 +3067,49 @@ describe("a garden opens on its board with the talk beside it", () => {
     await waitFor(() => expect(talkColumn()).not.toBeNull())
     const outside = [...main().querySelectorAll("p")].filter((line) => !talkColumn()!.contains(line))
     expect(outside.some((line) => line.textContent === "Slice 3 is up; the rounding cap waits on you.")).toBe(false)
+  })
+
+  test("at a narrow width a garden's body holds no conversation, and the foot's talk field opens the panel as before", async () => {
+    const { client } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: said })
+    await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
+    expect([talkColumn(), within(main()).queryByRole("region", { name: "Conversation with Moss" })]).toEqual([null, null])
+    fireEvent.click(within(foot()).getByRole("button", { name: "Say something to Moss" }))
+    const talk = body().getByRole("dialog", { name: "Talking to Moss" })
+    const box = (await within(talk).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+  })
+
+  const WREN = TendyId.spelled("t-tidal-wren")
+  const leases = { name: "databases.leases", params: {} }
+  const refused = { name: "safety-rules.refused", params: {} }
+  const wrenRow = { id: WREN, title: "Linden", end: "database only", word: "ready", tone: "ok" as const, address: "127.0.0.1:54322", opens: WREN, asks: { question: "Release Linden's database?", says: "It is stopped and removed with all its data." }, press: { label: "Release", tool: "databases.releaseFor", input: { tendy: WREN }, open: [], glyph: "trash" as const } }
+  const refusedRow = { id: "refused-1", title: "make deploy-docs", end: "Linden", word: "refused", tone: "plain" as const, address: null, opens: WREN, asks: null, press: null }
+  const detailed = (): Data => {
+    const base = fixture()
+    return {
+      ...base,
+      tendies: base.tendies.map((one): Tendy => {
+        if (one.id === WREN) return { ...one, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: MOSS }] }], listeners: [], looking: { kind: "looks" } } }
+        if (one.id !== MOSS) return one
+        const readings = [{ source: leases, read: { kind: "read", value: { from: "Databases", items: [wrenRow] } as never } }, { source: refused, read: { kind: "read", value: { from: "Safety", items: [refusedRow] } as never } }] as const
+        return { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4), { ...SAFETY_ON, area: { ...SAFETY_ON.area, row: 5 } }] }), readings }
+      }),
+      descriptions: [{ tendy: MOSS, text: LEAD_TEMPLATE, kit: 1 }],
+    }
+  }
+
+  test("Held here, the calls Safety refused and Databases are not in a garden's body, and the Details press at the head opens them", async () => {
+    mountedIn(MOSS, { stream: [detailed()], script: NO_TRANSCRIPT })
+    const details = await waitFor(() => within(main()).getByRole("button", { name: /^Details/ }))
+    const named = (name: string) => within(main()).queryByRole("region", { name })
+    expect([named("Held here"), named("Databases"), named("Safety"), main().querySelector("header")!.contains(details)]).toEqual([null, null, null, true])
+    expect(within(main()).getByRole("button", { name: /^Open terminal/ })).toBeDefined()
+    fireEvent.click(details)
+    const opened = body().getByRole("dialog", { name: "Details" })
+    expect([within(opened).queryByRole("region", { name: "Held here" }) !== null, within(opened).getByRole("region", { name: "Databases" }).textContent?.includes("Linden"), within(opened).getByRole("region", { name: "Safety" }).textContent?.includes("make deploy-docs")]).toEqual([true, true, true])
+    fireEvent.click(within(opened).getByRole("button", { name: /^Close/ }))
+    expect(body().queryByRole("dialog", { name: "Details" })).toBeNull()
   })
 })
