@@ -275,6 +275,23 @@ const emptied = async (files: Files, folder: string, file: string): Promise<void
   await emptied(files, folder, parent)
 }
 
+const deletable = async (files: Files, folder: string, file: string): Promise<boolean> => {
+  const segments = file.split("/")
+  for (const at of segments.keys()) {
+    const prefix = segments.slice(0, at + 1).join("/")
+    if ((await files.kind(`${folder}/${prefix}`)).kind === "symlink") refuse(`${prefix} in your folder is a link, so ${file} is not a file in your folder: Tend deletes nothing`)
+  }
+  const kind = (await files.kind(`${folder}/${file}`)).kind
+  if (kind !== "file" && kind !== "missing") refuse(`${file} in your folder is not a file, so Tend deletes nothing`)
+  return kind === "file"
+}
+
+const deletableOf = async (files: Files, folder: string, gone: readonly string[]): Promise<readonly string[]> => {
+  const found: string[] = []
+  for (const file of gone) if (await deletable(files, folder, file)) found.push(file)
+  return found
+}
+
 const deleted = async (files: Files, folder: string, gone: readonly string[]): Promise<void> => {
   for (const file of gone) await files.remove(`${folder}/${file}`)
   for (const file of gone) await emptied(files, folder, file)
@@ -290,8 +307,9 @@ const updatePress = (ports: PluginPorts, name: string, source: PluginSource, sha
       if (read.shown !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before updating it`)
       sameName(read, line)
       await checked(ports, folder, read, line)
+      const gone = await deletableOf(ports.files, folder, line.files.filter((file) => !read.placed.some((one) => one.file === file)))
       await placedIn(ports.files, folder, read.placed)
-      await deleted(ports.files, folder, line.files.filter((file) => !read.placed.some((one) => one.file === file)))
+      await deleted(ports.files, folder, gone)
       await lockWritten(ports.files, folder, lines.map((one) => (one.name === line.name ? lineOf(read) : one)))
       return done("updated", { name: line.name, version: read.manifest.version })
     })
@@ -311,7 +329,7 @@ const removePress = (ports: PluginPorts, name: string, sha256: string): Promise<
     const lines = await lockOf(ports, folder)
     const line = lineNamed(lines, name)
     if (line.sha256 !== sha256) refuse(`${line.name} was placed again since you looked at it: look at it again before removing it`)
-    await deleted(ports.files, folder, line.files)
+    await deleted(ports.files, folder, await deletableOf(ports.files, folder, line.files))
     await lockWritten(ports.files, folder, lines.filter((one) => one.name !== line.name))
     return done("removed", { name: line.name, files: [...line.files] })
   })
