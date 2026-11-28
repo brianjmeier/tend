@@ -101,7 +101,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
             ))}
         {view !== null && view.empty ? <EmptyState icon="archive">Nothing archived</EmptyState> : null}
         {rows.length === 0 ? null : (
-          <div role="listbox" aria-label="Archived" tabIndex={0} className="outline-none" onKeyDown={(event) => onKey(event, false)}>
+          <div role="listbox" aria-label="Archived" tabIndex={0} className="@container/archive outline-none" onKeyDown={(event) => onKey(event, false)}>
             {rows.map((row) => {
               const isSelected = row.id === selected?.id
               return (
@@ -112,12 +112,12 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
                   aria-selected={isSelected}
                   data-archive-row={row.id}
                   onClick={() => setSelectedId(row.id)}
-                  className={cx("group flex min-h-[54px] items-center gap-3 rounded-press border-b border-line py-2 pl-3 pr-2 hover:bg-hover", isSelected ? "bg-hover" : "", FOCUS_RING)}
+                  className={cx("group flex min-h-[54px] flex-wrap items-center gap-3 rounded-press border-b border-line py-2 pl-3 pr-2 hover:bg-hover", isSelected ? "bg-hover" : "", FOCUS_RING)}
                 >
                   <span className="text-muted">
                     <Icon name="sprout" size={13} />
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink" title={row.id}>
+                  <span className="min-w-[min(10rem,100%)] flex-1 truncate text-row-title font-medium text-ink" title={row.id}>
                     {row.name}
                     {row.why === null ? null : (
                       <span data-archive-why="" title={row.why} className="block truncate text-meta font-normal text-muted">
@@ -136,7 +136,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
                   <span
                     data-archive-actions=""
                     data-shown={isSelected ? "" : undefined}
-                    className={cx("flex items-center gap-1", isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}
+                    className={cx("ml-auto flex flex-wrap items-center gap-1", isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 @max-[560px]/archive:hidden")}
                   >
                     <button type="button" className={pressClass("quiet")} onClick={() => onRead(row.id, row.name)}>
                       <Icon name="read" size={14} />

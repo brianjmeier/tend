@@ -284,7 +284,7 @@ describe("the archive's head", () => {
     const { view } = drawnShipped(`root = Stack("stack", [Archived("${title}")])`, fixture())
     const shown = view.container.querySelector("[data-page-title]")!
     const head = view.container.querySelector("[data-page-header]")!
-    expect([shown.textContent, shown.className.split(" ").includes("truncate"), shown.className.includes("[overflow-wrap:anywhere]"), head.className.split(" ").includes("h-[50px]")]).toEqual([title, false, true, false])
+    expect([shown.textContent, shown.className.split(" ").includes("truncate"), shown.className.split(" ").includes("break-words"), head.className.split(" ").includes("h-[50px]")]).toEqual([title, false, true, false])
   })
 })
 

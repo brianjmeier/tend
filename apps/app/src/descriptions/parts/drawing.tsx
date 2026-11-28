@@ -124,12 +124,12 @@ export function Named({ name, level, children, className }: { readonly name: str
 
 export function PageHead({ title, sub, children }: { readonly title: string; readonly sub: string; readonly children: ReactNode }) {
   return (
-    <div className="relative flex min-h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
-      <div className="min-w-0">
-        <div data-page-title="" className="text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
+    <div className="relative flex min-h-[50px] flex-none flex-wrap items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
+      <div className="max-w-full">
+        <div data-page-title="" className="text-pane-title font-semibold text-ink break-words">
           {title}
         </div>
-        <div className="text-meta text-muted">{sub}</div>
+        <div className="whitespace-nowrap text-meta text-muted">{sub}</div>
       </div>
       <span className="flex-1" />
       {children}
