@@ -1,0 +1,129 @@
+# Questions for Brian from the night of 28 November (each with the lean taken)
+
+## Q1. What stops first run from asking again (AFTER-08, lane night-home)
+- New in this run. Today (0.1.10) "answered" lives in the window, so every new window asks again until a program is added.
+- A new Home already writes its Safety choice ("Lets every call through") when it is started (c92d26117b, on main, deliberate), so "Safety was chosen" cannot mean "first run was answered".
+- (a) Stop writing that choice at start; first run's own write marks it answered. Smallest. Costs: between Start and the answer Settings would read "Reviews each call" with no reviewer set, which is not true in effect.
+- (b) Home keeps one setting "first run was answered", written by first run's last step. One more setting id; nothing else changes.
+- Taken: (b). Evidence: `apps/app/src/use-set-up.ts:31`, `apps/daemon/src/compose.ts:723`, reviewer's verdicts in `night-home-VERDICTS.md`.
+
+## Q2. Two of your toolkits with one id (PLUG-03, lane night-plug)
+- On main today (PLUG-01): both are refused at load.
+- Built first tonight: "the one that was there keeps serving", remembered only inside one run of the daemon, so after a restart both were refused and a toolkit that worked broke by itself; the Mac and a linked machine could disagree.
+- (a) The lock file decides which one serves: same on every start and machine; hand-made copies are still both refused.
+- (b) Both refused at load, always; installing a plugin refuses a clashing id before it writes anything (PLUG-06).
+- (c) Keep the in-run memory: breaks on a restart.
+- Taken: (b). Evidence: `apps/daemon/src/registry/index.ts:167-190`, `apps/daemon/src/loader/index.ts:214`.
+
+## Q3. Where a toolkit says which interface number it was written for (PLUG-02)
+- New in this run.
+- (a) An export in each toolkit file, as first built: optional and untyped, a misspelling claims nothing.
+- (b) Only a plugin says it, once, in its `plugin.json`; the lock line carries it; your own toolkits make no claim.
+- (c) A required field on every toolkit: touches 279 calls and refuses your existing toolkits until edited.
+- Taken: (b), plus a test that fails when the SDK's surface changes without the number going up.
+
+## Q4. Does Keep on a proposed board region mean "lock it now" (AFTER-09, lane night-board)
+- On main today: Keep is a highlight in the page that never reaches the daemon; only "Lock layout" makes a kept region one a Tendy can fill.
+- (a) Leave it: two presses; the refusal now says to press "Lock layout".
+- (b) Keep locks that one proposal at once: a new daemon act; "Lock layout" stays for the rest.
+- Taken: (a). A lead's garden now starts with a canvas, so the two presses are only met when a Tendy proposes a second region.
+
+## Q5. Lead gardens that already have a stored board get no canvas (FRAME-21, lane night-board)
+- A garden's board is stored once it differs from the starter: a layout you locked, or a proposal still waiting. Those gardens keep their board when the starter gains a canvas.
+- (A) Leave them; a Gardener there that tries to draw is told to propose a canvas and that you press "Lock layout".
+- (B) A one-time migration adds the canvas to stored lead boards where its space is free: about 15 lines and a test; it changes layouts you locked.
+- (C) A stored board with no proposals falls back to the starter: loses layouts locked on purpose.
+- Taken: (A). Evidence: `apps/daemon/src/boards/index.ts:165`, `packages/tend/src/press.ts:125`. On your installed app "Devbox check" already has a canvas you locked.
+
+## Q6. The program, model and effort press in the composer: one line where there is room? (FRAME-18, lane night-talk)
+- On main the press is capped at 320 px wide and cut its words with an ellipsis. Tonight the words wrap instead.
+- (a) Drop the cap: one line wherever the row has room, two only when it has none; the composer's foot gets wider.
+- (b) Keep the compact press: it wraps at 320 px even in a wide panel.
+- Taken: (a).
+
+## Q7. Many asks above the conversation in the narrow talk panel (FRAME-19, lane night-talk)
+- New finding: three ask cards in a 600 px tall window squeezed the conversation to nothing.
+- (a) What sits above the conversation takes at most half the panel and scrolls in its own box.
+- (b) The conversation keeps a minimum height and the whole column scrolls.
+- Taken: (a): the composer stays whole and in place.
+
+## Q8. Should a page a Tendy drew cross to the phone? (AFTER-10, lane night-phone)
+- On 0.1.10 the phone showed a red "This is done on the Mac." where a page belongs. Tonight the place is empty and says nothing.
+- (i) Keep pages withheld from the phone, as now.
+- (ii) Let them cross: `boards.page` joins what a phone may call (`packages/protocol/src/phone.ts:39`; the door and the wire follow). A words page has no script. A scripted page runs with scripts allowed and no network by its policy, but WebRTC escapes that policy and the page inherits the phone page's own policy, so it needs a check in the phone's real web view; its `tend.tell` would be refused unless that call crosses too.
+- (iii) Only words pages cross (no script): the safe half of (ii).
+- Taken: (i) for tonight. My lean for a ticket: (iii) first.
+
+## Q9. A phone foot whose Actions sheet would hold one press (FRAME-16, lane night-phone)
+- Taken: a lone press sits in the foot in place; two or more go behind Actions.
+
+## Q10. A garden that kept its own Safety rules in the older shape (SAFE-02, lane night-settings)
+- On main a garden's own rules object replaces Home's for that garden. SAFE-02 makes Home's rules always apply and a garden's rows add to them.
+- Stacking an old garden object on Home's can loosen it: Home allows `git *`, the garden's object holds only `ls`; `git push` went to the reviewer before and would be allowed.
+- (a) Stack at once. (b) An old garden object keeps replacing Home's until you save that garden's rules again; then it is rows and adds.
+- Taken: (b). Nothing you saved judges more loosely than before.
+
+## Q11. How your existing rules show in Settings (SAFE-02, AFTER-06)
+- First built tonight: the old object as one row titled by its JSON, not editable. Worse than the JSON box on 0.1.10.
+- (a) That row. (b) The old object shows as the rows it means and the first save writes rows (the declared read AFTER-06 asked about). (c) A plain-words row "Rules kept in the older shape", still not editable.
+- Taken: (b).
+
+## Q12. Two machines on different builds (AFTER-07)
+- First built tonight: the link's answer gained a field, so an older and a newer machine would hang each other's calls with the link still showing "up": about two minutes at every install, and for good with a machine updated later.
+- (a) Every machine must run the same build, with words when they differ. (b) The wire stays as it is.
+- Taken: (b).
+
+## Q13. A pane too narrow for its tabs and its presses (FRAME-15, lane night-waits)
+- On 0.1.10 the presses wrap onto a row above the tabs. My first lean (the tabs scroll, one row) failed when built: the three presses alone need about 400 px, so the whole strip scrolled and "Close pane" was hidden.
+- (a) The presses drop to a row below the tabs: nothing cut, the strip is taller. (b) The presses fold into one "Pane" menu press: one row, a new menu. (c) Sideways scroll: one row, Close pane hidden.
+- Taken: (a).
+
+## Q14. Does a Databases row that failed count on the Details press? (FRAME-20)
+- Counted now: a database waiting for room, and a listener's last failure. Taken: a failed row does not count.
+
+## Q15. "First run" shows as a row on the settings pages (AFTER-08)
+- The setting that remembers first run is an ordinary setting, so Settings lists it with a select ("Asks…" / "Answered"). It doubles as a way to run first run again. Keeping it off the page needs a new kind of setting. Taken: left as a row.
+
+## Q16. The first save of a garden's older Safety rules changes what goes through (SAFE-02)
+- A garden still on the older rules object replaces Home's. The first save turns it into rows that add to Home's, so a call Home allows and the garden did not list stops going to the reviewer.
+- (a) Keep that (it is SAFE-02's end state: Home's rules always apply) and say exactly what the save does before it happens, in Settings and in an agent's write answer. (b) A saved garden can keep replacing Home's: a second mode to carry for good.
+- Taken: (a).
+
+## Q17. Which writes wait for the other machine's listing (AFTER-07)
+- First built: every write that crosses machines (17 kinds: say, mail, comments, ask answers…) waited up to 10 s for the listing to catch up.
+- Taken: only a settings write waits, as the ticket asks; the rest answer as on 0.1.10.
+
+## Q18. Who may keep a held database from the idle take-back (SAFE-05)
+- First built: any Builder could keep any database in its garden tree; one in Home's garden, every database on the machine.
+- Taken: an agent keeps and stops keeping only its own; your press on a row does it for any. The Fixer gets the tool too, so a Builder turned Fixer can undo its own.
+
+## Q19. Safety's trouble in Health: per machine or per garden, and what clears it (SAFE-01)
+- First built: one trouble per machine, cleared by any judged check, so one garden's good check cleared another garden's outage that was still real; turning Safety off left it showing until a restart.
+- Taken: per garden, cleared by a judged check in that garden or by turning Safety off there.
+
+## Q20. Do kept databases count toward the most running at once (SAFE-05)
+- Taken: yes, they run. A row waiting for room says how many of the running ones are kept.
+
+## Q21. What an agent is told after it draws (BNC-08)
+- First built: "The person sees this region on the board now…", false when nobody has the board open.
+- (A) leave, (B) "This is drawn on the person's board: do not describe what it shows in your reply.", (C) say it only when a window has the board open (needs that fact from the link).
+- Taken: (B).
+
+## Q22. What the install sheet may promise about clashing ids (PLUG-06)
+- First built: "none of your toolkits or roles has one of them", checked only against the ids the plugin's `plugin.json` lists. A plugin whose code defines another id would turn off your own toolkit of that id at the next load.
+- Knowing what code defines means loading it, and no fetched code runs before your press.
+- (a) Drop the promise. (b) Say what the manifest claims; after the press, check what the placed code really defines and undo the install, in words, if it brings an unlisted id or one you already have.
+- Taken: (b).
+
+## Q23. What Remove names before it deletes (PLUG-07)
+- First built: only gardens whose "toolkits each role carries" setting names the plugin. A role of yours that carries it in its own tools would be refused after the removal.
+- Taken: Remove names the roles whose own tools carry it, the gardens' settings that do, and the Tendies running today on a role the plugin brings.
+
+## Q24. Which git addresses a plugin may come from (PLUG-06)
+- Taken: https and ssh only. Other transports (an address like `x::…` runs a helper program found on your PATH) are refused in words.
+
+## Q25. Does what a Tendy runs on cross between machines (UPK-498)
+- What it is about: new this night. A toolkit's roster now says each Tendy's program, model and effort. First built, the field also rode in the listing the two machines exchange.
+- How it works today: a daemon on main refuses a listing line with a field it does not know, so a Mac on the new build beside a devbox on the old one shows stale Tendies until both match (about 2 minutes where the Mac places the build, longer on a machine that only logs the difference). The four fields added before (troubles, components, holds, readings) went in the same way.
+- Options: (a) ship the field across and accept the stale stretch at each update; (b) keep it off the link, so a toolkit sees program and model only for Tendies on its own machine; (c) first land "listing lines drop fields they do not know" on main, then add the field one install later, which makes every later field readable by an older machine and gives up exact checking of those lines.
+- Taken: (b), with (c) written as a ticket. Same lean as Q12.

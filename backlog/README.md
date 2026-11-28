@@ -27,7 +27,7 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 
 ## Parked until the first install is tested — 27 November 2026
 
-The order these are built in from 28 November, with what waits for Brian and what is left out: [night-2026-11-28.md](night-2026-11-28.md) (FD-R48 to FD-R53).
+The order these are built in from 28 November, with what waits for Brian and what is left out: [night-2026-11-28.md](night-2026-11-28.md) (FD-R48 to FD-R61); the questions for him, each with the lean taken: [night-2026-11-28-questions.md](night-2026-11-28-questions.md).
 
 Brian asked for the bare minimum so testing can start (FD-R38 to FD-R40 in [decisions-2026-11-23.md](decisions-2026-11-23.md)). Only the frame's top and foot fix and PLUG-01 stayed in front of the install. Everything below was planned or picked that day and is parked, not dropped; why and what gates it: [after-first-install/spec.md](after-first-install/spec.md).
 
