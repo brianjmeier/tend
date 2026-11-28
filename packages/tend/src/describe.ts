@@ -29,7 +29,7 @@ export const describedFrom = (merged: Merged & { readonly kind: "described" }): 
 export const describedAnswer = (merged: Merged): Answer =>
   merged.kind === "described"
     ? doneAll({ statements: [...merged.statements], dropped: [...merged.dropped] })
-    : refused("invalid", `the description was refused, so nothing was kept and your garden still shows what it did: ${merged.reasons.join("; ")}`)
+    : refused("invalid", `The description was refused, so nothing was kept and your garden still shows what it did: ${merged.reasons.join("; ")}.`)
 
 const quoted = (words: string): string => JSON.stringify(words)
 

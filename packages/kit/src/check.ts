@@ -21,9 +21,13 @@ const LITERAL = "a description is literal"
 
 const START = "a description starts with root = Stack(...)"
 
-const TENDS = "belongs to Tend's own screens, so a garden's description cannot name it and it is left out"
+const TENDS_UNNAMED = "belongs to Tend's own screens, so a garden's description cannot name it"
+
+const TENDS = `${TENDS_UNNAMED} and it is left out`
 
 const tendsOwn = (problem: Problem): Problem => (problem.about === "part" && TENDS_OWN.some((part) => part.name === problem.part) ? { ...problem, message: TENDS } : problem)
+
+export const refusedAtWrite = (problem: Problem): Problem => (problem.message === TENDS ? { ...problem, message: TENDS_UNNAMED } : problem)
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null
 

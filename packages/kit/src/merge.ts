@@ -2,7 +2,8 @@ import type { Merged } from "../../tend/src/describe"
 import { KIT_LANGUAGE } from "./kit"
 import { mergedText, statementsIn } from "./language"
 import { placedDeepIn } from "./presses"
-import { said } from "./said"
+import { problemsIn, refusedAtWrite } from "./check"
+import { problemWords } from "./said"
 import { KIT_VERSION } from "./version"
 
 export const DESCRIPTION_CHARS = 131_072
@@ -19,7 +20,7 @@ const pagedTwiceIn = (text: string): readonly string[] => {
 
 const refusedFor = (text: string): readonly string[] => {
   if (text.length > DESCRIPTION_CHARS) return [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: ${FEWER}`]
-  const problems = said(text)
+  const problems = problemsIn(text).map(refusedAtWrite).map(problemWords)
   return problems.length > 0 ? problems : pagedTwiceIn(text)
 }
 
