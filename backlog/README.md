@@ -21,7 +21,7 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 | [BNC-06 — A question past its time tells you again, once](board-not-chat/issues/06-a-question-past-its-time-tells-you-again.md) | task | in-review |
 | [BNC-07 — A Tendy says where it stands in one line that replaces the last](board-not-chat/issues/07-a-tendy-says-where-it-stands.md) | task | in-review |
 | [BNC-08 — A drawing says who drew it and how long ago, and tells its agent it is shown](board-not-chat/issues/08-a-drawing-says-it-is-shown-and-how-old.md) | task | in-review |
-| [BNC-09 — The Builder, the Fixer and the Gardener ask once and keep their standing](board-not-chat/issues/09-the-roles-that-report-ask-once-and-keep-their-standing.md) | task | ready-for-human |
+| [BNC-09 — The Builder, the Fixer and the Gardener ask once and keep their standing](board-not-chat/issues/09-the-roles-that-report-ask-once-and-keep-their-standing.md) | task | in-review |
 | [BNC-10 — "Say…" on a Tendy's line sends your typed line without opening its transcript](board-not-chat/issues/10-say-on-a-tendys-line-sends-your-typed-line.md) | task | in-review |
 | [BNC-11 — The finish line: 45 minutes away, every question answered from the board](board-not-chat/issues/11-the-finish-line.md) | task | ready-for-human |
 
@@ -113,6 +113,7 @@ What follows the install.
 | [AFTER-15 — The phone's Settings choices have room for a thumb](after-first-install/issues/15-the-phones-settings-choices-have-room-for-a-thumb.md) | bug | todo |
 | [AFTER-16 — Settings reopens on the tab you left](after-first-install/issues/16-settings-reopens-on-the-tab-you-left.md) | improvement | todo |
 | [AFTER-17 — Every refused setting names the setting by its title](after-first-install/issues/17-every-refused-setting-names-the-setting-by-its-title.md) | bug | todo |
+| [AFTER-18 — A "Say…" field keeps its words when its card changes column](after-first-install/issues/18-a-say-field-keeps-its-words-when-its-card-changes-column.md) | bug | todo |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
