@@ -105,7 +105,9 @@ const standingOn = (data: Data, tendies: readonly string[], line: string): Data 
 
 const WHOLE_STANDING = "Staking the tomatoes in the long bed, two rows left before the first frost comes"
 
-test("a Tendy that said where it stands shows that line with its age on its card on Home, in Home's rows and on its lead's board, and one with no standing shows its last words", () => {
+const LONG_LAST_MESSAGE = ["Slice 4 is done. Here is what changed:", "", ...Array.from({ length: 24 }, (_, at) => `- **Bed ${at + 1}** was watered and staked.`), "```ts", "const beds = rows.map((row) => row.bed)", "```"].join("\n")
+
+test("a Tendy that said where it stands shows that line with its age on its card on Home, in Home's rows and on its lead's board", () => {
   const data = standingOn(fixture(), ["t-moss", "t-dusk-otter"], "Walking the beds before the frost")
   const said = "Walking the beds before the frost · 3m ago"
   const tagOf = (text: string, inside: () => HTMLElement): string => {
@@ -119,8 +121,13 @@ test("a Tendy that said where it stands shows that line with its age on its card
     tagOf(said, () => drawnOn('root = Stack("stack", [Plots("Growing here", "rows")])').getAllByRole("article")[0]!),
     tagOf(said, () => drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', data, TendyId.spelled("t-moss")).view.container.querySelector('[data-column="idle"] article') as HTMLElement),
   ]).toEqual(["P", "P", "P"])
-  const lastWords = within(drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture()).view.getByRole("article"))
-  expect(lastWords.getByText("Slice 3 is up; the rounding cap waits on you.")).toBeTruthy()
+})
+
+test("a Tendy with no standing shows its state words on its card and none of its last message, however long", () => {
+  const data: Data = { ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === "t-moss" ? { ...tendy, line: LONG_LAST_MESSAGE } : tendy)) }
+  const card = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.getByRole("article")
+  const text = card.textContent ?? ""
+  expect([within(card).getByText("Working · 3h · Home's machine").tagName, text.includes("Slice 4 is done"), text.includes("Bed 1"), text.includes("const beds")]).toEqual(["P", false, false, false])
 })
 
 test("an 80-character standing with its age is whole on a card, wrapping at any width rather than cut", () => {
