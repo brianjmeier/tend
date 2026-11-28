@@ -1,18 +1,15 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 
+import type { SayId } from "../../../../packages/protocol/src/index"
 import type { Place } from "../shell/tabs"
 import { broughtBack, keepSends, keptSendsIn, type Change, type Sends } from "./outgoing"
 
 export const useKeptSends = (place: Place, sends: Sends, change: (change: Change) => void): void => {
-  const [back] = useState(() => keptSendsIn(place).filter((one) => !sends.some((send) => send.id === one.id)))
-  const whole = useRef(back.length === 0)
+  const mine = useRef<ReadonlySet<SayId> | null>(null)
 
   useEffect(() => {
+    const back = mine.current === null ? keptSendsIn(place) : []
     if (back.length > 0) change(broughtBack(back))
-  }, [])
-
-  useEffect(() => {
-    whole.current ||= back.every((one) => sends.some((send) => send.id === one.id))
-    if (whole.current) keepSends(place, sends)
+    mine.current = keepSends(place, mine.current ?? new Set(), sends)
   }, [sends])
 }

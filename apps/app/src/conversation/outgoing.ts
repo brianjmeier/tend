@@ -113,9 +113,14 @@ const keptOf = ({ id, words, goes, slots, travel }: Send): readonly Kept[] => {
   return [{ id, words, goes, files: attachedFiles(slots), why: travel.kind === "failed" ? travel.why : CLOSED_BEFORE_ANSWER }]
 }
 
-export const keepSends = (place: Place, sends: Sends): void => writeKept(place, sends.flatMap(keptOf))
+const keptIn = (place: Place): readonly Kept[] => decodedOr(keptSends, readKept(place), [])
 
-export const keptSendsIn = (place: Place): Sends =>
-  decodedOr(keptSends, readKept(place), []).map(({ id, words, goes, files, why }) => ({ id, words, goes, slots: keptSlots(files), travel: { kind: "failed", why } }))
+export const keepSends = (place: Place, mine: ReadonlySet<SayId>, sends: Sends): ReadonlySet<SayId> => {
+  const held = new Set([...mine, ...sends.map((send) => send.id)])
+  writeKept(place, [...keptIn(place).filter((one) => !held.has(one.id)), ...sends.flatMap(keptOf)])
+  return held
+}
+
+export const keptSendsIn = (place: Place): Sends => keptIn(place).map(({ id, words, goes, files, why }) => ({ id, words, goes, slots: keptSlots(files), travel: { kind: "failed", why } }))
 
 export const broughtBack = (back: Sends): Change => (sends) => [...back.filter((one) => !sends.some((send) => send.id === one.id)), ...sends]
