@@ -177,6 +177,45 @@
   .pbar .two { white-space: nowrap; display: flex; flex-direction: column; line-height: 1.3; }
   .pbar .grow { flex: 1; }
 
+  /* A ter: the bubble is the composer */
+  .tq { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+  .tnote { min-height: 0; margin: 0 0 14px; }
+  .sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .sizes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sizes.phones { grid-template-columns: repeat(3, minmax(0, 390px)); }
+  .sizes h4 { font-size: 12px; font-weight: 600; color: var(--faint); margin: 0 0 6px; }
+  @media (max-width: 900px) { .sizes, .sizes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sizes.phones { grid-template-columns: repeat(2, minmax(0, 390px)); } }
+  @media (max-width: 600px) { .sizes, .sizes.two, .sizes.phones { grid-template-columns: minmax(0, 1fr); } }
+  .tcol { position: absolute; top: 12px; bottom: 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; z-index: 2; pointer-events: none; }
+  .tcol.r { align-items: flex-end; }
+  .tcol.l { align-items: flex-start; }
+  .tcol > .float { position: relative; pointer-events: auto; }
+  .tcol .tbtn { position: relative; pointer-events: auto; }
+  .tb { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
+  .tb::after { content: ""; position: absolute; bottom: -7px; width: 12px; height: 12px; background: var(--float); border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); transform: rotate(45deg); }
+  .tb.r::after { right: var(--tail); }
+  .tb.l::after { left: var(--tail); }
+  .tb .talkhead, .tpanel .talkhead { padding-bottom: 6px; min-height: 30px; }
+  .tb .turns, .tpanel .turns { justify-content: flex-end; padding: 2px 0 0; }
+  .tpanel { z-index: 2; }
+  .tfield { border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; background: var(--card); color: var(--muted); line-height: 1.45; min-height: 38px; }
+  .tfield.typed { color: var(--ink); }
+  .caret { display: inline-block; width: 1.5px; height: 15px; background: var(--ink); vertical-align: -3px; margin-left: 1px; }
+  .trow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .trow .grow { flex: 1; }
+  .grip { position: absolute; background: var(--line-strong); border-radius: 2px; }
+  .grip.gtop { top: 3px; left: 50%; width: 28px; height: 3px; margin-left: -14px; }
+  .grip.gside { top: 50%; width: 3px; height: 28px; margin-top: -14px; }
+  .grip.gside.l { left: 3px; }
+  .grip.gside.r { right: 3px; }
+  .gcorner { position: absolute; top: 2px; width: 9px; height: 9px; color: var(--line-strong); display: block; }
+  .gcorner.l { left: 2px; }
+  .gcorner.r { right: 2px; transform: scaleX(-1); }
+  .dragto { position: absolute; top: -1px; bottom: -1px; border: 1.5px solid color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 12px; pointer-events: none; }
+  .cursor { position: absolute; width: 22px; height: 22px; z-index: 4; }
+  .cursor.flip { transform: scaleX(-1); }
+  .mirror svg { transform: scaleX(-1); }
+
   .mini { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; height: 300px; background: var(--paper); }
   .mini .side { width: 200px; }
   .mini .canvas { flex: 1; }
@@ -220,6 +259,16 @@ const G = {
   window: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 10.5h12"/></svg>',
   thinbar: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 11h12"/><path d="M5 3v8"/></svg>',
   strip: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12"/></svg>',
+  grow: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg>',
+  shrink: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 2.5L9.5 6.5M9.5 3v3.5H13M2.5 13.5l4-4M3 9.5h3.5V13"/></svg>',
+  foldto: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l7.5 7.5M12 6v6H6"/></svg>',
+  cornerR: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><circle cx="11" cy="10.5" r="1.6" fill="currentColor"/></svg>',
+  cornerL: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><circle cx="5" cy="10.5" r="1.6" fill="currentColor"/></svg>',
+  gripc: '<svg viewBox="0 0 9 9" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M1 8L8 1M1 4.5L4.5 1"/></svg>',
+};
+const CURSOR = {
+  corner: '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M3 3h7l-2.6 2.6 9.9 9.9 2.6-2.6v7h-7l2.6-2.6-9.9-9.9L3 10z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+  side: '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M2 11l5-5v3h8V6l5 5-5 5v-3H7v3z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>',
 };
 const press = (glyph, word, o = {}) => `<span class="press ${o.cls || ""}"${o.title ? ` title="${o.title}"` : ""}>${G[glyph]}${word ? `<span>${word}</span>` : ""}${o.key ? `<span class="key">${o.key}</span>` : ""}</span>`;
 const tendy = (size = "") => `<span class="tendy ${size}"></span>`;
@@ -309,6 +358,7 @@ const overlay = (g, opt, o) => {
   }
   const bis = opt === "A1" || opt === "A2";
   if (bis) out += abis(g, opt, { ...o, narrow, left: 16, bottom: 14 });
+  if (opt === "Ater") out += terCol(g, o.ter);
   if (o.talkOpen) {
     let head = "";
     if (bis) head = opt === "A1" && o.bubble ? `<span class="grow"></span>${foldPress}` : `${standing(g)}<span class="grow"></span>${foldPress}`;
@@ -432,10 +482,182 @@ const bisStage = () => {
   return box;
 };
 
+/* A ter: the Tendy's bubble is the composer, and the conversation takes sizes */
+const TALK = (g) => [
+  ["t", "4:02 PM", true], ["mine", "Look at the north beds before the orchard."], ["t", "4:03 PM"], ["tool", "read", "north-beds.md"],
+  ["say", "The north beds are with Speedwell, and the soil test came back fine."],
+  ["t", "4:10 PM", true], ["mine", "Then plan the spring planting for the orchard rows."], ["t", "4:11 PM"],
+  ["say", "Shiso has the rows. I will look over the plan before it comes to you."],
+  ["t", "4:20 PM", true], ["mine", "Tend the orchard rows and plan the spring planting."], ["t", "4:21 PM"], ["tool", "read", "beds.md"],
+  ["say", g.working ? "Shiso is building the planting plan. I am checking the build before I give you the rows." : "The north beds are with Speedwell. Nothing waits on you here."],
+];
+const TALK_ITEM = {
+  t: (a, mine) => `<span class="t"${mine ? ' style="align-self:flex-end"' : ""}>${a}</span>`,
+  mine: (a) => `<div class="mine">${a}</div>`,
+  tool: (a, b) => `<div class="tool">› ${G.pencil} ${a} <code>${b}</code></div>`,
+  say: (a) => `<div>${a}</div>`,
+};
+const talk = (g, last) => `<div class="turns">${TALK(g).slice(last ? -5 : 0).map(([k, a, b]) => TALK_ITEM[k](a, b)).join("")}</div>`;
+const TYPED = "Plant the tomatoes in the east bed after the last frost, and keep the north beds for Speedwell.";
+
+const grips = (free, phone, beside) => {
+  if (phone) return `<span class="grip gtop" title="Drag to resize"></span>`;
+  if (beside) return `<span class="grip gside ${free}" title="Drag to resize"></span>`;
+  return `<span class="grip gtop" title="Drag to resize"></span><span class="grip gside ${free}" title="Drag to resize"></span><span class="gcorner ${free}" title="Drag to resize">${G.gripc}</span>`;
+};
+const dragTo = (k, target, beside) => {
+  const anchor = k.side === "r" ? "right" : "left";
+  const cur = beside
+    ? `<span class="cursor" style="top:calc(50% - 11px);${anchor}:${target - 12}px">${CURSOR.side}</span>`
+    : `<span class="cursor ${k.side === "l" ? "flip" : ""}" style="top:-11px;${anchor}:${target - 12}px">${CURSOR.corner}</span>`;
+  return `<span class="dragto" style="${anchor}:-1px;width:${target}px"></span>${cur}`;
+};
+
+const ONE_SIZE = {
+  2: (w) => ({ w: 400, fill: false, talk: "none" }),
+  3: (w) => ({ w: 400, fill: false, talk: "last" }),
+  4: (w) => ({ w: Math.max(400, Math.round(w / 3)), fill: true, talk: "all" }),
+  5: (w) => ({ w: Math.round(w * 2 / 3), fill: true, talk: "all" }),
+  6: (w) => ({ w, fill: true, talk: "all" }),
+};
+const PHONE_SIZE = {
+  2: (w) => ({ w, fill: false, talk: "none" }),
+  half: (w) => ({ w, fill: false, half: true, talk: "all" }),
+  6: (w) => ({ w, fill: true, talk: "all" }),
+};
+
+const terBubble = (g, c, k) => {
+  const name = g.tendyName || g.name;
+  const one = c.way === "one";
+  const sz = one ? (c.phone ? PHONE_SIZE : ONE_SIZE)[c.size](k.wrapW) : { w: c.phone ? k.wrapW : 400, fill: false, talk: "none" };
+  const step = c.size === 6
+    ? press("shrink", "", { cls: "ghost icon sm", title: "Make it smaller" })
+    : press("grow", "", { cls: "ghost icon sm", title: "Make it bigger" });
+  const showWords = !one && !k.panelOpen ? press("list", "", { cls: "ghost icon sm", title: "Show what was said" }) : "";
+  const fold = press("foldto", "", { cls: `ghost icon sm ${k.side === "l" ? "mirror" : ""}`, title: `Fold it back to ${name}` });
+  const head = `<div class="talkhead">${standing(g)}<span class="grow"></span>${one ? step : showWords}${fold}</div>`;
+  const words = sz.talk === "none" ? "" : talk(g, sz.talk === "last");
+  const field = c.typed ? `<div class="tfield typed">${TYPED}<span class="caret"></span></div>` : `<div class="tfield">Say something to ${name}</div>`;
+  const comp = `${field}<div class="trow">${press("clip", "", { cls: "ghost icon sm", title: "Attach a file" })}${press("down", "pi · haiku", { cls: "ghost sm", title: "Program and model" })}<span class="grow"></span>${press("send", "Send", { cls: "sm" })}</div><div class="trow">${actions(g, { sm: true, keys: !c.phone })}</div>`;
+  const size = `width:${sz.w}px;${sz.fill ? "flex:1 1 0;min-height:0" : "flex:none"}${sz.half ? ";height:50%" : ""}`;
+  const drag = one && c.drag ? dragTo(k, Math.round(k.wrapW * 2 / 3), false) : "";
+  return `<div class="float tb ${k.side}" style="${size};--tail:${k.px / 2 - 6}px">${head}${words}${comp}${grips(k.free, c.phone, false)}${drag}</div>`;
+};
+
+const terPanel = (g, c, k) => {
+  const read = c.phone ? k.wrapW : Math.max(400, Math.round(k.wrapW / 3));
+  const whole = c.words === "whole";
+  const step = whole
+    ? press("shrink", "", { cls: "ghost icon sm", title: "Make it smaller" })
+    : press("grow", "", { cls: "ghost icon sm", title: "Make it bigger" });
+  const away = press("down", "", { cls: "ghost icon sm", title: "Put what was said away" });
+  const placeBeside = `position:absolute;right:16px;top:12px;bottom:14px;width:${read}px`;
+  const placePhone = c.words === "half" ? "width:100%;height:45%;flex:none" : "width:100%;flex:1 1 0;min-height:0";
+  const placeStacked = `width:${read}px;flex:1 1 0;min-height:0`;
+  const place = k.beside ? placeBeside : (c.phone ? placePhone : placeStacked);
+  const drag = c.drag ? dragTo(k.beside ? { side: "r" } : k, Math.round(k.wrapW * 2 / 3), k.beside) : "";
+  return `<div class="float talkf tpanel" style="${place}"><div class="talkhead"><span class="grow"></span>${step}${away}</div>${talk(g, false)}${grips(k.beside ? "l" : k.free, c.phone, k.beside)}${drag}</div>`;
+};
+
+const terCol = (g, c) => {
+  const name = g.tendyName || g.name;
+  const sideK = c.corner === "right" ? "r" : "l";
+  const k = {
+    side: sideK, free: sideK === "r" ? "l" : "r", px: c.phone ? 40 : 50,
+    wrapW: c.phone ? c.paneW - 24 : c.paneW - 32,
+    beside: c.way === "apart" && c.corner === "left" && c.paneW >= 900,
+  };
+  const open = c.size !== 1;
+  k.panelOpen = c.way === "apart" && open && c.words !== "none";
+  const panel = k.panelOpen ? terPanel(g, c, k) : "";
+  const bubble = open ? terBubble(g, c, k) : "";
+  const dot = g.kid && g.kid.waits ? `<span class="wdot"></span>` : "";
+  const btn = `<span class="tbtn ${open ? "on" : ""}" title="${open ? `Fold ${name}'s bubble` : `Open ${name}'s bubble`}">${tendy(`${c.phone ? "lg" : "xl"}${g.working ? " works" : ""}`)}${dot}</span>`;
+  const edges = c.phone ? "left:12px;right:12px;bottom:12px" : "left:16px;right:16px";
+  return `<div class="tcol ${sideK}" style="${edges}">${k.beside ? "" : panel}${bubble}${btn}</div>${k.beside ? panel : ""}`;
+};
+
+const terWide = (c) => `<div class="win" style="width:${W}px;height:${H}px">${side("redwood")}<div class="main"><div class="panes">${pane(REDWOOD, "Ater", { width: 1180, talkOpen: false, focus: false, tabs: ["Redwood", "Settings", "Home"], ter: { ...c, paneW: 1180 } })}</div></div></div>`;
+const terTwo = (c) => {
+  const left = { ...c, size: c.way === "one" ? 4 : 2, words: "read", paneW: 590 };
+  const right = { ...c, size: 1, words: "none", paneW: 590 };
+  return `<div class="win" style="width:${W}px;height:${H}px">${side("redwood")}<div class="main"><div class="panes">${pane(REDWOOD, "Ater", { width: 590, talkOpen: false, focus: true, tabs: ["Redwood"], ter: left })}${pane(MEADOW, "Ater", { width: 590, talkOpen: false, tabs: ["Meadowsweet of the Long North Spring Beds"], ter: right })}</div></div></div>`;
+};
+const terPhone = (c) => `<div class="phone"><div class="ptop"><span>${G.split} Gardens</span><span>${G.search} Jump</span></div><div class="ppane">${phoneStrip(REDWOOD, "Ater")}<div class="canvas dots">${workingHere(REDWOOD, 12, 10)}${terCol(REDWOOD, { ...c, phone: true, paneW: 388 })}</div></div></div>`;
+const terHome = (c) => `<div class="win" style="width:${W}px;height:${H}px">${side("home")}<div class="main"><div class="pane" style="flex:1">${tabs(["Home", "Redwood"])}
+    <div class="strip">${G.home}<b>Home</b><span class="meta">Tendy</span><span class="chip"><span class="dot"></span>Gardener</span><span class="meta">on Home's machine</span><span class="grow"></span><span class="meta">Automations off</span>${press("gear", "Open settings", { cls: "ghost" })}${press("folder", "No repository")}${press("terminal", "", { cls: "ghost icon", title: "Open terminal" })}${press("more", "", { cls: "ghost icon", title: "More" })}</div>
+    <div class="column"><div style="font-weight:600;margin:4px 0 10px">Growing here</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">${gardenCard("Redwood", "Checking the build · 3m · Home's machine")}${gardenCard("Meadowsweet of the Long North Spring Beds", "Idle · 1m · Home's machine")}${gardenCard("Yarrow", "Idle · 1m · Home's machine")}</div>
+      <div style="font-weight:600;margin:20px 0 2px">Databases <span class="meta">0</span></div><div class="meta">Nothing is listed here yet.</div>
+      <div style="font-weight:600;margin:14px 0 2px">Safety <span class="meta">0</span></div><div class="meta">Nothing is listed here yet.</div>
+      ${terCol(HOME, { ...c, paneW: 1180 })}</div></div></div></div>`;
+
+const cell = (title, html, w, h) => `<div><h4>${title}</h4>${fit(html, w, h)}</div>`;
+const TER_ROWS = {
+  one: [
+    ["At rest", { size: 1 }], ["The composer alone", { size: 2 }], ["With the last exchange", { size: 3, typed: true }],
+    ["Reading size", { size: 4 }], ["Wide and tall", { size: 5 }], ["The whole pane", { size: 6 }],
+  ],
+  apart: [
+    ["At rest", { size: 1, words: "none" }], ["The composer alone", { size: 2, words: "none" }],
+    ["The composer, and what was said beside it", { size: 2, words: "read" }], ["What was said, dragged wider", { size: 2, words: "read", drag: true }],
+  ],
+};
+const TER_PHONES = {
+  one: [["The composer alone", { size: 2 }], ["Half the screen", { size: "half" }], ["The whole screen", { size: 6 }]],
+  apart: [["The composer alone", { size: 2, words: "none" }], ["What was said, half the screen", { size: 2, words: "half" }], ["What was said, the whole screen", { size: 2, words: "whole" }]],
+};
+const aterViews = (s) => {
+  const base = { way: s.way, corner: s.corner, drag: false, typed: false };
+  const rows = TER_ROWS[s.way].map(([t, c]) => cell(t, terWide({ ...base, words: "none", ...c }), W, H)).join("");
+  const dragView = s.way === "one" ? `<div class="view"><h3>Dragging it from reading size to wide and tall</h3>${fit(terWide({ ...base, size: 4, drag: true }), W, H)}</div>` : "";
+  const phones = TER_PHONES[s.way].map(([t, c]) => cell(t, terPhone({ ...base, words: "none", ...c }), 390, 800)).join("");
+  const homeOpen = s.way === "one" ? { size: 4 } : { size: 2, words: "read" };
+  return `<div class="views">
+  <div class="view"><h3>Its sizes</h3><div class="sizes ${s.way === "apart" ? "two" : ""}">${rows}</div></div>
+  ${dragView}
+  <div class="view"><h3>Two panes, the left one in focus</h3>${fit(terTwo(base), W, H)}</div>
+  <div class="view"><h3>Phone</h3><div class="sizes phones">${phones}</div></div>
+  ${pairOf("Home", terHome({ ...base, size: 1, words: "none" }), terHome({ ...base, words: "none", ...homeOpen }), W, H)}
+</div>`;
+};
+const TER_TOGGLES = [
+  { k: "way", title: "Where the words that were said go", items: [
+    { id: "one", glyph: "say", name: "One bubble", note: "Solves having two things to look at, since everything said to and by the Tendy lives in the one bubble that comes out of it and its size is the conversation's size; costs the board under it, because reading more always means a bigger bubble over the canvas from the Tendy's corner." },
+    { id: "apart", glyph: "split", name: "Composer at the Tendy, the words beside the board", note: "Solves keeping the composer small at the Tendy while what was said is sized on its own or put away; costs a second thing over the canvas, so the eye goes between the panel and the bubble to follow a reply." },
+  ] },
+  { k: "corner", title: "Which corner the Tendy stands in", items: [
+    { id: "right", glyph: "cornerR", name: "Bottom-right", note: "Solves keeping the conversation over the canvas's right edge, as ruled on 28 November, with the regions at the left left clear; costs moving the Tendy from where A and A bis stood it, and a wide bubble covers the regions on the right first." },
+    { id: "left", glyph: "cornerL", name: "Bottom-left", note: "Solves keeping the Tendy where A bis stood it, under the regions it started; costs the conversation growing from the left over Working here, against the 28 November ruling that it stays at the right edge." },
+  ] },
+];
+const aterStage = () => {
+  const box = document.createElement("div");
+  const state = { way: "one", corner: "right" };
+  box.innerHTML = `${TER_TOGGLES.map(t => `<h4 class="tq">${t.title}</h4><div class="switch" role="group" aria-label="${t.title}" data-k="${t.k}"></div><p class="option-note tnote" data-k="${t.k}"></p>`).join("")}<div class="terviews"></div>`;
+  const views = box.querySelector(".terviews");
+  const render = () => { views.innerHTML = aterViews(state); scaleAll(); };
+  TER_TOGGLES.forEach(t => {
+    const sw = box.querySelector(`.switch[data-k="${t.k}"]`), nt = box.querySelector(`.option-note[data-k="${t.k}"]`);
+    t.items.forEach(item => {
+      const b = document.createElement("button");
+      b.innerHTML = `${G[item.glyph]}<span>${item.name}</span>`;
+      b.dataset[t.k] = item.id;
+      b.setAttribute("aria-pressed", String(state[t.k] === item.id));
+      b.onclick = () => { state[t.k] = item.id; sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); nt.textContent = item.note; render(); };
+      sw.appendChild(b);
+    });
+    nt.textContent = t.items.find(i => i.id === state[t.k]).note;
+  });
+  views.innerHTML = aterViews(state);
+  return box;
+};
+
 const OPTIONS = [
   { id: "today", glyph: "window", name: "Today", note: "One band under the whole window that follows the pane in focus: the right pane's Tendy shows where it stands only while its conversation is open, and on a phone the band takes about 150 px of 800." },
   { id: "A", glyph: "sprout", name: "A · The Tendy stands on the board", note: "<b>No foot; each pane's Tendy stands in its canvas's bottom-left corner with its presses beside it, and the folded conversation is a pill at the bottom-right.</b> A split pane shows where both Tendies stand and the phone gets its full height back; the cost is a corner of every canvas, and in a 590 px pane the two pills nearly meet." },
   { id: "Abis", glyph: "say", name: "A bis · Just the Tendy, its actions in a bubble", note: "<b>No foot and no pill of presses; only the Tendy's picture stands in the canvas's bottom-left corner, with a dot on it when something there waits on you, and pressing it opens a speech bubble out of it.</b> T, C and S still act without opening the bubble. Two ways to fill the bubble:" },
+  { id: "Ater", glyph: "say", name: "A ter · The bubble is the composer", note: "<b>The bubble that comes out of the Tendy is the only composer: the message, attach, the program and model, Send, and under them Tend, Start a Tendy and Stop. Talking to the Tendy happens at the Tendy, and the conversation takes the size you give it.</b> T, C and S still act without opening the bubble. Two things to choose:" },
   { id: "B", glyph: "strip", name: "B · The presses join the strip", note: "<b>No foot; Tend, Start a Tendy and Stop sit in the head strip before the repository, and the folded conversation is the same pill as in A.</b> Nothing covers the canvas; the cost is that in a split pane and on a phone Start a Tendy and Stop are one press further, inside ⋯." },
   { id: "C", glyph: "say", name: "C · The conversation carries them", note: "<b>No foot; the floating conversation's first row holds the Tendy, where it stands and its presses, and folded it shrinks to that one row.</b> One thing per pane, open or folded, and one bar on a phone; the cost is a row about 560 px wide over the canvas's bottom edge, and on a phone Start a Tendy and Stop show only their glyph." },
   { id: "D", glyph: "thinbar", name: "D · A thin foot in each pane", note: "<b>The foot stays as one 32 px row inside each pane; pressing the standing, or S, opens the conversation.</b> Closest to today, and a split pane shows both standings while the phone's foot drops from about 150 px to 48; the cost is still a band across every pane, and on a phone Start a Tendy and Stop show only their glyph." },
@@ -482,7 +704,7 @@ OPTIONS.forEach((o, i) => {
   const b = document.createElement("button");
   b.innerHTML = `${G[o.glyph]}<span>${o.name}</span>`;
   b.dataset.option = o.id;
-  b.onclick = () => { sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); note.innerHTML = o.note; if (o.id === "Abis") { stage.replaceChildren(bisStage()); } else { stage.innerHTML = views(o.id); } scaleAll(); };
+  b.onclick = () => { sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); note.innerHTML = o.note; if (o.id === "Abis") { stage.replaceChildren(bisStage()); } else if (o.id === "Ater") { stage.replaceChildren(aterStage()); } else { stage.innerHTML = views(o.id); } scaleAll(); };
   sw.appendChild(b);
   if (i === 0) b.click();
 });
