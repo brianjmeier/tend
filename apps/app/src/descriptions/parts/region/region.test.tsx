@@ -60,3 +60,10 @@ test("Region's press sends the board's press as an act of the garden in view, wi
   await act(async () => fireEvent.click(view.getByRole("button", { name: "Ping" })))
   expect(seen.acts.map((one) => (one.kind === "pressBoard" ? [one.on, one.press.at, one.press.label, one.press.tool, one.input] : one.kind))).toEqual([[{ board: { kind: "tendy", tendy: "t-moss" }, region: "plan" }, 0, "Ping", "pr.ping", { pr: 7 }]])
 })
+
+test("a board's conversation region draws no box, since the talk is drawn in the frame's foot, and the regions around it draw as before", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Region("canvas"), Region("conversation"), Region("plan")])', fixture(), TendyId.spelled("t-moss"))
+  const parts = [...view.container.querySelectorAll("[data-region-part]")]
+  expect(parts.map((part) => [part.getAttribute("data-region-part"), part.childElementCount > 0])).toEqual([["canvas", true], ["conversation", false], ["plan", true]])
+  expect(view.getAllByRole("heading", { name: "Plan" }).length).toBeGreaterThan(0)
+})
