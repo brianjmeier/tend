@@ -1,5 +1,5 @@
 ID: PLUG-07
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [Sharing toolkits as plugins](../plan.md)
 **Ref**: `backlog/toolkit-plugins/plan.md`.
 
 ## Comments
+
+2026-11-28: built on `brian/night-plug`. Each plugin's row under your folder in Settings › This machine has Update and Remove. Update fetches its source when pressed (a git address at its newest commit), lists each file added, changed or removed, and its press replaces them and the lock line; a copy changed by hand is refused in words and never overwritten. Remove names the gardens whose roles carry its toolkits and every file it deletes, then deletes them, the folders they leave empty and its lock line. The Plugins toolkit's look and propose take update and remove too; only the person's press acts.

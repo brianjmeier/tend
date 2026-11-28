@@ -2,12 +2,12 @@ import { useEffect, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Json, type YourFolder } from "../../../../packages/protocol/src/index"
-import { yourFolderView, type YourFolderReading, type YourFolderView } from "../../../../packages/view/src/your-folder"
+import { yourFolderView, yourPluginsView, type YourFolderReading, type YourFolderView } from "../../../../packages/view/src/your-folder"
 import { cx } from "../kit/icons"
 import { useTimers } from "../kit/timers"
 import { outcomeOf } from "../outcome"
 import { Note } from "./note"
-import { PluginInstall, type PluginCalls } from "./plugins"
+import { Plugins, type PluginCalls } from "./plugins"
 import { MARK, ROW } from "./row"
 
 export const YOUR_FOLDER = SettingId.spelled("code.own")
@@ -80,7 +80,7 @@ export function YourFolderRows({ place, value, children }: { readonly place: Ext
       {children}
       <Said view={view} />
       <Lines view={view} />
-      {takesPlugins(reading) ? <PluginInstall calls={place.plugins} /> : null}
+      {takesPlugins(reading) ? <Plugins calls={place.plugins} rows={yourPluginsView(reading)} /> : null}
     </div>
   )
 }

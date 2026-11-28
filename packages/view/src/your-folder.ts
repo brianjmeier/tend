@@ -29,15 +29,8 @@ const refusedWords = (refused: readonly FolderRefusal[]): readonly string[] => (
 
 const placedWords = (line: PluginLine): string => (line.state === "as-placed" ? "as it was placed" : "and changed by hand since it was placed")
 
-const pluginLines = (plugins: readonly PluginLine[]): readonly YourFolderLine[] => plugins.map((line) => ({ label: `${line.name} ${line.version}`, names: `From ${line.from}, ${placedWords(line)}.` }))
-
 const namedView = (folder: Exclude<YourFolder, { readonly kind: "unnamed" }>, loading: string): YourFolderView => {
   if (folder.kind === "loading") return { tone: "working", words: loading, lines: [] }
-  const view = loadedView(folder)
-  return { ...view, lines: [...view.lines, ...pluginLines(folder.plugins)] }
-}
-
-const loadedView = (folder: Extract<YourFolder, { readonly kind: "current" | "refused" }>): YourFolderView => {
   if (folder.kind === "refused") return { tone: "refused", words: `Refused: ${folder.why}`, lines: [...stillRunning(folder), ownStillRunning(folder.shipped)] }
   const buts = [...refusedWords(folder.refused), ...folder.notes]
   if (buts.length > 0) return { tone: "noted", words: `Loaded, but ${buts.join("; and ")}.`, lines: [...refusedLines(folder.refused), ...(holdsNothing(folder) ? [] : linesOf(folder, "Roles from your folder", "Toolkits from your folder"))] }
@@ -65,4 +58,9 @@ export const yourFolderView = (reading: YourFolderReading): YourFolderView => {
 
 export type YourPluginRow = { readonly name: string; readonly label: string; readonly names: string }
 
-export const yourPluginsView = (_reading: YourFolderReading): readonly YourPluginRow[] => []
+const NO_ROWS: readonly YourPluginRow[] = []
+
+export const yourPluginsView = (reading: YourFolderReading): readonly YourPluginRow[] => {
+  if (reading.kind !== "read" || (reading.folder.kind !== "current" && reading.folder.kind !== "refused")) return NO_ROWS
+  return reading.folder.plugins.map((line) => ({ name: line.name, label: `${line.name} ${line.version}`, names: `From ${line.from}, ${placedWords(line)}.` }))
+}

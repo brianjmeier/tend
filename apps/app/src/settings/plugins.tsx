@@ -2,11 +2,13 @@ import { useState, type KeyboardEvent } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { decodeWith, pluginSheet, sheetWords, wantedOf, type Answer, type Done, type PluginAsking, type PluginPressing, type PluginSheet } from "../../../../packages/protocol/src/index"
+import type { YourPluginRow } from "../../../../packages/view/src/your-folder"
 import { FIELD } from "../kit/field"
-import { cx } from "../kit/icons"
+import { cx, type IconName } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
+import { MARK } from "./row"
 
 export const PLUGIN_LABEL = "A plugin to install: its git address, or the whole path of its folder"
 
@@ -25,12 +27,34 @@ const heardOf = (called: Answer | Refused | Waits): Heard => {
   return { kind: "said", why: noticeOf(called) ?? UNANSWERED }
 }
 
-type Step = { readonly kind: "idle" } | { readonly kind: "sheet"; readonly sheet: PluginSheet } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "installed"; readonly words: string }
+type Step = { readonly kind: "idle" } | { readonly kind: "sheet"; readonly sheet: PluginSheet } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "pressed"; readonly words: string }
 
 const sheetIn = (heard: Heard): Step => {
   if (heard.kind === "said") return { kind: "refused", why: heard.why }
   const read = decodeWith(pluginSheet, heard.done["sheet"])
   return read.kind === "decoded" ? { kind: "sheet", sheet: read.value } : { kind: "refused", why: UNANSWERED }
+}
+
+const PRESS_ICON: Readonly<Record<PluginSheet["kind"], IconName>> = { install: "download", update: "retry", remove: "trash" }
+
+function Rows({ rows, onLook }: { readonly rows: readonly YourPluginRow[]; readonly onLook: (asking: PluginAsking) => void }) {
+  if (rows.length === 0) return null
+  return (
+    <div className="flex flex-col">
+      {rows.map((row) => (
+        <div key={row.name} data-plugin={row.name} className="flex flex-wrap items-center gap-3 py-[2px] text-meta">
+          <span className="w-[220px] flex-none break-words text-muted">{row.label}</span>
+          <span className={cx("min-w-0 flex-1 break-words", MARK)}>{row.names}</span>
+          <Press kind="ghost" icon="retry" onClick={() => onLook({ kind: "update", name: row.name })}>
+            Update
+          </Press>
+          <Press kind="ghost" icon="trash" onClick={() => onLook({ kind: "remove", name: row.name })}>
+            Remove
+          </Press>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readonly onPress: () => void; readonly onAway: () => void }) {
@@ -52,7 +76,7 @@ function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readon
         ))}
       </ul>
       <div className="flex flex-wrap items-center gap-2">
-        <Press kind="primary" icon="download" onClick={onPress}>
+        <Press kind="primary" icon={PRESS_ICON[sheet.kind]} onClick={onPress}>
           {words.press}
         </Press>
         <Press kind="ghost" icon="x" onClick={onAway}>
@@ -63,17 +87,18 @@ function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readon
   )
 }
 
-export function PluginInstall({ calls }: { readonly calls: PluginCalls }) {
+export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly rows: readonly YourPluginRow[] }) {
   const [draft, setDraft] = useState("")
   const [step, setStep] = useState<Step>({ kind: "idle" })
+  const lookAt = async (asking: PluginAsking): Promise<void> => setStep(sheetIn(heardOf(await calls.look(asking))))
   const look = async (): Promise<void> => {
     const plugin = draft.trim()
     if (plugin === "") return
-    setStep(sheetIn(heardOf(await calls.look({ kind: "install", wanted: wantedOf(plugin) }))))
+    await lookAt({ kind: "install", wanted: wantedOf(plugin) })
   }
   const press = async (sheet: PluginSheet): Promise<void> => {
     const heard = heardOf(await calls.press(sheet.press))
-    setStep(heard.kind === "done" ? { kind: "installed", words: `Installed ${sheet.name} ${sheet.version} in your folder.` } : { kind: "refused", why: heard.why })
+    setStep(heard.kind === "done" ? { kind: "pressed", words: sheetWords(sheet).pressed } : { kind: "refused", why: heard.why })
   }
   const onKey = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return
@@ -82,6 +107,7 @@ export function PluginInstall({ calls }: { readonly calls: PluginCalls }) {
   }
   return (
     <div className="flex flex-col gap-2 py-2">
+      <Rows rows={rows} onLook={(asking) => void lookAt(asking)} />
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="text"
@@ -98,7 +124,7 @@ export function PluginInstall({ calls }: { readonly calls: PluginCalls }) {
       </div>
       {step.kind === "sheet" ? <Sheet sheet={step.sheet} onPress={() => void press(step.sheet)} onAway={() => setStep({ kind: "idle" })} /> : null}
       {step.kind === "refused" ? <Note notice={{ words: step.why, tone: "error" }} /> : null}
-      {step.kind === "installed" ? (
+      {step.kind === "pressed" ? (
         <p role="status" className="m-0 break-words pb-1 text-meta text-muted">
           {step.words}
         </p>
