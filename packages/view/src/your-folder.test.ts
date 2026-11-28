@@ -26,7 +26,7 @@ describe("your folder, as the settings page says it", () => {
   })
 
   test("loaded with words beside it, it says them after Loaded, and still names what came from it", () => {
-    const view = read({ kind: "current", from: "here", refused: [], notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json", "the SDK carried in /code is not this daemon's"], folder: FOLDER, roles: roles("lighter"), toolkits: [] })
+    const view = read({ kind: "current", plugins: [], from: "here", refused: [], notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json", "the SDK carried in /code is not this daemon's"], folder: FOLDER, roles: roles("lighter"), toolkits: [] })
     expect(view).toEqual({
       tone: "noted",
       words: "Loaded, but your tsconfig.json does not extend ./.tend/sdk/tsconfig.json; and the SDK carried in /code is not this daemon's.",
@@ -37,8 +37,21 @@ describe("your folder, as the settings page says it", () => {
     })
   })
 
+  test("each plugin in the folder is named with its version, where it came from, and whether its files are as placed or were changed by hand", () => {
+    const plugins = [
+      { name: "Reviewers", version: "0.1.0", from: "https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789", state: "as-placed" as const },
+      { name: "Lamps", version: "1.0.0", from: "the folder /Users/someone/lamps", state: "changed" as const },
+    ]
+    expect(read({ kind: "current", plugins, from: "here", refused: [], notes: [], folder: FOLDER, roles: [], toolkits: ["Reviewers", "Lamp"] }).lines).toEqual([
+      { label: "Roles from your folder", names: "none" },
+      { label: "Toolkits from your folder", names: "Reviewers, Lamp" },
+      { label: "Reviewers 0.1.0", names: "From https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789, as it was placed." },
+      { label: "Lamps 1.0.0", names: "From the folder /Users/someone/lamps, and changed by hand since it was placed." },
+    ])
+  })
+
   test("loaded, it names the roles and toolkits that came from it, none when one kind is missing; loaded with nothing in it, it says so", () => {
-    expect([read({ kind: "current", from: "here", refused: [], notes: [], folder: FOLDER, roles: roles("greeter", "lighter"), toolkits: [] }), read({ kind: "current", from: "here", refused: [], notes: [], folder: FOLDER, roles: [], toolkits: [] })]).toEqual([
+    expect([read({ kind: "current", plugins: [], from: "here", refused: [], notes: [], folder: FOLDER, roles: roles("greeter", "lighter"), toolkits: [] }), read({ kind: "current", plugins: [], from: "here", refused: [], notes: [], folder: FOLDER, roles: [], toolkits: [] })]).toEqual([
       {
         tone: "quiet",
         words: "Loaded.",
@@ -54,7 +67,7 @@ describe("your folder, as the settings page says it", () => {
   test("refused, it says the daemon's words whole, what still runs from it when anything does, and how much of Tend's own runs on", () => {
     const why = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
     const shipped = { roles: roles("builder"), toolkits: ["GitHub", "Pull requests"] }
-    expect([read({ kind: "refused", from: "here", folder: FOLDER, why, roles: roles("lighter"), toolkits: ["Lamp"], shipped }), read({ kind: "refused", from: "here", folder: FOLDER, why, roles: [], toolkits: [], shipped })]).toEqual([
+    expect([read({ kind: "refused", plugins: [], from: "here", folder: FOLDER, why, roles: roles("lighter"), toolkits: ["Lamp"], shipped }), read({ kind: "refused", plugins: [], from: "here", folder: FOLDER, why, roles: [], toolkits: [], shipped })]).toEqual([
       {
         tone: "refused",
         words: `Refused: ${why}`,
@@ -79,9 +92,9 @@ describe("your folder, as the settings page says it", () => {
     expect([
       read({ kind: "unnamed", from: "handed" }),
       read({ kind: "loading", from: "handed", folder: FOLDER }),
-      read({ kind: "current", from: "handed", refused: [], notes: [], folder: FOLDER, roles: roles("lighter"), toolkits: [] }),
-      read({ kind: "current", from: "handed", refused: [], notes: [], folder: FOLDER, roles: [], toolkits: [] }),
-      read({ kind: "refused", from: "handed", folder: FOLDER, why, roles: [], toolkits: [], shipped }),
+      read({ kind: "current", plugins: [], from: "handed", refused: [], notes: [], folder: FOLDER, roles: roles("lighter"), toolkits: [] }),
+      read({ kind: "current", plugins: [], from: "handed", refused: [], notes: [], folder: FOLDER, roles: [], toolkits: [] }),
+      read({ kind: "refused", plugins: [], from: "handed", folder: FOLDER, why, roles: [], toolkits: [], shipped }),
     ]).toEqual([
       { tone: "quiet", words: "Nothing is handed from the machine you sit at.", lines: [] },
       { tone: "working", words: "Loading.", lines: [handed] },

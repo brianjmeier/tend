@@ -1,4 +1,4 @@
-import { type YourFolder, ABOUT_NOTHING, machineWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
+import { type YourFolder, type PluginLine, ABOUT_NOTHING, machineWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
@@ -67,6 +67,7 @@ import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretS
 import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
+import { linesIn } from "./plugins/index"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
 import { homeRunsWords, openTendies } from "./tendies/index"
@@ -261,7 +262,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const codeAsked = async (): Promise<readonly string[]> => [code, ...(here.kind === "linked" ? handedFolders(await handedAt(world.files, here.own)) : named())]
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
-  const yoursHere = async (): Promise<YourFolder> => (here.kind === "linked" ? handedYours(await handedAt(world.files, here.own), code, loaded.code.state()) : yoursOf(await codeAsked(), loaded.code.state(), "here"))
+  const hashing = { files: world.files, digest: world.crypto.digest }
+  const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : linesIn(hashing, folders[0]))
+  const yoursHere = async (): Promise<YourFolder> => {
+    if (here.kind !== "linked") return yoursOf(await codeAsked(), loaded.code.state(), "here", await pluginsIn(named()))
+    const handed = await handedAt(world.files, here.own)
+    return handedYours(handed, code, loaded.code.state(), await pluginsIn(handedFolders(handed)))
+  }
   const registry = (): Registry => loaded.code.now()
   const held = codeHolding(registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const declared = declarationsOf(registry(), TEND_SETTINGS)

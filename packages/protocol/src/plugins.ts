@@ -1,4 +1,4 @@
-import { decodeWith, expectNonEmptyString, list, refined, struct, union, whole, type Decoded, type Decoder } from "./decode"
+import { decodeWith, expectNonEmptyString, list, refined, struct, text, union, whole, words, type Decoded, type Decoder } from "./decode"
 import { RoleId, ToolkitId } from "./ids"
 
 export const PLUGIN_MANIFEST = "plugin.json"
@@ -12,6 +12,12 @@ export type PluginSource = { readonly kind: "git"; readonly address: string; rea
 export type LockLine = { readonly name: string; readonly version: string; readonly writtenFor: number; readonly source: PluginSource; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[]; readonly files: readonly string[]; readonly sha256: string }
 
 export type PluginsLock = { readonly plugins: readonly LockLine[] }
+
+export type PlacedState = "as-placed" | "changed"
+
+export type PluginLine = { readonly name: string; readonly version: string; readonly from: string; readonly state: PlacedState }
+
+export const pluginLine = struct<PluginLine>({ name: text, version: text, from: text, state: words<PlacedState>(["as-placed", "changed"]) })
 
 const said: Decoder<string> = { decode: expectNonEmptyString }
 

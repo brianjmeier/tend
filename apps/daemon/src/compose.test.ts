@@ -4526,7 +4526,7 @@ export default defineToolkit({
     }
     const refusal = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "your folder is named on the machine you sit at, and handed to devbox" } }
     const alone = { written: refusal, listed: false, lighter: 404, folder: { kind: "unnamed", from: "handed" } }
-    expect([await seenOn(null), await seenOn(nothing), await seenOn(`${nothing}/not-there`), await seenOn(yours)]).toEqual([alone, alone, alone, { written: refusal, listed: false, lighter: 200, folder: { kind: "current", from: "handed", notes: [], refused: [], folder: "/named at home", roles: ["lighter"], toolkits: [] } }] as never)
+    expect([await seenOn(null), await seenOn(nothing), await seenOn(`${nothing}/not-there`), await seenOn(yours)]).toEqual([alone, alone, alone, { written: refusal, listed: false, lighter: 200, folder: { kind: "current", plugins: [], from: "handed", notes: [], refused: [], folder: "/named at home", roles: ["lighter"], toolkits: [] } }] as never)
   })
 
   const devboxPair = async (): Promise<Severable> => linkedPairOn(await rootCode(), BUILT, FAKE_REPO, "yolo", "devbox")

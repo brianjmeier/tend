@@ -28,11 +28,11 @@ const EXAMPLES = {
 
 describe("saving.where answers where what is saved goes on this machine, and the lines that check it", () => {
   test("a loaded folder is answered with Settings' notes, what it holds, the two lines with this machine's program and SDK, and the examples the app carries", async () => {
-    const answer = await asked({ kind: "current", from: "here", refused: [], folder: FOLDER, notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], roles: ["lighter" as RoleId], toolkits: ["Lamp"] })
+    const answer = await asked({ kind: "current", plugins: [], from: "here", refused: [], folder: FOLDER, notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], roles: ["lighter" as RoleId], toolkits: ["Lamp"] })
     expect(answer).toEqual(
       done("here", {
         folder: FOLDER,
-        state: { kind: "loaded", notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], refused: [], toolkits: ["Lamp"], roles: ["lighter"] },
+        state: { kind: "loaded", notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], refused: [], toolkits: ["Lamp"], roles: ["lighter"], plugins: [] },
         namesThisGarden: [],
         unread: [],
         typeCheck: `BUN_BE_BUN=1 '${FAKE_PROGRAM}' '${FAKE_SDK}/node_modules/typescript/lib/tsc.js' -p '${FOLDER}'`,
@@ -44,12 +44,19 @@ describe("saving.where answers where what is saved goes on this machine, and the
 
   test("a loaded folder that refused some of what it holds names each refused toolkit or role with its reason, in the words Settings shows", async () => {
     const refusedOne = { name: "toolkits/kettle.ts", why: "has the id shelf, as a toolkit of Tend's own does: give it an id of its own" }
-    const answer = await asked({ kind: "current", from: "here", refused: [refusedOne], folder: FOLDER, notes: [], roles: [], toolkits: ["Lamp"] })
+    const answer = await asked({ kind: "current", plugins: [], from: "here", refused: [refusedOne], folder: FOLDER, notes: [], roles: [], toolkits: ["Lamp"] })
     expect(answer).toMatchObject(done("here", { folder: FOLDER, state: { kind: "loaded", notes: [], refused: [refusedOne], toolkits: ["Lamp"], roles: [] } }))
   })
 
+  test("each plugin in the folder is answered with where it came from and whether its files are as placed, in the words Settings shows, loaded or refused", async () => {
+    const plugins = [{ name: "Lamps", version: "1.0.0", from: "the folder /Users/someone/lamps", state: "changed" as const }]
+    const loaded = await asked({ kind: "current", plugins, from: "here", refused: [], folder: FOLDER, notes: [], roles: [], toolkits: ["Lamp"] })
+    const refusedWhole = await asked({ kind: "refused", plugins, from: "here", folder: FOLDER, why: "toolkits/lamp.ts: no tool", roles: [], toolkits: [], shipped: { roles: [], toolkits: [] } })
+    expect([loaded, refusedWhole]).toMatchObject([done("here", { state: { kind: "loaded", plugins } }), done("here", { state: { kind: "refused", plugins } })])
+  })
+
   test("a folder the daemon refused is answered with why, and the lines still check it", async () => {
-    const answer = await asked({ kind: "refused", from: "here", folder: FOLDER, why: "toolkits/lamp.ts: no tool", roles: [], toolkits: [], shipped: { roles: [], toolkits: [] } })
+    const answer = await asked({ kind: "refused", plugins: [], from: "here", folder: FOLDER, why: "toolkits/lamp.ts: no tool", roles: [], toolkits: [], shipped: { roles: [], toolkits: [] } })
     expect(answer).toMatchObject(done("here", { folder: FOLDER, state: { kind: "refused", why: "toolkits/lamp.ts: no tool" }, typeCheck: typeCheckLine(FAKE_PROGRAM, FAKE_SDK, FOLDER) }))
   })
 
@@ -58,12 +65,12 @@ describe("saving.where answers where what is saved goes on this machine, and the
   })
 
   test("no folder named here, and a folder handed from the machine the person sits at, are refused in words that say what to tell the person", async () => {
-    expect([await asked({ kind: "unnamed", from: "here" }), await asked({ kind: "current", from: "handed", refused: [], folder: "/home/you/.local/lib/dev.tend/b1/own/Hx7Qa2Lm9P", notes: [], roles: [], toolkits: [] })]).toEqual([refused("invalid", NO_FOLDER), refused("denied", HANDED)])
+    expect([await asked({ kind: "unnamed", from: "here" }), await asked({ kind: "current", plugins: [], from: "handed", refused: [], folder: "/home/you/.local/lib/dev.tend/b1/own/Hx7Qa2Lm9P", notes: [], roles: [], toolkits: [] })]).toEqual([refused("invalid", NO_FOLDER), refused("denied", HANDED)])
   })
 
   test("a file under the folder's toolkits or roles that still names a Tendy of this garden, its folder, the SDK or the home folder is answered with the words it names; prose that only holds a name inside a word is not", async () => {
     const g = garden({ toolkits: [saving], roles: [saver] })
-    g.folder({ kind: "current", from: "here", refused: [], folder: FOLDER, notes: [], roles: [], toolkits: [] })
+    g.folder({ kind: "current", plugins: [], from: "here", refused: [], folder: FOLDER, notes: [], roles: [], toolkits: [] })
     const tend = g.wear("saver")
     const name = g.roster.roster().entries.find((entry) => entry.parent !== null)!.name
     const write = (path: string, text: string) => g.world.files.writeAtomic(`${FOLDER}/${path}`, new TextEncoder().encode(text))

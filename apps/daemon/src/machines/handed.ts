@@ -1,4 +1,4 @@
-import type { YourFolder } from "../../../../packages/protocol/src/index"
+import type { PluginLine, YourFolder } from "../../../../packages/protocol/src/index"
 import type { Files } from "../../../../packages/world/src/index"
 import type { CodeState } from "../loader/index"
 import { yoursOf } from "../loader/yours"
@@ -22,7 +22,7 @@ export const handedAt = async (files: Pick<Files, "read">, place: string | null)
 
 export const handedFolders = (handed: Handed): readonly string[] => (handed.kind === "handed" ? [handed.at] : [])
 
-export const handedYours = (handed: Handed, code: string, state: CodeState): YourFolder => {
-  const yours = yoursOf([code, ...handedFolders(handed)], state, "handed")
+export const handedYours = (handed: Handed, code: string, state: CodeState, plugins: readonly PluginLine[]): YourFolder => {
+  const yours = yoursOf([code, ...handedFolders(handed)], state, "handed", plugins)
   return yours.kind === "unnamed" || handed.kind === "none" ? yours : { ...yours, folder: handed.from }
 }
