@@ -30,9 +30,9 @@ const rowsOf = (notice: AskNotice): readonly AskRow[] => (notice.kind === "one" 
 
 const noticeKeys = (notice: AskNotice): readonly string[] => rowsOf(notice).map((row) => row.key)
 
-const standingWith = (current: readonly AskNotice[], rows: readonly AskRow[], fresh: readonly AskRow[]): readonly AskNotice[] => {
+const standingWith = (current: readonly AskNotice[], rows: readonly AskRow[], fresh: readonly AskRow[], inView: ReadonlySet<TendyId>): readonly AskNotice[] => {
   const standing = new Set(current.flatMap(noticeKeys))
-  const kept = rows.filter((row) => standing.has(row.key))
+  const kept = rows.filter((row) => standing.has(row.key) && !inView.has(row.tendy))
   if (fresh.length === 0 && kept.length === standing.size) return current
   const merged = [...kept, ...fresh]
   return merged.length === 0 ? [] : [noticeOf(merged)]
@@ -58,6 +58,8 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
   const latest = useRef({ nameOf, inView, notifier, focus, onOpenTendy, onOpenAll })
   latest.current = { nameOf, inView, notifier, focus, onOpenTendy, onOpenAll }
 
+  const viewing = [...inView].sort().join(" ")
+
   const drop = (keys: readonly string[]) => setNotices((current) => current.filter((notice) => !noticeKeys(notice).some((key) => keys.includes(key))))
 
   useEffect(() => {
@@ -74,11 +76,11 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
       return
     }
     const fresh = unknown.filter((row) => !now.inView.has(row.tendy))
-    setNotices((current) => standingWith(current, rows, fresh))
+    setNotices((current) => standingWith(current, rows, fresh, now.inView))
     if (fresh.length === 0 || now.focus.focused()) return
     away.current = [...away.current, ...fresh]
     fresh.forEach((row) => void now.notifier.notify(askNoteOf(row.name, row.ask)).catch(() => {}))
-  }, [asks, connected])
+  }, [asks, connected, viewing])
 
   useEffect(
     () =>
