@@ -139,15 +139,16 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   const sweep = async (live: () => readonly TendyId[], signal: AbortSignal | null): Promise<{ readonly kind: "swept"; readonly swept: readonly Swept[] } | RepoFault> => {
     const all = await held()
     if (all.kind !== "held") return all
-    const reading = await readers()
-    if (reading.kind !== "readers") return reading
     const keep = new Set(live())
     const swept: Swept[] = []
     for (const each of all.held) {
       if (!keep.has(each.owner)) swept.push({ at: each.worktree.at, owner: each.owner, given: await giveUp(each.worktree, signal) })
     }
+    const reading = await readers()
+    if (reading.kind !== "readers") return reading
+    const reads = new Set(live())
     for (const each of reading.readers) {
-      if (!keep.has(each.owner)) swept.push({ at: each.at, owner: each.owner, given: await unread(each.owner) })
+      if (!reads.has(each.owner)) swept.push({ at: each.at, owner: each.owner, given: await unread(each.owner) })
     }
     return { kind: "swept", swept }
   }

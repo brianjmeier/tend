@@ -189,7 +189,7 @@ export type Tendies = {
   ready(tendy: TendyId): Promise<string | null>
 }
 
-export const READ_MS = 60_000
+const READ_MS = 60_000
 
 export type Hosted = { readonly kind: "hosting"; readonly hosting: TendyHosting } | Refused
 
@@ -1680,9 +1680,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const readWords = (read: ReadingAt, remote: Remote | null): string | null => {
     if (read.kind === "placed") return `Your folder ${read.at} is now a checkout of ${read.remote}, on no branch of its own, at its default branch. Tend brings it up to date before each of your turns. Read the code there and do not change it: start a Tendy that works in a worktree for a change.`
     if (read.kind === "folder" && read.cleared) return `Your garden has no repository now, so your folder ${read.at} is an empty folder again.`
-    if (read.kind === "emptied") return `Tend could not make your folder ${read.at} a checkout of ${remote ?? "your garden's repository"} before this turn (${read.why}), so it is empty until Tend can.`
-    if (read.kind !== "kept") return null
-    return `Tend could not bring your folder ${read.at} up to date with ${remote ?? "your garden's repository"} before this turn (${read.why}), so it stays as it was.`
+    if (read.kind !== "kept" && read.kind !== "emptied") return null
+    if (remote === null) return `Your garden has no repository now, and Tend could not empty your folder ${read.at} before this turn (${read.why}), so it stays as it was.`
+    if (read.kind === "emptied") return `Tend could not make your folder ${read.at} a checkout of ${remote} before this turn (${read.why}), so it is empty until Tend can.`
+    return `Tend could not bring your folder ${read.at} up to date with ${remote} before this turn (${read.why}), so it stays as it was.`
   }
 
   const saidOnce = (tendy: TendyId, read: ReadingAt, words: string | null): string | null => {
