@@ -5,7 +5,7 @@ import { CanvasShown, RENDERS } from "../../region-kinds/regions"
 import type { PageBar } from "../../../pages/shown"
 import { useCorner } from "../../corner"
 import { useOffered } from "../../../kit/offered"
-import { Reading, placedIn, Unread, type Live, type Missing } from "../../live"
+import { Reading, regionPlacedIn, Unread, type Live, type Missing } from "../../live"
 import { InADescription } from "../../room"
 import { drawn } from "../drawing"
 
@@ -41,7 +41,7 @@ function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Li
 export const DrawnPage = drawn(Page, ({ props }) => {
   const offered = useOffered()
   return (
-    <Reading find={(live) => placedIn(live, props.region, offered)} missing={noRegion(props.region)}>
+    <Reading find={(live) => regionPlacedIn(live, props.region, offered)} missing={noRegion(props.region)}>
       {(placed, live) => (placed.kind === "shown" ? <Paged shown={placed.shown} live={live} /> : null)}
     </Reading>
   )

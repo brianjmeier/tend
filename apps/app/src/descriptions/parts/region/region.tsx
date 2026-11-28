@@ -4,7 +4,7 @@ import { Region } from "../../../../../../packages/kit/src/parts/region/region"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
 import { useOffered } from "../../../kit/offered"
-import { Reading, placedIn, type Live, type Missing } from "../../live"
+import { Reading, regionPlacedIn, type Live, type Missing } from "../../live"
 import { InADescription } from "../../room"
 import { drawn } from "../drawing"
 
@@ -44,7 +44,7 @@ export function Shown({ shown, live }: { readonly shown: BoardRegion; readonly l
 export const DrawnRegion = drawn(Region, ({ props }) => {
   const offered = useOffered()
   return (
-    <Reading find={(live) => placedIn(live, props.region, offered)} missing={noRegion(props.region)}>
+    <Reading find={(live) => regionPlacedIn(live, props.region, offered)} missing={noRegion(props.region)}>
       {(placed, live) => (placed.kind === "shown" ? <Shown shown={placed.shown} live={live} /> : null)}
     </Reading>
   )

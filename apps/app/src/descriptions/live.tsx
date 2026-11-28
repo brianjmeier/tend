@@ -155,18 +155,16 @@ export const boardIn = (live: Live, offered: Offered): Board | null => {
   return whole === null ? null : boardOffered(whole, offered)
 }
 
-export type Placed = { readonly kind: "shown"; readonly shown: BoardRegion } | { readonly kind: "withheld" }
+export type RegionPlaced = { readonly kind: "shown"; readonly shown: BoardRegion } | { readonly kind: "withheld" }
 
-const WITHHELD: Placed = { kind: "withheld" }
-
-export const placedIn = (live: Live, region: string, offered: Offered): Placed | null => {
+export const regionPlacedIn = (live: Live, region: string, offered: Offered): RegionPlaced | null => {
   const whole = wholeBoardIn(live)
   if (whole === null || !whole.regions.some((shown) => shown.region.id === region)) return null
   const shown = boardOffered(whole, offered).regions.find((one) => one.region.id === region)
-  return shown === undefined ? WITHHELD : { kind: "shown", shown }
+  return shown === undefined ? { kind: "withheld" } : { kind: "shown", shown }
 }
 
 export const regionIn = (live: Live, region: string, offered: Offered): BoardRegion | null => {
-  const placed = placedIn(live, region, offered)
+  const placed = regionPlacedIn(live, region, offered)
   return placed !== null && placed.kind === "shown" ? placed.shown : null
 }
