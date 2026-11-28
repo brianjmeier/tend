@@ -106,7 +106,7 @@ describe("the health page", () => {
   test("a machine that is not connected shows the daemon's standing for it in the place of a report, and is not asked", async () => {
     const down: MachineLink = { machine: "devbox", host: "devbox-host", link: { kind: "down", since: "2026-11-11T11:24:00.000Z" }, seen: null, build: null, start: { kind: "steady" }, ownHandOff: { kind: "clear" } }
     const { client } = mountedOn(linkDownFixture(), scriptOf(bothAnswer, [down]), HEALTH_OPENING)
-    await waitFor(() => expect(within(machineCard("devbox")).getByText("Out of reach since 11:25 AM: no connection could be opened.")).toBeDefined())
+    await waitFor(() => expect(machineCard("devbox").querySelector('[aria-live="polite"]')?.textContent).toBe("Out of reach since 11:25 AM: no connection could be opened."))
     expect(reportsAsked(client)).toEqual([{ machine: "local" }])
   })
 

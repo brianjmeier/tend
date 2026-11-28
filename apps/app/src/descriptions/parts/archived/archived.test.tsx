@@ -273,6 +273,6 @@ describe("what the archive says of other machines", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered(archivedFixture()) } })
     render(<Harness client={client} data={linkDownFixture()} opened={[]} />)
     await waitFor(() => expect(order().length).toBe(4))
-    expect([...document.querySelectorAll("[data-archive-away]")].map((line) => line.textContent)).toEqual(["devbox is not connected, so its archived Tendies may be missing or out of date."])
+    expect([...document.querySelectorAll('[data-archive-away][aria-live="polite"]')].map((line) => line.textContent)).toEqual(["devbox is not connected, so its archived Tendies may be missing or out of date."])
   })
 })
