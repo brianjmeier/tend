@@ -3,13 +3,13 @@ import { describe, expect, test } from "bun:test"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { systemCryptography } from "../../../../packages/world/src/crypto"
 import type { Files } from "../../../../packages/world/src/index"
-import { linesIn, linesKept, placedSha256, type Hashing } from "./index"
+import { linesKept, placedSha256 } from "./index"
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 const write = (files: Files, path: string, text: string): Promise<void> => files.writeAtomic(path, new TextEncoder().encode(text))
 
-const hashingOf = (files: Files): Hashing => ({ files, digest: systemCryptography.digest })
+const hashingOf = (files: Files) => ({ files, digest: systemCryptography.digest })
 
 const PLACED = ["toolkits/reviewers/index.ts", "toolkits/reviewers/words.ts"]
 
@@ -28,7 +28,7 @@ const copied = async () => {
 describe("where each plugin in your folder came from", () => {
   test("a copied toolkit reads as from its source, as it was placed", async () => {
     const files = await copied()
-    expect(await linesIn(hashingOf(files), "/mine")).toEqual([
+    expect(await linesKept(hashingOf(files))("/mine")).toEqual([
       { name: "Reviewers", version: "0.1.0", from: "https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789", state: "as-placed" },
       { name: "Lamps", version: "1.0.0", from: "the folder /Users/someone/lamps", state: "as-placed" },
     ])
@@ -39,7 +39,7 @@ describe("where each plugin in your folder came from", () => {
     await write(edited, "/mine/toolkits/reviewers/words.ts", "export const words = 2")
     const gone = await copied()
     await gone.remove("/mine/toolkits/lamp.ts")
-    expect([(await linesIn(hashingOf(edited), "/mine")).map((line) => line.state), (await linesIn(hashingOf(gone), "/mine")).map((line) => line.state)]).toEqual([
+    expect([(await linesKept(hashingOf(edited))("/mine")).map((line) => line.state), (await linesKept(hashingOf(gone))("/mine")).map((line) => line.state)]).toEqual([
       ["changed", "as-placed"],
       ["as-placed", "changed"],
     ])
@@ -55,9 +55,9 @@ describe("where each plugin in your folder came from", () => {
   test("a folder with no plugins.lock, or one that does not read, holds no plugin line", async () => {
     const { files } = fakeWorld(FAKE_START)
     await write(files, "/mine/toolkits/lamp.ts", "export default lamp")
-    const none = await linesIn(hashingOf(files), "/mine")
+    const none = await linesKept(hashingOf(files))("/mine")
     await write(files, "/mine/plugins.lock", "{}")
-    expect([none, await linesIn(hashingOf(files), "/mine")]).toEqual([[], []])
+    expect([none, await linesKept(hashingOf(files))("/mine")]).toEqual([[], []])
   })
 
   test("polling the lines again reads no placed file whose size and time are unchanged, reads only the one that changed, and says it changed", async () => {

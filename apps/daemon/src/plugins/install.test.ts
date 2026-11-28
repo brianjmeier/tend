@@ -6,7 +6,7 @@ import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { systemCryptography } from "../../../../packages/world/src/crypto"
 import { servedIn } from "./test-support/served"
 import type { Files } from "../../../../packages/world/src/index"
-import { linesIn, placedSha256, pluginsOf, type Fetch, type HeldId, type PluginPorts, type YourPlace } from "./index"
+import { linesKept, placedSha256, pluginsOf, type Fetch, type HeldId, type PluginPorts, type YourPlace } from "./index"
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
@@ -101,7 +101,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
     const installed = await plugins.press(sheet.press, signal)
     const lock = JSON.parse(new TextDecoder().decode(await files.read("/mine/plugins.lock"))) as { readonly plugins: readonly { readonly sha256: string; readonly files: readonly string[] }[] }
-    expect([installed.kind, (await everything(files, "/mine/toolkits")).map(([path]) => path), await Promise.all(lock.plugins.map(async (line) => [line.sha256 === (await placedSha256({ files, digest: systemCryptography.digest }, "/mine", line.files)), line.files])), await linesIn({ files, digest: systemCryptography.digest }, "/mine")]).toEqual([
+    expect([installed.kind, (await everything(files, "/mine/toolkits")).map(([path]) => path), await Promise.all(lock.plugins.map(async (line) => [line.sha256 === (await placedSha256({ files, digest: systemCryptography.digest }, "/mine", line.files)), line.files])), await linesKept({ files, digest: systemCryptography.digest })("/mine")]).toEqual([
       "done",
       ["/mine/toolkits/lamp.ts", "/mine/toolkits/reviewers/index.ts", "/mine/toolkits/reviewers/words.ts"],
       [[true, ["roles/pull-reviewer.ts", "toolkits/reviewers/index.ts", "toolkits/reviewers/words.ts"]]],

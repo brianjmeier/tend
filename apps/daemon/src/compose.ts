@@ -70,7 +70,7 @@ import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
 import { carriersIn } from "./plugins/carriers"
 import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
-import { linesIn, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
+import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
 import { pluginsToolkit } from "./plugins/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
@@ -286,7 +286,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
-  const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : linesIn(hashing, folders[0]))
+  const pluginLines = linesKept(hashing)
+  const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
   const yoursHere = async (): Promise<YourFolder> => {
     if (here.kind !== "linked") return yoursOf(await codeAsked(), loaded.code.state(), "here", await pluginsIn(named()))
     const handed = await handedAt(world.files, here.own)

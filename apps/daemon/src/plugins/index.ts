@@ -9,10 +9,13 @@ const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
 
 const bytesAt = async (files: Hashing["files"], path: string): Promise<Uint8Array | null> => ((await files.kind(path)).kind === "file" ? files.read(path) : null)
 
-export const sha256Of = async (hashing: Hashing, placed: readonly { readonly file: string; readonly bytes: Uint8Array }[]): Promise<string> => {
-  const each = await Promise.all([...placed].sort((one, other) => one.file.localeCompare(other.file)).map(async (one) => `${one.file}\n${hexOf(await hashing.digest(one.bytes))}\n`))
-  return hexOf(await hashing.digest(encoded(each.join(""))))
-}
+type FileHex = { readonly file: string; readonly hex: string }
+
+const joinedSha256 = async (hashing: Hashing, each: readonly FileHex[]): Promise<string> =>
+  hexOf(await hashing.digest(encoded([...each].sort((one, other) => one.file.localeCompare(other.file)).map((one) => `${one.file}\n${one.hex}\n`).join(""))))
+
+export const sha256Of = async (hashing: Hashing, placed: readonly { readonly file: string; readonly bytes: Uint8Array }[]): Promise<string> =>
+  joinedSha256(hashing, await Promise.all(placed.map(async (one) => ({ file: one.file, hex: hexOf(await hashing.digest(one.bytes)) }))))
 
 export const placedSha256 = async (hashing: Hashing, folder: string, files: readonly string[]): Promise<string | null> => {
   const read = await Promise.all(files.map(async (file) => ({ file, bytes: await bytesAt(hashing.files, `${folder}/${file}`).catch(() => null) })))
@@ -35,15 +38,32 @@ export const lockIn = async (files: Hashing["files"], folder: string): Promise<r
   return read.kind === "refused" ? read.why : read.value.plugins
 }
 
-export const linesIn = async (hashing: Hashing, folder: string): Promise<readonly PluginLine[]> => {
-  const lines = await lockIn(hashing.files, folder).catch(() => [])
-  if (typeof lines === "string") return []
-  return Promise.all(
-    lines.map(async (line): Promise<PluginLine> => ({ name: line.name, version: line.version, from: sourceWords(line.source), state: (await placedSha256(hashing, folder, line.files)) === line.sha256 ? "as-placed" : "changed" })),
-  )
+type Stamped = Hashing & { readonly files: Pick<Files, "read" | "kind" | "stamp"> }
+
+const keptHex = async (hashing: Stamped, kept: Map<string, { readonly stamp: string; readonly hex: string }>, path: string): Promise<string | null> => {
+  const stamp = (await hashing.files.kind(path)).kind === "file" ? await hashing.files.stamp(path) : null
+  if (stamp === null) return null
+  const was = kept.get(path)
+  if (was !== undefined && was.stamp === stamp) return was.hex
+  const hex = hexOf(await hashing.digest(await hashing.files.read(path)))
+  kept.set(path, { stamp, hex })
+  return hex
 }
 
-export const linesKept = (hashing: Hashing & { readonly files: Pick<Files, "read" | "kind" | "stamp"> }) => (folder: string): Promise<readonly PluginLine[]> => linesIn(hashing, folder)
+const keptSha256 = async (hashing: Stamped, kept: Map<string, { readonly stamp: string; readonly hex: string }>, folder: string, files: readonly string[]): Promise<string | null> => {
+  const each = await Promise.all(files.map(async (file) => ({ file, hex: await keptHex(hashing, kept, `${folder}/${file}`).catch(() => null) })))
+  if (each.some((one) => one.hex === null)) return null
+  return joinedSha256(hashing, each.flatMap((one) => (one.hex === null ? [] : [{ file: one.file, hex: one.hex }])))
+}
+
+export const linesKept = (hashing: Stamped): ((folder: string) => Promise<readonly PluginLine[]>) => {
+  const kept = new Map<string, { readonly stamp: string; readonly hex: string }>()
+  return async (folder) => {
+    const lines = await lockIn(hashing.files, folder).catch(() => [])
+    if (typeof lines === "string") return []
+    return Promise.all(lines.map(async (line): Promise<PluginLine> => ({ name: line.name, version: line.version, from: sourceWords(line.source), state: (await keptSha256(hashing, kept, folder, line.files)) === line.sha256 ? "as-placed" : "changed" })))
+  }
+}
 
 type Opening = { readonly kind: "git"; readonly address: string; readonly folder: string; readonly revision: string | null } | { readonly kind: "folder"; readonly path: string }
 

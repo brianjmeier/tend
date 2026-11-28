@@ -5,7 +5,7 @@ import { systemCryptography } from "../../../../packages/world/src/crypto"
 import { servedIn } from "./test-support/served"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
-import { linesIn, pluginsOf, type Plugins } from "./index"
+import { linesKept, pluginsOf, type Plugins } from "./index"
 
 const SOURCE = "/Users/someone/garden-tools"
 
@@ -84,7 +84,7 @@ describe("updating a plugin when you ask", () => {
     const sheet = sheetIn(await plugins.look({ kind: "update", name: "Reviewers" }, signal))
     const untouched = JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)
     const updated = await plugins.press(sheet.press, signal)
-    expect([{ ...sheet, press: sheet.press.kind }, untouched, updated.kind, (await everything(files, "/mine")).filter(([path]) => !path.endsWith("plugins.lock")), await linesIn(hashing(files), "/mine")]).toEqual([
+    expect([{ ...sheet, press: sheet.press.kind }, untouched, updated.kind, (await everything(files, "/mine")).filter(([path]) => !path.endsWith("plugins.lock")), await linesKept(hashing(files))("/mine")]).toEqual([
       {
         kind: "update",
         name: "Reviewers",
@@ -121,7 +121,7 @@ describe("updating a plugin when you ask", () => {
     const sheet = sheetIn(await plugins.look({ kind: "update", name: "Reviewers" }, signal))
     await write(files, "/mine/toolkits/reviewers/words.ts", "export const words = 'mine'")
     const handWords = "you changed Reviewers by hand since it was placed, so Tend keeps your edit and does not update it: remove it and install it again to take its source's files, which deletes your edit"
-    expect([pressed.kind, await refusedWritingNothing(files, () => plugins.look({ kind: "update", name: "Reviewers" }, signal)), await refusedWritingNothing(files, () => plugins.press(sheet.press, signal)), (await linesIn(hashing(files), "/mine")).map((line) => line.state)]).toEqual([
+    expect([pressed.kind, await refusedWritingNothing(files, () => plugins.look({ kind: "update", name: "Reviewers" }, signal)), await refusedWritingNothing(files, () => plugins.press(sheet.press, signal)), (await linesKept(hashing(files))("/mine")).map((line) => line.state)]).toEqual([
       "remove",
       [handWords, true],
       [handWords, true],
@@ -151,7 +151,7 @@ describe("removing a plugin", () => {
     const sheet = sheetIn(await plugins.look({ kind: "remove", name: "Reviewers" }, signal))
     const untouched = JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)
     const removed = await plugins.press(sheet.press, signal)
-    expect([{ ...sheet, press: sheet.press.kind }, asked, untouched, removed.kind, await everything(files, "/mine"), await linesIn(hashing(files), "/mine")]).toEqual([
+    expect([{ ...sheet, press: sheet.press.kind }, asked, untouched, removed.kind, await everything(files, "/mine"), await linesKept(hashing(files))("/mine")]).toEqual([
       { kind: "remove", name: "Reviewers", version: "0.1.0", files: ["roles/pull-reviewer.ts", "toolkits/reviewers/index.ts", "toolkits/reviewers/words.ts"], carried: CARRIED, changed: false, press: "remove" },
       [["reviewers"]],
       true,
