@@ -46,12 +46,12 @@ const unheld = (): Data => {
 }
 
 describe("Page of a garden's canvas", () => {
-  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only the Comment press, and lets no html through", async () => {
+  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only who drew it and the Comment press, and lets no html through", async () => {
     const shownOn = await canvasOf(OTTER, fixture())
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once, at the end.", "Credits use the same rule.", "A <script> in a line name is shown as text."])
     expect([shownOn.querySelector("h3"), shownOn.querySelector("script")]).toEqual([null, null])
-    expect(shownOn.querySelector("header")!.textContent).toBe("Comment")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Drawn by Willow 1h ago.Comment")
     expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
   })
 

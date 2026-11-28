@@ -940,16 +940,24 @@ export function CanvasShown({ view, bar, padded }: { readonly view: CanvasView; 
   const drawn = view.drawn
   if (drawn === null) return <p className="m-0 text-meta text-muted">{NO_CANVAS}</p>
   const drawing = drawn.drawing
+  const lined: PageBar = (end, under) =>
+    bar(
+      <>
+        {drawnLine(drawn.line)}
+        {end}
+      </>,
+      under,
+    )
   if (drawing.kind === "page" && drawing.format !== "markdown")
     return (
       <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col" data-canvas={view.tendy}>
-        <PageShown maker={drawn.maker} drawing={drawing} bar={(end, under) => <div className={padded ? "px-4 pt-2" : ""}>{bar(end, under)}</div>} />
+        <PageShown maker={drawn.maker} drawing={drawing} bar={(end, under) => <div className={padded ? "px-4 pt-2" : ""}>{lined(end, under)}</div>} />
       </div>
     )
   if (drawing.kind === "page")
     return (
       <div className={cx("relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
-        <PageShown maker={drawn.maker} drawing={drawing} bar={bar} />
+        <PageShown maker={drawn.maker} drawing={drawing} bar={lined} />
       </div>
     )
   return (
