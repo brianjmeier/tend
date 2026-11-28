@@ -53,7 +53,7 @@ export type Listed = ListedRows | { readonly from: string; readonly kind: "not h
 
 const rowAsks = struct<RowAsks>({ question: text, says: text })
 
-const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words<RowTone>(["plain", "ok", "warn"]), press: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks) })
+const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words<RowTone>(["plain", "ok", "warn", "waits"]), press: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks) })
 
 const LEFT_OUT = ["press", "address", "opens", "asks"] as const
 

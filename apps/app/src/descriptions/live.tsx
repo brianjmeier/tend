@@ -2,8 +2,8 @@ import { createContext, useContext, type ReactNode } from "react"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
-import { fillBoard, gardenLineOf, gardenPathOf, type GardenLine } from "../../../../packages/view/src/fill"
-import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { fillBoard, gardenFactsOf, gardenLineOf, gardenPathOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
+import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Send } from "./acts"
@@ -167,4 +167,19 @@ export const regionPlacedIn = (live: Live, region: string, offered: Offered): Re
 export const regionIn = (live: Live, region: string, offered: Offered): BoardRegion | null => {
   const placed = regionPlacedIn(live, region, offered)
   return placed !== null && placed.kind === "shown" ? placed.shown : null
+}
+
+export const holdsIn = (live: Live): HoldsView | null => {
+  const tendy = tendyIn(live.data, live.here)
+  return tendy === null ? null : gardenFactsOf(subjectOf(live.data, tendy), live.data, live.now).holds
+}
+
+const regionWaits = (live: Live, region: string, offered: Offered): number => {
+  const view = regionIn(live, region, offered)?.view
+  return view === undefined || view === null || view.shape !== "list" ? 0 : listWaits(view.view)
+}
+
+export const waitsBehind = (live: Live, offered: Offered, holds: boolean, regions: readonly string[]): number => {
+  const held = holds ? holdsIn(live) : null
+  return (held === null ? 0 : holdsWaits(held)) + regions.reduce((sum, region) => sum + regionWaits(live, region, offered), 0)
 }

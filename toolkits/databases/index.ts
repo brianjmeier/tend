@@ -390,8 +390,9 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   if (cleared !== null) throw new Error(cleared)
 }
 
-const toneOf = (held: Held): "plain" | "ok" | "warn" => {
+const toneOf = (held: Held): "plain" | "ok" | "warn" | "waits" => {
   if (held.kind === "ready") return "ok"
+  if (held.kind === "building" && held.waits !== null) return "waits"
   return held.kind === "failed" ? "warn" : "plain"
 }
 

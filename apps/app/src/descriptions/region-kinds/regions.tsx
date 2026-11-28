@@ -59,7 +59,7 @@ const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-gre
 
 const FACT = "font-mono text-fact text-muted"
 
-const COUNT_VOICE = { quiet: "font-mono text-fact text-faint", loud: "rounded-full bg-waits-wash px-[7px] py-px font-mono text-fact font-medium text-waits-text" } as const
+export const COUNT_VOICE = { quiet: "font-mono text-fact text-faint", loud: "rounded-full bg-waits-wash px-[7px] py-px font-mono text-fact font-medium text-waits-text" } as const
 
 export function RegionHeading({
   title,

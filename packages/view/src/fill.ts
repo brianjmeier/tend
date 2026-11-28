@@ -262,9 +262,9 @@ export const stateWordsOf = (tendy: Tendy, now: number): { readonly word: string
   return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.startedAt, now)] }
 }
 
-export const listWaits = (_list: ListView): number => 0
+export const listWaits = (list: ListView): number => list.items.filter((item) => item.tone === "waits").length
 
-export const holdsWaits = (_holds: HoldsView): number => 0
+export const holdsWaits = (holds: HoldsView): number => holds.tendies.flatMap((holding) => holding.listeners).filter((line) => line.trouble).length
 
 const blockingFirst = (asks: readonly AskView[]): readonly AskView[] => [...asks.filter((ask) => ask.wentAheadOn === null), ...asks.filter((ask) => ask.wentAheadOn !== null)]
 

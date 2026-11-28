@@ -1,17 +1,11 @@
 import { Holds } from "../../../../../../packages/kit/src/parts/holds/holds"
-import { gardenFactsOf } from "../../../../../../packages/view/src/fill"
 import type { HeldView, HoldingView, ListenerLine } from "../../../../../../packages/view/src/index"
 import { cx } from "../../../kit/icons"
 import { RoleChip } from "../../../kit/role-chip"
-import { Reading, subjectOf, tendyIn, type Live } from "../../live"
+import { holdsIn, Reading } from "../../live"
 import { drawn, Named } from "../drawing"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
-
-const holdsIn = (live: Live) => {
-  const tendy = tendyIn(live.data, live.here)
-  return tendy === null ? null : gardenFactsOf(subjectOf(live.data, tendy), live.data, live.now).holds
-}
 
 function Held({ held }: { readonly held: HeldView }) {
   if (held.kind === "only") return <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{held.words}</p>
@@ -33,7 +27,7 @@ function Listener({ line }: { readonly line: ListenerLine }) {
       <p className="m-0 text-ui text-ink [overflow-wrap:anywhere]">
         <span className="font-medium">{line.name}</span> {line.says}
       </p>
-      {line.failed === null ? null : <p className={cx("m-0 text-meta [overflow-wrap:anywhere]", line.trouble ? "text-amber" : "text-muted")}>{line.failed}</p>}
+      {line.failed === null ? null : <p className={cx("m-0 text-meta [overflow-wrap:anywhere]", line.trouble ? "text-waits-text" : "text-muted")}>{line.failed}</p>}
     </li>
   )
 }
