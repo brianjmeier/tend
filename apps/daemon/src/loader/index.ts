@@ -266,6 +266,13 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     serve(next.joined.served, paths)
   }
 
+  let building: Promise<void> = Promise.resolve()
+  const queued = (paths: readonly string[]): Promise<void> => {
+    const next = building.then(() => rebuild(paths))
+    building = next.catch(() => {})
+    return next
+  }
+
   const beat = (): Promise<boolean> => sleep(world.clock, BEAT_MS, signal).then(
     () => true,
     () => false,
@@ -279,7 +286,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
       stale = false
       seen = now
       asked = paths
-      if (!signal.aborted && changed) await rebuild(paths)
+      if (!signal.aborted && changed) await queued(paths)
     }
   }
   void beats().catch((error: unknown) => {
@@ -298,7 +305,12 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
           return { ...line, holds: came.names, toolkits: came.toolkits }
         }),
       }),
-      reread: async () => {},
+      reread: async () => {
+        const paths = await asking()
+        seen = await fingerprintIn(world.files, paths, seen)
+        asked = paths
+        await queued(paths)
+      },
       watch: (heard, until) => {
         if (until.aborted) return
         hearing.add(heard)
