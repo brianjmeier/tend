@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
 import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
@@ -266,6 +266,12 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }, [])
   const beside: Beside = { talk: (tendy) => conversation(tendy, null, "left to the garden"), shown: (tendy) => besides.has(tendy), drawn: drawnBeside }
   useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
+  const talkingBeside = foot === null || !frameState.talking ? undefined : besides.get(foot)
+  useLayoutEffect(() => {
+    if (talkingBeside === undefined) return
+    talkInFrame(false)
+    talkingBeside()
+  }, [talkingBeside, talkInFrame])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
 
