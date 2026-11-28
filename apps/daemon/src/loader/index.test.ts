@@ -289,6 +289,15 @@ describe("the loader over your folder beside the shipped one", () => {
     expect([code.now().tool(CallName.spelled("lamp.off")), refusalsIn(code.state()), refusalsIn(fresh.code.state())]).toEqual([null, both, both])
   })
 
+  test("an edit to plugins.lock alone is read on the next beat: a line written for a newer interface refuses what it placed, with no code file touched", async () => {
+    const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP }, [], BOTH)
+    const line = { name: "Lamps", version: "1.0.0", writtenFor: 99, source: { kind: "folder", path: "/plugins/lamps" }, toolkits: ["lamp"], roles: [], files: ["toolkits/lamp.ts"], sha256: "ab".repeat(32) }
+    await write(files, "/mine/plugins.lock", JSON.stringify({ plugins: [line] }))
+    await beat(clock)
+    stop.abort()
+    expect(refusalsIn(code.state()).map((why) => why.split(":")[0])).toEqual(["/mine/toolkits/lamp.ts"])
+  })
+
   test("a broken edit in your folder keeps the last good version of the entry that broke, and says so for that entry alone", async () => {
     const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER }, [], BOTH)
     const heard: Registry[] = []
