@@ -5,10 +5,11 @@ import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { EVERY_CALL, offeredBy } from "../../../../packages/view/src/offered"
 import * as archive from "./archive"
 import * as frame from "./frame"
+import * as garden from "./garden"
 import * as health from "./health"
 import * as settings from "./settings"
 
-const SHIPPED = [archive, frame, health, settings]
+const SHIPPED = [archive, frame, garden, health, settings]
 
 const texts = (shipped: Readonly<Record<string, unknown>>): readonly string[] =>
   Object.values(shipped).flatMap((one) => {
@@ -19,5 +20,5 @@ const texts = (shipped: Readonly<Record<string, unknown>>): readonly string[] =>
 
 test("every description Tend ships is one the kit draws whole", () => {
   const every = SHIPPED.flatMap(texts)
-  expect([every.length, every.filter((text) => shippedProblemsIn(text).length > 0)]).toEqual([6, []])
+  expect([every.length, every.filter((text) => shippedProblemsIn(text).length > 0)]).toEqual([7, []])
 })
