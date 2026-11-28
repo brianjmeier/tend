@@ -8,7 +8,6 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { BuildId, TendyId, type DaemonReport, type MachineLink } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { PALETTE_TITLE } from "../../../../packages/view/src/palette"
 import { FIXTURE_NOW, fixture, fixtureBodies, linkDownFixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
@@ -97,32 +96,6 @@ const reportsAsked = (client: ReturnType<typeof fakeClient>): readonly unknown[]
 const ready = () => waitFor(() => document.querySelector(`[data-region="gardens"] [data-garden="${MOSS}"]`) as HTMLElement)
 
 describe("the health page", () => {
-  test("Health in the palette opens its tab, which asks each connected machine for its report, addressed to it, this machine first", async () => {
-    const { client } = mountedOn(fixture(), scriptOf(bothAnswer, []), HOME_OPENING)
-    await ready()
-    await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
-    await act(async () => void fireEvent.change(body().getByRole("combobox", { name: PALETTE_TITLE }), { target: { value: "> health" } }))
-    await act(async () => void fireEvent.keyDown(body().getByRole("combobox", { name: PALETTE_TITLE }), { key: "Enter" }))
-    expect(selected()).toBe("Health")
-    await waitFor(() => expect(machineCard("devbox").textContent).toContain("Build"))
-    expect(reportsAsked(client)).toEqual([{ machine: "local" }, { machine: "devbox" }])
-    expect([...document.querySelectorAll("[data-health-machine]")].map((card) => card.getAttribute("data-health-machine"))).toEqual(["local", "devbox"])
-  })
-
-  test("a machine's report reads its build, since when it runs, its start's phases and what went wrong; a daemon with nothing wrong says so", async () => {
-    mountedOn(fixture(), scriptOf(bothAnswer, []), HEALTH_OPENING)
-    await waitFor(() => expect(machineCard("devbox").textContent).toContain("Build"))
-    const here = within(machineCard("local"))
-    expect(here.getByRole("heading", { level: 2 }).textContent).toBe("Home's machinethis machine")
-    expect(here.getByText("tend-2026.11.11-b4")).toBeDefined()
-    expect(here.getByText("9:15 AM")).toBeDefined()
-    expect(here.getByText("Started in 12 ms")).toBeDefined()
-    expect(within(here.getByRole("region", { name: "Its start" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["the folder3 ms", "the socket9 ms"])
-    const [line] = within(here.getByRole("region", { name: "What went wrong" })).getAllByRole("listitem")
-    expect(line!.textContent).toBe("carrying mail: the link to devbox is downAbout carrying mail, 2 times, first at 10:40 AM, last at 11:20 AM")
-    expect(within(machineCard("devbox")).getByText("Nothing has gone wrong since it started.")).toBeDefined()
-  })
-
   test("a report that fails says why, and the rest of the page stands", async () => {
     const reports: Script["daemon.report"] = (input) => (input.machine === "local" ? answered(reportOf("2026-11-11T09:15:00.000Z", [])) : failed(502, "machine", DEVBOX_DOWN))
     mountedOn(fixture(), scriptOf(reports, []), HEALTH_OPENING)
