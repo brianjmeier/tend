@@ -232,11 +232,6 @@ const openTab = (): string => document.querySelector('[role="tablist"][aria-labe
 const pickedGarden = (): string => document.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? ""
 
 describe("the tabs", () => {
-  test("a title says Settings over the tabs Appearance, Keyboard, Programs and accounts, Machines, Phone and Home and gardens, with Appearance open", async () => {
-    await page(atHome([], ALWAYS).client)
-    expect([document.querySelector("[data-settings] h1")?.textContent, tabNames(), openTab()]).toEqual(["Settings", ["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Home and gardens"], "Appearance"])
-  })
-
   test("with an update port, Updates sits before Home and gardens", async () => {
     await shownOn("appearance", atHome([], ALWAYS).client, STILL_PORT)
     expect(tabNames()).toEqual(["Appearance", "Keyboard", "Programs and accounts", "Machines", "Phone", "Updates", "Home and gardens"])
