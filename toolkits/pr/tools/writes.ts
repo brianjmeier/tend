@@ -67,7 +67,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await attach(tend, refOf(input), input.files, input.to, input.caption ?? null)),
   }),
   progress: defineTool({
-    says: "Say where your work on a pull request stands, one plain line at a time: it keeps one comment of yours there, edited in place, and each line becomes your standing too, as tendy.standing would set it; ended says how the work ended and finishes that comment.",
+    says: "Say where your work on a pull request stands, one plain line at a time: it keeps one comment of yours there, edited in place, and each line that fits in a standing becomes your standing too, as tendy.standing would set it; ended says how the work ended and finishes that comment.",
     input: { ...PR, line: "string", ended: { type: "string", optional: true } },
     onlyReads: false,
     call: async (tend, input) => answered(await progress(tend, refOf(input), input.line, input.ended ?? null)),
