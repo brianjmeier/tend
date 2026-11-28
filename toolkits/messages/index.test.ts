@@ -218,6 +218,18 @@ describe("the time an ask gives the person", () => {
     expect(low.kind === "refused" ? low.refusal.why : "").toContain("10 minutes")
     expect(g.record().asks).toEqual([])
   })
+
+  test("above seven days it is refused in words that name the ceiling, asked or revised, and seven days is taken", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const long = await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 35_792 })
+    expect(long.kind === "refused" ? long.refusal.why : "").toContain("10080 minutes")
+    expect(g.record().asks).toEqual([])
+    await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 10_080 })
+    const revised = await talker.call("messages.revise", { ...ASKING, answerWithinMinutes: 10_081, change: "the release moved out" })
+    expect(kindOf(revised)).toBe("invalid")
+    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 10_080 * 60_000).toISOString() })])
+  })
 })
 
 describe("words on a question", () => {
