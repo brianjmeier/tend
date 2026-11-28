@@ -237,9 +237,10 @@ describe("the board filled for a Tendy", () => {
       viewOf(filled(three, HOME), "gardens", "tendies").tendies[0]!.line,
       gardenTreeOf(three, FIXTURE_NOW)!.gardens[0]!.line,
       viewOf(filled(onBoard(three, MOSS, header), opened(MOSS)), "tendy", "tendy").said,
+      gardenFactsOf(opened(MOSS), three, FIXTURE_NOW).details.said,
       viewOf(filled(three, opened(MOSS)), "conversation", "conversation").started[0]!.line,
       viewOf(filled(standing("2026-11-11T11:29:30.000Z"), HOME), "gardens", "tendies").tendies[0]!.line,
-    ]).toEqual([shown, shown, shown, "Cap per endpoint, or per plan?", "Slice 4 is in review. · just now"])
+    ]).toEqual([shown, shown, shown, shown, "Cap per endpoint, or per plan?", "Slice 4 is in review. · just now"])
     const held = { ...three, tendies: three.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "held", until: { kind: "checking" } } as const } : tendy)) }
     expect(viewOf(filled(held, HOME), "gardens", "tendies").tendies[0]!.line).toBe("waiting for an agent")
   })
