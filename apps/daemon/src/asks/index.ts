@@ -159,12 +159,14 @@ const partsOf = (doc: Doc): readonly Part[] =>
       return read.value
     })
 
-const header = (tag: string, ask: Ask): string => `[${tag}] ${ask.id} — asked ${ask.raisedAt.slice(11, 16)} UTC, while: ${ask.context}`
+const utc = (stamp: At): string => `${stamp.slice(11, 16)} UTC`
+
+const header = (tag: string, ask: Ask): string => `[${tag}] ${ask.id} — asked ${utc(ask.raisedAt)}, while: ${ask.context}`
 
 const assumed = (ask: Ask): readonly string[] => (ask.wait.kind === "assumption" ? [`You went on assuming: ${ask.wait.assumption}.`] : [])
 
 const changeLines = (ask: Ask): readonly string[] =>
-  ask.changes.length === 0 ? [] : ["You changed this question before it was answered:", ...ask.changes.map((change) => `- ${change.at.slice(11, 16)} UTC: ${change.why}`)]
+  ask.changes.length === 0 ? [] : ["You changed this question before it was answered:", ...ask.changes.map((change) => `- ${utc(change.at)}: ${change.why}`)]
 
 const answerBody = (ask: Ask, values: readonly string[]): string =>
   [
@@ -429,10 +431,12 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raiseAs = (tendy: TendyId, raised: Trouble): Promise<Answer> => serial(() => raising(tendy, raised, "code"))
 
-  const keyed = (tendy: TendyId, key: string): Part | null => openParts().find((part) => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key) ?? null
+  const ownKeyed = (tendy: TendyId, key: string) => (part: Part): boolean => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key
+
+  const keyed = (tendy: TendyId, key: string): Part | null => openParts().find(ownKeyed(tendy, key)) ?? null
 
   const noneOpen = (tendy: TendyId, key: string): Answer => {
-    const last = [...parts.values()].filter((part) => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key).sort((a, b) => b.n - a.n)[0]
+    const last = [...parts.values()].filter(ownKeyed(tendy, key)).sort((a, b) => b.n - a.n)[0]
     if (last === undefined || last.state.kind !== "answered") return refused("invalid", NO_ASK_KEYED(key))
     return refused("gone", `${last.ask.id} was answered at ${last.state.at} before your change landed, and its answer is on its way to you: wait for it`)
   }
@@ -459,7 +463,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const changedSince = (part: Part): string => {
     const last = part.ask.changes.at(-1)
-    const why = last === undefined ? "" : ` at ${last.at.slice(11, 16)} UTC: ${last.why}`
+    const why = last === undefined ? "" : ` at ${utc(last.at)}: ${last.why}`
     return `Your answer was not sent, because ${part.asker} changed this question since you read it${why}. The card now shows the question as it stands; answer that one.`
   }
 
@@ -581,10 +585,11 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   }
   openParts().forEach(timed)
   void following().catch((error: unknown) => report("the questions of programs were not followed", error))
-  life.addEventListener("abort", () => {
+  const disarm = (): void => {
     deadlines.forEach((deadline) => world.clock.clearTimeout(deadline))
     deadlines.clear()
-  }, { once: true })
+  }
+  life.addEventListener("abort", disarm, { once: true })
 
   return {
     kind: "opened",
@@ -607,8 +612,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       },
       resume: () => parts.forEach(send),
       stop: async () => {
-        deadlines.forEach((deadline) => world.clock.clearTimeout(deadline))
-        deadlines.clear()
+        disarm()
         await Promise.allSettled([...sending])
         await chain
       },
