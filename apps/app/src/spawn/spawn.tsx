@@ -6,10 +6,10 @@ import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../..
 import { cx } from "../kit/icons"
 import { Intake, IntakeChoice, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
-import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
-import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
+import { FOCUS_RING, LABELLED_PRESS, Press } from "../kit/primitives"
+import { ChosenRoute, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { Notice } from "../kit/refusal"
-import { kindIn, ProgramMark } from "../kit/program-mark"
+import { kindIn } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
@@ -161,11 +161,10 @@ export function SpawnTendyDialog({
                   aria-haspopup="dialog"
                   aria-expanded={picking}
                   disabled={picks.kind === "reading"}
-                  className={cx(pressClass("quiet"), "w-full max-w-full", picking && "bg-selected", FOCUS_RING)}
+                  className={cx(LABELLED_PRESS, "w-full max-w-full", picking && "bg-selected", FOCUS_RING)}
                   onClick={() => setPicking((was) => !was)}
                 >
-                  <ProgramMark kind={choiceKind(choice, picks)} size={14} />
-                  <span className="truncate">{words}</span>
+                  <ChosenRoute kind={choiceKind(choice, picks)} words={words} />
                 </button>
                 {picking ? (
                   <RoutePicker

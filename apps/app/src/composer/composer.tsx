@@ -3,7 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Reac
 import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, type Goes } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
-import { ProgramMark } from "../kit/program-mark"
+import { ChosenRoute } from "../kit/route-picker"
 import { PaletteRow } from "../kit/palette"
 import { FOCUS_RING, IconButton } from "../kit/primitives"
 import { UsageLimitMark } from "../kit/usage-limit"
@@ -177,11 +177,10 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
       aria-expanded={open}
       title={words}
       data-route-press=""
-      className={cx("flex h-6 min-w-0 max-w-[320px] cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] text-ui text-ink touch:h-auto touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
+      className={cx("flex min-h-6 min-w-0 max-w-[320px] cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
       onClick={onPress}
     >
-      {route === null ? null : <ProgramMark kind={route.kind} size={14} />}
-      <span className="truncate touch:whitespace-normal touch:text-left">{words}</span>
+      <ChosenRoute kind={route === null ? null : route.kind} words={words} />
       <Icon name="chevron_d" size={10} />
     </button>
   )

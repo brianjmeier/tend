@@ -119,12 +119,12 @@ describe("the composer box", () => {
     expect(markBeside(unknown.view.getByRole("button", { name: /^Runs on: gone/ }))).toBe(PLAIN)
   })
 
-  test("on touch, what it runs on is never cut: the words wrap and the press grows with them to a finger's height", () => {
+  test("what it runs on is never cut: the words wrap and the press grows with them, on touch to a finger's height", () => {
     const { view } = composing(false, { program: "stand-in", model: null, effort: null, kind: "claude-code" })
     const press = view.getByRole("button", { name: "Runs on: stand-in · the program's own choice" })
-    const words = press.querySelector("span") as HTMLElement
-    expect([words.textContent, words.classList.contains("touch:whitespace-normal"), words.classList.contains("touch:text-left")]).toEqual(["stand-in · the program's own choice", true, true])
-    expect([press.classList.contains("touch:h-auto"), press.classList.contains("touch:min-h-11")]).toEqual([true, true])
+    const words = [...press.querySelectorAll("span")].find((one) => one.textContent === "stand-in · the program's own choice") as HTMLElement
+    expect([words.classList.contains("whitespace-normal"), words.classList.contains("truncate")]).toEqual([true, false])
+    expect([press.classList.contains("h-6"), press.classList.contains("min-h-6"), press.classList.contains("touch:min-h-11")]).toEqual([false, true, true])
   })
 
   test("while the Tendy works and the box is empty, the send press is a red Stop; words make it Send again", () => {

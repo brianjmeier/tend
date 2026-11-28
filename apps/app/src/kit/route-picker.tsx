@@ -74,6 +74,15 @@ export const routeChoiceWords = (choice: RouteChoice, picks: Picks): string => {
   return choice.kind === "garden" ? GARDENS_LADDER : choice.ladder
 }
 
+export function ChosenRoute({ kind, words }: { readonly kind: string | null; readonly words: string }) {
+  return (
+    <>
+      <ProgramMark kind={kind} size={14} />
+      <span className="min-w-0 whitespace-normal break-words text-left">{words}</span>
+    </>
+  )
+}
+
 export const failedLast = (models: KeptModels): boolean => models.failed !== null && (models.listed === null || models.failed.at >= models.listed.at)
 
 const modelsOf = (entry: PickEntry): readonly ModelOffer[] => entry.models?.listed?.models ?? []
