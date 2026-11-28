@@ -1,4 +1,4 @@
-import { isRecord, kindRefusal, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, kindRefusal, replacedWords, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { keptAs, olderOf, refusesNothing, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
@@ -112,8 +112,6 @@ const HOME_PART = partKey(["settings", "home"])
 const MACHINE_PART = partKey(["settings", "machine"])
 const GIVEN_PART = partKey(["settings", "secrets"])
 
-const REPLACED_UNTIL_SAVED = "These rules replaced the ones from Home here until now. Now that they are saved, the ones from Home apply here too."
-
 const choicesIn = (value: Json | null): Choices => (isRecord(value) ? (value as Choices) : {})
 
 export const chosenHere = (doc: Pick<Doc, "part">, id: SettingId): Json | null => {
@@ -224,6 +222,13 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     return reach === "thisMachine" ? seenHere(part, id, declared) : walked(part, wayUp(garden, reach), id, declared)
   }
 
+  const aboveOf = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): From => walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared).from
+
+  const replacedAbove = (doc: Doc, garden: TendyId, id: SettingId, declared: Declared): Answer | null => {
+    const above = aboveOf((key) => doc.part(key), garden, id, declared)
+    return above.kind === "chosen" ? doneAll({ written: id, replaced: replacedWords(above.at === root() ? "Home" : "the garden above").saved }) : null
+  }
+
   const listedOne = (garden: TendyId, id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc()
     const part = (key: PartKey): Json | null => doc.part(key)
@@ -233,7 +238,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       return { setting: { ...setting, value: null }, heading: declared.heading, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null, items: null }
     }
     const read = seen(part, garden, id, declared)
-    const above = walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared).from
+    const above = aboveOf(part, garden, id, declared)
     return { setting: { ...setting, value: read.value }, heading: declared.heading, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default, items: read.items }
   }
 
@@ -315,7 +320,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
         answer = refused("invalid", `${id} cannot take that value: ${refusal}`)
         return new Map()
       }
-      if (part.key !== HOME_PART && part.key !== MACHINE_PART && Object.hasOwn(choices, id) && Array.isArray(whole) && keptAs(declared.older, choices[id]!).kind === "replaces") answer = doneAll({ written: id, replaced: REPLACED_UNTIL_SAVED })
+      if (at.kind === "garden" && Object.hasOwn(choices, id) && Array.isArray(whole) && keptAs(declared.older, choices[id]!).kind === "replaces") answer = replacedAbove(doc, at.garden, id, declared) ?? answer
       return new Map([[part.key, { ...choices, [id]: whole }]])
     })
     return failed ?? answer

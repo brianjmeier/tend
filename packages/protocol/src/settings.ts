@@ -73,6 +73,11 @@ const MINUTE_MS = 60_000
 
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
 
+export const replacedWords = (above: string): { readonly today: string; readonly saved: string } => ({
+  today: `These rules replace the ones from ${above} today. Once they are saved, the ones from ${above} apply here too.`,
+  saved: `These rules replaced the ones from ${above} here until now. Now that they are saved, the ones from ${above} apply here too.`,
+})
+
 export const lengthWords = (ms: number): string => {
   const minutes = Math.floor(ms / MINUTE_MS)
   const hours = Math.floor(minutes / 60)

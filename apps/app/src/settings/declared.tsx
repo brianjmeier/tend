@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react"
 
-import type { Control, From, Json, ListControl, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
+import { replacedWords, type Control, type From, type Json, type ListControl, type ListedSetting, type ListItem, type RoleId, type Setting, type TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import { typedOf } from "../../../../packages/view/src/item-fields"
 import { backWords } from "../../../../packages/view/src/repository"
@@ -164,8 +164,8 @@ function SettingRow({ listed, state, place, below }: { readonly listed: ListedSe
   )
 }
 
-const replacedWords = (listed: ListedSetting, place: Place): string | null =>
-  listed.chosen && !Array.isArray(listed.setting.value) && listed.above.kind === "chosen" ? `These rules replace the ones from ${place.nameOf(listed.above.at)} today. Once they are saved, the ones from ${place.nameOf(listed.above.at)} apply here too.` : null
+const replacedLine = (listed: ListedSetting, place: Place): string | null =>
+  listed.chosen && !Array.isArray(listed.setting.value) && listed.above.kind === "chosen" ? replacedWords(place.nameOf(listed.above.at)).today : null
 
 const UNREADABLE = "These rules cannot be read, because they were kept in an older shape that holds something other than rules."
 
@@ -173,7 +173,7 @@ const unreadable = (listed: ListedSetting): boolean => !Array.isArray(listed.set
 
 function ListRow({ listed, control, state, place }: { readonly listed: ListedSetting; readonly control: ListControl; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
-  const replaced = replacedWords(listed, place)
+  const replaced = replacedLine(listed, place)
   if (unreadable(listed))
     return (
       <div data-setting={setting.id}>
