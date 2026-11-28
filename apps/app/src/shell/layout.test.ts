@@ -26,7 +26,6 @@ import {
   tabKey,
   tabsOf,
   tabStepped,
-  treeToggled,
   walked,
   workspaceOf,
   workspaceRead,
@@ -231,12 +230,6 @@ describe("panes", () => {
     expect(ratios(held)).toEqual([1.6, 0.4])
     expect(ratios(evened(moved, []))).toEqual([1, 1])
   })
-
-  test("the gardens tree hides and shows", () => {
-    const shownTree = workspaceOf([HOME], HOME)
-    expect(treeToggled(shownTree).tree).toBe("hidden")
-    expect(treeToggled(treeToggled(shownTree)).tree).toBe("shown")
-  })
 })
 
 describe("drops", () => {
@@ -343,10 +336,16 @@ describe("back and forward", () => {
 
 describe("kept across a reload", () => {
   test("the layout reads back as it was written, the settings, archive, health and kit tabs too", () => {
-    const panes = treeToggled(adjusted(splitDone(split(twoPanes(), "bottom", ROOMY)), [], 0, 0.25, 0.2))
+    const panes = adjusted(splitDone(split(twoPanes(), "bottom", ROOMY)), [], 0, 0.25, 0.2)
     expect(workspaceRead(workspaceText(panes))).toEqual(panes)
     const pages = opened(opened(opened(opened(workspaceOf([HOME], HOME), SETTINGS), { kind: "archive" }), { kind: "health" }), { kind: "kit" })
     expect(workspaceRead(workspaceText(pages))).toEqual(pages)
+  })
+
+  test("a layout an older Tend kept, which still holds whether the gardens tree was shown, reads as it did", () => {
+    const panes = twoPanes()
+    const kept = workspaceText(panes).replace('"minted":2', '"minted":2,"tree":"hidden"')
+    expect([kept.includes('"tree":"hidden"'), workspaceRead(kept)]).toEqual([true, panes] as never)
   })
 
   test("a Tendy's terminal tab reads back as its own tab, beside that Tendy's board", () => {
@@ -361,7 +360,6 @@ describe("kept across a reload", () => {
     expect(workspaceRead("not json")).toBeNull()
     expect(workspaceRead("{}")).toBeNull()
     const text = workspaceText(twoPanes())
-    expect(workspaceRead(text.replace('"tree":"shown"', '"tree":"maybe"'))).toBeNull()
     expect(workspaceRead(text.replace('"tendy":"moss"', '"tendy":"no spaces"'))).toBeNull()
     expect(workspaceRead(text.replace('"minted":2', '"minted":1'))).toBeNull()
   })

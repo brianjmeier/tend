@@ -86,6 +86,12 @@ describe("the palette dialog", () => {
     expect(view.getByText("No matches")).toBeDefined()
   })
 
+  test("an action two keys do is offered once, under the first key", () => {
+    const { field } = shown()
+    fireEvent.change(field(), { target: { value: ">sidebar" } })
+    expect(options().filter((row) => row.includes("Hide or show the sidebar"))).toEqual(["Hide or show the sidebar⌘B"])
+  })
+
   test("the first row is selected; the arrows move the selection and wrap at either end", () => {
     const { field } = shown()
     expect(selectedText()).toBe("Start a Tendyin Home")

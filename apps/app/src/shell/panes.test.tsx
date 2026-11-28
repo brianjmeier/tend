@@ -145,8 +145,6 @@ describe("every key of the table, answered in the app", () => {
     expect(shownIn(panes()[0]!)).toBe("Moss")
   })
 
-  test.todo("⌘B hides the gardens tree and gives its room to the region beside it, and shows it again", () => {})
-
   test("⌘, opens Settings from anywhere, a dialog too; ⌘⇧R reloads through the port", async () => {
     const { outside } = mounted(null)
     await ready()

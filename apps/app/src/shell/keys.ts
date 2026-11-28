@@ -3,7 +3,6 @@ import type { Direction } from "./move"
 
 export type ShellCommand =
   | { readonly kind: "palette" }
-  | { readonly kind: "tree" }
   | { readonly kind: "split"; readonly edge: "right" | "bottom" }
   | { readonly kind: "close-tab" }
   | { readonly kind: "focus-pane"; readonly index: number }
@@ -85,7 +84,7 @@ export const COMPOSER_KEYS: readonly Shortcut[] = [
 
 const SHELL_KEYS: readonly Shortcut[] = [
   { keys: chord("⌘", "⌘K", ["k"]), group: "Shell", words: "Jump to…", reach: "page-or-palette", command: () => ({ kind: "palette" }) },
-  { keys: chord("⌘", "⌘B", ["b"]), group: "Shell", words: "Hide or show the gardens", reach: "page", command: () => ({ kind: "tree" }) },
+  { keys: chord("⌘", "⌘B", ["b"]), group: "Shell", words: "Hide or show the sidebar", reach: "page", command: () => ({ kind: "sidebar" }) },
   { keys: chord("⌘", "⌘\\", ["\\"]), group: "Shell", words: "Split right", reach: "page", command: () => ({ kind: "split", edge: "right" }) },
   { keys: chord("⌘⇧", "⌘⇧\\", ["\\", "|"]), group: "Shell", words: "Split down", reach: "page", command: () => ({ kind: "split", edge: "bottom" }) },
   { keys: chord("⌘", "⌘W", ["w"]), group: "Shell", words: "Close tab", reach: "page", command: () => ({ kind: "close-tab" }) },

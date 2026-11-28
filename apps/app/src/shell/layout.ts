@@ -19,13 +19,10 @@ export type Split = { readonly kind: "split"; readonly direction: Direction; rea
 
 export type Panes = Leaf | Split
 
-export type TreeShown = "shown" | "hidden"
-
 export type Workspace = {
   readonly panes: Panes
   readonly focus: PaneId
   readonly minted: PaneId
-  readonly tree: TreeShown
 }
 
 export type Edge = "left" | "right" | "top" | "bottom"
@@ -55,7 +52,7 @@ const leafOf = (id: PaneId, tabs: readonly Subject[], active: Subject): Leaf => 
 
 export const workspaceOf = (tabs: readonly Subject[], active: Subject): Workspace => {
   const held = tabs.some((tab) => sameTab(tab, active)) ? tabs : [...tabs, active]
-  return { panes: leafOf(1, held, active), focus: 1, minted: 1, tree: "shown" }
+  return { panes: leafOf(1, held, active), focus: 1, minted: 1 }
 }
 
 export const leaves = (panes: Panes): readonly Leaf[] => (panes.kind === "leaf" ? [panes] : panes.children.flatMap((child) => leaves(child.node)))
@@ -312,7 +309,6 @@ export const pruned = (workspace: Workspace, live: (tab: Subject) => boolean): W
   return settled(workspace, panes, workspace.focus)
 }
 
-export const treeToggled = (workspace: Workspace): Workspace => ({ ...workspace, tree: workspace.tree === "shown" ? "hidden" : "shown" })
 
 const subjectOf = (value: unknown): Subject | null => {
   if (typeof value !== "object" || value === null) return null
@@ -360,12 +356,12 @@ export const workspaceRead = (text: string): Workspace | null => {
     }
   })()
   if (typeof value !== "object" || value === null) return null
-  const { panes, focus, minted, tree } = value as Record<string, unknown>
+  const { panes, focus, minted } = value as Record<string, unknown>
   const read = panesRead(panes)
-  if (read === null || !isPaneId(focus) || !isPaneId(minted) || (tree !== "shown" && tree !== "hidden")) return null
+  if (read === null || !isPaneId(focus) || !isPaneId(minted)) return null
   const ids = leaves(read).map((leaf) => leaf.id)
   if (new Set(ids).size !== ids.length || ids.some((id) => id > minted)) return null
-  return settled({ panes: read, focus, minted, tree }, read, focus)
+  return settled({ panes: read, focus, minted }, read, focus)
 }
 
 export const workspaceText = (workspace: Workspace): string => JSON.stringify(workspace)

@@ -16,7 +16,7 @@ const PALETTE: Where = { letters: true, owner: "palette", row: false, garden: fa
 describe("the shell's keys", () => {
   test("⌘ chords map to their verbs, and Ctrl stands for ⌘", () => {
     expect(shellCommandOf(cmd("k"), PAGE)).toEqual({ kind: "palette" })
-    expect(shellCommandOf(cmd("b"), PAGE)).toEqual({ kind: "tree" })
+    expect(shellCommandOf(cmd("b"), PAGE)).toEqual({ kind: "sidebar" })
     expect(shellCommandOf(cmd("\\"), PAGE)).toEqual({ kind: "split", edge: "right" })
     expect(shellCommandOf(cmd("\\", { shiftKey: true }), PAGE)).toEqual({ kind: "split", edge: "bottom" })
     expect(shellCommandOf(cmd("|", { shiftKey: true }), PAGE)).toEqual({ kind: "split", edge: "bottom" })
