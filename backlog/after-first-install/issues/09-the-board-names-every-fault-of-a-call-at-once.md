@@ -1,5 +1,5 @@
 ID: AFTER-09
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -19,3 +19,5 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 2026-11-28, on 0.1.10 with Safety working: five more turns before a page landed. The faults, one per try: the area overlaps regions already there; a `drawn` region cannot take a page; the Gardener holds no `board.draw`; "…'s board leaves no region to … to fill, so "sketch" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills" when the region had been proposed and Kept but the layout not yet locked (the words do not say to lock the layout). A kept proposal also takes a second press, Lock layout, before it counts. See FRAME-21.
+
+2026-11-28, night-board: an edit is decoded for its shape only, so the board's own check names every fault of the area with the rest; `board.add` and `board.show` name an overlap and a twice-used id beside them; `board.page`, `board.scripted` and `board.draw` name every fault of their presses; add, show, move, page and scripted say how columns, rows and sources work, and which region takes a page; a region still proposed is refused saying the person has to press "Lock layout". Still one at a time: a parameter given twice, and a page fault followed by a region fault. Keep is only in the page (the daemon never hears about it), so filling after Keep alone would need a new daemon act and was not built.

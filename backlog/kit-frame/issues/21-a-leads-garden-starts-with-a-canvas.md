@@ -1,5 +1,5 @@
 ID: FRAME-21
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `toolkits/board/index.ts` (`LEAD_TEMPLATE`, `GARDEN_TEMPLATE`), `packages/protocol/src/garden-starter-boards.ts`, `roles/gardener/index.ts`; shot `tmp/frame-shots/install-0110-*`.
 
 ## Comments
+
+2026-11-28, night-board: a lead's board (`board.lead`) now starts with a canvas region at row 4, drawn in the board column by the lead template's `Regions()`; a Gardener fills it with one `board.page` and no press. A garden with no board of its own takes it live; one whose person locked a layout keeps the layout it locked, with no canvas. The Gardener gains no tool. With nothing drawn the board says only "This Tendy has no canvas yet.", as a Builder's does.
