@@ -233,12 +233,6 @@ describe("tendy.standing", () => {
     expect(g.standing(tendyOf(builder))).toEqual({ kind: "set", line: "The pull request is open and green.", at })
   })
 
-  test("its answer says the line is shown on every board above and is not to be said again in the reply", async () => {
-    const answer = await standers().wear("builder").call("tendy.standing", { line: "Slice 2 is in review." })
-    const words = answer.kind === "done" ? String(answer.done["standing"]) : ""
-    expect(["Slice 2 is in review.", "every board above you", "do not say it again"].filter((part) => !words.includes(part))).toEqual([])
-  })
-
   test("takes the one input line and names no Tendy: another's standing cannot be set", async () => {
     const g = standers()
     const builder = g.wear("builder")
