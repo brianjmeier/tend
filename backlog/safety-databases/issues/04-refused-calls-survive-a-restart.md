@@ -1,5 +1,5 @@
 ID: SAFE-04
-Status: needs-triage
+Status: in-review
 Type: bug
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
 **Ref**: `memJournal` in the daemon; SAFE-03.
 
 ## Comments
+- 2026-11-28: built on brian/night-home. A refused call is kept in the daemon's state (part gate/refused, the newest 300) and read at start, so it is listed after a restart. The missed refusal did not reproduce: tend.refused() holds a refusal at once, but Home's list re-read once a minute; it now reads the boards' lists again on each refusal that raises an ask.

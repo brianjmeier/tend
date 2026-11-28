@@ -1,5 +1,5 @@
 ID: AFTER-08
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: The first-run screens under `apps/app/src`.
 
 ## Comments
+- 2026-11-28: built on brian/night-home. A Home whose Safety was chosen (first run's last step writes it) opens on its board in every window; a Home whose Safety was never chosen still asks. Limit: tendies.startHome also writes Safety, so a Home started but not yet answered opens on its board in another window.
