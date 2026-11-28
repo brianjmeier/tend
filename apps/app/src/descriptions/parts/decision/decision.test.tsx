@@ -133,14 +133,14 @@ test("a Decision whose description names a new ask starts afresh: what was answe
   expect(view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked"))).toEqual(["false", "true"])
 })
 
-test("a Decision whose question changed starts with nothing chosen", () => {
+test("a Decision whose question changed starts its picks over and keeps the words being typed", () => {
   const ports = portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})
   const tree = (data: Data) => <Surface text={DECIDES} ports={{ ...ports, live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW } }} />
   const view = render(tree(asking(withOwnWords)), { wrapper: Timed })
   fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
   typed(view.getByRole("textbox"), "per endpoint, but only for writes")
   view.rerender(tree(asking((ask) => ({ ...withOwnWords(ask), version: ask.version + 1 }))))
-  expect([view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked")), (view.getByRole("textbox") as HTMLTextAreaElement).value]).toEqual([["false", "false"], ""])
+  expect([view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked")), (view.getByRole("textbox") as HTMLTextAreaElement).value]).toEqual([["false", "false"], "per endpoint, but only for writes"])
 })
 
 test("an answer the app refused leaves the Decision open to answer again", async () => {

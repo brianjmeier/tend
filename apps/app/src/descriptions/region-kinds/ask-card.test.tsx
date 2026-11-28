@@ -51,11 +51,12 @@ test("an ask past its time says on its card how far past it is", () => {
   expect(view.getByText("Past its time by 12m, and still waiting.")).toBeTruthy()
 })
 
-test("a card whose question changed starts with nothing chosen", () => {
-  const several: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, several: true })) }
+test("a card whose question changed starts its picks over and keeps the words being typed", () => {
+  const several: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, several: true, ownWords: "shown" })) }
   const view = render(<AskCard ask={several} onAct={() => {}} opens={false} />)
   fireEvent.click(view.getByRole("button", { name: /Per endpoint/ }))
+  fireEvent.change(view.getByRole("textbox"), { target: { value: "per endpoint, but only for writes" } })
   expect(view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed")).toBe("true")
   view.rerender(<AskCard ask={{ ...several, version: 4 }} onAct={() => {}} opens={false} />)
-  expect(view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed")).toBe("false")
+  expect([view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed"), (view.getByRole("textbox") as HTMLInputElement).value]).toEqual(["false", "per endpoint, but only for writes"])
 })
