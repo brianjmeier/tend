@@ -11,6 +11,10 @@ import type { DeclaredState } from "./use-declared"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
+export const SAFETY_RULES = SettingId.spelled("safety-rules.rules")
+
+export const ADDS_TO_HOME = "These rules add to Home's and cannot loosen them."
+
 export type StartsRead = { readonly kind: "read"; readonly starts: StartsOn } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "unheard" }
 
 export type ReviewerPlace = { readonly served: (garden: TendyId) => Promise<Picks>; readonly keep: (picked: Picked) => Promise<void>; readonly startsOn: (garden: TendyId, machine: string) => Promise<StartsRead> }
