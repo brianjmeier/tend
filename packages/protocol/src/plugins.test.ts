@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { lockOf, manifestOf } from "./plugins"
+import { pluginsLockOf, pluginManifestOf } from "./plugins"
 
 const MANIFEST = { name: "Reviewers", version: "1.2.0", writtenFor: 1, toolkits: ["reviewers"], roles: ["pull-reviewer"] }
 
@@ -18,18 +18,18 @@ const why = (read: { readonly kind: string; readonly why?: string }): string => 
 
 describe("a plugin's plugin.json", () => {
   test("decodes its name, version, the interface number it is written for and the ids it holds", () => {
-    expect(manifestOf(text(MANIFEST))).toEqual({ kind: "decoded", value: MANIFEST } as never)
+    expect(pluginManifestOf(text(MANIFEST))).toEqual({ kind: "decoded", value: MANIFEST } as never)
   })
 
   test("a malformed one is refused in words saying what is wrong", () => {
     const { writtenFor: _, ...unnumbered } = MANIFEST
     expect([
-      why(manifestOf("{ name: Reviewers")).split(":")[0],
-      why(manifestOf(text(unnumbered))),
-      why(manifestOf(text({ ...MANIFEST, writtenFor: 0 }))),
-      why(manifestOf(text({ ...MANIFEST, toolkits: [], roles: [] }))),
-      why(manifestOf(text({ ...MANIFEST, toolkits: ["reviewers", "reviewers"] }))),
-      why(manifestOf(text({ ...MANIFEST, version: "" }))),
+      why(pluginManifestOf("{ name: Reviewers")).split(":")[0],
+      why(pluginManifestOf(text(unnumbered))),
+      why(pluginManifestOf(text({ ...MANIFEST, writtenFor: 0 }))),
+      why(pluginManifestOf(text({ ...MANIFEST, toolkits: [], roles: [] }))),
+      why(pluginManifestOf(text({ ...MANIFEST, toolkits: ["reviewers", "reviewers"] }))),
+      why(pluginManifestOf(text({ ...MANIFEST, version: "" }))),
     ]).toEqual([
       "plugin.json is not JSON",
       'plugin.json is missing "writtenFor"',
@@ -44,7 +44,7 @@ describe("a plugin's plugin.json", () => {
 describe("your folder's plugins.lock", () => {
   test("decodes a line for each plugin placed, from a git address at a revision or from a folder on this machine", () => {
     const lock = { plugins: [FROM_GIT, FROM_FOLDER] }
-    expect([lockOf(text(lock)), lockOf(text({ plugins: [] }))]).toEqual([
+    expect([pluginsLockOf(text(lock)), pluginsLockOf(text({ plugins: [] }))]).toEqual([
       { kind: "decoded", value: lock },
       { kind: "decoded", value: { plugins: [] } },
     ] as never)
@@ -53,15 +53,15 @@ describe("your folder's plugins.lock", () => {
   test("a malformed one is refused in words saying what is wrong", () => {
     const line = (changed: Readonly<Record<string, unknown>>) => text({ plugins: [{ ...FROM_GIT, ...changed }] })
     expect([
-      why(lockOf("plugins = []")).split(":")[0],
-      why(lockOf(line({ source: { kind: "archive", path: "/tmp/reviewers.tgz" } }))),
-      why(lockOf(line({ source: { ...FROM_GIT.source, revision: "main" } }))),
-      why(lockOf(line({ source: { ...FROM_GIT.source, folder: "../elsewhere" } }))),
-      why(lockOf(line({ files: ["toolkits/reviewers/index.ts", "../.ssh/config"] }))),
-      why(lockOf(line({ files: [] }))),
-      why(lockOf(line({ sha256: "abc" }))),
-      why(lockOf(text({ plugins: [FROM_GIT, { ...FROM_FOLDER, name: "Reviewers", files: ["toolkits/lamp.ts"] }] }))),
-      why(lockOf(text({ plugins: [FROM_GIT, { ...FROM_FOLDER, files: ["roles/pull-reviewer.ts"] }] }))),
+      why(pluginsLockOf("plugins = []")).split(":")[0],
+      why(pluginsLockOf(line({ source: { kind: "archive", path: "/tmp/reviewers.tgz" } }))),
+      why(pluginsLockOf(line({ source: { ...FROM_GIT.source, revision: "main" } }))),
+      why(pluginsLockOf(line({ source: { ...FROM_GIT.source, folder: "../elsewhere" } }))),
+      why(pluginsLockOf(line({ files: ["toolkits/reviewers/index.ts", "../.ssh/config"] }))),
+      why(pluginsLockOf(line({ files: [] }))),
+      why(pluginsLockOf(line({ sha256: "abc" }))),
+      why(pluginsLockOf(text({ plugins: [FROM_GIT, { ...FROM_FOLDER, name: "Reviewers", files: ["toolkits/lamp.ts"] }] }))),
+      why(pluginsLockOf(text({ plugins: [FROM_GIT, { ...FROM_FOLDER, files: ["roles/pull-reviewer.ts"] }] }))),
     ]).toEqual([
       "plugins.lock is not JSON",
       "plugins.lock.plugins[0].source.kind is unknown",

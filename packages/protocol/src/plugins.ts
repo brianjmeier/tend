@@ -1,9 +1,9 @@
-import type { Decoded } from "./decode"
-import type { RoleId, ToolkitId } from "./ids"
+import { decodeWith, expectNonEmptyString, list, refined, struct, union, whole, type Decoded, type Decoder } from "./decode"
+import { RoleId, ToolkitId } from "./ids"
 
-export const MANIFEST = "plugin.json"
+export const PLUGIN_MANIFEST = "plugin.json"
 
-export const LOCK = "plugins.lock"
+export const PLUGINS_LOCK = "plugins.lock"
 
 export type PluginManifest = { readonly name: string; readonly version: string; readonly writtenFor: number; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[] }
 
@@ -13,6 +13,89 @@ export type LockLine = { readonly name: string; readonly version: string; readon
 
 export type PluginsLock = { readonly plugins: readonly LockLine[] }
 
-export const manifestOf = (_text: string): Decoded<PluginManifest> => ({ kind: "refused", why: "not read yet" })
+const said: Decoder<string> = { decode: expectNonEmptyString }
 
-export const lockOf = (_text: string): Decoded<PluginsLock> => ({ kind: "refused", why: "not read yet" })
+const COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/
+
+const SHA256 = /^[0-9a-f]{64}$/
+
+const segmentsHeld = (path: string): boolean => path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== ".." && !segment.includes("\\"))
+
+const inFolder = (path: string): boolean => /^(toolkits|roles)\/./.test(path) && segmentsHeld(path)
+
+const writtenFor = refined(whole, (number) => (number >= 1 ? null : "must be the version of Tend's toolkit interface the plugin is written for, a whole number from 1"))
+
+const source = union<PluginSource>({
+  git: {
+    address: said,
+    revision: refined(said, (revision) => (COMMIT.test(revision) ? null : "must be a whole commit id, 40 or 64 hexadecimal characters, not a branch or a tag")),
+    folder: refined(said, (folder) => (folder === "." || segmentsHeld(folder) ? null : "must be a path inside the repository, as plugins/reviewers, or . for its root")),
+  },
+  folder: { path: refined(said, (path) => (path.startsWith("/") ? null : "must be the whole path of a folder on this machine, starting with /")) },
+})
+
+const file = refined(said, (path) => (inFolder(path) ? null : "must be a path inside toolkits/ or roles/ of your folder, as toolkits/reviewers/index.ts"))
+
+const manifest = struct<PluginManifest>({ name: said, version: said, writtenFor, toolkits: list(ToolkitId), roles: list(RoleId) })
+
+const lockLine = struct<LockLine>({
+  name: said,
+  version: said,
+  source,
+  toolkits: list(ToolkitId),
+  roles: list(RoleId),
+  files: refined(list(file), (files) => (files.length > 0 ? null : "must name at least one file the plugin placed")),
+  sha256: refined(said, (sha) => (SHA256.test(sha) ? null : "must be a sha256, 64 hexadecimal characters")),
+})
+
+const lock = struct<PluginsLock>({ plugins: list(lockLine) })
+
+const twice = (all: readonly string[]): string | null => all.find((one, at) => all.indexOf(one) !== at) ?? null
+
+const manifestWords = (read: PluginManifest): string | null => {
+  if (read.toolkits.length === 0 && read.roles.length === 0) return "holds no toolkit and no role: name the ids it brings under toolkits and roles"
+  const named = twice(read.toolkits) ?? twice(read.roles)
+  return named === null ? null : `names ${named} twice`
+}
+
+const placedWords = (lines: readonly LockLine[]): string | null => {
+  const owners = new Map<string, string>()
+  const clash = lines.flatMap((line) =>
+    line.files.flatMap((path) => {
+      const owner = owners.get(path)
+      owners.set(path, line.name)
+      return owner === undefined ? [] : [owner === line.name ? `places ${path} twice for ${owner}` : `places ${path} for both ${owner} and ${line.name}`]
+    }),
+  )
+  return clash[0] ?? null
+}
+
+const lockWords = (read: PluginsLock): string | null => {
+  const named = twice(read.plugins.map((line) => line.name))
+  return named === null ? placedWords(read.plugins) : `names the plugin ${named} twice`
+}
+
+type Parsed = { readonly kind: "parsed"; readonly value: unknown } | { readonly kind: "refused"; readonly why: string }
+
+const parsed = (text: string): Parsed => {
+  try {
+    return { kind: "parsed", value: JSON.parse(text) }
+  } catch (error) {
+    return { kind: "refused", why: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+const readAs =
+  <T>(name: string, decoder: Decoder<T>, wrong: (value: T) => string | null) =>
+  (text: string): Decoded<T> => {
+    const json = parsed(text)
+    if (json.kind === "refused") return { kind: "refused", why: `${name} is not JSON: ${json.why}` }
+    const read = decodeWith({ decode: (value, _where, refuse) => decoder.decode(value, name, refuse) }, json.value)
+    if (read.kind === "refused") return read
+    const why = wrong(read.value)
+    return why === null ? read : { kind: "refused", why: `${name} ${why}` }
+  }
+
+export const pluginManifestOf = readAs(PLUGIN_MANIFEST, manifest, manifestWords)
+
+export const pluginsLockOf = readAs(PLUGINS_LOCK, lock, lockWords)
