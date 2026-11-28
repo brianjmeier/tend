@@ -1,4 +1,30 @@
-import type { World } from "../../../../packages/world/src/index"
-import type { Fetch } from "./index"
+import { command, succeeded, type World } from "../../../../packages/world/src/index"
+import type { Fetch, Fetched } from "./index"
 
-export const gitFetch = (_world: Pick<World, "processes" | "files" | "ids">, _scratch: string, _reach: () => readonly (readonly [string, string])[]): Fetch => async () => ({ kind: "refused", why: "not yet" })
+type Pairs = readonly (readonly [string, string])[]
+
+const OWN: Pairs = [
+  ["LC_ALL", "C"],
+  ["GIT_TERMINAL_PROMPT", "0"],
+  ["GIT_CONFIG_NOSYSTEM", "1"],
+  ["GIT_CONFIG_GLOBAL", "/dev/null"],
+]
+
+const lastLine = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).trim().split("\n").at(-1) ?? ""
+
+export const gitFetch = (world: Pick<World, "processes" | "files" | "ids">, scratch: string, reach: () => Pairs): Fetch => async (address, revision, signal): Promise<Fetched> => {
+  const folder = `${scratch}/${world.ids.mint()}`
+  const git = (args: readonly string[], cwd: string) => world.processes.run({ ...command("git", args, cwd), env: [...reach(), ...OWN] }, signal)
+  const gone = async (why: string): Promise<Fetched> => {
+    await world.files.remove(folder)
+    return { kind: "refused", why }
+  }
+  await world.files.createDirAll(scratch)
+  const cloned = await git(["clone", "--quiet", "--no-checkout", "--", address, folder], scratch)
+  if (!succeeded(cloned)) return gone(`${address} could not be fetched: ${lastLine(cloned.stderr)}`)
+  const checked = await git(["checkout", "--quiet", "--detach", revision ?? "HEAD"], folder)
+  if (!succeeded(checked)) return gone(`${address} holds no commit ${revision ?? "HEAD"}: ${lastLine(checked.stderr)}`)
+  const named = await git(["rev-parse", "HEAD"], folder)
+  if (!succeeded(named)) return gone(`${address} could not name the commit it checked out: ${lastLine(named.stderr)}`)
+  return { kind: "fetched", folder, revision: new TextDecoder().decode(named.stdout).trim(), done: () => world.files.remove(folder) }
+}
