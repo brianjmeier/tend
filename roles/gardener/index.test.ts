@@ -21,9 +21,9 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave", "tendy.standing"], false, [], []] as never)
   })
 
-  test("reads the code of its garden's repository and does not change it: its skill says so, and that a change goes to a Builder", () => {
+  test("reads the code of its garden's repository and does not change it: its skill says so, and that a change goes to a Tendy that works in a worktree", () => {
     expect([gardener.worksIn, gardener.programTools]).toEqual([{ kind: "reading" }, "all"])
-    expect(gardener.skills[0]!.body).toContain("Your folder is a checkout of your garden's repository, on no branch of its own, brought up to date before each of your turns. Read the code there to plan the work; never change it. For a change, start a Builder.")
+    expect(gardener.skills[0]!.body).toContain("Your folder is a checkout of your garden's repository, on no branch of its own, brought up to date before each of your turns. Read the code there to plan the work; never change it. For a change, start a Tendy that works in a worktree.")
   })
 
   test("its skill says not to tell the person what a Tendy's line or ask already shows", () => {
