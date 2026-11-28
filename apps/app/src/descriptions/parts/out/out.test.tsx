@@ -33,5 +33,5 @@ test("the line Tend ships over each pane holds Out inside a garden and not at Ho
   const moss = TendyId.spelled("t-moss")
   const phone = offeredBy((name) => PHONE_CALLS.has(name))
   const mac = offeredBy(EVERY_CALL)
-  expect([outsIn(WHERE_IN_A_PANE, null, "div"), outsIn(WHERE_IN_A_PANE, moss, "div"), outsIn(frameFor(mac), moss, "[data-shell-top]"), outsIn(frameFor(phone), moss, "[data-shell-top]")]).toEqual([[], ["OutEsc"], [], []])
+  expect([outsIn(WHERE_IN_A_PANE, null, "div"), outsIn(WHERE_IN_A_PANE, moss, "div"), outsIn(frameFor(mac, true), moss, "[data-shell-top]"), outsIn(frameFor(phone, true), moss, "[data-shell-top]")]).toEqual([[], ["OutEsc"], [], []])
 })

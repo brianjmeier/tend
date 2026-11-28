@@ -215,7 +215,8 @@ const ended = (called: Answer | Refused | Waits): boolean => {
 function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
-  const frame = useMemo(() => frameFor(offered), [offered])
+  const reached = lost === null
+  const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
   const frameState = useFrameState()
   const frameActs = useFrameActs()
   const { boxes, run: runInBox } = useBoxes()

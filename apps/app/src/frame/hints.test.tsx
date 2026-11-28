@@ -10,7 +10,7 @@ import { printedFor } from "../shell/keys"
 import { frameFor, WHERE_IN_A_PANE } from "../shipped/frame"
 import { WINDOW_REACH } from "../kit/offered"
 
-const FRAME = frameFor(WINDOW_REACH.offered)
+const FRAME = frameFor(WINDOW_REACH.offered, true)
 
 afterEach(cleanup)
 

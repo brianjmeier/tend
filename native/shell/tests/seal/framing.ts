@@ -308,7 +308,7 @@ const measureKit = async () => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
   document.body.append(holder)
-  const boxes = [...KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, height: "auto", text: part.sample.text }))), ...PHONES.map((width) => ({ where: `the frame at ${width} px`, width, height: "820px", text: frameFor(WINDOW_REACH.offered) }))]
+  const boxes = [...KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, height: "auto", text: part.sample.text }))), ...PHONES.map((width) => ({ where: `the frame at ${width} px`, width, height: "820px", text: frameFor(WINDOW_REACH.offered, true) }))]
   const footed = new Set(PHONES.filter((width) => width >= ONE_ROW_FROM).map((width) => `the frame at ${width} px`))
   const boxed = portsIn(IN_THE_BOX, () => {})
   const home: Ports = { ...boxed, writer: "garden" }

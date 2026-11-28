@@ -10,17 +10,21 @@ const ON_THE_MAC = offeredBy(EVERY_CALL)
 const THROUGH_THE_RELAY = offeredBy((name) => PHONE_CALLS.has(name))
 
 test("Tend's own frame is a description the kit draws whole, whatever the client may do", () => {
-  expect([problemsIn(frameFor(ON_THE_MAC)), problemsIn(frameFor(THROUGH_THE_RELAY))]).toEqual([[], []])
+  expect([problemsIn(frameFor(ON_THE_MAC, true)), problemsIn(frameFor(THROUGH_THE_RELAY, true))]).toEqual([[], []])
 })
 
 test("the frame offers Start a Tendy only to a client that may start one", () => {
-  expect([frameFor(ON_THE_MAC).includes('Tendy("on", "on", ['), frameFor(THROUGH_THE_RELAY).includes('Tendy("on", "off", [')]).toEqual([true, true])
+  expect([frameFor(ON_THE_MAC, true).includes('Tendy("on", "on", ['), frameFor(THROUGH_THE_RELAY, true).includes('Tendy("on", "off", [')]).toEqual([true, true])
 })
 
 test("the frame offers the theme only to a client that keeps one", () => {
-  expect([frameFor(ON_THE_MAC).includes("Theme()"), frameFor(THROUGH_THE_RELAY).includes("Theme()")]).toEqual([true, false])
+  expect([frameFor(ON_THE_MAC, true).includes("Theme()"), frameFor(THROUGH_THE_RELAY, true).includes("Theme()")]).toEqual([true, false])
 })
 
 test("the frame names Jump once", () => {
-  expect([frameFor(ON_THE_MAC).match(/Jump\(/g)?.length, frameFor(THROUGH_THE_RELAY).match(/Jump\(/g)?.length]).toEqual([1, 1])
+  expect([frameFor(ON_THE_MAC, true).match(/Jump\(/g)?.length, frameFor(THROUGH_THE_RELAY, true).match(/Jump\(/g)?.length]).toEqual([1, 1])
+})
+
+test("the frame names the machines in its sidebar's foot only while the page reaches Tend, and is drawn whole either way", () => {
+  expect([frameFor(ON_THE_MAC, true).includes('Machines("line")'), frameFor(ON_THE_MAC, false).includes('Machines("line")'), problemsIn(frameFor(ON_THE_MAC, false))]).toEqual([true, false, []])
 })
