@@ -33,8 +33,6 @@ const isJump = isA(Jump.name)
 
 const inTheColumn = (child: unknown): boolean => !isBar(child) && !isMark(child) && !isJump(child)
 
-const JUMP_ROW = "flex min-w-0 flex-none flex-col [&_button]:w-full [&_button>span:nth-child(2)]:flex-1"
-
 const goes = (event: MouseEvent<HTMLElement>): boolean => {
   const target = event.target as Element
   return target.closest("[data-side-hide]") === null && target.closest('button, a, [role="treeitem"]') !== null
@@ -51,8 +49,9 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     folded.current?.querySelector("button")?.focus()
   }
   const press = (
-    <div ref={folded} data-side-folded="" className={cx("flex flex-none flex-col items-start", unfold === null && "p-2", FOLDED_AT[shown])}>
+    <div ref={folded} data-side-folded="" className={cx("flex flex-none flex-wrap items-center gap-1.5", unfold === null && "p-2", FOLDED_AT[shown])}>
       <PressButton look="ghost" glyph="tree" word={props.name} onPress={turnSide} />
+      {unfold === null ? null : held(props.children.filter(isJump))}
     </div>
   )
   return (
@@ -73,7 +72,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
             <PressButton look="ghost" glyph="tree" word={HIDE} onPress={turnSide} />
           </div>
         </div>
-        {props.children.some(isJump) ? <div data-side-jump="" className={JUMP_ROW}>{held(props.children.filter(isJump))}</div> : null}
+        {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col">{held(props.children.filter(isJump))}</div> : null}
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">{held(props.children.filter(inTheColumn)) ?? <Nothing />}</div>
         <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2", "border-line")}>
           {held(props.children.filter(isBar))}

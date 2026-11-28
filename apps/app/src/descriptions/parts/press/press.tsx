@@ -9,12 +9,15 @@ import { drawn, type Acting, type Told } from "../drawing"
 
 const PRESS_SHAPE = "inline-flex min-h-7.5 min-w-0 max-w-full cursor-pointer items-center gap-[7px] rounded-press border px-2.5 py-1 text-left text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
 
-export type PressLook = "plain" | "primary" | "ghost" | "toast" | "toast-quiet"
+export type PressLook = "plain" | "row" | "primary" | "ghost" | "toast" | "toast-quiet"
 
 const TOAST_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-toast-focus focus-visible:outline-offset-0"
 
+const PLAIN = cx("border-line bg-card text-ink enabled:hover:border-line-strong enabled:hover:bg-turn enabled:active:bg-paper-deep disabled:text-muted", FOCUS_RING)
+
 const LOOKS: Readonly<Record<PressLook, string>> = {
-  plain: cx("border-line bg-card text-ink enabled:hover:border-line-strong enabled:hover:bg-turn enabled:active:bg-paper-deep disabled:text-muted", FOCUS_RING),
+  plain: PLAIN,
+  row: cx(PLAIN, "w-full"),
   primary: cx("border-transparent bg-accent text-accent-foreground enabled:hover:opacity-90 disabled:border-line disabled:bg-paper-deep disabled:text-muted", STANDING_OFF_RING),
   ghost: cx("border-transparent bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink", FOCUS_RING),
   toast: cx(TOAST_FOCUS_RING, "border-transparent bg-toast-raised text-toast-ink hover:bg-toast-high"),

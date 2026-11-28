@@ -10,8 +10,10 @@ export const DrawnJump = drawn(Jump, ({ props }) => {
   return (
     <Reading find={(live) => live} missing={NOTHING}>
       {(live) => (
-        <PressButton look="plain" glyph="search" word={props.word} onPress={() => void live.act({ kind: "jump", tendy: live.here })}>
-          <KeyHint command="palette" />
+        <PressButton look="row" glyph="search" word={props.word} onPress={() => void live.act({ kind: "jump", tendy: live.here })}>
+          <span className="ml-auto flex">
+            <KeyHint command="palette" />
+          </span>
         </PressButton>
       )}
     </Reading>
