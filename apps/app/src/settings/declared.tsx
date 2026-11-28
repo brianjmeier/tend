@@ -12,7 +12,7 @@ import type { Recents } from "../kit/route-picker"
 import type { Measure } from "../kit/measure"
 import { useScroll } from "../transcript/scroll"
 import type { ViewerClock } from "../transcript/turn-time"
-import { groupsOf, isHere, shown, shownItems, type Shown } from "./edits"
+import { groupsOf, isHere, same, shown, shownItems, type Shown } from "./edits"
 import { FallbackMaps, MODELS_LADDERS } from "./fallbacks"
 import { ListRows } from "./list-items"
 import { fieldPlaceOf, offersOf } from "./item-entry"
@@ -167,9 +167,29 @@ function SettingRow({ listed, state, place, below }: { readonly listed: ListedSe
 const replacedWords = (listed: ListedSetting, place: Place): string | null =>
   listed.chosen && !Array.isArray(listed.setting.value) && listed.above.kind === "chosen" ? `These rules replace the ones from ${place.nameOf(listed.above.at)} today. Once they are saved, the ones from ${place.nameOf(listed.above.at)} apply here too.` : null
 
+const UNREADABLE = "These rules cannot be read, because they were kept in an older shape that holds something other than rules."
+
+const unreadable = (listed: ListedSetting): boolean => !Array.isArray(listed.setting.value) && listed.items?.length === 1 && same(listed.items[0]!.value, listed.setting.value)
+
 function ListRow({ listed, control, state, place }: { readonly listed: ListedSetting; readonly control: ListControl; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
   const replaced = replacedWords(listed, place)
+  if (unreadable(listed))
+    return (
+      <div data-setting={setting.id}>
+        <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
+          <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
+          <SourceMarkOrNone from={fromWords(listed.from, place)} back={null} />
+          {isHere(listed.from, place.here) ? (
+            <Press kind="ghost" icon="trash" onClick={() => state.write(setting, { kind: "default" })}>
+              Remove these rules
+            </Press>
+          ) : null}
+        </div>
+        <p className="m-0 pb-1 text-meta text-muted">{UNREADABLE}</p>
+        <Note notice={state.notes.get(setting.id) ?? null} />
+      </div>
+    )
   return (
     <div data-setting={setting.id}>
       <ListRows

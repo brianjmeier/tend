@@ -4,7 +4,7 @@ export type Edit = { readonly kind: "value"; readonly value: Json } | { readonly
 
 export type Edits = ReadonlyMap<SettingId, Edit>
 
-const same = (one: Json, other: Json): boolean => JSON.stringify(one) === JSON.stringify(other)
+export const same = (one: Json, other: Json): boolean => JSON.stringify(one) === JSON.stringify(other)
 
 const ownOf = (listed: ListedSetting): Json => (listed.items === null ? listed.setting.value : listed.items.filter((item) => same(item.from, listed.from)).map((item) => item.value))
 
