@@ -76,21 +76,19 @@ const lockWords = (read: PluginsLock): string | null => {
   return named === null ? placedWords(read.plugins) : `names the plugin ${named} twice`
 }
 
-type Parsed = { readonly kind: "parsed"; readonly value: unknown } | { readonly kind: "refused"; readonly why: string }
-
-const parsed = (text: string): Parsed => {
+const parsed = (text: string): { readonly value: unknown } | null => {
   try {
-    return { kind: "parsed", value: JSON.parse(text) }
-  } catch (error) {
-    return { kind: "refused", why: error instanceof Error ? error.message : String(error) }
+    return { value: JSON.parse(text) }
+  } catch {
+    return null
   }
 }
 
 const readAs =
-  <T>(name: string, decoder: Decoder<T>, wrong: (value: T) => string | null) =>
+  <T>(name: string, example: string, decoder: Decoder<T>, wrong: (value: T) => string | null) =>
   (text: string): Decoded<T> => {
     const json = parsed(text)
-    if (json.kind === "refused") return { kind: "refused", why: `${name} is not JSON: ${json.why}` }
+    if (json === null) return { kind: "refused", why: `${name} is not JSON: write it as one JSON object, as ${example}` }
     const read = decodeWith({ decode: (value, _where, refuse) => decoder.decode(value, name, refuse) }, json.value)
     if (read.kind === "refused") return read
     const why = wrong(read.value)
@@ -100,6 +98,6 @@ const readAs =
 export const writtenForWords = (written: number, has: number): string | null =>
   written > has ? `is written for version ${written} of Tend's toolkit interface, and this Tend has version ${has}: update Tend to load it, or use a copy written for version ${has}` : null
 
-export const pluginManifestOf = readAs(PLUGIN_MANIFEST, manifest, manifestWords)
+export const pluginManifestOf = readAs(PLUGIN_MANIFEST, '{"name": "Reviewers", "version": "1.0.0", "writtenFor": 1, "toolkits": ["reviewers"], "roles": []}', manifest, manifestWords)
 
-export const pluginsLockOf = readAs(PLUGINS_LOCK, lock, lockWords)
+export const pluginsLockOf = readAs(PLUGINS_LOCK, '{"plugins": []}', lock, lockWords)
