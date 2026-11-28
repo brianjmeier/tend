@@ -2763,6 +2763,7 @@ export default defineToolkit({
   tools: {
     result: { says: "Leaves the caller's result.", input: {}, onlyReads: false, call: async (tend) => tend.leaveResult("landed", "The shelf holds.") },
     name: { says: "Proposes a name for the caller's garden.", input: {}, onlyReads: false, call: async (tend) => tend.proposeName("jam shelf") },
+    stand: { says: "Says where the caller's work stands.", input: {}, onlyReads: false, call: async (tend) => tend.stand("Tests pass; the pull request is open.") },
   },
   listens: [],
   publishes: {},
@@ -2844,6 +2845,22 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     await pair.stop()
     expect([onDevbox?.result?.outcome, onDevbox?.proposedName]).toEqual(["landed", "jam shelf"])
     expect(onDevbox).toEqual(atHome)
+  })
+
+  test("a Tendy at Home that said where it stands shows that standing on devbox's data, with the time Home's daemon set it", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/toolkits/leave.ts`, LEAVE_TOOL)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "leave.stand"]`))
+    const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
+    const { near } = await homeAndFar(pair)
+    await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "leave.stand", input: {} })
+    const standingOn = async (daemon: Daemon) => (await firstData(daemon)).data.tendies.find((one) => one.id === near)?.standing
+    const onDevbox = await until(() => standingOn(pair.far()), (seen) => seen?.kind === "set")
+    const atHome = await standingOn(pair.home)
+    await pair.stop()
+    expect([onDevbox?.kind === "set" ? onDevbox.line : null, onDevbox]).toEqual(["Tests pass; the pull request is open.", atHome])
   })
 
   test("words said on devbox to a Tendy at Home reach it in the person's hand, and its state and transcript are read on devbox", async () => {
