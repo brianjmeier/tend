@@ -2983,6 +2983,30 @@ describe("each pane says where it is, under its tabs", () => {
     ])
   })
 
+  test("when the window crosses the width that switches the layout, either way, the sidebar goes back to following the width: hidden with ⌘B on a wide window it is no sheet once narrow and shown again once wide", async () => {
+    const mount = mountedOn(described, openingOf([FERN_TAB], FERN_TAB), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Fern"))
+    const sized = (width: number) => act(async () => {
+      mount.scroll.wide = width
+      mount.scroll.resize()
+    })
+    const commandB = () => act(async () => void fireEvent.keyDown(document.body, { key: "b", metaKey: true }))
+    const side = () => frameOf().querySelector("[data-side]")!.getAttribute("data-side")
+    await sized(MAC.width)
+    await commandB()
+    const seen = [side()]
+    await sized(700)
+    seen.push(side())
+    await sized(MAC.width)
+    seen.push(side())
+    await sized(700)
+    await commandB()
+    seen.push(side())
+    await sized(MAC.width)
+    seen.push(side())
+    expect(seen).toEqual(["turned", "by width", "by width", "turned", "by width"])
+  })
+
   const footOf = () => frameOf().querySelector<HTMLElement>("[data-shell-foot]")
 
   test("a garden's foot holds, in order, its Tendy, the talk field, Tend, Start a Tendy and Stop, and Tend there does what T does", async () => {
