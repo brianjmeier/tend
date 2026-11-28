@@ -126,6 +126,9 @@ What follows the install.
 | [AFTER-28 — Every control in Settings has room for a thumb](after-first-install/issues/28-every-control-in-settings-has-room-for-a-thumb.md) | improvement | todo |
 | [AFTER-29 — A board's head line is not covered by the bar above it](after-first-install/issues/29-a-boards-head-line-is-not-covered-by-the-bar-above-it.md) | bug | todo |
 | [AFTER-30 — First run is hosted by Tendy](after-first-install/issues/30-first-run-is-hosted-by-tendy.md) | feature | needs-info |
+| [AFTER-31 — A card's age counts from when its Tendy last acted](after-first-install/issues/31-a-cards-age-counts-from-when-its-tendy-last-acted.md) | bug | todo |
+| [AFTER-32 — An ask shows once in a garden](after-first-install/issues/32-an-ask-shows-once-in-a-garden.md) | bug | todo |
+| [AFTER-33 — What the old garden layout showed and no description does](after-first-install/issues/33-what-the-old-garden-layout-showed-and-no-description-does.md) | improvement | todo |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

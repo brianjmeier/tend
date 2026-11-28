@@ -267,3 +267,9 @@
 - After: one fixed description Tend ships: the head with the Tendy's name and its strips, then the talk holding its asks, its layout proposals and every region of its board, stacked. The seated Tendy, its tray, "Talk to X" on a phone's list and the grid go with the old layout; on a phone the talk opens from the foot.
 - Where it lives: in the app, because only the app sees the older-build case (that daemon sends no descriptions), and so that what a Tendy's first own description builds on does not change.
 - Taken: as above. A look by eye at phone width follows the slice, and what it finds is fixed or written here.
+
+## Q50. Two windows on one Tendy share its unsent lines (AFTER-26, on its branch)
+- What it is about: new, on a branch. A line that has not reached the daemon is now kept by the page, so a reload or an update no longer drops it without a word. It is kept per Tendy.
+- The case: you open a Tendy in a second window while the first window is still sending a line. The second window finds the line among the kept ones and shows it as "Not delivered · The page closed before Tend answered", which is false for a few seconds, until the line's row arrives and clears it. Delete pressed there in that moment does nothing, because the first window still delivers the line.
+- Options: (a) one place per Tendy, each window adding and removing only its own lines, and the false words for those seconds accepted; (b) one place per window: a line of a window that never reopens then stays until something sweeps it; (c) each line marked with its page, shown only once that page is gone: the page has no way to know which pages are open today, so it needs a new mechanism.
+- Taken: (a). No line is lost and none is sent twice (the daemon drops a second send with the same id); what is left is a wrong sentence for a few seconds in a case that needs two windows on one Tendy in the same moment.
