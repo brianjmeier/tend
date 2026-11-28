@@ -177,6 +177,18 @@ test("a question already past its time when the app starts posts nothing", async
   expect(world.notes).toEqual([])
 })
 
+test("a question that went past its time while the daemon was lost posts one notification once it is back, and never again", async () => {
+  const world = worldOf()
+  world.focused = false
+  const { frame } = mount(world, [ask("ask-1", FIXER), ask("ask-2", FIXER, { overdue: true })])
+  await frame([ask("ask-1", FIXER), ask("ask-2", FIXER, { overdue: true })], false)
+  const both = [ask("ask-1", FIXER, { overdue: true }), ask("ask-2", FIXER, { overdue: true })]
+  await frame(both, true)
+  await frame(both, false)
+  await frame(both, true)
+  expect(world.notes).toEqual([{ title: "Fixer", body: "Past its time, still waiting: Which branch?" }])
+})
+
 test("a new question from the Tendy in view raises nothing", async () => {
   const world = worldOf()
   world.focused = false
