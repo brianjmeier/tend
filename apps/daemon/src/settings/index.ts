@@ -20,6 +20,10 @@ type Declared = {
   readonly older: OlderItems | null
 }
 
+const ENDS_A_SENTENCE = /[.!?]$/
+
+const cannotTake = (id: SettingId, declared: Declared, why: string): string => `${declared.label.trim() === "" ? id : declared.label} cannot take that value: ${why}${ENDS_A_SENTENCE.test(why) ? "" : "."}`
+
 const opaque: unique symbol = Symbol("declarations")
 
 export type Declarations = { readonly [opaque]: ReadonlyMap<SettingId, Declared> }
@@ -314,12 +318,12 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       }
       const outside = kindRefusal(declared.control, whole)
       if (outside !== null) {
-        answer = refused("invalid", `${id} cannot take that value: ${outside}`)
+        answer = refused("invalid", cannotTake(id, declared, outside))
         return new Map()
       }
       const refusal = declared.refuses(whole)
       if (refusal !== null) {
-        answer = refused("invalid", `${id} cannot take that value: ${refusal}`)
+        answer = refused("invalid", cannotTake(id, declared, refusal))
         return new Map()
       }
       if (at.kind === "garden" && Object.hasOwn(choices, id) && Array.isArray(whole) && keptAs(declared.older, choices[id]!).kind === "replaces") answer = replacedAbove(doc, at.garden, id, declared) ?? answer
