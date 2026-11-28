@@ -43,7 +43,7 @@ export const DrawnMore = drawn(More, ({ props, held, kept }) => {
     kept(props.children, Listed).map((listed) => listed.props.region),
   )
   const press: Pressing = (open) => (
-    <PressButton look="ghost" glyph={props.glyph} word={props.word} onPress={open}>
+    <PressButton look="ghost" glyph={props.glyph} word={props.word} aria-label={waits === 0 ? undefined : `${props.word}, ${waits} waiting on you`} onPress={open}>
       {waits === 0 ? null : (
         <span data-waits="" className={COUNT_VOICE.loud}>
           {waits}
