@@ -272,6 +272,8 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-499 — A toolkit's tool on a linked machine runs one of its own tools on the machine keeping Home, and is told in words when the link is down](upkeep/issues/499-a-tool-on-a-linked-machine-runs-on-the-mac.md) | task | in-review |
 | [UPK-500 — A toolkit's code reads a Tendy's last calls with their outcomes](upkeep/issues/500-a-toolkit-reads-a-tendys-last-calls.md) | feature | ready-for-agent |
 | [UPK-501 — A toolkit's code reads Health's troubles on its machine](upkeep/issues/501-a-toolkit-reads-healths-troubles.md) | feature | ready-for-agent |
+| [UPK-502 — What a Tendy runs on crosses the link](upkeep/issues/502-what-a-tendy-runs-on-crosses-the-link.md) | task | todo |
+| [UPK-503 — A refused far call says Home's machine, not `local` or `tools.run`](upkeep/issues/503-a-refused-far-call-says-homes-machine.md) | bug | todo |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
 | [UPK-02 — Upkeep's keeper and builders receive their station actions](upkeep/issues/02-grant-upkeep-actions-to-its-workers.md) | bug | done |
 | [UPK-03 — A Safety verdict that arrives after the reviewer prompt failed is kept, not dropped](upkeep/issues/03-safety-keeps-verdict-after-failed-prompt.md) | bug | done |

@@ -19,13 +19,17 @@ has neither, and `tendies.hosting` opens only to the app
 Each roster entry a toolkit reads carries what its Tendy runs on now
 (program, model, effort), or nothing when it has not run yet. It is a
 fact of the entry, so a toolkit sees it only for Tendies it already
-sees. A Tendy hosted on the linked machine carries it across the link
-in the listing.
+sees. It is read only for Tendies on the toolkit's own machine: a
+Tendy hosted on the linked machine reads as nothing, because a daemon
+on an older build refuses a listing line with a field it does not know.
+Carrying it across the link is UPK-502.
 
 ## How it is proved
 
-A toolkit's tool on the devbox reads its own Tendy and Home on the Mac
-from the roster, each with its program and model.
+A toolkit's tool on the devbox reads its own Tendy's program, and
+nothing for a Builder on the Mac. The same tool called by that Builder
+on the Mac reads its program, and nothing for the devbox Tendy. Home,
+which has not run, reads nothing on both.
 
 ## Ref
 
@@ -34,3 +38,4 @@ from the roster, each with its program and model.
 
 ## Comments
 - 2026-11-28: built. Each roster entry carries `runsOn` (program, model, effort, or null before its first run); the far listing carries it, so a Tendy on the devbox reads a Mac Tendy's program too. Only Tendies already on the roster show it.
+- 2026-11-28: review fix. It no longer crosses the link, since a daemon on main refused the whole listing for the new field: a toolkit reads what its own machine's Tendies run on, and a Tendy on the other machine reads nothing. Crossing the link is UPK-502.
