@@ -800,6 +800,7 @@ describe("databases.keep", () => {
     const name = g.roster.roster().entries.find((one) => one.id === tendy)!.name
     const keeping = await sibling.call("databases.keep", { tendy, kept: true })
     const unkeeping = await sibling.call("databases.keep", { tendy, kept: false })
+    await look(g, IDLE_LOOK_MS)
     const row = rowOf(g, tendy) as { readonly end: string }
     const pressed = await g.pressOn(g.home, { region: "databases" as never, at: 1, label: "Keep", tool: "databases.keep", input: { tendy, kept: true } })
     expect([kindOf(keeping), why(keeping), why(unkeeping), row.end, kindOf(pressed)]).toEqual([

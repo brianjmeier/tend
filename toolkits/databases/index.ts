@@ -405,7 +405,16 @@ const addressOf = (held: Held): string | null => {
   }
 }
 
+const notOwnWords = (tend: Tend, tendy: string, kept: boolean): string => {
+  const me = callerTendy(tend)
+  const who = me === null ? "A toolkit's own hand" : (entryOf(tend, me)?.name ?? me)
+  const name = entryOf(tend, tendy)?.name ?? tendy
+  const left = kept ? "it was not kept: the person keeps any database with Keep" : "it is kept as it was: the person stops keeping any database with Stop keeping"
+  return `${who} keeps only its own database, and ${name}'s is not its own, so ${left} on its row in Databases.`
+}
+
 const keep = async (tend: Tend, tendy: string, kept: boolean): Promise<Answer> => {
+  if (tend.caller.kind !== "person" && callerTendy(tend) !== tendy) return refused("denied", notOwnWords(tend, tendy, kept))
   const seen = heldInTree(tend)
   const changed = await change(tend, (leases) => {
     const own = leases[tendy] ?? null
@@ -495,7 +504,7 @@ export default defineToolkit({
       call: release,
     },
     keep: {
-      says: "Keeps the database of the Tendy it names, one you can see, from the idle stop: with kept true it is not stopped however long it sits unused, and with kept false it is stopped again once it sits unused for the idle limit. It is the person's Keep and Stop keeping on a database's row.",
+      says: "Keeps your own database from the idle stop, naming yourself as the tendy: with kept true it is not stopped however long it sits unused, and with kept false it is stopped again once it sits unused for the idle limit. It is also the person's Keep and Stop keeping on any database's row.",
       input: { tendy: "string", kept: "boolean" },
       onlyReads: false,
       call: (tend, input) => keep(tend, input.tendy, input.kept),
