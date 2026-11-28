@@ -113,6 +113,21 @@ describe("the composer box", () => {
     expect(own.view.getByRole("button", { name: "Runs on: work-pi · the program's own choice" }).textContent).toBe("work-pi · the program's own choice")
   })
 
+  test("a program not read again keeps its press and says why in a line under it; one never read says why there too; neither says it again in a hover title", () => {
+    const stale = composing(false, { kind: "stale", route: { program: "work-pi", model: null, effort: null, kind: "pi" }, why: "nothing answers at the daemon's address" })
+    const press = stale.view.getByRole("button", { name: "Runs on: work-pi · the program's own choice" })
+    expect(press.getAttribute("title")).toBe("work-pi · the program's own choice")
+    expect(stale.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address.")
+    cleanup()
+    const unread = composing(false, { kind: "unread", why: "Thistle has ended." })
+    const bare = unread.view.getByRole("button", { name: "Runs on: Unknown program" })
+    expect([bare.textContent, bare.getAttribute("title")]).toEqual(["Unknown program", "Unknown program"])
+    expect(unread.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
+    cleanup()
+    const fresh = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
+    expect(fresh.view.container.querySelector("[data-route-unread]")).toBeNull()
+  })
+
   test("the route press draws the mark of the kind it is handed before the program's name, and the plain glyph when the kind is not known", () => {
     const marked = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
     expect(markBeside(marked.view.getByRole("button", { name: /^Runs on: work-pi/ }))).toBe(markOf("pi"))

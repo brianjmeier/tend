@@ -677,11 +677,11 @@ describe("the conversation region", () => {
     expect(await body().findByRole("button", { name: "Runs on: Choose a program" })).toBeDefined()
   })
 
-  test("a hosting that was never read says the program could not be read, gives why on the press, and says nothing else", async () => {
+  test("a hosting that was never read says under the press that the program could not be read, and why, and says nothing else", async () => {
     const { notices } = talking({ "tendies.hosting": () => failed(410, "gone", "Thistle has ended") }, REED, fixture(), [])
-    const press = await body().findByRole("button", { name: "Runs on: The program could not be read" })
-    expect(press.textContent).toBe("The program could not be read")
-    expect(press.getAttribute("title")).toBe("Not read: Thistle has ended.")
+    const press = await body().findByRole("button", { name: "Runs on: Unknown program" })
+    expect([press.textContent, press.getAttribute("title")]).toEqual(["Unknown program", "Unknown program"])
+    expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
     expect(body().queryByRole("alert")).toBeNull()
     expect(notices).toEqual([])
   })
@@ -693,15 +693,15 @@ describe("the conversation region", () => {
     expect(body().queryByRole("button", { name: "Runs on: Choose a program" })).toBeNull()
   })
 
-  test("a read that fails after a good one keeps the program it read and says on the press that it was not read again, and why", async () => {
+  test("a read that fails after a good one keeps the program it read and says under the press that it was not read again, and why", async () => {
     const reading: { current: "answers" | "unreachable" } = { current: "answers" }
     const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi-stand-in"), model: null, effort: null } }) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [])
     const press = await body().findByRole("button", { name: "Runs on: pi-stand-in · the program's own choice" })
     expect(press.getAttribute("title")).toBe("pi-stand-in · the program's own choice")
     reading.current = "unreachable"
     show(fixture())
-    await waitFor(() => expect(press.getAttribute("title")).toBe("Not read again: nothing answers at the daemon's address."))
-    expect(press.textContent).toBe("pi-stand-in · the program's own choice")
+    await waitFor(() => expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address."))
+    expect([press.textContent, press.getAttribute("title")]).toEqual(["pi-stand-in · the program's own choice", "pi-stand-in · the program's own choice"])
   })
 
   test("two reads that answer out of order leave the press on the newer one", async () => {
