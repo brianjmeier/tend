@@ -223,6 +223,19 @@ describe("settings opened for the programs", () => {
   })
 })
 
+describe("settings reopened in the same run", () => {
+  test("closed on Machines and opened again from the sidebar, Settings shows Machines", async () => {
+    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
+    const shownTab = (panel: HTMLElement): string | null => within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null
+    const first = await body().findByRole("tabpanel", { name: "Settings" })
+    fireEvent.click(within(first).getByRole("tab", { name: "Machines" }))
+    await act(async () => fireEvent.click(body().getByRole("button", { name: "Close Settings" })))
+    await waitFor(() => expect(body().queryByRole("tabpanel", { name: "Settings" })).toBeNull())
+    await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })))
+    expect(shownTab(await body().findByRole("tabpanel", { name: "Settings" }))).toBe("Machines")
+  })
+})
+
 describe("a garden whose automations are off", () => {
   const FERN = TendyId.spelled("t-fern")
   const sectionShown = (panel: HTMLElement): string | null => panel.querySelector('[data-garden-picker] button[aria-label="Garden"]')?.textContent ?? within(within(panel).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null
