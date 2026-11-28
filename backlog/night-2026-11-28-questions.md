@@ -184,3 +184,26 @@
 - First built: the card started over, wiping what you had typed; words typed in the composer went in as the answer to the new version.
 - Options: (a) typed words stay, picks start over, and words typed for the older version are refused on Send in the same words as any stale answer, staying in the box for you to send again; (b) everything starts over on a change; (c) words always go to whatever the question is now.
 - Taken: (a).
+
+## Q36. Answering an ask without opening its Tendy (found by the render layer's slice 4)
+- How it works today, already so in the installed app: on Home, on a lead's board and on the phone's first screen, an ask from a Tendy further down is one press that opens the asker; you answer in the asker's garden. The older garden layout, which no screen uses any more, let you answer on the list itself, and thirty-odd page tests still proved that.
+- Options: (a) leave it: open, then answer; (b) the ask's card on a list takes the answer in place, as the older layout did.
+- Taken: (a), and those tests are pinned to the older layout until it is deleted. For a lead with ten Builders asking, (b) saves a press per answer; it is the one I would look at during your pull-request test.
+- Where the conversation is reached from: on a phone, in a narrow garden and in every Fixer's garden, the asker's conversation opens only through the foot's "Say something to …" press, so "open, then answer" is two presses there, not one.
+
+## Q37. "Automations are off" on a garden whose setting equals its parent's (found by the same slice)
+- How it works today, already so in the installed app: the band saying automations are off, with its Open settings press, shows over a garden's board only where that garden differs from the garden above it. A garden that is off like Home is shows no band.
+- Options: (a) leave it; (b) every garden whose automations are off says so.
+- Taken: (a).
+
+## Q38. A Gardener's program starts in an empty folder, not in its garden's repository (found by the second look by eye)
+- How it works today, already so in the installed app: the Gardener role is declared to work in a plain folder (`roles/gardener/index.ts`, `worksIn: folder`), so its program starts in an empty folder Tend makes for it. Builders, Fixers and Reviewers start in a checkout of the repository. A garden's head shows the garden's repository, which for a Gardener is where its Builders' checkouts come from, not where it stands. In the look, a Gardener's `git status` answered "not a git repository".
+- What it means for your pull-request test: a Gardener reads pull requests through its `pr` tools and starts Builders; it cannot read the code or run git from where it stands.
+- Options: (a) leave it: the Gardener leads, the Builders hold the code; (b) the Gardener gets its own checkout as a Builder does, one line in the role, at the cost of a checkout per Gardener; (c) keep the folder and make the head say so in words, so the repository is not read as "works in".
+- Taken: (a) for the night. If your test shows the Gardener needs the code to plan, (b) is the small change.
+
+## Q39. A standing that has gone stale (BNC-07)
+- What it is about: new this night, on its branch, not on main yet. A Tendy sets one line saying where it stands; lists show it in place of its last words, with its age.
+- The case: a Tendy sets "Slice 4 is in review" and then works for three days without setting another. The list still shows that line, "3d ago", and hides everything it said since.
+- Options: (a) a standing stays until the Tendy replaces it, and its age is what tells you it is stale; (b) a standing clears when the Tendy's next turn ends without a new one, so the last words show again; (c) newer last words replace a standing older than some time.
+- Taken: (a), as the ticket words it ("one line that replaces the last"). The role words that tell Tendies to keep it current are the next ticket.
