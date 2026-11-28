@@ -4,7 +4,7 @@ import { replacedWords, type Control, type From, type Json, type ListControl, ty
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import { typedOf } from "../../../../packages/view/src/item-fields"
 import { backWords } from "../../../../packages/view/src/repository"
-import { HOME_NAME, type Choice } from "../../../../packages/view/src/index"
+import type { Choice } from "../../../../packages/view/src/index"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { EmptyState, FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
@@ -33,7 +33,7 @@ import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
 import { LABEL, ROW } from "./row"
 import { Group, SettingsCard } from "./group"
-import { ADDS_TO_HOME, GATE_SAFETY, SAFETY_RULES, SafetyRow, type ReviewerPlace } from "./safety-row"
+import { addsToWords, GATE_SAFETY, SAFETY_RULES, SafetyRow, type ReviewerPlace } from "./safety-row"
 
 export type SecretsOn = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string }
 
@@ -167,7 +167,8 @@ function SettingRow({ listed, state, place, below }: { readonly listed: ListedSe
 const replacedLine = (listed: ListedSetting, place: Place): string | null =>
   listed.chosen && !Array.isArray(listed.setting.value) && listed.above.kind === "chosen" ? replacedWords(place.nameOf(listed.above.at)).today : null
 
-const addsToHome = (listed: ListedSetting, place: Place, replaced: string | null): boolean => listed.setting.id === SAFETY_RULES && replaced === null && place.here.kind === "chosen" && place.name !== HOME_NAME
+const addsToLine = (listed: ListedSetting, place: Place, replaced: string | null): string | null =>
+  listed.setting.id === SAFETY_RULES && replaced === null && place.here.kind === "chosen" && listed.above.kind === "chosen" ? addsToWords(place.nameOf(listed.above.at)) : null
 
 const UNREADABLE = "These rules cannot be read, because they were kept in an older shape that holds something other than rules."
 
@@ -181,6 +182,7 @@ const unreadable = (listed: ListedSetting): boolean => !Array.isArray(listed.set
 function ListRow({ listed, control, state, place }: { readonly listed: ListedSetting; readonly control: ListControl; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
   const replaced = replacedLine(listed, place)
+  const adds = addsToLine(listed, place, replaced)
   const own = isHere(listed.from, place.here)
   if (unreadable(listed))
     return (
@@ -215,7 +217,7 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
         save={(own) => state.save(setting, own)}
       />
       {replaced === null ? null : <p className="m-0 pb-1 text-meta text-muted">{replaced}</p>}
-      {addsToHome(listed, place, replaced) ? <p className="m-0 pb-1 text-meta text-muted">{ADDS_TO_HOME}</p> : null}
+      {adds === null ? null : <p className="m-0 pb-1 text-meta text-muted">{adds}</p>}
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )
