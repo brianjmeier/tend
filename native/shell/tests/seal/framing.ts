@@ -294,7 +294,7 @@ const measureKit = async () => {
   document.body.append(holder)
   const boxes = [...KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, height: "auto", text: part.sample.text }))), ...PHONES.map((width) => ({ where: `the frame at ${width} px`, width, height: "820px", text: frameFor(WINDOW_REACH.offered) }))]
   const boxed = portsIn(IN_THE_BOX, () => {})
-  const board = boardIn({ ...HOME, act: PRESSES.send })!
+  const board = boardIn({ ...HOME, act: PRESSES.send, offered: WINDOW_REACH.offered })!
   drawnInto(holder, [
     ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(Surface, { text: box.text, ports: boxed }))),
     createElement("div", { key: "composer", "data-box": "the composer at 320 px, running on the longest program the fixtures name", style: { width: "320px" } }, composing(LONGEST_ROUTE)),
@@ -306,7 +306,7 @@ const measureKit = async () => {
         createElement(WindowGiven, {
           window: WINDOW,
           children: createElement(LiveData, {
-            live: { ...HOME, act: PRESSES.send },
+            live: { ...HOME, act: PRESSES.send, offered: WINDOW_REACH.offered },
             children: createElement(SeatsIn, {
               seats: KIT_SEATS,
               children: createElement(OverlaysIn, {

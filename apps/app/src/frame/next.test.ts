@@ -5,8 +5,9 @@ import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { nearestWaiting as nearestIn } from "./next"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
+import { WINDOW_REACH } from "../kit/offered"
 
-const nearestWaiting = (data: Data, here: TendyId) => nearestIn({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: () => {} })
+const nearestWaiting = (data: Data, here: TendyId) => nearestIn({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW, act: () => {}, offered: WINDOW_REACH.offered })
 
 const at = (id: string) => TendyId.spelled(id)
 

@@ -4,6 +4,7 @@ import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenLineOf, gardenPathOf, type GardenLine } from "../../../../packages/view/src/fill"
 import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Send } from "./acts"
 
@@ -25,7 +26,7 @@ export const footOf = ({ inView, here }: Moment): TendyId | null => {
 
 export type Moment = { readonly data: Data; readonly now: number; readonly here: TendyId; readonly inView: InView }
 
-export type Live = Moment & { readonly act: Send }
+export type Live = Moment & { readonly act: Send; readonly offered: Offered }
 
 export const gardenInView = (live: Live): TendyId | null => (live.inView.kind === "garden" ? live.here : null)
 
@@ -144,9 +145,28 @@ export const stepInto = (live: Live, line: GardenLine) => live.act({ kind: "open
 
 export const subjectOf = (data: Data, tendy: Tendy): Subject => gardenLineOf(data, tendy).subject
 
-export const boardIn = (live: Live): Board | null => {
+const wholeBoardIn = (live: Live): Board | null => {
   const tendy = tendyIn(live.data, live.here)
   return tendy === null ? null : fillBoard(subjectOf(live.data, tendy), tendy.board, live.data, live.now)
 }
 
-export const regionIn = (live: Live, region: string): BoardRegion | null => boardIn(live)?.regions.find((shown) => shown.region.id === region) ?? null
+export const boardIn = (live: Live): Board | null => {
+  const whole = wholeBoardIn(live)
+  return whole === null ? null : boardOffered(whole, live.offered)
+}
+
+export type Placed = { readonly kind: "shown"; readonly shown: BoardRegion } | { readonly kind: "withheld" }
+
+const WITHHELD: Placed = { kind: "withheld" }
+
+export const placedIn = (live: Live, region: string): Placed | null => {
+  const whole = wholeBoardIn(live)
+  if (whole === null || !whole.regions.some((shown) => shown.region.id === region)) return null
+  const shown = boardOffered(whole, live.offered).regions.find((one) => one.region.id === region)
+  return shown === undefined ? WITHHELD : { kind: "shown", shown }
+}
+
+export const regionIn = (live: Live, region: string): BoardRegion | null => {
+  const placed = placedIn(live, region)
+  return placed !== null && placed.kind === "shown" ? placed.shown : null
+}

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom"
 import { CanvasShown, RENDERS } from "../../region-kinds/regions"
 import type { PageBar } from "../../../pages/shown"
 import { useCorner } from "../../corner"
-import { Reading, regionIn, Unread, type Live, type Missing } from "../../live"
+import { placedIn, Reading, Unread, type Live, type Missing } from "../../live"
 import { InADescription } from "../../room"
 import { drawn } from "../drawing"
 
@@ -38,7 +38,7 @@ function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Li
 }
 
 export const DrawnPage = drawn(Page, ({ props }) => (
-  <Reading find={(live) => regionIn(live, props.region)} missing={noRegion(props.region)}>
-    {(shown, live) => <Paged shown={shown} live={live} />}
+  <Reading find={(live) => placedIn(live, props.region)} missing={noRegion(props.region)}>
+    {(placed, live) => (placed.kind === "shown" ? <Paged shown={placed.shown} live={live} /> : null)}
   </Reading>
 ))

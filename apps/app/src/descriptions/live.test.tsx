@@ -7,11 +7,12 @@ import { TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act } from "./acts"
 import { askIn, asksUnder, GARDEN_IN_VIEW, type Live, LiveData, openGarden, Reading, tendyIn } from "./live"
+import { WINDOW_REACH } from "../kit/offered"
 import { drawnLiveAt, MOSS_GARDEN, wrenHelpsMoss } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
-const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: (act) => void acts.push(act) })
+const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: (act) => void acts.push(act), offered: WINDOW_REACH.offered })
 
 const named = (id: string) => (
   <Reading find={({ data }) => tendyIn(data, id)} missing={{ words: "That Tendy is not here.", id }}>
