@@ -154,6 +154,9 @@ const declaredRole = (id: string, tools: readonly string[], declared: Declared, 
 const holdingNone = (id: string, tools: readonly string[]): Role =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "none" })
 
+const reading = (id: string, tools: readonly string[]): Role =>
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all" })
+
 const helpedBy = (id: string, tools: readonly string[], declared: Declared, helpers: readonly string[]): Role => declaredRole(id, tools, declared, helpers, [])
 
 const carrying = (id: string, tools: readonly string[], carries: readonly string[]): Role => declaredRole(id, tools, { listens: [] }, [], carries)
@@ -3511,6 +3514,22 @@ export type OwnCallsBench = {
 export type MakeOwnCallsBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<OwnCallsBench>
 
 export const programTools = (make: MakeOwnCallsBench): void => {
+  describe("a role whose Tendies read the code", () => {
+    const EDIT: Gated = { kind: "program", tool: "Edit", input: { file_path: "/work/notes.md" }, callKind: "edit", subject: "/work/notes.md", cwd: "/work" }
+    const READ: Gated = { kind: "program", tool: "Read", input: { file_path: "/work/notes.md" }, callKind: "read", subject: "/work/notes.md", cwd: "/work" }
+    const COMMAND: Gated = { kind: "command", line: "git log", cwd: "/work" }
+
+    test("its program's own edit calls are refused before any supervisor is heard, in words that name it and say where a change goes, and its reads and commands are judged as before", async () => {
+      const heard: string[] = []
+      const b = await make([counting(), supervising("safety", "owner", [heardBy("everything", heard, { kind: "allow", reason: "fine", words: null })], [])], [reading("planner", ["count.peek"])])
+      const planner = await b.wear("planner")
+      const tendy = tendyOf(planner)
+      const name = planner.roster().entries.find((entry) => entry.id === tendy)!.name
+      const answers = [await b.own(tendy, EDIT), await b.own(tendy, READ), await b.own(tendy, COMMAND)]
+      expect([answers, heard]).toEqual([[{ kind: "refuse", reason: `${name} reads the code and does not change it, so its Edit did not run. Start a Tendy that works in a worktree for the change.` }, { kind: "allow" }, { kind: "allow" }], ["everything", "everything"]])
+    })
+  })
+
   describe("a role that holds none of its program's own tools", () => {
     const COMMAND: Gated = { kind: "command", line: "touch planted", cwd: "/work" }
     const READ: Gated = { kind: "program", tool: "Read", input: { file_path: "/work/notes.md" }, callKind: "read", subject: "/work/notes.md", cwd: "/work" }
