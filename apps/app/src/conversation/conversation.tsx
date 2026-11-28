@@ -566,6 +566,7 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
   }
 
   const stepEffort = async (delta: 1 | -1): Promise<void> => {
+    if (hosting.kind === "stale") return refused(NO_EFFORT)
     if (runsOn === null || route === null || route.model === null) return
     const picks = outcomeOf(await client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }))
     if (picks.kind !== "answer") return
