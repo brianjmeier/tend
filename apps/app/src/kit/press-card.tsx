@@ -11,7 +11,7 @@ import { useTimers } from "./timers"
 
 export const RAN_MS = 2_500
 
-const GLYPH: Readonly<Record<PressGlyph, IconName>> = { trash: "trash", play: "play", on: "check", off: "x" }
+const GLYPH: Readonly<Record<PressGlyph, IconName>> = { trash: "trash", play: "play", on: "pin", off: "pin_off" }
 
 const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none touch:min-h-11", FOCUS_RING)
 
