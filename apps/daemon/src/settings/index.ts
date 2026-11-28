@@ -122,7 +122,9 @@ export const chosenHere = (doc: Pick<Doc, "part">, id: SettingId): Json | null =
 const givenIn = (value: Json | null): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [])
 
 
-const itemsOf = (declared: Declared, value: Json, from: From): readonly ListItem[] => keptAs(declared.older, value).items.map((item: Json) => ({ value: item, from }))
+const itemsIn = (values: readonly Json[], from: From): readonly ListItem[] => values.map((value) => ({ value, from }))
+
+const itemsOf = (declared: Declared, value: Json, from: From): readonly ListItem[] => itemsIn(keptAs(declared.older, value).items, from)
 
 const without = (choices: Choices, id: string): Choices => Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id))
 
@@ -206,7 +208,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const from: From = { kind: "chosen", at }
     if (declared.control.kind !== "list") return { value: choices[id]!, from, items: null }
     const kept = keptAs(declared.older, choices[id]!)
-    const own = kept.items.map((item: Json) => ({ value: item, from }))
+    const own = itemsIn(kept.items, from)
     return kept.kind === "replaces" ? { value: choices[id]!, from, items: own } : grown(own, from, walked(part, rest, id, declared))
   }
 
