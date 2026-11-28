@@ -314,6 +314,12 @@ describe("board.add, board.show, board.move and board.remove", () => {
     expect([placing, sources, paged]).toEqual([[true, true, true], [true, true, true, true], [true, true]])
   })
 
+  test("each states the grid's limits as rules, names only the components whose source is not of their own name, and the page tools name no canvas a board may lack", () => {
+    const placed = "On the grid, column and row count from 1: column is 1 to 12, columns how many it spans, at most 13 minus column; row is 1 to 100, rows how many it spans, at most 101 minus row; and a region must overlap none already there."
+    const add = board.tools.add.says
+    expect([[board.tools.add, board.tools.show, board.tools.move].map((tool) => tool.says.includes(placed)), ["needs-you shows garden.asks", "bound-list shows a source a toolkit publishes", "drawn shows garden.drawing", "gardens shows garden.tendies"].map((words) => add.includes(words)), ["holds shows garden.holds", "conversation shows garden.conversation", "tendies shows garden.tendies"].map((words) => add.includes(words)), [board.tools.page, board.tools.scripted].map((tool) => tool.says.includes("as its canvas is"))]).toEqual([[true, true, true], [true, true, true, true], [false, false, false], [false, false]])
+  })
+
   test("move proposes a region's new area, and remove proposes taking a region off", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
