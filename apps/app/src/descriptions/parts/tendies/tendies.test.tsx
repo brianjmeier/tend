@@ -94,3 +94,20 @@ test("a card that changes column while its Say… field is open keeps the field,
   await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
   await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: WILLOW, words: "wrap it up", id: "id-2", goes: "now", files: [] }]))
 })
+
+test("a card whose Tendy changes column right after a line is sent to it still says the line was sent", async () => {
+  const WILLOW = TendyId.spelled("t-dusk-otter")
+  const KANBAN = 'root = Stack("stack", [Tendies("Working here")])'
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
+  const recorded = recordedPresses(client.call)
+  const at = (data: Data) => portsFor({ data, now: FIXTURE_NOW, here: MOSS, inView: GARDEN_IN_VIEW }, recorded.presses, () => {})
+  const view = drawnWith(KANBAN, at(fixture()))
+  const willow = () => within(view.getByRole("heading", { name: "Willow" }).closest("[data-stop]") as HTMLElement)
+  fireEvent.click(willow().getByRole("button", { name: "Say…" }))
+  fireEvent.change(willow().getByRole("textbox", { name: "Say to Willow" }), { target: { value: "wrap it up" } })
+  await act(async () => void fireEvent.keyDown(willow().getByRole("textbox", { name: "Say to Willow" }), { key: "Enter" }))
+  await waitFor(() => expect(willow().getByRole("status").textContent).toBe("Sent to Willow."))
+  const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up" } } : one)) }
+  act(() => view.redraw(KANBAN, at(working)))
+  expect([willow().getByRole("status").closest("[data-column]")?.getAttribute("data-column"), willow().getByRole("status").textContent]).toEqual(["working", "Sent to Willow."])
+})
