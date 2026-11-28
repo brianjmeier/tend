@@ -445,7 +445,7 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
       data-tendy={row.id}
       data-depth={depth}
       title={tipWords(row, [row.line])}
-      className={cx("flex h-9 min-w-0 cursor-pointer select-none items-center gap-2 rounded-press pr-1 text-ui hover:bg-hover touch:h-11", FOCUS_RING)}
+      className={cx("flex min-h-9 min-w-0 cursor-pointer select-none items-center gap-2 rounded-press py-[6px] pr-1 text-ui hover:bg-hover touch:min-h-11", FOCUS_RING)}
       style={{ paddingLeft: 6 + depth * LINE_STEP }}
       onClick={() => act(opened(row))}
       onFocus={() => onStop(row.id)}
