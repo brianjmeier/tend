@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { RoleId, type YourFolder } from "../../protocol/src/index"
-import { yourFolderView } from "./your-folder"
+import { yourFolderView, yourPluginsView } from "./your-folder"
 
 const FOLDER = "/Users/you/tend-code"
 
@@ -37,17 +37,23 @@ describe("your folder, as the settings page says it", () => {
     })
   })
 
-  test("each plugin in the folder is named with its version, where it came from, and whether its files are as placed or were changed by hand", () => {
+  test("each plugin in the folder is a row of its own, named with its version, where it came from, and whether its files are as placed or were changed by hand; the folder's lines name none of them", () => {
     const plugins = [
       { name: "Reviewers", version: "0.1.0", from: "https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789", state: "as-placed" as const },
       { name: "Lamps", version: "1.0.0", from: "the folder /Users/someone/lamps", state: "changed" as const },
     ]
-    expect(read({ kind: "current", plugins, from: "here", refused: [], notes: [], folder: FOLDER, roles: [], toolkits: ["Reviewers", "Lamp"] }).lines).toEqual([
-      { label: "Roles from your folder", names: "none" },
-      { label: "Toolkits from your folder", names: "Reviewers, Lamp" },
-      { label: "Reviewers 0.1.0", names: "From https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789, as it was placed." },
-      { label: "Lamps 1.0.0", names: "From the folder /Users/someone/lamps, and changed by hand since it was placed." },
-    ])
+    const reading = { kind: "read" as const, folder: { kind: "current" as const, plugins, from: "here" as const, refused: [], notes: [], folder: FOLDER, roles: [], toolkits: ["Reviewers", "Lamp"] } }
+    expect([yourFolderView(reading).lines, yourPluginsView(reading), yourPluginsView({ kind: "reading" })]).toEqual([
+      [
+        { label: "Roles from your folder", names: "none" },
+        { label: "Toolkits from your folder", names: "Reviewers, Lamp" },
+      ],
+      [
+        { name: "Reviewers", label: "Reviewers 0.1.0", names: "From https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789, as it was placed." },
+        { name: "Lamps", label: "Lamps 1.0.0", names: "From the folder /Users/someone/lamps, and changed by hand since it was placed." },
+      ],
+      [],
+    ] as never)
   })
 
   test("loaded, it names the roles and toolkits that came from it, none when one kind is missing; loaded with nothing in it, it says so", () => {

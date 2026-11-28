@@ -33,7 +33,7 @@ const SHEET: PluginSheet = {
 
 const LOADED = { kind: "current", plugins: [], from: "here", notes: [], refused: [], folder: FOLDER, roles: [], toolkits: ["Kettle"] }
 
-type Script = { readonly look: () => unknown; readonly press: () => unknown }
+type Script = { readonly look: () => unknown; readonly press: () => unknown; readonly yours: unknown }
 
 const daemonWith = (script: Script) => {
   const listed: ListedSetting[] = [
@@ -56,7 +56,7 @@ const daemonWith = (script: Script) => {
       "settings.listHere": () => answered(listed),
       "settings.listOn": () => answered([]),
       "accounts.list": () => answered([]),
-      "code.yours": () => answered(LOADED),
+      "code.yours": () => answered(script.yours),
       "plugins.look": () => answered(script.look()),
       "plugins.press": () => answered(script.press()),
     },
@@ -104,7 +104,7 @@ const callsOf = (client: ReturnType<typeof daemonWith>, name: string) => client.
 
 describe("installing a plugin from this machine's settings", () => {
   test("looking shows what the plugin places before anything is written, and the press installs exactly what was shown", async () => {
-    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "done", done: { installed: { name: "Lamps", version: "1.0.0", files: SHEET.files } } }) })
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "done", done: { installed: { name: "Lamps", version: "1.0.0", files: SHEET.files } } }), yours: LOADED })
     const folder = await opened(client)
     await lookedAt(folder, ` ${SOURCE} `)
     const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Install Lamps 1.0.0" }))
@@ -123,7 +123,7 @@ describe("installing a plugin from this machine's settings", () => {
 
   test("a git address is looked at as a git address, and a refused look is said in its words with nothing to press", async () => {
     const why = "Lamps brings the toolkit lamp, and Lamp, a toolkit in your folder, has that id: Tend places nothing of it, so give one of them an id of its own"
-    const client = daemonWith({ look: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), press: () => ({ kind: "done", done: {} }) })
+    const client = daemonWith({ look: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), press: () => ({ kind: "done", done: {} }), yours: LOADED })
     const folder = await opened(client)
     await lookedAt(folder, "https://example.com/someone/lamps.git")
     await waitFor(() => expect(folder.textContent).toContain(why))
@@ -132,7 +132,7 @@ describe("installing a plugin from this machine's settings", () => {
 
   test("Not now puts the sheet away and nothing is pressed; a refused press is said in its words", async () => {
     const why = "the files at the folder /Users/someone/lamps are not the ones you were shown: look at the plugin again before installing it"
-    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) })
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), yours: LOADED })
     const folder = await opened(client)
     await lookedAt(folder, SOURCE)
     const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Install Lamps 1.0.0" }))
@@ -143,5 +143,72 @@ describe("installing a plugin from this machine's settings", () => {
     await act(async () => void fireEvent.click(within(again).getByRole("button", { name: "Install" })))
     await waitFor(() => expect(folder.textContent).toContain(why))
     expect([away, callsOf(client, "plugins.press").length]).toEqual([[null, 0], 1])
+  })
+})
+
+const PLACED = { name: "Reviewers", version: "0.1.0", from: "https://example.com/someone/garden-tools.git, at commit 0123456789", state: "as-placed" }
+
+const WITH_REVIEWERS = { ...LOADED, plugins: [PLACED] }
+
+const UPDATE: PluginSheet = {
+  kind: "update",
+  name: "Reviewers",
+  was: "0.1.0",
+  version: "0.2.0",
+  from: "https://example.com/someone/garden-tools.git, at commit fedcba9876",
+  changes: [
+    { file: "toolkits/reviewers/extra.ts", change: "added" },
+    { file: "toolkits/reviewers/words.ts", change: "changed" },
+  ],
+  press: { kind: "update", name: "Reviewers", source: { kind: "git", address: "https://example.com/someone/garden-tools.git", revision: "fedcba9876543210fedcba9876543210fedcba98", folder: "." }, sha256: SHA },
+}
+
+const REMOVE: PluginSheet = { kind: "remove", name: "Reviewers", version: "0.1.0", files: ["toolkits/reviewers/index.ts"], carried: ["In the garden Kitchen, Builder carries Reviewers."], changed: false, press: { kind: "remove", name: "Reviewers", sha256: SHA } }
+
+const rowOf = (folder: HTMLElement, name: string): HTMLElement => folder.querySelector(`[data-plugin="${name}"]`) as HTMLElement
+
+describe("updating and removing a plugin from this machine's settings", () => {
+  test("each plugin's row says where it came from, and its Update shows what changes before the press updates exactly that", async () => {
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: UPDATE } }), press: () => ({ kind: "done", done: { updated: { name: "Reviewers", version: "0.2.0" } } }), yours: WITH_REVIEWERS })
+    const folder = await opened(client)
+    const row = await waitFor(() => rowOf(folder, "Reviewers"))
+    const said = row.textContent
+    await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Update" })))
+    const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Update Reviewers from 0.1.0 to 0.2.0" }))
+    const listed = within(sheet).getAllByRole("listitem").map((item) => item.textContent)
+    const pressedBefore = callsOf(client, "plugins.press").length
+    await act(async () => void fireEvent.click(within(sheet).getByRole("button", { name: "Update" })))
+    await waitFor(() => expect(folder.textContent).toContain("Updated Reviewers to 0.2.0."))
+    expect([said?.includes("Reviewers 0.1.0"), said?.includes(`From ${PLACED.from}, as it was placed.`), callsOf(client, "plugins.look"), listed, pressedBefore, callsOf(client, "plugins.press")]).toEqual([
+      true,
+      true,
+      [{ kind: "update", name: "Reviewers" }],
+      ["toolkits/reviewers/extra.ts, added", "toolkits/reviewers/words.ts, changed"],
+      0,
+      [UPDATE.press],
+    ] as never)
+  })
+
+  test("an update refused for a copy changed by hand is said in its words, with nothing to press", async () => {
+    const why = "you changed Reviewers by hand since it was placed, so Tend keeps your edit and does not update it: remove it and install it again to take its source's files, which deletes your edit"
+    const client = daemonWith({ look: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), press: () => ({ kind: "done", done: {} }), yours: { ...LOADED, plugins: [{ ...PLACED, state: "changed" }] } })
+    const folder = await opened(client)
+    const row = await waitFor(() => rowOf(folder, "Reviewers"))
+    const said = row.textContent
+    await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Update" })))
+    await waitFor(() => expect(folder.textContent).toContain(why))
+    expect([said?.includes("and changed by hand since it was placed."), within(folder).queryAllByRole("region").length, callsOf(client, "plugins.press")]).toEqual([true, 0, []] as never)
+  })
+
+  test("Remove says which gardens' roles carry it and every file it deletes before the press removes it", async () => {
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: REMOVE } }), press: () => ({ kind: "done", done: { removed: { name: "Reviewers", files: REMOVE.files } } }), yours: WITH_REVIEWERS })
+    const folder = await opened(client)
+    const row = await waitFor(() => rowOf(folder, "Reviewers"))
+    await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Remove" })))
+    const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Remove Reviewers 0.1.0" }))
+    const shown = [sheet.textContent?.includes("In the garden Kitchen, Builder carries Reviewers."), within(sheet).getAllByRole("listitem").map((item) => item.textContent)]
+    await act(async () => void fireEvent.click(within(sheet).getByRole("button", { name: "Remove" })))
+    await waitFor(() => expect(folder.textContent).toContain("Removed Reviewers from your folder."))
+    expect([shown, callsOf(client, "plugins.look"), callsOf(client, "plugins.press")]).toEqual([[true, ["toolkits/reviewers/index.ts"]], [{ kind: "remove", name: "Reviewers" }], [REMOVE.press]] as never)
   })
 })

@@ -62,3 +62,7 @@ export const yourFolderView = (reading: YourFolderReading): YourFolderView => {
   if (reading.kind === "refused") return { tone: "refused", words: reading.why, lines: [] }
   return folderView(reading.folder)
 }
+
+export type YourPluginRow = { readonly name: string; readonly label: string; readonly names: string }
+
+export const yourPluginsView = (_reading: YourFolderReading): readonly YourPluginRow[] => []
