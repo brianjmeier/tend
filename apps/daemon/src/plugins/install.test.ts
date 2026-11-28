@@ -162,7 +162,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const fresh = pluginsOf(benchOf(files, { kind: "named", folder: "/fresh" }, []).ports)
     const freshSheet = sheetOf(await fresh.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
     expect([await refusedWritingNothing(files, () => broken.press(sheet.press, signal)), (await fresh.press(freshSheet.press, signal)).kind]).toEqual([
-      ["your folder does not load as it is: toolkits/lamp.ts does not build. Put that right before installing a plugin: Tend placed nothing of Reviewers", true],
+      ["your folder does not load as it is: toolkits/lamp.ts does not build. Put that right, then press again: Tend placed nothing of Reviewers", true],
       "done",
     ] as never)
   })

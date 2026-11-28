@@ -144,6 +144,14 @@ describe("updating a plugin when you ask", () => {
     ])
   })
 
+  test("into your folder while it is already refused, an update places nothing and says the folder's own words, true for an update as for an install", async () => {
+    const { files, ports } = await installed()
+    await movedOn(files)
+    const broken = pluginsOf({ ...ports, served: async () => ({ kind: "refused", why: "toolkits/lamp.ts does not build" }) })
+    const sheet = sheetIn(await broken.look({ kind: "update", name: "Reviewers" }, signal))
+    expect(await refusedWritingNothing(files, () => broken.press(sheet.press, signal))).toEqual(["your folder does not load as it is: toolkits/lamp.ts does not build. Put that right, then press again: Tend placed nothing of Reviewers", true])
+  })
+
   test("an update that drops an old file and adds a new one, then fails the check, puts every old file back and takes the added one out", async () => {
     const { files, plugins } = await installed()
     await movedOn(files)
