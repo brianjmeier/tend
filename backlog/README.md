@@ -15,12 +15,12 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 | --- | --- | --- |
 | [BNC-01 — The test of a board in a chat's place, run on what is built](board-not-chat/issues/01-the-test-run-on-what-is-built.md) | task | ready-for-human |
 | [BNC-02 — Needs you shows what a Tendy went ahead on apart from what blocks it](board-not-chat/issues/02-what-a-tendy-went-ahead-on-stands-apart.md) | task | in-review |
-| [BNC-03 — A question changes in place, says why, and says what it holds up](board-not-chat/issues/03-a-question-changes-in-place.md) | task | ready-for-human |
-| [BNC-04 — A question opens the page that holds its argument](board-not-chat/issues/04-a-question-opens-its-argument.md) | task | ready-for-human |
-| [BNC-05 — Words you write on a question reach the Tendy as your typed line](board-not-chat/issues/05-words-on-a-question-are-your-typed-line.md) | task | ready-for-human |
-| [BNC-06 — A question past its time tells you again, once](board-not-chat/issues/06-a-question-past-its-time-tells-you-again.md) | task | ready-for-human |
+| [BNC-03 — A question changes in place, says why, and says what it holds up](board-not-chat/issues/03-a-question-changes-in-place.md) | task | in-review |
+| [BNC-04 — A question opens the page that holds its argument](board-not-chat/issues/04-a-question-opens-its-argument.md) | task | todo |
+| [BNC-05 — Words you write on a question reach the Tendy as your typed line](board-not-chat/issues/05-words-on-a-question-are-your-typed-line.md) | task | in-review |
+| [BNC-06 — A question past its time tells you again, once](board-not-chat/issues/06-a-question-past-its-time-tells-you-again.md) | task | in-review |
 | [BNC-07 — A Tendy says where it stands in one line that replaces the last](board-not-chat/issues/07-a-tendy-says-where-it-stands.md) | task | ready-for-human |
-| [BNC-08 — A drawing says who drew it and how long ago, and tells its agent it is shown](board-not-chat/issues/08-a-drawing-says-it-is-shown-and-how-old.md) | task | ready-for-agent |
+| [BNC-08 — A drawing says who drew it and how long ago, and tells its agent it is shown](board-not-chat/issues/08-a-drawing-says-it-is-shown-and-how-old.md) | task | in-review |
 | [BNC-09 — The Builder, the Fixer and the Gardener ask once and keep their standing](board-not-chat/issues/09-the-roles-that-report-ask-once-and-keep-their-standing.md) | task | ready-for-human |
 | [BNC-10 — "Say…" on a Tendy's line sends your typed line without opening its transcript](board-not-chat/issues/10-say-on-a-tendys-line-sends-your-typed-line.md) | task | ready-for-human |
 | [BNC-11 — The finish line: 45 minutes away, every question answered from the board](board-not-chat/issues/11-the-finish-line.md) | task | ready-for-human |
@@ -50,12 +50,12 @@ Safety and Databases gaps. What the old app had and the new lacks: [safety-datab
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [SAFE-01 — A Safety outage shows in Health](safety-databases/issues/01-an-outage-shows-in-health.md) | task | ready-for-agent |
-| [SAFE-02 — Safety rules are rows that add up](safety-databases/issues/02-safety-rules-as-rows-that-add-up.md) | task | ready-for-agent |
+| [SAFE-01 — A Safety outage shows in Health](safety-databases/issues/01-an-outage-shows-in-health.md) | task | in-review |
+| [SAFE-02 — Safety rules are rows that add up](safety-databases/issues/02-safety-rules-as-rows-that-add-up.md) | task | in-review |
 | [SAFE-03 — Home lists the calls Safety refused](safety-databases/issues/03-the-list-of-refused-calls.md) | task | done |
-| [SAFE-04 — The list of refused calls is empty after a daemon restart, and once missed a refusal](safety-databases/issues/04-refused-calls-survive-a-restart.md) | bug | needs-triage |
-| [SAFE-05 — Keep on a held database stops its idle take-back](safety-databases/issues/05-keep-on-a-held-database.md) | task | ready-for-agent |
-| [SAFE-06 — The Databases region says how many it holds; disk and memory need new reads](safety-databases/issues/06-databases-figures.md) | task | needs-triage |
+| [SAFE-04 — The list of refused calls is empty after a daemon restart, and once missed a refusal](safety-databases/issues/04-refused-calls-survive-a-restart.md) | bug | in-review |
+| [SAFE-05 — Keep on a held database stops its idle take-back](safety-databases/issues/05-keep-on-a-held-database.md) | task | in-review |
+| [SAFE-06 — The Databases region says how many it holds; disk and memory need new reads](safety-databases/issues/06-databases-figures.md) | task | in-review |
 | [SAFE-07 — The Databases recipe is set in fields, not a box of JSON](safety-databases/issues/07-the-databases-recipe-as-fields.md) | task | needs-triage |
 | [SAFE-08 — A role finds its program on any machine it runs on, the Safety reviewer included](safety-databases/issues/08-a-role-finds-its-program-on-any-machine.md) | bug | done |
 
@@ -64,13 +64,15 @@ Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [PLUG-01 — Your folder refuses the one broken toolkit, not all of them](toolkit-plugins/issues/01-a-folder-refuses-one-toolkit.md) | task | done |
-| [PLUG-02 — The SDK has an ordered interface number a toolkit can name](toolkit-plugins/issues/02-an-ordered-sdk-interface-number.md) | task | ready-for-agent |
-| [PLUG-03 — An id that arrives twice refuses the newcomer, naming both](toolkit-plugins/issues/03-an-id-that-arrives-twice.md) | task | ready-for-agent |
-| [PLUG-04 — `saving.where` and Settings say where each toolkit came from and whether it still matches](toolkit-plugins/issues/04-where-a-toolkit-came-from.md) | task | ready-for-agent |
-| [PLUG-05 — A plugin has a manifest, and your folder a lock file](toolkit-plugins/issues/05-the-manifest-and-the-lock.md) | task | ready-for-agent |
-| [PLUG-06 — Install a plugin from a git address, on your press](toolkit-plugins/issues/06-install-a-plugin.md) | task | ready-for-agent |
-| [PLUG-07 — Update and remove a plugin](toolkit-plugins/issues/07-update-and-remove-a-plugin.md) | task | ready-for-agent |
+| [PLUG-02 — The SDK has an ordered interface number a toolkit can name](toolkit-plugins/issues/02-an-ordered-sdk-interface-number.md) | task | in-review |
+| [PLUG-03 — An id that arrives twice refuses the newcomer, naming both](toolkit-plugins/issues/03-an-id-that-arrives-twice.md) | task | in-review |
+| [PLUG-04 — `saving.where` and Settings say where each toolkit came from and whether it still matches](toolkit-plugins/issues/04-where-a-toolkit-came-from.md) | task | in-review |
+| [PLUG-05 — A plugin has a manifest, and your folder a lock file](toolkit-plugins/issues/05-the-manifest-and-the-lock.md) | task | in-review |
+| [PLUG-06 — Install a plugin from a git address, on your press](toolkit-plugins/issues/06-install-a-plugin.md) | task | in-review |
+| [PLUG-07 — Update and remove a plugin](toolkit-plugins/issues/07-update-and-remove-a-plugin.md) | task | in-review |
 | [PLUG-08 — Saving a way of working can end by writing its `plugin.json`](toolkit-plugins/issues/08-publish-a-plugin.md) | task | needs-triage |
+| [PLUG-09 — A change to the shape of the toolkit interface forces a raise of its number](toolkit-plugins/issues/09-interface-number-follows-shapes.md) | task | needs-triage |
+| [PLUG-10 — An update of a plugin checks, after the press, what its new code defines](toolkit-plugins/issues/10-an-update-checks-ids-after-the-press.md) | task | todo |
 
 What is left of the frame.
 
@@ -78,17 +80,17 @@ What is left of the frame.
 | --- | --- | --- |
 | [FRAME-10 — The sidebar's tree leaves a larger gap between Home and the first garden](kit-frame/issues/10-the-sidebar-tree-gap.md) | task | in-review |
 | [FRAME-11 — The frame names Jump once](kit-frame/issues/11-jump-named-once-in-the-frame.md) | task | in-review |
-| [FRAME-12 — The Theme press in the phone's sheet is offered and refused](kit-frame/issues/12-the-theme-press-in-the-phones-sheet.md) | task | needs-info |
+| [FRAME-12 — The Theme press in the phone's sheet is offered and refused](kit-frame/issues/12-the-theme-press-in-the-phones-sheet.md) | task | in-review |
 | [FRAME-13 — A kanban by workflow steps, as a kit part beside the kanban by state](kit-frame/issues/13-a-kanban-by-workflow-steps.md) | task | needs-triage |
-| [FRAME-14 — A Fixer's garden has no Open terminal press](kit-frame/issues/14-a-fixers-garden-has-no-open-terminal-press.md) | task | needs-triage |
+| [FRAME-14 — A Fixer's garden has no Open terminal press](kit-frame/issues/14-a-fixers-garden-has-no-open-terminal-press.md) | task | in-review |
 | [FRAME-15 — A narrow pane's presses wrap onto a row above its tabs](kit-frame/issues/15-a-narrow-panes-presses-wrap-above-its-tabs.md) | task | in-review |
-| [FRAME-16 — The foot on a phone takes three rows](kit-frame/issues/16-the-phones-foot-is-three-rows-tall.md) | task | needs-triage |
+| [FRAME-16 — The foot on a phone takes three rows](kit-frame/issues/16-the-phones-foot-is-three-rows-tall.md) | task | in-review |
 | [FRAME-17 — A garden opens on its board with the talk beside it](kit-frame/issues/17-a-garden-opens-on-its-board-with-the-talk-beside-it.md) | task | done |
-| [FRAME-18 — The Start sheet's "Runs on" value is cut](kit-frame/issues/18-the-start-sheets-runs-on-value-is-cut.md) | bug | needs-triage |
-| [FRAME-19 — The talk panel's composer is clipped at the panel's bottom at times](kit-frame/issues/19-the-talk-panels-composer-is-clipped.md) | bug | needs-triage |
+| [FRAME-18 — The Start sheet's "Runs on" value is cut](kit-frame/issues/18-the-start-sheets-runs-on-value-is-cut.md) | bug | in-review |
+| [FRAME-19 — The talk panel's composer is clipped at the panel's bottom at times](kit-frame/issues/19-the-talk-panels-composer-is-clipped.md) | bug | in-review |
 | [FRAME-20 — Two things that wait on the person sit only behind Details](kit-frame/issues/20-what-waits-on-the-person-behind-details.md) | task | in-review |
-| [FRAME-21 — A lead's garden starts with a canvas its Tendy can fill](kit-frame/issues/21-a-leads-garden-starts-with-a-canvas.md) | task | needs-triage |
-| [FRAME-22 — The conversation beside the board stops following new words after a scroll](kit-frame/issues/22-the-conversation-beside-the-board-follows-new-words.md) | bug | needs-triage |
+| [FRAME-21 — A lead's garden starts with a canvas its Tendy can fill](kit-frame/issues/21-a-leads-garden-starts-with-a-canvas.md) | task | in-review |
+| [FRAME-22 — The conversation beside the board stops following new words after a scroll](kit-frame/issues/22-the-conversation-beside-the-board-follows-new-words.md) | bug | in-review |
 
 What follows the install.
 
@@ -99,14 +101,17 @@ What follows the install.
 | [AFTER-03 — The Tendy he plans with forks its own session into one builder per ticket](after-first-install/issues/03-the-planner-forks-one-builder-per-ticket.md) | task | needs-triage |
 | [AFTER-04 — A fresh review of everything that went to main for the first install](after-first-install/issues/04-a-review-of-the-whole-join.md) | task | needs-triage |
 | [AFTER-05 — Remove the worktrees and branches this push left behind](after-first-install/issues/05-worktrees-and-parked-branches.md) | task | ready-for-agent |
-| [AFTER-06 — A setting kept in an older shape is read in one declared place](after-first-install/issues/06-a-setting-kept-in-an-older-shape.md) | task | needs-triage |
-| [AFTER-07 — A setting written to a Home on another machine reads back at once on this one](after-first-install/issues/07-a-setting-written-across-machines-reads-back-at-once.md) | bug | ready-for-agent |
-| [AFTER-08 — First run asks about programs again in every new window until one is added](after-first-install/issues/08-first-run-asks-again-in-a-new-window.md) | task | needs-triage |
-| [AFTER-09 — The board names every fault of a call at once](after-first-install/issues/09-the-board-names-every-fault-of-a-call-at-once.md) | task | needs-triage |
-| [AFTER-10 — On the phone, a page a Tendy drew reads "This is done on the Mac."](after-first-install/issues/10-the-phone-reads-a-tendys-page.md) | bug | needs-triage |
-| [AFTER-11 — The phone's pairing words send the person to a place Settings no longer has](after-first-install/issues/11-the-phones-pairing-words-name-settings-as-it-is.md) | bug | needs-triage |
-| [AFTER-12 — The composer names the model as the Start sheet does](after-first-install/issues/12-the-composer-names-the-model-as-the-start-sheet-does.md) | bug | needs-triage |
+| [AFTER-06 — A setting kept in an older shape is read in one declared place](after-first-install/issues/06-a-setting-kept-in-an-older-shape.md) | task | in-review |
+| [AFTER-07 — A setting written to a Home on another machine reads back at once on this one](after-first-install/issues/07-a-setting-written-across-machines-reads-back-at-once.md) | bug | in-review |
+| [AFTER-08 — First run asks about programs again in every new window until one is added](after-first-install/issues/08-first-run-asks-again-in-a-new-window.md) | task | in-review |
+| [AFTER-09 — The board names every fault of a call at once](after-first-install/issues/09-the-board-names-every-fault-of-a-call-at-once.md) | task | in-review |
+| [AFTER-10 — On the phone, a page a Tendy drew reads "This is done on the Mac."](after-first-install/issues/10-the-phone-reads-a-tendys-page.md) | bug | in-review |
+| [AFTER-11 — The phone's pairing words send the person to a place Settings no longer has](after-first-install/issues/11-the-phones-pairing-words-name-settings-as-it-is.md) | bug | in-review |
+| [AFTER-12 — The composer names the model as the Start sheet does](after-first-install/issues/12-the-composer-names-the-model-as-the-start-sheet-does.md) | bug | todo |
 | [AFTER-13 — The ask toast sits over the composer's context line](after-first-install/issues/13-the-ask-toast-sits-over-the-composers-context-line.md) | bug | todo |
+| [AFTER-14 — A link Tend will not open is drawn as plain text](after-first-install/issues/14-a-link-tend-will-not-open-is-plain-text.md) | bug | todo |
+| [AFTER-15 — The phone's Settings choices have room for a thumb](after-first-install/issues/15-the-phones-settings-choices-have-room-for-a-thumb.md) | bug | todo |
+| [AFTER-16 — Settings reopens on the tab you left](after-first-install/issues/16-settings-reopens-on-the-tab-you-left.md) | improvement | todo |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
@@ -150,12 +155,12 @@ Brian asked for model and program fallbacks (today's ladders) set up as a map he
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [FG-01 — Every kept ladder is read as a map, and `decide` walks the map](fallback-graph/issues/01-ladders-are-read-and-walked-as-maps.md) | task | ready-for-agent |
-| [FG-02 — "Stay on the fallback" stays at the reset's wake too](fallback-graph/issues/02-stay-on-the-fallback-stays-at-the-wake.md) | bug | needs-info |
-| [FG-03 — `models.ladders` takes a map, and a Tendy comes back the way it came](fallback-graph/issues/03-a-map-is-kept-and-written-as-a-map.md) | task | ready-for-agent |
-| [FG-04 — Settings › Models draws each map on a canvas, and its cards are changed from their menus](fallback-graph/issues/04-settings-draws-each-map-on-a-canvas.md) | task | ready-for-agent |
-| [FG-05 — Cards are placed by dragging or from the keyboard, and Tidy lays a map out](fallback-graph/issues/05-cards-move-by-hand-and-by-keyboard.md) | task | ready-for-agent |
-| [FG-06 — Lines are made by dragging from one card to another, or by Connect…, and changed from their label](fallback-graph/issues/06-lines-are-made-by-hand-and-by-menu.md) | task | ready-for-agent |
+| [FG-01 — Every kept ladder is read as a map, and `decide` walks the map](fallback-graph/issues/01-ladders-are-read-and-walked-as-maps.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
+| [FG-02 — "Stay on the fallback" stays at the reset's wake too](fallback-graph/issues/02-stay-on-the-fallback-stays-at-the-wake.md) | bug | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
+| [FG-03 — `models.ladders` takes a map, and a Tendy comes back the way it came](fallback-graph/issues/03-a-map-is-kept-and-written-as-a-map.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
+| [FG-04 — Settings › Models draws each map on a canvas, and its cards are changed from their menus](fallback-graph/issues/04-settings-draws-each-map-on-a-canvas.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
+| [FG-05 — Cards are placed by dragging or from the keyboard, and Tidy lays a map out](fallback-graph/issues/05-cards-move-by-hand-and-by-keyboard.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
+| [FG-06 — Lines are made by dragging from one card to another, or by Connect…, and changed from their label](fallback-graph/issues/06-lines-are-made-by-hand-and-by-menu.md) | task | done (built on brian/fallback-graph; its one-map shape is replaced by FG-08 to FG-12) |
 | [FG-07 — The window says "fallback map", and the code says what it is](fallback-graph/issues/07-the-word-ladder-leaves-the-code.md) | task | needs-info |
 
 ## Agent spend — 2026-10-21 budget-out
@@ -200,7 +205,7 @@ A session saves a renderer, a gather or a check once and runs it again with new 
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [SC-01 — Pi sessions are told that codemode keeps code as well as cursors](saved-code/issues/01-pi-guidance-names-saved-code.md) | task | built, on branch |
+| [SC-01 — Pi sessions are told that codemode keeps code as well as cursors](saved-code/issues/01-pi-guidance-names-saved-code.md) | task | built, on branch; superseded by SC-03 (03-code-modes-run-saved-code.md) |
 | [SC-02 — Saved code is a session resource Tend keeps, next to the session's boards](saved-code/issues/02-saved-code-is-a-session-resource.md) | task | built, on branch |
 | [SC-03 — Both code modes run saved code by name, through the session's own permission gate](saved-code/issues/03-code-modes-run-saved-code.md) | task | built, on branch |
 | [SC-04 — Brian sees what a session saved and what its monitors are doing](saved-code/issues/04-saved-code-is-visible.md) | task | built, on branch |
@@ -209,7 +214,7 @@ A session saves a renderer, a gather or a check once and runs it again with new 
 | [SC-07 — A locked check is a monitor the scarf gives each of its sprouts](saved-code/issues/07-locked-check-is-a-scarf-monitor.md) | task | needs-triage |
 | [SC-08 — A monitor's commands meet the same permission gate as its Worker's own](saved-code/issues/08-monitor-commands-meet-the-gate.md) | bug | built, on branch |
 | [SC-09 — tool_code's saved snippets are not a second mechanism for the same job](saved-code/issues/09-one-saved-code-mechanism.md) | task | needs-triage |
-| [SC-10 — A monitor's check runs in an isolate that reaches only api](saved-code/issues/10-monitor-checks-run-in-an-isolate.md) | bug | needs-triage |
+| [SC-10 — A monitor's check runs in an isolate that reaches only api](saved-code/issues/10-monitor-checks-run-in-an-isolate.md) | bug | built, on branch |
 
 ## Tendy — eleven scoped projects
 
@@ -852,15 +857,15 @@ track feedback from using it in the work app.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [DAY-01 — Open the report Worker chat from Day](day-station/issues/01-open-report-worker-chat.md) | task | ready-for-agent |
+| [DAY-01 — Open the report Worker chat from Day](day-station/issues/01-open-report-worker-chat.md) | task | done |
 | [DAY-02 — Make Day's header actions one clear menu](day-station/issues/02-one-clear-day-actions-menu.md) | design | needs-triage |
 | [DAY-03 — Prepare backlog refinement: Backlog by project, specs one by one, Day acts on the meeting](day-station/issues/03-backlog-refinement-prep.md) | feature | ready-for-agent |
 | [DAY-04 — After any meeting, turn its Fireflies transcript into action points](day-station/issues/04-meeting-action-points.md) | feature | ready-for-agent |
 | [DAY-05 — One action seam for the person and every agent, and the assistant's capabilities](day-station/issues/05-one-action-seam.md) | architecture | ready-for-agent |
 | [DAY-06 — Day and its flows improve themselves, with the Retrospective](day-station/issues/06-self-improving-day.md) | feature | ready-for-agent |
-| [DAY-07 — Day's cross-station features work across machines](day-station/issues/07-cross-machine-stations.md) | feature | needs-triage |
-| [DAY-08 — "What the assistant may do" reads as a decision, not a dump of every action](day-station/issues/08-assistant-reach-screen.md) | task | needs-triage |
-| [DAY-09 — The Day page reads as one calm plan of the day](day-station/issues/09-day-page-layout.md) | task | needs-triage |
+| [DAY-07 — Day's cross-station features work across machines](day-station/issues/07-cross-machine-stations.md) | feature | done |
+| [DAY-08 — "What the assistant may do" reads as a decision, not a dump of every action](day-station/issues/08-assistant-reach-screen.md) | task | done |
+| [DAY-09 — The Day page reads as one calm plan of the day](day-station/issues/09-day-page-layout.md) | task | done |
 | [DAY-10 — A station change can be drafted from another machine](day-station/issues/10-replacement-drafts-across-machines.md) | feature | needs-triage |
 
 ## Board
@@ -961,10 +966,10 @@ desktop agent; mobile, Pencil, handwriting and new ink attachments are excluded.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [BA-06 — Desktop artifact view for every worker board](board-artifacts/issues/06-desktop-comment-review.md) | feature | ready-for-agent |
-| [BA-07 — Board links: a box or page element goes to another board](board-artifacts/issues/07-board-links.md) | feature | ready-for-agent |
-| [BA-09 — A station board opens in its own window](board-artifacts/issues/09-station-board-windows.md) | feature | ready-for-agent |
+| [BA-07 — Board links: a box or page element goes to another board](board-artifacts/issues/07-board-links.md) | feature | built — evidence below |
+| [BA-09 — A station board opens in its own window](board-artifacts/issues/09-station-board-windows.md) | feature | built — evidence below |
 | [BA-10 — Pages take input and can run scripts without the network](board-artifacts/issues/10-page-input.md) | feature | ready-for-agent |
-| [BA-11 — Your message shows only your words](board-artifacts/issues/11-your-words.md) | feature | ready-for-agent |
+| [BA-11 — Your message shows only your words](board-artifacts/issues/11-your-words.md) | feature | built — evidence below |
 
 ## Stations
 
@@ -1006,15 +1011,15 @@ for Brian to re-rank.
 | [ST-22 — Saved station settings reach the running code](stations/issues/22-settings-reach-running-code.md) | bug | ready-for-agent |
 | [ST-23 — Removing a repository from Workers' settings leaves the roster readable](stations/issues/23-roster-survives-repositories-change.md) | bug | ready-for-agent |
 | [ST-24 — Fix with an agent reaches a running station that declares no agent program](stations/issues/24-repair-reaches-a-station-without-an-agent.md) | task | needs-triage |
-| [ST-25 — The sentences on a station's load path still say "context" and "defineContext"](stations/issues/25-load-path-speaks-station.md) | task | ready-for-agent |
+| [ST-25 — The sentences on a station's load path still say "context" and "defineContext"](stations/issues/25-load-path-speaks-station.md) | task | done |
 | [ST-26 — The repair-spawn tests wire a whole `ConversationCustody`, not a one-member partial](stations/issues/26-a-whole-custody-for-tests.md) | task | needs-triage |
 | [ST-27 — Settings says when the station list cannot be read](stations/issues/27-stations-list-refusal.md) | task | done |
-| [ST-28 — One public station contract](stations/issues/28-public-station-contract.md) | task | ready-for-agent |
-| [ST-29 — Station names for authored source and its roots](stations/issues/29-authored-station-source.md) | task | ready-for-agent |
-| [ST-30 — Name station owners in daemon and renderer code](stations/issues/30-station-code-owners.md) | task | ready-for-agent |
-| [ST-31 — Versioned station state and wire across devices](stations/issues/31-versioned-station-state-and-wire.md) | task | ready-for-agent |
+| [ST-28 — One public station contract](stations/issues/28-public-station-contract.md) | task | done |
+| [ST-29 — Station names for authored source and its roots](stations/issues/29-authored-station-source.md) | task | done |
+| [ST-30 — Name station owners in daemon and renderer code](stations/issues/30-station-code-owners.md) | task | done |
+| [ST-31 — Versioned station state and wire across devices](stations/issues/31-versioned-station-state-and-wire.md) | task | done |
 | [ST-32 — Cut over the installed stations with a proved rollback](stations/issues/32-installed-station-cutover.md) | task | ready-for-agent |
-| [ST-33 — One station vocabulary in current docs and gates](stations/issues/33-station-docs-and-gates.md) | task | ready-for-agent |
+| [ST-33 — One station vocabulary in current docs and gates](stations/issues/33-station-docs-and-gates.md) | task | done |
 | [ST-34 — Retire the legacy Tend-context aliases](stations/issues/34-retire-context-aliases.md) | task | ready-for-agent |
 | [ST-35 — Load records from a stations root that moved never stop the daemon](stations/issues/35-stale-load-records-never-stop-the-daemon.md) | bug | done |
 | [ST-36 — The PRs station's tests run the report action, not a stand-in](stations/issues/36-tests-run-the-report-action.md) | task | done |
@@ -1129,15 +1134,15 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | [REL-02 — The alpha gate runs in minutes, not half an hour](releases/issues/02-fast-alpha-gate.md) | task | ready-for-agent |
 | [REL-04 — Update Tend without manually replacing the app](releases/issues/04-app-updates.md) | task | in-progress |
 | [REL-05 — Merge night 2026-10-01/02: QA record (alpha.60 → alpha.62)](releases/issues/05-merge-night-qa-20261002.md) | record | done |
-| [REL-06 — A station whose running build the new daemon refuses reloads itself](releases/issues/06-reload-refused-running-station.md) | task | needs-triage |
-| [REL-07 — The live Pi verification scripts work again](releases/issues/07-live-pi-verification.md) | task | ready-for-agent |
-| [REL-08 — The board-proof pointer test does not flake under load](releases/issues/08-board-proof-pointer-flake.md) | task | ready-for-agent |
+| [REL-06 — A station whose running build the new daemon refuses reloads itself](releases/issues/06-reload-refused-running-station.md) | task | done |
+| [REL-07 — The live Pi verification scripts work again](releases/issues/07-live-pi-verification.md) | task | done |
+| [REL-08 — The board-proof pointer test does not flake under load](releases/issues/08-board-proof-pointer-flake.md) | task | done |
 | [REL-09 — The setup and the installed app read stations/, not contexts/](releases/issues/09-setup-stations-directory.md) | task | ready-for-agent |
-| [REL-10 — Settings › Agents says what the "own" account is](releases/issues/10-own-account-label.md) | task | needs-triage |
-| [REL-11 — Settings › Agents lists Claude Code's models without a conversation](releases/issues/11-claude-code-model-catalog.md) | task | ready-for-agent |
-| [REL-12 — Decide whether Workers use Pantry, and turn it on](releases/issues/12-pantry-switch-for-workers.md) | task | needs-triage |
-| [REL-13 — The New worker draft reads as a designed start, not a form with captions](releases/issues/13-new-worker-draft-desk.md) | task | needs-triage |
-| [REL-14 — Archiving a Worker leaves at the press, with its sub-workers](releases/issues/14-archive-worker-optimistic.md) | task | needs-triage |
+| [REL-10 — Settings › Agents says what the "own" account is](releases/issues/10-own-account-label.md) | task | done |
+| [REL-11 — Settings › Agents lists Claude Code's models without a conversation](releases/issues/11-claude-code-model-catalog.md) | task | done |
+| [REL-12 — Decide whether Workers use Pantry, and turn it on](releases/issues/12-pantry-switch-for-workers.md) | task | ready-for-human |
+| [REL-13 — The New worker draft reads as a designed start, not a form with captions](releases/issues/13-new-worker-draft-desk.md) | task | done |
+| [REL-14 — Archiving a Worker leaves at the press, with its sub-workers](releases/issues/14-archive-worker-optimistic.md) | task | done |
 | [REL-16 — Prove the follow-up fixes together without touching the daily driver](releases/issues/16-followups-integration-qa.md) | record | ready-for-agent |
 | [REL-15 — New worker takes the spare clone without waiting on a fetch](releases/issues/15-new-worker-claim-never-fetches.md) | task | done |
 
@@ -1502,9 +1507,9 @@ Home's Tendy in a small window above other apps, a hotkey from anywhere, and dic
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [OVR-01 — A panel over other apps, tried before it is built on](tendy-overlay/issues/01-a-panel-over-other-apps.md) | prototype | ready-for-agent |
-| [OVR-02 — Home's Tendy stands in its own window above other apps](tendy-overlay/issues/02-homes-tendy-in-its-own-window.md) | task | needs-triage |
-| [OVR-03 — A hotkey from anywhere opens Home's Tendy](tendy-overlay/issues/03-a-hotkey-from-anywhere.md) | task | needs-triage |
+| [OVR-01 — A panel over other apps, tried before it is built on](tendy-overlay/issues/01-a-panel-over-other-apps.md) | prototype | done |
+| [OVR-02 — Home's Tendy stands in its own window above other apps](tendy-overlay/issues/02-homes-tendy-in-its-own-window.md) | task | in-review |
+| [OVR-03 — A hotkey from anywhere opens Home's Tendy](tendy-overlay/issues/03-a-hotkey-from-anywhere.md) | task | in-review |
 | [OVR-04 — Tell Home by voice, through Handy](tendy-overlay/issues/04-tell-home-by-voice.md) | task | needs-triage |
 
 ## Voice mode
@@ -1525,7 +1530,7 @@ The frame, talk and Home drawn from kit parts so the running app looks like the 
 | [FRAME-02 — Talk as a kit part, kept whole](kit-frame/issues/02-talk-and-settings.md) | task | done |
 | [FRAME-03 — The app reads descriptions and sends presses](kit-frame/issues/03-descriptions-in-the-app.md) | task | done |
 | [FRAME-08 — Keys, as on the design](kit-frame/issues/08-keys.md) | task | done |
-| [FRAME-09 — The frame's presses the prototype has](kit-frame/issues/09-frame-presses.md) | task | needs-triage |
+| [FRAME-09 — The frame's presses the prototype has](kit-frame/issues/09-frame-presses.md) | task | done |
 | [FRAME-07 — Settings rebuilt in the design, every setting kept](kit-frame/issues/07-settings-rebuilt.md) | task | needs-triage |
 | [FRAME-04 — Every role's garden from a template](kit-frame/issues/04-templates.md) | task | needs-triage |
 | [FRAME-05 — The old drawing retires](kit-frame/issues/05-old-drawing-retires.md) | task | needs-triage |
