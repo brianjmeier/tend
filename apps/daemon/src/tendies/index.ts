@@ -147,6 +147,7 @@ export type Tendies = {
   proposeDeletion(tendy: TendyId, by: Hand, why: string): Promise<Answer>
   dropDeletion(tendy: TendyId, by: Hand): Promise<Answer>
   proposeName(tendy: TendyId, name: string): Promise<Answer>
+  stand(tendy: TendyId, line: string): Promise<Answer>
   keepName(tendy: TendyId, by: Hand): Promise<Answer>
   dropName(tendy: TendyId, by: Hand): Promise<Answer>
   startOver(tendy: TendyId, by: Hand): Promise<Answer>
@@ -1648,6 +1649,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     proposeDeletion,
     dropDeletion,
     proposeName,
+    stand: async () => refused("unreachable", "a standing is not kept yet"),
     keepName,
     dropName,
     startOver,

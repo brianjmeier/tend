@@ -4292,6 +4292,70 @@ describe("a result a Tendy leaves is kept with it", () => {
   })
 })
 
+describe("a Tendy says where it stands in one line that replaces the last", () => {
+  const atNow = (fake: FakeWorld): string => new Date(fake.clock.now()).toISOString()
+  const standingOf = (b: Bench, tendy: TendyId): Json => b.roster.data().tendies.find((one) => one.id === tendy)?.standing ?? null
+  const whyOf = (answer: Answer): readonly string[] => (answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind])
+
+  test("set, it is kept on its record with the daemon's time and shown on its data line; a second replaces it with its own time; the same after a restart", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    expect(standingOf(first, tendy)).toEqual({ kind: "none" })
+    expect(kindOf(await first.roster.stand(tendy, "  Tests pass; \n opening the pull request. "))).toBe("done")
+    const before = { kind: "set", line: "Tests pass; opening the pull request.", at: atNow(fake) }
+    expect([standingOf(first, tendy), recordOf(first, tendy).standing]).toEqual([before, before])
+    fake.clock.advance(3 * 60_000)
+    expect(kindOf(await first.roster.stand(tendy, "The pull request is open and green."))).toBe("done")
+    const after = { kind: "set", line: "The pull request is open and green.", at: atNow(fake) }
+    expect(standingOf(first, tendy)).toEqual(after)
+    await first.stop()
+    const again = await bench(fake)
+    expect(standingOf(again, tendy)).toEqual(after)
+    await again.stop()
+  })
+
+  test("its answer says the line is shown on every board above and is not to be said again in the reply", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await builderUnder(b, b.roster.root()!)
+    const answer = await b.roster.stand(tendy, "Slice 2 is in review.")
+    const words = answer.kind === "done" ? String(answer.done["standing"]) : ""
+    expect(["Slice 2 is in review.", "every board above you", "do not say it again"].filter((part) => !words.includes(part))).toEqual([])
+    await b.stop()
+  })
+
+  test("an empty line and one over 80 characters are refused in words and keep the last; an ended Tendy is gone and one never seen unknown", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await builderUnder(b, b.roster.root()!)
+    const gone = await builderUnder(b, b.roster.root()!)
+    await b.roster.stand(tendy, "Slice 2 is in review.")
+    const kept = standingOf(b, tendy)
+    const revision = b.writer.doc().revision
+    const answers = [await b.roster.stand(tendy, " \n "), await b.roster.stand(tendy, "x".repeat(81))]
+    expect(answers.map(whyOf)).toEqual([
+      ["invalid", "A standing cannot be empty: say in one short line where your work stands."],
+      ["invalid", "A standing is at most 80 characters, so it reads whole on a Tendy's line in a list, and this one has 81: say where your work stands in fewer words."],
+    ])
+    expect([b.writer.doc().revision, standingOf(b, tendy), kindOf(await b.roster.stand(tendy, "x".repeat(80)))]).toEqual([revision, kept, "done"])
+    await b.roster.end(gone, PERSON, "done with it")
+    expect([kindOf(await b.roster.stand(gone, "still here")), kindOf(await b.roster.stand(TendyId.spelled("t-nobody"), "here"))]).toEqual(["gone", "unknown"])
+    await b.stop()
+  })
+
+  test("a record kept before a Tendy could say where it stands reads as no standing after a restart", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    await first.roster.stand(tendy, "Slice 2 is in review.")
+    const { standing: _standing, ...older } = recordOf(first, tendy)
+    await first.writer.commit(() => new Map([[partKey(["roster", "tendies", tendy]), older as Json]]))
+    await first.stop()
+    const again = await bench(fake)
+    expect([nameIn(again, tendy) !== "", standingOf(again, tendy)]).toEqual([true, { kind: "none" }])
+    await again.stop()
+  })
+})
+
 describe("the person names a Tendy at its start", () => {
   const whyOf = (answer: Answer): readonly string[] => (answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind])
 
