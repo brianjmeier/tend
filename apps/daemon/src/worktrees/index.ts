@@ -26,6 +26,8 @@ export type Worktrees = {
 
 export const SWEEP_EVERY_MS = 60 * 60 * 1000
 
+export const WORKTREES_FLAG = "--worktrees"
+
 export const faultWords = (fault: RepoFault): string => {
   if (fault.kind === "missing") return `${fault.path} is missing`
   if (fault.kind === "taken") return `the branch ${fault.branch} is checked out at ${fault.at}`

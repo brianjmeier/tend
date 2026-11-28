@@ -74,7 +74,7 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     handed = 0
     const answer = await ready(placed(ships, "tend-sha256sum"))
     const folder = `${ROOT()}/home-1`
-    expect(answer).toEqual({ kind: "ready", far: { helper: [`${folder}/tend-daemon`, "helper"], daemon: [`${folder}/tend-daemon`, "--under", `${home}/.local/share/dev.tend`, "--code", `${folder}/code`, "--own", `${folder}/own`], log: `${ROOT()}/daemon.log` } })
+    expect(answer).toEqual({ kind: "ready", far: { helper: [`${folder}/tend-daemon`, "helper"], daemon: [`${folder}/tend-daemon`, "--under", `${home}/.local/share/dev.tend`, "--worktrees", `${home}/tend-worktrees/dev.tend`, "--code", `${folder}/code`, "--own", `${folder}/own`], log: `${ROOT()}/daemon.log` } })
     expect([handed, (await readdir(ROOT())).sort(), (await readdir(folder)).sort()]).toEqual([1, ["home-1"], ["code", "placed", "tend-daemon"]])
     expect([await modeOf(`${folder}/tend-daemon`), await modeOf(`${folder}/code/roles/one.ts`), (await readFile(`${folder}/placed`, "utf8")).trim()]).toEqual([0o700, 0o600, ships.archives[0]!.sha256])
     expect(Bun.spawnSync([`${folder}/tend-daemon`]).stdout.toString()).toBe("placed\n")

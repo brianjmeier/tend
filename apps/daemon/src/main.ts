@@ -26,11 +26,12 @@ import { pointsAt, type HeldSdk } from "./loader/sdk"
 import { fileSecretStore } from "./settings/real"
 import { createDaemonRuntime, DaemonStartupInterrupted } from "./scope/daemon-runtime"
 import { daemonStop, type Ending } from "./scope/stop"
+import { WORKTREES_FLAG } from "./worktrees/index"
 
-const VALUED = ["--under", "--code", BUILD_FLAG, MACHINE_FLAG, FAR_FLAG, SHIPS_FLAG, OWN_FLAG]
+const VALUED = ["--under", WORKTREES_FLAG, "--code", BUILD_FLAG, MACHINE_FLAG, FAR_FLAG, SHIPS_FLAG, OWN_FLAG]
 
 const usageOf = (itself: Itself): string => {
-  const told = `--under <folder> --code <folder>${itself.kind === "source" ? ` ${BUILD_FLAG} <name>` : ""} [${SHIPS_FLAG} <folder> | ${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG} [${OWN_FLAG} <folder>]]`
+  const told = `--under <folder> [${WORKTREES_FLAG} <folder>] --code <folder>${itself.kind === "source" ? ` ${BUILD_FLAG} <name>` : ""} [${SHIPS_FLAG} <folder> | ${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG} [${OWN_FLAG} <folder>]]`
   return itself.kind === "source" ? `usage: bun apps/daemon/src/tend-daemon.ts ${told}` : `usage: tend-daemon ${told}`
 }
 
@@ -38,7 +39,7 @@ type Told = { readonly kind: "far"; readonly file: string } | { readonly kind: "
 
 type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId; readonly own: string | null }
 
-type Flags = { readonly under: string; readonly code: string; readonly build: BuildId; readonly here: Here }
+type Flags = { readonly under: string; readonly worktrees: string; readonly code: string; readonly build: BuildId; readonly here: Here }
 
 const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   const USAGE = usageOf(itself)
@@ -62,7 +63,8 @@ const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   if (read.has(SHIPS_FLAG) && read.has(FAR_FLAG)) return `${SHIPS_FLAG} and ${FAR_FLAG} are two ways to say how a linked machine runs Tend: give one; ${USAGE}`
   const build = buildOf(itself, read.get(BUILD_FLAG) ?? null)
   if (build.kind === "refused") return build.why
-  const flags = { under: read.get("--under")!, code: read.get("--code")!, build: build.build }
+  const under = read.get("--under")!
+  const flags = { under, worktrees: read.get(WORKTREES_FLAG) ?? `${under}/worktrees`, code: read.get("--code")!, build: build.build }
   const far = read.get(FAR_FLAG) ?? null
   const ships = read.get(SHIPS_FLAG) ?? null
   if (named === null) {
@@ -195,7 +197,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       build: realBuild(`${resolve(flags.under)}/builds`, { modules: { tend: tendSdk }, point: pointsAt(world.files, held) }),
       report,
       repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env)),
-      worktrees: `${resolve(flags.under)}/worktrees`,
+      worktrees: resolve(flags.worktrees),
       holder: { pid: process.pid, words: `the tend daemon with pid ${process.pid}` },
       machine,
       under: resolve(flags.under),

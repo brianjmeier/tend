@@ -7,6 +7,7 @@ import type { Report } from "../scope/task"
 import type { FarFile } from "./far-file"
 import type { Reached, Swept } from "./linking"
 import { leftWords, OWN_FLAG, type Own, type OwnPacked } from "./own"
+import { WORKTREES_FLAG } from "../worktrees/index"
 
 export const SHIPS_FLAG = "--ships"
 
@@ -282,7 +283,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
       if (why !== null) return refusal(why)
       nothingThere = false
       await putOwn(place, signal)
-      const far: FarFile = { helper: [place.program, "helper"], daemon: [place.program, "--under", install.install.dataDir, "--code", place.code, OWN_FLAG, ownPlace(place)], log: place.log, socket: install.install.linkSocket }
+      const far: FarFile = { helper: [place.program, "helper"], daemon: [place.program, "--under", install.install.dataDir, WORKTREES_FLAG, install.install.worktrees, "--code", place.code, OWN_FLAG, ownPlace(place)], log: place.log, socket: install.install.linkSocket }
       placed = { place, far }
       opens = lanes(far)(alias)
       return { kind: "ready", far: { helper: far.helper, daemon: far.daemon, log: far.log } }

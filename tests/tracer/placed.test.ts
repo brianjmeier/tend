@@ -177,7 +177,7 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
     expect([await exists(place.program), (await readFile(`${place.folder}/placed`, "utf8")).trim(), (await readdir(place.root)).sort()]).toEqual([true, archive.sha256, ["daemon.log", packed.manifest.build].sort()])
     const daemons = farDaemons()
     const farData = installForHome(farHome, "macos")
-    expect(daemons.map((one) => one.command.startsWith(`${place.program} --under ${farData.kind === "placed" ? farData.install.dataDir : ""} --code ${place.code}`))).toEqual([true])
+    expect(daemons.map((one) => one.command.startsWith(`${place.program} --under ${farData.kind === "placed" ? farData.install.dataDir : ""} --worktrees ${farData.kind === "placed" ? farData.install.worktrees : ""} --code ${place.code}`))).toEqual([true])
     farPid = daemons[0]?.pid ?? 0
   }, 120_000)
 
