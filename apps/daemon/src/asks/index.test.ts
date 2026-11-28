@@ -8,7 +8,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
+import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, notPassedOn, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -91,7 +91,9 @@ type Bench = {
   readonly typed: { readonly tendy: TendyId; readonly words: string; readonly id: string }[]
 }
 
-const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs()): Promise<Bench> => {
+const saidDone = (id: string): Answer => done("said", id)
+
+const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs(), sayAnswer: (id: string) => Answer = saidDone): Promise<Bench> => {
   const life = new AbortController()
   lives.push(life)
   const writing = await openWriter(fake.world, STATE, "the asks test")
@@ -100,7 +102,7 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   const typed: Bench["typed"] = []
   const say: AsksOptions["say"] = async (tendy, words, id) => {
     typed.push({ tendy, words, id })
-    return done("said", id)
+    return sayAnswer(id)
   }
   const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, say, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
@@ -280,6 +282,17 @@ describe("words the person writes on a Tendy's question", () => {
     expect(answered.kind).toBe("answered")
     expect(b.typed).toEqual([{ tendy: FERN.id, words: "this one now, and a ticket for the other", id: `ask-words-${id}-0` }])
     expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([["1. Ship the refunds page nightly? → Nightly", `2. Anything else for the payouts page? → ${IN_THEIR_WORDS}`]])
+  })
+
+  test("that cannot be said to the asker still go out in Tend's letter, which says they could not be passed on and why, without quoting them", async () => {
+    const mail = recording()
+    const why = "quiet fern's run ended before it heard you"
+    const b = await opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail.send, programs(), () => refused("gone", why))
+    const id = idOf(await b.asks.raise(handOf(FERN), twoQuestions(FERN)))
+    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly"), { kind: "words", words: "this one now, and a ticket for the other" }] })
+    await settle()
+    const body = mail.sent.map((one) => one.body).join("\n")
+    expect([mail.sent.length, body.includes("this one now"), body.includes("typed"), body.includes(`2. Anything else for the payouts page? → ${notPassedOn(why)}`)]).toEqual([1, false, false, true])
   })
 
   test("a pick reaches the asker only as Tend's letter, never as a typed line", async () => {

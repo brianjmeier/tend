@@ -216,6 +216,8 @@ export const IN_THEIR_WORDS = "in the person's own words, which reach you as the
 
 const KEPT_FROM_YOU = "in words the person gave, which are kept from you"
 
+export const notPassedOn = (why: string): string => `in words the person gave, which could not be passed on to you as their line because ${why}`
+
 export const hiddenAnswer = (asks: readonly Ask[], answering: Answering): boolean => {
   const ask = asks.find((one) => one.id === answering.ask)
   return ask !== undefined && answering.replies.some((reply, at) => isHidden(ask, reply, at))
