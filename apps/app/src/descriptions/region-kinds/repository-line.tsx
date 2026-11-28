@@ -53,17 +53,3 @@ export function RepositoryPresses({ line, words, presses }: { readonly line: Lin
     </>
   )
 }
-
-export function RepositoryLine({ line, presses }: { readonly line: Line; readonly presses: Presses }) {
-  return (
-    <div className="mx-2 mt-2 flex flex-none flex-wrap items-center gap-x-2 gap-y-1 rounded-pane border border-line bg-card py-[6px] pl-4 pr-[6px]" data-repository-line={line.garden}>
-      <span className="flex-none text-meta text-muted">Repository</span>
-      <span data-repository-shown="" title={line.shown} className={cx("min-w-0 text-meta [overflow-wrap:anywhere]", line.value === "" ? "text-faint" : "font-mono text-ink")}>
-        {line.shown}
-      </span>
-      {line.from === null ? null : <span className="flex-none text-meta text-faint">{line.from}</span>}
-      <span className="flex-1" />
-      <RepositoryPresses line={line} words={line.press} presses={presses} />
-    </div>
-  )
-}

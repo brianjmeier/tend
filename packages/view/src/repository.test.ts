@@ -21,25 +21,25 @@ const kept = (garden: TendyId, repository: string, from: From, above: From): Gar
 const withRepositories = (...repositories: readonly GardenRepository[]): Data => ({ ...fixture(), repositories })
 
 describe("the repository line on a garden's board", () => {
-  test("chosen here it shows the repository and offers Change, and the way back to what is above, or to none at Home", () => {
+  test("chosen here it holds the repository and the way back to what is above, or to none at Home", () => {
     const data = withRepositories(kept(JUNIPER, "/Users/you/code/tend", at(JUNIPER), NONE), kept(MOSS, "git@github.com:you/shelf.git", at(MOSS), at(JUNIPER)))
     expect([repositoryLineOf(data, JUNIPER), repositoryLineOf(data, MOSS)]).toEqual([
-      { garden: JUNIPER, value: "/Users/you/code/tend", shown: "/Users/you/code/tend", from: null, press: "Change", back: "Use the default", title: "The repository Home's Tendies work in", where: "Home's machine" },
-      { garden: MOSS, value: "git@github.com:you/shelf.git", shown: "git@github.com:you/shelf.git", from: null, press: "Change", back: "Use what is above", title: "The repository Moss's Tendies work in", where: "Moss's machine" },
+      { garden: JUNIPER, value: "/Users/you/code/tend", from: null, back: "Use the default", title: "The repository Home's Tendies work in", where: "Home's machine" },
+      { garden: MOSS, value: "git@github.com:you/shelf.git", from: null, back: "Use what is above", title: "The repository Moss's Tendies work in", where: "Moss's machine" },
     ])
   })
 
-  test("from a garden above it names that garden, Home by its name, and its Change lets this garden choose its own with no way back to offer", () => {
+  test("from a garden above it names that garden, Home by its name, with no way back to offer", () => {
     const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)), kept(REED, "/Users/you/code/shelf", at(MOSS), at(MOSS)))
     expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, REED)]).toMatchObject([
-      { shown: "/Users/you/code/tend", from: "from Home", press: "Change", back: null },
-      { shown: "/Users/you/code/shelf", from: "from Moss", press: "Change", back: null },
+      { from: "from Home", back: null },
+      { from: "from Moss", back: null },
     ])
   })
 
-  test("with none chosen anywhere it says so and offers Choose; a garden it holds nothing for draws no line", () => {
+  test("with none chosen anywhere it holds no repository; a garden it holds nothing for has no line", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
-    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", shown: "none chosen", from: null, press: "Choose", back: null, title: "The repository Moss's Tendies work in", where: "Moss's machine" }, null])
+    expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", from: null, back: null, title: "The repository Moss's Tendies work in", where: "Moss's machine" }, null])
   })
 
   test("for a garden hosted on another machine it reads the same: Home's choice named as from Home, its own with the way back, and its folders asked of that garden", () => {
@@ -47,8 +47,8 @@ describe("the repository line on a garden's board", () => {
     const own = withRepositories(kept(EMBER, "git@github.com:you/shelf.git", at(EMBER), at(JUNIPER)))
     expect(fixture().tendies.find((one) => one.id === EMBER)?.machine).toBe("devbox")
     expect([repositoryLineOf(inherited, EMBER), repositoryLineOf(own, EMBER)]).toEqual([
-      { garden: EMBER, value: "/Users/you/code/tend", shown: "/Users/you/code/tend", from: "from Home", press: "Change", back: null, title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
-      { garden: EMBER, value: "git@github.com:you/shelf.git", shown: "git@github.com:you/shelf.git", from: null, press: "Change", back: "Use what is above", title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
+      { garden: EMBER, value: "/Users/you/code/tend", from: "from Home", back: null, title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
+      { garden: EMBER, value: "git@github.com:you/shelf.git", from: null, back: "Use what is above", title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
     ])
   })
 

@@ -52,7 +52,6 @@ import { useListing } from "../listing"
 import { PageFrame } from "./page-frame"
 import { printedFor } from "../../shell/keys"
 import { lineSpot, NameInPlace } from "../name-in-place"
-import { useSurfaces } from "../room"
 
 
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
@@ -912,20 +911,10 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
 }
 
 
-function Started({ rows }: { readonly rows: readonly TendyRowView[] }) {
-  if (rows.length === 0) return null
-  return (
-    <section data-started="" className="max-h-[40vh] overflow-y-auto">
-      <Folding label="Tendies it started" rows={rows} lines={<TendyLines label="Tendies it started" rows={rows} />} />
-    </section>
-  )
-}
-
 function Conversation({ view }: { readonly view: ConversationView }) {
-  const { conversation } = useSurfaces()
   return (
-    <div className="relative min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0" data-conversation={view.tendy}>
-      <div className="absolute inset-0 flex flex-col">{conversation(view.tendy, <Started rows={view.started} />)}</div>
+    <div className="relative min-h-[420px] flex-1" data-conversation={view.tendy}>
+      <div className="absolute inset-0 flex flex-col" />
     </div>
   )
 }
@@ -950,18 +939,18 @@ export function CanvasShown({ view, bar, padded }: { readonly view: CanvasView; 
     )
   if (drawing.kind === "page" && drawing.format !== "markdown")
     return (
-      <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col" data-canvas={view.tendy}>
+      <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
         <PageShown maker={drawn.maker} drawing={drawing} bar={(end, under) => <div className={padded ? "px-4 pt-2" : ""}>{lined(end, under)}</div>} />
       </div>
     )
   if (drawing.kind === "page")
     return (
-      <div className={cx("relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
+      <div className={cx("relative flex min-h-[420px] flex-1 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
         <PageShown maker={drawn.maker} drawing={drawing} bar={lined} />
       </div>
     )
   return (
-    <div className={cx("relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
+    <div className={cx("relative flex min-h-[420px] flex-1 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
       {drawing.kind === "view" ? <div className="mb-2 flex">{drawnLine(drawn.line)}</div> : null}
       <NotPaged view={drawn} drawing={drawing} />
     </div>

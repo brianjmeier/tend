@@ -2,7 +2,6 @@ import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, t
 
 import { useOffered } from "../kit/offered"
 import { onWords, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
-import { useFootRoom } from "../descriptions/room"
 import type { PageBar } from "../pages/shown"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
@@ -266,7 +265,6 @@ export function CommentablePage({
 }) {
   const { drafting, threads, aim, spend } = useCommenting()
   const comments = useOffered().commentPages
-  const foot = useFootRoom()
   const [mode, setMode] = useState(false)
   const [composing, setComposing] = useState<Composing | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
@@ -414,7 +412,7 @@ export function CommentablePage({
       {body.kind !== "markdown" ? (
         frame
       ) : (
-        <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: foot }} onKeyDown={onArrows}>
+        <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" onKeyDown={onArrows}>
           {whole}
           <Spot spot={WHOLE} spots={spots} />
           <div className={MARKDOWN_LOOK}>

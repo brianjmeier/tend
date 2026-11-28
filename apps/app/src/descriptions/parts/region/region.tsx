@@ -5,7 +5,6 @@ import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
 import { useOffered } from "../../../kit/offered"
 import { Reading, regionPlacedIn, type Live, type Missing } from "../../live"
-import { InADescription } from "../../room"
 import { drawn } from "../drawing"
 
 const noRegion = (region: string): Missing => ({ words: "This garden has no region by that name.", id: region })
@@ -34,9 +33,7 @@ export function Shown({ shown, live }: { readonly shown: BoardRegion; readonly l
   return (
     <section data-region-part={shown.region.id} data-component={shown.region.component} className="flex min-w-0 flex-col gap-2">
       <Changes shown={shown} live={live} named={false} />
-      <InADescription>
-        <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />
-      </InADescription>
+      <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />
     </section>
   )
 }

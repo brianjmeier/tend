@@ -6,7 +6,6 @@ import type { PageBar } from "../../../pages/shown"
 import { useCorner } from "../../corner"
 import { useOffered } from "../../../kit/offered"
 import { Reading, regionPlacedIn, Unread, type Live, type Missing } from "../../live"
-import { InADescription } from "../../room"
 import { drawn } from "../drawing"
 
 const WORDS = { nothing: "Nothing is drawn here yet.", region: "This garden has no region by that name." } as const
@@ -31,9 +30,7 @@ function Drawing({ shown }: { readonly shown: BoardRegion }) {
 function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   return (
     <section data-page-part={shown.region.id} className="flex min-w-0 flex-col">
-      <InADescription>
-        <Drawing shown={shown} />
-      </InADescription>
+      <Drawing shown={shown} />
     </section>
   )
 }

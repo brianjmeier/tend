@@ -4,7 +4,7 @@ import { setScreenWidth } from "../../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { AskId, RegionId, RoleId, TendyId, type Download, type Region, type Template } from "../../../../../packages/protocol/src/index"
+import { AskId, ComponentId, RegionId, RoleId, TendyId, type Download, type Region, type Template } from "../../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, SourceView, TendyRowView } from "../../../../../packages/view/src/index"
 import type { Act as Acted, Presses } from "../acts"
 import {
@@ -27,7 +27,7 @@ import {
 import { ListingKept } from "../listing"
 import { PressesIn } from "../presses"
 import { DownloadsShelf, type DownloadsView } from "../../files/downloads"
-import { RegionSection } from "./region-body"
+import { RegionBody } from "./region-body"
 import { startingBoard } from "../../../../../packages/protocol/test-support/garden-boards"
 import { pressPort } from "../../../test-support/descriptions/ports"
 import { UNSCRIPTED } from "../../../test-support/descriptions/ports"
@@ -36,15 +36,15 @@ afterEach(cleanup)
 
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
 
-const UNPLACED = { className: "", style: undefined }
-
 const QUIET: Presses = pressPort({ sent: () => {}, answers: UNSCRIPTED })
 
 const Kinds = ({ board, presses, last }: { readonly board: Board; readonly presses: Presses; readonly last: TendyId | null }) => (
   <ListingKept current={last}>
     <PressesIn presses={presses}>
       {board.regions.map((shown) => (
-        <RegionSection key={shown.region.id} shown={shown} placed={UNPLACED} top={null} leaving={false} foot={0} framed={false} />
+        <section key={shown.region.id} data-region={shown.region.id}>
+          <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />
+        </section>
       ))}
     </PressesIn>
   </ListingKept>
@@ -353,8 +353,8 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("a region naming what every object answers to, as constructor, is padded as any region is", () => {
-    const odd: Region = { id: "odd", title: "Odd", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "constructor", source: { name: "garden.tendies", params: {} } }
-    drawn({ ...HOME_BOARD, regions: [...HOME_BOARD.regions, { region: odd, view: null, trouble: "constructor is a component this version of Tend does not draw.", proposals: [] }] })
+    const odd: Region = { id: "odd", title: "Odd", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "constructor", source: { name: "garden.tendies", params: {} } }
+    drawn(withView(HOME_BOARD, "running", { shape: "component", view: { id: ComponentId.spelled("greeting.odd"), regions: [{ region: odd, view: null, trouble: "constructor is a component this version of Tend does not draw.", proposals: [] }] } }))
 
     expect([region("odd").querySelector(".px-4.py-3") !== null, region("odd").innerHTML.includes("native code")]).toEqual([true, false])
   })

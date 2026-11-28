@@ -6,20 +6,17 @@ import { KIT } from "../../../../packages/kit/src/index"
 import type { Call } from "../../../../packages/client/src/index"
 import { LadderName, ProgramName } from "../../../../packages/protocol/src/index"
 import { frameFor } from "../../../../apps/app/src/shipped/frame"
-import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, HOME_DESCRIPTION, linkDownFixture } from "../../../../packages/view/src/fake"
 import { answersOn } from "../../../../apps/app/src/answers"
 import { pressesOf } from "../../../../apps/app/src/descriptions/acts"
 import { NOTHING_COVERED } from "../../../../apps/app/src/descriptions/covered"
 import { NO_SETTINGS, Surface, type Ports, type Pressed } from "../../../../apps/app/src/descriptions/description"
-import { boardIn, GARDEN_IN_VIEW, LiveData, type Moment } from "../../../../apps/app/src/descriptions/live"
-import { ListingKept, type Listing } from "../../../../apps/app/src/descriptions/listing"
-import { IN_THE_WINDOW, OverlaysIn, type Place } from "../../../../apps/app/src/descriptions/place"
-import { Surfacing } from "../../../../apps/app/src/descriptions/room"
-import { SeatsIn } from "../../../../apps/app/src/descriptions/seats"
+import { GARDEN_IN_VIEW, type Moment } from "../../../../apps/app/src/descriptions/live"
+import type { Listing } from "../../../../apps/app/src/descriptions/listing"
+import { IN_THE_WINDOW, type Place } from "../../../../apps/app/src/descriptions/place"
 import { startNotes } from "../../../../apps/app/src/descriptions/starts"
 import { windowOf, WindowGiven } from "../../../../apps/app/src/descriptions/window"
 import type { RoutesOffered } from "../../../../apps/app/src/descriptions/parts/routefield/routefield"
-import { GardenBoard } from "../../../../apps/app/src/board/board"
 import type { Drafting } from "../../../../apps/app/src/comments/book"
 import { KIT_HERE, KIT_SEATS } from "../../../../apps/app/src/kit-page/kit-page"
 import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box"
@@ -207,7 +204,7 @@ const footInOneRow = (box: HTMLElement, where: string): readonly string[] => {
   return presses.length === 1 ? rows : [...rows, `${where}: the foot shows ${presses.length} presses beside the talk field, where one opens the rest`]
 }
 
-const LINED = [{ window: 1440, body: 1186, arranged: "grid" }, { window: 380, body: 380, arranged: "list" }] as const
+const HOME_WIDTHS = [{ window: 1440, body: 1186 }, { window: 380, body: 380 }] as const
 
 const spilled = (box: HTMLElement, where: string): readonly string[] =>
   [...box.querySelectorAll<HTMLElement>('[role="tree"]')].flatMap((tree) => {
@@ -314,30 +311,12 @@ const measureKit = async () => {
   const boxes = [...KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, height: "auto", text: part.sample.text }))), ...PHONES.map((width) => ({ where: `the frame at ${width} px`, width, height: "820px", text: frameFor(WINDOW_REACH.offered) }))]
   const footed = new Set(PHONES.filter((width) => width >= ONE_ROW_FROM).map((width) => `the frame at ${width} px`))
   const boxed = portsIn(IN_THE_BOX, () => {})
-  const board = boardIn({ ...HOME, act: PRESSES.send }, WINDOW_REACH.offered)!
+  const home: Ports = { ...boxed, writer: "garden" }
   drawnInto(holder, [
     ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(Surface, { text: box.text, ports: boxed }))),
     createElement("div", { key: "composer", "data-box": "the composer at 320 px, running on the longest program the fixtures name", style: { width: "320px" } }, composing(LONGEST_ROUTE)),
     createElement("div", { key: "wide composer", "data-box": WIDE_COMPOSER, style: { width: "700px" } }, composing(WIDE_ROUTE)),
-    ...LINED.map(({ window, body, arranged }) =>
-      createElement(
-        "div",
-        { key: window, "data-box": `Home's board in a ${window} px window`, style: { width: `${body}px` } },
-        createElement(WindowGiven, {
-          window: WINDOW,
-          children: createElement(LiveData, {
-            live: { ...HOME, act: PRESSES.send },
-            children: createElement(SeatsIn, {
-              seats: KIT_SEATS,
-              children: createElement(OverlaysIn, {
-                place: IN_THE_BOX,
-                children: createElement(ListingKept, { current: null, children: createElement(Surfacing.Provider, { value: { conversation: () => null } }, createElement(GardenBoard, { board, presses: PRESSES, seat: null, onSeat: () => {}, arranged })) }),
-              }),
-            }),
-          }),
-        }),
-      ),
-    ),
+    ...HOME_WIDTHS.map(({ window, body }) => createElement("div", { key: window, "data-box": `Home's description in a ${window} px window`, style: { width: `${body}px` } }, createElement(Surface, { text: HOME_DESCRIPTION, ports: home }))),
   ])
   await document.fonts.ready
   await nextTask()

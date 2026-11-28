@@ -5,7 +5,6 @@ import type { BoardRegion, ProposalView, SourceView } from "../../../../../packa
 import { onlyOnTheBoard } from "../../../../../packages/view/src/fill"
 import { cx, Icon } from "../../kit/icons"
 import { Press } from "../../kit/primitives"
-import { FootRoom, useArranged, type Arranged } from "../room"
 import { RegionHeading, RENDERS } from "./regions"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
@@ -116,14 +115,13 @@ const paddingOf = (region: Region, view: SourceView | null): string => {
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
-type Placing = { readonly scroller: string; readonly content: string; readonly contentStyle: CSSProperties | undefined; readonly region: (region: Region) => { readonly className: string; readonly style: CSSProperties | undefined } }
+type Placing = { readonly content: string; readonly contentStyle: CSSProperties | undefined; readonly region: (region: Region) => { readonly className: string; readonly style: CSSProperties | undefined } }
 
 const lastStartOf = (regions: readonly BoardRegion[]): number => Math.max(1, ...regions.map(({ region }) => region.area.row))
 
 const spanOf = (from: number, count: number): string => `${from} / span ${count}`
 
 const nestedPlacing = (regions: readonly BoardRegion[]): Placing => ({
-  scroller: "",
   content: "flex flex-col gap-2 @min-[50rem]:grid @min-[50rem]:grid-cols-12 @min-[50rem]:[grid-template-rows:var(--rows)]",
   contentStyle: { "--rows": rowsOf(lastStartOf(regions)) } as CSSProperties,
   region: (region) => ({
@@ -132,40 +130,17 @@ const nestedPlacing = (regions: readonly BoardRegion[]): Placing => ({
   }),
 })
 
-export const placingOf = (arranged: Arranged, regions: readonly BoardRegion[]): Placing => {
-  if (arranged === "list")
-    return {
-      scroller: "min-h-0 flex-1 overflow-auto p-2 [container-type:size]",
-      content: "flex flex-col gap-2",
-      contentStyle: undefined,
-      region: (region) => ({ className: region.component === "conversation" ? "h-[100cqh] flex-none" : "flex-none", style: undefined }),
-    }
-  const lastStart = lastStartOf(regions)
-  return {
-    scroller: "min-h-0 flex-1 overflow-auto p-2",
-    content: "grid grid-cols-12 gap-2",
-    contentStyle: { gridTemplateRows: rowsOf(lastStart) },
-    region: (region) => ({
-      className: fills(region) ? "" : "self-start",
-      style: { gridColumn: spanOf(region.area.column, region.area.columns), gridRow: spanOf(region.area.row, region.area.rows) },
-    }),
-  }
-}
-
-export function RegionSection({ shown, placed, top, leaving, foot, framed }: { readonly shown: BoardRegion; readonly placed: ReturnType<Placing["region"]>; readonly top: ReactNode; readonly leaving: boolean; readonly foot: number; readonly framed: boolean }) {
+function RegionSection({ shown, placed }: { readonly shown: BoardRegion; readonly placed: ReturnType<Placing["region"]> }) {
   const { region, view, trouble } = shown
   return (
     <section
       data-region={region.id}
       data-component={region.component}
-      className={cx("flex min-w-0 flex-col overflow-hidden", framed && "rounded-pane border border-line bg-card", !bindsSource(region) && "@container", placed.className)}
+      className={cx("flex min-w-0 flex-col overflow-hidden", !bindsSource(region) && "@container", placed.className)}
       style={placed.style}
     >
-      {top}
-      <div data-leaving={leaving ? "" : undefined} className={cx("flex min-h-0 min-w-0 flex-1 flex-col", paddingOf(region, view), leaving && "opacity-60")}>
-        <FootRoom.Provider value={foot}>
-          <RegionBody region={region} view={view} trouble={trouble} />
-        </FootRoom.Provider>
+      <div className={cx("flex min-h-0 min-w-0 flex-1 flex-col", paddingOf(region, view))}>
+        <RegionBody region={region} view={view} trouble={trouble} />
       </div>
     </section>
   )
@@ -174,13 +149,12 @@ export function RegionSection({ shown, placed, top, leaving, foot, framed }: { r
 const titledOnce = (regions: readonly BoardRegion[], titled: boolean): readonly BoardRegion[] => (titled && regions.length === 1 ? regions.map((shown) => ({ ...shown, region: { ...shown.region, title: null } })) : regions)
 
 function ComponentRegions({ regions, titled }: { readonly regions: readonly BoardRegion[]; readonly titled: boolean }) {
-  const arranged = useArranged()
-  const placing = arranged === "list" ? placingOf(arranged, regions) : nestedPlacing(regions)
+  const placing = nestedPlacing(regions)
   return (
     <InsideComponent.Provider value={true}>
       <div className={cx(placing.content, "min-w-0 flex-1")} style={placing.contentStyle} data-component-regions="">
         {titledOnce(regions, titled).map((shown) => (
-          <RegionSection key={shown.region.id} shown={shown} placed={placing.region(shown.region)} top={null} leaving={false} foot={0} framed={false} />
+          <RegionSection key={shown.region.id} shown={shown} placed={placing.region(shown.region)} />
         ))}
       </div>
     </InsideComponent.Provider>

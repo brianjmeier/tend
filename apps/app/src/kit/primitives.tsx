@@ -102,12 +102,6 @@ export function IconButton({
   )
 }
 
-export const TOUCHED = 44
-
-export function BackPress({ onBack }: { readonly onBack: () => void }) {
-  return <IconButton name="chevron_l" label="Back to the list" size={16} box={TOUCHED} className="" onClick={onBack} />
-}
-
 export function EmptyState({ icon, children }: { readonly icon: IconName; readonly children: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 py-10 text-muted" data-empty-state="" role="status">

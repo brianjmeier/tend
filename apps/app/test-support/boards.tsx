@@ -4,7 +4,6 @@ import type { ReactNode } from "react"
 import { bindsSource, own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
 import type { Board, BoardRegion, Choice, FaceState, FloatingTendy, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
-import { Arranging, FootRoom, Surfacing } from "../src/descriptions/room"
 import { Naming } from "../src/descriptions/name-in-place"
 import { TimersContext } from "../src/kit/timers"
 import { OnTheMac } from "./reach"
@@ -14,13 +13,7 @@ export const drawnWith = (ui: ReactNode) => {
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <OnTheMac>
       <TimersContext.Provider value={clock}>
-        <Surfacing.Provider value={{ conversation: () => null }}>
-          <Arranging.Provider value="grid">
-            <FootRoom.Provider value={0}>
-              <Naming.Provider value={{ renaming: null }}>{children}</Naming.Provider>
-            </FootRoom.Provider>
-          </Arranging.Provider>
-        </Surfacing.Provider>
+        <Naming.Provider value={{ renaming: null }}>{children}</Naming.Provider>
       </TimersContext.Provider>
     </OnTheMac>
   )
