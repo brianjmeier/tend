@@ -89,7 +89,7 @@ const tried = async (handler: Handler, target: Target, id: string, input: unknow
   if (target.kind === "refused") return answeredAs(handler.name, target.refusal)
   const reached = options.link(target.machine)
   const sent = await forwarded(reached, target.machine, id, handler.name, input as Json, handOf(as), signal, readOf(PROCEDURES[handler.name].answer as Decoder<unknown>), options.clock)
-  if (sent.kind === "answered" && PROCEDURES[handler.name].silent === "kept") await options.readAfter(target.machine, signal)
+  if (sent.kind === "answered" && handler.name === "settings.write") await options.readAfter(target.machine, signal)
   if (sent.kind === "answered") return { kind: "answered", read: sent.value }
   return reached !== null && unanswered(sent.refusal) ? { kind: "silent", refusal: sent.refusal } : answeredAs(handler.name, sent.refusal)
 }
