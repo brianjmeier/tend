@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
+import { describedAnswer } from "../../tend/src/describe"
 import { DESCRIPTION_CHARS, merged } from "./merge"
+import { said } from "./said"
 import { KIT_VERSION } from "./version"
 
 const GARDEN = ['root = Stack("stack", [title, ship])', 'title = Title("The kitchen")', 'ship = Press("Ship it", "play", @Do("ship"))'].join("\n")
@@ -86,6 +88,14 @@ test("a description that draws the same region's Page twice is refused at write,
 
 test("a garden's description that names Archived, Reports or Settings is refused at write, in words that say the part belongs to Tend's own screens", () => {
   expect(["Archived", "Reports", "Settings"].map((part) => merged("", `root = Stack("stack", [${part}("Ours")])`))).toEqual(
-    ["Archived", "Reports", "Settings"].map((part) => ({ kind: "refused", reasons: [`In root, ${part} belongs to Tend's own screens, so a garden's description cannot name it and it is left out`] })),
+    ["Archived", "Reports", "Settings"].map((part) => ({ kind: "refused", reasons: [`In root, ${part} belongs to Tend's own screens, so a garden's description cannot name it`] })),
   )
+})
+
+test("the refusal of such a description is one sentence that says nothing was kept, and a stored description drawn without the part still says the part is left out", () => {
+  const written = merged("", 'root = Stack("stack", [Archived("Ours")])')
+  expect([describedAnswer(written), said('root = Stack("stack", [Archived("Ours")])')]).toEqual([
+    { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "The description was refused, so nothing was kept and your garden still shows what it did: In root, Archived belongs to Tend's own screens, so a garden's description cannot name it." } },
+    ["In root, Archived belongs to Tend's own screens, so a garden's description cannot name it and it is left out"],
+  ])
 })
