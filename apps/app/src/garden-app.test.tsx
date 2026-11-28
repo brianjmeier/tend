@@ -9,7 +9,7 @@ import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
 import { AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, onTheOldLayout, planted, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
@@ -41,6 +41,7 @@ const MOSS = TendyId.spelled("t-moss")
 const DUSK_OTTER = TendyId.spelled("t-dusk-otter")
 const SPROUT = TendyId.spelled("t-sprout")
 const REED = TendyId.spelled("t-reed")
+const WREN = TendyId.spelled("t-tidal-wren")
 
 type Ticks = { readonly every: Every; readonly tick: (ms: number) => void }
 
@@ -85,6 +86,10 @@ const homeProposing = (): Data => {
 }
 
 const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }) }
+
+const OWN_ASKS = lines('root = Stack("stack", [asks])', 'asks = Asks("own")')
+
+const describedAs = (data: Data, tendy: TendyId, text: string): Data => ({ ...data, descriptions: data.descriptions.map((one) => (one.tendy === tendy ? { ...one, text } : one)) })
 
 const mounted = (scene: Partial<Scene>) => mountedOn(scene, HOME_OPENING, { runs: [] })
 
@@ -136,7 +141,16 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
   return { view, client, clock, ticks, scroll }
 }
 
-const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
+const sideTree = (): HTMLElement => within(body().getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
+const canvas = (): HTMLElement => document.querySelector('[data-page-part="canvas"]') as HTMLElement
+const askIn = (id: string): HTMLElement => document.querySelector(`[data-conversation-asks] [data-ask="${id}"]`) as HTMLElement
+const talkedTo = async (id: TendyId) => {
+  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: `Say something to ${nameOf(id)}` })))
+}
+const cardSaid = (id: TendyId): readonly string[] => (body().queryByRole("heading", { name: nameOf(id), level: 3 })?.closest("article")?.querySelector(":scope > p:last-of-type")?.textContent ?? "").split(" · ")
+const ageOn = (id: TendyId): string => cardSaid(id)[1]!
+const heardOn = (id: TendyId): string | null => cardSaid(id).find((one) => one.startsWith("last heard")) ?? null
+const startedWhenActive = (data: Data): Data => ({ ...data, tendies: data.tendies.map((one) => ({ ...one, startedAt: one.activeAt })) })
 const selected = (): string => document.querySelector("[data-pane-focused]")?.getAttribute("aria-label") ?? document.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()
 const startPress = (): HTMLElement => within(document.querySelector<HTMLElement>("[data-shell]")!).getByRole("button", { name: "Start a Tendy" })
 const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name
@@ -258,10 +272,10 @@ describe("a garden whose automations are off", () => {
   }
 
   test("the band's Open settings over its board opens the Settings tab on that garden's section, which reads that garden's settings", async () => {
-    const { client } = mountedOn({ stream: [onTheOldLayout(fixture())] }, openingOf([{ kind: "tendy", tendy: FERN }], { kind: "tendy", tendy: FERN }), { runs: [] })
+    const { client } = mountedOn({ stream: [fixture()] }, openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), { runs: [] })
     const panel = await openSettingsFromBand()
-    expect([selected(), sectionShown(panel)]).toEqual(["Settings", "Fern"])
-    await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: FERN }))
+    expect([selected(), sectionShown(panel)]).toEqual(["Settings", "Moss"])
+    await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: MOSS }))
   })
 
   test("on Home's board it opens Home's section, and a second press after choosing another section opens Home's again", async () => {
@@ -504,11 +518,10 @@ describe("the palette", () => {
 
 describe("the garden shell on the daemon's data", () => {
   test("opens on Home's board, drawn from the data, with the Tendies the daemon lists, and no shell but the frame", async () => {
-    mounted({ stream: [onTheOldLayout(fixture())] })
+    mounted({ stream: [fixture()] })
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined()
     expect(selected()).toBe("Home")
-    expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
-    expect(within(region("asks")).getByRole("heading", { name: "Needs you: 1 waiting on you, 1 went ahead" })).toBeDefined()
+    expect([...sideTree().querySelectorAll('[role="treeitem"][aria-level="2"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
     expect(headed("Databases").textContent).toContain("waiting for room: 8 of 8 are running")
     expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens"])
   })
@@ -525,12 +538,12 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a Tendy's markdown page is drawn on its canvas when its board is opened", async () => {
-    mounted({ stream: [onTheOldLayout(fixture())] })
+    mounted({ stream: [fixture()] })
     fireEvent.click(await waitFor(() => gardenLine(TendyId.spelled("t-dusk-otter"))))
     expect(selected()).toBe("Willow")
-    expect(within(region("canvas")).getByRole("status").textContent).toBe("Loading the page handoff")
-    await waitFor(() => expect(region("canvas").querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
-    expect(within(region("canvas")).getByRole("button", { name: /Copy/ })).toBeDefined()
+    expect(within(canvas()).getByRole("status").textContent).toBe("Loading the page handoff")
+    await waitFor(() => expect(canvas().querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
+    expect(within(canvas()).getByRole("button", { name: /Copy/ })).toBeDefined()
   })
 
   test("a draft is kept per Tendy while the page is open: it survives stepping out to Home and back, and nothing is sent", async () => {
@@ -552,12 +565,6 @@ describe("the garden shell on the daemon's data", () => {
     fireEvent.click(await within(talk()).findByRole("button", { name: "Attach" }))
     await act(async () => {})
     expect(strip()).toBeNull()
-  })
-
-  test("Home's floating Tendy talks to Home's Tendy where Home's board draws no conversation", async () => {
-    mounted({ stream: [onTheOldLayout(fixture())] })
-    fireEvent.click(await waitFor(() => document.querySelector('[aria-label="Talk to Juniper"]') as HTMLElement))
-    expect(await within(document.querySelector("[data-chat-tray]") as HTMLElement).findByRole("region", { name: "Conversation with Juniper" })).toBeDefined()
   })
 
   test("Start a Tendy on Home offers the roles a Tendy may be given, the Gardener last, starts one under Home's Tendy on its machine with what it is for, and opens it once the daemon lists it", async () => {
@@ -692,16 +699,6 @@ describe("the garden shell on the daemon's data", () => {
     expect(callsTo(client, "tendies.dropDeletion")).toEqual([{ tendy: clover }])
   })
 
-  test("a Gardener inside Home's garden opens on the home starter board, and its corner Tendy's tray carries its own conversation", async () => {
-    mountedOn({ stream: [onTheOldLayout(gardenerInsideFixture())] }, openingOf([{ kind: "tendy", tendy: HAZEL }], { kind: "tendy", tendy: HAZEL }), { runs: [] })
-    const talk = await waitFor(() => body().getByRole("button", { name: "Talk to Hazel" }))
-    await act(async () => {
-      fireEvent.click(talk)
-      await frame()
-    })
-    expect([selected(), document.querySelector(`[data-chat-tray] [data-tray-conversation="${HAZEL}"]`) !== null]).toEqual(["Hazel", true])
-  })
-
   test("a refused Keep shows the daemon's words in the strip and leaves the row free to press again", async () => {
     const why = "rate limiter is taken by Fern: type a name no other Tendy here goes by."
     const { client } = mountedIn(REED, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
@@ -759,9 +756,10 @@ describe("the garden shell on the daemon's data", () => {
 
   test("an open ask is a card on Home's board, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {
     const ask = fixture().asks[0]!
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) },
+    const { client } = mountedIn(WREN, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) },
     })
-    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    await talkedTo(WREN)
+    const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     expect(within(card).getByText("Linden")).toBeDefined()
     expect(within(card).getByText("Cap per endpoint, or per plan?")).toBeDefined()
     await act(async () => {
@@ -770,15 +768,16 @@ describe("the garden shell on the daemon's data", () => {
     })
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
     await waitFor(() => expect(strip()?.textContent).toContain("You answered Linden."))
-    act(() => client.show(onTheOldLayout({ ...fixture(), asks: fixture().asks.filter((each) => each.id !== ask.id) })))
-    expect(region("asks").querySelector(`[data-ask="${ask.id}"]`)).toBeNull()
+    act(() => client.show({ ...fixture(), asks: fixture().asks.filter((each) => each.id !== ask.id) }))
+    expect(askIn(ask.id)).toBeNull()
   })
 
   test("a program's ask is dismissed through asks.dismiss, and a dismissal that waits for a link holds the card as an answer does", async () => {
     const ask = { ...fixture().asks[0]!, askedBy: "program" as const }
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "asks.dismiss": () => waiting("call-d", "devbox") } })
-    act(() => client.show(onTheOldLayout({ ...fixture(), asks: [ask, ...fixture().asks.slice(1)] })))
-    const card = () => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement
+    const { client } = mountedIn(WREN, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "asks.dismiss": () => waiting("call-d", "devbox") } })
+    act(() => client.show({ ...fixture(), asks: [ask, ...fixture().asks.slice(1)] }))
+    const card = () => askIn(ask.id) as HTMLElement
+    await talkedTo(WREN)
     await waitFor(() => card())
     await act(async () => {
       fireEvent.click(within(card()).getByRole("button", { name: "Dismiss" }))
@@ -786,11 +785,11 @@ describe("the garden shell on the daemon's data", () => {
     })
     expect([callsTo(client, "asks.dismiss"), strip()]).toEqual([[{ ask: ask.id }], null])
     act(() =>
-      client.show(onTheOldLayout({
+      client.show({
         ...fixture(),
         asks: [ask, ...fixture().asks.slice(1)],
         waiting: [{ id: "call-d", procedure: "asks.dismiss", about: { kind: "kept", what: "ask", id: ask.id }, machine: "devbox", at: "2026-11-11T11:29:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }],
-      })),
+      }),
     )
     expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
     expect((within(card()).getByRole("button", { name: "Dismiss" }) as HTMLButtonElement).disabled).toBe(true)
@@ -798,8 +797,9 @@ describe("the garden shell on the daemon's data", () => {
 
   test("a refused answer shows in the strip and leaves the card free to press again", async () => {
     const ask = fixture().asks[0]!
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "asks.answer": () => failed(409, "refused", "That ask was already answered.") } })
-    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    const { client } = mountedIn(WREN, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "asks.answer": () => failed(409, "refused", "That ask was already answered.") } })
+    await talkedTo(WREN)
+    const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(card).getByRole("button", { name: "A · Per endpoint" }))
       await frame()
@@ -844,18 +844,19 @@ describe("the garden shell on the daemon's data", () => {
       ...fixture(),
       waiting: [{ id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: ask.id }, machine: "devbox", at: "2026-11-11T11:29:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused }],
     })
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: { ...NO_TRANSCRIPT, "asks.answer": () => waiting("call-9", "devbox") } })
-    const card = () => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement
+    const { client } = mountedIn(WREN, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "asks.answer": () => waiting("call-9", "devbox") } })
+    const card = () => askIn(ask.id) as HTMLElement
+    await talkedTo(WREN)
     await waitFor(() => card())
     await act(async () => {
       fireEvent.click(within(card()).getByRole("button", { name: "A · Per endpoint" }))
       await frame()
     })
     expect(strip()).toBeNull()
-    act(() => client.show(onTheOldLayout(answering(null))))
+    act(() => client.show(answering(null)))
     expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
     expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(true)
-    act(() => client.show(onTheOldLayout(answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" }))))
+    act(() => client.show(answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })))
     expect(within(card()).queryByRole("status")).toBeNull()
     expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per endpoint"] }] }])
@@ -959,8 +960,8 @@ describe("the garden shell on the daemon's data", () => {
 
   test("Drop, Discard and Lock layout on Home's board each name the board by Home's Tendy, and a board the daemon changed leaves the strip empty", async () => {
     const changed = () => answered({ kind: "changed" })
-    const { client } = mounted({ stream: [onTheOldLayout(homeProposing())], script: { ...NO_TRANSCRIPT, "boards.drop": changed, "boards.discard": changed, "boards.lock": changed } })
-    const proposed = await waitFor(() => headed("Databases").querySelector(`[data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
+    const { client } = mounted({ stream: [homeProposing()], script: { ...NO_TRANSCRIPT, "boards.drop": changed, "boards.discard": changed, "boards.lock": changed } })
+    const proposed = await waitFor(() => document.querySelector(`[data-proposals="databases"] [data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
     const layout = document.querySelector('[data-layout="changes"]') as HTMLElement
 
     await act(async () => {
@@ -988,8 +989,8 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a layout change the daemon does not answer shows why in the strip", async () => {
-    mounted({ stream: [onTheOldLayout(homeProposing())] })
-    const proposed = await waitFor(() => headed("Databases").querySelector(`[data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
+    mounted({ stream: [homeProposing()] })
+    const proposed = await waitFor(() => document.querySelector(`[data-proposals="databases"] [data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
 
     await act(async () => {
       fireEvent.click(within(proposed).getByRole("button", { name: "Drop" }))
@@ -1008,22 +1009,22 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("ages follow the clock handed in", async () => {
-    const { clock, ticks } = mounted({ stream: [onTheOldLayout(fixture())] })
+    const { clock, ticks } = mounted({ stream: [startedWhenActive(fixture())] })
     await waitFor(() => gardenLine(MOSS))
-    expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("10m")
+    expect(ageOn(MOSS)).toBe("10m")
     clock.advance(2 * 60 * 60_000)
     act(() => ticks.tick(NOW_EVERY_MS))
-    expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
+    expect(ageOn(MOSS)).toBe("2h")
   })
 
   test("the page's ages move once a minute, so nothing redraws at rest in between", async () => {
-    const { clock, ticks } = mounted({ stream: [onTheOldLayout(fixture())] })
+    const { clock, ticks } = mounted({ stream: [startedWhenActive(fixture())] })
     await waitFor(() => gardenLine(MOSS))
     clock.advance(2 * 60 * 60_000)
     act(() => ticks.tick(1_000))
-    expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("10m")
+    expect(ageOn(MOSS)).toBe("10m")
     act(() => ticks.tick(60_000))
-    expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
+    expect(ageOn(MOSS)).toBe("2h")
   })
 
   describe("before and without the data", () => {
@@ -1370,18 +1371,18 @@ describe("the garden shell on the daemon's data", () => {
           return WRITTEN(input)
         }
         const script = { ...NO_TRANSCRIPT, "settings.list": () => answered(kept), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": write }
-        mounted({ stream: [onTheOldLayout(fixture())], script })
+        mounted({ stream: [fixture()], script })
         expect(await programsQuestion()).toBeDefined()
         await act(async () => void fireEvent.click(body().getByRole("button", { name: GO_ON })))
         await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Skip Safety" })))
         await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
         cleanup()
-        const { client } = mounted({ stream: [onTheOldLayout(fixture())], script })
+        const { client } = mounted({ stream: [fixture()], script })
         await waitFor(() => expect(inputsOf(client.calls, "settings.list").length).toBeGreaterThan(0))
         await act(async () => frame())
-        expect([body().queryByRole("heading", { name: QUESTION })?.textContent ?? null, region("gardens") === null]).toEqual([null, false])
+        expect([body().queryByRole("heading", { name: QUESTION })?.textContent ?? null, body().queryByRole("tabpanel", { name: "Home" }) === null]).toEqual([null, false])
         cleanup()
-        mounted({ stream: [onTheOldLayout(fixture())], script: { ...script, "settings.list": () => answered([keptAs("gate.safety", "yolo"), keptAs("programs", []), keptAs("models.ladders", [LADDER])]) } })
+        mounted({ stream: [fixture()], script: { ...script, "settings.list": () => answered([keptAs("gate.safety", "yolo"), keptAs("programs", []), keptAs("models.ladders", [LADDER])]) } })
         expect(await programsQuestion()).toBeDefined()
       })
 
@@ -1511,11 +1512,11 @@ describe("the garden shell on the daemon's data", () => {
     })
 
     test("ages on the board keep following the page's clock while the line shows, and the line keeps the time Tend was lost", async () => {
-      const { clock, ticks } = await goneAwayOn({ stream: [onTheOldLayout(fixture())] })
+      const { clock, ticks } = await goneAwayOn({ stream: [startedWhenActive(fixture())] })
       await waited(clock, 60 * 60_000)
       await waited(clock, 60 * 60_000)
       act(() => ticks.tick(NOW_EVERY_MS))
-      expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
+      expect(ageOn(MOSS)).toBe("2h")
       expect(within(lostLine()!).getByRole("status").textContent).toBe(LOST_WORDS)
     })
 
@@ -1605,14 +1606,11 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   })
 
   test("from devbox with the link to Home down, Home's Tendies say they are as last heard, and a frame in which the link is back removes the words", async () => {
-    const { client } = mounted({ stream: [onTheOldLayout(fromDevboxFixture())] })
+    const { client } = mounted({ stream: [fromDevboxFixture()] })
     await waitFor(() => gardenLine(MOSS))
-    fireEvent.click(document.querySelector("[data-board-tendy] button") as HTMLElement)
-    const card = () => document.querySelector("[data-tendy-card] [data-heard]")
-    expect([gardenLine(MOSS).getAttribute("title"), card()?.textContent]).toEqual([`Builder · Slice 3 is up; the rounding cap waits on you. · started 5 · ${LAST}`, LAST])
-    act(() => client.show(onTheOldLayout(connectedFromDevbox())))
-    await waitFor(() => expect(card()).toBeNull())
-    expect(gardenLine(MOSS).getAttribute("title")).toBe("Builder · Slice 3 is up; the rounding cap waits on you. · started 5")
+    expect(heardOn(MOSS)).toEqual(LAST)
+    act(() => client.show(connectedFromDevbox()))
+    await waitFor(() => expect(heardOn(MOSS)).toBeNull())
   })
 
   test("the settings page read from devbox says above Home's settings that they are as last heard, and when, until the link is back", async () => {
@@ -1693,8 +1691,8 @@ describe("a question from a Tendy you are not looking at", () => {
     })
     const { show } = alerted(HOME_OPENING, mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
-    await show(onTheOldLayout({ ...fixture(), waiting: [], asks: [] }))
-    await show(onTheOldLayout(refused(fixture())))
+    await show({ ...fixture(), waiting: [], asks: [] })
+    await show(refused(describedAs(fixture(), JUNIPER, OWN_ASKS)))
     const said = notices().map((notice) => notice.textContent ?? "")
     await act(async () => void fireEvent.click(within(document.querySelector("[data-shell-foot]") as HTMLElement).getByRole("button", { name: "Tend" })))
     expect([said.length, said[0]?.includes('Safety refused "make deploy-docs"'), selected()]).toEqual([1, true, "Poppy"])
@@ -1722,15 +1720,16 @@ describe("a question from a Tendy you are not looking at", () => {
   test("raises a corner notice whose Open shows that Tendy's tab with its ask card above the box, and none for a Tendy shown in a pane", async () => {
     const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
-    await show(onTheOldLayout(askFrom(fixture(), MOSS, "ask-moss", "Seen already?")))
+    await show(askFrom(fixture(), MOSS, "ask-moss", "Seen already?"))
     expect(notices()).toHaveLength(0)
-    await show(onTheOldLayout(askFrom(askFrom(fixture(), MOSS, "ask-moss", "Seen already?"), EMBER, "ask-ember", "Which branch on devbox?")))
+    await show(askFrom(askFrom(fixture(), MOSS, "ask-moss", "Seen already?"), EMBER, "ask-ember", "Which branch on devbox?"))
     const notice = notices()[0]!
     expect(notices()).toHaveLength(1)
     expect(notice.textContent).toContain("Which branch on devbox?")
     await act(async () => fireEvent.click(within(notice).getByRole("button", { name: "Open" })))
     await frame()
     expect(selected()).toBe(fixture().tendies.find((one) => one.id === EMBER)!.name)
+    await talkedTo(EMBER)
     const asks = document.querySelector("[data-conversation-asks]")!
     expect(asks.textContent).toContain("Which branch on devbox?")
     expect(asks.closest("[data-composer-column]")).not.toBeNull()
@@ -1741,7 +1740,7 @@ describe("a question from a Tendy you are not looking at", () => {
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: "Settings" })))
     world.focused = false
-    await show(onTheOldLayout(askFrom(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"), MOSS, "ask-moss", "Ship it?")))
+    await show(askFrom(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"), MOSS, "ask-moss", "Ship it?"))
     const ember = fixture().tendies.find((one) => one.id === EMBER)!.name
     expect(world.notes).toEqual([
       { title: ember, body: "Waiting: Which branch on devbox?" },
@@ -1752,7 +1751,7 @@ describe("a question from a Tendy you are not looking at", () => {
     await frame()
     expect(selected()).toBe("Home")
     expect(notices()).toHaveLength(0)
-    expect(region("asks").textContent).toContain("Which branch on devbox?")
+    expect(document.querySelector("[data-plots]")!.textContent).toContain("Which branch on devbox?")
   })
 
   test("an ask's notice sits in the frame above its foot bar, never over it, and Start a Tendy still opens its sheet", async () => {
@@ -1862,9 +1861,9 @@ describe("a machine out of reach, on the page", () => {
   const EMBER = TendyId.spelled("t-ember")
 
   test("an alerting machine draws its banner above the board, whose press redials that machine and shows a refusal in the strip", async () => {
-    const { client } = mounted({ stream: [onTheOldLayout(outOf(linkDownFixture(), true))], script: { ...NO_TRANSCRIPT, "machines.press": () => failed(409, "invalid", "Tend links no machine devbox") } })
+    const { client } = mounted({ stream: [outOf(linkDownFixture(), true)], script: { ...NO_TRANSCRIPT, "machines.press": () => failed(409, "invalid", "Tend links no machine devbox") } })
     await waitFor(() => expect(banners()).toEqual([`devbox has been out of reach since 11:25 AM: ${REACH_CAUSE}.Try again now`]))
-    expect(document.querySelector("[data-out-of-reach]")!.compareDocumentPosition(region("gardens")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.querySelector("[data-out-of-reach]")!.compareDocumentPosition(body().getByRole("tabpanel", { name: "Home" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await act(async () => void fireEvent.click(body().getByRole("button", { name: "Try again now" })))
     expect(callsTo(client, "machines.press")).toEqual([{ machine: "devbox", verb: "reconnect" }])
     await waitFor(() => expect(strip()?.textContent).toContain("Tend links no machine devbox"))
@@ -2271,7 +2270,7 @@ describe("the design's keys", () => {
   })
 
   test("an arrow with no stop in the garden is left alone, so the page scrolls", async () => {
-    mounted({ stream: [onTheOldLayout(fixture())], script: NO_TRANSCRIPT })
+    mountedIn(DUSK_OTTER, { stream: [describedAs(fixture(), DUSK_OTTER, 'root = Stack("stack", [Markdown("Nothing to step through.")])')], script: NO_TRANSCRIPT })
     await waitFor(frameOf)
     expect(gardenOf().querySelectorAll("[data-stop]")).toHaveLength(0)
     expect(fireEvent.keyDown(gardenOf(), { key: "ArrowDown" })).toBe(true)
@@ -2516,7 +2515,7 @@ describe("Tend goes to the next thing that needs you", () => {
   })
 
   test("a question waiting inside this garden but not drawn here opens where it was asked", async () => {
-    mounted({ stream: [onTheOldLayout(fixture())], script: NO_TRANSCRIPT })
+    mounted({ stream: [describedAs(fixture(), TendyId.spelled("t-quiet-heron"), OWN_ASKS)], script: NO_TRANSCRIPT })
     await stepped("Moss")
     fireEvent.click(within(tree()).getByRole("treeitem", { name: "Rowan" }))
     await act(async () => void fireEvent.click(next()))
@@ -2587,13 +2586,14 @@ describe("the toast's undo", () => {
 
   test("an answer's toast offers Take back, which tells the asker the person withdrew it", async () => {
     const ask = fixture().asks[0]!
-    const { client } = mounted({ stream: [onTheOldLayout(fixture())], script: {
+    const { client } = mountedIn(WREN, { stream: [fixture()], script: {
         ...NO_TRANSCRIPT,
         "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:00.000Z" }),
         "tendies.say": () => answered({ kind: "done", done: { delivered: true } }),
       },
     })
-    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    await talkedTo(WREN)
+    const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
       await frame()
@@ -2607,11 +2607,12 @@ describe("the toast's undo", () => {
 
   test("an answer to a program's question offers no Take back, since the answer has gone to the program", async () => {
     const ask = { ...fixture().asks[0]!, askedBy: "program" as const }
-    mounted({
-      stream: [onTheOldLayout({ ...fixture(), asks: [ask, ...fixture().asks.slice(1)] })],
+    mountedIn(WREN, {
+      stream: [{ ...fixture(), asks: [ask, ...fixture().asks.slice(1)] }],
       script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:00.000Z" }) },
     })
-    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    await talkedTo(WREN)
+    const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
       await frame()
@@ -3076,10 +3077,11 @@ describe("an ask Safety's refusal raised", () => {
     wait: { kind: "assumption" as const, assumption: 'Safety refused "make deploy-docs" and it did not run, so make it again exactly as made only if this answer allows it' },
   })
   const shown = (): Data => ({ ...fixture(), asks: [refusalAsk()] })
-  const card = () => region("asks").querySelector('[data-ask="ask-refused"]') as HTMLElement
+  const card = () => askIn("ask-refused") as HTMLElement
 
   test("shows on the blocked Tendy's garden with the call and Safety's reason whole, and its answer reaches the daemon", async () => {
-    const { client } = mountedIn(MOSS, { stream: [onTheOldLayout(shown())], script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) } })
+    const { client } = mountedIn(MOSS, { stream: [shown()], script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) } })
+    await talkedTo(MOSS)
     await waitFor(() => card())
     const body = card().querySelector("[data-ask-why]")
     expect([card().querySelector("p")?.textContent, body?.textContent, body?.className.includes("whitespace-pre-line")]).toEqual(['Safety refused "make deploy-docs": let it run?', CONTEXT, true])
@@ -3092,7 +3094,8 @@ describe("an ask Safety's refusal raised", () => {
 
   test("an Always allow the daemon refuses shows its words and leaves the ask to answer again", async () => {
     const words = "This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the decision you mean in Settings › Safety rules."
-    mountedIn(MOSS, { stream: [onTheOldLayout(shown())], script: { ...NO_TRANSCRIPT, "asks.answer": () => failed(409, "invalid", words) } })
+    mountedIn(MOSS, { stream: [shown()], script: { ...NO_TRANSCRIPT, "asks.answer": () => failed(409, "invalid", words) } })
+    await talkedTo(MOSS)
     await waitFor(() => card())
     await act(async () => {
       fireEvent.click(within(card()).getByRole("button", { name: "B · Always allow" }))

@@ -3,7 +3,7 @@ import { frame, openMenu } from "../../test-support/dom"
 import { renderOnTheMac } from "../../test-support/reach"
 import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture, onTheOldLayout } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
@@ -378,15 +378,14 @@ describe("the app's edges on a touch screen", () => {
     ])
   })
 
-  test("on a phone the ground under the home bar is the screen's own: the column paints none, and the board and the settings page each carry their own ground down into the clear edge", async () => {
-    const { box } = await appOn("one", onTheOldLayout(DEVBOX_AWAY))
+  test("on a phone the ground under the home bar is the screen's own: the column paints none, and the settings page carries its own ground down into the clear edge", async () => {
+    const { box } = await appOn("one", DEVBOX_AWAY)
     const column = box[0] as HTMLElement
     const reaches = (element: Element | null): boolean => element !== null && ["after:bg-inherit", "after:h-[var(--safe-bottom"].every((part) => element.className.includes(part))
-    const board = document.querySelector("[data-board]")
     fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
     await act(async () => frame())
     const settings = document.querySelector('[role="tabpanel"][aria-label="Settings"]')
-    expect([column.className.split(" ").filter((name) => name.startsWith("bg-")), reaches(board), reaches(settings), settings?.className.includes("bg-paper")]).toEqual([[], true, true, true])
+    expect([column.className.split(" ").filter((name) => name.startsWith("bg-")), reaches(settings), settings?.className.includes("bg-paper")]).toEqual([[], true, true])
   })
 
   test("the Mac's panes keep no clear edges at all", async () => {

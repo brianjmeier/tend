@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture, onTheOldLayout, fixtureBodies } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
@@ -28,6 +28,7 @@ import { memoryNotes } from "../../test-support/starts"
 afterEach(cleanup)
 
 const MOSS = TendyId.spelled("t-moss")
+const WREN = TendyId.spelled("t-tidal-wren")
 
 const SCRIPT: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
@@ -70,20 +71,26 @@ const mountedAt = (kind: ScreenKind, layout: Layout, opening: Opening = HOME_OPE
 const leftIn = (tab: Subject): Opening => ({ ...HOME_OPENING, place: { read: () => workspaceText(workspaceOf([HOME, tab], tab)), write: () => {} } })
 
 const body = () => within(document.body)
-const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
 const growingLine = (id: TendyId): HTMLElement | null => {
   const growing = body().queryByRole("region", { name: "Growing here" })
   return growing === null ? null : within(growing).queryByRole("button", { name: new RegExp(`^${fixture().tendies.find((one) => one.id === id)!.name}`) })
 }
 const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) ?? growingLine(id)
+const talkedTo = async (name: string) => {
+  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: `Say something to ${name}` })))
+}
+const askedIn = async (id: TendyId, name: string, ask: string): Promise<HTMLElement> => {
+  fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>(`[data-shell-side] [data-garden="${id}"]`)!))
+  await act(async () => frame())
+  await talkedTo(name)
+  return await waitFor(() => document.querySelector(`[data-conversation-asks] [data-ask="${ask}"]`) as HTMLElement)
+}
 
 describe("the page on a phone", () => {
   test("opens on the list of Tendies, Home first, with what needs you, and none of the panes' chrome", async () => {
-    mountedAt("phone", "one", HOME_OPENING, onTheOldLayout(fixture()))
+    mountedAt("phone", "one", HOME_OPENING, fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
-    expect(body().getByRole("button", { name: "Talk to Juniper" })).toBeDefined()
-    expect(region("asks").querySelectorAll("[data-ask]").length).toBe(fixture().asks.length)
     expect(body().queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     for (const chrome of ["Split right", "Open in its own window", "Close pane"]) expect(body().queryByRole("button", { name: chrome })).toBeNull()
@@ -113,16 +120,15 @@ describe("the page on a phone", () => {
     expect(body().queryByRole("button", { name: "Back to the list" })).toBeNull()
   })
 
-  test("a phone that reads as a tablet until the page has loaded still starts on the list, the Tendy left open marked and never drawn", async () => {
+  test("a phone that reads as a tablet until the page has loaded still starts on the list, the Tendy left open never drawn", async () => {
     const held = controlledWindow(PHONE_BEFORE_LOAD)
     const screens = screensOf(held.window, document.documentElement)
-    const { client } = mountedOn(screens, leftIn({ kind: "tendy", tendy: MOSS }), onTheOldLayout(fixture()))
+    const { client } = mountedOn(screens, leftIn({ kind: "tendy", tendy: MOSS }), fixture())
     await act(async () => frame())
     held.measured = PHONE
     await act(async () => held.changed())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
-    expect(gardenLine(MOSS)!.getAttribute("aria-current")).toBe("true")
     expect(body().queryByRole("region", { name: "Conversation with Moss" })).toBeNull()
     expect(client.calls.filter((call) => call.name === "tendies.transcript")).toEqual([])
     screens.stop()
@@ -148,8 +154,8 @@ describe("the page on a phone", () => {
 
   test("an ask is answered where the list shows it", async () => {
     const ask = fixture().asks[0]!
-    const { client } = mountedAt("phone", "one", HOME_OPENING, onTheOldLayout(fixture()))
-    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    const { client } = mountedAt("phone", "one", HOME_OPENING, fixture())
+    const card = await askedIn(WREN, "Linden", ask.id)
     await act(async () => {
       fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
       await frame()
@@ -172,8 +178,8 @@ const longChoice = (data: Data): Data => ({
 describe("an ask on a phone", () => {
   const shownAsk = async () => {
     const ask = fixture().asks[0]!
-    mountedAt("phone", "one", HOME_OPENING, onTheOldLayout(longChoice(fixture())))
-    return await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    mountedAt("phone", "one", HOME_OPENING, longChoice(fixture()))
+    return await askedIn(WREN, "Linden", ask.id)
   }
 
   test("a long choice is shown whole: on touch it wraps, grows as tall as its words, and reads from the left", async () => {
@@ -202,10 +208,11 @@ describe("an ask on a phone", () => {
 
 describe("the page on a tablet on its side", () => {
   test("the list stands beside the Tendy that is open", async () => {
-    mountedAt("tablet", "beside", HOME_OPENING, onTheOldLayout(fixture()))
+    mountedAt("tablet", "beside", HOME_OPENING, fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
     fireEvent.click(gardenLine(MOSS)!)
+    await talkedTo("Moss")
     await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
     expect(gardenLine(MOSS)).not.toBeNull()
     expect(body().queryByRole("tablist")).toBeNull()

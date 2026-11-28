@@ -9,7 +9,7 @@ import { KIT_VERSION } from "../../../../packages/kit/src/index"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
 import { GARDENER, PageId, PROCEDURES, RegionId, TendyId, type ProcedureName } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture, onTheOldLayout } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
@@ -30,6 +30,7 @@ import { memoryNotes } from "../../test-support/starts"
 afterEach(cleanup)
 
 const MOSS = TendyId.spelled("t-moss")
+const WREN = TendyId.spelled("t-tidal-wren")
 
 const REFUSED_WORDS = "not one a phone may call"
 
@@ -86,7 +87,6 @@ const templated = (data: Data): Data => ({
   tendies: data.tendies.map((one) => (one.id === MOSS ? { ...one, role: GARDENER } : one)),
   descriptions: data.tendies.map((one) => ({ tendy: one.id, kit: KIT_VERSION, text: one.parent === null ? HOME_TEMPLATE : one.id === MOSS ? LEAD_TEMPLATE : GARDEN_TEMPLATE })),
 })
-const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
 const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-shell-side] [role="treeitem"][data-garden="${id}"]`)
 const settled = () => act(async () => frame())
 
@@ -128,20 +128,21 @@ describe("the garden through the phone's door", () => {
   })
 
   test("asks for nothing a phone may not call while the list, a Tendy's page, the composer, an ask, the palette and settings are walked, and draws no refusal", async () => {
-    const client = mountedOnPhone(onTheOldLayout(fixture()))
+    const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
 
     const ask = fixture().asks[0]!
-    const card = region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement
+    fireEvent.click(gardenLine(WREN)!)
+    await settled()
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Say something to Linden" }))
+    const card = await waitFor(() => document.querySelector(`[data-conversation-asks] [data-ask="${ask.id}"]`) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
       await frame()
     })
 
-    fireEvent.click(gardenLine(MOSS)!)
-    const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
-    await settled()
+    const talk = await opened(MOSS, "Moss")
     expect([within(talk).queryByRole("button", { name: "Attach" }), talk.querySelector("[data-route-press]"), within(talk).queryByRole("button", { name: /^Stop/ }), within(talk).getByRole("button", { name: "Send" }).tagName]).toEqual([null, null, null, "BUTTON"])
     const box = within(talk).getByRole("textbox", { name: "Message" })
     fireEvent.change(box, { target: { value: "carry on with the limits" } })
@@ -219,12 +220,11 @@ describe("the garden through the phone's door", () => {
   })
 
   test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the Mac's settings", async () => {
-    mountedOnPhone(onTheOldLayout(fixture()))
+    mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
     const presses = [...document.querySelectorAll("button")].map((one) => one.getAttribute("aria-label") ?? one.textContent ?? "")
     expect(presses.filter((name) => ["More", "Open terminal", "Keep", "Drop", "Delete", "Open settings"].includes(name) || name.startsWith("Drop "))).toEqual([])
-    expect(document.querySelector('[data-automations="off"]')?.textContent).toBe("Automations are off. Nothing here starts by itself.")
   })
 
   test("a refusal that happens anyway is one plain sentence", async () => {
@@ -391,7 +391,8 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("a machine out of reach is said on the list and over its Tendy, without a press to reconnect it", async () => {
-    const client = mountedAs({ data: onTheOldLayout(devboxAway(fixture())), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
+    const client = mountedAs({ data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
+    fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Say something to Poppy" })))
     const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Poppy" }))
     await settled()
     const listed = document.querySelector("[data-out-of-reach=devbox]")?.textContent ?? ""

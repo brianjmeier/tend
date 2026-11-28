@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
-import { FIXTURE_NOW, fixture, onTheOldLayout, fixtureBodies } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
@@ -146,7 +146,7 @@ describe("every key of the table, answered in the app", () => {
   })
 
   test("⌘B hides the gardens tree and gives its room to the region beside it, and shows it again", async () => {
-    mountedOn(onTheOldLayout(fixture()), null, null)
+    mountedOn({ ...fixture(), descriptions: [] }, null, null)
     await ready()
     await press(document.body, cmd("b"))
     expect(document.querySelector('[data-region="gardens"]')).toBeNull()
@@ -194,7 +194,7 @@ describe("every key of the table, answered in the app", () => {
   })
 
   test("R and ⌘E act on the garden in the focused pane when no row holds focus, R on its name in the foot bar when its page has no head; Home is never archived", async () => {
-    const { client } = mountedOn(onTheOldLayout(fixture()), null, null)
+    const { client } = mountedOn({ ...fixture(), descriptions: fixture().descriptions.map((one) => (one.tendy === MOSS ? { ...one, text: 'root = Stack("stack", [regions])\nregions = Regions()' } : one)) }, null, null)
     await ready()
     await press(document.body, cmd("e"))
     expect(calls(client, "tendies.end")).toEqual([])

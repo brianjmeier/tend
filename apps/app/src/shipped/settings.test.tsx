@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, type Script } from "../../../../packages/client/src/fake"
 import { ProgramName, SettingId, TendyId, type Control, type Json, type ListedSetting, type ProgramAccounts } from "../../../../packages/protocol/src/index"
-import { fixture, onTheOldLayout } from "../../../../packages/view/src/fake"
+import { fixture } from "../../../../packages/view/src/fake"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { HOME_RUNS } from "../../test-support/home-runs"
 import { openMenu } from "../../test-support/dom"
@@ -16,7 +16,7 @@ import type { UpdatesPort } from "../updates/updates"
 afterEach(cleanup)
 
 const JUNIPER = TendyId.spelled("t-juniper")
-const FERN = TendyId.spelled("t-fern")
+const MOSS = TendyId.spelled("t-moss")
 const WORDS = "made-up-secret-words-7c2"
 
 const declared = (id: string, heading: string, label: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, value, control }, heading, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: value, items: null })
@@ -136,12 +136,12 @@ describe("Settings opened from the frame", () => {
   })
 
   test("a garden's Open settings opens Home and gardens with that garden picked, and reads that garden's settings", async () => {
-    const { callsTo } = pageOn(onTheOldLayout(fixture()), SETTINGS)
-    await jumpedTo("Fern")
+    const { callsTo } = pageOn(fixture(), SETTINGS)
+    await jumpedTo("Moss")
     await press(await waitFor(() => within(page().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
     await page().findByRole("tabpanel", { name: "Settings" })
-    expect([shownTab(), picked()]).toEqual(["Home and gardens", "Fern"])
-    await waitFor(() => expect(callsTo("tendies.settings")).toContainEqual({ tendy: FERN }))
+    expect([shownTab(), picked()]).toEqual(["Home and gardens", "Moss"])
+    await waitFor(() => expect(callsTo("tendies.settings")).toContainEqual({ tendy: MOSS }))
   })
 })
 
