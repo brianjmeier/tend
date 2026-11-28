@@ -7,7 +7,7 @@ import { worktreeActs } from "../worktrees/acts"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, doneAll, refused, type Outcome } from "../../../../packages/tend/src/answers"
 import { type ListenerDeclaration } from "../../../../packages/tend/src/declare"
-import { defineRole, type Role } from "../../../../packages/tend/src/role"
+import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { toolOf, ListenerId, toolkitOf } from "../../../../packages/tend/src/ids"
 import type { KeptCarry } from "../../../../packages/tend/src/holding"
@@ -44,7 +44,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: true, worksIn: role.worksIn.kind })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: true, worksIn: shownWorksIn(role.worksIn) })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,

@@ -5,7 +5,7 @@ import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { drawnPresses, heldPress } from "../../../../packages/tend/src/press"
-import { defineRole, type Role } from "../../../../packages/tend/src/role"
+import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
 import { toolOfCall } from "../../../../packages/tend/src/holding"
@@ -239,7 +239,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0, worksIn: role.worksIn.kind })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0, worksIn: shownWorksIn(role.worksIn) })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),

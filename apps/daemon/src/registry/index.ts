@@ -1,6 +1,6 @@
 import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, parseTemplate, pluginsLockOf, PLUGINS_LOCK, writtenForWords, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
-import type { Role } from "../../../../packages/tend/src/role"
+import { shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCarryWords, basePicks, holdingBase, startersOf } from "../../../../packages/tend/src/helpers"
@@ -228,8 +228,8 @@ const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<strin
   const others = [...roles.values()].filter((role) => role.id !== GARDENER).sort((a, b) => a.id.localeCompare(b.id))
   const code = { role: (id: RoleId) => roles.get(id) ?? null, toolkit: (id: ToolkitId) => toolkits.get(id) ?? null }
   const wearable = (role: RoleId): boolean => startersOf(toolkits.values(), role).length === 0 && openPicksOf(code, roles.get(role)!).length === 0
-  const gardener: RoleInfo = { id: GARDENER, name: nameOf(GARDENER), slot: 0, pickable: wearable(GARDENER), worksIn: roles.get(GARDENER)!.worksIn.kind }
-  return [...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, pickable: wearable(role.id), worksIn: role.worksIn.kind })), gardener]
+  const gardener: RoleInfo = { id: GARDENER, name: nameOf(GARDENER), slot: 0, pickable: wearable(GARDENER), worksIn: shownWorksIn(roles.get(GARDENER)!.worksIn) }
+  return [...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, pickable: wearable(role.id), worksIn: shownWorksIn(role.worksIn) })), gardener]
 }
 
 const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: readonly Toolkit[]): Map<string, Toolkit> => {

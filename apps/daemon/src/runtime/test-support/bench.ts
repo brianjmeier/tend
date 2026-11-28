@@ -8,7 +8,7 @@ import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../../packages/tend/src/answers"
 import { keptAs, olderOf, type Listener } from "../../../../../packages/tend/src/declare"
-import { defineRole, type Role } from "../../../../../packages/tend/src/role"
+import { defineRole, shownWorksIn, type Role } from "../../../../../packages/tend/src/role"
 import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
@@ -68,7 +68,7 @@ const registryOf = (given: readonly Toolkit[], roles: readonly Role[], unloaded:
   const byRole = new Map(roles.map((role) => [role.id, holdingBase(role, toolkits)]))
   return {
     role: (id) => (unloaded.has(id) ? null : (byRole.get(id) ?? null)),
-    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0, worksIn: role.worksIn.kind })),
+    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0, worksIn: shownWorksIn(role.worksIn) })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),

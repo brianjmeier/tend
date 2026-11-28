@@ -1692,6 +1692,102 @@ const recordOf = (b: Bench, tendy: TendyId): { readonly [field: string]: Json } 
 
 const branchOf = (tendy: TendyId): Branch => parseBranch(tendy) as Branch
 
+describe("a role whose Tendies read the code", () => {
+  const readerSetup = (): Setup => {
+    const repo = fakeRepo()
+    repo.serve(REMOTE)
+    return { ...OPEN, registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, worksIn: { kind: "reading" }, programTools: "all" })), repo, chosen: new Map() }
+  }
+  const OTHER = parseRemote("ssh://git.example/rota.git") as Remote
+  const placedWords = (at: string, remote: Remote): string => `Your folder ${at} is now a checkout of ${remote}, on no branch of its own, at its default branch. Tend brings it up to date before each of your turns. Read the code there and do not change it: start a Tendy that works in a worktree for a change.`
+  const told = (rows: readonly Json[]): readonly string[] => rows.flatMap((row) => ((row as { kind: string }).kind === "mail" ? [(row as { words: string }).words] : []))
+  const turn = async (b: Bench, tendy: TendyId, words: string): Promise<void> => {
+    b.program.play([{ kind: "say", text: "read" }])
+    await b.roster.say({ tendy, words, id: sayOf(words), goes: "now", files: [] }, [])
+    await settle()
+    await rested(b, tendy)
+  }
+
+  test("a start under a garden with a repository places it at once in a checkout of it on no branch of its own, in its folder under the worktrees, and launches it there", async () => {
+    const setup = readerSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+
+    expect([b.program.launches()[0]!.cwd, b.roster.roster().entries.find((one) => one.id === tendy)!.worktree, setup.repo.reading(at)?.changed, await heldOwners(b)]).toEqual([at, at, false, []])
+    await b.stop()
+  })
+
+  test("with no repository it starts in an empty folder there, and the first turn after its own garden's repository is chosen finds it in a checkout of it, told so once", async () => {
+    const setup = readerSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+    expect([b.program.launches()[0]!.cwd, setup.repo.reading(at), (await b.fake.world.files.kind(at)).kind]).toEqual([at, null, "folder"])
+
+    await turn(b, tendy, "what is in the shelf?")
+    choose(setup, tendy, REMOTE)
+    await turn(b, tendy, "and now?")
+    await turn(b, tendy, "and still?")
+
+    expect(setup.repo.reading(at)?.changed).toBe(false)
+    expect(told(await b.rows(tendy))).toEqual([placedWords(at, REMOTE)])
+    expect(b.program.deliveries().map((one) => one.text)).toEqual(["what is in the shelf?", `${placedWords(at, REMOTE)}\n\nand now?`, "and still?"])
+    expect(b.program.launches()).toHaveLength(1)
+    await b.stop()
+  })
+
+  test("a turn after its garden's repository changes finds it in a checkout of the new one in the same folder, and after the repository is taken away in an empty folder again", async () => {
+    const setup = readerSetup()
+    setup.repo.serve(OTHER)
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+    choose(setup, tendy, OTHER)
+    await turn(b, tendy, "moved?")
+    const moved = setup.repo.reading(at)?.commit
+    choose(setup, tendy, "")
+    await turn(b, tendy, "gone?")
+
+    expect([moved, setup.repo.reading(at), (await b.fake.world.files.kind(at)).kind]).toEqual([setup.repo.tip(OTHER, parseRefName("refs/heads/main") as RefName), null, "folder"])
+    expect(told(await b.rows(tendy))).toEqual([placedWords(at, OTHER), `Your garden has no repository now, so your folder ${at} is an empty folder again.`])
+    await b.stop()
+  })
+
+  test("a refresh that cannot reach the repository keeps the checkout as it was and says so once, and never holds the turn", async () => {
+    const setup = readerSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+    choose(setup, tendy, REMOTE)
+    setup.repo.cut(REMOTE)
+    await turn(b, tendy, "first")
+    await turn(b, tendy, "second")
+    setup.repo.mend(REMOTE)
+    await turn(b, tendy, "third")
+
+    const kept = `Tend could not bring your folder ${at} up to date with ${REMOTE} before this turn (${REMOTE} cannot be reached), so it stays as it was.`
+    expect(told(await b.rows(tendy))).toEqual([kept])
+    expect(b.program.deliveries().map((one) => one.text)).toEqual([`${kept}\n\nfirst`, "second", "third"])
+    expect(setup.repo.reading(at)?.changed).toBe(false)
+    await b.stop()
+  })
+
+  test("ending it gives up the checkout with its folder, and the ended record says it was removed", async () => {
+    const setup = readerSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+
+    expect([kindOf(await b.roster.end(tendy, PERSON, "done reading")), recordOf(b, tendy).worktree, setup.repo.reading(at), (await b.fake.world.files.kind(at)).kind]).toEqual(["done", { kind: "removed" }, null, "missing"])
+    await b.stop()
+  })
+})
+
 describe("a role whose Tendies work in a worktree", () => {
   test("a start checks out a worktree of the repository chosen in the starter's garden, on a branch named for the Tendy, and launches it there; its record, roster entry and hosting say so", async () => {
     const setup = worktreeSetup()

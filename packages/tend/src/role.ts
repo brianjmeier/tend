@@ -1,10 +1,12 @@
-import { ComponentId, isOneWord, RoleId, SkillName, type ProgramTools, type Skill } from "../../protocol/src/index"
+import { ComponentId, isOneWord, RoleId, SkillName, type ProgramTools, type RoleWorksIn, type Skill } from "../../protocol/src/index"
 import { declared, listed, listensOf, once, oneLine, ownedBy, spelledAs, words, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ToolkitId } from "./ids"
 
-export type WorksIn = { readonly kind: "folder" } | { readonly kind: "worktree" }
+export type WorksIn = { readonly kind: "folder" } | { readonly kind: "worktree" } | { readonly kind: "reading" }
 
 export type WorksInDeclaration = WorksIn
+
+export const shownWorksIn = (worksIn: WorksIn): RoleWorksIn => (worksIn.kind === "worktree" ? "worktree" : "folder")
 
 export type UnplacedBoard = { readonly kind: "unplaced"; readonly field: "board" | "template"; readonly written: string }
 

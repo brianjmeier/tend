@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { GARDENER, RoleId, SettingId, TendyId, ToolkitId, type Answer, type Json, type RoleInfo, type RolesStarted } from "../../../../packages/protocol/src/index"
 import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl, type SettingDeclaration } from "../../../../packages/tend/src/declare"
-import { defineRole, type Role } from "../../../../packages/tend/src/role"
+import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { toolOf, toolkitOf } from "../../../../packages/tend/src/ids"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -71,7 +71,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((one) => [one.id, one]))
   return {
     role: (at) => byRole.get(at) ?? null,
-    roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: `The ${one.id}`, slot, pickable: true, worksIn: one.worksIn.kind })),
+    roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: `The ${one.id}`, slot, pickable: true, worksIn: shownWorksIn(one.worksIn) })),
     toolkit: (at) => byToolkit.get(at) ?? null,
     toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
