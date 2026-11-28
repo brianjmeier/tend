@@ -126,6 +126,14 @@ describe("installing a plugin into your folder, on your press", () => {
     expect(await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))).toEqual([`the files at the folder ${SOURCE} are not the ones you were shown: look at the plugin again before installing it`, true])
   })
 
+  test("a folder source whose plugin.json changed since it was shown, with the same files, is refused in words, and nothing is written", async () => {
+    const files = await planted(MANIFEST, {})
+    const plugins = pluginsOf(benchOf(files, MINE, []).ports)
+    const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
+    await write(files, `${SOURCE}/plugin.json`, JSON.stringify({ ...MANIFEST, name: "Other reviewers", roles: [] }))
+    expect(await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))).toEqual([`the files at the folder ${SOURCE} are not the ones you were shown: look at the plugin again before installing it`, true])
+  })
+
   test("a plugin that brings an id already in your folder, or one of Tend's own, is refused naming both before anything is written, at the look and at the press", async () => {
     const files = await planted({ ...MANIFEST, toolkits: ["reviewers", "lamp"] }, {})
     const plugins = pluginsOf(benchOf(files, MINE, [LAMP, { kind: "role", id: "pull-reviewer", name: "pull-reviewer", yours: false }]).ports)
