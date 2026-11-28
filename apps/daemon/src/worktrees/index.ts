@@ -156,8 +156,8 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     return read
   }
 
-  const cleared = async (at: string): Promise<Reading> => {
-    const unread = await repo.unread(at, null)
+  const cleared = async (at: string, signal: AbortSignal | null): Promise<Reading> => {
+    const unread = await repo.unread(at, signal)
     if (unread.kind !== "unread" && unread.kind !== "missing") return folder(at, { kind: "kept", at, why: faultWords(unread) })
     return folder(at, { kind: "folder", at, cleared: unread.kind === "unread" })
   }
@@ -165,16 +165,24 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   const reading = async (at: string, remote: Remote, signal: AbortSignal | null): Promise<Reading> => {
     const ensured = await repo.ensure(remote, signal)
     if (ensured.kind !== "ensured") return folder(at, { kind: "kept", at, why: faultWords(ensured) })
-    const read = await repo.read(ensured.dir, at, null)
+    const read = await repo.read(ensured.dir, at, signal)
     if (read.kind === "placed") return { kind: "placed", at, remote }
     if (read.kind === "refreshed") return { kind: "refreshed", at }
     return folder(at, { kind: "kept", at, why: faultWords(read) })
   }
 
+  const givenUp = (at: string, signal: AbortSignal): Promise<Reading> => {
+    const ended = Promise.withResolvers<Reading>()
+    const stop = (): void => ended.resolve({ kind: "kept", at, why: thrownWords(signal.reason) })
+    if (signal.aborted) stop()
+    signal.addEventListener("abort", stop, { once: true })
+    return ended.promise
+  }
+
   const read = (owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Reading> => {
     const at = pathOf(owner)
-    const answer = remote === null ? cleared(at) : reading(at, remote, signal)
-    return answer.catch((error: unknown) => folder(at, { kind: "kept", at, why: thrownWords(error) }))
+    const answer = (remote === null ? cleared(at, signal) : reading(at, remote, signal)).catch((error: unknown) => folder(at, { kind: "kept", at, why: thrownWords(error) }))
+    return signal === null ? answer : Promise.race([answer, givenUp(at, signal)])
   }
 
   const unreading = async (at: string): Promise<GivenUp> => {

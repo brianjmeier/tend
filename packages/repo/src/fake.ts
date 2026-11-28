@@ -225,7 +225,8 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
-    read: async (dir, at) => {
+    read: async (dir, at, signal) => {
+      given(signal)
       const local = clones.get(dir.path)
       if (local === undefined) return { kind: "missing", path: dir.path }
       if (trees.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
@@ -239,6 +240,9 @@ export const fakeRepo = (): FakeRepo => {
       if (!clones.has(dir.path)) return { kind: "missing", path: dir.path }
       return { kind: "readings", readings: [...readings.entries()].filter(([, reading]) => reading.dir === dir.path).map(([at]) => at) }
     },
-    unread: async (at) => (readings.delete(at) ? { kind: "unread" } : { kind: "missing", path: at }),
+    unread: async (at, signal) => {
+      given(signal)
+      return readings.delete(at) ? { kind: "unread" } : { kind: "missing", path: at }
+    },
   }
 }

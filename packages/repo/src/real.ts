@@ -255,6 +255,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const ensure = (remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault> =>
     serially(async () => {
+      signal?.throwIfAborted()
       const again = parseRemote(remote)
       if (typeof again !== "string") return refusedBy(`${remote} is not a remote git can be handed`)
       const clone = cloneOf(again)
@@ -463,6 +464,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const read = (dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | RepoFault> =>
     serially(async () => {
+      signal?.throwIfAborted()
       const clone = dir.path
       const record = await readRecord(clone)
       if (record === null) return { kind: "missing", path: clone }
@@ -496,6 +498,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const unread = (at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unread" } | RepoFault> =>
     serially(async () => {
+      signal?.throwIfAborted()
       const held = await readingAt(at)
       if (held === null) return { kind: "missing", path: at }
       if ("kind" in held) return held
