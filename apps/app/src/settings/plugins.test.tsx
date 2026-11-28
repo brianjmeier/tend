@@ -121,6 +121,16 @@ describe("installing a plugin from this machine's settings", () => {
     ] as never)
   })
 
+  test("Install and Update carry the glyph the board card gives them", async () => {
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "done", done: { installed: { name: "Lamps", version: "1.0.0", files: SHEET.files } } }), yours: WITH_REVIEWERS })
+    const folder = await opened(client)
+    const row = await waitFor(() => rowOf(folder, "Reviewers"))
+    await lookedAt(folder, SOURCE)
+    const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Install Lamps 1.0.0" }))
+    const glyphOf = (button: HTMLElement): string | null => button.querySelector("[data-glyph]")?.getAttribute("data-glyph") ?? null
+    expect([glyphOf(within(sheet).getByRole("button", { name: "Install" })), glyphOf(within(row).getByRole("button", { name: "Update" }))]).toEqual(["play", "play"])
+  })
+
   test("a git address is looked at as a git address, and a refused look is said in its words with nothing to press", async () => {
     const why = "Lamps brings the toolkit lamp, and Lamp, a toolkit in your folder, has that id: Tend places nothing of it, so give one of them an id of its own"
     const client = daemonWith({ look: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), press: () => ({ kind: "done", done: {} }), yours: LOADED })
