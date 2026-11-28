@@ -1,5 +1,5 @@
 ID: RENDER-05
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [The render layer: every screen is a description](../spec.md)
 ## Comments
 
 - 2026-11-28 (night-render5): Health (`shipped/health.ts`, part `Reports`) and the archive (`shipped/archive.ts`, part `Archived`) are shipped descriptions drawn through Surface, each with a page test from the frame. Start a Tendy has its page test and `formState` is pinned, but the screen is left whole (see night-render5-REPORT.md). Settings is still to do.
+- 2026-11-28 (night-setdesc): Settings is the shipped description `Settings("Settings")` (`shipped/settings.ts`), a part only Tend's own screens may name, drawn through Surface with its daemon calls through the required `Ports.settings` port, `open` only where the host draws Settings and `none` everywhere else. Its page test opens it from the frame; its inside moved to `descriptions/parts/settings/`; the gate's drawings list went 17 → 12 and host 16 → 13. Start a Tendy moves to slice 8, the slice that owns dialogs.

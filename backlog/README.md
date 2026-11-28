@@ -38,7 +38,7 @@ The render layer, slices 4 to 11. The plan: [render-layer/spec.md](render-layer/
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [RENDER-04 — Test gardens carry a description, and `shipped/` holds the frame](render-layer/issues/04-fixtures-carry-descriptions.md) | task | in-review |
-| [RENDER-05 — Health, the archive, Start a Tendy and Settings are shipped descriptions](render-layer/issues/05-shipped-screens.md) | task | ready-for-agent |
+| [RENDER-05 — Health, the archive, Start a Tendy and Settings are shipped descriptions](render-layer/issues/05-shipped-screens.md) | task | in-review |
 | [RENDER-06 — The Outlet only places: the old garden layout code is deleted](render-layer/issues/06-the-outlet-only-places.md) | task | ready-for-agent |
 | [RENDER-07 — Folders say what they are, and the gate's carried list is empty](render-layer/issues/07-names-and-pass-throughs.md) | task | ready-for-agent |
 | [RENDER-08 — Dialogs and whole-page states are shipped descriptions](render-layer/issues/08-dialogs-and-whole-page-states.md) | task | needs-triage |
