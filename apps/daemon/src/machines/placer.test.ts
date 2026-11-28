@@ -148,7 +148,7 @@ describe("placing Tend on a machine before it is started", () => {
     const ready = await readied(b)
     const far: FarFile = {
       helper: [`${FOLDER}/tend-daemon`, "helper"],
-      daemon: [`${FOLDER}/tend-daemon`, "--under", `${HOME}/.local/share/dev.tend`, "--code", `${FOLDER}/code`, "--own", `${FOLDER}/own`],
+      daemon: [`${FOLDER}/tend-daemon`, "--under", `${HOME}/.local/share/dev.tend`, "--worktrees", `${HOME}/tend-worktrees/dev.tend`, "--code", `${FOLDER}/code`, "--own", `${FOLDER}/own`],
       log: `${ROOT}/daemon.log`,
       socket: `${HOME}/.local/share/dev.tend/link.sock`,
     }
@@ -227,7 +227,7 @@ const OWN_A = encoded("your folder, packed")
 const OWN_B = encoded("your folder, changed and packed again")
 const OWN_C = encoded("your folder, changed once more")
 const OWN_AT = `${FOLDER}/own`
-const DAEMON = [`${FOLDER}/tend-daemon`, "--under", `${HOME}/.local/share/dev.tend`, "--code", `${FOLDER}/code`, "--own", OWN_AT]
+const DAEMON = [`${FOLDER}/tend-daemon`, "--under", `${HOME}/.local/share/dev.tend`, "--worktrees", `${HOME}/tend-worktrees/dev.tend`, "--code", `${FOLDER}/code`, "--own", OWN_AT]
 
 const tarGives = (b: Bench, bytes: Uint8Array): void => b.here.processes.script("tar", { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: bytes, stderr: new Uint8Array() } })
 
