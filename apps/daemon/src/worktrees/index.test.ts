@@ -257,6 +257,14 @@ describe("worktrees", () => {
     expect(reports).toEqual([said, said])
   })
 
+  test("a sweep whose reading checkouts cannot be listed still gives up the worktrees of owners that are not live, and answers why", async () => {
+    const fake = served()
+    const kept = over({ ...fake, readings: async () => ({ kind: "refused", why: "the record of readings cannot be read" }) })
+    tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+
+    expect([await kept.sweep(() => [], null), await heldBy(kept)]).toEqual([{ kind: "refused", why: "the record of readings cannot be read" }, []])
+  })
+
   test("a sweep that cannot list the worktrees is reported, and the next one still runs", async () => {
     const fake = served()
     let broken = true

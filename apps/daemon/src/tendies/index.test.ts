@@ -1756,6 +1756,20 @@ describe("a role whose Tendies read the code", () => {
     await b.stop()
   })
 
+  test("after the repository is taken away, a checkout Tend could not empty is said to stay as it was, without naming a repository", async () => {
+    const setup = readerSetup()
+    const stuck: Setup = { ...setup, repo: { ...setup.repo, unread: async () => ({ kind: "refused", why: "the folder is busy" }) } }
+    const b = await bench(fakeWorld(FAKE_START), stuck)
+    choose(setup, b.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+    choose(setup, tendy, "")
+    await turn(b, tendy, "gone?")
+
+    expect(told(await b.rows(tendy))).toEqual([`Your garden has no repository now, and Tend could not empty your folder ${at} before this turn (the folder is busy), so it stays as it was.`])
+    await b.stop()
+  })
+
   test("a refresh that cannot reach the repository keeps the checkout as it was and says so once, and never holds the turn", async () => {
     const setup = readerSetup()
     const b = await bench(fakeWorld(FAKE_START), setup)
