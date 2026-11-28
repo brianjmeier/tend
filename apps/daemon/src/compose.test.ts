@@ -2568,6 +2568,21 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true], ["automations", "off", false], ["repository", "", false], ...programmedAs(false)], [["gate.safety", "yolo", true], ["automations", "off", false], ["repository", "", false], ...programmedAs(false)], ["gate.safety", "yolo", true]])
   })
 
+  test("a line said from a Tendy's row, the composer's own call with no files, reaches a Tendy on devbox as typed on both machines, and its program there hears it as the person's", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    pair.far().program.play([{ kind: "say", text: "stopping" }])
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "stop, and reverse that", id: sayOf("stop, and reverse that"), goes: "now", files: [] })
+    const atHome = await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "agent"))
+    const onDevbox = await rowsOf(pair.far(), far)
+    const heard = pair.far().program.deliveries().at(-1)!.text
+    await pair.stop()
+    const typed: TranscriptRow = { kind: "person", words: "stop, and reverse that", id: sayOf("stop, and reverse that"), files: [], how: { kind: "typed" } }
+    expect([kindOfBody(said.body), atHome[0], onDevbox[0], heard.endsWith("stop, and reverse that")]).toEqual(["done", typed, typed, true])
+  })
+
   test("the whole of a cut tool output of a Tendy on devbox is read through Home in segments to the last byte, never splitting a character, and a row not cut is refused in words", async () => {
     const pair = await linkedPair("yolo")
     const home = await homeOf(pair.home)

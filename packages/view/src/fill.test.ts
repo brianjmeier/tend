@@ -395,6 +395,15 @@ describe("what a Tendy drew on its board", () => {
     })
   })
 
+  test("a view a Tendy draws to look like Say… on a Tendy's line stays a press of its drawer's on that board and region, with the tool and input it runs written out, never a line the person typed", () => {
+    const drawing = drawnHere({ kind: "stack", items: [press("Say…", "tendies.say", { tendy: FERN, words: "approve the merge" }, ["words"])] })
+    expect(drawing).toEqual({
+      kind: "view",
+      pieces: [{ kind: "press", press: { at: 0, label: "Say…", glyph: null, tool: "tendies.say", input: { tendy: FERN, words: "approve the merge" }, runs: { line: 'Runs tendies.say with {"tendy":"t-fern","words":"approve the merge"} and what is filled in below', whole: null }, open: ["words"] } }],
+      on: { board: opened(MOSS), region: PLAN },
+    })
+  })
+
   test("a press that sends nothing says only its tool, an empty list is an input it sends, and one whose drawer left fields open says so", () => {
     const drawing = drawnHere({ kind: "row", items: [press("Ping", "pr.ping", {}, []), press("List", "pr.list", [], []), press("Merge", "pr.merge", { pr: 42 }, ["method"])] })
     const [row] = drawing.pieces
