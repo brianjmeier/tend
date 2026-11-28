@@ -121,7 +121,7 @@ describe("the loader", () => {
     const world = realWorld()
     const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", entries: new Map(await Promise.all(entries.map(async (entry) => [entry, { kind: "built", module: await import(entry), needs: [] }] as const))), notes: [] }), async () => [ACCEPTANCE], [], stop.signal)
     stop.abort()
-    const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [], new Set())
+    const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [])
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")
     expect([loaded.code.now().roles(), loaded.code.state().kind]).toEqual([direct.registry.roles(), "current"])
     expect(loaded.code.now().listing(RoleId.spelled("builder"))).toEqual(direct.registry.listing(RoleId.spelled("builder")))
@@ -283,9 +283,9 @@ describe("the loader over your folder beside the shipped one", () => {
     await write(files, "/mine/toolkits/torch/index.ts", toolkitFile("lamp", ["off"], null))
     await beat(clock)
     stop.abort()
-    const fresh = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/toolkits/torch/index.ts": toolkitFile("lamp", ["off"], null) }, [], BOTH)
+    const fresh = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER, "/mine/toolkits/torch/index.ts": toolkitFile("lamp", ["off"], null) }, [], BOTH)
     fresh.stop.abort()
-    const both = ["/mine/toolkits/lamp.ts: toolkits/lamp.ts and toolkits/torch both have the id lamp: give each an id of its own", "/mine/toolkits/torch: toolkits/lamp.ts and toolkits/torch both have the id lamp: give each an id of its own"]
+    const both = ["/mine/roles/lighter.ts: lighter picks lamp.on, and toolkits/lamp.ts, which holds it, is refused", "/mine/toolkits/lamp.ts: toolkits/lamp.ts and toolkits/torch both have the id lamp: give each an id of its own", "/mine/toolkits/torch: toolkits/lamp.ts and toolkits/torch both have the id lamp: give each an id of its own"]
     expect([code.now().tool(CallName.spelled("lamp.off")), refusalsIn(code.state()), refusalsIn(fresh.code.state())]).toEqual([null, both, both])
   })
 

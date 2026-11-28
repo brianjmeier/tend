@@ -28,7 +28,7 @@ When you are done, post your review with \`review.post\`. Its verdict is \`appro
 When you are told the work changed, read it again with \`review.work\`, review what changed since the commit you last reviewed, check each of your earlier findings, and post again.`
 
 const registry = async (): Promise<Registry> => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [], new Set())
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }

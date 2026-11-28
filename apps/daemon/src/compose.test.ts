@@ -8671,7 +8671,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
 
 describe("the call a program's tool spelling names", () => {
   test("the mail call reads as messages.mail under each spelling a program hands over, and a stranger's tool is left as it came", async () => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../..")], [], new Set())
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../..")], [])
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const named = callOf(() => loaded.registry)
     expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])

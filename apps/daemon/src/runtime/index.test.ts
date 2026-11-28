@@ -27,7 +27,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry =
 
 
 const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [], new Set())
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const starts: string[] = []
   const held: string[] = []

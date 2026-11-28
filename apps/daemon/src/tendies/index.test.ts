@@ -46,7 +46,7 @@ const PERSON: Hand = { kind: "person" }
 const CALLER: MadeBy = { kind: "caller" }
 const ENDS = { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } } as const
 
-const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [], new Set())
+const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [])
 if (loaded.kind === "refused") throw new Error(loaded.why)
 const REGISTRY: Registry = loaded.registry
 

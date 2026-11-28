@@ -23,7 +23,7 @@ const LINK = "https://github.com/o/r/pull/1"
 const AT = head(1, 1)
 
 const registry = async (): Promise<Registry> => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [], new Set())
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }

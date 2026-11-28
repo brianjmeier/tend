@@ -138,7 +138,7 @@ const joinedWith = async (files: World["files"], before: ReadonlyMap<string, unk
       if (why !== undefined) throw new Error(why)
       return modules.get(path) ?? null
     }
-    const loaded = await loadRegistry(files, load, folders, provided, new Set(kept.keys()))
+    const loaded = await loadRegistry(files, load, folders, provided)
     if (loaded.kind === "refused") return loaded
     const refused = new Map(loaded.refused.map((one) => [one.entry, one]))
     const own = loaded.refused.filter((one) => one.needs === null && !needed.has(one.entry) && kept.has(one.entry) && !swapped.has(one.entry))

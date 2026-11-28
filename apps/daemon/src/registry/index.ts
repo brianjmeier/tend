@@ -164,12 +164,7 @@ const named = (entries: readonly Entry[]): string => {
 
 type Placed<T> = { readonly found: Map<string, Found<T>>; readonly refused: readonly Refusal[] }
 
-const servingOne = <T>(yours: readonly Found<T>[], serving: ReadonlySet<string>): Found<T> | null => {
-  const there = yours.filter((one) => serving.has(one.path))
-  return yours.length > 1 && there.length === 1 ? there[0]! : null
-}
-
-const placed = <T extends { readonly id: string }>(all: readonly Found<T>[], what: string, provided: ReadonlySet<string>, serving: ReadonlySet<string>): Placed<T> => {
+const placed = <T extends { readonly id: string }>(all: readonly Found<T>[], what: string, provided: ReadonlySet<string>): Placed<T> => {
   const groups = new Map<string, Found<T>[]>()
   for (const one of all) groups.set(one.value.id, [...(groups.get(one.value.id) ?? []), one])
   const found = new Map<string, Found<T>>()
@@ -179,14 +174,9 @@ const placed = <T extends { readonly id: string }>(all: readonly Found<T>[], wha
     const yours = group.filter((one) => one.yours)
     if (shipped.length > 1) throw new Refused(`${shipped[0]!.path} and ${shipped[1]!.path} are both the ${what} ${id}`)
     const why = clashWords(id, what, shipped.length === 1, provided.has(id), yours)
-    const there = shipped.length === 0 && !provided.has(id) ? servingOne(yours, serving) : null
     if (shipped.length === 1) found.set(id, shipped[0]!)
     if (shipped.length === 0 && why === null) found.set(id, yours[0]!)
-    if (there !== null) {
-      found.set(id, there)
-      refused.push(...yours.filter((one) => one !== there).map((entry) => ({ entry, why: `has the id ${id}, as ${entryName(there.code, there.path)} does, which serves already: give it an id of its own`, id, needs: null })))
-    }
-    if (there === null && why !== null) refused.push(...yours.map((entry) => ({ entry, why, id, needs: null })))
+    if (why !== null) refused.push(...yours.map((entry) => ({ entry, why, id, needs: null })))
   }
   return { found, refused }
 }
@@ -362,14 +352,14 @@ const checkedOf = (start: Checked, earlier: readonly Refusal[], provided: readon
 const refusedOf = (refusals: readonly Refusal[]): readonly EntryRefused[] =>
   refusals.map((one) => ({ entry: one.entry.path, name: entryName(one.entry.code, one.entry.path), why: one.why, needs: one.needs })).sort((a, b) => a.entry.localeCompare(b.entry))
 
-export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[], serving: ReadonlySet<string>): Promise<Loaded> => {
+export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[]): Promise<Loaded> => {
   try {
     const layouts: (Layout & { readonly yours: boolean })[] = []
     for (const folder of foldersOf(folders)) layouts.push({ ...(await layoutOf(files, folder)), yours: folder.kind === "yours" })
     const toolkitsRead = await loadedAll(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.toolkits, yours: layout.yours })), TOOLKIT)
     const rolesRead = await loadedAll(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles, yours: layout.yours })), ROLE)
-    const toolkitsPlaced = placed(toolkitsRead.found, "toolkit", new Set(provided.map((toolkit) => toolkit.id)), serving)
-    const rolesPlaced = placed(rolesRead.found, "role", new Set(), serving)
+    const toolkitsPlaced = placed(toolkitsRead.found, "toolkit", new Set(provided.map((toolkit) => toolkit.id)))
+    const rolesPlaced = placed(rolesRead.found, "role", new Set())
     const { checked, refused } = checkedOf({ toolkits: toolkitsPlaced.found, roles: rolesPlaced.found }, [...toolkitsRead.refused, ...toolkitsPlaced.refused, ...rolesRead.refused, ...rolesPlaced.refused], provided)
     const foundToolkits = checked.toolkits
     const found = checked.roles
