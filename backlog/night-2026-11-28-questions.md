@@ -178,3 +178,9 @@
 - What it is about: built this night, then taken out before it reached main. The card's press "The argument" opened the asker's tab, which the card's Open press already does; the page itself could not be reached, because a tab cannot open on a region yet.
 - Options: (a) leave it out until a tab can open on a region; (b) ship the second press as built.
 - Taken: (a); the ticket is back to todo and says what it needs first.
+
+## Q35. A question that changes while you are typing an answer (BNC-03)
+- What it is about: new this night. A Tendy can change its question in place. You may be half way through typing an answer when it does.
+- First built: the card started over, wiping what you had typed; words typed in the composer went in as the answer to the new version.
+- Options: (a) typed words stay, picks start over, and words typed for the older version are refused on Send in the same words as any stale answer, staying in the box for you to send again; (b) everything starts over on a change; (c) words always go to whatever the question is now.
+- Taken: (a).
