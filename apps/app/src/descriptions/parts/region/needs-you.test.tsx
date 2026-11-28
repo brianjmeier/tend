@@ -82,6 +82,19 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
     expect(seen.acts).toEqual([{ kind: "answer", ask: GATE, replies: [{ kind: "picked", labels: ["Refuse"] }] }])
   })
 
+  test("its heading is said once, in words: what waits on you, then what went ahead, and the assumption's section is named by its own line", () => {
+    const { view } = drawnIn(fixture(), MOSS)
+    const header = view.container.querySelector("header")!
+    const spokenCounts = [...header.querySelectorAll("span")].filter((one) => one.textContent !== "" && one.closest("[aria-hidden]") === null)
+    const went = view.getByRole("region", { name: "Went ahead on: The install stays refused." })
+    expect([within(header).getByRole("heading").getAttribute("aria-label"), spokenCounts.map((one) => one.textContent), went.getAttribute("aria-label")]).toEqual(["Needs you: 1 waiting on you, 1 went ahead", [], null])
+  })
+
+  test("with only asks that block, its heading says only what waits on you", () => {
+    const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => one.wait.kind === "blocks") }, MOSS)
+    expect(view.getByRole("heading", { name: "Needs you: 1 waiting on you" })).toBeDefined()
+  })
+
   test("with only asks that block, no went-ahead count and no assumption heading", () => {
     const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => one.wait.kind === "blocks") }, MOSS)
     expect([heading(view.container), view.queryByRole("region", { name: /^Went ahead on/ })]).toEqual(["Needs you1", null])
