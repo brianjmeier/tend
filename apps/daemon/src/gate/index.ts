@@ -43,14 +43,15 @@ export const keptRefusals = list<KeptRefusal>(struct<KeptRefusal>({ check: Check
 
 export type KeptBefore = { readonly before: readonly KeptRefusal[]; keep(refusals: readonly KeptRefusal[]): void }
 
-const refusalsIn = (journal: readonly Check[], before: readonly KeptRefusal[]): readonly KeptRefusal[] => {
-  const ids = new Set(journal.map((one) => one.check))
-  const now = journal.flatMap((one): readonly KeptRefusal[] => {
-    const who = one.call.caller.who
-    if (one.decided.kind !== "refused" || who.kind !== "tendy") return []
-    return [{ check: one.check, tendy: who.tendy, call: gatedWords(one.call.gated), reason: one.decided.reason, at: one.at }]
-  })
-  return [...now, ...before.filter((one) => !ids.has(one.check))].slice(0, REFUSALS_KEPT)
+const refusalOf = (check: Check): KeptRefusal | null => {
+  const who = check.call.caller.who
+  return check.decided.kind === "refused" && who.kind === "tendy" ? { check: check.check, tendy: who.tendy, call: gatedWords(check.call.gated), reason: check.decided.reason, at: check.at } : null
+}
+
+const refusalsAfter = (refusals: readonly KeptRefusal[], check: Check): readonly KeptRefusal[] => {
+  const refusal = refusalOf(check)
+  if (!refusals.some((one) => one.check === check.check)) return refusal === null ? refusals : [refusal, ...refusals].slice(0, REFUSALS_KEPT)
+  return refusals.flatMap((one) => (one.check === check.check ? (refusal ?? []) : [one]))
 }
 
 export const refusedSeen = (refusals: readonly KeptRefusal[], seen: Roster): readonly RefusedCall[] => {
@@ -126,14 +127,20 @@ const memJournal = (): Journal => {
   }
 }
 
-const keeping = (journal: Journal, kept: KeptBefore): Journal => ({
-  ...journal,
-  put: (check) => {
-    const was = journal.get(check.check)
-    journal.put(check)
-    if (check.decided.kind === "refused" || was?.decided.kind === "refused") kept.keep(refusalsIn(journal.all(), kept.before))
-  },
-})
+const keeping = (journal: Journal, kept: KeptBefore): Journal & { refusals(): readonly KeptRefusal[] } => {
+  let refusals = kept.before
+  return {
+    ...journal,
+    put: (check) => {
+      journal.put(check)
+      const after = refusalsAfter(refusals, check)
+      if (after === refusals) return
+      refusals = after
+      kept.keep(refusals)
+    },
+    refusals: () => refusals,
+  }
+}
 
 const canonical = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonical)
@@ -454,7 +461,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       return done("dismissed", check)
     },
     journal: () => journal.all(),
-    refusals: () => refusalsIn(journal.all(), kept.before),
+    refusals: () => journal.refusals(),
     pressed: (tendy) => spoke(tendy),
   }
 }
