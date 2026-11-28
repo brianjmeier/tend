@@ -1,4 +1,4 @@
-import { decodeWith, expectNonEmptyString, flag, list, refined, struct, text, union, whole, words, type Decoded, type Decoder } from "./decode"
+import { decodeWith, expectNonEmptyString, flag, list, refined, struct, text, union, whole, words, type Decoded, type Decoder, type Variants } from "./decode"
 import { RoleId, ToolkitId } from "./ids"
 import type { PressGlyph } from "./view"
 
@@ -135,7 +135,11 @@ export type PluginPressing =
   | { readonly kind: "update"; readonly name: string; readonly source: PluginSource; readonly sha256: string }
   | { readonly kind: "remove"; readonly name: string; readonly sha256: string }
 
-export const pluginPressing = union<PluginPressing>({ install: { source, sha256 }, update: { name: said, source, sha256 }, remove: { name: said, sha256 } })
+type PressOf<K extends PluginPressing["kind"]> = Extract<PluginPressing, { readonly kind: K }>
+
+const PRESSING = { install: { source, sha256 }, update: { name: said, source, sha256 }, remove: { name: said, sha256 } } as const satisfies Variants<PluginPressing>
+
+export const pluginPressing = union<PluginPressing>(PRESSING)
 
 export type FileChange = "added" | "changed" | "removed"
 
@@ -144,14 +148,14 @@ export type PlacedChange = { readonly file: string; readonly change: FileChange 
 const placedChange = struct<PlacedChange>({ file: said, change: words<FileChange>(["added", "changed", "removed"]) })
 
 export type PluginSheet =
-  | { readonly kind: "install"; readonly name: string; readonly version: string; readonly from: string; readonly files: readonly string[]; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[]; readonly press: PluginPressing }
-  | { readonly kind: "update"; readonly name: string; readonly was: string; readonly version: string; readonly from: string; readonly changes: readonly PlacedChange[]; readonly press: PluginPressing }
-  | { readonly kind: "remove"; readonly name: string; readonly version: string; readonly files: readonly string[]; readonly carried: readonly string[]; readonly changed: boolean; readonly press: PluginPressing }
+  | { readonly kind: "install"; readonly name: string; readonly version: string; readonly from: string; readonly files: readonly string[]; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[]; readonly press: PressOf<"install"> }
+  | { readonly kind: "update"; readonly name: string; readonly was: string; readonly version: string; readonly from: string; readonly changes: readonly PlacedChange[]; readonly press: PressOf<"update"> }
+  | { readonly kind: "remove"; readonly name: string; readonly version: string; readonly files: readonly string[]; readonly carried: readonly string[]; readonly changed: boolean; readonly press: PressOf<"remove"> }
 
 export const pluginSheet = union<PluginSheet>({
-  install: { name: said, version: said, from: said, files: list(said), toolkits: list(ToolkitId), roles: list(RoleId), press: pluginPressing },
-  update: { name: said, was: said, version: said, from: said, changes: list(placedChange), press: pluginPressing },
-  remove: { name: said, version: said, files: list(said), carried: list(said), changed: flag, press: pluginPressing },
+  install: { name: said, version: said, from: said, files: list(said), toolkits: list(ToolkitId), roles: list(RoleId), press: union<PressOf<"install">>({ install: PRESSING.install }) },
+  update: { name: said, was: said, version: said, from: said, changes: list(placedChange), press: union<PressOf<"update">>({ update: PRESSING.update }) },
+  remove: { name: said, version: said, files: list(said), carried: list(said), changed: flag, press: union<PressOf<"remove">>({ remove: PRESSING.remove }) },
 })
 
 export const PLUGIN_GLYPH = { install: "play", update: "play", remove: "trash" } as const satisfies Readonly<Record<PluginSheet["kind"], PressGlyph>>
