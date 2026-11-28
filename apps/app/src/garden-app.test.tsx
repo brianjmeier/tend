@@ -141,7 +141,7 @@ const selected = (): string => document.querySelector("[data-pane-focused]")?.ge
 const startPress = (): HTMLElement => within(document.querySelector<HTMLElement>("[data-shell]")!).getByRole("button", { name: "Start a Tendy" })
 const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name
 const gardenLine = (id: TendyId): HTMLElement =>
-  (body().getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: new RegExp(nameOf(id)) })).find((line) => line !== null) ?? null) as HTMLElement
+  (body().getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: new RegExp(`^${nameOf(id)}`) })).find((line) => line !== null) ?? null) as HTMLElement
 const talk = (): HTMLElement => body().getByRole("complementary", { name: "Talk" })
 const headed = (words: string): HTMLElement => body().getByRole("heading", { name: words, level: 3 }).closest("section") as HTMLElement
 const strip = (): HTMLElement | null => document.querySelector("[data-board-refusal]")
@@ -1218,12 +1218,12 @@ describe("the garden shell on the daemon's data", () => {
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([missing("claude-code")]) } })
         await startedThen(client, fixture())
         expect(await body().findByText("No program Tend has an adapter for was found on this machine.")).toBeDefined()
-        expect(document.querySelector('[data-region="gardens"]')).toBeNull()
+        expect(body().queryByRole("tabpanel", { name: "Home" })).toBeNull()
         const next = body().getByRole("button", { name: GO_ON })
         expect(next.querySelector("svg")).not.toBeNull()
         await act(async () => void fireEvent.click(next))
         expect(await safetyQuestion()).toBeDefined()
-        expect([body().queryByRole("heading", { name: QUESTION }), document.querySelector('[data-region="gardens"]')]).toEqual([null, null])
+        expect([body().queryByRole("heading", { name: QUESTION }), body().queryByRole("tabpanel", { name: "Home" })]).toEqual([null, null])
       })
 
       describe("then the Safety step", () => {
