@@ -243,3 +243,27 @@
 - Options: (a) leave both; (b) the head's "Say…" is not drawn where the foot already offers a field or press for the same Tendy, so only cards of other Tendies carry it; (c) the foot's press becomes the one-line field everywhere, and the conversation opens from the Tendy's name.
 - Taken: (a) for the night, and it breaks your rule that nothing is said twice. (b) is a few lines; (c) changes the foot your ruling of 27 November placed.
 
+## Q46. What a Tendy's card shows when it has set no standing (found by the review of the third look's fixes)
+- What it is about: new this night, on its branch. A card on Home or on a lead's board now shows the Tendy's standing with its age. The first fix also showed the Tendy's last words when it had no standing.
+- The case: a Builder with no standing ends a turn with a 30-line reply and a code block. Its card on Home would hold all of it: about 2,000 characters, newlines collapsed, markdown marks raw. Nothing is cut, and the card has no limit to its height.
+- Options: (a) a card shows the standing when there is one, and what it showed before (the state words: "Idle · 12m · Home's machine") when there is none; (b) the first line of the last words with a press to read the rest, which cuts and must say so; (c) the whole last message, drawn as text with its line breaks, and cards of any height.
+- Taken: (a). It is what the ticket says ("falls back to today's line"), a standing is at most 80 characters so a card stays bounded, and it is the thesis of a board in a chat's place. The side panel's row already showed the last words before this night and is left as it was.
+
+## Q47. Details shows the standing while the conversation sits beside it (same review)
+- How it works on main: Details blanks its line whenever the conversation is shown beside it, because the conversation already shows the last words. Since a garden opens on its board with the conversation beside, that is nearly always, so a standing never showed there.
+- Options: (a) with the conversation beside, hide only the last words and keep the standing; (b) leave Details without a line there.
+- Taken: (a). A Tendy is told not to repeat its standing in a reply, so the conversation does not show it.
+
+
+## Q48. ⌘B "Hide or show the gardens" does nothing in any garden you see (RENDER-06, planned)
+- How it works on main: the key hides the Gardens list of the old garden layout. Every garden a person sees is drawn from a description, where nothing reads that state, so the key does nothing and the list of keys still offers it. This was already so before this night.
+- What changes now: the old layout is being deleted (your ruling: "That's ok, can be deleted"), so the key loses its last reader.
+- Options: (a) ⌘B turns the frame's sidebar away and back, through the state the narrow layout already uses: about ten lines and a page test, and the key does what it says again; (b) the key and its state go, with two lines of the navigation tests; (c) leave it offered and dead.
+- Taken: (a), as its own small step after the deletion, because your ruling for the render layer was to keep navigation whole and the sidebar is where the gardens are listed now. To overturn: (b) is a deletion.
+
+## Q49. What a garden shows when its Tendy has no description at all (RENDER-06, building)
+- When it happens: a role whose board names no toolkit, the board toolkit not loaded, or a Tendy on a linked machine with an older build. Every shipped role and Home get a description, so in practice you only meet it on a devbox that is behind the Mac.
+- Today: the old layout, with regions in a grid and the seated Tendy with its tray.
+- After: one fixed description Tend ships: the head with the Tendy's name and its strips, then the talk holding its asks, its layout proposals and every region of its board, stacked. The seated Tendy, its tray, "Talk to X" on a phone's list and the grid go with the old layout; on a phone the talk opens from the foot.
+- Where it lives: in the app, because only the app sees the older-build case (that daemon sends no descriptions), and so that what a Tendy's first own description builds on does not change.
+- Taken: as above. A look by eye at phone width follows the slice, and what it finds is fixed or written here.
