@@ -80,7 +80,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, onWords }:
           placeholder={own}
           disabled={held}
           value={chosen.words}
-          className={cx(FIELD, "w-full touch:min-h-11")}
+          className={cx(FIELD, "w-full")}
           onChange={(event) => onWords(event.currentTarget.value)}
         />
       )}
