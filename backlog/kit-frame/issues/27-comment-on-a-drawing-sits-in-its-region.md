@@ -1,0 +1,24 @@
+ID: FRAME-27
+Status: ready-for-agent
+Type: task
+Created: 2026-11-28
+Spec: [The app drawn from the kit](../spec.md)
+
+# Comment sits in a strip above the board, far from what it comments on
+
+**Why**: Brian, 28 Nov: "The positioning of 'Comment' is weird." The Comment press shares a monospace strip with the provenance line, right-aligned above a sheet whose drawing is at the far left. Nothing shows what a comment attaches to.
+
+**What**: Commenting starts from the thing being commented on. Options in [the prototype](../garden-layout/prototype.html), section FRAME-27:
+- A: each region's head carries its own Comment glyph, shown on hover and focus (always shown on touch).
+- B: selecting a region or a spot on it shows a small bar there with Comment (and Keep for a proposed region). A spot gets a numbered pin with its bubble on the drawing.
+- C: clicking a region drops a reference chip into the composer ("Sketch ×"); the turn carries the reference, and there is no Comment press.
+- D: the old board (`origin/backup/main-before-gardens`, `packages/renderer/src/boards/BoardComments.tsx`, `comment-outbox.ts`, `board-comment-layout.ts`): numbered pins on the canvas, a Comments panel with "show resolved", and one Send that hands the batch to the Tendy. The old composer also carried the board's selection ("Lead console · 1 selected"), which is C.
+
+**Ruled (28 Nov)**: option B, "Point, then comment" (FD-R92). Selecting a region or a spot on it shows a small bar there with Comment (and Keep for a proposed region); a spot comment leaves a numbered pin with its bubble on the drawing, and the message to the Tendy names the region and the spot. The old pins (`board-comment-layout.ts`) are the part to salvage.
+
+**How it is proved**: No Comment press stands outside a region. Commenting on the house's door sends the Tendy a turn naming the region and the spot, and the person sees that sentence before it is sent.
+
+**Ref**: `apps/app/src/comments/`, `parts/comment/`, `parts/region/`, `.scratch/html-board-comments/`, the old board files named above.
+
+## Comments
+2026-11-28: Brian locked in option B ("F27 B"). Status set to ready-for-agent.

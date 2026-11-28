@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en" data-appearance="dark">
+<head>
+<meta charset="utf-8">
+<title>A garden's page: board, talk, head and presses — options</title>
+<style>
+  :root {
+    --paper: #151d18; --surface: #1d2821; --card: #1d2821; --ink: #e6ede0; --muted: #aebbae; --faint: #8d9e92;
+    --turn: #25322a; --line: #2c3a31; --line-strong: #42564a; --accent: #94c468; --accent-text: #b3dc8c;
+    --hover: #26332b; --control: #2c3a31; --amber: #d9bf86; --sheet: #1a241e;
+    font-family: Geist, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e1410; color: var(--ink); font-size: 14px; }
+  .doc { max-width: 1180px; margin: 0 auto; padding: 32px 28px 80px; }
+  .doc > h1 { font-size: 22px; font-weight: 560; margin: 0 0 6px; }
+  .doc > p { color: var(--muted); margin: 0 0 18px; max-width: 75ch; line-height: 1.55; }
+  nav.tickets { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; position: sticky; top: 0; background: #0e1410; padding: 10px 0; z-index: 5; }
+  nav.tickets a { color: var(--ink); text-decoration: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+  nav.tickets a:hover { background: var(--hover); }
+  section.ticket { margin: 0 0 56px; }
+  section.ticket > h2 { font-size: 18px; font-weight: 560; margin: 0 0 4px; }
+  section.ticket > .why { color: var(--muted); margin: 0 0 14px; max-width: 80ch; line-height: 1.55; }
+  .switch { display: flex; gap: 6px; margin: 0 0 12px; flex-wrap: wrap; }
+  .switch button { font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--accent); color: #12200f; border-color: var(--accent); font-weight: 600; }
+  .option-note { color: var(--muted); margin: 0 0 12px; max-width: 85ch; line-height: 1.55; min-height: 3em; }
+  .option-note b { color: var(--ink); font-weight: 600; }
+
+  /* the window */
+  .win { width: 1120px; height: 640px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; font-size: 13.5px; }
+  .side { width: 200px; flex: none; padding: 14px 12px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--line); }
+  .brand { font-family: "Caveat", cursive; font-size: 22px; margin: 0 4px 6px; }
+  .jump { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; color: var(--muted); display: flex; justify-content: space-between; }
+  .navrow { padding: 6px 8px; border-radius: 6px; color: var(--muted); }
+  .navrow.on { background: var(--turn); color: var(--ink); font-weight: 600; }
+  .navrow.sub { padding-left: 24px; }
+  .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); }
+  .tabs { display: flex; align-items: center; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid var(--line); flex: none; }
+  .tab { padding: 6px 10px; border-radius: 6px 6px 0 0; color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .tab.on { background: var(--paper); color: var(--ink); font-weight: 600; }
+  .tabs .spacer { flex: 1; }
+  .body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 18px 0; gap: 10px; }
+  .foot { flex: none; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; padding: 8px 14px; }
+  .foot .who { display: flex; gap: 8px; align-items: center; }
+  .foot .who small { display: block; color: var(--muted); }
+  .foot .spacer { flex: 1; }
+
+  .tendy { width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 50% 60%, #f2efe8 55%, transparent 56%); position: relative; flex: none; }
+  .tendy::before { content: ""; position: absolute; left: 11px; top: -4px; width: 9px; height: 9px; border-radius: 9px 0; background: var(--accent); transform: rotate(-20deg); }
+  .tendy.sm { width: 20px; height: 20px; }
+  .tendy.sm::before { left: 7px; top: -3px; width: 6px; height: 6px; }
+
+  .press { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; color: var(--ink); font-size: 13px; white-space: nowrap; background: transparent; }
+  .press.ghost { border-color: transparent; color: var(--muted); }
+  .press.lead { background: var(--accent); color: #12200f; border-color: var(--accent); font-weight: 600; }
+  .press.icon { padding: 5px 7px; }
+  .press.lead .key { color: #12200f; border-color: rgb(18 32 15 / 45%); }
+  .key { font-family: ui-monospace, monospace; font-size: 10.5px; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+  .g { width: 14px; height: 14px; display: inline-block; flex: none; }
+
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; border-radius: 999px; padding: 2px 8px; background: var(--turn); color: var(--ink); }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #7aa7e0; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .bigtitle { font-size: 30px; font-weight: 560; letter-spacing: -0.018em; margin: 0; }
+
+  .work { flex: 1; min-height: 0; display: flex; gap: 0; }
+  .board { flex: 2; min-width: 0; position: relative; }
+  .talk { flex: 1; min-width: 260px; max-width: 340px; display: flex; flex-direction: column; min-height: 0; }
+  .talk.ruled { border-left: 1px solid var(--line); padding-left: 16px; margin-left: 16px; }
+  .turns { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px; font-size: 13px; line-height: 1.5; }
+  .turns .t { font-family: ui-monospace, monospace; font-size: 10.5px; color: var(--faint); }
+  .turns .mine { align-self: flex-end; background: var(--turn); border-radius: 12px; padding: 8px 10px; max-width: 88%; }
+  .turns .tool { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+  .turns code { background: var(--turn); padding: 0 4px; border-radius: 4px; font-size: 12px; }
+  .composer { border-top: 1px solid var(--line); padding: 8px 0 10px; display: flex; flex-direction: column; gap: 6px; }
+  .composer .field { color: var(--faint); padding: 4px 2px; }
+  .composer .row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .composer .send { margin-left: auto; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; color: var(--paper); }
+
+  .whitesheet { background: #fff; position: absolute; inset: 28px 0 0 0; }
+  .provline { position: absolute; top: 0; right: 0; left: 0; height: 28px; display: flex; justify-content: flex-end; align-items: center; gap: 10px; font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+  .sketch { width: 300px; height: 250px; flex: none; }
+
+  .region { border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); position: relative; }
+  .region > header { display: flex; align-items: center; gap: 8px; padding: 8px 10px 0; font-size: 12px; color: var(--muted); }
+  .region > header b { color: var(--ink); font-weight: 600; font-size: 12.5px; }
+  .region .content { padding: 10px; }
+  .hl { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .floatbar { position: absolute; display: flex; gap: 2px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 8px; padding: 2px; box-shadow: 0 6px 18px rgb(0 0 0 / 35%); }
+  .floatbar .press { border: 0; padding: 4px 8px; }
+  .pin { position: absolute; width: 22px; height: 22px; border-radius: 50% 50% 50% 0; background: var(--accent); color: #12200f; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+  .bubble { position: absolute; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 10px; width: 220px; font-size: 12.5px; box-shadow: 0 6px 18px rgb(0 0 0 / 35%); }
+  .bubble .field { color: var(--faint); border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+  .dots { background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 18px 18px; }
+  .menu { position: absolute; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 10px; padding: 4px; width: 230px; box-shadow: 0 8px 24px rgb(0 0 0 / 40%); font-size: 13px; z-index: 3; }
+  .menu .it { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; }
+  .menu .it:first-child { background: var(--hover); }
+  .menu .it .key { margin-left: auto; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  .card-in-talk { border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; display: flex; gap: 8px; align-items: center; padding: 6px; background: var(--paper); }
+  .card-in-talk .thumb { width: 64px; height: 50px; border-radius: 6px; overflow: hidden; flex: none; }
+  .mark { color: var(--amber); }
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>A garden's page — five problems, options for each</h1>
+  <p>Drawn from the 0.1.14 shot of the "Devbox check" garden (a Gardener on dev-brian with a house drawn on its board). Each section is one ticket in <code>backlog/kit-frame/issues/</code> (FRAME-23 to FRAME-27). "Today" redraws the shot; the other buttons are options. Every option uses the dark palette from <code>apps/app/src/design-system.css</code>. Mockups are fixed size; pick by eye, not by detail.</p>
+  <nav class="tickets">
+    <a href="#f23">FRAME-23 Board and talk as one</a>
+    <a href="#f24">FRAME-24 A drawing in place</a>
+    <a href="#f25">FRAME-25 A smaller head</a>
+    <a href="#f26">FRAME-26 Presses in one place</a>
+    <a href="#f27">FRAME-27 Comment on a drawing</a>
+    <a href="#combined">Ruled: all five</a>
+  </nav>
+  <div id="sections"></div>
+</div>
+
+<script>
+const G = {
+  terminal: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4l4 4-4 4M8.5 12H13"/></svg>',
+  folder: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg>',
+  list: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10"/></svg>',
+  say: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 3h11v7.5H6L3 13v-2.5h-.5z"/></svg>',
+  back: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3L5 8l5 5"/></svg>',
+  home: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 7.5L8 3l5.5 4.5V13h-11z"/></svg>',
+  more: '<svg class="g" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>',
+  sprout: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 14V7M8 8C8 5 5.5 3.5 3 4c0 2.5 2 4 5 4zM8 7c0-2.5 2-4 5-3.5C13 6 11 7.5 8 7.5"/></svg>',
+  stop: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg>',
+  inbox: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 9l2-5.5h7l2 5.5v3.5h-11zM2.5 9h3.5l.8 1.5h2.4L10 9h3.5"/></svg>',
+  comment: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 3h11v7.5H6L3 13v-2.5h-.5z"/><path d="M5 6h6M5 8h4"/></svg>',
+  pencil: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>',
+  keep: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8.5l3 3 7-7"/></svg>',
+  send: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2L7 9M14 2l-4.5 12L7 9 2 6.5z"/></svg>',
+  clip: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M11 5.5l-5 5a1.5 1.5 0 002 2l5.5-5.5a3 3 0 00-4.2-4.2L4 8.2"/></svg>',
+  chev: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg>',
+  split: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M8 3v10"/></svg>',
+};
+const press = (glyph, word, cls = "", key = "") => `<span class="press ${cls}">${G[glyph] || ""}${word ? `<span>${word}</span>` : ""}${key ? `<span class="key">${key}</span>` : ""}</span>`;
+
+/* the drawing, in two skins: the white sheet the Tendy asked for, and the page's own colours */
+const house = (skin) => {
+  const c = skin === "page"
+    ? { sky: "#1f2a23", hill: "#5f8f62", sun: "#e3c15a", roof: "#cfd8c8", wall: "#d27a5f", door: "#1f2a23", word: "#e6ede0" }
+    : { sky: "#f0efe9", hill: "#7fba7d", sun: "#f4c242", roof: "#3c3f5c", wall: "#e2775f", door: "#ffffff", word: "#3c3f5c" };
+  return `<svg class="sketch" viewBox="0 0 300 250"><rect width="300" height="250" fill="${c.sky}"/><circle cx="232" cy="56" r="28" fill="${c.sun}"/><path d="M0 200 Q60 140 130 170 T300 160 V250 H0z" fill="${c.hill}"/><path d="M68 112 L112 76 L158 112z" fill="${c.roof}"/><rect x="76" y="112" width="74" height="62" fill="${c.wall}"/><rect x="104" y="134" width="18" height="40" fill="${c.door}"/><text x="150" y="232" text-anchor="middle" font-size="14" fill="${c.word}" font-family="Geist, sans-serif">a little house on a hill</text></svg>`;
+};
+
+const side = () => `<aside class="side"><div class="brand">Tend</div><div class="jump"><span>Jump</span><span class="key">⌘K</span></div><div class="navrow">Home</div><div class="navrow on">Devbox check</div><div class="navrow sub">Heath</div><div style="flex:1"></div><div class="navrow">Settings</div></aside>`;
+const tabs = (extra = "") => `<div class="tabs"><span class="tab on">Devbox check</span><span class="tab">Settings</span><span class="tab">Health</span><span class="tab">Home</span><span class="spacer"></span>${extra}${press("split", "", "ghost icon")}</div>`;
+
+const turns = (opts = {}) => `<div class="turns">
+  <span class="t">0:47</span>
+  ${opts.cardForDrawing ? `<div class="card-in-talk ${opts.hlCard ? "hl" : ""}"><div class="thumb">${house(opts.skin || "page").replace('class="sketch"', 'style="width:64px;height:54px"')}</div><div><b style="font-size:12.5px">Drew “a little house on a hill”</b><div class="meta">on the board · Sketch</div></div></div>` : `<div>A little house on a hill with a yellow sun, drawn in the <code>sketch</code> region at column 1, row 40.</div>`}
+  <span class="t" style="align-self:flex-end">14:02</span>
+  <div class="mine">Call the tool tendy.standing with exactly this line: Checking 0.1.14 on the devbox. Then reply with one word: done</div>
+  <span class="t">14:03</span>
+  <div class="tool">› ${G.pencil} tendy.standing <span style="color:var(--faint)">done</span></div>
+  <div>done</div>
+</div>`;
+const composer = (opts = {}) => `<div class="composer"><div class="field">${opts.placeholder || "Message…"}</div><div class="row">${G.clip}<span>claude-code-dev-brian · haiku</span>${G.chev}${opts.rowExtra || ""}<span class="send">${G.send}</span></div></div>`;
+const talk = (opts = {}) => `<div class="talk ${opts.ruled === false ? "" : "ruled"}">${opts.header || ""}${turns(opts)}${composer(opts)}</div>`;
+const foot = (opts = {}) => `<div class="foot"><div class="who"><span class="tendy"></span><div><b>Devbox check</b><small>Gardener</small></div></div><span class="spacer"></span>${opts.extra || ""}${press("inbox", "Tend", "", "T")}${press("sprout", "Start a Tendy", "lead", "C")}${press("stop", "Stop")}</div>`;
+
+const todayHead = () => `
+  <div style="display:flex;gap:10px;align-items:center">${press("back", "Out", "", "Esc")}${press("home", "Home", "ghost")}</div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start">
+    <div style="display:flex;flex-direction:column;gap:6px"><h1 class="bigtitle">Devbox check</h1><div style="display:flex;gap:8px;align-items:center"><span class="chip"><span class="dot"></span>Gardener</span><span class="meta">on dev-brian</span><span class="meta">No repository chosen</span></div></div>
+    <div style="display:flex;gap:8px">${press("folder", "Choose a repository")}${press("list", "Details", "ghost")}</div>
+  </div>
+  <div>${press("say", "Say…", "ghost")}</div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="meta">Idle · 17h</div><div style="color:var(--muted);font-size:14.5px">Checking 0.1.14 on the devbox. · 1h ago</div></div>${press("terminal", "Open terminal", "ghost")}</div>`;
+
+const todayBoard = () => `<div class="board"><div class="provline"><span>Drawn by Devbox check at a time Tend did not keep.</span>${press("comment", "Comment")}</div><div class="whitesheet"><div style="padding:12px">${house("sheet")}</div></div></div>`;
+
+const win = (body, opts = {}) => `<div class="win">${side()}<div class="pane">${tabs(opts.tabExtra || "")}<div class="body" style="${opts.bodyStyle || ""}">${body}</div>${opts.noFoot ? "" : foot(opts.foot || {})}</div></div>`;
+
+const TODAY = win(`${todayHead()}<div class="work">${todayBoard()}${talk()}</div>`);
+
+/* compact head used by the options of other tickets */
+const slimHead = (ends = "") => `<div style="display:flex;align-items:center;gap:10px;min-height:30px">${press("back", "", "ghost icon")}<span class="meta">Home ›</span><b style="font-size:14.5px">Devbox check</b><span class="chip"><span class="dot"></span>Gardener</span><span class="meta">dev-brian · Checking 0.1.14 on the devbox · idle 17h</span><span style="flex:1"></span>${ends}</div>`;
+const slimEnds = () => `${press("folder", "No repository", "")}${press("terminal", "", "ghost icon")}${press("more", "", "ghost icon")}`;
+
+const placedRegion = (opts = {}) => `<div class="region ${opts.hl ? "hl" : ""}" style="${opts.style || "width:max-content"}">
+  <header><b>Sketch</b><span>· Devbox check drew this 1h ago</span><span style="flex:1"></span>${opts.headerEnd || ""}</header>
+  <div class="content">${house(opts.skin || "page")}</div></div>`;
+
+/* the old desk, from backup/main-before-gardens: full-bleed canvas, board tabs and zoom floating on it, a tool island, the talk beside */
+const oldHead = (right = "") => `<div style="display:flex;align-items:flex-start;gap:10px;margin:-6px -18px 0;padding:0 18px 8px;border-bottom:1px solid var(--line)"><div style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Devbox check</b><span class="meta">Gardener · dev-brian · haiku · 17h · <span style="font-family:ui-monospace,monospace">No repository</span></span></div><span style="flex:1"></span><span class="meta" style="display:flex;align-items:center;gap:6px"><span style="width:7px;height:7px;border-radius:50%;background:var(--faint)"></span>idle</span>${right}${press("more","","ghost icon")}</div>`;
+const island = () => `<div style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;display:flex;gap:2px;background:var(--paper);border:1px solid var(--line-strong);border-radius:10px;padding:4px 6px;box-shadow:0 6px 18px rgb(0 0 0 / 35%)">${["V","H","R","D","O","A","L","P","T","E","N"].map(k=>`<span style="width:24px;height:26px;display:grid;place-items:center;color:var(--muted);font-size:10px;font-family:ui-monospace,monospace;border-radius:5px;${k==="V"?"background:var(--hover);color:var(--ink)":""}">${k}</span>`).join("")}</div>`;
+const boardTabs = () => `<div style="position:absolute;left:10px;top:8px;display:flex;gap:4px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:3px 6px;font-size:12px"><span style="padding:2px 8px;border-radius:5px;background:var(--turn)">Sketch</span><span class="meta" style="padding:2px 8px">Checks</span><span class="meta">+</span></div><div style="position:absolute;right:10px;top:8px;display:flex;gap:6px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px" class="meta">fit │ 56% ${G.chev}</div>`;
+const oldDesk = (inner, opts = {}) => win(`${oldHead(opts.headRight || "")}<div class="work" style="margin:0 -18px"><div class="board dots" style="position:relative;overflow:hidden">${boardTabs()}<div style="position:absolute;left:60px;top:60px">${inner}</div>${opts.boardExtra || ""}${island()}</div><div class="talk" style="border-left:1px solid var(--line);padding:0 14px;min-width:320px">${opts.talkHeader || '<div style="padding:8px 0"><span class="chip">Devbox check · Gardener</span></div>'}${turns(opts)}${composer(opts)}</div></div>`, { bodyStyle: "padding-bottom:0" });
+
+const SECTIONS = [
+  {
+    id: "f23", title: "FRAME-23 — The board and the conversation read as two apps side by side",
+    why: "The board is a white sheet dropped on a dark pane, the talk is a column with its own rule and its own composer, and the head sits above both. Nothing says the drawing and the words belong to the same Tendy.",
+    options: [
+      { name: "Today", note: "A white sheet, a hairline, a column. The drawing and the turn that made it are 700 px apart and look unrelated.", html: TODAY },
+      { name: "A · One surface, two lanes", note: "<b>The board takes the page's colours and loses its frame</b>; the talk sits on the same surface with no rule between them. The board and the talk are one paper with two lanes; the composer runs under both lanes so typing feels like writing on the page. Smallest change: the sheet colour and the rule go.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion()}</div><div class="talk" style="min-width:300px">${turns()}</div></div><div style="border-top:1px solid var(--line);margin:0 -18px;padding:8px 18px">${composer().replace('class="composer"', 'class="composer" style="border:0;padding:0"')}</div>`, {}) },
+      { name: "B · Board full bleed, talk floats", note: "<b>The board is the whole page</b> (a dotted canvas, no sheet), and the talk is a panel that floats on its right edge, collapsible to the foot. The board reads as the garden itself; the talk is something you open on top of it. Costs: the panel covers part of a wide drawing.",
+        html: win(`${slimHead(slimEnds())}<div class="work dots" style="margin:0 -18px;padding:16px 18px;position:relative">${placedRegion()}<div style="position:absolute;right:16px;top:12px;bottom:12px;width:310px;background:var(--paper);border:1px solid var(--line-strong);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;box-shadow:0 10px 30px rgb(0 0 0 / 35%)">${turns()}${composer()}</div></div>`) },
+      { name: "C · Talk and board point at each other", note: "<b>Keep the two lanes of A, and tie them</b>: a turn that drew something shows a card of what it drew; hovering the card lights the region on the board, and the region's head names the turn. The link is drawn, not explained. Pairs with FRAME-24.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion({ hl: true })}</div>${talk({ ruled: false, cardForDrawing: true, hlCard: true })}</div>`) },
+      { name: "D · The old desk", note: "<b>From <code>backup/main-before-gardens</code> (DeskStage, use-board-zoom):</b> the board is a full-bleed dotted canvas with its own board tabs and fit/zoom floating in its corners and a tool island at the bottom; the talk is a column on the same surface. It read as one desk because the canvas had no sheet and no frame of its own. Port the stage, not the old station code.",
+        html: oldDesk(placedRegion()) },
+    ],
+  },
+  {
+    id: "f24", title: "FRAME-24 — What a Tendy draws does not feel in place",
+    why: "The drawing lands top left on a white sheet several times its size, in colours chosen for paper, with a provenance line in monospace that says Tend lost the time. It looks pasted in.",
+    options: [
+      { name: "Today", note: "White sheet, empty three quarters, “at a time Tend did not keep.” in a code font.", html: TODAY },
+      { name: "A · Fit the region to what is drawn", note: "<b>A region is as big as its drawing</b>, on the page's own sheet colour with a hairline and a soft corner, like every other kit card. The head is the region's name and who drew it in the UI voice; when the time is unknown it says nothing about time. The drawing keeps its own colours.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion({ skin: "sheet" })}</div>${talk({ ruled: false })}</div>`) },
+      { name: "B · Draw in the page's palette", note: "<b>As A, and the Tendy is given the theme's colours as named swatches</b> (paper, ink, accent, warm, cool) in the drawing tool's description, so what it draws matches light and dark. A drawing that names raw colours still works; Tend never recolours it.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion({ skin: "page" })}<div style="display:flex;gap:6px;margin-top:10px;align-items:center" class="meta">Swatches offered to the Tendy: ${["#151d18","#e6ede0","#94c468","#d27a5f","#e3c15a","#7aa7e0"].map(c=>`<span style="width:16px;height:16px;border-radius:4px;background:${c};border:1px solid var(--line-strong)"></span>`).join("")}</div></div>${talk({ ruled: false })}</div>`) },
+      { name: "C · It arrives where you are looking", note: "<b>As A, plus arrival</b>: a new or changed region fades in with the accent outline for a few seconds and the board scrolls it into view; the turn in the talk carries its card (FRAME-23 C). Nothing new to learn, it just appears where the eye is.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion({ skin: "page", hl: true, headerEnd: '<span class="chip" style="background:transparent;color:var(--accent-text)">new</span>' })}</div>${talk({ ruled: false, cardForDrawing: true })}</div>`) },
+      { name: "D · On the old canvas", note: "<b>The old canvas placed what the Tendy drew at its own size on an endless board</b>, so nothing sat in a white box; fit zooms to what is drawn. Combine with A: the region is a card on the canvas, not a sheet.",
+        html: oldDesk(placedRegion({ skin: "sheet" })) },
+    ],
+  },
+  {
+    id: "f25", title: "FRAME-25 — The garden's head takes a third of the page",
+    why: "Out, the path, a 30 px name, the role chip line, Say…, the state and standing lines: about 280 px before the board starts, on a page whose point is the board and the talk.",
+    options: [
+      { name: "Today", note: "Six rows of head. The board starts at 40% of the pane's height.", html: TODAY },
+      { name: "A · One line", note: "<b>Back, path, name, role, machine, standing and age on one row</b>, at the pane-title size. The name still renames in place (double-click). The standing truncates never: it wraps to a second line only when it must. Board starts at about 60 px.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion()}</div>${talk({ ruled: false })}</div>`) },
+      { name: "B · The tab is the head", note: "<b>The tab already says “Devbox check”</b>; the path and the head merge into one strip under the tabs: Home › Devbox check · Gardener on dev-brian. The standing moves to the talk's top, where the Tendy's words live. Least height of all three.",
+        html: win(`<div style="display:flex;align-items:center;gap:8px;margin:-8px 0 0" class="meta">${press("back","","ghost icon")}Home › <b style="color:var(--ink)">Devbox check</b><span class="chip"><span class="dot"></span>Gardener</span>dev-brian<span style="flex:1"></span>${slimEnds()}</div><div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion()}</div>${talk({ ruled: false, header: '<div class="meta" style="padding:4px 0 8px;border-bottom:1px solid var(--line)"><span style="color:var(--ink)">Checking 0.1.14 on the devbox</span> · idle 17h</div>' })}</div>`) },
+      { name: "C · Head shrinks on scroll", note: "<b>Keep today's big name on arrival</b>, and collapse it to the one line of A as soon as the board or talk scrolls. Keeps the garden's identity for a first look; costs motion and a second layout to test.",
+        html: win(`<div style="display:flex;flex-direction:column;gap:4px"><h1 class="bigtitle" style="font-size:24px">Devbox check</h1><div class="meta" style="display:flex;gap:8px;align-items:center"><span class="chip"><span class="dot"></span>Gardener</span>dev-brian · Checking 0.1.14 on the devbox · idle 17h<span style="flex:1"></span>${slimEnds()}</div></div><div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion()}</div>${talk({ ruled: false })}</div>`) },
+      { name: "D · The old two lines", note: "<b>The old desk head:</b> the name at 15 px, one meta line under it (role · machine · model · age · repository), the state word with its dot and ⋯ at the right. About 44 px, and it already fit everything today's six rows say.",
+        html: oldDesk(placedRegion()) },
+    ],
+  },
+  {
+    id: "f26", title: "FRAME-26 — The garden's presses are spread over five places, and Say… repeats the composer",
+    why: "Out and Home sit top left, Choose a repository and Details top right, Say… under the title, Open terminal at the right of the standing, Comment over the board, and Tend · Start a Tendy · Stop in the foot. Say… opens a talk field when the composer is already on screen.",
+    options: [
+      { name: "Today", note: "Seven places to look. Say… and the composer do the same thing.", html: TODAY },
+      { name: "A · One cluster at the head's end", note: "<b>The garden's things sit together at the right of the one-line head</b>: the repository as a picker chip (says “No repository” and opens the picker), Open terminal as a glyph, and ⋯ for Details, Rename, Start over, Archive. The foot keeps what moves you between gardens (Tend, Start a Tendy, Stop). Say… goes: S focuses the composer, as it already does when the talk is beside the board.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px;position:relative"><div class="board" style="padding-top:6px">${placedRegion()}</div>${talk({ ruled: false })}<div class="menu" style="right:0;top:-6px"><div class="it">${G.list} Details <span class="key">D</span></div><div class="it">${G.terminal} Open terminal</div><div class="it">${G.pencil} Rename <span class="key">R</span></div><hr><div class="it">Start over</div><div class="it">Archive</div></div></div>`) },
+      { name: "B · Everything in the foot", note: "<b>The foot is already the garden's bar</b> (FD-R26 to FD-R30 put Tend, Start a Tendy and Stop there): add the repository chip, terminal and ⋯ to its left group, beside the Tendy's picture. The head becomes only the name. One place for every press, at the cost of a busier foot.",
+        html: win(`<div style="display:flex;align-items:center;gap:10px">${press("back","","ghost icon")}<span class="meta">Home ›</span><b style="font-size:14.5px">Devbox check</b><span class="meta">· Checking 0.1.14 on the devbox</span></div><div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion()}</div>${talk({ ruled: false })}</div>`, { foot: { extra: `${press("folder","No repository")}${press("terminal","","ghost icon")}${press("more","","ghost icon")}<span style="width:1px;height:22px;background:var(--line);margin:0 4px"></span>` } }) },
+      { name: "C · Split by owner", note: "<b>What belongs to the Tendy sits with its talk; what belongs to the garden sits with the head.</b> The talk column's top carries the Tendy's model and Open terminal (its session); the head keeps the repository chip and ⋯. Say… goes. Two places, each with a reason.",
+        html: win(`${slimHead(`${press("folder","No repository")}${press("more","","ghost icon")}`)}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion()}</div>${talk({ ruled: false, header: `<div style="display:flex;align-items:center;gap:6px;padding:0 0 8px;border-bottom:1px solid var(--line)"><span class="tendy sm"></span><b style="font-size:13px">Devbox check</b><span class="meta">haiku</span><span style="flex:1"></span>${press("terminal","","ghost icon")}</div>` })}</div>`) },
+    ],
+  },
+  {
+    id: "f27", title: "FRAME-27 — Comment sits in a strip above the board, far from what it comments on",
+    why: "The Comment press shares a monospace strip with the provenance line, right-aligned above a sheet whose drawing is at the far left. It is not clear what a comment attaches to.",
+    options: [
+      { name: "Today", note: "Comment is 500 px from the drawing, in a strip that looks like a log line.", html: TODAY },
+      { name: "A · In the region's head, on hover", note: "<b>Each region's head carries its own Comment glyph</b>, shown on hover and focus (always on touch). The comment belongs to the region whose head it sits in. Least change.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion({ headerEnd: press("comment", "Comment", "ghost") })}</div>${talk({ ruled: false })}</div>`) },
+      { name: "B · Point, then comment", note: "<b>Select a region or a spot on it and a small bar appears there</b> with Comment (and Keep, for a proposed region). A comment on a spot leaves a pin; the bubble opens on the drawing, and what is sent to the Tendy names the region and the spot. Closest to Figma; most to build.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px;position:relative">${placedRegion({ hl: true })}<div class="floatbar" style="left:340px;top:44px">${press("comment","Comment")}${press("keep","Keep")}</div><div class="pin" style="left:120px;top:150px">1</div><div class="bubble" style="left:150px;top:150px">Make the door blue.<div class="field">Reply…</div></div></div>${talk({ ruled: false })}</div>`) },
+      { name: "C · Comment from the talk", note: "<b>No press on the board.</b> Clicking a region drops a reference chip into the composer (“Sketch ×”), and you type as normal; the turn carries the reference. One way to talk to the Tendy, about anything on its board. Removes Comment as a separate idea.",
+        html: win(`${slimHead(slimEnds())}<div class="work" style="gap:24px"><div class="board" style="padding-top:6px">${placedRegion({ hl: true })}</div>${talk({ ruled: false, placeholder: '<span class="chip">Sketch ×</span> Make the door blue', })}</div>`) },
+      { name: "D · Pins and an outbox (old app)", note: "<b>From the old BoardComments and comment-outbox:</b> comments are numbered pins on the canvas; a Comments panel lists them (show resolved), and they go to the Tendy together with one Send (“To Devbox check · Send”), so a review is one turn, not ten. The old composer also carried the board's selection (“Sketch · 1 selected”), which is C.",
+        html: oldDesk(placedRegion(), { boardExtra: `<div class="pin" style="left:190px;top:200px">1</div><div class="pin" style="left:290px;top:110px">2</div><div style="position:absolute;right:10px;top:44px;bottom:50px;width:240px;background:var(--paper);border:1px solid var(--line-strong);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12.5px"><div style="display:flex;justify-content:space-between"><b>Comments</b><span class="meta">Show resolved</span></div><span class="meta">TO SEND 2</span><div><span class="pin" style="position:static;display:inline-grid;width:18px;height:18px;font-size:10px">1</span> Make the door blue.</div><div><span class="pin" style="position:static;display:inline-grid;width:18px;height:18px;font-size:10px">2</span> Smaller sun?</div><span style="flex:1"></span><div style="display:flex;justify-content:space-between;align-items:center"><span class="meta">To Devbox check</span>${press("send","Send","lead")}</div></div>` }) },
+    ],
+  },
+  {
+    id: "combined", title: "Ruled 28 Nov — F23 B, F24 C, F25 B, F26 A, F27 B",
+    why: "The board full bleed with the talk floating on it; the drawing at its own size, outlined on arrival and tied to its turn; the head merged into the path strip with the garden's presses at its end; the standing at the top of the talk; comment by pointing at the drawing.",
+    options: [
+      { name: "Ruled", note: "Your picks on one page. Say… is gone; S focuses the composer.",
+        html: win(`<div style="display:flex;align-items:center;gap:8px;margin:-8px 0 0" class="meta">${press("back","","ghost icon")}Home › <b style="color:var(--ink);font-size:14.5px">Devbox check</b><span class="chip"><span class="dot"></span>Gardener</span>dev-brian<span style="flex:1"></span>${slimEnds()}</div><div class="work dots" style="margin:0 -18px;padding:16px 18px;position:relative"><div style="position:relative">${placedRegion({ hl: true, headerEnd: '<span class="chip" style="background:transparent;color:var(--accent-text)">new</span>' })}<div class="floatbar" style="left:340px;top:44px">${press("comment","Comment")}</div><div class="pin" style="left:120px;top:150px">1</div><div class="bubble" style="left:150px;top:150px">Make the door blue.<div class="field">Reply…</div></div></div><div style="position:absolute;right:16px;top:12px;bottom:12px;width:310px;background:var(--paper);border:1px solid var(--line-strong);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;box-shadow:0 10px 30px rgb(0 0 0 / 35%)"><div class="meta" style="padding:0 0 8px;border-bottom:1px solid var(--line);display:flex;gap:6px;align-items:center"><span class="tendy sm"></span><span style="color:var(--ink)">Checking 0.1.14 on the devbox</span> · idle 17h<span style="flex:1"></span>${G.chev}</div>${turns({ cardForDrawing: true, hlCard: true })}${composer()}</div></div>`) },
+      { name: "Today", note: "The 0.1.14 shot, redrawn.", html: TODAY },
+    ],
+  },
+];
+
+const root = document.getElementById("sections");
+for (const s of SECTIONS) {
+  const sec = document.createElement("section");
+  sec.className = "ticket"; sec.id = s.id;
+  sec.innerHTML = `<h2>${s.title}</h2><p class="why">${s.why}</p><div class="switch" role="group" aria-label="${s.id} options"></div><p class="option-note"></p><div class="stage"></div>`;
+  const sw = sec.querySelector(".switch"), note = sec.querySelector(".option-note"), stage = sec.querySelector(".stage");
+  s.options.forEach((o, i) => {
+    const b = document.createElement("button");
+    b.textContent = o.name;
+    b.onclick = () => { sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); note.innerHTML = o.note; stage.innerHTML = o.html; };
+    sw.appendChild(b);
+    if (i === (s.options.length > 2 && s.id !== "combined" ? 1 : 0)) b.click();
+  });
+  root.appendChild(sec);
+}
+</script>
+</body>
+</html>

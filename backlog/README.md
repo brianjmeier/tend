@@ -91,6 +91,11 @@ What is left of the frame.
 | [FRAME-20 — Two things that wait on the person sit only behind Details](kit-frame/issues/20-what-waits-on-the-person-behind-details.md) | task | in-review |
 | [FRAME-21 — A lead's garden starts with a canvas its Tendy can fill](kit-frame/issues/21-a-leads-garden-starts-with-a-canvas.md) | task | in-review |
 | [FRAME-22 — The conversation beside the board stops following new words after a scroll](kit-frame/issues/22-the-conversation-beside-the-board-follows-new-words.md) | bug | in-review |
+| [FRAME-23 — The board and the conversation read as two apps side by side](kit-frame/issues/23-the-board-and-the-talk-read-as-one-surface.md) | task | ready-for-agent |
+| [FRAME-24 — What a Tendy draws does not feel in place](kit-frame/issues/24-a-drawing-sits-in-place.md) | task | ready-for-agent |
+| [FRAME-25 — The garden's head takes a third of the page](kit-frame/issues/25-the-gardens-head-takes-a-third-of-the-page.md) | task | ready-for-agent |
+| [FRAME-26 — The garden's presses are spread over five places, and Say… repeats the composer](kit-frame/issues/26-the-gardens-presses-in-one-place.md) | task | ready-for-agent |
+| [FRAME-27 — Comment sits in a strip above the board, far from what it comments on](kit-frame/issues/27-comment-on-a-drawing-sits-in-its-region.md) | task | ready-for-agent |
 
 What follows the install.
 

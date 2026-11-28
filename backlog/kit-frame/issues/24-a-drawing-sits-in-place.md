@@ -1,0 +1,24 @@
+ID: FRAME-24
+Status: ready-for-agent
+Type: task
+Created: 2026-11-28
+Spec: [The app drawn from the kit](../spec.md)
+
+# What a Tendy draws does not feel in place
+
+**Why**: Brian, 28 Nov: "If the agent draws something, it should feel in place." The house lands in the top left of a white sheet several times its size, in colours chosen for paper. Its provenance line is in a code font and says "at a time Tend did not keep."
+
+**What**: A drawn region looks like part of the garden. Options in [the prototype](../garden-layout/prototype.html), section FRAME-24:
+- A: a region is as big as its drawing, on the page's sheet colour with the kit's hairline and corner. The head shows the region's name and who drew it, in the UI voice. With no time kept, the head says nothing about time (`packages/view/src/fill.ts:265` today writes "at a time Tend did not keep").
+- B: A, plus the theme's colours offered to the Tendy as named swatches in the drawing tool's description, so a drawing can match light and dark. Tend never recolours what it was given.
+- C: A, plus arrival: a new or changed region shows the accent outline for a few seconds and is scrolled into view, and its turn carries its card (FRAME-23 C).
+- D: the old canvas places a drawing at its own size on an endless board, and fit zooms to what is drawn.
+
+**Ruled (28 Nov)**: option C, "It arrives where you are looking" (FD-R92). A region is as big as its drawing, in the kit's card look, with no time words when none was kept; a new or changed region shows the accent outline for a few seconds and is scrolled into view, and its turn carries a card of what it drew.
+
+**How it is proved**: The house from the shot is drawn at its own size inside a region with the kit's card look. The region's head reads "Sketch · Devbox check drew this" in the UI font, and no words say the time was not kept.
+
+**Ref**: `packages/view/src/fill.ts` (provenance words), `apps/app/src/descriptions/parts/region/`, `parts/sketch/`, FRAME-21.
+
+## Comments
+2026-11-28: Brian locked in option C ("F24 C"). Status set to ready-for-agent.

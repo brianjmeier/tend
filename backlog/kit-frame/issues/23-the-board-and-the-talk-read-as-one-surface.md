@@ -1,0 +1,24 @@
+ID: FRAME-23
+Status: ready-for-agent
+Type: task
+Created: 2026-11-28
+Spec: [The app drawn from the kit](../spec.md)
+
+# The board and the conversation read as two apps side by side
+
+**Why**: Brian, 28 Nov, on the 0.1.14 shot of the "Devbox check" garden: "the board and the layout are too separated. They need to integrate more." The board is a white sheet on a dark pane, the conversation is a column with its own rule, and the head sits above both. Nothing ties a drawing to the turn that made it.
+
+**What**: The board and the conversation are one surface, and each points at the other. Options in [the prototype](../garden-layout/prototype.html), section FRAME-23:
+- A: the board takes the page's colours and loses its sheet and frame; the conversation sits on the same surface with no rule between them.
+- B: the board is full bleed and the conversation floats over its right edge.
+- C: A, plus links between the two. A turn that drew something carries a card of the drawing; hovering the card lights the region, and the region's head names the turn.
+- D: the old desk (`origin/backup/main-before-gardens`, `packages/renderer/src/boards/DeskStage.tsx`, `use-board-zoom.ts`): a full-bleed dotted canvas with board tabs and fit/zoom in its corners, a tool island, and the conversation as a column on the same surface.
+
+**Ruled (28 Nov)**: option B, "Board full bleed, talk floats" (FD-R92). The board is the whole page (a dotted canvas, no sheet); the conversation is a panel floating over its right edge, collapsible to the foot. The canvas pieces of the old desk (zoom, fit, board tabs, tool island) are the parts to salvage for the stage.
+
+**How it is proved**: A garden's body is one canvas with no sheet or frame; the conversation floats over its right edge, collapses into the foot and opens again, and the canvas behind it still pans and zooms. This replaces FRAME-17's two columns (FD-R44) on wide panes; the links between a turn and its drawing come with FRAME-24.
+
+**Ref**: `apps/app/src/board/`, `apps/app/src/descriptions/parts/region/`, FRAME-17 (board two thirds, talk one third, FD-R44), the old board files named above.
+
+## Comments
+2026-11-28: Brian locked in option B ("F23 B"). Status set to ready-for-agent.
