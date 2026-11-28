@@ -83,3 +83,9 @@ test("a description that draws the same region's Page twice is refused at write,
   expect(twice).toEqual({ kind: "refused", reasons: ['the region "canvas" is drawn by Page more than once: draw each region\'s Page once'] })
   expect(merged("", 'root = Stack("stack", [Page("canvas"), Page("plan")])').kind).toBe("described")
 })
+
+test("a garden's description that names Archived or Reports is refused at write, in words that say the part belongs to Tend's own screens", () => {
+  expect(["Archived", "Reports"].map((part) => merged("", `root = Stack("stack", [${part}("Ours")])`))).toEqual(
+    ["Archived", "Reports"].map((part) => ({ kind: "refused", reasons: [`In root, ${part} belongs to Tend's own screens, so a garden's description cannot name it and it is left out`] })),
+  )
+})

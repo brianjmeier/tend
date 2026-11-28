@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, render } from "@testing-library/react"
 
 import { KIT } from "../../../../packages/kit/src/index"
-import { pressingPorts, problemsOf } from "../../test-support/descriptions/seen"
+import { drawnFrom, pressingPorts, problemsOf } from "../../test-support/descriptions/seen"
 import { Surface } from "./description"
 
 afterEach(cleanup)
@@ -26,4 +26,13 @@ const drawnAlone = (text: string): readonly string[] => {
 
 test("every kit part's sample is drawn through Surface with nothing around it but its ports", () => {
   expect(KIT.map((part) => [part.name, drawnAlone(part.sample.text)]).filter(([, thrown]) => thrown!.length > 0)).toEqual([])
+})
+
+test("a Tendy's description that already names Archived or Reports draws the refusal in their place, and the rest of it", () => {
+  const view = drawnFrom('root = Stack("stack", [Title("Kept"), Archived("Everything ended"), Reports("Every daemon")])')
+  expect([view.getByText("Kept").textContent, view.container.querySelector("[data-page-header]"), problemsOf(view)]).toEqual([
+    "Kept",
+    null,
+    ["In root, Archived belongs to Tend's own screens, so a garden's description cannot name it and it is left out", "In root, Reports belongs to Tend's own screens, so a garden's description cannot name it and it is left out"],
+  ])
 })
