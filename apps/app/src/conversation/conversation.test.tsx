@@ -256,6 +256,12 @@ describe("a program's question in the conversation", () => {
 })
 
 describe("the conversation region", () => {
+  test("the conversation's one column is bounded by the room it is given, so a long unbroken line cannot widen the transcript past what is shown", async () => {
+    talking({}, REED, asking([]), ROWS)
+    const surface = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+    expect(surface.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)]")
+  })
+
   test("draws the newest page's person, tool, mail, agent and note rows in order, with the Tendies it started above the composer", async () => {
     const { client } = talking({}, REED, fixture(), ROWS)
     const log = await body().findByRole("log", { name: "Transcript with Thistle" })
