@@ -9,6 +9,7 @@ export type FakeScroll = Scroll & {
   readonly watched: () => number
   at: Anchor | null
   close: boolean
+  top: number
   shown: readonly number[]
   wide: number
   room: number | null
@@ -22,6 +23,7 @@ export const fakeScroll = (): FakeScroll => {
     bottomed: [],
     at: null,
     close: true,
+    top: 0,
     shown: [],
     wide: 640,
     room: null,
@@ -33,6 +35,7 @@ export const fakeScroll = (): FakeScroll => {
     },
     seen: () => fake.shown,
     near: () => fake.close,
+    position: () => fake.top,
     bottom: (log) => {
       fake.bottoms.count += 1
       fake.bottomed.push(log)

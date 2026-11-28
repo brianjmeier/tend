@@ -9,6 +9,7 @@ export type Scroll = {
   readonly hold: (log: HTMLElement, anchor: Anchor) => boolean
   readonly seen: (log: HTMLElement) => readonly number[]
   readonly near: (log: HTMLElement, within: number) => boolean
+  readonly position: (log: HTMLElement) => number
   readonly bottom: (log: HTMLElement) => void
   readonly resized: (log: HTMLElement, changed: () => void) => () => void
   readonly size: (element: HTMLElement) => Size

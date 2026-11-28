@@ -33,6 +33,7 @@ export const browserScroll: Scroll = {
       .map(rowOf)
   },
   near: (log, within) => log.scrollTop + log.clientHeight >= log.scrollHeight - within,
+  position: (log) => log.scrollTop,
   bottom: (log) => {
     log.scrollTop = log.scrollHeight
   },
