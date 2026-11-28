@@ -67,7 +67,10 @@ import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretS
 import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
-import { linesIn } from "./plugins/index"
+import { gitReach } from "./git-reach"
+import { gitFetch } from "./plugins/git"
+import { linesIn, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type YourPlace } from "./plugins/index"
+import { pluginsToolkit } from "./plugins/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
 import { homeRunsWords, openTendies } from "./tendies/index"
@@ -260,9 +263,21 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
   const named = (): readonly string[] => ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))
   const codeAsked = async (): Promise<readonly string[]> => [code, ...(here.kind === "linked" ? handedFolders(await handedAt(world.files, here.own)) : named())]
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying)], loading.signal)
-  if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const hashing = { files: world.files, digest: world.crypto.digest }
+  const pluginPlace = async (): Promise<YourPlace> => {
+    if (here.kind === "linked") return { kind: "refused", why: PLUGINS_WHERE_YOU_SIT }
+    const [folder] = named()
+    return folder === undefined ? { kind: "refused", why: NO_FOLDER_FOR_PLUGINS } : { kind: "named", folder }
+  }
+  const pluginIdsHeld = (): readonly HeldId[] => {
+    const yours = loaded.kind === "loaded" ? loaded.code.state().folders.filter((line) => line.folder.kind === "yours") : []
+    const toolkits = yours.flatMap((line) => line.toolkits)
+    const roles = yours.flatMap((line) => line.holds.roles)
+    return [...registry().toolkits().map((toolkit): HeldId => ({ kind: "toolkit", id: toolkit.id, name: toolkit.name, yours: toolkits.includes(toolkit.id) })), ...registry().roles().map((role): HeldId => ({ kind: "role", id: role.id, name: role.name, yours: roles.includes(role.id) }))]
+  }
+  const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env)), place: pluginPlace, held: pluginIdsHeld })
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins)], loading.signal)
+  if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : linesIn(hashing, folders[0]))
   const yoursHere = async (): Promise<YourFolder> => {
     if (here.kind !== "linked") return yoursOf(await codeAsked(), loaded.code.state(), "here", await pluginsIn(named()))
@@ -787,6 +802,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("phone.rekey", "app", () => phoneHere.rekey()),
       procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
       procedure("code.yours", "app", yoursHere),
+      procedure("plugins.look", "app", (input, _as, signal) => plugins.look(input, signal)),
+      procedure("plugins.press", "app", (input, _as, signal) => plugins.press(input, signal)),
       reading("folders.list", "app", async (input) => {
         const known = () => knownFoldersOf({ machine, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)

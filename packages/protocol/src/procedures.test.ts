@@ -317,6 +317,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "mcpProxy.signIn.complete": machine("mac"),
   "mcpProxy.signOut": machine("mac"),
   "code.yours": machine("mac"),
+  "plugins.look": DAEMON,
+  "plugins.press": DAEMON,
   "phone.state": machine("mac"),
   "phone.pair": machine("mac"),
   "phone.devices": machine("mac"),

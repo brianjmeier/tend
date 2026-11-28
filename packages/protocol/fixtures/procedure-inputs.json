@@ -491,6 +491,8 @@
   "code.yours": {
     "machine": "mac"
   },
+  "plugins.look": { "kind": "install", "wanted": { "kind": "git", "address": "https://example.com/someone/garden-tools.git", "folder": "." } },
+  "plugins.press": { "kind": "install", "source": { "kind": "folder", "path": "/Users/someone/lamps" }, "sha256": "abababababababababababababababababababababababababababababababab" },
   "phone.state": {
     "machine": "mac"
   },

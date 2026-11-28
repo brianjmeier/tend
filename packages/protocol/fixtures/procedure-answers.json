@@ -1172,8 +1172,13 @@
     ],
     "toolkits": [
       "Lamp"
+    ],
+    "plugins": [
+      { "name": "Reviewers", "version": "0.1.0", "from": "https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789", "state": "as-placed" }
     ]
   },
+  "plugins.look": { "kind": "done", "done": { "sheet": { "kind": "install", "name": "Lamps", "version": "1.0.0", "from": "the folder /Users/someone/lamps", "files": ["toolkits/lamp.ts"], "toolkits": ["lamp"], "roles": [], "press": { "kind": "install", "source": { "kind": "folder", "path": "/Users/someone/lamps" }, "sha256": "abababababababababababababababababababababababababababababababab" } } } },
+  "plugins.press": { "kind": "done", "done": { "installed": { "name": "Lamps", "version": "1.0.0", "files": ["toolkits/lamp.ts"] } } },
   "phone.state": {
     "on": true,
     "relay": "https://relay.example",

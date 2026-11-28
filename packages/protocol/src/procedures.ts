@@ -17,6 +17,7 @@ import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingChoice,
 import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
+import { pluginAsking, pluginPressing } from "./plugins"
 import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
@@ -324,6 +325,8 @@ export const PROCEDURES = {
   "mcpProxy.signIn.complete": procedure(mcpProxyLanding, answer, itsMachine, unkept),
   "mcpProxy.signOut": procedure(mcpProxyServerOn, answer, itsMachine, unkept),
   "code.yours": procedure(yourFolderOn, yourFolder, itsMachine, unkept),
+  "plugins.look": procedure(pluginAsking, answer, daemon, unkept),
+  "plugins.press": procedure(pluginPressing, answer, daemon, unkept),
   "phone.state": procedure(phoneOn, phoneShown, itsMachine, unkept),
   "phone.pair": procedure(phoneOn, pairing, itsMachine, unkept),
   "phone.devices": procedure(phoneOn, list(phoneDevice), itsMachine, unkept),

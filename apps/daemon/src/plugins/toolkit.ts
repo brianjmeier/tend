@@ -1,4 +1,5 @@
-import { refused } from "../../../../packages/tend/src/answers"
+import { decodeWith, pluginAsking, pluginPressing, sheetWords, wantedOf, type Answer, type Json, type PluginSheet, type View } from "../../../../packages/protocol/src/index"
+import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import type { Plugins } from "./index"
 
@@ -6,5 +7,77 @@ export const ONLY_YOUR_PRESS = "only the person installs, updates or removes a p
 
 export const PROPOSED = "The person sees the plugin on your board, with what it places and a press. Nothing is written until they press it."
 
-export const pluginsToolkit = (_plugins: Plugins): Toolkit =>
-  defineToolkit({ id: "plugins", name: "Plugins", settings: [], secrets: [], tools: { look: { says: "Not yet.", input: {}, onlyReads: true, call: async () => refused("invalid", "not yet") } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
+const PRESSING_UNREAD = "pressing is the press a look answered, written out as JSON, as plugins.propose puts it on the board"
+
+const WHAT = { type: "string", enum: ["install"], description: "What is to be done: install a plugin." } as const
+
+const PLUGIN = { type: "string", description: "For install, a git address, or the whole path of a folder on this machine, starting with /." } as const
+
+const lookAt = (plugins: Plugins, what: "install", plugin: string, signal: AbortSignal): Promise<Answer> => {
+  const asked = decodeWith(pluginAsking, { kind: what, wanted: wantedOf(plugin) })
+  return asked.kind === "refused" ? Promise.resolve(refused("invalid", asked.why)) : plugins.look(asked.value, signal)
+}
+
+const parsed = (text: string): Json | undefined => {
+  try {
+    return JSON.parse(text) as Json
+  } catch {
+    return undefined
+  }
+}
+
+export const sheetCard = (sheet: PluginSheet): View => {
+  const words = sheetWords(sheet)
+  return {
+    kind: "card",
+    items: [
+      { kind: "heading", text: words.title, level: 3 },
+      { kind: "prose", markdown: [...words.said, words.listed, words.files.map((file) => `- ${file}`).join("\n")].join("\n\n") },
+      { kind: "press", label: words.press, tool: "plugins.press", input: { pressing: JSON.stringify(sheet.press) }, open: [], glyph: "play" },
+    ],
+  }
+}
+
+export const pluginsToolkit = (plugins: Plugins): Toolkit =>
+  defineToolkit({
+    id: "plugins",
+    name: "Plugins",
+    settings: [],
+    secrets: [],
+    tools: {
+      look: {
+        says: "Looks at a plugin before it is installed, writing nothing: its name and version, where it came from (a git address is read at its newest commit), every file it would place in the person's folder and the ids it brings. A plugin that would clash with what the folder holds, or write outside it, is refused in words.",
+        input: { what: WHAT, plugin: PLUGIN },
+        onlyReads: true,
+        call: (tend, input) => lookAt(plugins, input.what, input.plugin, tend.signal),
+      },
+      propose: {
+        says: "Puts a plugin up in a region of your board, as plugins.look answers it, with a press only the person can press. Nothing is written until they press it.",
+        input: { region: "string", what: WHAT, plugin: PLUGIN },
+        onlyReads: false,
+        call: async (tend, input) => {
+          const looked = await lookAt(plugins, input.what, input.plugin, tend.signal)
+          if (looked.kind !== "done") return looked
+          const drawn = await tend.draw(input.region, sheetCard(looked.done["sheet"] as unknown as PluginSheet))
+          return drawn.kind === "done" ? done("proposed", PROPOSED) : drawn
+        },
+      },
+      press: {
+        says: "The person's press on a plugin put up with plugins.propose: places what it showed. An agent proposes; only the person presses.",
+        input: { pressing: { type: "string", description: "The press a look answered, written out as JSON." } },
+        onlyReads: false,
+        call: async (tend, input) => {
+          if (tend.caller.kind !== "person") return refused("denied", ONLY_YOUR_PRESS)
+          const read = decodeWith(pluginPressing, parsed(input.pressing))
+          return read.kind === "refused" ? refused("invalid", PRESSING_UNREAD) : plugins.press(read.value, tend.signal)
+        },
+      },
+    },
+    listens: [],
+    publishes: {},
+    base: false,
+    supervises: null,
+    parts: {},
+    components: {},
+    ended: async () => {},
+  })
