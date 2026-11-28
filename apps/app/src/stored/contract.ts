@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import type { Stored, StoredRead } from "./stored"
 
-export type Windows = { readonly one: Stored; readonly other: Stored }
+export type Windows = { readonly one: Stored; readonly other: Stored; readonly cut: () => Promise<void>; readonly mend: () => Promise<void> }
 
 const SEEN = { cards: ["the first card", "the second card"] }
 
@@ -62,5 +62,48 @@ export const storedContract = (name: string, open: () => Promise<Windows>): void
     const kept = await still.until(2)
     keep()
     expect([stopped.heard(), kept]).toEqual([[{ kind: "read", value: null }], [{ kind: "read", value: null }, { kind: "read", value: "yes" }]])
+  })
+
+  test(`${name}: a follow hears a change made while its line was cut, once the line is back`, async () => {
+    const { one, other, cut, mend } = await open()
+    await one.write("cut", "before")
+    const followed = hearing()
+    const stop = other.follow("cut", followed.hear)
+    await followed.until(1)
+    await cut()
+    await one.write("cut", "meanwhile")
+    await mend()
+    const heard = await followed.until(2)
+    stop()
+    expect(heard).toEqual([{ kind: "read", value: "before" }, { kind: "read", value: "meanwhile" }])
+  })
+
+  test(`${name}: following a second fact while the first is followed hears the second's next change at once`, async () => {
+    const { one, other } = await open()
+    const first = hearing()
+    const second = hearing()
+    const stopFirst = other.follow("first", first.hear)
+    await first.until(1)
+    const stopSecond = other.follow("second", second.hear)
+    await second.until(1)
+    await one.write("second", "now")
+    const heard = await second.until(2)
+    stopFirst()
+    stopSecond()
+    expect([first.heard(), heard]).toEqual([[{ kind: "read", value: null }], [{ kind: "read", value: null }, { kind: "read", value: "now" }]])
+  })
+
+  test(`${name}: after the only follow of a fact stops, nothing more is heard of it`, async () => {
+    const { one, other } = await open()
+    const stopped = hearing()
+    const stop = other.follow("gone", stopped.hear)
+    await stopped.until(1)
+    stop()
+    await one.write("gone", "after")
+    const later = hearing()
+    const stopLater = other.follow("gone", later.hear)
+    const heard = await later.until(1)
+    stopLater()
+    expect([stopped.heard(), heard]).toEqual([[{ kind: "read", value: null }], [{ kind: "read", value: "after" }]])
   })
 }

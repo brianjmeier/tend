@@ -9,10 +9,13 @@ import { lines } from "../../packages/programs/src/lines"
 import { installUnder } from "../../packages/world/src/install"
 import { CODE, DAEMON_ENV, MAIN, ORIGIN } from "./daemon"
 
-type Running = { readonly origin: string; stop(): Promise<void> }
+type Line = { readonly origin: string; cut(): Promise<void>; mend(): void; stop(): Promise<void> }
+
+type Running = { readonly socket: string; readonly credential: string; stop(): Promise<void> }
 
 let root = ""
 let running: Running | null = null
+const opened: Line[] = []
 
 const started = async (under: string): Promise<Running> => {
   const socket = installUnder(under).socket
@@ -20,27 +23,43 @@ const started = async (under: string): Promise<Running> => {
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
   const credential = await readFile(`${under}/credentials/app`, "utf8")
-  const proxy = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    idleTimeout: 0,
-    fetch: async (request) => {
-      const path = new URL(request.url).pathname
-      const body = request.method === "POST" ? await request.text() : null
-      return fetch(`${ORIGIN}${path}`, { unix: socket, method: request.method, headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" }, body, signal: request.signal })
-    },
-  })
   return {
-    origin: `http://127.0.0.1:${proxy.port}`,
+    socket,
+    credential,
     stop: async () => {
-      await proxy.stop(true)
       daemon.kill("SIGTERM")
       await daemon.exited
     },
   }
 }
 
-const opened = () => storedOver(realClient(running!.origin).call)
+const lineTo = ({ socket, credential }: Running): Line => {
+  const served = (port: number) =>
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port,
+      idleTimeout: 0,
+      fetch: async (request) => {
+        const path = new URL(request.url).pathname
+        const body = request.method === "POST" ? await request.text() : null
+        return fetch(`${ORIGIN}${path}`, { unix: socket, method: request.method, headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" }, body, signal: request.signal })
+      },
+    })
+  let server = served(0)
+  const port = server.port!
+  const line: Line = {
+    origin: `http://127.0.0.1:${port}`,
+    cut: () => server.stop(true),
+    mend: () => {
+      server = served(port)
+    },
+    stop: () => server.stop(true),
+  }
+  opened.push(line)
+  return line
+}
+
+const windowOn = (line: Line) => storedOver(realClient(line.origin).call)
 
 beforeAll(async () => {
   root = await mkdtemp(`${tmpdir()}/tend-stored-`)
@@ -48,15 +67,19 @@ beforeAll(async () => {
 }, 60_000)
 
 afterAll(async () => {
+  await Promise.all(opened.map((line) => line.stop()))
   await running?.stop()
   await rm(root, { recursive: true, force: true })
 })
 
 describe("the person's stored facts, from two windows on one daemon", () => {
-  storedContract("two windows on a real daemon", async () => ({ one: opened(), other: opened() }))
+  storedContract("two windows on a real daemon", async () => {
+    const line = lineTo(running!)
+    return { one: windowOn(lineTo(running!)), other: windowOn(line), cut: () => line.cut(), mend: async () => line.mend() }
+  })
 
   test("a fact over the bound is refused in words the window can show, and nothing is stored", async () => {
-    const one = opened()
+    const one = windowOn(lineTo(running!))
     const refusal = await one.write("large", "x".repeat(16 * 1024))
     expect([refusal, await one.read("large")]).toEqual(["A stored fact holds at most 16384 bytes, and this one is 16386 bytes: store less under one name.", { kind: "read", value: null }])
   })
