@@ -55,8 +55,8 @@ const installed = async () => {
     fetch: async () => ({ kind: "refused", why: "no network here" }),
     place: async () => ({ kind: "named", folder: "/mine" }),
     held: () => [],
-    carriers: (toolkits) => {
-      asked.push(toolkits)
+    carriers: (line) => {
+      asked.push(line.toolkits)
       return CARRIED
     },
   })

@@ -53,7 +53,7 @@ export type HeldId = { readonly kind: "toolkit" | "role"; readonly id: string; r
 
 export type YourPlace = { readonly kind: "named"; readonly folder: string } | { readonly kind: "refused"; readonly why: string }
 
-export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[]; readonly carriers: (toolkits: readonly string[]) => readonly string[] }
+export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[]; readonly carriers: (line: LockLine) => readonly string[] }
 
 export type Plugins = {
   look(asking: PluginAsking, signal: AbortSignal): Promise<Answer>
@@ -328,7 +328,7 @@ const removeLook = (ports: PluginPorts, name: string): Promise<Answer> =>
   answered(async () => {
     const folder = await yoursOf(ports)
     const line = lineNamed(await lockOf(ports, folder), name)
-    const sheet: PluginSheet = { kind: "remove", name: line.name, version: line.version, files: line.files, carried: ports.carriers(line.toolkits), changed: !(await asPlaced(ports, folder, line)), press: { kind: "remove", name: line.name, sha256: line.sha256 } }
+    const sheet: PluginSheet = { kind: "remove", name: line.name, version: line.version, files: line.files, carried: ports.carriers(line), changed: !(await asPlaced(ports, folder, line)), press: { kind: "remove", name: line.name, sha256: line.sha256 } }
     return done("sheet", sheet as unknown as Json)
   })
 

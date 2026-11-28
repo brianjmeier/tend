@@ -95,4 +95,9 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
       pressed: "Installed Lamps 1.0.0 in your folder.",
     })
   })
+
+  test("a Remove sheet with no carrier says that no role carries its toolkits and no Tendy runs on its roles", () => {
+    const sheet: PluginSheet = { kind: "remove", name: "Lamps", version: "1.0.0", files: ["toolkits/lamp.ts"], carried: [], changed: false, press: { kind: "remove", name: "Lamps", sha256: "ab".repeat(32) } }
+    expect(sheetWords(sheet).said).toEqual(["No role carries its toolkits, and no Tendy runs on its roles."])
+  })
 })
