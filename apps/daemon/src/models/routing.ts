@@ -195,7 +195,7 @@ type Placed = { readonly card: WalkAccount; readonly route: Route }
 export const orderOf = (walk: Walk, wanted: Wanted | null): readonly Route[] => {
   const runs = runner(walk)
   const want = wantOf(walk.models, wanted)
-  return walkedFrom(walk.accounts.start, walk.accounts.lines).flatMap((id) => {
+  return inMapOrder(walk.accounts).flatMap((id) => {
     const card = walk.accounts.cards.find((one) => one.id === id)
     const route = card === undefined ? null : runs(card, want)
     return route === null ? [] : [route]

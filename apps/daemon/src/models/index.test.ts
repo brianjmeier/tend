@@ -40,7 +40,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials })
+    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials , words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
   let current = make()
   return {
     fake,
@@ -91,7 +91,7 @@ describe("spawn resolution", () => {
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The Accounts map main starts the role builder on claude-code, and the program claude-code is turned off: turn it on under Programs in the garden's settings.")
   })
 
-  test("a rung on another machine's program is passed over, neither used nor an error; when every rung is, the start is refused naming the first", async () => {
+  test("a rung on another machine's program is passed over, neither used nor an error; when every rung is, the start is refused saying no account of the map runs on this machine", async () => {
     const setup = standard()
     const elsewhere: Usable = { kind: "elsewhere", why: "the program claude-code is listed for the machine devbox, not for local, where this Tendy runs" }
     setup.refusing.set(CLAUDE, elsewhere)
@@ -99,7 +99,7 @@ describe("spawn resolution", () => {
     expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(second)
     setup.ladders = [ladder("main", [first], [BUILDER])]
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
-    expect(spawn.kind === "refused" && spawn.refusal.why).toBe(`The Accounts map main starts the role builder on claude-code, and ${elsewhere.why}.`)
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The Accounts map main has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.")
   })
 
   test("a start passes over a rung whose program cannot run the role, and is refused naming the ladder and why when no rung can; a picked route on such a program is refused", async () => {
@@ -132,6 +132,7 @@ describe("spawn resolution", () => {
       toolsRefusal: () => null,
       fenceOf: () => ANYTHING,
       credentials: () => setupOf(home("one"), tag("two")),
+      words: { here: () => "birchwood", role: (role) => `the role ${role}` },
     })
     expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER, null)), routeOf(choices.resolveSpawn(other, BUILDER, null)), asked]).toEqual([first, second, [GARDEN, other]])
   })

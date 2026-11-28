@@ -1,4 +1,4 @@
-import { type YourFolder, ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
+import { type YourFolder, ABOUT_NOTHING, machineWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
@@ -317,7 +317,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const chosen = chosenEntry(programsIn(garden), machine, program)
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry)) : null
   }
-  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, ...modelSettings })
+  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, words: { here: () => machineWordsOf(roster.homeOn(), machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`) }, ...modelSettings })
   const listedHere = (): readonly ProgramEntry[] => {
     const all = showing.roster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
     return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)

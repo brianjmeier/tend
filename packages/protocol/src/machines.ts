@@ -93,3 +93,7 @@ export const programFound = union<ProgramFound>({ found: { adapter: text, called
 export type ProgramsOf = { readonly machine: string }
 
 export const programsOf = struct<ProgramsOf>({ machine: text })
+
+export const HOME_MACHINE_WORDS = "Home's machine"
+
+export const machineWordsOf = (homeOn: string | null, machine: string): string => (machine === homeOn ? HOME_MACHINE_WORDS : machine)

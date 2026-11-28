@@ -1,12 +1,12 @@
-import type { At, MachineEntry } from "../../protocol/src/index"
+import { HOME_MACHINE_WORDS, machineWordsOf, type At, type MachineEntry } from "../../protocol/src/index"
 import { homeOf, type Choice, type Data } from "./index"
 import { ageOf } from "./age"
 
-export const HOME_MACHINE_WORDS = "Home's machine"
+export { HOME_MACHINE_WORDS }
 
 const rootMachine = (data: Data): string | null => homeOf(data)?.machine ?? null
 
-export const machineWords = (data: Data, machine: string): string => (machine === rootMachine(data) ? HOME_MACHINE_WORDS : machine)
+export const machineWords = (data: Data, machine: string): string => machineWordsOf(rootMachine(data), machine)
 
 type NotConnected = Extract<MachineEntry, { readonly kind: "notConnected" }>
 
