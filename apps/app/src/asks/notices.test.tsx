@@ -157,6 +157,26 @@ test("a question whose options changed notifies again, once; one that changed on
   expect(world.notes.map((note) => note.title)).toEqual(["Fixer", "Fixer"])
 })
 
+test("a question past its time posts one notification saying so, whether or not the first was seen, and never again", async () => {
+  const world = worldOf()
+  world.focused = false
+  const { frame } = mount(world, [ask("ask-1", FIXER)], [FIXER])
+  const overdue = ask("ask-1", FIXER, { overdue: true })
+  await frame([overdue])
+  await frame([overdue])
+  await comeBack(world)
+  await frame([overdue])
+  expect(world.notes).toEqual([{ title: "Fixer", body: "Past its time, still waiting: Which branch?" }])
+})
+
+test("a question already past its time when the app starts posts nothing", async () => {
+  const world = worldOf()
+  world.focused = false
+  const { frame } = mount(world, [ask("ask-1", FIXER, { overdue: true })])
+  await frame([ask("ask-1", FIXER, { overdue: true })])
+  expect(world.notes).toEqual([])
+})
+
 test("a new question from the Tendy in view raises nothing", async () => {
   const world = worldOf()
   world.focused = false
