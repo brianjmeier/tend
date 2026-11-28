@@ -3,11 +3,9 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { hexOf, nameOf, thrownWords, type Files } from "../../../../packages/world/src/index"
 
-export type Hashing = { readonly files: Pick<Files, "read" | "kind">; readonly digest: (bytes: Uint8Array) => Promise<Uint8Array> }
+export type Hashing = { readonly files: Pick<Files, "read" | "kind" | "stamp">; readonly digest: (bytes: Uint8Array) => Promise<Uint8Array> }
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
-
-const bytesAt = async (files: Hashing["files"], path: string): Promise<Uint8Array | null> => ((await files.kind(path)).kind === "file" ? files.read(path) : null)
 
 type FileHex = { readonly file: string; readonly hex: string }
 
@@ -16,12 +14,6 @@ const joinedSha256 = async (hashing: Hashing, each: readonly FileHex[]): Promise
 
 export const sha256Of = async (hashing: Hashing, placed: readonly { readonly file: string; readonly bytes: Uint8Array }[]): Promise<string> =>
   joinedSha256(hashing, await Promise.all(placed.map(async (one) => ({ file: one.file, hex: hexOf(await hashing.digest(one.bytes)) }))))
-
-export const placedSha256 = async (hashing: Hashing, folder: string, files: readonly string[]): Promise<string | null> => {
-  const read = await Promise.all(files.map(async (file) => ({ file, bytes: await bytesAt(hashing.files, `${folder}/${file}`).catch(() => null) })))
-  if (read.some((one) => one.bytes === null)) return null
-  return sha256Of(hashing, read.flatMap((one) => (one.bytes === null ? [] : [{ file: one.file, bytes: one.bytes }])))
-}
 
 const SHORT_COMMIT = 10
 
@@ -41,9 +33,7 @@ export const lockIn = async (files: Hashing["files"], folder: string): Promise<r
   return read.kind === "refused" ? read.why : read.value.plugins
 }
 
-type Stamped = Hashing & { readonly files: Pick<Files, "read" | "kind" | "stamp"> }
-
-const keptHex = async (hashing: Stamped, kept: Map<string, { readonly stamp: string; readonly hex: string }>, path: string): Promise<string | null> => {
+const keptHex = async (hashing: Hashing, kept: Map<string, { readonly stamp: string; readonly hex: string }>, path: string): Promise<string | null> => {
   const stamp = (await hashing.files.kind(path)).kind === "file" ? await hashing.files.stamp(path) : null
   if (stamp === null) return null
   const was = kept.get(path)
@@ -53,13 +43,15 @@ const keptHex = async (hashing: Stamped, kept: Map<string, { readonly stamp: str
   return hex
 }
 
-const keptSha256 = async (hashing: Stamped, kept: Map<string, { readonly stamp: string; readonly hex: string }>, folder: string, files: readonly string[]): Promise<string | null> => {
+const keptSha256 = async (hashing: Hashing, kept: Map<string, { readonly stamp: string; readonly hex: string }>, folder: string, files: readonly string[]): Promise<string | null> => {
   const each = await Promise.all(files.map(async (file) => ({ file, hex: await keptHex(hashing, kept, `${folder}/${file}`).catch(() => null) })))
   if (each.some((one) => one.hex === null)) return null
   return joinedSha256(hashing, each.flatMap((one) => (one.hex === null ? [] : [{ file: one.file, hex: one.hex }])))
 }
 
-export const linesKept = (hashing: Stamped): ((folder: string) => Promise<readonly PluginLine[]>) => {
+export const placedSha256 = (hashing: Hashing, folder: string, files: readonly string[]): Promise<string | null> => keptSha256(hashing, new Map(), folder, files)
+
+export const linesKept = (hashing: Hashing): ((folder: string) => Promise<readonly PluginLine[]>) => {
   const kept = new Map<string, { readonly stamp: string; readonly hex: string }>()
   return async (folder) => {
     const lines = await lockIn(hashing.files, folder).catch(() => [])
