@@ -45,7 +45,6 @@ const panel = (): HTMLElement => page().getByRole("tabpanel", { name: "Settings"
 const shownTab = (): string => panel().querySelector('[role="tablist"][aria-label="Settings"] [role="tab"][aria-selected="true"]')!.textContent!
 const tabNames = (): readonly string[] => within(within(panel()).getByRole("tablist", { name: "Settings" })).getAllByRole("tab").map((tab) => tab.textContent!)
 const picked = (): string => panel().querySelector('[data-garden-picker] button[aria-label="Garden"]')!.textContent!
-const selected = (): string => document.querySelector("[data-pane-focused]")?.getAttribute("aria-label") ?? document.querySelector('[role="tab"][aria-selected="true"]:not([role="tablist"][aria-label="Settings"] *)')!.textContent!.trim()
 const row = (id: string): HTMLElement => panel().querySelector<HTMLElement>(`[data-setting="${id}"]`)!
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 const go = (tab: string): Promise<void> => press(within(panel()).getByRole("tab", { name: tab }))
