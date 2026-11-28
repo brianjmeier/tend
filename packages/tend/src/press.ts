@@ -122,7 +122,7 @@ export const regionRefusal = (name: string, board: GardenBoard, region: RegionId
   const open = fillable(board)
   if (open.includes(region)) return null
   if (proposedFillable(board, region)) return `"${region}" is a change to ${name}'s board that waits on the person, so it cannot be filled yet: it can once the person presses "Lock layout" on the board`
-  if (open.length === 0) return `${name}'s board leaves no region to ${name} to fill, so "${region}" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`
+  if (open.length === 0) return `${name}'s board has no region for ${name} to fill, so "${region}" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses "Lock layout" on the board`
   return `${name}'s board has no region "${region}" left to ${name} to fill: ${name} can fill ${open.join(", ")}`
 }
 
