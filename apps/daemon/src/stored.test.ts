@@ -100,14 +100,60 @@ describe("the daemon stores small facts for the person under a name", () => {
     expect([stored, removed]).toEqual([{ kind: "done", done: { stored: "seen" } }, { kind: "done", done: { removed: "seen" } }])
   })
 
-  test("a connection following a fact hears another connection's write without asking again", async () => {
+  test("a follower hears another connection's write without asking again, and what it has not heard yet at once", async () => {
     const daemon = await openedOn(await scratch())
-    const following = rpc(daemon, "stored.next", { key: "folded", held: null })
+    const following = rpc(daemon, "stored.next", { follower: "window one", held: [{ key: "folded", heard: { kind: "heard", value: null } }] })
     await rpc(daemon, "stored.write", { key: "folded", value: true })
     const heard = await following
-    const already = await rpc(daemon, "stored.next", { key: "folded", held: null })
+    const already = await rpc(daemon, "stored.next", { follower: "window one", held: [{ key: "seen", heard: { kind: "heard", value: null } }, { key: "folded", heard: { kind: "nothing" } }] })
     await daemon.stop()
-    expect([heard, already]).toEqual([{ value: true }, { value: true }])
+    expect([heard, already]).toEqual([{ kind: "changed", key: "folded", value: true }, { kind: "changed", key: "folded", value: true }])
+  })
+
+  test("a newer wait from the same follower ends its older one at once, and another follower's wait stays open", async () => {
+    const daemon = await openedOn(await scratch())
+    const older = rpc(daemon, "stored.next", { follower: "window one", held: [{ key: "folded", heard: { kind: "heard", value: null } }] })
+    const other = rpc(daemon, "stored.next", { follower: "window two", held: [{ key: "folded", heard: { kind: "heard", value: null } }] })
+    const newer = rpc(daemon, "stored.next", { follower: "window one", held: [{ key: "folded", heard: { kind: "heard", value: null } }, { key: "seen", heard: { kind: "heard", value: null } }] })
+    const replaced = await older
+    await rpc(daemon, "stored.write", { key: "seen", value: SEEN })
+    await rpc(daemon, "stored.write", { key: "folded", value: true })
+    const answered = await Promise.all([newer, other])
+    const freed = await rpc(daemon, "stored.next", { follower: "window one", held: [] })
+    await daemon.stop()
+    expect([replaced, ...answered, freed]).toEqual([{ kind: "replaced" }, { kind: "changed", key: "seen", value: SEEN }, { kind: "changed", key: "folded", value: true }, { kind: "unchanged" }])
+  })
+
+  test("a wait cut by the daemon starting again, asked again, answers with what is kept", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    await rpc(first, "stored.write", { key: "folded", value: false })
+    const cut = rpc(first, "stored.next", { follower: "window one", held: [{ key: "folded", heard: { kind: "heard", value: false } }] }).catch(() => null)
+    await first.stop()
+    const again = await openedOn(under)
+    await rpc(again, "stored.write", { key: "folded", value: true })
+    const asked = await rpc(again, "stored.next", { follower: "window one", held: [{ key: "folded", heard: { kind: "heard", value: false } }] })
+    await cut
+    await again.stop()
+    expect(asked).toEqual({ kind: "changed", key: "folded", value: true })
+  })
+
+  test("a wait past its bounds is refused with the reason", async () => {
+    const daemon = await openedOn(await scratch())
+    const many = Array.from({ length: 65 }, (_, one) => ({ key: `fact ${one}`, heard: { kind: "nothing" } }))
+    const tried = await Promise.all([
+      sent(daemon, "stored.next", daemon.app, { follower: "", held: [] }),
+      sent(daemon, "stored.next", daemon.app, { follower: "w".repeat(201), held: [] }),
+      sent(daemon, "stored.next", daemon.app, { follower: "window one", held: many }),
+      sent(daemon, "stored.next", daemon.app, { follower: "window one", held: [{ key: "", heard: { kind: "nothing" } }] }),
+    ])
+    await daemon.stop()
+    expect(tried.map((one) => (one.body as { readonly error: { readonly why: string } }).error.why)).toEqual([
+      "A follower needs a name, and this one has none.",
+      "A follower's name is at most 200 bytes, and this one is 201 bytes.",
+      "One wait follows at most 64 facts, and this one follows 65.",
+      "A stored fact needs a name, and this one has none.",
+    ])
   })
 
   test("a fact over the bound is refused with the reason, and nothing is stored", async () => {
@@ -149,7 +195,7 @@ describe("the daemon stores small facts for the person under a name", () => {
   test("a Tendy, by the credential its run was given, reaches none of it", async () => {
     const daemon = await openedOn(await scratch())
     const token = await tendyToken(daemon)
-    const tried = await Promise.all(["stored.read", "stored.write", "stored.next"].map((procedure) => sent(daemon, procedure, token, { key: "seen", value: true, held: null })))
+    const tried = await Promise.all(["stored.read", "stored.write", "stored.next"].map((procedure) => sent(daemon, procedure, token, procedure === "stored.next" ? { follower: "window one", held: [] } : { key: "seen", value: true })))
     await daemon.stop()
     expect(tried.map((one) => one.status)).toEqual([401, 401, 401])
     expect(tried.map((one) => (one.body as { readonly error: { readonly why: string } }).error.why)).toEqual([
