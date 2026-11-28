@@ -1,4 +1,4 @@
-import { at, flag, isRecord, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
+import { at, filledSince, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import type { Hand } from "./answer"
 import { AskId, TendyId } from "./ids"
 
@@ -77,12 +77,7 @@ export type Ask = {
 
 const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
 
-const RAISED_BEFORE_KEYS = { key: null, holdsUp: null, version: 1, changes: [], overdue: false } as const
-
-const raisedBefore = (value: unknown): unknown =>
-  isRecord(value) ? { ...Object.fromEntries(Object.entries(RAISED_BEFORE_KEYS).filter(([name]) => !Object.hasOwn(value, name))), ...value } : value
-
-export const ask: Decoder<Ask> = { decode: (value, where, refuse) => askFields.decode(raisedBefore(value), where, refuse) }
+export const ask: Decoder<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
 
 export type Raising = Pick<Ask, "context" | "questions" | "wait" | "answerBy" | "field"> & { readonly key: string; readonly holdsUp: string }
 

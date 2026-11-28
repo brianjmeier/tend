@@ -1,4 +1,4 @@
-import { type GardenDescription, archivedLine, ask, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, tendyHolds, decodeWith, from, isRecord, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { type GardenDescription, archivedLine, ask, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -95,14 +95,7 @@ const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null
 
 const LISTING_SINCE = { descriptions: [] } as const
 
-const listedBefore =
-  (since: Readonly<Record<string, unknown>>) =>
-  (value: unknown): unknown =>
-    isRecord(value) ? { ...Object.fromEntries(Object.entries(since).filter(([key]) => !Object.hasOwn(value, key))), ...value } : value
-
-const sinceOf = <T>(since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => ({ decode: (value, where, refuse) => decoder.decode(listedBefore(since)(value), where, refuse) })
-
-export const farTendy: Decoder<FarTendy> = sinceOf(LISTED_SINCE, farTendyLine)
+export const farTendy: Decoder<FarTendy> = filledSince(LISTED_SINCE, farTendyLine)
 
 const gardenValue = list(struct<GardenValue>({ id: SettingId, value: json, from, items: nullable(list(listItem)) }))
 
@@ -116,9 +109,9 @@ const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: page
 
 const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), descriptions: list(gardenDescription), relayed: nullable(relayed), listed: listedAt }
 
-export const farListing = sinceOf(LISTING_SINCE, struct<FarListing>(listingFields))
+export const farListing = filledSince(LISTING_SINCE, struct<FarListing>(listingFields))
 
-const keptCodec = sinceOf(LISTING_SINCE, struct<Kept>({ machine: text, ...listingFields }))
+const keptCodec = filledSince(LISTING_SINCE, struct<Kept>({ machine: text, ...listingFields }))
 
 export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({ ...one, turns: entry.turns, result: entry.result })
 

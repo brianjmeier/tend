@@ -148,6 +148,10 @@ export const struct = <T>(fields: Fields<T>): Decoder<T> => {
   return { decode: (value, where, refuse) => decodeFields(fields, expectExactRecord(value, keys, where, refuse), where, refuse) }
 }
 
+export const filledSince = <T>(since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => ({
+  decode: (value, where, refuse) => decoder.decode(isRecord(value) ? { ...Object.fromEntries(Object.entries(since).filter(([key]) => !Object.hasOwn(value, key))), ...value } : value, where, refuse),
+})
+
 export const refined = <T>(decoder: Decoder<T>, check: (value: T) => string | null): Decoder<T> => ({
   decode: (value, where, refuse) => {
     const decoded = decoder.decode(value, where, refuse)

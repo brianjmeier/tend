@@ -4,6 +4,7 @@ import {
   at as atCodec,
   closest,
   decodeWith,
+  filledSince,
   flag,
   hand as handCodec,
   isRecord,
@@ -128,13 +129,11 @@ const stateCodec = union<State>({
   settled: { at: atCodec, why: text, order: whole },
 })
 
-const partFields = struct<Part>({ n: whole, asker: text, ask: askCodec, raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), state: stateCodec })
+const answeredBefore = filledSince({ typed: [] }, stateCodec)
 
-const stateBefore = (state: unknown): unknown => (isRecord(state) && state.kind === "answered" && !Object.hasOwn(state, "typed") ? { ...state, typed: [] } : state)
+const keptState: Decoder<State> = { decode: (value, where, refuse) => (isRecord(value) && value.kind === "answered" ? answeredBefore : stateCodec).decode(value, where, refuse) }
 
-const keptBefore = (value: unknown): unknown => (isRecord(value) ? { raisedBy: "code", ...value, state: stateBefore(value.state) } : value)
-
-const partCodec: Decoder<Part> = { decode: (value, where, refuse) => partFields.decode(keptBefore(value), where, refuse) }
+const partCodec = filledSince({ raisedBy: "code" }, struct<Part>({ n: whole, asker: text, ask: askCodec, raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), state: keptState }))
 
 const PREFIX = "asks/"
 
