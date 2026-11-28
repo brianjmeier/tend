@@ -340,7 +340,7 @@ describe("the conversation region", () => {
     expect(body().queryByText("Not delivered")).toBeNull()
   })
 
-  test("a send Tend never answers is given up after 10 s, tried again on the same ladder under the same id, and ends as Not delivered saying Tend did not answer", async () => {
+  test("a send Tend never answers is given up after 30 s, tried again on the same ladder under the same id, and ends as Not delivered saying Tend did not answer", async () => {
     const says: SayId[] = []
     const { clock } = talkingThrough({}, (call) => (name, input) => {
       if (name !== "tendies.say") return call(name, input)
@@ -349,17 +349,17 @@ describe("the conversation region", () => {
     }, REED, fixture(), [], [], NOWHERE)
     fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
     for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
-      await waitFor(() => expect(clock.pending()).toEqual([10_000]))
-      act(() => clock.advance(10_000))
+      await waitFor(() => expect(clock.pending()).toEqual([30_000]))
+      act(() => clock.advance(30_000))
       await waitFor(() => expect(clock.pending()).toEqual([wait]))
       expect(body().getByText("Trying again…")).toBeDefined()
-      expect(body().getByRole("status", { name: "Sending" }).getAttribute("title")).toBe("Tend did not answer within 10 seconds.")
+      expect(body().getByRole("status", { name: "Sending" }).getAttribute("title")).toBe("Tend did not answer.")
       act(() => clock.advance(wait))
     }
-    await waitFor(() => expect(clock.pending()).toEqual([10_000]))
-    act(() => clock.advance(10_000))
+    await waitFor(() => expect(clock.pending()).toEqual([30_000]))
+    act(() => clock.advance(30_000))
     const failed_ = (await body().findByText("Not delivered")).closest("[data-not-delivered]")!
-    expect(failed_.textContent).toBe("Not deliveredTend did not answer within 10 seconds.RetryDelete")
+    expect(failed_.textContent).toBe("Not deliveredTend did not answer.RetryDelete")
     expect(says).toEqual(Array.from({ length: 6 }, () => ID_1))
     expect(clock.pending()).toEqual([])
   })
@@ -373,8 +373,8 @@ describe("the conversation region", () => {
     }, REED, fixture(), [], [], NOWHERE)
     fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
     act(() => client.reaches(false))
-    await waitFor(() => expect(clock.pending()).toEqual([10_000]))
-    act(() => clock.advance(10_000))
+    await waitFor(() => expect(clock.pending()).toEqual([30_000]))
+    act(() => clock.advance(30_000))
     await waitFor(() => expect(clock.pending()).toEqual([1_000]))
     act(() => client.reaches(true))
     act(() => clock.advance(1_000))
