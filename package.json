@@ -15,7 +15,7 @@
     "rollback:local": "bun run apps/install/src/rollback-main.ts",
     "relay": "bun apps/relay/src/main.ts",
     "test": "bun test ./apps ./packages ./roles ./toolkits ./tests ./tooling",
-    "build:seal": "bun build native/shell/tests/seal/framing.ts --format=iife --target=browser --define process.env.NODE_ENV='\"production\"' --define process.env='{\"NODE_ENV\":\"production\"}' --define import.meta.url='\"https://seal.invalid/\"' --outfile=.cache/seal/framing.js && bun build native/shell/tests/kept/starts.ts --format=iife --target=browser --outfile=.cache/seal/kept.js",
+    "build:seal": "bun run native/shell/tests/seal/build.ts && bun build native/shell/tests/kept/starts.ts --format=iife --target=browser --outfile=.cache/seal/kept.js",
     "test:shell": "bun run build:page && cargo test --manifest-path native/shell/Cargo.toml",
     "test:seal": "bun run build:page && bun run build:seal && bun run tooling/check-built.ts .cache/seal/framing.js && cargo test --manifest-path native/shell/Cargo.toml --test seal --test kept",
     "check:shell": "bun run build:page && cargo clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings",
