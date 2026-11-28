@@ -24,14 +24,14 @@ describe("a plugin's plugin.json", () => {
   test("a malformed one is refused in words saying what is wrong", () => {
     const { writtenFor: _, ...unnumbered } = MANIFEST
     expect([
-      why(pluginManifestOf("{ name: Reviewers")).split(":")[0],
+      why(pluginManifestOf("{ name: Reviewers")),
       why(pluginManifestOf(text(unnumbered))),
       why(pluginManifestOf(text({ ...MANIFEST, writtenFor: 0 }))),
       why(pluginManifestOf(text({ ...MANIFEST, toolkits: [], roles: [] }))),
       why(pluginManifestOf(text({ ...MANIFEST, toolkits: ["reviewers", "reviewers"] }))),
       why(pluginManifestOf(text({ ...MANIFEST, version: "" }))),
     ]).toEqual([
-      "plugin.json is not JSON",
+      'plugin.json is not JSON: write it as one JSON object, as {"name": "Reviewers", "version": "1.0.0", "writtenFor": 1, "toolkits": ["reviewers"], "roles": []}',
       'plugin.json is missing "writtenFor"',
       "plugin.json.writtenFor: must be the version of Tend's toolkit interface the plugin is written for, a whole number from 1",
       "plugin.json holds no toolkit and no role: name the ids it brings under toolkits and roles",
@@ -53,7 +53,7 @@ describe("your folder's plugins.lock", () => {
   test("a malformed one is refused in words saying what is wrong", () => {
     const line = (changed: Readonly<Record<string, unknown>>) => text({ plugins: [{ ...FROM_GIT, ...changed }] })
     expect([
-      why(pluginsLockOf("plugins = []")).split(":")[0],
+      why(pluginsLockOf("plugins = []")),
       why(pluginsLockOf(line({ source: { kind: "archive", path: "/tmp/reviewers.tgz" } }))),
       why(pluginsLockOf(line({ source: { ...FROM_GIT.source, revision: "main" } }))),
       why(pluginsLockOf(line({ source: { ...FROM_GIT.source, folder: "../elsewhere" } }))),
@@ -64,7 +64,7 @@ describe("your folder's plugins.lock", () => {
       why(pluginsLockOf(text({ plugins: [FROM_GIT, { ...FROM_FOLDER, name: "Reviewers", files: ["toolkits/lamp.ts"] }] }))),
       why(pluginsLockOf(text({ plugins: [FROM_GIT, { ...FROM_FOLDER, files: ["roles/pull-reviewer.ts"] }] }))),
     ]).toEqual([
-      "plugins.lock is not JSON",
+      'plugins.lock is not JSON: write it as one JSON object, as {"plugins": []}',
       "plugins.lock.plugins[0].source.kind is unknown",
       "plugins.lock.plugins[0].source.revision: must be a whole commit id, 40 or 64 hexadecimal characters, not a branch or a tag",
       "plugins.lock.plugins[0].source.folder: must be a path inside the repository, as plugins/reviewers, or . for its root",
