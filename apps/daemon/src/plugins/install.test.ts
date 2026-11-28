@@ -119,7 +119,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const before = await everything(files, "/mine")
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before), await servedIn(files)("/mine")]).toEqual([
-      "The code of Lamps does not match its plugin.json: your toolkit reviewers stopped loading beside it, and the listed toolkit torch did not load. Tend took out what it placed, so your folder is as it was.",
+      "Once Lamps was placed, its code did not load as it should beside yours: your toolkit reviewers stopped loading beside it, and the listed toolkit torch did not load. Tend took out what it placed, so your folder is as it was.",
       true,
       { kind: "served", toolkits: ["lamp", "reviewers"], roles: [], refused: [] },
     ] as never)
@@ -134,7 +134,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const before = await everything(files, "/mine")
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)]).toEqual([
-      "The code of Lamps does not match its plugin.json: it defines the toolkit lantern, which is not listed, and the listed toolkit torch did not load. Tend took out what it placed, so your folder is as it was.",
+      "Once Lamps was placed, its code did not load as it should beside yours: it defines the toolkit lantern, which its plugin.json does not list, and the listed toolkit torch did not load. Tend took out what it placed, so your folder is as it was.",
       true,
     ])
   })
@@ -149,7 +149,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const before = await everything(files, "/mine")
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)]).toEqual([
-      "The code of Lamps does not match its plugin.json: Tend refused its toolkits/wick.ts, which does not build: an import is missing. Tend took out what it placed, so your folder is as it was.",
+      "Once Lamps was placed, its code did not load as it should beside yours: Tend refused its toolkits/wick.ts, which does not build: an import is missing. Tend took out what it placed, so your folder is as it was.",
       true,
     ])
   })
