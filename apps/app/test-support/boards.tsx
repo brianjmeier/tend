@@ -87,7 +87,7 @@ const helperName = (id: TendyId): string => {
   return name
 }
 
-export const helperRow = (id: TendyId, under: TendyRowView, state: FaceState): TendyRowView => ({
+const helperRow = (id: TendyId, under: TendyRowView, state: FaceState): TendyRowView => ({
   id,
   name: helperName(id),
   role: SAFETY_REVIEWER.name,
