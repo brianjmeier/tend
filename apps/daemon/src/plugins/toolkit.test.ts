@@ -46,6 +46,16 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
     expect([looked, await placed(files)]).toEqual([await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, new AbortController().signal), []] as never)
   })
 
+  test("plugins.look is not marked as only reading, since it fetches any git address with the person's own credentials", async () => {
+    const { plugins } = await planted()
+    const toolkit = pluginsToolkit(plugins)
+    expect(Object.entries(toolkit.tools).map(([name, tool]) => [name, tool.onlyReads])).toEqual([
+      ["look", false],
+      ["propose", false],
+      ["press", false],
+    ])
+  })
+
   test("a Tendy that presses plugins.press itself is refused, in words that tell it to propose, and nothing is written", async () => {
     const { files, plugins, proposer } = await planted()
     const sheet = sheetIn(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, new AbortController().signal))
