@@ -1,5 +1,5 @@
 ID: FRAME-19
-Status: needs-triage
+Status: in-review
 Type: bug
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: the talk panel in `apps/app/src`; FRAME-17 moves the conversation into the garden's body at wide widths, the panel stays for narrow ones.
 
 ## Comments
+
+2026-11-28: built on brian/night-talk. The composer keeps its whole height and the transcript above takes what is left (the conversation is a grid: transcript minmax(0,1fr), composer auto); the seal bed measures it inside the panel at 600, 720 and 900 px tall windows. The bands: with a 48 px band in place on the scratch daemon the frame shrinks under it and its lower edge stays at the window's foot, so nothing was changed there.

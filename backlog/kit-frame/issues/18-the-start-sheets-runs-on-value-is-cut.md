@@ -1,5 +1,5 @@
 ID: FRAME-18
-Status: needs-triage
+Status: in-review
 Type: bug
 Created: 2026-11-27
 Project: upkeep
@@ -19,3 +19,5 @@ Spec: [The app drawn from the kit](../spec.md)
 ## Comments
 
 2026-11-28: the same cut in the conversation's composer on 0.1.10, where the program reads "claude-code-dev-brian…" in the column beside the board.
+
+2026-11-28: built on brian/night-talk. One drawing, ChosenRoute in the route picker, draws the program, model and effort whole in the Start sheet and in the composer (column and talk panel); the words wrap onto a second line and the press grows with them. The seal bed measures the composer at 320 px on the longest program the fixtures name.

@@ -1,5 +1,5 @@
 ID: FRAME-22
-Status: needs-triage
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: the `Conversation` part FRAME-17 added; `apps/app/src/conversation`.
 
 ## Comments
+
+2026-11-28: built on brian/night-talk. Cause: following came back only from a scroll event within 48 px of the end, a send never brought it back, and every render acted on the last scroll event's verdict, so a person who came back short of the end (60 px on the scratch daemon) had the send and the answer land below the fold. Now a message the person sends brings the conversation to its end, and the transcript reads where the log sits before it follows or holds; one mechanism, column and talk panel alike.
