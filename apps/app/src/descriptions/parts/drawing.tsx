@@ -122,6 +122,21 @@ export function Named({ name, level, children, className }: { readonly name: str
   )
 }
 
+export function PageHead({ title, sub, children }: { readonly title: string; readonly sub: string; readonly children: ReactNode }) {
+  return (
+    <div className="relative flex min-h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
+      <div className="min-w-0">
+        <div data-page-title="" className="text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
+          {title}
+        </div>
+        <div className="text-meta text-muted">{sub}</div>
+      </div>
+      <span className="flex-1" />
+      {children}
+    </div>
+  )
+}
+
 export function Nothing() {
   return <p className="m-0 text-meta text-muted">{NOTHING_HERE}</p>
 }

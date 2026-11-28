@@ -11,7 +11,7 @@ import { MenuButton } from "../../../kit/menu"
 import { EmptyState, FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
-import { drawn } from "../drawing"
+import { drawn, PageHead } from "../drawing"
 import { useArchive, type HeldArchive } from "./use-archive"
 
 const NO_ROWS: readonly ArchivedRowView[] = []
@@ -58,14 +58,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
   }
   return (
     <div className="flex min-h-0 flex-col">
-      <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
-        <div className="min-w-0">
-          <div data-page-title="" className="truncate text-pane-title font-semibold text-ink">
-            {title}
-          </div>
-          <div className="truncate text-meta text-muted">{view === null ? "" : view.sub}</div>
-        </div>
-        <span className="flex-1" />
+      <PageHead title={title} sub={view === null ? "" : view.sub}>
         <label className="flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint">
           <Icon name="search" size={13} />
           <input
@@ -87,7 +80,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
             items={[{ kind: "danger", label: "Clear all", icon: "trash", onSelect: () => setConfirm({ kind: "clear", count: surface.lines.length }) }]}
           />
         ) : null}
-      </div>
+      </PageHead>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {surface.phase === "failed" ? <Banner press={{ label: "Retry", icon: "retry", onPress: archive.read }}>{surface.why}</Banner> : null}
         {surface.phase === "ready" && surface.refusal !== null ? <Banner press={{ label: "Dismiss", icon: "x", onPress: archive.dismiss }}>{surface.refusal}</Banner> : null}

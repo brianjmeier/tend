@@ -7,7 +7,7 @@ import { EmptyState, pressClass } from "../../../kit/primitives"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
 import { useWindowPorts } from "../../window"
-import { drawn } from "../drawing"
+import { drawn, PageHead } from "../drawing"
 import { healthView, NOTHING_WRONG, type HealthBody, type MachineHealth } from "./health"
 import { useHealth } from "./use-health"
 
@@ -86,19 +86,12 @@ function Shown({ title }: { readonly title: string }) {
   const shown = healthView(live.data.machines, reads.links, reads.reports, (machine) => machineWords(live.data, machine), live.now, viewer)
   return (
     <div className="flex min-h-0 flex-col">
-      <div className="relative flex min-h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
-        <div className="min-w-0">
-          <div data-page-title="" className="text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
-            {title}
-          </div>
-          <div className="text-meta text-muted">{shown.length === 1 ? "1 machine" : `${shown.length} machines`}</div>
-        </div>
-        <span className="flex-1" />
+      <PageHead title={title} sub={shown.length === 1 ? "1 machine" : `${shown.length} machines`}>
         <button type="button" className={pressClass("quiet")} onClick={() => setRound((was) => was + 1)}>
           <Icon name="retry" size={14} />
           Read again
         </button>
-      </div>
+      </PageHead>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {shown.length === 0 ? (
           <EmptyState icon="machine">No machine is listed yet.</EmptyState>
