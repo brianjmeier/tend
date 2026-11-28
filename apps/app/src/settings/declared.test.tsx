@@ -146,6 +146,16 @@ describe("a setting is drawn by what its value is", () => {
     await waitFor(() => expect(shown.written).toEqual([{ id: IDLE.id, value: 9_000_000 }]))
   })
 
+  test("the hours and the minutes of a length of time wrap onto two lines where the row is too narrow for both", async () => {
+    const shown = home([IDLE], NO_HOSTS)
+    await opened(shown.client)
+    const row = await shownRow(IDLE.id)
+    const minutes = within(row).getByRole("textbox", { name: `Minutes: ${IDLE.label}` })
+    const holdsBoth = (from: HTMLElement): HTMLElement => (from.contains(minutes) ? from : holdsBoth(from.parentElement!))
+    const both = holdsBoth(within(row).getByRole("textbox", { name: `Hours: ${IDLE.label}` }))
+    expect([both.className.split(" ").includes("flex-wrap"), both.className.split(" ").includes("max-w-full")]).toEqual([true, true])
+  })
+
   test("an ssh host is picked from the hosts of ~/.ssh/config on the machine the person sits at, by name", async () => {
     const shown = home([HOST], answered({ hosts: ["devbox", "studio"], notes: [] }))
     await opened(shown.client)
