@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
-import { saidWordsOf, stateWordsOf } from "../../../../../../packages/view/src/fill"
+import { standingOf, stateWordsOf } from "../../../../../../packages/view/src/fill"
 import { faceOf, type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
 import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
 import { Sprite } from "../../../face/sprite"
@@ -17,7 +17,7 @@ import { SayTo } from "../../region-kinds/say"
 
 const SHOWN_NEEDS = 2
 
-export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly said: string; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[] }
+export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly standing: string; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[] }
 
 const whereWords = (live: Live, tendy: Tendy): readonly string[] => [machineWords(live.data, tendy.machine), heardWords(live.data, tendy.machine, live.now)].flatMap((words) => (words === null ? [] : [words]))
 
@@ -26,7 +26,7 @@ export const grownOf = (live: Live, id: string): Grown | null => {
   const who = whoIn(live.data, id)
   if (tendy === null || who === null) return null
   const said = stateWordsOf(tendy, live.now)
-  return { tendy, who, pose: faceOf(tendy.state).pose, said: saidWordsOf(tendy, live.now), word: said.word, since: [...said.age, ...whereWords(live, tendy)], needs: needsUnder(live, tendy.id) }
+  return { tendy, who, pose: faceOf(tendy.state).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: [...said.age, ...whereWords(live, tendy)], needs: needsUnder(live, tendy.id) }
 }
 
 const statusOf = (grown: Grown, column: string | null): string => [...(grown.word === column ? [] : [grown.word]), ...grown.since].join(" · ")
@@ -61,7 +61,7 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
           <span data-plot-who="" className="min-w-0 text-meta font-medium text-muted [overflow-wrap:anywhere]">{grown.who.role}</span>
         </div>
       </div>
-      {grown.said === "" ? null : <p className={cx("m-0 min-w-0 max-w-full text-meta text-ink [overflow-wrap:anywhere]", as === "row" ? "flex-1" : "")}>{grown.said}</p>}
+      {grown.standing === "" ? null : <p className={cx("m-0 min-w-0 max-w-full text-meta text-ink [overflow-wrap:anywhere]", as === "row" ? "flex-1" : "")}>{grown.standing}</p>}
       <p className={cx("m-0 text-meta text-muted", as === "row" ? "min-w-0 flex-1" : "")}>{statusOf(grown, column)}</p>
       {lower ? (
         <div className={cx("flex min-w-0 flex-col items-start gap-0.5", as === "card" ? "self-stretch border-t border-line pt-2" : "")}>
