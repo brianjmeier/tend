@@ -1135,3 +1135,33 @@ describe("a call says how much its sender had listed", () => {
     expect([down, b.far.heard, home.heard, stub.heard.filter((each) => JSON.stringify(each).includes('"id":"c-'))]).toEqual([[], [], [], []])
   })
 })
+
+describe("a machine on main's wire and one on this branch", () => {
+  test("exchange a read, a write and a start both ways: each answer is main's frame, and each settles", async () => {
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(34n) })
+    const life = new AbortController()
+    const stub = rawFar(fake)
+    const answering = (value: Json): HomeProcedure => async () => ({ kind: "answered", value })
+    const home = linkServing(devbox, fake, credential, servedOf({ "tendies.state": answering("idle"), "settings.write": answering("written"), "tendies.start": answering("started") }), { clock }, report, life.signal)
+    await stub.send({ kind: "pong" })
+    const procedures = ["tendies.state", "settings.write", "tendies.start"]
+    for (const [at, procedure] of procedures.entries()) await stub.send({ kind: "call", id: `up-${at}`, procedure, input: null, by: person, listed: SAID })
+    const asked = procedures.map((procedure, at) => home.request(`down-${at}`, person, procedure, null, null))
+    await settle()
+    for (const [at, value] of ["busy", "kept", "begun"].entries()) await stub.send({ kind: "answer", id: `down-${at}`, value })
+    const downs = await Promise.all(asked.map((one) => settled(one)))
+    life.abort()
+    expect(stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))).toEqual([
+      { kind: "answer", id: "up-0", value: "idle" },
+      { kind: "answer", id: "up-1", value: "written" },
+      { kind: "answer", id: "up-2", value: "started" },
+    ])
+    expect(downs).toEqual([
+      { kind: "settled", value: { kind: "answered", value: "busy" } },
+      { kind: "settled", value: { kind: "answered", value: "kept" } },
+      { kind: "settled", value: { kind: "answered", value: "begun" } },
+    ] as never)
+  })
+})
