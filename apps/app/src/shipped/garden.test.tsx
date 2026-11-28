@@ -72,7 +72,6 @@ const drawn = (panel: HTMLElement, ask: string) => {
     ask: panel.querySelector(`[data-asks] [data-ask="${ask}"]`) !== null,
     talk: shown.queryByRole("complementary", { name: "Talk" }) !== null,
     regions: panel.querySelector("[data-regions-part]") !== null,
-    board: panel.querySelector("[data-board]") !== null,
   }
 }
 
@@ -81,7 +80,7 @@ const panelOf = (name: string) => waitFor(() => within(document.body).getByRole(
 test("a Tendy whose description is left out is drawn from the one Tend ships: its head, its strips, its ask, the talk and its board's regions", async () => {
   mountedIn(MOSS, mossUndescribed())
   const panel = await panelOf("Moss")
-  await waitFor(() => expect(drawn(panel, "ask-moss")).toEqual({ head: "Moss", strips: MOSS_STRIPS, ask: true, talk: true, regions: true, board: false }))
+  await waitFor(() => expect(drawn(panel, "ask-moss")).toEqual({ head: "Moss", strips: MOSS_STRIPS, ask: true, talk: true, regions: true }))
   expect(within(panel).getByRole("heading", { name: "Plan", level: 3 })).toBeDefined()
 })
 
@@ -89,7 +88,7 @@ test("a Tendy on a linked machine whose listing carries no descriptions is drawn
   const linked = undescribed(askedBy(fixture(), EMBER, "ask-ember"), (tendy) => fixture().tendies.find((one) => one.id === tendy)?.machine === "devbox")
   mountedIn(EMBER, linked)
   const panel = await panelOf("Poppy")
-  await waitFor(() => expect(drawn(panel, "ask-ember")).toEqual({ head: "Poppy", strips: ["Change the repository"], ask: true, talk: true, regions: true, board: false }))
+  await waitFor(() => expect(drawn(panel, "ask-ember")).toEqual({ head: "Poppy", strips: ["Change the repository"], ask: true, talk: true, regions: true }))
 })
 
 test("split in two, each pane draws the Tendy with no description from the one Tend ships", async () => {
@@ -101,7 +100,7 @@ test("split in two, each pane draws the Tendy with no description from the one T
     expect(shown).toHaveLength(2)
     return shown
   })
-  expect(panes.map((panel) => drawn(panel, "ask-moss"))).toEqual([0, 1].map(() => ({ head: "Moss", strips: MOSS_STRIPS, ask: true, talk: true, regions: true, board: false })))
+  expect(panes.map((panel) => drawn(panel, "ask-moss"))).toEqual([0, 1].map(() => ({ head: "Moss", strips: MOSS_STRIPS, ask: true, talk: true, regions: true })))
 })
 
 test("the one Tend ships names the asks, the proposals and the regions, so nothing is drawn after it", () => {

@@ -83,7 +83,7 @@ describe("one pane at a time", () => {
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     expect(within(shellIn()).queryByRole("button", { name: /Jump to a garden or a Tendy/ })).toBeNull()
     for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
-    expect([within(shellIn()).queryByRole("button", { name: "Back to the list" }) === null, within(shellIn()).queryByRole("button", { name: "Settings" }) === null]).toEqual([true, true])
+    expect(within(shellIn()).queryByRole("button", { name: "Settings" })).toBeNull()
   })
 
   test("pressing a Tendy shows its conversation alone, the way back being the frame's", async () => {
@@ -97,10 +97,10 @@ describe("one pane at a time", () => {
   })
 
   test("opens on the list even when a Tendy was open when the page was left, and that Tendy is still a press away", async () => {
-    const { view } = await shell("one", [{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS })
+    await shell("one", [{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS })
 
     expect(line(MOSS)).not.toBeNull()
-    expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
+    expect(talkWith("Moss")).toBeNull()
     expect(line(MOSS).getAttribute("aria-current")).toBe("true")
   })
 
@@ -176,7 +176,6 @@ describe("the list beside the conversation", () => {
     expect(line(MOSS).getAttribute("aria-current")).toBe("true")
     expect(talkWith("Moss")).not.toBeNull()
     expect(view.queryByRole("tablist")).toBeNull()
-    expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
     for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
   })
 })

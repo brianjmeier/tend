@@ -117,7 +117,6 @@ describe("the page on a phone", () => {
     await waitFor(() => expect(growingLine(MOSS)).not.toBeNull())
 
     expect(body().queryByRole("region", { name: "Conversation with Moss" })).toBeNull()
-    expect(body().queryByRole("button", { name: "Back to the list" })).toBeNull()
   })
 
   test("a phone that reads as a tablet until the page has loaded still starts on the list, the Tendy left open never drawn", async () => {
