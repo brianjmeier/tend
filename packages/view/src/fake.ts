@@ -181,6 +181,46 @@ export const GARDEN_DESCRIPTION = [
   "regions = Regions()",
 ].join("\n")
 
+export const LEAD_DESCRIPTION = [
+  'root = Stack("stack", [head, state, talk])',
+  "head = Head([strips, details])",
+  "strips = Strips()",
+  'details = More("Details", "list", [held, databases, safety])',
+  'state = Details("State")',
+  'asks = Asks("own")',
+  'waiting = Proposals("asks")',
+  'talk = Conversation("Talk", [asks, waiting, work, regions])',
+  'work = Tendies("Working here")',
+  'held = Holds("Held here")',
+  'databases = Listed("databases")',
+  'safety = Listed("safety")',
+  "regions = Regions()",
+].join("\n")
+
+export const PULL_REQUEST_DESCRIPTION = [
+  'root = Stack("stack", [head, state, asks, page, waiting, pulls, databases, regions])',
+  "head = Head([strips])",
+  "strips = Strips()",
+  'state = Details("State")',
+  'asks = Asks("inside")',
+  'page = Page("canvas")',
+  'waiting = Proposals("asks")',
+  'pulls = Listed("landable")',
+  'databases = Listed("databases")',
+  "regions = Regions()",
+].join("\n")
+
+const describedAs = (tendy: Tendy): string => {
+  if (tendy.parent === null) return HOME_DESCRIPTION
+  if (tendy.role === GARDENER) return LEAD_DESCRIPTION
+  if (tendy.role === FIXER) return PULL_REQUEST_DESCRIPTION
+  return GARDEN_DESCRIPTION
+}
+
+const describing = (tendies: readonly Tendy[]): Data["descriptions"] => tendies.map((tendy) => ({ tendy: tendy.id, text: describedAs(tendy), kit: KIT_VERSION }))
+
+export const planted = (data: Data, added: readonly Tendy[]): Data => ({ ...data, tendies: [...data.tendies, ...added], descriptions: [...data.descriptions, ...describing(added)] })
+
 const tendies = (): readonly Tendy[] =>
   [
     { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), board: homeBoard(), readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read" as const, value: LEASES_VALUE } }] },
@@ -308,7 +348,7 @@ export const fixture = (): Data => ({
   automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
   repositories: tendies().map((tendy) => ({ garden: tendy.id, repository: "/Users/you/code/shelf", from: { kind: "chosen", at: JUNIPER }, above: tendy.id === JUNIPER ? { kind: "default" } : { kind: "chosen", at: JUNIPER } })),
   deletions: [],
-  descriptions: tendies().map((tendy) => ({ tendy: tendy.id, text: tendy.id === JUNIPER ? HOME_DESCRIPTION : GARDEN_DESCRIPTION, kit: KIT_VERSION })),
+  descriptions: describing(tendies()),
 })
 
 export const onTheOldLayout = (data: Data): Data => ({ ...data, descriptions: [] })
@@ -438,5 +478,5 @@ export const HAZEL = TendyId.spelled("t-hazel")
 
 export const gardenerInsideFixture = (): Data => {
   const data = fixture()
-  return { ...data, tendies: [...data.tendies, tendyOf({ ...plant(HAZEL, GARDENER, JUNIPER, { kind: "idle" }), board: shippedBoard("home") })] }
+  return planted(data, [tendyOf({ ...plant(HAZEL, GARDENER, JUNIPER, { kind: "idle" }), board: shippedBoard("home") })])
 }

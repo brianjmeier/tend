@@ -5,7 +5,7 @@ import { cleanup, fireEvent } from "@testing-library/react"
 
 import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { fixture, GARDEN_DESCRIPTION, HOME_DESCRIPTION } from "../../../../packages/view/src/fake"
+import { fixture, GARDEN_DESCRIPTION, HOME_DESCRIPTION, LEAD_DESCRIPTION, PULL_REQUEST_DESCRIPTION } from "../../../../packages/view/src/fake"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
 import { PULL_REQUEST_TEMPLATE } from "../../../../toolkits/pr/template"
 import { drawnLiveAt } from "../../test-support/descriptions/seen-live"
@@ -14,8 +14,8 @@ afterEach(cleanup)
 
 const WREN = TendyId.spelled("t-tidal-wren")
 
-test("the test gardens carry what the daemon hands a garden before its Tendy writes one: Home's template on Home and a worker's on every other", () => {
-  expect([HOME_DESCRIPTION, GARDEN_DESCRIPTION]).toEqual([HOME_TEMPLATE, GARDEN_TEMPLATE])
+test("the test gardens carry what the daemon hands a garden before its Tendy writes one: Home's template on Home and its role's board template on every other", () => {
+  expect([HOME_DESCRIPTION, GARDEN_DESCRIPTION, LEAD_DESCRIPTION, PULL_REQUEST_DESCRIPTION]).toEqual([HOME_TEMPLATE, GARDEN_TEMPLATE, LEAD_TEMPLATE, PULL_REQUEST_TEMPLATE])
   expect(fixture().descriptions.map((one) => one.text === HOME_DESCRIPTION)).toEqual(fixture().tendies.map((one) => one.parent === null))
 })
 

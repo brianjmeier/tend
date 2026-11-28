@@ -9,7 +9,7 @@ import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
 import { AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, onTheOldLayout, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, onTheOldLayout, planted, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
@@ -550,7 +550,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null }])
     expect(body().queryByRole("dialog")).toBeNull()
     const before = fixture()
-    act(() => client.show({ ...before, tendies: [...before.tendies, sprout] }))
+    act(() => client.show(planted(before, [sprout])))
     await waitFor(() => expect(selected()).toBe("sprout"))
   })
 
@@ -667,7 +667,7 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a Gardener inside Home's garden opens on the home starter board, and its corner Tendy's tray carries its own conversation", async () => {
-    mountedOn({ stream: [gardenerInsideFixture()] }, openingOf([{ kind: "tendy", tendy: HAZEL }], { kind: "tendy", tendy: HAZEL }), { runs: [] })
+    mountedOn({ stream: [onTheOldLayout(gardenerInsideFixture())] }, openingOf([{ kind: "tendy", tendy: HAZEL }], { kind: "tendy", tendy: HAZEL }), { runs: [] })
     const talk = await waitFor(() => body().getByRole("button", { name: "Talk to Hazel" }))
     await act(async () => {
       fireEvent.click(talk)
@@ -1855,9 +1855,8 @@ describe("a machine out of reach, on the page", () => {
   })
 
   test("a conversation with a Tendy on a machine away past two minutes says so, with Retry, in place of its own line's banner", async () => {
-    const { client, scroll } = mountedOn({ stream: [outOf(linkDownFixture(), false)], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { redialled: "devbox" } }) } }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
-    scroll.wide = MAC.width
-    await act(async () => scroll.resize())
+    const { client } = mountedOn({ stream: [outOf(linkDownFixture(), false)], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { redialled: "devbox" } }) } }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
+    fireEvent.click(await body().findByRole("button", { name: "Say something to Poppy" }))
     const conversation = await body().findByRole("region", { name: "Conversation with Poppy" })
     await waitFor(() => expect(within(conversation).getByRole("alert").textContent).toBe("devbox is unreachable. This chat stopped updating.Retry"))
     await act(async () => void fireEvent.click(within(conversation).getByRole("button", { name: "Retry" })))
@@ -2550,7 +2549,7 @@ describe("the toast's undo", () => {
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
     await waitFor(() => expect(strip()?.textContent).toContain("Started a Tendy in Home."))
-    act(() => client.show({ ...fixture(), tendies: [...fixture().tendies, sprout] }))
+    act(() => client.show(planted(fixture(), [sprout])))
 
     await press("Call back")
     expect(callsTo(client, "tendies.end")).toEqual([{ tendy: SPROUT, why: "Called back from the toast after it started." }])
