@@ -65,14 +65,15 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(Object.keys(defineRole(role({})))).not.toContain("supervises")
   })
 
-  test("a role says where its Tendies work: a folder of their own, or a worktree of the repository chosen for the garden each starts in, and names no setting for it", () => {
+  test("a role says where its Tendies work: a folder of their own, a worktree of the repository chosen for the garden each starts in, or a checkout of its own garden's repository they read, and names no setting for it", () => {
     expect(defineRole(role({})).worksIn).toEqual({ kind: "folder" })
     expect(defineRole(role({ worksIn: { kind: "worktree" } })).worksIn).toEqual({ kind: "worktree" })
+    expect(defineRole(role({ worksIn: { kind: "reading" } })).worksIn).toEqual({ kind: "reading" })
     expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "builder.repository" } as never }))).toThrow(
       'role "builder": worksIn.repository is chosen for each garden, on its board, and never named by a role: write { kind: "worktree" }',
     )
-    expect(() => defineRole(role({ worksIn: { kind: "desk" } as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree" }')
-    expect(() => defineRole(role({ worksIn: undefined as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree" }')
+    expect(() => defineRole(role({ worksIn: { kind: "desk" } as never }))).toThrow('role "builder": worksIn must be { kind: "folder" }, { kind: "worktree" } or { kind: "reading" }')
+    expect(() => defineRole(role({ worksIn: undefined as never }))).toThrow('role "builder": worksIn must be { kind: "folder" }, { kind: "worktree" } or { kind: "reading" }')
   })
 
   test("a role carries whole toolkits beside the tools it picks, each named once by its id", () => {
