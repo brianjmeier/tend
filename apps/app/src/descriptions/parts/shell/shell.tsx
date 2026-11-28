@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react"
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { placedIn } from "../../../../../../packages/kit/src/index"
 import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar"
@@ -6,6 +6,7 @@ import { Outlet } from "../../../../../../packages/kit/src/parts/outlet/outlet"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell"
 import { cx } from "../../../kit/icons"
+import { useScroll } from "../../../transcript/scroll"
 import { useFrame, type Side } from "../../frame-state"
 import { footOf, useLive } from "../../live"
 import { drawn, Nothing } from "../drawing"
@@ -16,6 +17,8 @@ const COVERING: ReadonlySet<string> = new Set(["Overlay", "Sheet", "Confirm", "M
 const PLACED: ReadonlySet<string> = new Set([Sidebar.name, Bar.name])
 
 const partOf = (child: unknown): string => placedIn(child)?.part ?? ""
+
+const NARROW_AT_MOST = 720
 
 const BAND_BESIDE_SIDE: Readonly<Record<Side, string>> = { "by width": "hidden @max-[720px]/shell:flex", turned: "flex" }
 
@@ -34,8 +37,20 @@ export const useShellUnfold = (): HTMLElement | null => useContext(ShellUnfold)
 function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNode; readonly top: Band; readonly body: Body; readonly foot: ReactNode | null; readonly over: ReactNode; readonly toast: ReactNode }) {
   const [dim, setDim] = useState<HTMLElement | null>(null)
   const [unfold, setUnfold] = useState<HTMLElement | null>(null)
+  const { side: shown, restSide } = useFrame()
+  const scroll = useScroll()
+  const room = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    const element = room.current
+    if (element === null || shown !== "turned") return
+    const wideNow = (): boolean => scroll.size(element).width > NARROW_AT_MOST
+    const wide = wideNow()
+    return scroll.resized(element, () => {
+      if (wideNow() !== wide) restSide()
+    })
+  }, [scroll, shown, restSide])
   return (
-    <div className="@container/shell h-full min-w-0">
+    <div ref={room} className="@container/shell h-full min-w-0">
       <div data-shell="" className="relative flex h-full min-w-0 bg-chrome text-chrome-ink">
           <ShellUnfold.Provider value={unfold}>
             <div data-shell-side="" data-ground="chrome" className="flex min-h-0 min-w-0 flex-none">
