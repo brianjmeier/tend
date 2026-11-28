@@ -29,7 +29,7 @@ function Said({ words, tone }: { readonly words: string; readonly tone: "said" |
   )
 }
 
-export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name: string }) {
+export function SayTo({ tendy, name, waitsSaid }: { readonly tendy: TendyId; readonly name: string; readonly waitsSaid: "here" | "by the needs" }) {
   const presses = usePresses()
   const [saying, setSaying] = useState<Saying>(SHUT)
   const minted = (): SayId => SayId.spelled(presses.ids.mint())
@@ -39,7 +39,8 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
     setSaying({ kind: "open", words, id, refused: null, sending: true })
     const answer = await presses.ask({ kind: "sayTo", tendy, words: line, id })
     if (answer.kind === "refused") return setSaying({ kind: "open", words, id, refused: answer.why, sending: false })
-    setSaying({ kind: "shut", said: answer.kind === "sent" ? `Sent to ${name}.` : `Your line to ${name} waits for ${answer.waitsFor}.` })
+    if (answer.kind === "sent") return setSaying({ kind: "shut", said: `Sent to ${name}.` })
+    setSaying({ kind: "shut", said: waitsSaid === "here" ? `Your line to ${name} waits for ${answer.waitsFor}.` : null })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     keep(event)

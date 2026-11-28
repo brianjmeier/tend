@@ -64,7 +64,7 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
                 <span>on {machineWords(live.data, tendy.machine)}</span>
                 <Folder data={live.data} garden={tendy.id} />
               </p>
-              <SayTo tendy={tendy.id} name={tendy.name} />
+              <SayTo tendy={tendy.id} name={tendy.name} waitsSaid="here" />
             </>
           }
           ends={held(props.children)}

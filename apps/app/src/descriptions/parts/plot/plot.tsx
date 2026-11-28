@@ -75,7 +75,7 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
           {ties}
         </div>
       ) : null}
-      <SayTo tendy={grown.tendy.id} name={grown.who.name} />
+      <SayTo tendy={grown.tendy.id} name={grown.who.name} waitsSaid="by the needs" />
       {boxed ? (
         <OpenPress grown={grown} live={live} />
       ) : (
