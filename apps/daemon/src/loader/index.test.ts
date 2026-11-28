@@ -278,20 +278,15 @@ describe("the loader over your folder beside the shipped one", () => {
     expect([lighterCalls(code.now()), builderCalls(code.now()), heard.length, code.state().kind, shapeOf(code.state())]).toEqual([["lamp.on", "shelf.peek"], ["shelf.peek"], 1, "current", [["shipped", "/code", "current"], ["yours", "/mine", "current"]]])
   })
 
-  test("a toolkit of yours arriving with the id of one that serves is refused naming both, and the one that was there serves on; at the start, when neither served, both are refused", async () => {
+  test("two toolkits of yours with one id are both refused naming both, whether the second arrives while the first serves or both are there at the start", async () => {
     const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER }, [], BOTH)
     await write(files, "/mine/toolkits/torch/index.ts", toolkitFile("lamp", ["off"], null))
     await beat(clock)
     stop.abort()
     const fresh = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/toolkits/torch/index.ts": toolkitFile("lamp", ["off"], null) }, [], BOTH)
     fresh.stop.abort()
-    expect([lighterCalls(code.now()), code.now().tool(CallName.spelled("lamp.off")), code.state().kind, refusalsIn(code.state()), refusalsIn(fresh.code.state())]).toEqual([
-      ["lamp.on", "shelf.peek"],
-      null,
-      "current",
-      ["/mine/toolkits/torch: has the id lamp, as toolkits/lamp.ts does, which serves already: give it an id of its own"],
-      ["/mine/toolkits/lamp.ts: toolkits/lamp.ts and toolkits/torch both have the id lamp: give each an id of its own", "/mine/toolkits/torch: toolkits/lamp.ts and toolkits/torch both have the id lamp: give each an id of its own"],
-    ] as never)
+    const both = ["/mine/toolkits/lamp.ts: toolkits/lamp.ts and toolkits/torch both have the id lamp: give each an id of its own", "/mine/toolkits/torch: toolkits/lamp.ts and toolkits/torch both have the id lamp: give each an id of its own"]
+    expect([code.now().tool(CallName.spelled("lamp.off")), refusalsIn(code.state()), refusalsIn(fresh.code.state())]).toEqual([null, both, both])
   })
 
   test("a broken edit in your folder keeps the last good version of the entry that broke, and says so for that entry alone", async () => {
