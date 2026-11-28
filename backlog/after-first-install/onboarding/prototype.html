@@ -121,7 +121,7 @@
   .opt small { color: var(--faint); font-weight: 400; }
   .bed { position: absolute; left: 0; top: 0; display: flex; gap: 16px; animation: arrive .7s ease both; }
   .board.column { background-image: none; }
-  .board.column #boardIn { right: 40px; display: flex; flex-direction: column; gap: 14px; overflow: auto; padding: 0 4px 24px; max-width: 1080px; }
+  .board.column #boardIn { right: 40px; display: flex; flex-direction: column; gap: 14px; overflow: auto; padding: 0 4px 24px; max-width: 1080px; margin-inline: auto; }
   .board.column.talkon #boardIn { right: 380px; }
   .board.column.proposing #boardIn { top: 58px; }
   .board.column #boardIn > .region { position: relative; left: auto; top: auto; width: 100% !important; flex: none; }
@@ -230,10 +230,10 @@
   .rc svg { width: 16px; height: 16px; margin-top: 4px; color: var(--accent); flex: none; }
   .rc .t { font-size: 21px; }
   .rc p { margin: 1px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
-  .rcfoot { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .rcfoot { display: flex; width: fit-content; gap: 10px; align-items: center; margin-top: 18px; padding: 4px 8px 4px 0; font-size: 14.5px; }
   .rcfoot a { color: var(--accent-text); }
   .todo { background: var(--waits-wash); color: var(--waits-text); border-radius: 4px; padding: 0 5px; font-size: 12px; }
-  .rcfoot + .rcfoot { margin-top: 0; border-top: 0; padding-top: 4px; }
+  .rcfoot + .rcfoot { margin-top: 2px; }
   .still, .still .node, .still .arrow { animation: none !important; }
   .press { white-space: nowrap; }
   .end { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(233 238 227 / 70%); z-index: 90; }
@@ -396,7 +396,7 @@ const RECAP = [
   ["Working together", [
     ["tend", "Tend", "Takes you to whoever waits on you, one at a time, oldest first."],
     ["comment", "Comments", "Point at a drawing and say what you think. The Tendy reads the spot and the words."],
-    ["check", "Layouts", "Any Tendy can propose a change to a board. You Keep it, then Lock layout; nothing sticks until you do."],
+    ["check", "Layouts", "Any Tendy can propose a change to a board. Lock layout keeps it, Discard throws it away; nothing sticks until you press one."],
     ["next", "Over other apps", "I can sit on top of everything with ⌥ Space and tell you when a Garden needs you."],
   ]],
   ["Reaching out", [
@@ -517,7 +517,7 @@ const BOARDS = {
       <div class="node"><b>${g("pr")} #1</b>a fix is pushed</div></div>
     <div style="margin-top:14px;display:flex;gap:10px;align-items:center;color:var(--muted)" id="nPlugins">${g("plus")} <b style="color:var(--ink)">Plugins</b> add a toolkit from a git address: Linear, Slack, your own.</div>`),
   end: () => gardensRegion("end"),
-  recap: () => (picks.recap === "dropped" ? "" : `<div class="region recapbox${S.fresh === "rRecap" ? " fresh" : ""}" id="rRecap" data-part="region">${picks.recap === "locked" ? "" : `<div class="propband" id="propband">${g("sprout")}${picks.recap === "kept" ? "Kept · locks with the layout" : "Proposed by Tendy"}<span class="gap"></span>${picks.recap === "kept" ? "" : `<button class="press" data-recap="kept">${g("check")}Keep</button>`}<button class="press ghost" data-recap="dropped">${g("x")}Drop</button></div>`}<h3>What you've met</h3>
+  recap: () => (picks.recap === "dropped" ? "" : `<div class="region recapbox${S.fresh === "rRecap" ? " fresh" : ""}" id="rRecap" data-part="region">${picks.recap === "locked" ? "" : `<div class="propband" id="propband">${g("sprout")}Proposed by Tendy</div>`}<h3>What you've met</h3>
     <div class="recap">${RECAP.map(([group, items]) => `<section><h5>${group}</h5>${items.map(([glyph, word, what]) => `<div class="rc">${g(glyph)}<div><span class="t${word === "Home" ? " home" : ""}">${word}</span><p>${what}</p></div></div>`).join("")}</section>`).join("")}</div>
     <div class="rcfoot" id="rcAsk">${g("comment")}<span>Ask me anything about Tend: how it works, or to build you a toolkit, a listener or an automation.</span></div>
     <div class="rcfoot" id="rcOpen">${g("repo")}<span>Tend is open source: <a href="https://github.com/brianjmeier/tend" target="_blank" rel="noopener">github.com/brianjmeier/tend</a> · MIT licence</span></div></div>`) + gardensRegion("end"),
@@ -534,10 +534,10 @@ function renderBoard() {
   const board = document.getElementById("board");
   board.classList.toggle("column", S.page === "home");
   board.querySelector(".changes")?.remove();
-  const shown = S.board === "recap" && (picks.recap === null || picks.recap === "kept");
+  const shown = S.board === "recap" && picks.recap === null;
   board.classList.toggle("proposing", shown);
   if (shown) board.insertAdjacentHTML("beforeend", `<div class="changes" id="changes" data-part="changes">1 change<button class="press ghost" data-recap="dropped">${g("x")}Discard</button><button class="press lead" data-recap="locked">${g("check")}Lock layout</button></div>`);
-  board.querySelectorAll("[data-recap]").forEach((b) => b.addEventListener("click", () => { picks.recap = b.dataset.recap; host._html = null; render(); refreshNext(); }));
+  board.querySelectorAll("[data-recap]").forEach((b) => b.addEventListener("click", () => { picks.recap = b.dataset.recap; host._html = null; render(); refreshNext(); if (STEPS[at].gate && STEPS[at].ch === 9) go(at + 1); }));
   if (S.board === "commented") {
     const a = document.getElementById("sunBadge");
     const r = a.getBoundingClientRect(), h = host.getBoundingClientRect();
@@ -643,7 +643,8 @@ function placeBubble(p, focusSel) {
   const f = f0 && f0.w * f0.h < W * H * 0.5 ? f0 : null;
   const t = { x: p.x, y: p.y, w: tendy.w, h: tendy.h };
   const strict = [t, ...(f ? [{ x: f.x - 8, y: f.y - 8, w: f.w + 16, h: f.h + 16 }] : []), ...[...document.querySelectorAll(".pinnote, .selbar, .overcard, .jumpdlg, .toast")].map((e) => rectOf(e))];
-  const soft = [...document.querySelectorAll("#boardIn .region, .talk.on, .side.on, .foot.on, .head.on, .tabs.on")].map((e) => rectOf(e)).filter((r) => r.w > 0 && r.h > 0);
+  const spare = STEPS[at].over ? document.querySelector(STEPS[at].over) : null;
+  const soft = [...document.querySelectorAll("#boardIn .region, .talk.on, .side.on, .foot.on, .head.on, .tabs.on")].filter((e) => e !== spare).map((e) => rectOf(e)).filter((r) => r.w > 0 && r.h > 0);
   const ty = p.y > H / 2 ? p.y + tendy.h - bh : p.y + tendy.h * 0.15 - m;
   const near = [[p.x + tendy.w + 8, ty], [p.x - bw - 8, ty], [p.x + tendy.w + 8, p.y + tendy.h + 8], [p.x - bw - 8, p.y - bh - 8], [p.x - bw / 2, p.y + tendy.h + 8], [p.x - bw / 2, p.y - bh - 8]];
   const grid = [];
@@ -839,14 +840,14 @@ const STEPS = [
     line: "…so Plotmate goes back in the ground. Bye, [[Sprig]]." },
   { ch: 9, set: { board: "recap", fresh: "rRecap" }, tendy: { at: "#changes", side: "right" }, focus: "#rRecap", gap: 12,
     line: "Here's everything we met, for whenever you forget. I won't judge. Much. I've only proposed it: any [[Tendy]] can propose a change to a board, and nothing sticks until you say so." },
-  { ch: 9, set: { fresh: null }, tendy: { at: "#changes", side: "right" }, focus: "#propband", gate: () => picks.recap === "locked" || picks.recap === "dropped",
-    line: "Your turn! Keep it, then Lock layout. Or Drop it, if you've got a great memory." },
-  { ch: 9, tendy: { at: "#rRecap", side: "right" }, focus: "#rcAsk", pose: "presenting",
+  { ch: 9, set: { fresh: null }, tendy: { at: "#changes", side: "right" }, focus: "#changes", gate: () => picks.recap === "locked" || picks.recap === "dropped",
+    line: "Your turn! Lock layout to keep it, or Discard it, if you've got a great memory." },
+  { ch: 9, tendy: { at: "#rcAsk", side: "right" }, focus: "#rcAsk", over: "#rGardens", pose: "presenting",
     line: () => `${picks.recap === "dropped" ? "Bold. Fine, it's gone." : "Locked in, it's yours now."} And I know all about [[Tend]], so just ask me: how something works, or to build you a [[toolkit]], a [[listener]], anything.` },
-  { ch: 9, tendy: { at: "#rRecap", side: "right" }, focus: "#rcOpen",
+  { ch: 9, tendy: { at: "#rcOpen", side: "right" }, focus: "#rcOpen", over: "#rGardens",
     line: "Oh, and [[Tend]] is open source! Peek inside, change it, grow your own plugins." },
   { ch: 9, set: { talk: true, turns: [], composerFocus: true, foot: ["tend", "start", "stop"], badge: 0 }, tendy: { at: "#talk", side: "left" }, focus: "#composer", final: true,
-    line: () => skipping ? "Here's [[Home]]. I've proposed a card with everything I would have shown you: Keep it and Lock layout if you want it. Or just tell me what you want to grow." : "To start your own, tell me what you want to grow, or press Start a Tendy. I'll take it from there." },
+    line: () => skipping ? "Here's [[Home]]. I've proposed a card with everything I would have shown you: Lock layout if you want it. Or just tell me what you want to grow." : "To start your own, tell me what you want to grow, or press Start a Tendy. I'll take it from there." },
 ];
 
 const GAPS = [
@@ -862,7 +863,7 @@ const GAPS = [
   "Toolkits, listeners (a highlighted word too), automations and plugins are one diagram on the board, read left to right: listener hears → automation wakes → Sprig fixes → push.",
   "\"Here's where I'll be\": Tendy walks the window's corners and settles bottom right, where the overlay switch appears (⌥ Space).",
   "Plotmate wilts out of the sidebar, the tabs and the board; the end is Home, empty, with the composer lit and Start a Tendy in the foot.",
-  "The recap is a card Tendy proposes on Home: a Proposed band with Keep and Drop, and the strip over the board with Discard and Lock layout. The person locks it in (or drops it) themselves: the tour's second real act after Home's set-up, and how layouts are taught.",
+  "The recap is a card Tendy proposes on Home: a Proposed band on the card, and the strip over the board with Discard and Lock layout. With one change there is one place to act: Keep and Drop on the band only appear once two or more changes wait. The person locks it in (or discards it) themselves: the tour's second real act after Home's set-up, and how layouts are taught.",
 ];
 document.getElementById("gapList").innerHTML = GAPS.map((t, i) => `<li data-gap="${i}">${t}</li>`).join("");
 
