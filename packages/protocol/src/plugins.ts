@@ -136,3 +136,15 @@ export type PluginSheet = { readonly kind: "install"; readonly name: string; rea
 export const pluginSheet = union<PluginSheet>({ install: { name: said, version: said, from: said, files: list(said), toolkits: list(ToolkitId), roles: list(RoleId), press: pluginPressing } })
 
 export const RUNS_WITH_ALL = "Its code runs inside Tend with everything you can do: it can read and change your files, run programs, reach the network and call every tool."
+
+export type SheetWords = { readonly title: string; readonly said: readonly string[]; readonly listed: string; readonly files: readonly string[]; readonly press: string }
+
+const idsWords = (kind: string, ids: readonly string[]): readonly string[] => (ids.length === 0 ? [] : [`the ${kind} id${ids.length === 1 ? "" : "s"} ${ids.join(", ")}`])
+
+export const sheetWords = (sheet: PluginSheet): SheetWords => ({
+  title: `Install ${sheet.name} ${sheet.version}`,
+  said: [`From ${sheet.from}.`, `It brings ${[...idsWords("toolkit", sheet.toolkits), ...idsWords("role", sheet.roles)].join(", and ")}, and none of your toolkits or roles has one of them.`, RUNS_WITH_ALL],
+  listed: "It places these files in your folder:",
+  files: sheet.files,
+  press: "Install",
+})
