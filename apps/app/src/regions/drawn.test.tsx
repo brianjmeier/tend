@@ -80,14 +80,18 @@ describe("a canvas", () => {
     expect((await canvas(null)).textContent).toBe("Nothing is drawn on this canvas yet.")
   })
 
-  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only the Comment press", async () => {
+  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only who drew it and the Comment press", async () => {
     const shownOn = await canvas(by(markdownPage))
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once.", "Credits too."])
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
     expect(shownOn.querySelector("h3")).toBeNull()
-    expect(shownOn.querySelector("header")!.textContent).toBe("Comment")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Drawn by Willow just now.Comment")
     expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
+  })
+
+  test("with an html page says who drew it and when above the frame, as a markdown page and a view do", async () => {
+    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("Drawn by Willow just now.Comment")
   })
 
   test("with a markdown page lets no html through: a script tag in it is words", async () => {

@@ -984,6 +984,14 @@ describe("the garden shell on the daemon's data", () => {
     expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
   })
 
+  test("ages on the page are never more than a second behind the clock, so a reload would show the same", async () => {
+    const { clock, ticks } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    clock.advance(2 * 60 * 60_000)
+    act(() => ticks.tick(1_000))
+    expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
+  })
+
   describe("before and without the data", () => {
     test("says it is connecting until the data arrives", () => {
       mounted({ stream: [] })
