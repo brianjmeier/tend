@@ -107,7 +107,7 @@ What follows the install.
 | --- | --- | --- |
 | [AFTER-01 — A build for a real phone, signed with your Apple team](after-first-install/issues/01-a-build-for-a-real-phone.md) | task | ready-for-human |
 | [AFTER-02 — The acceptance test: his real pull requests, projects and tickets loaded into Tendies](after-first-install/issues/02-the-acceptance-test-with-real-pull-requests.md) | task | needs-info |
-| [AFTER-03 — The Tendy he plans with forks its own session into one builder per ticket](after-first-install/issues/03-the-planner-forks-one-builder-per-ticket.md) | task | needs-triage |
+| [AFTER-03 — The Tendy he plans with forks its own session into one builder per ticket](after-first-install/issues/03-the-planner-forks-one-builder-per-ticket.md) | task | ready-for-agent |
 | [AFTER-04 — A fresh review of everything that went to main for the first install](after-first-install/issues/04-a-review-of-the-whole-join.md) | task | needs-triage |
 | [AFTER-05 — Remove the worktrees and branches this push left behind](after-first-install/issues/05-worktrees-and-parked-branches.md) | task | ready-for-agent |
 | [AFTER-06 — A setting kept in an older shape is read in one declared place](after-first-install/issues/06-a-setting-kept-in-an-older-shape.md) | task | in-review |
@@ -140,11 +140,12 @@ What follows the install.
 | [AFTER-33 — What the old garden layout showed and no description does](after-first-install/issues/33-what-the-old-garden-layout-showed-and-no-description-does.md) | improvement | todo |
 | [AFTER-34 — A sent line never comes back as a draft, and a long unbroken line never pushes Send off the edge](after-first-install/issues/34-a-sent-line-never-comes-back-as-a-draft.md) | bug | in-review |
 | [AFTER-35 — The sidebar never says a machine is in reach while Tend itself is unreachable](after-first-install/issues/35-the-sidebar-never-says-in-reach-while-tend-is-unreachable.md) | bug | todo |
-| [AFTER-36 — Start over acts at once and nothing brings the conversation back](after-first-install/issues/36-start-over-has-no-way-back.md) | improvement | needs-info |
+| [AFTER-36 — Start over acts at once and nothing brings the conversation back](after-first-install/issues/36-start-over-has-no-way-back.md) | improvement | ready-for-agent |
 | [AFTER-37 — A page a Tendy drew shows as an empty place on the phone](after-first-install/issues/37-every-page-a-tendy-drew-crosses-to-the-phone.md) | feature | ready-for-agent |
 | [AFTER-38 — A Fixer says each step twice, on the pull request and as its standing](after-first-install/issues/38-a-fixers-standing-comes-from-the-step-it-reports.md) | task | ready-for-agent |
 | [AFTER-39 — An ask that names a page cannot take you to that page](after-first-install/issues/39-an-asks-page-opens-on-the-canvas.md) | feature | todo |
-| [AFTER-40 — A Gardener's program stands in an empty folder and cannot read its garden's code](after-first-install/issues/40-what-a-gardener-stands-in.md) | task | needs-info |
+| [AFTER-40 — A Gardener's program stands in an empty folder and cannot read its garden's code](after-first-install/issues/40-what-a-gardener-stands-in.md) | task | ready-for-agent |
+| [AFTER-41 — The app has nowhere to keep a small fact that follows the person across devices](after-first-install/issues/41-the-daemon-keeps-small-facts-under-a-key.md) | feature | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

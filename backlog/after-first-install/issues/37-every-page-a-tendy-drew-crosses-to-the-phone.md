@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: **Ruled (28 Nov)**: "All pages cross".
+2026-11-28: a build for a real phone: "Not yet" (FD-R129). Slice 1 (words pages) can be built; slice 2 (scripted pages) waits for a real phone.

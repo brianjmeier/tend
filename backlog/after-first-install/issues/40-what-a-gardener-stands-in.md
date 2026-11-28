@@ -1,5 +1,5 @@
 ID: AFTER-40
-Status: needs-info
+Status: ready-for-agent
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: not settled; he wants to discuss.
+2026-11-28: **Ruled (28 Nov)**: "Reading checkout" (FD-R118). A Gardener stands in a checkout of its own garden's repository, refreshed before each turn; its edit calls are refused in code with the reason. Two steps: the checkout placed from its own garden (a new Gardener starts before its garden has a repository, so the start carries it and the Gardener moves when the repository is first chosen or changed), then the reading kind beside "worktree" and "folder" with the refusal. Facts and options: `/Users/brianmeier/dev/tend-worktrees/night-gardener-OPTIONS.md`.

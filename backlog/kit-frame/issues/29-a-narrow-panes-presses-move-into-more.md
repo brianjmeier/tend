@@ -16,3 +16,4 @@ Spec: [The app drawn from the kit](../spec.md)
 
 ## Comments
 2026-11-28: **Ruled (28 Nov)**: "3 + dragging a tab around should also split aand open in its own window automatically." Option 3 was: the pane's presses join the head strip's ⋯ on a narrow pane. The dragging is FRAME-30.
+2026-11-28: for tabs that are not a garden (Settings, a terminal, Health, the archive): "A ⋯ at the tab row's end" (FD-R132).

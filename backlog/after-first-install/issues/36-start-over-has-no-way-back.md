@@ -1,5 +1,5 @@
 ID: AFTER-36
-Status: needs-info
+Status: ready-for-agent
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: left as built in the head strip's fixes (FD-R117).
+2026-11-28: **Ruled (28 Nov)**: "A notice with a way back" (FD-R120): it acts at once and a notice offers to bring the conversation back for a while, as Archive does.

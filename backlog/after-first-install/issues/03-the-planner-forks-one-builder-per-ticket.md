@@ -1,5 +1,5 @@
 ID: AFTER-03
-Status: needs-triage
+Status: ready-for-agent
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: Branch `brian/spawn-forks-a-session`; memory "Planner clones builders".
 
 ## Comments
+2026-11-28: **Ruled (28 Nov)**: built "After the Gardener's checkout" (AFTER-40), before his pull-request test (FD-R119). First one real turn each on Pi and Claude Code, on a scratch daemon and his subscriptions ("Yes, one turn on each"), to see whether a session forks into another folder. The primitive is Tend's (starting a Tendy as a fork of its starter); "one Builder per ticket" is a skill of his set-up.

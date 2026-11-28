@@ -76,3 +76,4 @@ and the Reviewers garden: FD-R16, FD-R22.
 
 ## Comments
 2026-11-28: Brian answered U1 to U4 (FD-R114): "All in your folder"; "Rule them again" (his 21 October rulings for the old Upkeep do not carry over: go through them one by one with him before anything is set up); "Off everywhere first" (Automations); "Also a Health watcher now" (UPK-501 is built first).
+2026-11-28, evening (FD-R130, FD-R131): the five 21 October rulings all carry over ("Yes, one keeper", "Yes, as it was", "Yes, it lands", "Installs yours, three Builders"). Set up "As soon as its parts are on main", with the first install that holds them; ask him before the real step.
