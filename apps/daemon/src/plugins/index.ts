@@ -1,4 +1,4 @@
-import { placeable, pluginManifestOf, pluginsLockOf, PLUGIN_MANIFEST, PLUGINS_LOCK, writtenForWords, type Answer, type Json, type LockLine, type PluginAsking, type PluginLine, type PluginManifest, type PlacedChange, type PluginPressing, type PluginSheet, type PluginSource, type Wanted } from "../../../../packages/protocol/src/index"
+import { placeable, pluginManifestOf, pluginsLockOf, PLUGIN_MANIFEST, PLUGINS_LOCK, writtenForWords, type Answer, type FolderRefusal, type Json, type LockLine, type PluginAsking, type PluginLine, type PluginManifest, type PlacedChange, type PluginPressing, type PluginSheet, type PluginSource, type Wanted } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { hexOf, nameOf, thrownWords, type Files } from "../../../../packages/world/src/index"
@@ -75,7 +75,7 @@ export type HeldId = { readonly kind: "toolkit" | "role"; readonly id: string; r
 
 export type YourPlace = { readonly kind: "named"; readonly folder: string } | { readonly kind: "refused"; readonly why: string }
 
-export type Serving = { readonly kind: "served"; readonly toolkits: readonly string[]; readonly roles: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+export type Serving = { readonly kind: "served"; readonly toolkits: readonly string[]; readonly roles: readonly string[]; readonly refused: readonly FolderRefusal[] } | { readonly kind: "refused"; readonly why: string }
 
 export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[]; readonly carriers: (line: LockLine) => readonly string[]; readonly served: (folder: string) => Promise<Serving> }
 

@@ -121,7 +121,7 @@ describe("installing a plugin into your folder, on your press", () => {
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before), await servedIn(files)("/mine")]).toEqual([
       "The code of Lamps does not define what its plugin.json lists: your toolkit reviewers stopped loading beside it, and the toolkit torch it lists did not load. Tend took out what it placed, so your folder is as it was.",
       true,
-      { kind: "served", toolkits: ["lamp", "reviewers"], roles: [] },
+      { kind: "served", toolkits: ["lamp", "reviewers"], roles: [], refused: [] },
     ] as never)
   })
 
@@ -135,6 +135,21 @@ describe("installing a plugin into your folder, on your press", () => {
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)]).toEqual([
       "The code of Lamps does not define what its plugin.json lists: its code defines the toolkit lantern, which plugin.json does not list, and the toolkit torch it lists did not load. Tend took out what it placed, so your folder is as it was.",
+      true,
+    ])
+  })
+
+  test("a plugin whose code holds an entry it does not list that the loader refuses is taken out again too, naming that entry and why", async () => {
+    const files = await planted(MANIFEST, {})
+    await write(files, "/lamps/plugin.json", JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["torch"], roles: [] }))
+    await write(files, "/lamps/toolkits/torch/index.ts", "export default torch")
+    await write(files, "/lamps/toolkits/wick.ts", "throw does not build: an import is missing")
+    const plugins = pluginsOf(benchOf(files, MINE, []).ports)
+    const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: "/lamps" } }, signal))
+    const before = await everything(files, "/mine")
+    const pressed = await plugins.press(sheet.press, signal)
+    expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)]).toEqual([
+      "The code of Lamps does not define what its plugin.json lists: Tend refused its toolkits/wick.ts, which does not build: an import is missing. Tend took out what it placed, so your folder is as it was.",
       true,
     ])
   })
