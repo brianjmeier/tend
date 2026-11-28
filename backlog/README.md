@@ -76,6 +76,8 @@ What is left of the frame.
 | [FRAME-11 — The frame names Jump once](kit-frame/issues/11-jump-named-once-in-the-frame.md) | task | needs-triage |
 | [FRAME-12 — The Theme press in the phone's sheet is offered and refused](kit-frame/issues/12-the-theme-press-in-the-phones-sheet.md) | task | needs-info |
 | [FRAME-13 — A kanban by workflow steps, as a kit part beside the kanban by state](kit-frame/issues/13-a-kanban-by-workflow-steps.md) | task | needs-triage |
+| [FRAME-14 — A Fixer's garden has no Open terminal press](kit-frame/issues/14-a-fixers-garden-has-no-open-terminal-press.md) | task | needs-triage |
+| [FRAME-15 — A narrow pane's presses wrap onto a row above its tabs](kit-frame/issues/15-a-narrow-panes-presses-wrap-above-its-tabs.md) | task | needs-triage |
 
 What follows the install.
 
