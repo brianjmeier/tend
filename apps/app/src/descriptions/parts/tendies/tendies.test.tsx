@@ -1,11 +1,15 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { fixture } from "../../../../../../packages/view/src/fake"
-import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { GARDEN_IN_VIEW } from "../../live"
+import { drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
@@ -71,4 +75,22 @@ test("the columns are laid on the plots' own grid, so each is a plot wide and th
   const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
   const grid = view.container.querySelector("[data-column]")!.parentElement!.className.split(" ")
   expect([grid.includes("grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))]"), grid.some((name) => name.includes("auto-cols-fr"))]).toEqual([true, false])
+})
+
+test("a card that changes column while its Say… field is open keeps the field, its words and the id they go under, and Enter sends them once", async () => {
+  const WILLOW = TendyId.spelled("t-dusk-otter")
+  const KANBAN = 'root = Stack("stack", [Tendies("Working here")])'
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
+  const recorded = recordedPresses(client.call)
+  const at = (data: Data) => portsFor({ data, now: FIXTURE_NOW, here: MOSS, inView: GARDEN_IN_VIEW }, recorded.presses, () => {})
+  const view = drawnWith(KANBAN, at(fixture()))
+  const willow = () => within(view.getByRole("heading", { name: "Willow" }).closest("[data-stop]") as HTMLElement)
+  fireEvent.click(willow().getByRole("button", { name: "Say…" }))
+  fireEvent.change(willow().getByRole("textbox", { name: "Say to Willow" }), { target: { value: "wrap it up" } })
+  const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up" } } : one)) }
+  act(() => view.redraw(KANBAN, at(working)))
+  const field = willow().getByRole("textbox", { name: "Say to Willow" }) as HTMLInputElement
+  expect([field.closest("[data-column]")?.getAttribute("data-column"), field.value]).toEqual(["working", "wrap it up"])
+  await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
+  await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: WILLOW, words: "wrap it up", id: "id-2", goes: "now", files: [] }]))
 })
