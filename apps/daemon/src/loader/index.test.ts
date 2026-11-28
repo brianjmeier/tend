@@ -180,6 +180,17 @@ describe("the loader", () => {
     expect([builderCalls(code.now()), code.state().kind]).toEqual([["shelf.count", "shelf.peek"], "current"])
   })
 
+  test("reread builds the folders as they are now and resolves once that build serves, with no beat, and a beat with nothing new after it builds nothing", async () => {
+    const { files, clock, builds, code, stop } = await planted({}, [], ["/code"])
+    await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek", "shelf.count"]))
+    await code.reread()
+    const served = builderCalls(code.now())
+    const built = builds.seen.length
+    await beat(clock)
+    stop.abort()
+    expect([served, code.state().kind, builds.seen.length - built, builds.most()]).toEqual([["shelf.peek", "shelf.count"], "current", 0, 1])
+  })
+
   test("a hundred beats with no change build nothing and stay current", async () => {
     const { clock, builds, code, stop } = await planted({}, [], ["/code"])
     for (let beats = 0; beats < 100; beats += 1) await beat(clock)

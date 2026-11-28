@@ -18,6 +18,7 @@ export type Code = {
   now(): Registry
   state(): CodeState
   watch(heard: (registry: Registry) => void, signal: AbortSignal): void
+  reread(): Promise<void>
 }
 
 export type BuiltEntry = { readonly kind: "built"; readonly module: unknown; readonly needs: readonly string[] } | { readonly kind: "refused"; readonly why: string; readonly needs: readonly string[] }
@@ -297,6 +298,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
           return { ...line, holds: came.names, toolkits: came.toolkits }
         }),
       }),
+      reread: async () => {},
       watch: (heard, until) => {
         if (until.aborted) return
         hearing.add(heard)
