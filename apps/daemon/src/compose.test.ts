@@ -10000,3 +10000,72 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
     expect([starting[0]?.start.kind, waiting, /^ready \S+$/.test(ready)]).toEqual(["starting", "waiting 0 0 devbox", true])
   })
 })
+
+describe("a toolkit's code reads the facts of the daemon it runs in, and runs its own tool on the machine keeping Home", () => {
+  const FACTS = `import { defineToolkit, done, type Json } from "tend"
+
+export default defineToolkit({
+  id: "facts",
+  name: "Facts",
+  settings: [],
+  secrets: [],
+  tools: {
+    here: { says: "This machine and its build.", input: {}, onlyReads: true, call: async (tend) => done("here", { machine: tend.machine, build: tend.build }) },
+    atHome: { says: "The machine keeping Home and its build.", input: {}, onlyReads: true, call: async (tend) => tend.onMachine("local", "facts.here", {}) },
+    runsOn: { says: "What each Tendy on the roster runs on.", input: {}, onlyReads: true, call: async (tend) => done("runsOn", tend.roster().entries.map((entry) => [entry.id, entry.runsOn]) as unknown as Json) },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+`
+
+  const factsPair = async (): Promise<{ readonly pair: Severable; readonly root: TendyId; readonly far: TendyId; readonly farToken: string }> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/toolkits/facts.ts`, FACTS)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "facts.here", "facts.atHome", "facts.runsOn"]`))
+    const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
+    const root = await homeOf(pair.home)
+    const far = await startOn(pair.home, root, "devbox", "yolo")
+    await listedOn(pair.far(), far)
+    return { pair, root, far, farToken: tendyToken(pair.far(), 0) }
+  }
+
+  const factsCall = async (pair: Severable, token: string, call: string): Promise<Json> => (await rpc(pair.far(), "tools.call", token, { call, input: {} })).body as Json
+
+  test("a toolkit's tool on devbox reads devbox and its build, and through tend.onMachine on local reads local and its build", async () => {
+    const { pair, farToken } = await factsPair()
+    const here = await factsCall(pair, farToken, "facts.here")
+    const atHome = await factsCall(pair, farToken, "facts.atHome")
+    await pair.stop()
+    expect([here, atHome]).toEqual([
+      { kind: "done", done: { here: { machine: "devbox", build: String(BUILD) } } },
+      { kind: "done", done: { here: { machine: "local", build: String(BUILD) } } },
+    ])
+  }, 30_000)
+
+  test("a toolkit's tool on devbox reads what its own Tendy and Home on local run on, from the roster", async () => {
+    const { pair, root, far, farToken } = await factsPair()
+    const read = await factsCall(pair, farToken, "facts.runsOn")
+    await pair.stop()
+    const runsOn = read as { readonly done: { readonly runsOn: readonly (readonly [string, Json])[] } }
+    const of = new Map(runsOn.done.runsOn)
+    expect([of.get(root), of.get(far)]).toEqual([0, 1].map(() => ({ program: "stand-in", model: null, effort: null })))
+  }, 30_000)
+
+  test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming local and tools.run", async () => {
+    const { pair, farToken } = await factsPair()
+    await pair.home.stop()
+    await until(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
+    const cut = await rpcAnswer(pair.far(), "tools.call", farToken, { call: "facts.atHome", input: {} })
+    await pair.stopFar()
+    const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
+    expect([fault?.id, fault?.procedure, cut.kind === "refused" ? cut.refusal.why : null]).toEqual(["local", "tools.run", "the link to local is down, so tools.run got no answer"])
+  }, 60_000)
+})
