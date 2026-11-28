@@ -143,6 +143,19 @@ test("a question that does not wait carries no waiting chip and leaves after its
   expect(notices()).toHaveLength(1)
 })
 
+test("a question whose options changed notifies again, once; one that changed only what it holds up does not", async () => {
+  const world = worldOf()
+  world.focused = false
+  const { frame } = mount(world, [])
+  await frame([ask("ask-1", FIXER)])
+  const holdsMore = ask("ask-1", FIXER, { version: 2, holdsUp: "the release and its notes", changes: [{ at: "2026-10-26T09:10:00Z", why: "the notes wait on it too", options: "kept" }] })
+  await frame([holdsMore])
+  const newOptions = ask("ask-1", FIXER, { version: 3, changes: [...holdsMore.changes, { at: "2026-10-26T09:20:00Z", why: "the next branch was cut, so it is one of the two now", options: "changed" }] })
+  await frame([newOptions])
+  await frame([newOptions])
+  expect(world.notes.map((note) => note.title)).toEqual(["Fixer", "Fixer"])
+})
+
 test("a new question from the Tendy in view raises nothing", async () => {
   const world = worldOf()
   world.focused = false
