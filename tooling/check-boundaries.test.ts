@@ -323,7 +323,7 @@ test("the repository's own drawings import neither OpenUI, zod nor the kit's inn
   expect((await check(repository)).violations.filter((one) => one.includes(DRAWING_TAKES) || one.includes(OPENUI_ALONE))).toEqual([])
 })
 
-const DRAWINGS_RULE = "a part's drawing is reached through apps/app/src/descriptions/drawn.tsx alone, and this imports"
+const DRAWINGS_RULE = "a part's drawing is reached through apps/app/src/descriptions/drawn.tsx alone, and a region kind only from inside apps/app/src/descriptions/, where a part alone re-exports one, and this imports"
 const HOST_RULE = "the host and the descriptions Tend ships (apps/app/src/shipped/) import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page), and this imports"
 const renderTree = {
   ...CARRIES_NOTHING,
@@ -333,6 +333,8 @@ const renderTree = {
   "apps/app/src/descriptions/drawn.tsx": `import { DrawnPress } from "./parts/press/press"\nimport { DrawnGardens } from "./parts/gardens/gardens"\nexport const DRAWINGS = [DrawnPress, DrawnGardens]\n`,
   "apps/app/src/descriptions/description.tsx": `import { DRAWINGS } from "./drawn"\nexport const Description = DRAWINGS\n`,
   "apps/app/src/x.ts": `import { ROW_STATE } from "./descriptions/region-kinds/lines"\nexport const x = ROW_STATE\n`,
+  "apps/app/src/descriptions/kinds.ts": `export { ROW_STATE } from "./region-kinds/lines"\n`,
+  "apps/app/src/y.ts": `import { ROW_STATE } from "./descriptions/kinds"\nexport const y = ROW_STATE\n`,
   "apps/app/src/kit-page/sample.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport const Sample = DrawnPress\n`,
   "apps/app/src/kit/icons.tsx": `export const Icon = 1\n`,
   "apps/app/src/settings/settings-page.tsx": `import { Icon } from "../kit/icons"\nexport const SettingsPage = Icon\n`,
@@ -343,9 +345,10 @@ const renderTree = {
   "apps/app/src/garden-app.test.tsx": `import { DrawnPress } from "./descriptions/parts/press/press"\nimport { ROW_STATE } from "./descriptions/region-kinds/lines"\nexport const tested = [DrawnPress, ROW_STATE]\n`,
 }
 
-test("the render layer's rules: only the registry reaches a part's drawing, only the descriptions reach a region kind, and the host and every description Tend ships reach no primitive or screen; tests are outside them", async () => {
+test("the render layer's rules: only the registry reaches a part's drawing, only the descriptions reach a region kind and only a part re-exports one, and the host and every description Tend ships reach no primitive or screen; tests are outside them", async () => {
   const root = await tree(renderTree)
   expect((await check(root)).violations).toEqual([
+    `apps/app/src/descriptions/kinds.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/region-kinds/lines.ts`,
     `apps/app/src/garden-app.tsx: ${HOST_RULE} apps/app/src/kit/icons.tsx`,
     `apps/app/src/garden-app.tsx: ${HOST_RULE} apps/app/src/settings/settings-page.tsx`,
     `apps/app/src/kit-page/sample.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
