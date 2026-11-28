@@ -387,6 +387,16 @@ describe("revising an ask", () => {
     expect(kindOf(await b.asks.raise(handOf(MOSS), { ...asked, from: MOSS.id }))).toBe("queued")
   })
 
+  test("a change that lands after the person answered is refused saying it was answered and its answer is on its way, naming no tool", async () => {
+    const b = await bench(recording().send)
+    const asked = askOf(FERN, BLOCKS)
+    const id = idOf(await b.asks.raise(handOf(FERN), asked))
+    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    const late = await b.asks.revise(handOf(FERN), revisionOf(asked, "the release moved", ["Nightly", "Weekly"]))
+    const why = late.kind === "refused" ? late.refusal.why : ""
+    expect([kindOf(late), why.includes("was answered"), why.includes("on its way to you"), why.includes("messages.")]).toEqual(["gone", true, true, false])
+  })
+
   test("an answer sent for the version read before a change is refused in words saying what changed, even when its label is still offered; the new version is answered", async () => {
     const mail = recording()
     const b = await bench(mail.send)
