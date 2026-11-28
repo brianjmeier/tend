@@ -321,7 +321,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   const words = stateWordsOf(owner, now)
   const said = [owner.state.kind === "waitingOnYou" ? "" : words.word, ...words.age, inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords)
   const state = said.every((one) => words.age.includes(one)) ? "" : said.join(" · ")
-  return { header, details: { tendy: owner.id, state, said: saidOf(owner) }, running, holds }
+  return { header, details: { tendy: owner.id, state, said: saidOf(owner), standing: standingOf(owner.standing, now) }, running, holds }
 }
 
 export const fillBoard: FillBoard = (subject, board, data, now) => {

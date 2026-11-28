@@ -17,7 +17,7 @@ const detailsIn = (live: Live): DetailsView | null => {
 function Shown({ name, details, live }: { readonly name: string; readonly details: DetailsView; readonly live: Live }) {
   const offers = useOffered()
   const { beside } = useSeats()
-  const said = beside.shown(details.tendy) ? "" : details.said
+  const said = beside.shown(details.tendy) ? details.standing : details.said
   return (
     <section aria-label={name} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <div className="flex min-w-0 flex-col gap-0.5">
