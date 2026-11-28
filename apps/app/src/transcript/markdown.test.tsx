@@ -467,10 +467,10 @@ describe("markdown autolinks", () => {
     expect(view.container.textContent).toBe("Fetch https://example.com/a. now")
   })
 
-  test("links scheme-less web addresses under the default https scheme", () => {
-    const { view } = md("Try www.example.com or example.com/path today")
-    expect(anchors(view).map((a) => a.textContent)).toEqual(["www.example.com", "example.com/path"])
-    expect(anchors(view).map((a) => a.getAttribute("href"))).toEqual(["https://www.example.com/", "https://example.com/path"])
+  test("a bare name with a dot stays plain text; only an address with its own http:// or https:// is a link", () => {
+    const { view } = md("Call board.page, read README.md, main.rs and run.sh, try www.example.com, example.com/path or example.com:8443/status, then https://example.com/real")
+    expect(anchors(view).map((a) => a.getAttribute("href"))).toEqual(["https://example.com/real"])
+    expect(view.container.textContent).toContain("Call board.page, read README.md")
   })
 
   test("leaves filenames, versions and email addresses alone", () => {
@@ -481,16 +481,6 @@ describe("markdown autolinks", () => {
     const { view } = md("Open example.com.ar/status now")
     expect(anchors(view)).toHaveLength(0)
     expect(view.container.textContent).toContain("example.com.ar/status")
-  })
-
-  test("a sentence's final dot still ends a scheme-less address", () => {
-    const { view } = md("Visit example.com. Then leave.")
-    expect(view.getByRole("link", { name: "example.com" }).getAttribute("href")).toBe("https://example.com/")
-    expect(view.container.textContent).toBe("Visit example.com. Then leave.")
-  })
-
-  test("a scheme-less host keeps its port under the default scheme", () => {
-    expect(md("Open example.com:8443/status now").view.getByRole("link", { name: "example.com:8443/status" }).getAttribute("href")).toBe("https://example.com:8443/status")
   })
 
   test("an address must start a word, not sit inside one", () => {
