@@ -757,7 +757,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return recorded.kind === "recorded" ? answered(doneOf("recorded", input.row)) : { kind: "refused", error: "invalid", why: recorded.why }
       }),
       procedure("machines.links", "app", async () => machines.links()),
-      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: () => [...outageGroups(running.outage(), machineWords(machine)), ...diagnostics.groups()] })),
+      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: () => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", machine: machineWords(machine) }), ...diagnostics.groups()] })),
       procedure("machines.press", "app", (input) => machines.press(input)),
       reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
       procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),

@@ -38,7 +38,8 @@ import { nowAt, sleep, type MachineId, type World } from "../../../../packages/w
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Safety } from "../gate/index"
-import { outages, type Outage } from "../gate/outage"
+import { outages, type HeldOutage } from "../gate/outage"
+import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../state/index"
@@ -123,7 +124,7 @@ export type Runtime = {
   live(): readonly LiveCall[]
   cancel(check: CheckId): boolean
   journal(): readonly Check[]
-  outage(): Outage | null
+  outages(): readonly HeldOutage[]
   allowOnce(check: CheckId, by: Hand): Answer
   dismiss(check: CheckId, by: Hand): Answer
   toolkitHand(garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening
@@ -213,7 +214,13 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return foundIn(toolOfHeld(held, (handed) => handedHand(handed, entry.id)), held.handed.toolkit)
   }
 
-  const reviews = outages(world.clock)
+  const reviews = outages(world.clock, {
+    gardenOf: (subject) => {
+      const entry = getTendy(lookup.now(), subject)
+      return entry === null ? subject : standsIn(entry)
+    },
+    isSafety: (toolkit) => (registry().role(REVIEWER_ROLE)?.tools ?? []).some((call) => toolkitOf(call) === toolkit),
+  })
   const checker: Checker = {
     check: async (gated) => {
       const subject = judgedAs(gated.caller, gated.madeBy)
@@ -222,7 +229,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const over = supervisorsOver(lookup.now(), code.supervising(), subject)
       const heard = await hear(over, gated, (toolkit) => code.toolkit(toolkit)?.supervises?.supervisors ?? [], (one) => supervisorHand(one, { kind: "caller" }))
       if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), subject)?.name ?? subject), by: null, stands: "until the person speaks" }
-      reviews.heard(heard)
+      reviews.heard(subject, heard)
       return weigh(heard)
     },
   }
@@ -684,7 +691,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return true
     },
     journal: () => judged.journal(),
-    outage: () => reviews.now(),
+    outages: () => reviews.now((subject) => safety(subject) === "reviewing"),
     allowOnce: (check, by) => judged.allowOnce(check, by),
     dismiss: (check, by) => judged.dismiss(check, by),
     toolkitHand: toolkitHand,

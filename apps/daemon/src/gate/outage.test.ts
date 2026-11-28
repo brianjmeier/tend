@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { ToolkitId } from "../../../../packages/protocol/src/index"
+import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { Ruled } from "../../../../packages/tend/src/ports"
 import { manualClock } from "../../../../packages/world/src/fake"
-import { outageGroups, outages } from "./outage"
+import { outageGroups, outages, type HeldOutage } from "./outage"
 
 const SAFETY = ToolkitId.spelled("safety-rules")
 
@@ -17,35 +17,80 @@ const DOWN = "No reviewer could be started, so the call is refused: the program 
 
 const SILENT = "Its reviewer Moss did not answer within 40 s, so the call is refused."
 
-describe("Safety's reviewer outage on a machine", () => {
-  test("a check the review does not judge is trouble naming the machine and the cause, counted from the first, and the newest cause is the one said", () => {
+const ORCHARD = TendyId.spelled("t-orchard")
+
+const MEADOW = TendyId.spelled("t-meadow")
+
+const NAMES = new Map([[ORCHARD, "Orchard"], [MEADOW, "Meadow"]])
+
+const WREN = TendyId.spelled("t-wren")
+
+const FINCH = TendyId.spelled("t-finch")
+
+const HERON = TendyId.spelled("t-heron")
+
+const GARDENS = new Map([[WREN, ORCHARD], [FINCH, ORCHARD], [HERON, MEADOW]])
+
+const watching = (clock: ReturnType<typeof manualClock>) => outages(clock, { gardenOf: (subject) => GARDENS.get(subject) ?? subject, isSafety: (toolkit) => toolkit === SAFETY })
+
+const reviewing = (): boolean => true
+
+const said = (held: readonly HeldOutage[], machine: string) => outageGroups(held, { garden: (garden) => NAMES.get(garden) ?? garden, machine })
+
+describe("Safety's reviewer outage in a garden on a machine", () => {
+  test("a check the review does not judge is trouble naming the garden, the machine and the cause, counted from the first, and the newest cause is the one said", () => {
     const clock = manualClock(1_000)
-    const watched = outages(clock)
-    watched.heard(unjudged(DOWN))
+    const watched = watching(clock)
+    watched.heard(WREN, unjudged(DOWN))
     clock.advance(5_000)
-    watched.heard(unjudged(SILENT))
-    expect(outageGroups(watched.now(), "Home's machine")).toEqual([
-      { kind: "safety", reason: "not judged", subject: "Safety's reviewer on Home's machine", words: `Safety could not judge a call: ${SILENT}`, count: 2, firstSeen: 1_000, lastSeen: 6_000 },
+    watched.heard(FINCH, unjudged(SILENT))
+    expect(said(watched.now(reviewing), "Home's machine")).toEqual([
+      { kind: "safety", reason: "not judged", subject: "Safety's reviewer for Orchard on Home's machine", words: `Safety could not judge a call: ${SILENT}`, count: 2, firstSeen: 1_000, lastSeen: 6_000 },
     ])
   })
 
   test("a check the review judges clears it, and a later one not judged starts it again from that check", () => {
     const clock = manualClock(1_000)
-    const watched = outages(clock)
-    watched.heard(unjudged(DOWN))
-    watched.heard(judged)
-    const cleared = outageGroups(watched.now(), "oakbank")
+    const watched = watching(clock)
+    watched.heard(WREN, unjudged(DOWN))
+    watched.heard(WREN, judged)
+    const cleared = watched.now(reviewing)
     clock.advance(60_000)
-    watched.heard(unjudged(SILENT))
-    expect([cleared, outageGroups(watched.now(), "oakbank").map((group) => [group.count, group.firstSeen])]).toEqual([[], [[1, 61_000]]])
+    watched.heard(WREN, unjudged(SILENT))
+    expect([cleared, watched.now(reviewing).map((one) => [one.outage.count, one.outage.firstSeen])]).toEqual([[], [[1, 61_000]]])
+  })
+
+  test("a check judged in another garden leaves this garden's trouble as it is", () => {
+    const watched = watching(manualClock(1_000))
+    watched.heard(WREN, unjudged(DOWN))
+    watched.heard(HERON, judged)
+    expect(said(watched.now(reviewing), "oakbank").map((group) => group.subject)).toEqual(["Safety's reviewer for Orchard on oakbank"])
+  })
+
+  test("a garden whose Safety is turned off, or that has no reviewer any more, has no trouble, and none comes back when it reviews again", () => {
+    const watched = watching(manualClock(1_000))
+    watched.heard(WREN, unjudged(DOWN))
+    watched.heard(HERON, unjudged(SILENT))
+    const off = watched.now((subject) => subject !== WREN)
+    expect([off.map((one) => one.garden), watched.now(reviewing).map((one) => one.garden)]).toEqual([[MEADOW], [MEADOW]])
   })
 
   test("a call the rules decide alone, with no review, neither starts nor clears it", () => {
-    const watched = outages(manualClock(1_000))
-    watched.heard(ruledByRules)
-    const before = watched.now()
-    watched.heard(unjudged(DOWN))
-    watched.heard(ruledByRules)
-    expect([before, watched.now()?.count]).toEqual([null, 1])
+    const watched = watching(manualClock(1_000))
+    watched.heard(WREN, ruledByRules)
+    const before = watched.now(reviewing)
+    watched.heard(WREN, unjudged(DOWN))
+    watched.heard(WREN, ruledByRules)
+    expect([before, watched.now(reviewing).map((one) => one.outage.count)]).toEqual([[], [1]])
+  })
+
+  test("a review answered by a toolkit other than Safety's neither starts nor clears it", () => {
+    const other = ToolkitId.spelled("shelf-watch")
+    const watched = watching(manualClock(1_000))
+    watched.heard(WREN, [{ by: other, ruling: { kind: "review", answer: { kind: "unjudged", reason: DOWN } } }])
+    const before = watched.now(reviewing)
+    watched.heard(WREN, unjudged(DOWN))
+    watched.heard(WREN, [{ by: other, ruling: { kind: "review", answer: { kind: "allow", reason: "fine", words: null } } }])
+    expect([before, watched.now(reviewing).map((one) => one.outage.count)]).toEqual([[], [1]])
   })
 })

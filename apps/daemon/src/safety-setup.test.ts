@@ -229,7 +229,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     await daemon.stop()
     expect(troubled).toEqual([
       {
-        subject: "Safety's reviewer for Home on Home's machine",
+        subject: "Safety's reviewer for Tendy on Home's machine",
         words: "Safety could not judge a call: No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and the program stand-in-off is turned off: turn it on under Programs in the garden's settings.",
         count: 1,
       },
