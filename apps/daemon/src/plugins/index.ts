@@ -282,7 +282,7 @@ const withoutOwn = (serving: Serving, was: LockLine | null): Serving => {
 const placedChecked = async (ports: PluginPorts, folder: string, read: Read, lines: readonly LockLine[], was: LockLine | null): Promise<void> => {
   const had = (await ports.files.kind(`${folder}/${PLUGINS_LOCK}`)).kind === "file"
   const before = await ports.served(folder)
-  if (before.kind === "refused" && (await holdsParts(ports.files, folder))) refuse(`your folder does not load as it is: ${before.why}. Put that right before installing a plugin: Tend placed nothing of ${read.manifest.name}`)
+  if (before.kind === "refused" && (await holdsParts(ports.files, folder))) refuse(`your folder does not load as it is: ${before.why}. Put that right, then press again: Tend placed nothing of ${read.manifest.name}`)
   const wasFiles = was === null ? [] : was.files
   const placedFiles = read.placed.map((one) => one.file)
   const gone = await deletableOf(ports.files, folder, wasFiles.filter((file) => !placedFiles.includes(file)))
