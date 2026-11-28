@@ -193,7 +193,6 @@ export function TranscriptView({
   const judged = (log: HTMLElement): boolean => {
     const was = placed.current
     const top = scroll.position(log)
-    placed.current = placing(log)
     anchor.current = scroll.anchor(log)
     if (was !== null && top < was.top) return false
     return scroll.near(log, STICKS_WITHIN_PX) || (was !== null && top > was.top && top >= was.end - STICKS_WITHIN_PX)
@@ -254,6 +253,7 @@ export function TranscriptView({
       onScroll={(event) => {
         const log = event.currentTarget
         setFollowing(judged(log))
+        placed.current = placing(log)
         pin(scroll.seen(log))
       }}
     >
