@@ -1,4 +1,5 @@
 import { frame, openMenu } from "../../test-support/dom"
+import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { useState } from "react"
@@ -700,6 +701,18 @@ describe("a garden's board", () => {
 
     expect(within(region("tendy")).getByRole("heading", { name: long }).getAttribute("title")).toBe(long)
     expect(within(region("tendy")).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open terminal"])
+  })
+
+  test("on a narrow screen a header whose line is a long standing with its age grows to hold it whole, never a fixed height that spills", () => {
+    const standing = "The billing retries cap per plan and per endpoint; slice 4 waits on reviews now. · 3m ago"
+    setScreenWidth(390)
+    try {
+      drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: "Linden", palette: "role-2", role: "Fixer", facts: ["Working", "in Moss"], heard: null, said: standing } }))
+      const row = within(region("tendy")).getByRole("heading", { name: "Linden" }).parentElement!
+      expect([row.classList.contains("min-h-[38px]"), row.classList.contains("h-[38px]"), within(row).getByText(standing).getAttribute("title")]).toEqual([true, false, standing])
+    } finally {
+      setScreenWidth(1440)
+    }
   })
 
   test("the board's Tendy floats over a corner with its bubble, taking no room from the board; a press opens who it is, Start a Tendy and its chat, and closes again", () => {
