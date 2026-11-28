@@ -31,7 +31,7 @@ export function Changes({ shown, live, named }: { readonly shown: BoardRegion; r
 
 export function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   return (
-    <section data-region-part={shown.region.id} data-component={shown.region.component} className="flex min-w-0 flex-col gap-2">
+    <section data-region-part={shown.region.id} data-component={shown.region.component} className="flex min-w-0 flex-col gap-2 empty:hidden">
       <Changes shown={shown} live={live} named={false} />
       <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />
     </section>

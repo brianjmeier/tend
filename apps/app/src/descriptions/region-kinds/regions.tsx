@@ -8,7 +8,6 @@ import type {
   AskView,
   CanvasView,
   DeletionView,
-  ConversationView,
   Drawing,
   DrawingView,
   FaceState,
@@ -911,12 +910,8 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
 }
 
 
-function Conversation({ view }: { readonly view: ConversationView }) {
-  return (
-    <div className="relative min-h-[420px] flex-1" data-conversation={view.tendy}>
-      <div className="absolute inset-0 flex flex-col" />
-    </div>
-  )
+function Conversation() {
+  return null
 }
 
 const NO_CANVAS = "Nothing is drawn on this canvas yet."
