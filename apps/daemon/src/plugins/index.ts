@@ -110,6 +110,14 @@ const sourceRead = async (ports: PluginPorts, root: string, source: PluginSource
   return { manifest, placed, sha256: await sha256Of(ports.hashing, placed), shown: await sha256Of(ports.hashing, [...placed, { file: PLUGIN_MANIFEST, bytes: manifestBytes }]), source }
 }
 
+const unlinkedIn = async (files: Files, root: string, folder: string, address: string): Promise<void> => {
+  const segments = folder === "." ? [] : folder.split("/")
+  for (const at of segments.keys()) {
+    const prefix = segments.slice(0, at + 1).join("/")
+    if ((await files.kind(`${root}/${prefix}`)).kind === "symlink") refuse(`${prefix} in ${address} is a link: a plugin is a real folder inside its repository, so Tend places nothing of it`)
+  }
+}
+
 const opened = async <T>(ports: PluginPorts, opening: Opening, signal: AbortSignal, use: (read: Read) => Promise<T>): Promise<T> => {
   if (opening.kind === "folder") return use(await sourceRead(ports, opening.path, { kind: "folder", path: opening.path }))
   const fetched = await ports.fetch(opening.address, opening.revision, signal)
@@ -120,6 +128,7 @@ const opened = async <T>(ports: PluginPorts, opening: Opening, signal: AbortSign
   }
   try {
     const root = opening.folder === "." ? fetched.folder : `${fetched.folder}/${opening.folder}`
+    await unlinkedIn(ports.files, fetched.folder, opening.folder, opening.address)
     return await use(await sourceRead(ports, root, { kind: "git", address: opening.address, revision: fetched.revision, folder: opening.folder }))
   } finally {
     await fetched.done()
