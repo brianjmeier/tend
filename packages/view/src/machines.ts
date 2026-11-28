@@ -2,8 +2,6 @@ import { HOME_MACHINE_WORDS, machineWordsOf, type At, type MachineEntry } from "
 import { homeOf, type Choice, type Data } from "./index"
 import { ageOf } from "./age"
 
-export { HOME_MACHINE_WORDS }
-
 const rootMachine = (data: Data): string | null => homeOf(data)?.machine ?? null
 
 export const machineWords = (data: Data, machine: string): string => machineWordsOf(rootMachine(data), machine)
