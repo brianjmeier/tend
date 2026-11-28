@@ -27,7 +27,7 @@ const QUESTION: Json & { readonly question: string } = {
   words: "none",
 }
 
-const ASKING = { key: "refunds-schedule", holdsUp: "the refunds page", context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } } as const
+const ASKING = { key: "refunds-schedule", holdsUp: "the refunds page", answerWithinMinutes: 45, context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } } as const
 
 const raise = async (tend: Tend): Promise<AskId> => {
   const answer = await tend.call("messages.ask", ASKING)
@@ -122,7 +122,7 @@ describe("messages.ask", () => {
         ],
         wait: { kind: "blocks" },
         raisedAt,
-        answerBy: new Date(g.clock.now() + 3_600_000).toISOString(),
+        answerBy: new Date(g.clock.now() + 45 * 60_000).toISOString(),
         field: { kind: "choice" },
       },
     ])
@@ -193,6 +193,31 @@ const NEXT = {
   ],
   words: "shown",
 }
+
+describe("the time an ask gives the person", () => {
+  test("is the asker's own, in minutes from when it is asked or revised", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 90 })
+    const asked = new Date(g.clock.now() + 90 * 60_000).toISOString()
+    g.clock.advance(5 * 60_000)
+    await talker.call("messages.revise", { ...ASKING, answerWithinMinutes: 20, change: "the release moved up" })
+    expect([asked, g.record().asks]).toEqual([asked, [expect.objectContaining({ answerBy: new Date(g.clock.now() + 20 * 60_000).toISOString() })]])
+  })
+
+  test(`below ${10} minutes, not whole or not given, it is refused in words that name the floor, and nothing is asked`, async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const { answerWithinMinutes: _within, ...untimed } = ASKING
+    for (const input of [untimed, { ...ASKING, answerWithinMinutes: 9 }, { ...ASKING, answerWithinMinutes: 12.5 }] as readonly Json[]) {
+      const answer = await talker.call("messages.ask", input)
+      expect(kindOf(answer)).toBe("invalid")
+    }
+    const low = await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 1 })
+    expect(low.kind === "refused" ? low.refusal.why : "").toContain("10 minutes")
+    expect(g.record().asks).toEqual([])
+  })
+})
 
 describe("words on a question", () => {
   test("each question says whether it takes the person's own words, shown as they type, or none", async () => {
