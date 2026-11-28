@@ -40,7 +40,7 @@ export function SelectField({ label, options, value, onChoose }: { readonly labe
 function DurationField({ label, value, onCommit }: { readonly label: string; readonly value: Json; readonly onCommit: (value: number) => void }) {
   const parts = lengthPartsOf(value)
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-2">
       <NumberField label={`Hours: ${label}`} value={parts.hours} least={0} most={HOURS_MOST} unit="hours" onCommit={(hours) => onCommit(lengthOf({ ...parts, hours }))} />
       <NumberField label={`Minutes: ${label}`} value={parts.minutes} least={0} most={59} unit="minutes" onCommit={(minutes) => onCommit(lengthOf({ ...parts, minutes }))} />
     </span>
