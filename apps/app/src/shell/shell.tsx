@@ -79,10 +79,7 @@ const PAGE_PADDING = "px-6 py-5 @max-[560px]/shell:px-4"
 
 const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
 
-const PLACED: Readonly<Record<Exclude<Placement, "garden">, string>> = {
-  screen: cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR, SHIPPED_FILLS),
-  page: cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR),
-}
+const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)
 
 const GARDEN_SIDES = "px-8 @max-[560px]/shell:px-3.5"
 
@@ -126,7 +123,7 @@ function Panel({ shownTab, held, drawnOf, whereOf, presses, ended }: PanelProps)
     )
   if (drawn !== null && placement !== "garden")
     return (
-      <div role="tabpanel" aria-label={label} className={PLACED[placement]}>
+      <div role="tabpanel" aria-label={label} className={cx(PLACED, placement === "screen" && SHIPPED_FILLS)}>
         {drawn}
       </div>
     )
