@@ -3073,6 +3073,14 @@ describe("a garden opens on its board with the talk beside it", () => {
     expect(outside.some((line) => line.textContent === "Slice 3 is up; the rounding cap waits on you.")).toBe(false)
   })
 
+  test("with the conversation beside the board, a question its Tendy asks is drawn once, where the garden's asks are, and not again in the column", async () => {
+    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const { scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(talkColumn()?.querySelector('[aria-label="Message"]')).not.toBeNull())
+    expect([main().querySelectorAll('[data-ask="ask-moss"]').length, talkColumn()!.querySelector("[data-conversation-asks]")]).toEqual([1, null])
+  })
+
   test("at a narrow width a garden's body holds no conversation, and the foot's talk field opens the panel as before", async () => {
     const { client } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: said })
     await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
