@@ -927,7 +927,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     items: (_tend, setting) => {
       const declared = settings.get(setting)
-      if (declared === undefined) return []
+      if (declared === undefined) throw new Error(`nothing declares the setting ${setting}`)
       const kept = keptAs(declared.older, chosen.get(setting) ?? [])
       const fallen = kept.kind === "replaces" ? [] : keptAs(declared.older, declared.default).items
       const items = (values: readonly Json[], from: ListItem["from"]): readonly ListItem[] => values.map((value) => ({ value, from }))

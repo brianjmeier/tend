@@ -335,7 +335,8 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     },
     items: (garden, id) => {
       const declared = declarationsNow().get(id)
-      if (declared === undefined || declared.control.kind !== "list") return []
+      if (declared === undefined) throw new Error(`nothing declares the setting ${id}`)
+      if (declared.control.kind !== "list") return []
       const doc = writer.doc()
       return seen((key) => doc.part(key), garden, id, declared).items ?? []
     },
