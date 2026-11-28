@@ -17,11 +17,9 @@ export const endedRefusal = (name: string, machine: MachineId): Refusal => refus
 
 const machineRefusal = (fault: MachineFault): Refusal => refusal({ kind: "machine", fault }, machineFaultWords(fault))
 
-export const outOfReach = (to: MachineId, name: string, waited: number): Refusal => machineRefusal({ id: to, procedure: name, reason: { kind: "unreachable" }, waited })
-
 export const forwarded = async <A>(reached: Link | null, to: MachineId, id: string, name: string, input: Json, by: Hand, signal: AbortSignal, decoder: Decoder<A>, clock: Pick<Clock, "now">): Promise<Sent<A>> => {
   const began = clock.now()
-  if (reached === null) return { kind: "refused", refusal: outOfReach(to, name, 0) }
+  if (reached === null) return { kind: "refused", refusal: machineRefusal({ id: to, procedure: name, reason: { kind: "unreachable" }, waited: 0 }) }
   const sent = await reached.request(id, by, name, input, signal)
   if (sent.kind === "fault") return { kind: "refused", refusal: machineRefusal({ id: to, procedure: name, reason: reasonOf(reached, sent.fault.reason), waited: clock.now() - began }) }
   const read = decodeWith(decoder, sent.value)
