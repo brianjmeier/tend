@@ -8619,7 +8619,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
     const refused = "safety-rules refused garden.peers: Matched garden.peers*"
     expect(keptWhole).toEqual(["done", "done", "done"])
     expect(tightened).toEqual(["done", refused, "done"])
-    expect([loosened[0], loosened[1] === "done", loosened[2]]).toEqual([refused, false, refused])
+    expect(loosened).toEqual([refused, "garden.peers was refused: This exact call was already refused since the person last spoke.", refused])
   }, 60_000)
 
   test("rules and a decision chosen at Home judge a call of a Tendy on devbox; one chosen on a garden on devbox holds there and not at Home; with Home's daemon gone, devbox judges by what it last read", async () => {
