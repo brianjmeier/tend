@@ -63,7 +63,7 @@ import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from 
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
-import { done, doneAll, queued, refused, type Outcome } from "../answers"
+import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { REPOSITORY_SETTING } from "../repository"
 import { defineRole, type Role } from "../role"
@@ -828,7 +828,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.draws.push({ by: tend.caller.who, on: drawer.board, region, view, made: drawer.made })
       fills.set(`${drawer.board}\u0000${region}`, { presses: pressesOf(view), drawnBy: drawer.made })
       tellers.set(`${drawer.board}\u0000${region}`, null)
-      return done("drawn", region)
+      return drawnAnswer(region)
     },
     page: async (tend, toolkit, region, page, body) => {
       const wrong = pageRefusal(body, inputAt)
@@ -840,7 +840,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.pages.push({ by: tend.caller.who, region, page, body, made: drawer.made })
       fills.set(`${drawer.board}\u0000${region}`, { presses: pagePresses(body), drawnBy: drawer.made })
       tellers.set(`${drawer.board}\u0000${region}`, body.kind === "scripted" && body.tells ? page : null)
-      return doneAll({ drawn: page, region })
+      return pagedAnswer(page, region)
     },
     describe: async (tendy, statements) => {
       const kept = gardenShows(tendy)

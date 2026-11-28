@@ -22,6 +22,7 @@ import {
   words,
   type Ask,
   type AskId,
+  type At,
   type Decoder,
   type Maker,
   type BoundRegion,
@@ -255,6 +256,15 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
   return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf), lineOf: (row) => lineIn(home.id, row) }
 }
 
+const MINUTE_MS = 60_000
+
+const whenWords = (at: At | null, now: number): string => {
+  if (at === null) return "at a time Tend did not keep"
+  return now - Date.parse(at) < MINUTE_MS ? "just now" : `${ageOf(at, now)} ago`
+}
+
+export const drawnLineOf = (maker: string | null, _ended: boolean, _at: At | null, _now: number): string => (maker === null ? "" : `drawn by ${maker}`)
+
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
 export const stateWordsOf = (tendy: Tendy, now: number): { readonly word: string; readonly age: readonly string[] } => {
@@ -356,7 +366,9 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const drawnOn = (region: Region): DrawingView | null => {
     const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
-    return drawn === undefined ? null : { by: owner.name, maker: makerOf(drawn.made), drawing: drawingOf(drawn.view, region) }
+    if (drawn === undefined) return null
+    const maker = makerOf(drawn.made)
+    return { by: owner.name, maker, line: drawnLineOf(maker, drawn.made.kind === "tendy" && maker === null, drawn.at, now), drawing: drawingOf(drawn.view, region) }
   }
 
   const core = (region: BoundRegion): SourceView | null => {

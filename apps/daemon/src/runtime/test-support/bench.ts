@@ -253,7 +253,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   asking = asks
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch })
   const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))
-  const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
+  const drawing = draws({ writer, clock: world.clock, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"
   const litFor = (tendy: TendyId): Automations => {

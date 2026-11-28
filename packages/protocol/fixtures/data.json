@@ -1180,7 +1180,8 @@
         "made": {
           "kind": "tendy",
           "tendy": "t-moss"
-        }
+        },
+        "at": "2026-11-11T11:18:00.000Z"
       },
       {
         "by": "t-dusk-otter",
@@ -1193,7 +1194,8 @@
         "made": {
           "kind": "tendy",
           "tendy": "t-dusk-otter"
-        }
+        },
+        "at": "2026-11-11T10:30:00.000Z"
       },
       {
         "by": "t-reed",
@@ -1206,7 +1208,8 @@
         "made": {
           "kind": "tendy",
           "tendy": "t-reed"
-        }
+        },
+        "at": null
       }
     ],
     "pages": [

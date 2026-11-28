@@ -9,7 +9,7 @@ import { BuildId, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionI
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
-import { done, doneAll, refused } from "../../../packages/tend/src/answers"
+import { done, doneAll, pagedAnswer, refused } from "../../../packages/tend/src/answers"
 import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
@@ -4086,7 +4086,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const read = await pageAt(pair.home, far)
     await pair.stop()
     expect(page.kind).toBe("done")
-    expect([data.pages, data.drawn]).toEqual([[{ tendy: far, page: PLAN, format: "markdown", revision: 1 }], [{ by: far, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: far, page: PLAN }, made: { kind: "tendy", tendy: far } }]])
+    expect([data.pages, data.drawn]).toEqual([[{ tendy: far, page: PLAN, format: "markdown", revision: 1 }], [{ by: far, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: far, page: PLAN }, made: { kind: "tendy", tendy: far }, at: expect.any(String) }]])
     expect(read).toEqual(PAGE_READ)
   })
 
@@ -4102,7 +4102,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
     await pair.stop()
     expect([drawn.kind, proposed.kind, waiting, locked.body]).toEqual(["done", "done", 1, { kind: "changed" }])
-    expect(shownDrawn).toEqual([{ by: far, region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "toolkit", toolkit: ToolkitId.spelled("reach") } }])
+    expect(shownDrawn).toEqual([{ by: far, region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "toolkit", toolkit: ToolkitId.spelled("reach") }, at: expect.any(String) }])
     expect(shown).toEqual(["canvas", "conversation", "databases"])
     expect(parts.map((held) => [partKey(["boards", far]), partKey(["draws", far])].map((key) => held.includes(key)))).toEqual([[false, false], [true, true]])
   })
@@ -4252,7 +4252,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const data = await dataUntil(pair.far(), (seen) => seen.pages.length > 0)
     const read = await rpc(pair.far(), "boards.page", pair.far().app, { tendy: near, page: PLAN })
     await pair.stop()
-    expect([data.pages, data.drawn]).toEqual([[{ tendy: near, page: PLAN, format: "markdown", revision: 1 }], [{ by: near, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: near, page: PLAN }, made: { kind: "tendy", tendy: near } }]])
+    expect([data.pages, data.drawn]).toEqual([[{ tendy: near, page: PLAN, format: "markdown", revision: 1 }], [{ by: near, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: near, page: PLAN }, made: { kind: "tendy", tendy: near }, at: expect.any(String) }]])
     expect(read.body).toEqual(PAGE_READ)
     const named = [...data.tendies.map((one) => one.id), ...data.asks.map((one) => one.from), ...data.drawn.map((one) => one.by), ...data.pages.map((one) => one.tendy), ...data.threads.map((one) => one.tendy)]
     expect([named.includes(root), data.tendies.filter((one) => one.parent === null).map((one) => one.id)]).toEqual([true, [root]])
@@ -6087,7 +6087,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     await stream.close()
     await daemon.stop()
     expect([first.data.drawn, first.data.pages]).toEqual([[], []])
-    expect(answer).toEqual(doneAll({ drawn: "plan", region: "canvas" }))
+    expect(answer).toEqual(pagedAnswer("plan", "canvas"))
     expect(after.sequence).toBeGreaterThan(first.sequence)
     expect({ drawn: after.data.drawn, pages: after.data.pages }).toEqual(PLAN(tendy, 1) as never)
     expect(read).toEqual({ status: 200, body: { revision: 1, body: { kind: "markdown", markdown: "# Plan" } } })

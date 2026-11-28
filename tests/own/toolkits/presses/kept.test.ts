@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { drawnAnswer, pagedAnswer } from "../../../../packages/tend/src/answers"
 
 import { defineRole, done, ToolkitId, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { garden } from "tend/testing"
@@ -31,7 +32,7 @@ describe("the Presses toolkit keeps its UI in a file beside the tool it presses"
     const { g, outer, inner } = await twoGardens()
     const [one, other] = [tendyOf(outer.caller.who), tendyOf(inner.caller.who)]
     const answers = [await outer.call("presses.card", { region: "canvas" }), await inner.call("presses.card", { region: "canvas" })]
-    expect([answers, [outer.caller.garden, inner.caller.garden]]).toEqual([[done("drawn", "canvas"), done("drawn", "canvas")], [g.home, one]])
+    expect([answers, [outer.caller.garden, inner.caller.garden]]).toEqual([[drawnAnswer("canvas"), drawnAnswer("canvas")], [g.home, one]])
     expect(g.record().draws.map((drawn): readonly Json[] => [drawn.on, drawn.region, drawn.view, drawn.made] as Json[])).toEqual([
       [one, "canvas", MERGE_CARD, PRESSES],
       [other, "canvas", MERGE_CARD, PRESSES],
@@ -43,7 +44,7 @@ describe("the Presses toolkit keeps its UI in a file beside the tool it presses"
     const { g, inner } = await twoGardens()
     const answer = await inner.call("presses.handoff", { region: "canvas" })
     expect([answer, g.record().pages.map((paged): readonly Json[] => [paged.region, paged.page, paged.body, paged.made] as Json[])] as Json[]).toEqual([
-      { kind: "done", done: { drawn: "handoff", region: "canvas" } },
+      pagedAnswer("handoff", "canvas"),
       [["canvas", "handoff", { kind: "markdown", markdown: HANDOFF }, PRESSES]],
     ])
   })

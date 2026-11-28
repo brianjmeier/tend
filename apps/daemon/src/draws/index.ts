@@ -1,7 +1,8 @@
-import { decodeWith, list, madeOrUnknown, maker, PageId, pageBody, pressesOf, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
-import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
+import { at as atCodec, decodeWith, drawnFromBefore, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { drawnAnswer, pagedAnswer, refusal, refused } from "../../../../packages/tend/src/answers"
 import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
+import { nowAt, type Clock } from "../../../../packages/world/src/index"
 import { shownBoard, type Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -15,6 +16,7 @@ export const TENDY_BYTES = 2 * 1024 * 1024
 
 export type DrawsOptions = {
   readonly writer: Writer
+  readonly clock: Pick<Clock, "now">
   readonly place: (tendy: TendyId) => Place
   readonly live: () => readonly TendyId[]
   readonly touched: () => void
@@ -36,7 +38,7 @@ export type PageTold = { readonly kind: "page"; readonly page: PageId } | { read
 
 export type PageHeld = { readonly kind: "held"; readonly read: PageRead } | { readonly kind: "refused"; readonly refusal: Refusal }
 
-type Fill = { readonly region: RegionId; readonly view: View; readonly made: Maker }
+type Fill = { readonly region: RegionId; readonly view: View; readonly made: Maker; readonly at: At | null }
 
 type Kept = { readonly page: PageId; readonly body: PageBody; readonly revision: number }
 
@@ -46,7 +48,7 @@ type Held = { readonly kind: "kept"; readonly part: Part } | { readonly kind: "u
 
 type Change = (part: Part) => Part | Answer
 
-const partCodec: Decoder<Part> = struct<Part>({ revision: whole, draws: list(madeOrUnknown(struct<Fill>({ region: RegionId, view: viewCodec, made: maker }))), pages: list(struct<Kept>({ page: PageId, body: pageBody, revision: whole })) })
+const partCodec: Decoder<Part> = struct<Part>({ revision: whole, draws: list(drawnFromBefore(struct<Fill>({ region: RegionId, view: viewCodec, made: maker, at: nullable(atCodec) }))), pages: list(struct<Kept>({ page: PageId, body: pageBody, revision: whole })) })
 
 const EMPTY: Part = { revision: 0, draws: [], pages: [] }
 
@@ -61,8 +63,10 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
 
 const pointsAt = (view: View, tendy: TendyId, page: PageId): boolean => view.kind === "page" && view.tendy === tendy && view.page === page
 
-const filled = (part: Part, fill: Fill): readonly Fill[] =>
-  part.draws.some((one) => one.region === fill.region) ? part.draws.map((one) => (one.region === fill.region ? fill : one)) : [...part.draws, fill]
+const shows = (one: Fill, fill: Fill): boolean => JSON.stringify([one.view, one.made]) === JSON.stringify([fill.view, fill.made])
+
+const filled = (part: Part, fill: Fill, fresh: boolean): readonly Fill[] =>
+  part.draws.some((one) => one.region === fill.region) ? part.draws.map((one) => (one.region === fill.region && (fresh || !shows(one, fill)) ? fill : one)) : [...part.draws, fill]
 
 const pruned = (tendy: TendyId, part: Part): Part => ({ ...part, pages: part.pages.filter((kept) => part.draws.some((one) => pointsAt(one.view, tendy, kept.page))) })
 
@@ -82,7 +86,7 @@ const written = (part: Part, page: PageId, body: PageBody): Part => {
 
 const unreadWords = (name: string): string => `${name}'s board keeps what it drew in a shape this version cannot read, so it is left as it is`
 
-export const draws = ({ writer, place, live, touched, report, shownOn }: DrawsOptions): Draws => {
+export const draws = ({ writer, clock, place, live, touched, report, shownOn }: DrawsOptions): Draws => {
   const reported = new Set<TendyId>()
 
   const unread = (tendy: TendyId, name: string): string => {
@@ -169,7 +173,7 @@ export const draws = ({ writer, place, live, touched, report, shownOn }: DrawsOp
   return {
     draw: async (tendy, region, drawn, made) => {
       const view = decodeView(drawn)
-      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made }) }, done("drawn", region))
+      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made, at: null }, false) }, drawnAnswer(region))
     },
     page: async (tendy, region, page, given, made) => {
       const read = decodeWith(pageBody, given)
@@ -181,11 +185,14 @@ export const draws = ({ writer, place, live, touched, report, shownOn }: DrawsOp
       return fill(
         tendy,
         region,
-        (part) => ({ ...written(part, page, body), draws: filled(part, { region, view, made }) }),
-        doneAll({ drawn: page, region }),
+        (part) => {
+          const kept = written(part, page, body)
+          return { ...kept, draws: filled(part, { region, view, made, at: null }, kept !== part) }
+        },
+        pagedAnswer(page, region),
       )
     },
-    drawn: () => sent().flatMap(({ tendy, part }) => part.draws.map((one) => ({ by: tendy, region: one.region, view: one.view, made: one.made }))),
+    drawn: () => sent().flatMap(({ tendy, part }) => part.draws.map((one) => ({ by: tendy, region: one.region, view: one.view, made: one.made, at: one.at }))),
     pages: () => sent().flatMap(({ tendy, part }) => part.pages.map((one) => ({ tendy, page: one.page, format: one.body.kind, revision: one.revision }))),
     press: (tendy, given, inputOf) => {
       const placed = place(tendy)

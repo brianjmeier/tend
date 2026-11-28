@@ -36,7 +36,7 @@ const SECOND = md("The second words.")
 
 const named = (revision: number): readonly DrawnPage[] => [{ tendy: OTTER, page: HANDOFF, format: "markdown", revision }]
 
-const drawing = (revision: number): DrawingView => ({ by: "Willow", maker: "Willow", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: "markdown", revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
+const drawing = (revision: number): DrawingView => ({ by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: "markdown", revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
 
 type Shows = { readonly revision: number; readonly regions: "canvas" | "both" | "none"; readonly threads: readonly Thread[] }
 
@@ -251,7 +251,7 @@ describe("an html page on a canvas, whose frame runs edge to edge", () => {
     const Canvas = RENDERS.canvas
     const { view } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[{ tendy: OTTER, page: CHART, format: "html", revision: 1 }]} now={FIXTURE_NOW}>
-        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "Willow", maker: "Willow", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } } }} />
+        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } } }} />
       </CommentsGiven>,
     )
     return { client, view }

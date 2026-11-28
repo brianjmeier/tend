@@ -85,7 +85,7 @@ const AT = new Date(FAKE_START).toISOString()
 
 const askOf = (id: string, from: string): Ask => ({ id: AskId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", context: "the shelf", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none" }], wait: { kind: "blocks" }, raisedAt: AT, answerBy: AT, field: { kind: "choice" } })
 
-const drawnOf = (by: string): Drawn => ({ by: TendyId.spelled(by), region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "tendy", tendy: TendyId.spelled(by) } })
+const drawnOf = (by: string): Drawn => ({ by: TendyId.spelled(by), region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "tendy", tendy: TendyId.spelled(by) }, at: null })
 
 const describedOf = (tendy: string): GardenDescription => ({ tendy: TendyId.spelled(tendy), text: 'root = Stack("stack", [])', kit: 1 })
 

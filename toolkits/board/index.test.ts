@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
-import { defineRole, defineToolkit, doneAll, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
+import { defineRole, defineToolkit, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
 import { problemsIn } from "../../packages/kit/src/check"
@@ -52,7 +53,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     const answer = await drawer.call("board.page", { region: "canvas", page: "plan", html: "<h1>Plan</h1>" })
-    expect(answer).toEqual(doneAll({ drawn: "plan", region: "canvas" }))
+    expect(answer).toEqual(pagedAnswer("plan", "canvas"))
     expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "plan", body: { kind: "html", html: "<h1>Plan</h1>" }, made: { kind: "tendy", tendy: tendyOf(drawer.caller.who) } }] as never)
   })
 
@@ -98,7 +99,7 @@ describe("board.scripted", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     const answer = await drawer.call("board.scripted", { region: "canvas", page: "plan", html, presses: JSON.stringify([merge]), tells: true })
-    expect(answer).toEqual(doneAll({ drawn: "plan", region: "canvas" }))
+    expect(answer).toEqual(pagedAnswer("plan", "canvas"))
     expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "plan", body: { kind: "scripted", html, presses: [merge], tells: true }, made: { kind: "tendy", tendy: tendyOf(drawer.caller.who) } }] as never)
   })
 
@@ -128,7 +129,7 @@ describe("board.draw", () => {
     const drawer = g.wear("drawer")
     const own = tendyOf(drawer.caller.who)
     const answer = await drawer.call("board.draw", { region: "canvas", view: JSON.stringify(ready) })
-    expect([answer, g.record().draws]).toEqual([done("drawn", "canvas"), [{ by: drawer.caller.who, on: own, region: "canvas", view: ready, made: { kind: "tendy", tendy: own } }]] as never)
+    expect([answer, g.record().draws]).toEqual([drawnAnswer("canvas"), [{ by: drawer.caller.who, on: own, region: "canvas", view: ready, made: { kind: "tendy", tendy: own } }]] as never)
   })
 
   test("a toolkit's own code and the person are refused board.draw in words, since it draws on the calling Tendy's board, and nothing is drawn", async () => {
@@ -519,7 +520,7 @@ describe("the board toolkit's components", () => {
   test("a lead's garden starts with a canvas its Tendy fills with one board.page and no press", async () => {
     const g = garden({ toolkits: [board, databases, refusedListed], roles: [roleOn("leader", ["board.page"], "board.lead")] })
     const leader = g.wear("leader")
-    expect(await leader.call("board.page", { region: "canvas", page: "sketch", markdown: "# Something random" })).toEqual(doneAll({ drawn: "sketch", region: "canvas" }))
+    expect(await leader.call("board.page", { region: "canvas", page: "sketch", markdown: "# Something random" })).toEqual(pagedAnswer("sketch", "canvas"))
   })
 
   test("ships a template for Home, a lead and a garden, each a description the kit draws with no problems", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { drawnAnswer } from "../answers"
 
 import {
   CallName,
@@ -2624,7 +2625,7 @@ export const pressing = (make: MakePressingBench): void => {
       await keeper.draw(CANVAS, { kind: "press", label: "Mark it", tool: "sketch.mark", input: {}, open: [], glyph: null })
       const pressed = await b.pressOn(own, { region: CANVAS, at: 0, label: "Mark it", tool: "sketch.mark", input: {} })
       const unpressed = await b.press("sketch.mark", {})
-      expect([pressed, (await b.drawnOn(own)).at(-1)]).toEqual([done("drawn", CANVAS), { region: CANVAS, view: marked, made: { kind: "toolkit", toolkit: "sketch" as never } }])
+      expect([pressed, (await b.drawnOn(own)).at(-1)]).toEqual([drawnAnswer(CANVAS), { region: CANVAS, view: marked, made: { kind: "toolkit", toolkit: "sketch" as never } }])
       expect([refusedSaying(unpressed, "on a press, by the toolkit whose tool the press ran"), await b.drawnOn(b.home)]).toEqual([["denied", true], []])
     })
 
@@ -2939,8 +2940,8 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       const note: View = { kind: "prose", markdown: "Written by the Tendy" }
       const answers = [await writer.call("board.draw", { region: CANVAS, view: JSON.stringify(note) }), await first.call("shelf.show", {}), await second.call("shelf.show", {})]
       const shown: DrawnOn = { region: CANVAS, view: card, made: byShelf }
-      expect([answers, await b.drawnOn(own), await b.drawnOn(one), await b.drawnOn(other), one === other]).toEqual([Array(3).fill(done("drawn", CANVAS)), [{ region: CANVAS, view: note, made: { kind: "tendy", tendy: own } }], [shown], [shown], false])
-      expect(await b.pressOn(other, { region: CANVAS, at: 0, label: "Stamp it", tool: "shelf.stamp", input: {} })).toEqual(done("drawn", CANVAS))
+      expect([answers, await b.drawnOn(own), await b.drawnOn(one), await b.drawnOn(other), one === other]).toEqual([Array(3).fill(drawnAnswer(CANVAS)), [{ region: CANVAS, view: note, made: { kind: "tendy", tendy: own } }], [shown], [shown], false])
+      expect(await b.pressOn(other, { region: CANVAS, at: 0, label: "Stamp it", tool: "shelf.stamp", input: {} })).toEqual(drawnAnswer(CANVAS))
       expect([await b.drawnOn(one), (await b.drawnOn(other)).at(-1), unstamped(await b.pressed(other)).map((kept) => kept.drawnBy)]).toEqual([[shown], { region: CANVAS, view: stamped, made: byShelf }, [byShelf]])
     })
 
@@ -2964,7 +2965,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
         { region: CANVAS, at: 3, label: "Relay a page", tool: "relay.page", input: { markdown: "Planted by the Tendy" } },
       ]
       const presses: View = { kind: "stack", items: sent.map((one): View => ({ kind: "press", label: one.label, tool: one.tool, input: one.input, open: [], glyph: null })) }
-      expect(await writer.call("board.draw", { region: CANVAS, view: JSON.stringify(presses) })).toEqual(done("drawn", CANVAS))
+      expect(await writer.call("board.draw", { region: CANVAS, view: JSON.stringify(presses) })).toEqual(drawnAnswer(CANVAS))
       const answers: Answer[] = []
       for (const one of sent) answers.push(await b.pressOn(own, one))
       expect([refusedSaying(answers[0]!, "only a Tendy calls it"), answers.slice(1), await b.drawnOn(own)]).toEqual([["denied", true], Array(3).fill(refused("denied", DRAWN_BY_ITS_TENDY)), [{ region: CANVAS, view: presses, made: { kind: "tendy", tendy: own } }]])
@@ -2985,7 +2986,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       const own = tendyOf(writer)
       const faced = await writer.call("pen.face", {})
       expect([kindOf(faced), faced.kind === "refused" && faced.refusal.why.startsWith("the view holds a view of kind face, which the board does not draw inside a view"), await b.drawnOn(own)]).toEqual(["invalid", true, []])
-      expect([await writer.call("pen.write", {}), await b.drawnOn(own)]).toEqual([done("drawn", CANVAS), [{ region: CANVAS, view: written, made: { kind: "tendy", tendy: own } }]])
+      expect([await writer.call("pen.write", {}), await b.drawnOn(own)]).toEqual([drawnAnswer(CANVAS), [{ region: CANVAS, view: written, made: { kind: "tendy", tendy: own } }]])
     })
 
     test("a Tendy's own listeners draw in its name through board.draw, the one its role has and the one it wrote; a toolkit's listener that draws names its toolkit", async () => {

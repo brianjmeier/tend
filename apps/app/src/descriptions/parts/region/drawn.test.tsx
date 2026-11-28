@@ -59,17 +59,28 @@ const words: View = { kind: "stack", items: [{ kind: "heading", text: "Retries",
 describe("Region of a drawing", () => {
   test("keeps its title and who drew it over a view, and shows the view's words", () => {
     const { view } = drawnLiveAt(PLAN, drawing(words, BY_MOSS), MOSS)
-    expect(view.container.querySelector("header")!.textContent).toBe("Plandrawn by Moss")
+    expect(view.container.querySelector("header")!.textContent).toBe("PlanDrawn by Moss 12m ago.")
     expect([view.container.querySelector("[data-drawn] h4")!.textContent, view.container.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
   })
 
-  test("names the toolkit that drew a view, and says nothing of who drew one whose maker is unknown", () => {
+  test("names the toolkit that drew a view, and says only how long ago one whose maker is unknown was drawn", () => {
     const headerOf = (made: Maker): string | null => {
       const text = drawnLiveAt(PLAN, drawing(words, made), MOSS).view.container.querySelector("header")!.textContent
       cleanup()
       return text
     }
-    expect([headerOf({ kind: "toolkit", toolkit: ToolkitId.spelled("presses") }), headerOf({ kind: "unknown" })]).toEqual(["Plandrawn by the presses toolkit", "Plan"])
+    expect([headerOf({ kind: "toolkit", toolkit: ToolkitId.spelled("presses") }), headerOf({ kind: "unknown" })]).toEqual(["PlanDrawn by the presses toolkit 12m ago.", "PlanDrawn 12m ago."])
+  })
+
+  test("says when the Tendy that drew it has ended", () => {
+    const { view } = drawnLiveAt(PLAN, drawing(words, { kind: "tendy", tendy: TendyId.spelled("t-gone-sage") }), MOSS)
+    expect(view.container.querySelector("header")!.textContent).toBe("PlanDrawn 12m ago. The Tendy that drew it has ended.")
+  })
+
+  test("a drawing kept before its time was kept says so, and makes up no time", () => {
+    const data = drawing(words, BY_MOSS)
+    const { view } = drawnLiveAt(PLAN, { ...data, drawn: data.drawn.map((one) => (one.region === "plan" ? { ...one, at: null } : one)) }, MOSS)
+    expect(view.container.querySelector("header")!.textContent).toBe("PlanDrawn by Moss at a time Tend did not keep.")
   })
 })
 

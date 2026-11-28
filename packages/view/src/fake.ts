@@ -229,9 +229,10 @@ export const fixture = (): Data => ({
       region: PLAN_REGION,
       view: { kind: "stack", items: [{ kind: "heading", text: "Plan", level: 2 }, { kind: "prose", markdown: "2 of 6 slices shipped." }] },
       made: { kind: "tendy", tendy: MOSS },
+      at: "2026-11-11T11:18:00.000Z",
     },
-    { by: DUSK_OTTER, region: CANVAS, view: { kind: "page", tendy: DUSK_OTTER, page: HANDOFF }, made: { kind: "tendy", tendy: DUSK_OTTER } },
-    { by: REED, region: CANVAS, view: { kind: "page", tendy: REED, page: PREVIEW }, made: { kind: "tendy", tendy: REED } },
+    { by: DUSK_OTTER, region: CANVAS, view: { kind: "page", tendy: DUSK_OTTER, page: HANDOFF }, made: { kind: "tendy", tendy: DUSK_OTTER }, at: "2026-11-11T10:30:00.000Z" },
+    { by: REED, region: CANVAS, view: { kind: "page", tendy: REED, page: PREVIEW }, made: { kind: "tendy", tendy: REED }, at: null },
   ],
   pages: fixtureBodies().map(({ tendy, page, revision, body }) => ({ tendy, page, format: body.kind, revision })),
   threads: [

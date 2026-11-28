@@ -214,7 +214,7 @@ describe("the board filled for a Tendy", () => {
     expect(conversation.tendy).toBe(MOSS)
     expect(ids(conversation.started)).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
     expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", line: "Drawn by Moss 12m ago.", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
   test("a row says who it is, where it grows, what it last said, how long ago, and its state", () => {
@@ -291,54 +291,72 @@ describe("what a Tendy drew on its board", () => {
   const NOTES = PageId.spelled("rounding-notes")
   const CANVAS = RegionId.spelled("canvas")
   const PLAN = RegionId.spelled("plan")
-  const paged = (by: TendyId, region: RegionId, page: PageId): Drawn => ({ by, region, view: { kind: "page", tendy: by, page }, made: { kind: "tendy", tendy: by } })
+  const AT = "2026-11-11T09:30:00.000Z"
+  const paged = (by: TendyId, region: RegionId, page: PageId): Drawn => ({ by, region, view: { kind: "page", tendy: by, page }, made: { kind: "tendy", tendy: by }, at: AT })
   const words: View = { kind: "stack", items: [{ kind: "heading", text: "Slices", level: 2 }] }
   const drawnOn = (drawn: readonly Drawn[], pages: Data["pages"]): Data => ({ ...data, drawn, pages })
 
   test("a canvas shows the page its own Tendy paged into it by its format and revision, never its words, and a canvas nobody drew on stays empty", () => {
     const pages = [{ tendy: MOSS, page: NOTES, format: "markdown" as const, revision: 3 }]
     const moss = filled(drawnOn([paged(MOSS, CANVAS, NOTES)], pages), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "Moss", maker: "Moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 3, on: { board: opened(MOSS), region: RegionId.spelled("canvas") } } } })
+    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "Moss", maker: "Moss", line: "Drawn by Moss 2h ago.", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 3, on: { board: opened(MOSS), region: RegionId.spelled("canvas") } } } })
     expect(viewOf(filled(drawnOn([], pages), opened(MOSS)), "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
   })
 
   test("a canvas and a drawing region show their owner's draw and nobody else's", () => {
-    const others = drawnOn([paged(REED, CANVAS, NOTES), { by: REED, region: PLAN, view: words, made: { kind: "tendy", tendy: REED } }], [{ tendy: REED, page: NOTES, format: "html", revision: 1 }])
+    const others = drawnOn([paged(REED, CANVAS, NOTES), { by: REED, region: PLAN, view: words, made: { kind: "tendy", tendy: REED }, at: AT }], [{ tendy: REED, page: NOTES, format: "html", revision: 1 }])
     const moss = filled(others, opened(MOSS))
     expect(viewOf(moss, "canvas", "canvas").drawn).toBeNull()
     expect(pairedOf(moss, "plan").view).toBeNull()
-    expect(viewOf(filled(others, opened(REED)), "canvas", "canvas").drawn).toEqual({ by: "Thistle", maker: "Thistle", drawing: { kind: "page", tendy: REED, page: NOTES, format: "html", revision: 1, on: { board: opened(REED), region: RegionId.spelled("canvas") } } })
+    expect(viewOf(filled(others, opened(REED)), "canvas", "canvas").drawn).toEqual({ by: "Thistle", maker: "Thistle", line: "Drawn by Thistle 2h ago.", drawing: { kind: "page", tendy: REED, page: NOTES, format: "html", revision: 1, on: { board: opened(REED), region: RegionId.spelled("canvas") } } })
   })
 
   test("a drawing region shows a page its Tendy paged into it, by the page's format and revision", () => {
     const moss = filled(drawnOn([paged(MOSS, PLAN, NOTES)], [{ tendy: MOSS, page: NOTES, format: "markdown", revision: 7 }]), opened(MOSS))
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 7, on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", line: "Drawn by Moss 2h ago.", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 7, on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
   test("a page drawn whose body the data does not hold is shown as missing, not as nothing", () => {
     const elsewhere = [{ tendy: REED, page: NOTES, format: "markdown" as const, revision: 2 }]
     const moss = filled(drawnOn([paged(MOSS, CANVAS, NOTES), paged(MOSS, PLAN, NOTES)], elsewhere), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "unheld", page: NOTES } })
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "unheld", page: NOTES } })
+    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "Moss", maker: "Moss", line: "Drawn by Moss 2h ago.", drawing: { kind: "unheld", page: NOTES } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", line: "Drawn by Moss 2h ago.", drawing: { kind: "unheld", page: NOTES } })
   })
 
   test("a view drawn on the canvas is shown as its words, with who drew it, and a view of words draws as words only", () => {
-    const moss = filled(drawnOn([{ by: MOSS, region: CANVAS, view: words, made: { kind: "tendy", tendy: MOSS } }], []), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "Moss", maker: "Moss", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Slices", level: 2 }], on: { board: opened(MOSS), region: CANVAS } } })
+    const moss = filled(drawnOn([{ by: MOSS, region: CANVAS, view: words, made: { kind: "tendy", tendy: MOSS }, at: AT }], []), opened(MOSS))
+    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "Moss", maker: "Moss", line: "Drawn by Moss 2h ago.", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Slices", level: 2 }], on: { board: opened(MOSS), region: CANVAS } } })
   })
 
   test("the line above a drawing names what made it: a Tendy by its name, a toolkit as the toolkit its Tendies hold names it, and one kept before drawings named their maker by nothing", () => {
     const presses = ToolkitId.spelled("presses")
     const values = ToolkitId.spelled("values")
     const held: TendyHolds = { toolkits: [{ toolkit: presses, name: "Presses", from: [{ kind: "role" }] }, { toolkit: values, name: "Values", from: [{ kind: "base" }] }], listeners: [], looking: { kind: "looks" } }
-    const drew = (made: Drawn["made"]): Data => ({ ...drawnOn([{ by: MOSS, region: CANVAS, view: words, made }], []), tendies: data.tendies.map((each) => (each.id === MOSS ? { ...each, holds: held } : each)) })
+    const drew = (made: Drawn["made"]): Data => ({ ...drawnOn([{ by: MOSS, region: CANVAS, view: words, made, at: AT }], []), tendies: data.tendies.map((each) => (each.id === MOSS ? { ...each, holds: held } : each)) })
     const makerOn = (made: Drawn["made"]) => viewOf(filled(drew(made), opened(MOSS)), "canvas", "canvas").drawn?.maker
     expect([makerOn({ kind: "tendy", tendy: MOSS }), makerOn({ kind: "toolkit", toolkit: presses }), makerOn({ kind: "toolkit", toolkit: values }), makerOn({ kind: "toolkit", toolkit: ToolkitId.spelled("lamp") }), makerOn({ kind: "unknown" })]).toEqual(["Moss", "the Presses toolkit", "the Values toolkit", "the lamp toolkit", null])
   })
 
+  test("the line under a drawing says who drew it and how long ago, from the time handed in, and says so when its Tendy has ended", () => {
+    const lineOn = (made: Drawn["made"], at: Drawn["at"], now: number) => fillBoard(opened(MOSS), boardOf(data, opened(MOSS))!, drawnOn([{ by: MOSS, region: CANVAS, view: words, made, at }], []), now)
+    const lineOf = (made: Drawn["made"], at: Drawn["at"], now: number) => viewOf(lineOn(made, at, now), "canvas", "canvas").drawn?.line
+    const byMoss: Drawn["made"] = { kind: "tendy", tendy: MOSS }
+    expect([lineOf(byMoss, AT, FIXTURE_NOW), lineOf(byMoss, AT, Date.parse(AT) + 30_000), lineOf({ kind: "tendy", tendy: TendyId.spelled("t-gone-sage") }, AT, FIXTURE_NOW), lineOf({ kind: "unknown" }, AT, FIXTURE_NOW)]).toEqual([
+      "Drawn by Moss 2h ago.",
+      "Drawn by Moss just now.",
+      "Drawn 2h ago. The Tendy that drew it has ended.",
+      "Drawn 2h ago.",
+    ])
+  })
+
+  test("a drawing kept before its time was kept reads with its time unknown, said in words, and no time made up", () => {
+    const moss = filled(drawnOn([{ by: MOSS, region: CANVAS, view: words, made: { kind: "tendy", tendy: MOSS }, at: null }], []), opened(MOSS))
+    expect(viewOf(moss, "canvas", "canvas").drawn?.line).toBe("Drawn by Moss at a time Tend did not keep.")
+  })
+
   const press = (label: string, tool: string, input: Json, open: readonly string[]): View => ({ kind: "press", label, tool, input, open, glyph: null })
   const drawnHere = (view: View) => {
-    const moss = filled(drawnOn([{ by: MOSS, region: PLAN, view, made: { kind: "tendy", tendy: MOSS } }], []), opened(MOSS))
+    const moss = filled(drawnOn([{ by: MOSS, region: PLAN, view, made: { kind: "tendy", tendy: MOSS }, at: AT }], []), opened(MOSS))
     const drawing = viewOf(moss, "plan", "drawing").drawing
     if (drawing.kind !== "view") throw new Error(`a view was drawn, and the region shows a ${drawing.kind}`)
     return drawing
@@ -440,7 +458,7 @@ describe("a region that shows a component a toolkit declared", () => {
     const plan: Region = { id: "plan", title: null, area: at(1, 5, 12), component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } }
     const easel = ComponentId.spelled("greeting.easel")
     const canvas: Region = { id: "plan", title: null, area: at(1, 1, 12), component: "canvas", source: own("garden.canvas") }
-    const drew = { ...showing(MOSS, [plan, shows("note", NOTE, 1), shows("easel", easel, 6)]), drawn: [{ by: MOSS, region: RegionId.spelled("plan"), view: { kind: "prose", markdown: "Ship it" } as View, made: { kind: "tendy", tendy: MOSS } as const }] }
+    const drew = { ...showing(MOSS, [plan, shows("note", NOTE, 1), shows("easel", easel, 6)]), drawn: [{ by: MOSS, region: RegionId.spelled("plan"), view: { kind: "prose", markdown: "Ship it" } as View, made: { kind: "tendy", tendy: MOSS } as const, at: null }] }
     const moss = filled(withTendy(drew, MOSS, { components: [...listed, { id: easel, params: [], regions: [canvas], troubles: [] }] }), opened(MOSS))
     const insideOf = (region: string) => componentOf(moss, region).regions.find((one) => one.region.id === "plan")!
     expect([pairedOf(moss, "plan").view?.shape, [insideOf("note").trouble, insideOf("note").view], [insideOf("easel").trouble, insideOf("easel").view]]).toEqual([

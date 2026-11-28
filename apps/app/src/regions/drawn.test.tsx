@@ -51,7 +51,7 @@ const headingsPage = paged({ kind: "markdown", markdown: HEADINGS })
 
 type Shown = { readonly view: DrawingView; readonly body: PageBody | null }
 
-const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "Willow", maker: "Willow", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "Willow", maker: "Willow", drawing: drawn }, body: null })
+const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: drawn }, body: null })
 
 const shown = async (ui: ReactNode, body: PageBody | null) => {
   const bodies = body === null ? [] : [{ tendy: OTTER, page: HANDOFF, revision: 1, body }]
@@ -117,14 +117,14 @@ describe("a canvas", () => {
   test("with a view shows its words and who drew it", async () => {
     const shownOn = await canvas(by(viewed(words)))
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
-    expect(shownOn.textContent).toContain("drawn by Willow")
+    expect(shownOn.textContent).toContain("Drawn by Willow just now.")
   })
 })
 
 describe("a drawing region", () => {
   test("keeps its title and who drew it over a markdown page, and lets no html through", async () => {
     const shownOn = await region(by(markdownPage))
-    expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by WillowComment")
+    expect(shownOn.querySelector("header")!.textContent).toBe("PlanDrawn by Willow just now.Comment")
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect(shownOn.querySelector("script")).toBeNull()
   })
@@ -137,12 +137,12 @@ describe("a drawing region", () => {
 
   test("with a page whose body is not here says so under its title", async () => {
     const shownOn = await region(by({ kind: "unheld", page: HANDOFF }))
-    expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by Willow")
+    expect(shownOn.querySelector("header")!.textContent).toBe("PlanDrawn by Willow just now.")
     expect(shownOn.textContent).toContain("The page handoff was put here by Willow, but its words have not arrived.")
   })
 
   test("names what put up a page, never the board's own Tendy in its place: in the words for a page whose body is not here and in the title of an html page's frame, and names nobody when the maker is unknown", async () => {
-    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker } })
+    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker, line: maker === null ? "Drawn just now." : `Drawn by ${maker} just now.` } })
     const seen = async (shown: Shown, read: (on: HTMLElement) => string | null): Promise<string | null> => {
       const text = read(await canvas(shown))
       cleanup()
@@ -159,19 +159,19 @@ describe("a drawing region", () => {
     ])
   })
 
-  test("names the toolkit that drew a view or put up a page, and says nothing of who drew one whose maker is unknown", async () => {
-    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker } })
+  test("names the toolkit that drew a view or put up a page, and says only when one whose maker is unknown was drawn", async () => {
+    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker, line: maker === null ? "Drawn just now." : `Drawn by ${maker} just now.` } })
     const headerOf = async (shown: Shown): Promise<string | null> => {
       const text = (await region(shown)).querySelector("header")!.textContent
       cleanup()
       return text
     }
     const headers = [await headerOf(madeBy("the Presses toolkit", viewed(words))), await headerOf(madeBy("the Presses toolkit", markdownPage)), await headerOf(madeBy(null, viewed(words)))]
-    const unknownCanvas = (await canvas(madeBy(null, viewed(words)))).textContent!.includes("drawn by")
+    const unknownCanvas = (await canvas(madeBy(null, viewed(words)))).textContent!.includes("Drawn by")
     expect([...headers, unknownCanvas]).toEqual([
-      "Plandrawn by the Presses toolkit",
-      "Plandrawn by the Presses toolkitComment",
-      "Plan",
+      "PlanDrawn by the Presses toolkit just now.",
+      "PlanDrawn by the Presses toolkit just now.Comment",
+      "PlanDrawn just now.",
       false,
     ])
   })
@@ -190,7 +190,7 @@ const pressedWith = (view: View, script: Script) => {
   const shown = (drawn: View) => (
     <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
       <PressesIn presses={recordedPresses(call).presses}>
-        <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", drawing: viewed(drawn) }} />
+        <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: viewed(drawn) }} />
       </PressesIn>
     </CommentsGiven>
   )
@@ -328,7 +328,7 @@ const drawnOnTheBoard = (view: View, acts: Act[], reach: GardenReach) => {
     <Reached reach={reach}>
       <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
         <PressesIn presses={pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED })}>
-          <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", drawing: viewed(view) }} />
+          <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: viewed(view) }} />
         </PressesIn>
       </CommentsGiven>
     </Reached>,

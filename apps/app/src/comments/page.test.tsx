@@ -66,7 +66,7 @@ const mounted = async (body: PageBody, threads: readonly Thread[], script: Scrip
   const client = fakeClient({ live: [], reachable: true, script: { ...script, "boards.page": (asked) => answersBodies(bodies())(asked) }, stream: [] })
   const ids = seqIds()
   const Drawn = RENDERS.drawn
-  const drawing = (): DrawingView => ({ by: "Willow", maker: "Willow", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: held.body.kind, revision: held.revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
+  const drawing = (): DrawingView => ({ by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: held.body.kind, revision: held.revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
   let shownWaiting: readonly WaitingCall[] = []
   const ui = (shownThreads: readonly Thread[]) => (
     <CommentsGiven call={client.call} ids={ids} threads={shownThreads} waiting={shownWaiting} named={namedBy(bodies())} now={FIXTURE_NOW}>

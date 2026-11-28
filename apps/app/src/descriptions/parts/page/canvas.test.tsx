@@ -71,6 +71,6 @@ describe("Page of a garden's canvas", () => {
   test("with a view shows its words and who drew it, and lets no html through", async () => {
     const shownOn = await canvasOf(OTTER, viewOnCanvas({ kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off. A <script>alert(1)</script> stays words." }] }))
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off. A <script>alert(1)</script> stays words."])
-    expect([shownOn.querySelector("script"), shownOn.textContent!.includes("drawn by Willow")]).toEqual([null, true])
+    expect([shownOn.querySelector("script"), shownOn.textContent!.includes("Drawn by Willow 1h ago.")]).toEqual([null, true])
   })
 })

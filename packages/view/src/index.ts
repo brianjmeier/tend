@@ -50,7 +50,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly readings: readonly Reading[] | null
 }
 
-export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
+export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker; readonly at: At | null }
 
 export type DrawnPage = { readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number }
 
@@ -211,7 +211,7 @@ export type Drawing =
   | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number; readonly on: PressedOn }
   | { readonly kind: "unheld"; readonly page: PageId }
 
-export type DrawingView = { readonly by: string; readonly maker: string | null; readonly drawing: Drawing }
+export type DrawingView = { readonly by: string; readonly maker: string | null; readonly line: string; readonly drawing: Drawing }
 
 export type SurfaceView = { readonly tendy: TendyId }
 

@@ -26,7 +26,7 @@ import {
   tendyHolds,
   thread,
   view,
-  madeOrUnknown,
+  drawnFromBefore,
   maker,
   waitingCall,
   whole,
@@ -118,7 +118,7 @@ export const tendy = struct<Tendy>({
   readings: nullable(list(reading)),
 })
 
-export const drawn = madeOrUnknown(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker }))
+export const drawn = drawnFromBefore(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker, at: nullable(at) }))
 
 export const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 

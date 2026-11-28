@@ -75,7 +75,7 @@ describe("a region that shows a component a toolkit declared", () => {
   test("a drawing inside it is never drawn, even handed one with a press: it says a drawing shows on the board's own regions, and there is nothing to press", () => {
     const pressed: BoardRegion = {
       ...plan,
-      view: { shape: "drawing", view: { by: "billing", maker: "billing", drawing: { kind: "view", pieces: piecesOf({ kind: "press", label: "Ship", tool: "items.ship", input: {}, open: [], glyph: null }), on: { board: { kind: "tendy", tendy: BILLING }, region: RegionId.spelled("plan") } } } },
+      view: { shape: "drawing", view: { by: "billing", maker: "billing", line: "Drawn by billing just now.", drawing: { kind: "view", pieces: piecesOf({ kind: "press", label: "Ship", tool: "items.ship", input: {}, open: [], glyph: null }), on: { board: { kind: "tendy", tendy: BILLING }, region: RegionId.spelled("plan") } } } },
     }
     drawn(boardWith(showing("note", 1, { shape: "component", view: { id: NOTE, regions: [asks, leases, pressed] } }, null)), "grid")
     const inside = innerOf("note").find((one) => one.getAttribute("data-region") === "plan")!

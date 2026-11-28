@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { drawnAnswer } from "../answers"
 
 import { defineRole, defineToolkit, done, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { fixtureRole, fixtureToolkit, garden, KEEPS_NO_DESCRIPTION } from "tend/testing"
@@ -512,7 +513,7 @@ describe("listeners, draws and the repository", () => {
     const g = planted()
     const tend = g.wear("planner")
     const view = { kind: "prose", markdown: "Nine to six." } as const
-    expect(await tend.draw("canvas", view)).toEqual(done("drawn", "canvas"))
+    expect(await tend.draw("canvas", view)).toEqual(drawnAnswer("canvas"))
     expect(kindOf(await tend.draw("a region", view))).toBe("invalid")
     await tend.page("canvas", "plan", { kind: "markdown", markdown: "# Plan" })
     const to = parseRefName("refs/heads/planning") as RefName

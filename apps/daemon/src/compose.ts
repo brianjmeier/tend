@@ -400,7 +400,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
   const readingsOn = boardShownOn(registry, readingsFor)
   const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)
-  const drawing = draws({ writer, place: placeOf, live: heldIds, touched: changes.touch, report, shownOn: readingsOn })
+  const drawing = draws({ writer, clock: world.clock, place: placeOf, live: heldIds, touched: changes.touch, report, shownOn: readingsOn })
   const joinedData = (): Data =>
     showing.data({
       asks: asking === null ? [] : asking.open(),

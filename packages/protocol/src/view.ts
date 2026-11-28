@@ -35,8 +35,10 @@ export const maker = union<Maker>({ tendy: { tendy: TendyId }, toolkit: { toolki
 
 const UNKNOWN_MAKER: Maker = { kind: "unknown" }
 
-export const madeOrUnknown = <T>(codec: Decoder<T>): Decoder<T> => ({
-  decode: (value, where, refuse) => codec.decode(isRecord(value) && !Object.hasOwn(value, "made") ? { ...value, made: UNKNOWN_MAKER } : value, where, refuse),
+const keptWithout = (value: unknown, field: string, kept: unknown): unknown => (isRecord(value) && !Object.hasOwn(value, field) ? { ...value, [field]: kept } : value)
+
+export const drawnFromBefore = <T>(codec: Decoder<T>): Decoder<T> => ({
+  decode: (value, where, refuse) => codec.decode(keptWithout(keptWithout(value, "made", UNKNOWN_MAKER), "at", null), where, refuse),
 })
 
 export type Pressed = { readonly label: string; readonly tool: string; readonly input: Json; readonly region: RegionId; readonly drawnBy: Maker; readonly at: At }

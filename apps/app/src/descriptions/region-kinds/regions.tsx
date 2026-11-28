@@ -861,7 +861,7 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
   return <Quiet words={`The page ${drawing.page} was put here${view.maker === null ? "" : ` by ${view.maker}`}, but its words have not arrived.`} />
 }
 
-const drawnBy = (maker: string | null) => (maker === null ? null : <span className={cx(FACT, "[overflow-wrap:anywhere]")}>drawn by {maker}</span>)
+const drawnLine = (line: string) => <span className={cx(FACT, "[overflow-wrap:anywhere]")}>{line}</span>
 
 const pageBar: PageBar = (end, under) => (
   <>
@@ -878,7 +878,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
   if (drawing.kind !== "page")
     return (
       <>
-        <RegionHeading title={title} count={null} said={null} voice="quiet" end={drawnBy(view.maker)} />
+        <RegionHeading title={title} count={null} said={null} voice="quiet" end={drawnLine(view.line)} />
         <NotPaged view={view} drawing={drawing} />
       </>
     )
@@ -886,7 +886,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
     title === null ? (
       pageBar(
         <>
-          {drawnBy(view.maker)}
+          {drawnLine(view.line)}
           {end}
         </>,
         under,
@@ -900,7 +900,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
           voice="quiet"
           end={
             <>
-              {drawnBy(view.maker)}
+              {drawnLine(view.line)}
               {end}
             </>
           }
@@ -954,7 +954,7 @@ export function CanvasShown({ view, bar, padded }: { readonly view: CanvasView; 
     )
   return (
     <div className={cx("relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
-      {drawing.kind === "view" && drawn.maker !== null ? <div className="mb-2 flex">{drawnBy(drawn.maker)}</div> : null}
+      {drawing.kind === "view" ? <div className="mb-2 flex">{drawnLine(drawn.line)}</div> : null}
       <NotPaged view={drawn} drawing={drawing} />
     </div>
   )
