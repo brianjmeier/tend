@@ -48,7 +48,7 @@ test("a Page draws the page the Tendy in view drew into that region, by its Tend
 
 test("a Page of a region the Tendy has drawn nothing in says so, and one naming a region its garden lacks draws one plain line", () => {
   const reed = drawnPage('root = Stack("stack", [Page("canvas")])', TendyId.spelled("t-fern"), fixture()).view
-  expect(reed.getByText("This Tendy has no canvas yet.")).toBeTruthy()
+  expect(reed.getByText("Nothing is drawn on this canvas yet.")).toBeTruthy()
   expect(reed.container.querySelector("[data-canvas]")).toBeNull()
   cleanup()
   const away = drawnPage('root = Stack("stack", [Page("elsewhere")])', OTTER, fixture()).view
@@ -59,7 +59,7 @@ test("an empty canvas drawn through Regions is the same one quiet line a Page dr
   const FERN = TendyId.spelled("t-fern")
   const quiet = (text: string): string => {
     const view = drawnPage(text, FERN, fixture()).view
-    const line = view.getByText("This Tendy has no canvas yet.")
+    const line = view.getByText("Nothing is drawn on this canvas yet.")
     const said = [line.outerHTML, view.container.querySelector("[data-empty-state]") === null, view.container.querySelector('[class*="min-h-[420px]"]') === null].join(" ")
     cleanup()
     return said

@@ -3073,7 +3073,7 @@ describe("a garden opens on its board with the talk beside it", () => {
     expect([within(laid).getAllByRole("separator").length, within(boardColumn()!).getAllByText(BARE).length, within(talkColumn()!).queryByText(BARE)]).toEqual([1, 1, null])
   })
 
-  test("a board with something on it does not say it is empty, and a Builder's garden says only that it has no canvas yet", async () => {
+  test("a board with something on it does not say it is empty, and a Builder's garden says only that nothing is drawn on its canvas yet", async () => {
     const { scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
     await wide(scroll)
     await waitFor(() => expect(within(boardColumn()!).getByRole("region", { name: "Working here" })).toBeDefined())
@@ -3081,12 +3081,12 @@ describe("a garden opens on its board with the talk beside it", () => {
     cleanup()
     const builder = mountedIn(REED, { stream: [described(fixture(), [[REED, GARDEN_TEMPLATE]])].map((data) => ({ ...data, drawn: data.drawn.filter((one) => one.by !== REED) })), script: NO_TRANSCRIPT })
     await wide(builder.scroll)
-    await waitFor(() => expect(within(boardColumn()!).getByText("This Tendy has no canvas yet.")).toBeDefined())
+    await waitFor(() => expect(within(boardColumn()!).getByText("Nothing is drawn on this canvas yet.")).toBeDefined())
     expect(within(main()).queryByText(BARE)).toBeNull()
   })
 
   test("a lead's garden draws its canvas in the board column, wide and narrow: with nothing drawn it says so once, and with a page it shows the page", async () => {
-    const NO_CANVAS = "This Tendy has no canvas yet."
+    const NO_CANVAS = "Nothing is drawn on this canvas yet."
     const empty = (): Data => {
       const base = fixture()
       return described({ ...base, drawn: base.drawn.filter((one) => one.by !== REED) }, [[REED, LEAD_TEMPLATE]])

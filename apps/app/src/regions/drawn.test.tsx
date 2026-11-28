@@ -77,7 +77,7 @@ const region = (drawn: Shown) => {
 
 describe("a canvas", () => {
   test("nobody drew on says it has nothing yet", async () => {
-    expect((await canvas(null)).textContent).toBe("This Tendy has no canvas yet.")
+    expect((await canvas(null)).textContent).toBe("Nothing is drawn on this canvas yet.")
   })
 
   test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only the Comment press", async () => {
@@ -87,7 +87,7 @@ describe("a canvas", () => {
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
     expect(shownOn.querySelector("h3")).toBeNull()
     expect(shownOn.querySelector("header")!.textContent).toBe("Comment")
-    expect(shownOn.textContent).not.toContain("This Tendy has no canvas yet.")
+    expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
   })
 
   test("with a markdown page lets no html through: a script tag in it is words", async () => {

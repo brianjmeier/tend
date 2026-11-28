@@ -52,7 +52,7 @@ describe("Page of a garden's canvas", () => {
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once, at the end.", "Credits use the same rule.", "A <script> in a line name is shown as text."])
     expect([shownOn.querySelector("h3"), shownOn.querySelector("script")]).toEqual([null, null])
     expect(shownOn.querySelector("header")!.textContent).toBe("Comment")
-    expect(shownOn.textContent).not.toContain("This Tendy has no canvas yet.")
+    expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
   })
 
   test("with an html page shows it in a frame that runs nothing and reaches nothing, filling the canvas", async () => {

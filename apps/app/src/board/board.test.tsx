@@ -173,7 +173,7 @@ describe("a garden's board", () => {
     expect([region("canvas").style.gridColumn, region("canvas").style.gridRow]).toEqual(["1 / span 8", "1 / span 2"])
     expect(region("asks").style.gridColumn).toBe("9 / span 4")
     expect(region("conversation").style.gridColumn).toBe("9 / span 4")
-    expect(region("canvas").textContent).toContain("This Tendy has no canvas yet.")
+    expect(region("canvas").textContent).toContain("Nothing is drawn on this canvas yet.")
     expect(document.querySelector('[data-region="tendy"]')).toBeNull()
     expect(floating().getAttribute("data-corner")).toBe("bottom-left")
   })
