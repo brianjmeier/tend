@@ -234,6 +234,19 @@ describe("settings reopened in the same run", () => {
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })))
     expect(shownTab(await body().findByRole("tabpanel", { name: "Settings" }))).toBe("Machines")
   })
+
+  test("closed on Willow's settings and opened again from the sidebar, Settings shows Willow's", async () => {
+    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
+    const pickerOf = (panel: HTMLElement): HTMLElement => panel.querySelector<HTMLElement>('[data-garden-picker] button[aria-label="Garden"]')!
+    const first = await body().findByRole("tabpanel", { name: "Settings" })
+    fireEvent.click(within(first).getByRole("tab", { name: "Home and gardens" }))
+    await act(async () => openMenu(pickerOf(first)))
+    await act(async () => fireEvent.click(await body().findByRole("menuitem", { name: "Willow" })))
+    await act(async () => fireEvent.click(body().getByRole("button", { name: "Close Settings" })))
+    await waitFor(() => expect(body().queryByRole("tabpanel", { name: "Settings" })).toBeNull())
+    await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })))
+    expect(pickerOf(await body().findByRole("tabpanel", { name: "Settings" })).textContent).toBe("Willow")
+  })
 })
 
 describe("a garden whose automations are off", () => {
