@@ -84,6 +84,7 @@ What is left of the frame.
 | [FRAME-17 — A garden opens on its board with the talk beside it](kit-frame/issues/17-a-garden-opens-on-its-board-with-the-talk-beside-it.md) | task | in-progress |
 | [FRAME-18 — The Start sheet's "Runs on" value is cut](kit-frame/issues/18-the-start-sheets-runs-on-value-is-cut.md) | bug | needs-triage |
 | [FRAME-19 — The talk panel's composer is clipped at the panel's bottom at times](kit-frame/issues/19-the-talk-panels-composer-is-clipped.md) | bug | needs-triage |
+| [FRAME-20 — Two things that wait on the person sit only behind Details](kit-frame/issues/20-what-waits-on-the-person-behind-details.md) | task | needs-triage |
 
 What follows the install.
 
