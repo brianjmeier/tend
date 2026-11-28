@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
@@ -15,6 +15,16 @@ const bodyOf = (html: string | undefined, markdown: string | undefined): PageBod
 const COMPONENT_NAMES = Object.keys(COMPONENTS) as ComponentName[]
 
 const AREA = { column: "number", row: "number", columns: "number", rows: "number" } as const
+
+const PLACED = `column and row count from 1: column is 1 to ${GRID_COLUMNS}, columns how many it spans, at most ${GRID_COLUMNS + 1} minus column; row is 1 or more, rows how many it spans, and a region overlaps none already there`
+
+const coreShown = (component: ComponentName): readonly string[] => Object.keys(CORE_SOURCES).filter((source) => CORE_SOURCES[source]!.shape === COMPONENTS[component])
+
+const SHOWS = COMPONENT_NAMES.map((component) => `${component} shows ${coreShown(component).join(" or ") || "a source a toolkit publishes, written <toolkit>.<name>"}`).join("; ")
+
+const NEEDS = Object.keys(CORE_SOURCES).flatMap((source) => CORE_SOURCES[source]!.params.map((param) => `${source} needs ${param}=<a name of yours>`)).join("; ")
+
+const PAGED_IN = "region is a region of your board whose source is garden.canvas, as its canvas is, or garden.drawing"
 
 type Params = { readonly kind: "params"; readonly params: Readonly<Record<string, string>> } | { readonly kind: "twice"; readonly name: string }
 
@@ -94,7 +104,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Fills a region of your board with a page you wrote, as html or as markdown; the person comments on its elements. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Fills a region of your board with a page you wrote, as html or as markdown; the person comments on its elements; ${PAGED_IN}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
@@ -103,7 +113,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Fills a region of your board with a page you wrote as html whose own scripts run; the person comments on its elements. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Fills a region of your board with a page you wrote as html whose own scripts run; the person comments on its elements; ${PAGED_IN}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
       input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
       onlyReads: false,
       call: async (tend, input) => {
@@ -134,7 +144,7 @@ export default defineToolkit({
       call: async (tend) => tend.description(),
     },
     add: {
-      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. A component a toolkit declares is shown with board.show instead. The person locks or drops it. ${RULE}`,
+      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. On the grid, ${PLACED}. ${SHOWS}. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person locks or drops it. ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
@@ -145,7 +155,7 @@ export default defineToolkit({
       },
     },
     show: {
-      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component, the parameters it takes, and its area on the 12-column grid, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. A component Tend draws, with the source it shows, is added with board.add instead. The person locks or drops it. ${RULE}`,
+      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component, the parameters it takes, and its area on the 12-column grid, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. On the grid, ${PLACED}. A component Tend draws, with the source it shows, is added with board.add instead. The person locks or drops it. ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
@@ -159,7 +169,7 @@ export default defineToolkit({
       },
     },
     move: {
-      says: `Proposes moving a region of your board to a new area on the 12-column grid. The person locks or drops it. ${RULE}`,
+      says: `Proposes moving a region of your board to a new area on the 12-column grid: ${PLACED}. The person locks or drops it. ${RULE}`,
       input: { region: "string", ...AREA },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),
