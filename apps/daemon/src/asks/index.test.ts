@@ -290,6 +290,17 @@ describe("words the person writes on a Tendy's question", () => {
     expect(b.typed).toEqual([])
   })
 
+  test("words on a masked question never reach the asker, and the letter says only that they are kept from it", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const asked = askOf(FERN, BLOCKS)
+    const id = idOf(await b.asks.raise(handOf(FERN), { ...asked, questions: [{ question: "The staging password?", options: [], several: false, ownWords: "masked" }] }))
+    expect((await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "hunter2-staging" }] })).kind).toBe("answered")
+    await settle()
+    const body = mail.sent.map((one) => one.body).join("\n")
+    expect([b.typed, body.includes("hunter2-staging"), body.includes("typed"), body.includes("1. The staging password? → in words the person gave, which are kept from you")]).toEqual([[], false, false, true])
+  })
+
   test("words on a question that takes none are refused, and the ask stays open", async () => {
     const b = await bench(recording().send)
     const id = await raised(b, FERN, BLOCKS)
