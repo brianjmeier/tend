@@ -138,16 +138,71 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   const sweep = async (live: () => readonly TendyId[], signal: AbortSignal | null): Promise<{ readonly kind: "swept"; readonly swept: readonly Swept[] } | RepoFault> => {
     const all = await held()
     if (all.kind !== "held") return all
+    const reading = await readers()
+    if (reading.kind !== "readers") return reading
     const keep = new Set(live())
     const swept: Swept[] = []
     for (const each of all.held) {
       if (!keep.has(each.owner)) swept.push({ at: each.worktree.at, owner: each.owner, given: await giveUp(each.worktree, signal) })
     }
+    for (const each of reading.readers) {
+      if (!keep.has(each.owner)) swept.push({ at: each.at, owner: each.owner, given: await unread(each.owner) })
+    }
     return { kind: "swept", swept }
   }
 
-  const read = async (owner: TendyId): Promise<Read> => ({ kind: "kept", at: pathOf(owner), why: "not yet" })
-  const unread = async (owner: TendyId): Promise<GivenUp> => ({ kind: "kept", at: pathOf(owner), why: `not yet ${files === null}` })
+  const folder = async (at: string, read: Read): Promise<Read> => {
+    await files.createDirAll(at)
+    return read
+  }
+
+  const cleared = async (at: string): Promise<Read> => {
+    const unread = await repo.unread(at)
+    if (unread.kind !== "unread" && unread.kind !== "missing") return folder(at, { kind: "kept", at, why: faultWords(unread) })
+    return folder(at, { kind: "folder", at, cleared: unread.kind === "unread" })
+  }
+
+  const reading = async (at: string, remote: Remote, signal: AbortSignal | null): Promise<Read> => {
+    const ensured = await repo.ensure(remote, signal)
+    if (ensured.kind !== "ensured") return folder(at, { kind: "kept", at, why: faultWords(ensured) })
+    const read = await repo.read(ensured.dir, at)
+    if (read.kind === "placed") return { kind: "placed", at, remote }
+    if (read.kind === "refreshed") return { kind: "refreshed", at }
+    return folder(at, { kind: "kept", at, why: faultWords(read) })
+  }
+
+  const read = (owner: TendyId, remote: Remote | null, signal: AbortSignal | null): Promise<Read> => {
+    const at = pathOf(owner)
+    const answer = remote === null ? cleared(at) : reading(at, remote, signal)
+    return answer.catch((error: unknown) => folder(at, { kind: "kept", at, why: thrownWords(error) }))
+  }
+
+  const unreading = async (at: string): Promise<GivenUp> => {
+    const unread = await repo.unread(at)
+    if (unread.kind !== "unread" && unread.kind !== "missing") return { kind: "kept", at, why: faultWords(unread) }
+    if ((await files.kind(at)).kind !== "missing") await files.remove(at)
+    return { kind: "removed" }
+  }
+
+  const unread = (owner: TendyId): Promise<GivenUp> => {
+    const at = pathOf(owner)
+    return unreading(at).catch((error: unknown) => ({ kind: "kept", at, why: thrownWords(error) }))
+  }
+
+  const readers = async (): Promise<{ readonly kind: "readers"; readonly readers: readonly { readonly at: string; readonly owner: TendyId }[] } | RepoFault> => {
+    const clones = await repo.clones()
+    if (clones.kind !== "clones") return clones
+    const found: { readonly at: string; readonly owner: TendyId }[] = []
+    for (const clone of clones.clones) {
+      const listed = await repo.readings(clone.dir)
+      if (listed.kind !== "readings") return listed
+      for (const at of listed.readings) {
+        const owner = ownerOf(at)
+        if (owner !== null) found.push({ at, owner })
+      }
+    }
+    return { kind: "readers", readers: found }
+  }
 
   return { checkout, release, archive, giveUp, held, sweep, read, unread }
 }
