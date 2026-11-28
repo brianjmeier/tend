@@ -140,10 +140,10 @@ describe("what a Tendy puts on its board is kept", () => {
     expect((partOf(bench, FERN) as { readonly pages: readonly unknown[] }).pages).toHaveLength(1)
   })
 
-  test("a draw and a page tell the agent that the person sees the region, so it does not describe it", async () => {
+  test("a draw and a page tell the agent it is drawn on the person's board, so it does not describe it", async () => {
     const bench = await opened()
     const said = [await bench.draws.draw(FERN, CANVAS, prose("one"), byTendy(FERN)), await bench.draws.page(FERN, CANVAS, NOTES, md("# Plan"), byTendy(FERN))].map((answer) => (answer.kind === "done" ? answer.done.shown : answer.kind))
-    expect(said).toEqual(Array(2).fill("The person sees this region on the board now: do not describe what it shows in your reply."))
+    expect(said).toEqual(Array(2).fill("This is drawn on the person's board: do not describe what it shows in your reply."))
   })
 
   test("a drawing keeps when it was drawn by the clock it is given; drawn again the same it keeps that time, and a new view or a new body takes the time it changed", async () => {
