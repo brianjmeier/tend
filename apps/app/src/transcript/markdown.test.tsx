@@ -81,9 +81,14 @@ describe("markdown links", () => {
   test("does not open an app route or an unsafe scheme", () => {
     const { view, opened } = md("[route](/chat/settings) [unsafe](javascript:alert(1))")
     expect(fireEvent.click(view.getByRole("link", { name: "route" }))).toBe(true)
-    expect(view.getByRole("link", { name: "unsafe" }).getAttribute("href")).toBe("#")
-    expect(fireEvent.click(view.getByRole("link", { name: "unsafe" }))).toBe(true)
+    expect(view.queryByRole("link", { name: "unsafe" })).toBeNull()
     expect(opened).toEqual([])
+  })
+
+  test("a destination Tend will not open is drawn as its words, plain", () => {
+    const { view } = md("[script](javascript:void) [inline](data:text/html,hi) [bare](www.tend.dev) [named](notes.md) [docs](https://tend.dev/docs)")
+    expect(anchors(view).map((one) => one.textContent)).toEqual(["docs"])
+    expect(view.container.textContent).toBe("script inline bare named docs")
   })
 })
 
@@ -180,7 +185,7 @@ describe("file links in a reply (from chat-markdown-links.ts, chat-markdown-inli
     const plain = ["[relative](./src/worker.ts)", "[bare](src/worker.ts)", "[route](/chat/settings)", "[remote](file://otherhost/home/someone/a.ts)", "[web](https://tend.dev/a.ts)", "[unsafe](javascript:alert(1))", "[mail](mailto:someone@example.com)", "[rootless](file:///build/out)"]
     const { view } = filed([...files, ...plain].join(" "), DIALING_MACHINE, [], OPENS)
     expect(fileLinks(view)).toEqual([...roots.map((_, index) => `r${index}`), "suffix", "extension", "url", "localhost"])
-    expect(anchors(view).filter((one) => !one.hasAttribute("data-file-link")).map((one) => one.textContent)).toEqual(["relative", "bare", "route", "remote", "web", "unsafe", "mail", "rootless"])
+    expect(anchors(view).filter((one) => !one.hasAttribute("data-file-link")).map((one) => one.textContent)).toEqual(["relative", "route", "web", "mail"])
   })
 
   test("a bare path in prose is not linked; a bare file URL is, when it names a file", () => {
@@ -192,7 +197,7 @@ describe("file links in a reply (from chat-markdown-links.ts, chat-markdown-inli
   test("does not open an app route or an unsafe scheme as a machine file", () => {
     const { view, asked, opened } = filed("[route](/chat/settings) [unsafe](javascript:alert(1))", DIALING_MACHINE, [], OPENS)
     expect(fireEvent.click(view.getByRole("link", { name: "route" }))).toBe(true)
-    expect(fireEvent.click(view.getByRole("link", { name: "unsafe" }))).toBe(true)
+    expect(view.queryByRole("link", { name: "unsafe" })).toBeNull()
     expect([asked, opened]).toEqual([[], []])
   })
 
