@@ -40,7 +40,7 @@ import { useArchive } from "./archive/use-archive"
 import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
 import type { Stashes } from "./composer/stash"
-import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation/conversation"
+import { NOTHING_HELD, Talk, type Asked, type Boxes, type Held } from "./conversation/conversation"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
@@ -264,7 +264,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         return left
       })
   }, [])
-  const beside: Beside = { talk: (tendy) => conversation(tendy, null), shown: (tendy) => besides.has(tendy), drawn: drawnBeside }
+  const beside: Beside = { talk: (tendy) => conversation(tendy, null, "left to the garden"), shown: (tendy) => besides.has(tendy), drawn: drawnBeside }
   useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
@@ -291,7 +291,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const press = (tendy: TendyId, pressed: Pressed): void => void client.call("gardens.press", { tendy, ...pressed }).then(said)
 
   const seats: Seats = {
-    talk: foot === null ? null : (tendy) => conversation(tendy, null),
+    talk: foot === null ? null : (tendy) => conversation(tendy, null, "shown"),
     beside,
     stop: foot === null ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
     outlet: SEATS_NOTHING,
@@ -602,12 +602,13 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     setRenaming(null)
   }
 
-  const conversation = (tendy: TendyId, started: ReactNode): ReactNode => {
+  const conversation = (tendy: TendyId, started: ReactNode, asked: Asked): ReactNode => {
     const found = data.tendies.find((each) => each.id === tendy)
     if (found === undefined) return null
     return (
       <Talk
         key={tendy}
+        asked={asked}
         client={client}
         ids={ids}
         data={data}
@@ -640,7 +641,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   presses={presses}
                   onWindow={openWindow}
                   onNotice={setRefusal}
-                  surfaces={{ conversation }}
+                  surfaces={{ conversation: (tendy, started) => conversation(tendy, started, "shown") }}
                   settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} onKit={() => tabs.open({ kind: "kit" })} updates={updates} overlay={overlay} />}
                   archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
                   ended={(tendy, gone) => (

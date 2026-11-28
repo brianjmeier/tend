@@ -177,6 +177,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                 {talking !== null ? (
                   <div ref={surface} data-overlay-tray="" className="flex min-h-0 w-full flex-1 flex-col gap-2 rounded-palette border border-line-strong bg-card px-3 py-3 shadow-pop">
                     <Talk
+                      asked="shown"
                       client={client}
                       ids={ids}
                       data={talking.data}

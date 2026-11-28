@@ -121,7 +121,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={seen}>
-          <OnTheMac><Talk
+          <OnTheMac><Talk asked="shown"
             client={client}
             ids={seqIds()}
             data={data}

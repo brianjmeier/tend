@@ -229,7 +229,10 @@ export const LOST_WORDS = "The connection dropped — reconnecting"
 
 export const ANSWER_TAKES_WORDS = "This answer accepts text only. Remove the attachments before answering."
 
+export type Asked = "shown" | "left to the garden"
+
 export type TalkProps = {
+  readonly asked: Asked
   readonly client: Client
   readonly ids: Ids
   readonly data: Data
@@ -249,7 +252,7 @@ export type TalkProps = {
   readonly files: FilePorts
 }
 
-export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files }: TalkProps) {
+export function Talk({ asked, client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -713,7 +716,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
         </WholesContext.Provider>
         <div className="flex min-h-0 flex-col px-5" data-composer-column="">
           <div className="mx-auto flex min-h-0 w-full max-w-[800px] flex-col">
-            {asks.length === 0 ? null : (
+            {asks.length === 0 || asked === "left to the garden" ? null : (
               <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
                 {asks.map((ask) => (
                   <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} />
