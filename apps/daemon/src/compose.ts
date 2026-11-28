@@ -63,7 +63,7 @@ import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, t
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -135,6 +135,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing },
   ROLES_CARRY_SETTING,
   ROLES_BOARD_SETTING,
+  FIRST_RUN_SETTING,
   LINKED_SETTING,
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing },
   { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []) },

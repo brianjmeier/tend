@@ -17,6 +17,10 @@ export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
 export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing }
 
+export const FIRST_RUN = SettingId.spelled("first-run")
+
+export const FIRST_RUN_SETTING: SettingDecl = { id: FIRST_RUN, label: "First run", default: "asks", control: { kind: "select", options: [{ value: "asks", words: "Asks which programs Tendies use and whether Safety checks each call" }, { value: "answered", words: "Answered" }] }, refuses: refusesNothing }
+
 export const AUTOMATIONS = SettingId.spelled("automations")
 
 export const PROGRAMS = SettingId.spelled("programs")

@@ -1244,6 +1244,7 @@ describe("the garden shell on the daemon's data", () => {
           expect(inputsOf(client.calls, "settings.write")).toEqual([
             { tendy: "t-juniper", id: "models.ladders", path: [], value: REVIEWER_MAPS.map((map) => expect.objectContaining(map)) },
             { tendy: "t-juniper", id: "gate.safety", path: [], value: "reviewing" },
+            { tendy: "t-juniper", id: "first-run", path: [], value: "answered" },
           ])
         })
 
@@ -1252,7 +1253,7 @@ describe("the garden shell on the daemon's data", () => {
           expect(body().getByText(SKIPPED).tagName).toBe("P")
           await act(async () => void fireEvent.click(skipPress()))
           await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-          expect([inputsOf(client.calls, "settings.write"), body().queryByRole("heading", { name: SAFETY_QUESTION })]).toEqual([[{ tendy: "t-juniper", id: "gate.safety", path: [], value: "yolo" }], null])
+          expect([inputsOf(client.calls, "settings.write"), body().queryByRole("heading", { name: SAFETY_QUESTION })]).toEqual([[{ tendy: "t-juniper", id: "gate.safety", path: [], value: "yolo" }, { tendy: "t-juniper", id: "first-run", path: [], value: "answered" }], null])
         })
 
         test("a refused write stays on the step and says the daemon's words", async () => {

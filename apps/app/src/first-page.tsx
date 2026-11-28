@@ -12,9 +12,10 @@ import { LastHeard } from "./kit/heard"
 import { cx, Icon } from "./kit/icons"
 import { FOCUS_RING, pressClass } from "./kit/primitives"
 import { noticeOf, outcomeOf, picksOf, recentsOf } from "./outcome"
-import { GATE_SAFETY, LADDERS, PROGRAMS, useSetUp, valueIn, type LaddersRead } from "./use-set-up"
+import { FIRST_RUN, LADDERS, PROGRAMS, useSetUp, valueIn, type LaddersRead } from "./use-set-up"
 import { ProgramMark } from "./kit/program-mark"
 import { ReviewerPick } from "./kit/reviewer-pick"
+import { GATE_SAFETY } from "./settings/safety-row"
 import type { PickerHost, Picks } from "./kit/route-picker"
 import type { ViewerClock } from "./transcript/turn-time"
 
@@ -361,8 +362,8 @@ export function FirstPage({ client, data, now, viewer, every, onOpen }: { readon
             host={{ now, viewer, recents }}
             ladders={ladders}
             pressed={pressed}
-            onSetUp={(picked, kept) => safetyWritten([[LADDERS, reviewerLadders(kept, picked)], [GATE_SAFETY, "reviewing"]])}
-            onSkip={() => safetyWritten([[GATE_SAFETY, "yolo"]])}
+            onSetUp={(picked, kept) => safetyWritten([[LADDERS, reviewerLadders(kept, picked)], [GATE_SAFETY, "reviewing"], [FIRST_RUN, "answered"]])}
+            onSkip={() => safetyWritten([[GATE_SAFETY, "yolo"], [FIRST_RUN, "answered"]])}
             onBack={() => {
               setPressed(READY)
               setStep("programs")
