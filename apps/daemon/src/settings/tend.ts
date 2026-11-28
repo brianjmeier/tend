@@ -3,13 +3,13 @@ import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SET
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
-import { refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
-import { carriable, carriedRefusal, carriedWhy, type Carried, type KeptCarry } from "../../../../packages/tend/src/holding"
+import { cannotTake, refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
+import { carriable, carriedRefusal, carriedWhy, ROLES_CARRY_TITLE, type Carried, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { ToolkitId } from "../../../../packages/tend/src/ids"
-import { declaredComponents, startOf, startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
+import { declaredComponents, ROLES_BOARD_TITLE, startOf, startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
-import { laddersIn, unlistedRefusal } from "../models/index"
+import { LADDERS_LIST, laddersIn, laddersRefusal, unlistedRefusal } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { Scope, Settings } from "./index"
 
@@ -26,6 +26,8 @@ export const AUTOMATIONS = SettingId.spelled("automations")
 export const PROGRAMS = SettingId.spelled("programs")
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
+
+export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: LADDERS_LIST, refuses: laddersRefusal }
 
 export const APPEARANCE = SettingId.spelled("appearance")
 
@@ -108,7 +110,7 @@ const ROLES_CARRY_LIST: ListControl = {
   ],
 }
 
-export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: "Toolkits each role carries here", default: [], control: ROLES_CARRY_LIST, refuses: pairsRefusal(CARRIED) }
+export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: ROLES_CARRY_TITLE, default: [], control: ROLES_CARRY_LIST, refuses: pairsRefusal(CARRIED) }
 
 export const carriedIn = (value: SettingValue | null): readonly Carried[] => pairsIn(CARRIED, valueOf(value))
 
@@ -160,7 +162,7 @@ const ROLES_BOARD_LIST: ListControl = {
   ],
 }
 
-export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: "The board each role starts from here", default: [], control: ROLES_BOARD_LIST, refuses: pairsRefusal(STARTS) }
+export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: ROLES_BOARD_LIST, refuses: pairsRefusal(STARTS) }
 
 export const startsIn = (value: SettingValue | null): readonly Starts[] => pairsIn(STARTS, valueOf(value))
 
@@ -248,16 +250,16 @@ export const gardenWrite =
     }
     if (id === ROLES_CARRY) {
       const refusing = carriedWritten(registry(), settings, garden, writtenValue(settings.read(garden, id), path, value))
-      if (refusing !== null) return refused("invalid", `${id} cannot take that value: ${refusing}`)
+      if (refusing !== null) return refused("invalid", cannotTake(id, ROLES_CARRY_SETTING, refusing))
     }
     if (id === ROLES_BOARD) {
       const refusing = newPairRefusal(STARTS, settings, garden, writtenValue(settings.read(garden, id), path, value), (pair) => startRefusal(registry().roles().map((info) => info.id), registry().toolkits(), pair))
-      if (refusing !== null) return refused("invalid", `${id} cannot take that value: ${refusing}`)
+      if (refusing !== null) return refused("invalid", cannotTake(id, ROLES_BOARD_SETTING, refusing))
     }
     if (id === MODELS_LADDERS) {
       const whole = writtenValue(settings.read(garden, id), path, value)
       const unlisted = whole === null ? null : unlistedRefusal(laddersIn(whole), programsIn(garden).map((entry) => entry.name))
-      if (unlisted !== null) return refused("invalid", `${id} cannot take that value: ${unlisted}`)
+      if (unlisted !== null) return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unlisted))
     }
     return settings.write(at, id, path, value)
   }

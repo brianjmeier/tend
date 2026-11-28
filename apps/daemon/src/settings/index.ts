@@ -1,6 +1,6 @@
 import { isRecord, kindRefusal, replacedWords, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
-import { keptAs, olderOf, refusesNothing, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
+import { cannotTake, keptAs, olderOf, refusesNothing, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -19,10 +19,6 @@ type Declared = {
   readonly refuses: Refuses
   readonly older: OlderItems | null
 }
-
-const ENDS_A_SENTENCE = /[.!?]$/
-
-const cannotTake = (id: SettingId, declared: Declared, why: string): string => `${declared.label.trim() === "" ? id : declared.label} cannot take that value: ${why}${ENDS_A_SENTENCE.test(why) ? "" : "."}`
 
 const opaque: unique symbol = Symbol("declarations")
 

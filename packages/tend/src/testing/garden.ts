@@ -72,9 +72,9 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
+import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
-import { keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
+import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { REPOSITORY_SETTING } from "../repository"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
@@ -111,7 +111,7 @@ import {
 } from "../ports"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
-import { boardRefusal, componentCatalogue, startedBoard, startedFrom, startRefusal, startsOf, templateOf, toolkitSources, type KeptStart, type Starts } from "../starts"
+import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -325,13 +325,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (unstarted !== null) throw new Error(unstarted)
   })
   const roles = new Map([...given].map(([id, role]) => [id, holdingBase(role, toolkits.values())]))
-  const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses; readonly older: OlderItems | null }> =>
+  const declaredSettings = (): Map<SettingId, { readonly label: string; readonly default: Json; readonly control: Control; readonly refuses: Refuses; readonly older: OlderItems | null }> =>
     new Map([
-      [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing, older: null }] as const,
-      [REPOSITORY_SETTING.id, { default: REPOSITORY_SETTING.default, control: REPOSITORY_SETTING.control, refuses: REPOSITORY_SETTING.refuses, older: null }] as const,
+      [AUTOMATIONS, { label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing, older: null }] as const,
+      [REPOSITORY_SETTING.id, { label: REPOSITORY_SETTING.label, default: REPOSITORY_SETTING.default, control: REPOSITORY_SETTING.control, refuses: REPOSITORY_SETTING.refuses, older: null }] as const,
       ...[...toolkits.values(), ...roles.values()].flatMap((owner) => [
-        ...owner.settings.map((setting) => [setting.id, { default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting) }] as const),
-        ...owner.secrets.map((secret) => [secret.id, { default: null, control: { kind: "secret" } as Control, refuses: refusesNothing, older: null }] as const),
+        ...owner.settings.map((setting) => [setting.id, { label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting) }] as const),
+        ...owner.secrets.map((secret) => [secret.id, { label: secret.label, default: null, control: { kind: "secret" } as Control, refuses: refusesNothing, older: null }] as const),
       ]),
     ])
   let settings = declaredSettings()
@@ -455,7 +455,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     entryOf(garden)
     const pair = { role: role as RoleId, toolkit: toolkit as ToolkitId }
     const refusing = carriedRefusal([...roles.values()], [...toolkits.values()], pair)
-    if (refusing !== null) return refused("invalid", `roles.carry cannot take that value: ${refusing}`)
+    if (refusing !== null) return refused("invalid", cannotTake(SettingId.spelled("roles.carry"), { label: ROLES_CARRY_TITLE }, refusing))
     carried.set(garden, [...(carried.get(garden) ?? []), pair])
     return done("written", "roles.carry")
   }
@@ -463,7 +463,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     entryOf(garden)
     const pair = { role: role as RoleId, component: component as ComponentId }
     const refusing = startRefusal([...roles.keys()], [...toolkits.values()], pair)
-    if (refusing !== null) return refused("invalid", `roles.board cannot take that value: ${refusing}`)
+    if (refusing !== null) return refused("invalid", cannotTake(SettingId.spelled("roles.board"), { label: ROLES_BOARD_TITLE }, refusing))
     started.set(garden, [...(started.get(garden) ?? []), pair])
     return done("written", "roles.board")
   }
@@ -1330,7 +1330,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const written = writeAt(chosen.get(field.id) ?? declared.default, field.path, value)
       if (written === null) throw new Error(`the setting ${field.id} holds no place ${JSON.stringify(field.path)}`)
       const refusal = declared.refuses(written)
-      if (refusal !== null) throw new Error(`${field.id} cannot take that value: ${refusal}`)
+      if (refusal !== null) throw new Error(cannotTake(field.id, declared, refusal))
       choose(field.id, written)
     },
     leave: async (tendy, by) => {

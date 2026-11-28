@@ -34,6 +34,8 @@ const takingWords = (id: ComponentId, catalogue: ComponentCatalogue): string | n
   return params.length === 0 ? null : `${id}, which takes ${takesWords(params)}, and a role's board is given none: start it from a component that takes none`
 }
 
+export const ROLES_BOARD_TITLE = "The board each role starts from here"
+
 export const startRefusal = (roles: readonly RoleId[], toolkits: readonly Toolkit[], pair: Starts): string | null => {
   if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to start its board from ${pair.component}: the closest are ${closest(pair.role, roles).join(", ")}`
   const declared = declaredComponents(toolkits)

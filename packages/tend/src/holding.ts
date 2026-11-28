@@ -115,6 +115,8 @@ const joined = (helds: readonly Held[]): Held => ({
 
 export type Carried = { readonly role: RoleId; readonly toolkit: ToolkitId }
 
+export const ROLES_CARRY_TITLE = "Toolkits each role carries here"
+
 export const carriedRefusal = (roles: readonly Role[], toolkits: readonly Toolkit[], pair: Carried): string | null => {
   const role = roles.find((one) => one.id === pair.role)
   if (role === undefined) return `no role is called ${JSON.stringify(pair.role)} to carry ${pair.toolkit}: the closest are ${closest(pair.role, roles.map((one) => one.id)).join(", ")}`

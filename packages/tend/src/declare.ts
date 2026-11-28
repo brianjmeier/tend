@@ -7,6 +7,10 @@ export type Refuses = (value: Json) => string | null
 
 export const refusesNothing: Refuses = () => null
 
+const ENDS_A_SENTENCE = /[.!?]$/
+
+export const cannotTake = (id: SettingId, declared: { readonly label: string }, why: string): string => `${declared.label.trim() === "" ? id : declared.label} cannot take that value: ${why}${ENDS_A_SENTENCE.test(why) ? "" : "."}`
+
 export type OlderItems = (kept: Json) => readonly Json[]
 
 type Declares<Id> = { readonly id: Id; readonly label: string; readonly default: Json; readonly refuses: Refuses }

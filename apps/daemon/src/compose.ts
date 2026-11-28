@@ -6,7 +6,7 @@ import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { done, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
-import { refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
+import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
@@ -48,7 +48,7 @@ import { foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
-import { ANYTHING, LADDERS_LIST, laddersIn, laddersRefusal, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
+import { ANYTHING, laddersIn, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
 import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
@@ -64,7 +64,7 @@ import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, t
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
@@ -132,19 +132,21 @@ const CREDENTIAL_BYTES = 32
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
+const MCP_PROXY_SERVERS_SETTING: SettingDecl = { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []) }
+
 const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing },
   REPOSITORY_SETTING,
   { id: PROGRAMS, label: "Programs", default: [], control: PROGRAMS_LIST, refuses: programsRefusal },
-  { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: LADDERS_LIST, refuses: laddersRefusal },
+  MODELS_LADDERS_SETTING,
   { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing },
   ROLES_CARRY_SETTING,
   ROLES_BOARD_SETTING,
   FIRST_RUN_SETTING,
   LINKED_SETTING,
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing },
-  { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []) },
+  MCP_PROXY_SERVERS_SETTING,
   CODE_OWN_SETTING,
   ...PHONE_SETTINGS,
   ...OVERLAY_SETTINGS,
@@ -629,7 +631,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const writeMcpProxy = async (path: readonly string[], value: Json | null): Promise<Answer> => {
     const whole = writtenValue(settings.here(MCP_PROXY_SERVERS), path, value)
     const refusal = whole === null ? null : mcpProxyServersRefusal(whole, toolkitsInUse(registry(), held, roster.roster().entries))
-    if (refusal !== null) return refused("invalid", `${MCP_PROXY_SERVERS} cannot take that value: ${refusal}`)
+    if (refusal !== null) return refused("invalid", cannotTake(MCP_PROXY_SERVERS, MCP_PROXY_SERVERS_SETTING, refusal))
     const before = mcpProxyServersHere()
     const written = await settings.write({ kind: "machine" }, MCP_PROXY_SERVERS, path, value)
     if (written.kind !== "done") return written
