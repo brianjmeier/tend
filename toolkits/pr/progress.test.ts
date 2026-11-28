@@ -126,6 +126,25 @@ describe("the progress comment", () => {
     expect(seen).toEqual(["reading the diff", "running the tests", "waiting on the person's answer"])
   })
 
+  test("a reported line too long for a standing is still posted, the standing stays as it was, and the answer says why; a line that fits answers no standing", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    opened(g, 11)
+    g.world.http.respond("PATCH", comment(11), posted(11))
+    const tendy = fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : null
+    const lineOf = (): string | null => {
+      const standing = tendy === null ? null : g.standing(tendy)
+      return standing === null || standing.kind === "none" ? null : standing.line
+    }
+    const long = "ran the whole suite of the kettle package, then the daemon's, and both are green on the fixed head"
+    const short = doneOf(await report(fixer, "reading the diff"))
+    const refused = doneOf(await report(fixer, long))
+    expect(short.standing).toBeNull()
+    expect(bodies(g)[1]?.split("\n\n").slice(1)).toEqual([`reading the diff\n${long}`])
+    expect(lineOf()).toBe("reading the diff")
+    expect(refused.standing).toBe(`A standing is at most 80 characters, so it reads whole on a Tendy's line in a list, and this one has ${[...long].length}: say where your work stands in fewer words.`)
+  })
+
   test("an empty line is refused and sends nothing", async () => {
     const g = planted("t0ken")
     const answered = await report(g.wear("fixer"), "  ")
