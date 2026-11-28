@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { decodeWith, machineFaultWords, PROCEDURES, RoleId, TendyId, type Addressing, type Answer, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { decodeWith, PROCEDURES, RoleId, TendyId, type Addressing, type Answer, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
@@ -11,6 +11,7 @@ import { appliedOn } from "./applied"
 import { farServed } from "./far"
 import { openWriter } from "../state/index"
 import { forPeers, route, type Host, type RouteOptions } from "./route"
+import { listings, LISTED_WAIT_MS } from "./listings"
 import { openWaits } from "./waiting"
 
 const devbox = "devbox" as MachineId
@@ -120,7 +121,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
   }
   const run = (name: ProcedureName, input: unknown, as: Caller = APP) => handlers.find((one) => one.name === name && one.opens === (as.kind === "runtime" ? "runtime" : "app"))!.run(input, as, new AbortController().signal)
   await connected(near)
-  return { here, away, run, life, handlers, sentUnder, caught, catchUp }
+  return { here, away, run, life, handlers, sentUnder, caught, catchUp, clock }
 }
 
 const connected = async (reached: Link): Promise<void> => {
@@ -217,13 +218,22 @@ describe("a write that crosses to another machine answers once this machine has 
     expect([read, caught.length]).toEqual([AWAY_ANSWERS["tendies.state"]!, 1])
   })
 
-  test("when devbox's listing never reaches the write, the write ends with the words for a machine out of reach", async () => {
-    const { run, life, catchUp } = await bench({ reachable: true })
-    catchUp(async () => false)
-    const written = await run("settings.write", { tendy: FAR, id: "hours.zone", path: [], value: "utc" })
+  test("when this machine's listing of devbox is not read again within the wait on the clock, the write that landed is answered with devbox's answer", async () => {
+    const { run, life, catchUp, clock } = await bench({ reachable: true })
+    const opened = await openWriter(fakeWorld(FAKE_START).world, "/tend/state", "the route test")
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const far = listings({ writer: opened.writer, clock, ids: seqIds(), report, touched: () => {}, stopping: life.signal, holdsRoot: () => false })
+    catchUp(() => far.readAfter(devbox, life.signal))
+    const seen: { answer: unknown } = { answer: null }
+    const writing = run("settings.write", { tendy: FAR, id: "hours.zone", path: [], value: "utc" }).then((answer) => {
+      seen.answer = answer
+    })
+    for (let tick = 0; tick < 30; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
+    const waited = seen.answer
+    clock.advance(LISTED_WAIT_MS)
+    await writing
     life.abort()
-    const words = machineFaultWords({ id: devbox, procedure: "settings.write", reason: { kind: "unreachable" }, waited: 0 })
-    expect(written).toEqual({ kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "machine", fault: { id: devbox, procedure: "settings.write", reason: { kind: "unreachable" }, waited: 0 } }, why: words } } })
+    expect([waited, seen.answer]).toEqual([null, AWAY_ANSWERS["settings.write"]!])
   })
 })
 
