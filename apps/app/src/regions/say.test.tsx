@@ -144,3 +144,14 @@ test("a try whose answer is lost and the next Enter send the same line with the 
   const [first, second] = says() as readonly { readonly id: string }[]
   expect(second!.id).toBe(first!.id)
 })
+
+test("Enter while the words are still being composed sends nothing", async () => {
+  const { view, says } = drawnSaying(HOME_TEMPLATE, HOME, () => DONE, fixture())
+  const moss = card(view, "Moss")
+  fireEvent.click(moss.getByRole("button", { name: "Say…" }))
+  const field = moss.getByRole("textbox", { name: "Say to Moss" })
+  fireEvent.change(field, { target: { value: "にほん" } })
+  await act(async () => fireEvent.keyDown(field, { key: "Enter", isComposing: true }))
+  expect(says()).toEqual([])
+  expect((moss.getByRole("textbox", { name: "Say to Moss" }) as HTMLInputElement).value).toBe("にほん")
+})
