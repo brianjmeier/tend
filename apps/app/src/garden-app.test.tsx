@@ -3116,6 +3116,19 @@ describe("a garden opens on its board with the talk beside it", () => {
     expect([asks.length, boardColumn()!.querySelector("section") === asks[0], boardColumn()!.contains(main().querySelector('[data-ask="ask-moss"]'))]).toEqual([1, true, true])
   })
 
+  test("a talk panel open when the garden widens gives way to the column: the draft is in the column's composer with the cursor, and Esc steps out", async () => {
+    const kept = { ...NO_TRANSCRIPT, "tendies.keepDraft": () => answered({ kind: "done", done: { kept: true } }) }
+    const { scroll } = mountedIn(REED, { stream: [described(fixture(), [[REED, GARDEN_TEMPLATE]])], script: kept })
+    fireEvent.click(await waitFor(() => within(foot()).getByRole("button", { name: "Say something to Thistle" })))
+    const typed = await within(body().getByRole("dialog", { name: "Talking to Thistle" })).findByRole("textbox", { name: "Message" })
+    fireEvent.change(typed, { target: { value: "half a thought" } })
+    await wide(scroll)
+    const box = (await waitFor(() => within(talkColumn()!).getByRole("textbox", { name: "Message" }))) as HTMLTextAreaElement
+    await waitFor(() => expect([document.activeElement === box, box.value, body().queryByRole("dialog", { name: "Talking to Thistle" })]).toEqual([true, "half a thought", null]))
+    await act(async () => void fireEvent.keyDown(shell().querySelector("[data-shell-body]")!, { key: "Escape" }))
+    expect(selected()).toBe("Moss")
+  })
+
   test("at a narrow width what waits on the person still sits on top of the board", async () => {
     const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
     mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
