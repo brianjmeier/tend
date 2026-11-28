@@ -882,6 +882,41 @@ describe("the composed daemon, while its code changes", () => {
     expect(toolkitsGiven(lines.map((one) => one.toolkit))).toEqual(lines.filter((one) => one.fault === null).map((one) => one.toolkit))
   })
 
+  test("a plugin whose code defines an id its plugin.json does not list is installed through the real loader, then taken out again: its files and its lock line are gone, and your own toolkit still serves", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    const own = await scratch()
+    const source = await scratch()
+    const kit = (id: string): string =>
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`
+    await mkdir(`${own}/toolkits`, { recursive: true })
+    await writeFile(`${own}/toolkits/lamp.ts`, kit("lamp"))
+    await mkdir(`${source}/toolkits`, { recursive: true })
+    await writeFile(`${source}/plugin.json`, JSON.stringify({ name: "Lanterns", version: "1.0.0", writtenFor: 1, toolkits: ["torch"], roles: [] }))
+    await writeFile(`${source}/toolkits/torch.ts`, kit("lantern"))
+    const clock = manualClock(FAKE_START)
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK), NONE, "yolo")
+    const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: own })
+    const yours = async (): Promise<string> => {
+      clock.advance(BEAT_MS)
+      return JSON.stringify((await rpc(daemon, "code.yours", daemon.app, { machine: "local" })).body)
+    }
+    const loaded = await until(yours, (seen) => seen.includes('"lamp"'))
+    const looked = (await rpc(daemon, "plugins.look", daemon.app, { kind: "install", wanted: { kind: "folder", path: source } })).body as { readonly done: { readonly sheet: { readonly press: Json } } }
+    const pressed = await rpc(daemon, "plugins.press", daemon.app, looked.done.sheet.press)
+    const after = await yours()
+    const left = [await realWorld().files.kind(`${own}/toolkits/torch.ts`), await realWorld().files.kind(`${own}/plugins.lock`)].map((one) => one.kind)
+    await daemon.stop()
+    expect([kindOfBody(written.body), loaded.includes('"lamp"'), pressed.body, left, after.includes('"lamp"'), after.includes("lantern")]).toEqual([
+      "done",
+      true,
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "The code of Lanterns does not define what its plugin.json lists: its code defines the toolkit lantern, which plugin.json does not list, and the toolkit torch it lists did not load. Tend took out what it placed, so your folder is as it was." } },
+      ["missing", "missing"],
+      true,
+      false,
+    ] as never)
+  })
+
   test("roles.words reads the registry as it stands, so a reload shows in it", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
