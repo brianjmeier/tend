@@ -991,7 +991,7 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("the page's ages move once a minute, so nothing redraws at rest in between", async () => {
-    const { clock, ticks } = mounted({})
+    const { clock, ticks } = mounted({ stream: [onTheOldLayout(fixture())] })
     await waitFor(() => gardenLine(MOSS))
     clock.advance(2 * 60 * 60_000)
     act(() => ticks.tick(1_000))
