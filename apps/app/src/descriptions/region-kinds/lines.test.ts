@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import type { FaceState } from "../../../../packages/view/src/index"
-import { STATE_WORD } from "../kit/primitives"
+import type { FaceState } from "../../../../../packages/view/src/index"
+import { STATE_WORD } from "../../kit/primitives"
 import { ROW_STATE, stateWordsOf } from "./lines"
 
 const FACES: readonly FaceState[] = ["needs", "working", "idle"]

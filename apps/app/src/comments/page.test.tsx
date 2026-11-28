@@ -11,7 +11,7 @@ import { seqIds } from "../../../../packages/world/src/fake"
 import { drawnWith } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
 import { answersBodies, namedBy } from "../../test-support/pages"
-import { RENDERS } from "../regions/regions"
+import { RENDERS } from "../descriptions/region-kinds/regions"
 
 const OTTER = TendyId.spelled("t-dusk-otter")
 const HANDOFF = PageId.spelled("handoff")

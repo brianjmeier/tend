@@ -73,7 +73,7 @@ import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
 import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
-import { AskCard } from "../descriptions/region-kinds/ask-card"
+import { AskCard } from "../asks/ask-card"
 
 export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly DiffNote[] }
 

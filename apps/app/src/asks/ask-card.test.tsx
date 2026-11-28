@@ -1,10 +1,10 @@
-import "../../../test-support/dom"
+import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import { AskId, TendyId } from "../../../../../packages/protocol/src/index"
-import type { Act, AskView } from "../../../../../packages/view/src/index"
+import { AskId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Act, AskView } from "../../../../packages/view/src/index"
 import { AskCard } from "./ask-card"
 
 afterEach(cleanup)

@@ -1,16 +1,16 @@
-import "../../test-support/dom"
+import "../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { answered, fakeClient, waiting, type Frame } from "../../../../packages/client/src/fake"
-import { TendyId } from "../../../../packages/protocol/src/index"
-import { fixture, FIXTURE_NOW } from "../../../../packages/view/src/fake"
-import type { Data } from "../../../../packages/view/src/index"
-import { HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
-import { GARDEN_IN_VIEW } from "../descriptions/live"
-import { recordedPresses } from "../../test-support/descriptions/seen-live"
-import { drawnWith, portsFor } from "../../test-support/descriptions/ports"
+import { answered, fakeClient, waiting, type Frame } from "../../../../../packages/client/src/fake"
+import { TendyId } from "../../../../../packages/protocol/src/index"
+import { fixture, FIXTURE_NOW } from "../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../packages/view/src/index"
+import { HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../../toolkits/board/index"
+import { GARDEN_IN_VIEW } from "../live"
+import { recordedPresses } from "../../../test-support/descriptions/seen-live"
+import { drawnWith, portsFor } from "../../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 

@@ -1,11 +1,11 @@
-import "../../test-support/dom"
+import "../../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, within } from "@testing-library/react"
 
-import { TendyId } from "../../../../packages/protocol/src/index"
-import type { HoldsView } from "../../../../packages/view/src/index"
-import { renderOnTheMac } from "../../test-support/reach"
+import { TendyId } from "../../../../../packages/protocol/src/index"
+import type { HoldsView } from "../../../../../packages/view/src/index"
+import { renderOnTheMac } from "../../../test-support/reach"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)

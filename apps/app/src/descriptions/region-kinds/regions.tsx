@@ -30,7 +30,7 @@ import type {
   WaitingLine,
 } from "../../../../../packages/view/src/index"
 import { Sprite } from "../../face/sprite"
-import { AskCard } from "./ask-card"
+import { AskCard } from "../../asks/ask-card"
 import { RoleChip } from "../../kit/role-chip"
 import { LastHeard } from "../../kit/heard"
 import { cx, Icon } from "../../kit/icons"

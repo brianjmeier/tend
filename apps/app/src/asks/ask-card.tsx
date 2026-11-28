@@ -1,14 +1,14 @@
 import { useId, useState, type KeyboardEvent } from "react"
 
-import { NOTHING_CHOSEN, type Chosen } from "../../../../../packages/view/src/asks"
-import type { Act, AskQuestionView, AskView } from "../../../../../packages/view/src/index"
-import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../asks/answering"
-import { AskStanding } from "../../asks/standing"
-import { Sprite } from "../../face/sprite"
-import { cx, Icon } from "../../kit/icons"
-import { Loader } from "../../kit/loader"
-import { FOCUS_RING, pressClass } from "../../kit/primitives"
-import { RoleChip } from "../../kit/role-chip"
+import { NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
+import type { Act, AskQuestionView, AskView } from "../../../../packages/view/src/index"
+import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "./answering"
+import { AskStanding } from "./standing"
+import { Sprite } from "../face/sprite"
+import { cx, Icon } from "../kit/icons"
+import { Loader } from "../kit/loader"
+import { FOCUS_RING, pressClass } from "../kit/primitives"
+import { RoleChip } from "../kit/role-chip"
 
 const FACT = "font-mono text-fact text-muted"
 

@@ -1,14 +1,14 @@
-import "../../test-support/dom"
+import "../../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 
-import { RegionId, TendyId, type Press } from "../../../../packages/protocol/src/index"
-import { presser, type ListView } from "../../../../packages/view/src/index"
-import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
-import { drawnWith } from "../../test-support/boards"
-import { PressesIn } from "../descriptions/presses"
-import { recordedPresses } from "../../test-support/descriptions/seen-live"
+import { RegionId, TendyId, type Press } from "../../../../../packages/protocol/src/index"
+import { presser, type ListView } from "../../../../../packages/view/src/index"
+import { answered, fakeClient, type Script } from "../../../../../packages/client/src/fake"
+import { drawnWith } from "../../../test-support/boards"
+import { PressesIn } from "../presses"
+import { recordedPresses } from "../../../test-support/descriptions/seen-live"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)

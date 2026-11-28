@@ -1,14 +1,14 @@
-import "../../test-support/dom"
+import "../../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { AskId, TendyId } from "../../../../packages/protocol/src/index"
-import type { Act as Acted } from "../descriptions/acts"
-import type { Act, AskQuestionView, AsksView, AskView, DeletionView, NameView, WaitingLine } from "../../../../packages/view/src/index"
-import { drawnWith } from "../../test-support/boards"
-import { PressesIn } from "../descriptions/presses"
-import { pressPort, UNSCRIPTED } from "../../test-support/descriptions/ports"
+import { AskId, TendyId } from "../../../../../packages/protocol/src/index"
+import type { Act as Acted } from "../acts"
+import type { Act, AskQuestionView, AsksView, AskView, DeletionView, NameView, WaitingLine } from "../../../../../packages/view/src/index"
+import { drawnWith } from "../../../test-support/boards"
+import { PressesIn } from "../presses"
+import { pressPort, UNSCRIPTED } from "../../../test-support/descriptions/ports"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)
