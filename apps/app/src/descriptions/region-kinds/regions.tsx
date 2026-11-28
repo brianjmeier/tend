@@ -886,7 +886,7 @@ function Conversation({ view }: { readonly view: ConversationView }) {
   )
 }
 
-const NO_CANVAS = "This Tendy has no canvas yet."
+const NO_CANVAS = "Nothing is drawn on this canvas yet."
 
 function Canvas({ view }: { readonly view: CanvasView }) {
   return <CanvasShown view={view} bar={pageBar} padded />
