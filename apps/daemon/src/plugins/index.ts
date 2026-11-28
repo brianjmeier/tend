@@ -12,8 +12,8 @@ type FileHex = { readonly file: string; readonly hex: string }
 const joinedSha256 = async (hashing: Hashing, each: readonly FileHex[]): Promise<string> =>
   hexOf(await hashing.digest(encoded([...each].sort((one, other) => one.file.localeCompare(other.file)).map((one) => `${one.file}\n${one.hex}\n`).join(""))))
 
-export const sha256Of = async (hashing: Hashing, placed: readonly { readonly file: string; readonly bytes: Uint8Array }[]): Promise<string> =>
-  joinedSha256(hashing, await Promise.all(placed.map(async (one) => ({ file: one.file, hex: hexOf(await hashing.digest(one.bytes)) }))))
+const hexesOf = (hashing: Hashing, placed: readonly { readonly file: string; readonly bytes: Uint8Array }[]): Promise<readonly FileHex[]> =>
+  Promise.all(placed.map(async (one) => ({ file: one.file, hex: hexOf(await hashing.digest(one.bytes)) })))
 
 const SHORT_COMMIT = 10
 
@@ -126,7 +126,8 @@ const sourceRead = async (ports: PluginPorts, root: string, source: PluginSource
   const listed = await filesUnder(ports.files, root)
   if (listed.length === 0) refuse(`${manifest.name} places no file under toolkits/ or roles/`)
   const placed = await Promise.all(listed.map(async (file) => ({ file, bytes: await ports.files.read(`${root}/${file}`) })))
-  return { manifest, placed, sha256: await sha256Of(ports.hashing, placed), shown: await sha256Of(ports.hashing, [...placed, { file: PLUGIN_MANIFEST, bytes: manifestBytes }]), source }
+  const [hexes, manifestHex] = await Promise.all([hexesOf(ports.hashing, placed), hexesOf(ports.hashing, [{ file: PLUGIN_MANIFEST, bytes: manifestBytes }])])
+  return { manifest, placed, sha256: await joinedSha256(ports.hashing, hexes), shown: await joinedSha256(ports.hashing, [...hexes, ...manifestHex]), source }
 }
 
 const unlinkedIn = async (files: Files, root: string, folder: string, address: string): Promise<void> => {
