@@ -1,3 +1,4 @@
+export { SDK_INTERFACE } from "./version"
 export { refusesNothing } from "./declare"
 export { defineRole } from "./role"
 export { REPOSITORY_SETTING } from "./repository"
