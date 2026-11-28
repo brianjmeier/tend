@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { GARDENER, RoleId, SettingId, TendyId, ToolkitId, type Answer, type Json, type RoleInfo, type RolesStarted } from "../../../../packages/protocol/src/index"
-import { done } from "../../../../packages/tend/src/answers"
+import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl, type SettingDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
@@ -1209,6 +1209,27 @@ describe("Safety's rules listed by a Home on main's code", () => {
     expect([alone, settings.items(MINE, RULES)]).toEqual([
       [{ value: row("allow", "ls"), from: at(ROOT) }, { value: row("denyAbsolute", "shred *"), from: at(ROOT) }],
       [{ value: row("allow", "make"), from: at(MINE) }, { value: row("allow", "ls"), from: at(ROOT) }, { value: row("denyAbsolute", "shred *"), from: at(ROOT) }],
+    ])
+  })
+
+  test("saving rows over a kept rules object names whose rules it replaced: Home's under Home, the garden above's under a garden in between, and nobody's when nothing above chose any", async () => {
+    const ROOT = TendyId.spelled("t-root")
+    const MIDDLE = TendyId.spelled("t-middle")
+    const INNER = TendyId.spelled("t-inner")
+    const RULES = id("safety-rules.rules")
+    const rows = [{ kind: "command", tier: "allow", pattern: "ls" }]
+    const savedOver = async (chosenAbove: readonly TendyId[], above: readonly TendyId[], garden: TendyId): Promise<Answer> => {
+      const writer = await writerOn(fakeWorld(FAKE_START))
+      const settings = await opened({ writer, declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => above, root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE })
+      for (const one of chosenAbove) await settings.write(one === ROOT ? { kind: "home" } : { kind: "garden", garden: one }, RULES, [], [{ kind: "command", tier: "allow", pattern: "git *" }])
+      await writer.commit(() => new Map([[partKey(["settings", "gardens", garden]), { [RULES]: { bash: { allow: ["ls"] } } }]]))
+      return settings.write({ kind: "garden", garden }, RULES, [], rows)
+    }
+    const words = (above: string) => `These rules replaced the ones from ${above} here until now. Now that they are saved, the ones from ${above} apply here too.`
+    expect([await savedOver([ROOT], [], MIDDLE), await savedOver([ROOT, MIDDLE], [MIDDLE], INNER), await savedOver([], [MIDDLE], INNER)]).toEqual([
+      doneAll({ written: RULES, replaced: words("Home") }),
+      doneAll({ written: RULES, replaced: words("the garden above") }),
+      done("written", RULES),
     ])
   })
 
