@@ -70,3 +70,13 @@ test("Hide in an opened sheet puts it away, and a press inside it does not open 
   fireEvent.click(view.getByRole("button", { name: "Hide" }))
   expect([sideIs(view.container), view.container.querySelector("[data-side-dim]")]).toEqual(["by width", null])
 })
+
+test("inside a Shell a Sidebar's one Jump sits under its head and, for where it is hidden, beside its unfold press in the Shell's top band; it fills its row by its own look, and the Sidebar reaches into no markup of it", () => {
+  const { view } = drawnLive('root = Stack("stack", [Shell([Sidebar("Gardens", [Jump("Jump"), Text("A row")]), Text("Body")])])', fixture())
+  const side = view.getByRole("navigation", { name: "Gardens" })
+  const top = view.container.querySelector<HTMLElement>("[data-shell-top]")!
+  const jumps = [within(side).getByRole("button", { name: /^Jump/ }), within(top).getByRole("button", { name: /^Jump/ })]
+  expect(within(top).getAllByRole("button").map((press) => press.textContent)).toEqual(["Gardens", "Jump⌘K"])
+  expect(jumps.map((jump) => jump.classList.contains("w-full"))).toEqual([true, true])
+  expect([...view.container.querySelectorAll("[data-side] *")].filter((one) => (one.getAttribute("class") ?? "").includes("[&_")).length).toBe(0)
+})

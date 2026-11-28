@@ -20,3 +20,7 @@ test("the frame offers Start a Tendy only to a client that may start one", () =>
 test("the frame offers the theme only to a client that keeps one", () => {
   expect([frameFor(ON_THE_MAC).includes("Theme()"), frameFor(THROUGH_THE_RELAY).includes("Theme()")]).toEqual([true, false])
 })
+
+test("the frame names Jump once", () => {
+  expect([frameFor(ON_THE_MAC).match(/Jump\(/g)?.length, frameFor(THROUGH_THE_RELAY).match(/Jump\(/g)?.length]).toEqual([1, 1])
+})
