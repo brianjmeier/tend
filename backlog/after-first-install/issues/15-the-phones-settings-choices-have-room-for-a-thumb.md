@@ -1,5 +1,5 @@
 ID: AFTER-15
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/eye2b-REPORT.md`, item 8 (shot 41).
 
 ## Comments
+
+- 2026-11-28: On a phone, the choices on a track (Settings tabs, a Safety rule's choices) and the typed fields (kit FIELD, the declared settings' field, the number field) take the foot's touch height, touch:min-h-11; desktop sizes unchanged. Proved by page tests asserting the class on each press and choice of a Safety rule being added, the Settings tabs and the plugin field, not by the seal bed, which draws no Settings page (brian/night-smalls).

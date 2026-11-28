@@ -109,11 +109,11 @@ What follows the install.
 | [AFTER-11 — The phone's pairing words send the person to a place Settings no longer has](after-first-install/issues/11-the-phones-pairing-words-name-settings-as-it-is.md) | bug | in-review |
 | [AFTER-12 — The composer names the model as the Start sheet does](after-first-install/issues/12-the-composer-names-the-model-as-the-start-sheet-does.md) | bug | todo |
 | [AFTER-13 — The ask toast sits over the composer's context line](after-first-install/issues/13-the-ask-toast-sits-over-the-composers-context-line.md) | bug | todo |
-| [AFTER-14 — A link Tend will not open is drawn as plain text](after-first-install/issues/14-a-link-tend-will-not-open-is-plain-text.md) | bug | todo |
-| [AFTER-15 — The phone's Settings choices have room for a thumb](after-first-install/issues/15-the-phones-settings-choices-have-room-for-a-thumb.md) | bug | todo |
-| [AFTER-16 — Settings reopens on the tab you left](after-first-install/issues/16-settings-reopens-on-the-tab-you-left.md) | improvement | todo |
-| [AFTER-17 — Every refused setting names the setting by its title](after-first-install/issues/17-every-refused-setting-names-the-setting-by-its-title.md) | bug | todo |
-| [AFTER-18 — A "Say…" field keeps its words when its card changes column](after-first-install/issues/18-a-say-field-keeps-its-words-when-its-card-changes-column.md) | bug | todo |
+| [AFTER-14 — A link Tend will not open is drawn as plain text](after-first-install/issues/14-a-link-tend-will-not-open-is-plain-text.md) | bug | in-review |
+| [AFTER-15 — The phone's Settings choices have room for a thumb](after-first-install/issues/15-the-phones-settings-choices-have-room-for-a-thumb.md) | bug | in-review |
+| [AFTER-16 — Settings reopens on the tab you left](after-first-install/issues/16-settings-reopens-on-the-tab-you-left.md) | improvement | in-review |
+| [AFTER-17 — Every refused setting names the setting by its title](after-first-install/issues/17-every-refused-setting-names-the-setting-by-its-title.md) | bug | in-review |
+| [AFTER-18 — A "Say…" field keeps its words when its card changes column](after-first-install/issues/18-a-say-field-keeps-its-words-when-its-card-changes-column.md) | bug | in-review |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

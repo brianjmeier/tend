@@ -1,5 +1,5 @@
 ID: AFTER-17
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -21,3 +21,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/night-words-VERDICTS.md` (the note on `apps/daemon/src/settings/tend.ts:251,255,260`); `/Users/brianmeier/dev/tend-worktrees/night-words-REPORT.md` (item 2, "Still naming the id").
 
 ## Comments
+
+- 2026-11-28: cannotTake moved to packages/tend/src/declare.ts; roles.carry, roles.board, models.ladders, mcpProxy.servers and the fake's own refusals call it, so each refusal names the setting by its title, with a full stop (brian/night-smalls).

@@ -1,5 +1,5 @@
 ID: AFTER-14
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/app/src/transcript/markdown-links.ts` (`SAFE_HREF`, `hrefOf`), `markdown-inline.tsx`; question 31 in `backlog/night-2026-11-28-questions.md`.
 
 ## Comments
+
+- 2026-11-28: A markdown link whose destination Tend refuses (javascript:, data:, a bare www. name, a bare file name, a file URL that names no file here) is drawn as its words, plain; http(s), mailto, # and / links and file links keep working (brian/night-smalls).

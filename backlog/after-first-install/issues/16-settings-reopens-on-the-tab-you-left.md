@@ -1,5 +1,5 @@
 ID: AFTER-16
-Status: todo
+Status: in-review
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/eye2b-REPORT.md`, "Other things".
 
 ## Comments
+
+- 2026-11-28: Settings reports the tab (and garden) shown to the window, which keeps it as React state for the run; closed and opened again, Settings opens there; a new window starts on Appearance (brian/night-smalls).

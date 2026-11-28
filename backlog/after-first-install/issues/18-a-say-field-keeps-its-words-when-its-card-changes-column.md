@@ -1,5 +1,5 @@
 ID: AFTER-18
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/app/src/descriptions/region-kinds/say.tsx`; `/Users/brianmeier/dev/tend-worktrees/night-say-REPORT.md`, "Review fixes", item 7.
 
 ## Comments
+
+- 2026-11-28: The columns stay as they are; the open field's words and id are kept by the page (SayingsKept in Surface), so a card drawn anew in another column finds them; Enter sends them once under the same id (brian/night-smalls).
