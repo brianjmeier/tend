@@ -40,6 +40,7 @@ import {
   type RoleInfo,
   type Shape,
   type SourceRead,
+  type Standing,
   type Subject,
   type TendyId,
   type View,
@@ -195,7 +196,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const ask = askOf(tendy)
     return ask === undefined || ask.questions.length === 0 ? "" : askLineOf(ask)
   }
-  const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" ? faceOf(tendy.state).word : "", tendy.line].find(isWords) ?? ""
+  const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" ? faceOf(tendy.state).word : "", standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
   const pickable: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
@@ -263,6 +264,8 @@ const whenWords = (at: At | null, now: number): string => {
   if (at === null) return "at a time Tend did not keep"
   return now - Date.parse(at) < MINUTE_MS ? "just now" : `${ageOf(at, now)} ago`
 }
+
+const standingOf = (standing: Standing, now: number): string => (standing.kind === "set" ? `${standing.line} · ${whenWords(standing.at, now)}` : "")
 
 const drawnLineOf = (maker: string | null, ended: boolean, at: At | null, now: number): string => {
   const drawn = `Drawn${maker === null ? "" : ` by ${maker}`} ${whenWords(at, now)}.`
