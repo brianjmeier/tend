@@ -1096,6 +1096,7 @@
         "version": 1,
         "changes": [],
         "overdue": false,
+        "argument": { "kind": "none" },
         "context": "The rate limiter takes one cap.",
         "questions": [
           {
@@ -1136,6 +1137,7 @@
         "version": 1,
         "changes": [],
         "overdue": false,
+        "argument": { "kind": "none" },
         "context": "Maple wants to install packages in its checkout.",
         "questions": [
           {

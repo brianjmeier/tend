@@ -21,6 +21,7 @@ const programAsk = (id: string, title: string, questions: readonly Question[]): 
   version: 1,
   changes: [],
   overdue: false,
+  argument: { kind: "none" },
   context: title,
   questions,
   wait: { kind: "blocks" },

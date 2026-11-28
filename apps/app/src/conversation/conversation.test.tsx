@@ -155,6 +155,7 @@ const programAsk = (id: string, questions: Ask["questions"]): Ask => ({
   version: 1,
   changes: [],
   overdue: false,
+  argument: { kind: "none" },
   context: "Claude Code asks",
   questions,
   wait: { kind: "blocks" },

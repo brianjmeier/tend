@@ -1,4 +1,4 @@
-import { ambiguousTendy, closest, defineToolkit, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type Tend, type TendyId } from "tend"
+import { ambiguousTendy, closest, defineToolkit, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -28,7 +28,9 @@ const optionOf = (option: OptionInput) => ({ label: option.label, consequence: o
 
 type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[]; readonly words: "none" | "shown" }
 
-type AskInput = { readonly key: string; readonly holdsUp: string; readonly answerWithinMinutes: number; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: WaitInput }
+type ArgumentInput = { readonly kind: "none" | "page"; readonly region?: string }
+
+type AskInput = { readonly argument: ArgumentInput; readonly key: string; readonly holdsUp: string; readonly answerWithinMinutes: number; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: WaitInput }
 
 const NO_KEY = "key is a short name for this question, unique among your open asks, by which you revise it later: give one and ask again"
 
@@ -38,6 +40,13 @@ const NO_WAIT = "wait is blocks with no assumption, or assumption with the assum
 
 const TOO_SOON = `answerWithinMinutes is how many whole minutes the person has before you are past your time, at least ${FLOOR_MINUTES} minutes: give that and ask again`
 
+const NO_ARGUMENT = "argument is kind none with no region, or kind page with the region of your board that holds the page you put up with board.page: give one of the two and ask again"
+
+const argumentOf = (argument: ArgumentInput): Ask["argument"] | null => {
+  if (argument.kind === "none") return argument.region === undefined ? { kind: "none" } : null
+  return argument.region === undefined || argument.region.trim() === "" ? null : { kind: "page", region: argument.region as RegionId }
+}
+
 const NO_CHANGE = "change says what changed in the question and why, in a sentence the person reads on its card: give it and revise again"
 
 const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
@@ -46,7 +55,10 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   if (!Number.isInteger(input.answerWithinMinutes) || input.answerWithinMinutes < FLOOR_MINUTES) return TOO_SOON
   const waiting = waitOf(input.wait)
   if (waiting === null) return NO_WAIT
+  const argument = argumentOf(input.argument)
+  if (argument === null) return NO_ARGUMENT
   return {
+    argument,
     key: input.key,
     holdsUp: input.holdsUp,
     context: input.context,
@@ -84,6 +96,7 @@ const option = {
 } as const
 
 const asking = {
+  argument: { type: "object", properties: { kind: { type: "string", enum: ["none", "page"] }, region: { type: "string", optional: true } } },
   key: "string",
   holdsUp: "string",
   answerWithinMinutes: "number",
@@ -105,7 +118,7 @@ export default defineToolkit({
       call: async (tend, input) => mail(tend, input.to, input.body),
     },
     ask: {
-      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the question changes, revise it by its key instead of asking again.",
+      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your board with board.page and name its region as the argument. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
       call: async (tend, input) => ask(tend, input),

@@ -5,6 +5,7 @@ import {
   BOARD_COMPONENTS,
   BuildId,
   askerOf,
+  ARGUMENT_WITHOUT_PAGE,
   NO_ASK_KEYED,
   REVISE_THE_ASK,
   revised,
@@ -425,6 +426,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const made = new Map<TendyId, readonly string[]>()
   const missed = new Map<TendyId, readonly Missed[]>()
   const ownAsks = new Set<AskId>()
+  const pageless = (tendy: TendyId, argument: Ask["argument"]): boolean => argument.kind === "page" && !kept.pages.some((one) => one.by.kind === "tendy" && one.by.tendy === tendy && one.region === argument.region)
   const openKeyed = (tendy: TendyId, key: string): Ask | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id) && ownAsks.has(one.id))
   const raiseAs = (tendy: TendyId, trouble: Trouble): Answer => {
     const id = `ask-${mint()}` as AskId
@@ -790,6 +792,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
       const same = ask.key === null ? undefined : openKeyed(who.tendy, ask.key)
       if (same !== undefined && ask.key !== null) return refused("invalid", REVISE_THE_ASK(ask.key, same.id))
+      if (pageless(who.tendy, ask.argument)) return refused("invalid", ARGUMENT_WITHOUT_PAGE(ask.argument.kind === "page" ? ask.argument.region : ""))
       const id = `ask-${mint()}` as AskId
       openAsks.set(id, who)
       ownAsks.add(id)
@@ -801,6 +804,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (who.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it")
       const was = openKeyed(who.tendy, revision.key)
       if (was === undefined) return refused("invalid", NO_ASK_KEYED(revision.key))
+      if (pageless(who.tendy, revision.argument)) return refused("invalid", ARGUMENT_WITHOUT_PAGE(revision.argument.kind === "page" ? revision.argument.region : ""))
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at())
       return queued("the person to answer the changed question", { kind: "asks", asks: [was.id] })
     },

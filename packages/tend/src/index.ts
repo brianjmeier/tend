@@ -70,6 +70,7 @@ export type {
   Ask,
   AskId,
   Raising,
+  RegionId,
   Revision,
   At,
   BoardEdit,
