@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
-import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE } from "../../../toolkits/board/index"
+import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../toolkits/board/index"
 import { AskId, GIVE_CALL, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
@@ -102,6 +102,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
   const clock = manualClock(FIXTURE_NOW)
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
+  const scroll = fakeScroll()
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
@@ -115,7 +116,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()} visibility={fakeVisibility()}
+      scroll={scroll} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
@@ -124,7 +125,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       reach={WINDOW_REACH}
     />,
   )
-  return { view, client, clock, ticks }
+  return { view, client, clock, ticks, scroll }
 }
 
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
@@ -3013,5 +3014,33 @@ describe("an ask Safety's refusal raised", () => {
     })
     await waitFor(() => expect(strip()!.textContent).toContain(words))
     expect((within(card()).getByRole("button", { name: "A · Allow once" }) as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+describe("a garden opens on its board with the talk beside it", () => {
+  const shell = () => document.querySelector<HTMLElement>("[data-shell]")!
+  const main = () => within(shell()).getByRole("main")
+  const foot = () => shell().querySelector<HTMLElement>("[data-shell-foot]")!
+  const said = { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) }
+  const described = (data: Data, texts: readonly (readonly [TendyId, string])[]): Data => ({ ...data, descriptions: texts.map(([tendy, text]) => ({ tendy, text, kit: 1 })) })
+  const wide = async (scroll: ReturnType<typeof fakeScroll>) => {
+    scroll.wide = 1200
+    await act(async () => scroll.resize())
+  }
+  const boardColumn = () => main().querySelector<HTMLElement>("[data-board-column]")
+  const talkColumn = () => main().querySelector<HTMLElement>("[data-talk-column]")
+
+  test("a lead's garden with no Tendies draws no Working here, and with one draws it first in the board column", async () => {
+    const { scroll } = mountedIn(REED, { stream: [described(fixture(), [[REED, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(boardColumn()).not.toBeNull())
+    expect(within(main()).queryByRole("region", { name: "Working here" })).toBeNull()
+    expect(within(main()).queryByText("No Tendy works here yet.")).toBeNull()
+    cleanup()
+    const again = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
+    await wide(again.scroll)
+    await waitFor(() => expect(boardColumn()).not.toBeNull())
+    const work = within(boardColumn()!).getByRole("region", { name: "Working here" })
+    expect(boardColumn()!.querySelector("section[aria-label]")).toBe(work)
   })
 })
