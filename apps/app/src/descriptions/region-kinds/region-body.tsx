@@ -52,7 +52,7 @@ export function RegionBody({ region, view, trouble }: { readonly region: Region;
       <>
         {region.title === null ? null : (
           <div className="flex-none px-4 pt-3">
-            <RegionHeading title={region.title} count={null} voice="quiet" end={null} />
+            <RegionHeading title={region.title} count={null} said={null} voice="quiet" end={null} />
           </div>
         )}
         <ComponentRegions regions={view.view.regions} titled={region.title !== null} />
@@ -63,7 +63,7 @@ export function RegionBody({ region, view, trouble }: { readonly region: Region;
   if (view === null || !bindsSource(region) || !isComponent(component)) {
     return (
       <>
-        <RegionHeading title={region.title} count={null} voice="quiet" end={null} />
+        <RegionHeading title={region.title} count={null} said={null} voice="quiet" end={null} />
         <p className="m-0 flex items-center gap-2 text-meta text-muted">
           <Icon name="clock" size={13} />
           Nothing from {bindsSource(region) ? region.source.name : region.component} yet.

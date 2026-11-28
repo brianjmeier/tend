@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import type { COMPONENTS, ComponentName, TendyId, View } from "../../../../../packages/protocol/src/index"
 import type {
@@ -64,19 +64,27 @@ export const COUNT_VOICE = { quiet: "font-mono text-fact text-faint", loud: "rou
 export function RegionHeading({
   title,
   count,
+  said,
   voice,
   end,
 }: {
   readonly title: string | null
   readonly count: number | null
+  readonly said: string | null
   readonly voice: keyof typeof COUNT_VOICE
   readonly end: ReactNode
 }) {
   if (title === null) return null
   return (
     <header className="mb-1 flex h-7 flex-none items-center gap-2">
-      <h3 className="m-0 [overflow-wrap:anywhere] text-meta font-semibold text-ink">{title}</h3>
-      {count === null ? null : <span className={COUNT_VOICE[voice]}>{count}</span>}
+      <h3 aria-label={said === null ? undefined : `${title}: ${said}`} className="m-0 [overflow-wrap:anywhere] text-meta font-semibold text-ink">
+        {title}
+      </h3>
+      {count === null ? null : (
+        <span aria-hidden={said === null ? undefined : true} className={COUNT_VOICE[voice]}>
+          {count}
+        </span>
+      )}
       <span className="flex-1" />
       {end}
     </header>
@@ -254,9 +262,10 @@ const wentAheadOn = (asks: readonly AskView[]): readonly string[] => [...new Set
 
 function WentAhead({ assumption, asks }: { readonly assumption: string; readonly asks: readonly AskView[] }) {
   const act = usePresses().send
+  const line = useId()
   return (
-    <section aria-label={`Went ahead on: ${assumption}`} className="mt-3 flex min-w-0 flex-col">
-      <p className="m-0 text-meta font-semibold text-muted [overflow-wrap:anywhere]">Went ahead on: {assumption}</p>
+    <section aria-labelledby={line} className="mt-3 flex min-w-0 flex-col">
+      <p id={line} className="m-0 text-meta font-semibold text-muted [overflow-wrap:anywhere]">Went ahead on: {assumption}</p>
       <div className="divide-y divide-line">
         {asks.map((ask) => (
           <AskCard key={ask.key} ask={ask} onAct={act} opens />
@@ -275,7 +284,19 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
   const shown = waiting + wentAhead + view.waiting.length - refused
   return (
     <>
-      <RegionHeading title={title} count={waiting} voice={waiting === 0 ? "quiet" : "loud"} end={wentAhead === 0 ? null : <span className={COUNT_VOICE.quiet}>{wentAhead} went ahead</span>} />
+      <RegionHeading
+        title={title}
+        count={waiting}
+        said={[`${waiting} waiting on you`, ...(wentAhead === 0 ? [] : [`${wentAhead} went ahead`])].join(", ")}
+        voice={waiting === 0 ? "quiet" : "loud"}
+        end={
+          wentAhead === 0 ? null : (
+            <span aria-hidden className={COUNT_VOICE.quiet}>
+              {wentAhead} went ahead
+            </span>
+          )
+        }
+      />
       {shown === 0 ? <Quiet words="Nothing waits on you." /> : null}
       {view.troubles.map((trouble) => (
         <TroubleLine key={trouble.role} trouble={trouble} />
@@ -547,6 +568,7 @@ function Folding({ label, rows, lines }: { readonly label: string; readonly rows
       <RegionHeading
         title={label}
         count={open ? countTendies(rows) : rows.length}
+        said={null}
         voice="quiet"
         end={
           rows.length === 0 ? null : (
@@ -708,7 +730,7 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
   }
   return (
     <>
-      <RegionHeading title={title} count={view.tendies.length} voice="quiet" end={null} />
+      <RegionHeading title={title} count={view.tendies.length} said={null} voice="quiet" end={null} />
       <LineTree label={title ?? "Gardens"} lines={lines}>
         {(stopOf) => lines.map((line) => lineOf(line, stopOf(line)))}
       </LineTree>
@@ -723,7 +745,7 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
   if (!view.here) return null
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} voice="quiet" end={view.from === title ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${view.from}`}</span>} />
+      <RegionHeading title={title} count={view.items.length} said={null} voice="quiet" end={view.from === title ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${view.from}`}</span>} />
       {view.unpressed === null ? null : (
         <p data-unpressed className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">
           {view.unpressed}
@@ -740,7 +762,7 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
 function AlwaysRunning({ title, view }: { readonly title: string | null; readonly view: RunningView }) {
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} voice="quiet" end={null} />
+      <RegionHeading title={title} count={view.items.length} said={null} voice="quiet" end={null} />
       <div className="flex flex-wrap gap-x-8">
         {view.items.map((item) => (
           <div key={item.name} className="flex h-7 min-w-0 items-center gap-2 text-ui">
@@ -805,7 +827,7 @@ function Holding({ holding }: { readonly holding: HoldingView }) {
 function Holds({ title, view }: { readonly title: string | null; readonly view: HoldsView }) {
   return (
     <>
-      <RegionHeading title={title} count={null} voice="quiet" end={null} />
+      <RegionHeading title={title} count={null} said={null} voice="quiet" end={null} />
       {view.says === null ? null : <Quiet words={view.says} />}
       <ul className="m-0 list-none p-0">
         {view.tendies.map((holding) => (
@@ -856,7 +878,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
   if (drawing.kind !== "page")
     return (
       <>
-        <RegionHeading title={title} count={null} voice="quiet" end={drawnBy(view.maker)} />
+        <RegionHeading title={title} count={null} said={null} voice="quiet" end={drawnBy(view.maker)} />
         <NotPaged view={view} drawing={drawing} />
       </>
     )
@@ -874,6 +896,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
         <RegionHeading
           title={title}
           count={null}
+          said={null}
           voice="quiet"
           end={
             <>
