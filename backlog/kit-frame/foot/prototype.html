@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The garden's foot: four options</title>
+<style>
+  :root {
+    --bg: #f1f4ed; --paper: #e7ece2; --card: #fbfcf9; --float: #fbfcf9;
+    --ink: #1c2620; --muted: #56645b; --faint: #7a877e;
+    --line: #d2dacb; --line-strong: #b5c1b0; --dots: #c4cdbe;
+    --accent: #2f5d2a; --on-accent: #f3f8ee; --chip: #dde6d8; --hover: #dce4d6;
+    --side: #18211c; --side-ink: #dfe7de; --side-muted: #94a398; --side-on: #27342c; --side-line: #2c3a31;
+    --waits: #b3352c; --waits-bg: #f6e0db; --role: #3d6fb3;
+    --tendy-body: #fdfefb; --tendy-edge: #aab7a5; --leaf: #5b9a3d;
+    --shadow: 0 8px 22px rgb(28 44 34 / 16%);
+    color-scheme: light;
+    font-family: Geist, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1410; --paper: #151d18; --card: #1d2821; --float: #1a241e;
+    --ink: #e6ede0; --muted: #aebbae; --faint: #8d9e92;
+    --line: #2c3a31; --line-strong: #42564a; --dots: #2f3d34;
+    --accent: #94c468; --on-accent: #12200f; --chip: #25322a; --hover: #26332b;
+    --side: #101713; --side-ink: #dfe7de; --side-muted: #8d9e92; --side-on: #222e27; --side-line: #24302a;
+    --waits: #f08a7d; --waits-bg: #3b221f; --role: #7aa7e0;
+    --tendy-body: #eef2ea; --tendy-edge: #eef2ea; --leaf: #94c468;
+    --shadow: 0 10px 26px rgb(0 0 0 / 45%);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; }
+  .doc { max-width: 1440px; margin: 0 auto; padding: 28px 28px 80px; }
+  .top { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+  .doc h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  .doc .intro { color: var(--muted); margin: 0 0 22px; max-width: 78ch; line-height: 1.55; }
+  section.q { margin: 0 0 56px; }
+  section.q > h2 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  section.q > .why { color: var(--muted); margin: 0 0 14px; max-width: 80ch; line-height: 1.55; }
+  .switch { display: flex; gap: 6px; margin: 0 0 12px; flex-wrap: wrap; }
+  .switch button { font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .switch button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+  .option-note { color: var(--muted); margin: 0 0 18px; max-width: 85ch; line-height: 1.55; min-height: 3em; }
+  .option-note b { color: var(--ink); font-weight: 600; }
+  .views { display: flex; flex-direction: column; gap: 26px; }
+  .view h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+  .duo { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .duo > .view:first-child { flex: none; width: 390px; max-width: 100%; }
+  .duo > .view:last-child { flex: 1; min-width: 280px; }
+  @media (max-width: 600px) { .doc { padding: 20px 16px 60px; } }
+  .fit { position: relative; width: 100%; overflow: hidden; }
+  .fit > .scaled { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+  /* drawn app */
+  .g { width: 14px; height: 14px; display: inline-block; flex: none; }
+  .win { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; font-size: 13.5px; color: var(--ink); }
+  .side { width: 200px; flex: none; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--side); color: var(--side-ink); }
+  .side .brand { font-family: "Snell Roundhand", "Segoe Script", cursive; font-size: 20px; margin: 0 6px 8px; }
+  .side .jump { border: 1px solid var(--side-line); border-radius: 8px; padding: 6px 8px; display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .side .jump .key, .side .navrow .key { color: var(--side-muted); border-color: var(--side-line); margin-left: auto; }
+  .side .navrow { padding: 6px 8px; border-radius: 6px; display: flex; gap: 6px; align-items: center; color: var(--side-ink); }
+  .side .navrow.on { background: var(--side-on); font-weight: 600; }
+  .side .navrow.sub { padding-left: 26px; color: var(--side-muted); }
+  .side .grow { flex: 1; }
+  .side .count { margin-left: auto; background: var(--waits); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 0 7px; line-height: 18px; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .panes { flex: 1; min-height: 0; display: flex; }
+  .pane { min-width: 0; display: flex; flex-direction: column; position: relative; }
+  .pane + .pane { border-left: 1px solid var(--line-strong); }
+  .pane.focus::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 0; pointer-events: none; opacity: .55; }
+  .tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid var(--line); flex: none; height: 36px; }
+  .tab { padding: 6px 10px; border-radius: 7px 7px 0 0; color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .tab.on { background: var(--card); color: var(--ink); font-weight: 600; }
+  .tabs .grow { flex: 1; }
+  .tabs .press { margin-bottom: 4px; }
+  .strip { display: flex; align-items: center; gap: 8px; padding: 6px 14px; flex-wrap: wrap; row-gap: 6px; flex: none; }
+  .strip .grow { flex: 1; }
+  .strip b { font-size: 14.5px; }
+  .crumb { color: var(--muted); display: inline-flex; gap: 5px; align-items: center; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; border-radius: 999px; padding: 2px 8px; background: var(--chip); color: var(--ink); white-space: nowrap; }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--role); }
+  .press { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; color: var(--ink); font-size: 13px; white-space: nowrap; background: var(--card); line-height: 1.2; }
+  .press.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .press.lead { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+  .press.lead .key { color: var(--on-accent); border-color: color-mix(in srgb, var(--on-accent) 45%, transparent); }
+  .press.icon { padding: 5px 7px; }
+  .press.sm { font-size: 12.5px; padding: 3px 8px; border-radius: 7px; }
+  .press.sm.icon { padding: 3px 6px; }
+  .key { font-family: ui-monospace, monospace; font-size: 10.5px; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 4px; color: var(--muted); line-height: 15px; }
+  .canvas { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  .dots { background-color: var(--paper); background-image: radial-gradient(var(--dots) 1px, transparent 1.2px); background-size: 18px 18px; }
+  .column { flex: 1; min-height: 0; position: relative; overflow: hidden; padding: 14px 18px; }
+
+  .tendy { width: 30px; height: 30px; border-radius: 50%; background: var(--tendy-body); box-shadow: inset 0 0 0 1px var(--tendy-edge); position: relative; flex: none; margin-top: 4px; }
+  .tendy::before { content: ""; position: absolute; left: 36%; top: -22%; width: 30%; height: 30%; border-radius: 100% 0; background: var(--leaf); transform: rotate(-20deg); }
+  .tendy.sm { width: 18px; height: 18px; margin-top: 3px; }
+  .tendy.lg { width: 40px; height: 40px; margin-top: 6px; }
+  .tendy.xl { width: 50px; height: 50px; margin-top: 8px; }
+
+  .region { position: absolute; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--card) 55%, var(--paper)); padding: 10px; }
+  .region > header { font-weight: 600; font-size: 13px; margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
+  .region > header .meta { font-weight: 400; }
+  .group { font-size: 12.5px; font-weight: 600; margin: 0 0 6px; display: flex; gap: 6px; align-items: center; }
+  .group.waits { color: var(--waits); }
+  .kid { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .kid .who { display: flex; gap: 10px; align-items: center; }
+  .kid .who small { display: block; color: var(--muted); font-size: 12px; }
+  .ask { background: var(--waits-bg); border-radius: 8px; padding: 6px 6px 6px 10px; display: flex; align-items: center; gap: 8px; color: var(--waits); font-weight: 600; font-size: 13px; }
+  .ask .grow { flex: 1; }
+  .sketch { display: block; }
+
+  .float { position: absolute; background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow); }
+  .talkf { display: flex; flex-direction: column; padding: 8px 12px 10px; }
+  .talkhead { white-space: nowrap; display: flex; align-items: center; gap: 8px; padding: 0 0 8px; border-bottom: 1px solid var(--line); min-height: 34px; font-size: 13px; }
+  .talkhead .grow, .pill .grow, .row .grow { flex: 1; }
+  .turns { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 10px 0 8px; font-size: 13px; line-height: 1.5; }
+  .turns .t { font-family: ui-monospace, monospace; font-size: 10.5px; color: var(--faint); }
+  .turns .mine { align-self: flex-end; background: var(--chip); border-radius: 12px; padding: 8px 10px; max-width: 88%; }
+  .turns .tool { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+  .composer { border-top: 1px solid var(--line); padding: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+  .composer .field { color: var(--faint); padding: 4px 2px; }
+  .composer .crow { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .composer .send { margin-left: auto; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; color: var(--paper); }
+  .pill { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+  .pill.presses { padding: 4px; gap: 4px; }
+  .pill .press { border-radius: 999px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; font-size: 13px; white-space: nowrap; }
+  .standing { color: var(--ink); }
+  .standing .age { color: var(--muted); }
+  .stander { position: absolute; display: flex; align-items: flex-end; gap: 8px; }
+  .stander > .float { position: relative; }
+
+  .wfoot { flex: none; border-top: 1px solid var(--line); background: var(--card); padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 6px; }
+  .wfoot .line { display: flex; align-items: center; gap: 10px; }
+  .wfoot .grow { flex: 1; }
+  .wfoot .who small { display: block; color: var(--muted); font-size: 12px; }
+  .sayfield { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; color: var(--muted); background: var(--paper); }
+  .sayfield .key { margin-left: auto; }
+  .thin { flex: none; height: 32px; border-top: 1px solid var(--line); background: var(--card); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; font-size: 12.5px; white-space: nowrap; }
+  .thin .tendy { margin-top: 2px; }
+  .thin .grow { flex: 1; }
+  .thin .press.std { border-color: transparent; background: transparent; padding: 3px 6px; }
+  .thin.tall { height: 48px; padding: 0 12px; gap: 10px; }
+
+  .menu { position: absolute; background: var(--float); border: 1px solid var(--line-strong); border-radius: 10px; padding: 4px; width: 210px; box-shadow: var(--shadow); font-size: 13px; z-index: 3; }
+  .menu .it { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; }
+  .menu .it.hi { background: var(--hover); }
+  .menu .it .key { margin-left: auto; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+
+  .phone { width: 390px; height: 800px; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; display: flex; flex-direction: column; background: var(--side); color: var(--ink); font-size: 13.5px; }
+  .ptop { display: flex; gap: 8px; padding: 8px 12px; color: var(--side-ink); }
+  .ptop span { display: inline-flex; gap: 6px; align-items: center; padding: 8px 12px; border-radius: 10px; font-weight: 600; }
+  .ptop span + span { background: var(--side-on); }
+  .ppane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--paper); border-radius: 14px 14px 0 0; overflow: hidden; position: relative; }
+  .ppane .strip { padding: 10px 12px 6px; }
+  .pfoot { flex: none; border-top: 1px solid var(--line); background: var(--card); padding: 12px 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .pfoot .line { display: flex; gap: 10px; align-items: center; }
+  .pfoot .sayfield { flex: 1; line-height: 1.35; background: var(--card); }
+  .pbar { position: absolute; left: 0; right: 0; bottom: 0; background: var(--float); border-top: 1px solid var(--line-strong); box-shadow: var(--shadow); display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+  .pbar .two { white-space: nowrap; display: flex; flex-direction: column; line-height: 1.3; }
+  .pbar .grow { flex: 1; }
+
+  .mini { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; height: 300px; background: var(--paper); }
+  .mini .side { width: 200px; }
+  .mini .canvas { flex: 1; }
+</style>
+</head>
+<body>
+<div class="doc">
+  <div class="top">
+    <div>
+      <h1>The garden's foot: four ways to shrink it or let it go</h1>
+      <p class="intro">You said: “I think the foot is too big, we need to think about this and maybe remove it and move the actions somewhere else, probably inside the board, just like we are doing with the chat.” Every option is drawn five ways on the same gardens: Redwood, checking a build while Shiso waits on you, and beside it Meadowsweet of the Long North Spring Beds, idle. Today redraws the 0.1.15 shots.</p>
+    </div>
+    <div class="switch" id="appearance" role="group" aria-label="Appearance"></div>
+  </div>
+  <div id="sections"></div>
+</div>
+
+<script>
+const G = {
+  terminal: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4l4 4-4 4M8.5 12H13"/></svg>',
+  folder: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg>',
+  back: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3L5 8l5 5"/></svg>',
+  home: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 7.5L8 3l5.5 4.5V13h-11z"/></svg>',
+  more: '<svg class="g" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>',
+  sprout: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 14V7M8 8C8 5 5.5 3.5 3 4c0 2.5 2 4 5 4zM8 7c0-2.5 2-4 5-3.5C13 6 11 7.5 8 7.5"/></svg>',
+  stop: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg>',
+  inbox: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 9l2-5.5h7l2 5.5v3.5h-11zM2.5 9h3.5l.8 1.5h2.4L10 9h3.5"/></svg>',
+  say: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 3h11v7.5H6L3 13v-2.5h-.5z"/></svg>',
+  send: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2L7 9M14 2l-4.5 12L7 9 2 6.5z"/></svg>',
+  clip: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M11 5.5l-5 5a1.5 1.5 0 002 2l5.5-5.5a3 3 0 00-4.2-4.2L4 8.2"/></svg>',
+  down: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6l4 4 4-4"/></svg>',
+  up: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 10l4-4 4 4"/></svg>',
+  right: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3l5 5-5 5"/></svg>',
+  split: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M8 3v10"/></svg>',
+  gear: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4L5 11M11 5l1.4-1.4"/></svg>',
+  search: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L14 14"/></svg>',
+  pencil: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>',
+  list: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10"/></svg>',
+  sun: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3"/></svg>',
+  moon: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13 9.5A5.5 5.5 0 116.5 3a4.5 4.5 0 006.5 6.5z"/></svg>',
+  window: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 10.5h12"/></svg>',
+  thinbar: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 11h12"/><path d="M5 3v8"/></svg>',
+  strip: '<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12"/></svg>',
+};
+const press = (glyph, word, o = {}) => `<span class="press ${o.cls || ""}"${o.title ? ` title="${o.title}"` : ""}>${G[glyph]}${word ? `<span>${word}</span>` : ""}${o.key ? `<span class="key">${o.key}</span>` : ""}</span>`;
+const tendy = (size = "") => `<span class="tendy ${size}"></span>`;
+
+const REDWOOD = { name: "Redwood", role: "Gardener", repo: "greenhouse-records", standing: "Checking the build", age: "3m", working: true,
+  kid: { name: "Shiso", role: "Builder", line: "10m · Home's machine", waits: "Go on?" }, sketch: true };
+const MEADOW = { name: "Meadowsweet of the Long North Spring Beds", role: "Gardener", repo: "spring-beds", standing: "Idle", age: "1m", working: false,
+  kid: { name: "Speedwell", role: "Builder", line: "Planting the north beds · 2m" } };
+const HOME = { name: "Home", tendyName: "Tendy", role: "Gardener", standing: "Idle", age: "9m · 4 Tendies", working: false };
+
+const standing = (g) => `<span class="standing">${g.standing} <span class="age">· ${g.age}</span></span>`;
+
+/* Tend, Start a Tendy and Stop; `words` decides which carry their words */
+const actions = (g, o = {}) => {
+  const sm = o.sm ? "sm" : "";
+  const keys = o.keys !== false;
+  const words = o.words || "all";
+  const start = words === "all" || words === "tend+start"
+    ? press("sprout", "Start a Tendy", { cls: `lead ${sm}`, key: keys ? "C" : "" })
+    : press("sprout", "", { cls: `lead icon ${sm}`, title: "Start a Tendy" });
+  const stop = !g.working ? "" : words === "all"
+    ? press("stop", "Stop", { cls: sm })
+    : press("stop", "", { cls: `icon ${sm}`, title: "Stop" });
+  const tend = o.noTend ? "" : press("inbox", "Tend", { cls: sm, key: keys ? "T" : "" });
+  return `${tend}${start}${stop}`;
+};
+
+const house = () => `<svg class="sketch" width="260" height="190" viewBox="0 0 260 190"><rect width="260" height="190" rx="6" style="fill:var(--card)"/><circle cx="200" cy="46" r="22" style="fill:#e3c15a"/><path d="M0 150 Q50 105 110 128 T260 120 V190 H0z" style="fill:#6fa86a"/><path d="M52 92 L92 60 L132 92z" style="fill:var(--ink)"/><rect x="60" y="92" width="64" height="52" style="fill:#d27a5f"/><rect x="84" y="110" width="16" height="34" style="fill:var(--card)"/></svg>`;
+
+const workingHere = (g, left, top) => `<div class="region" style="left:${left}px;top:${top}px;width:290px">
+  <header>Working here</header>
+  ${g.kid.waits ? `<div class="group waits">Needs you <span class="meta">1</span></div>` : `<div class="group">Working <span class="meta">1</span></div>`}
+  <div class="kid"><div class="who">${tendy()}<div><b>${g.kid.name}</b><small>${g.kid.role}</small></div></div>
+    <span class="meta">${g.kid.line}</span>
+    ${g.kid.waits ? `<div class="ask"><span>${g.kid.waits}</span><span class="grow"></span>${press("right", "Open", { cls: "sm" })}</div>` : ""}
+  </div></div>`;
+const sketchRegion = (left, top) => `<div class="region" style="left:${left}px;top:${top}px"><header>Sketch <span class="meta">· drawn 1h ago</span></header>${house()}</div>`;
+
+const turns = (g) => `<div class="turns">
+  <span class="t" style="align-self:flex-end">4:20 PM</span>
+  <div class="mine">Tend the orchard rows and plan the spring planting.</div>
+  <span class="t">4:21 PM</span>
+  <div class="tool">› ${G.pencil} read <code>beds.md</code></div>
+  <div>${g.working ? "Shiso is building the planting plan. I am checking the build before I give you the rows." : "The north beds are with Speedwell. Nothing waits on you here."}</div>
+</div>`;
+const composer = () => `<div class="composer"><div class="field">Message…</div><div class="crow">${G.clip}<span>pi · haiku</span>${G.down}<span class="send">${G.send}</span></div></div>`;
+
+const foldPress = press("down", "", { cls: "ghost icon sm", title: "Fold the conversation" });
+const openPress = press("up", "", { cls: "ghost icon sm", title: "Open the conversation" });
+
+/* the head strip, as ruled 28 Nov; B puts the presses before the repository chip */
+const strip = (g, opt, o = {}) => {
+  let bPresses = "";
+  if (opt === "B") bPresses = o.narrow ? press("inbox", "Tend", { key: "T" }) : actions(g);
+  const moreOpen = o.menu ? " " : "";
+  return `<div class="strip">${press("back", "", { cls: "ghost icon", title: "Back" })}<span class="crumb">${G.home} Home ${G.right}</span><b>${g.name}</b><span class="chip"><span class="dot"></span>${g.role}</span><span class="meta">on Home's machine</span><span class="grow"></span>${bPresses}${press("folder", g.repo)}${press("terminal", "", { cls: "ghost icon", title: "Open terminal" })}${press("more", "", { cls: "ghost icon", title: "More" })}${moreOpen}</div>`;
+};
+
+const tabs = (names) => `<div class="tabs">${names.map((n, i) => `<span class="tab ${i === 0 ? "on" : ""}">${n}</span>`).join("")}<span class="grow"></span>${press("split", "Split right", { cls: "ghost" })}</div>`;
+
+/* what floats on a garden's canvas, per option */
+const overlay = (g, opt, o) => {
+  const narrow = o.width < 700;
+  const talkW = opt === "C" ? (narrow ? (o.talkOpen ? 400 : 500) : 470) : (narrow ? 250 : 340);
+  let out = "";
+  if (opt === "A") {
+    out += `<div class="stander" style="left:16px;bottom:14px">${tendy(narrow ? "lg" : "xl")}<div class="float pill presses">${actions(g, { sm: true })}</div></div>`;
+  }
+  if (o.talkOpen) {
+    let head = "";
+    if (opt === "today") head = `${tendy("sm")}${standing({ ...g, age: g.age + " · 1 Tendy" })}<span class="grow"></span>`;
+    if (opt === "A") head = `${standing(g)}<span class="grow"></span>${foldPress}`;
+    if (opt === "B") head = `${tendy("sm")}${standing(g)}<span class="grow"></span>${foldPress}`;
+    if (opt === "C") head = `${tendy("sm")}${standing(g)}<span class="grow"></span>${actions(g, { sm: true })}${foldPress}`;
+    if (opt === "D") head = `<span class="grow"></span>${foldPress}`;
+    const bottom = opt === "A" && !narrow ? 14 : 14;
+    out += `<div class="float talkf" style="right:14px;top:12px;bottom:${bottom}px;width:${talkW}px"><div class="talkhead">${head}</div>${turns(g)}${composer()}</div>`;
+  } else {
+    if (opt === "A") out += `<div class="float pill" style="right:14px;bottom:16px">${standing(g)}${openPress}</div>`;
+    if (opt === "B") out += `<div class="float pill" style="right:14px;bottom:16px">${tendy("sm")}${standing(g)}${openPress}</div>`;
+    if (opt === "C") out += `<div class="float row" style="right:14px;bottom:14px;width:${talkW}px">${tendy("sm")}${standing(g)}<span class="grow"></span>${actions(g, { sm: true })}${openPress}</div>`;
+  }
+  return out;
+};
+
+const stdPress = (g) => `<span class="press std sm" title="Open the conversation">${G.say}${standing(g)}<span class="key">S</span></span>`;
+const thinFoot = (g) => `<div class="thin">${tendy("sm")}${stdPress(g)}<span class="grow"></span>${actions(g, { sm: true })}</div>`;
+
+const pane = (g, opt, o) => {
+  const regions = `${workingHere(g, 18, 16)}${o.width > 900 && g.sketch ? sketchRegion(340, 16) : ""}`;
+  return `<div class="pane ${o.focus ? "focus" : ""}" style="width:${o.width}px">${tabs(o.tabs)}${strip(g, opt, { narrow: o.width < 700 })}<div class="canvas dots">${regions}${overlay(g, opt, o)}</div>${opt === "D" ? thinFoot(g) : ""}</div>`;
+};
+
+const side = (on) => `<aside class="side"><div class="brand">Tend</div><div class="jump">${G.search}<span>Jump</span><span class="key">⌘K</span></div>${on === "tend-under-jump" ? `<div class="navrow">${G.inbox}<span>Tend</span><span class="count">2</span><span class="key" style="margin-left:6px">T</span></div>` : ""}
+  <div class="navrow ${on === "home" ? "on" : ""}">${G.home}<span>Home</span></div>
+  <div class="navrow ${on === "redwood" ? "on" : ""}">${G.sprout}<span>Redwood</span></div>
+  <div class="navrow sub">Shiso</div>
+  <div class="navrow">${G.sprout}<span>Meadowsweet of the Long North Spring Beds</span></div>
+  <div class="navrow">${G.sprout}<span>Yarrow</span></div>
+  <span class="grow"></span><div class="navrow">${G.gear}<span>Settings</span></div></aside>`;
+
+/* today's foot, under the whole window */
+const windowFoot = (g, folded) => {
+  const name = g.tendyName || g.name;
+  return `<div class="wfoot"><div class="line">${tendy("lg")}<div class="who"><b>${name}</b><small>${g.role}</small></div>${folded ? `<span class="sayfield" style="width:520px">${G.say}<span>Say something to ${name}</span><span class="key">S</span></span>` : ""}<span class="grow"></span>${actions(g)}</div>${folded ? `<span class="meta">${g.standing} · ${g.age}${g === HOME ? "" : " · 1 Tendy"}</span>` : ""}</div>`;
+};
+
+const W = 1380, H = 780;
+const wideGarden = (opt, talkOpen) => `<div class="win" style="width:${W}px;height:${H}px">${side("redwood")}<div class="main"><div class="panes">${pane(REDWOOD, opt, { width: 1180, talkOpen, focus: false, tabs: ["Redwood", "Settings", "Home"] })}</div>${opt === "today" ? windowFoot(REDWOOD, !talkOpen) : ""}</div></div>`;
+const twoPanes = (opt) => `<div class="win" style="width:${W}px;height:${H}px">${side("redwood")}<div class="main"><div class="panes">${pane(REDWOOD, opt, { width: 590, talkOpen: false, focus: true, tabs: ["Redwood"] })}${pane(MEADOW, opt, { width: 590, talkOpen: true, tabs: ["Meadowsweet of the Long North Spring Beds"] })}</div>${opt === "today" ? windowFoot(REDWOOD, true) : ""}</div></div>`;
+
+/* phone */
+const phoneStrip = (g, opt) => {
+  const tend = opt === "B" ? press("inbox", "Tend") : "";
+  const menu = opt === "B" ? `<div class="menu" style="right:10px;top:50px"><div class="it hi">${G.sprout} Start a Tendy</div><div class="it">${G.stop} Stop</div><hr><div class="it">${G.list} Details</div><div class="it">${G.pencil} Rename</div></div>` : "";
+  return `<div class="strip">${press("back", "", { cls: "ghost icon", title: "Back" })}<span class="crumb">${G.home} Home ${G.right}</span><b>${g.name}</b><span class="grow"></span>${tend}${press("more", "", { cls: opt === "B" ? "icon" : "ghost icon", title: "More" })}</div>
+  <div class="strip" style="padding-top:0"><span class="chip"><span class="dot"></span>${g.role}</span><span class="meta">on Home's machine</span>${press("folder", g.repo, { cls: "sm" })}${press("terminal", "", { cls: "ghost icon sm", title: "Open terminal" })}</div>${menu}`;
+};
+const phone = (opt) => {
+  const g = REDWOOD;
+  let over = "", after = "";
+  if (opt === "today") after = `<div class="pfoot"><div class="line">${tendy("lg")}<span class="sayfield">${G.say}<span>Say something to Redwood</span></span>${press("more", "Actions", { cls: "ghost" })}</div><span class="meta">${g.standing} · ${g.age} · 1 Tendy</span></div>`;
+  if (opt === "A") over = `<div class="float pill" style="right:12px;bottom:80px">${standing(g)}${openPress}</div><div class="stander" style="left:12px;bottom:14px">${tendy("lg")}<div class="float pill presses">${actions(g, { sm: true, keys: false })}</div></div>`;
+  if (opt === "B") over = `<div class="float pill" style="right:12px;bottom:16px">${tendy("sm")}${standing(g)}${openPress}</div>`;
+  if (opt === "C") over = `<div class="pbar" title="Open the conversation">${tendy()}<div class="two"><span>${g.standing}</span><span class="meta">${g.age}</span></div><span class="grow"></span>${press("inbox", "Tend")}${actions(g, { words: "none", noTend: true })}</div>`;
+  if (opt === "D") after = `<div class="thin tall">${tendy("sm")}<span class="standing">${g.standing} <span class="age">· ${g.age}</span></span><span class="grow"></span>${press("inbox", "Tend")}${actions(g, { words: "none", noTend: true })}</div>`;
+  return `<div class="phone"><div class="ptop"><span>${G.split} Gardens</span><span>${G.search} Jump</span></div><div class="ppane">${phoneStrip(g, opt)}<div class="canvas dots">${workingHere(g, 12, 10)}${over}</div>${after}</div></div>`;
+};
+
+/* Home: a column of cards, no canvas */
+const gardenCard = (name, line) => `<div class="kid" style="width:270px"><div class="who">${tendy()}<div><b>${name}</b><small>Gardener</small></div></div><span class="meta">${line}</span></div>`;
+const homeWin = (opt) => {
+  const g = HOME;
+  const homeStanding = standing(g);
+  let over = "", after = "";
+  if (opt === "A") over = `<div class="stander" style="left:16px;bottom:14px">${tendy("xl")}<div class="float pill presses">${actions(g, { sm: true })}</div></div><div class="float pill" style="right:16px;bottom:16px">${homeStanding}${openPress}</div>`;
+  if (opt === "B") over = `<div class="float pill" style="right:16px;bottom:16px">${tendy("sm")}${homeStanding}${openPress}</div>`;
+  if (opt === "C") over = `<div class="float row" style="right:16px;bottom:14px;width:470px">${tendy("sm")}${homeStanding}<span class="grow"></span>${actions(g, { sm: true })}${openPress}</div>`;
+  if (opt === "D") after = thinFoot(g);
+  if (opt === "today") after = windowFoot(g, true);
+  const bPresses = opt === "B" ? actions(g) : "";
+  return `<div class="win" style="width:${W}px;height:${H}px">${side("home")}<div class="main"><div class="pane" style="flex:1">${tabs(["Home", "Redwood"])}
+    <div class="strip">${G.home}<b>Home</b><span class="meta">Tendy</span><span class="chip"><span class="dot"></span>Gardener</span><span class="meta">on Home's machine</span><span class="grow"></span>${bPresses}<span class="meta">Automations off</span>${press("gear", "Open settings", { cls: "ghost" })}${press("folder", "No repository")}${press("terminal", "", { cls: "ghost icon", title: "Open terminal" })}${press("more", "", { cls: "ghost icon", title: "More" })}</div>
+    <div class="column"><div style="font-weight:600;margin:4px 0 10px">Growing here</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">${gardenCard("Redwood", "Checking the build · 3m · Home's machine")}${gardenCard("Meadowsweet of the Long North Spring Beds", "Idle · 1m · Home's machine")}${gardenCard("Yarrow", "Idle · 1m · Home's machine")}</div>
+      <div style="font-weight:600;margin:20px 0 2px">Databases <span class="meta">0</span></div><div class="meta">Nothing is listed here yet.</div>
+      <div style="font-weight:600;margin:14px 0 2px">Safety <span class="meta">0</span></div><div class="meta">Nothing is listed here yet.</div>
+      ${over}</div>${after}</div>${opt === "today" ? "" : ""}</div></div>`;
+};
+
+const fit = (html, w, h) => `<div class="fit" data-w="${w}" data-h="${h}"><div class="scaled" style="width:${w}px;height:${h}px">${html}</div></div>`;
+const views = (opt) => `<div class="views">
+  <div class="view"><h3>Wide, conversation open</h3>${fit(wideGarden(opt, true), W, H)}</div>
+  <div class="view"><h3>Wide, conversation folded</h3>${fit(wideGarden(opt, false), W, H)}</div>
+  <div class="view"><h3>Two panes, the left one in focus</h3>${fit(twoPanes(opt), W, H)}</div>
+  <div class="duo"><div class="view"><h3>Phone</h3>${fit(phone(opt), 390, 800)}</div><div class="view"><h3>Home</h3>${fit(homeWin(opt), W, H)}</div></div>
+</div>`;
+
+const OPTIONS = [
+  { id: "today", glyph: "window", name: "Today", note: "One band under the whole window that follows the pane in focus: the right pane's Tendy shows where it stands only while its conversation is open, and on a phone the band takes about 150 px of 800." },
+  { id: "A", glyph: "sprout", name: "A · The Tendy stands on the board", note: "<b>No foot; each pane's Tendy stands in its canvas's bottom-left corner with its presses beside it, and the folded conversation is a pill at the bottom-right.</b> A split pane shows where both Tendies stand and the phone gets its full height back; the cost is a corner of every canvas, and in a 590 px pane the two pills nearly meet." },
+  { id: "B", glyph: "strip", name: "B · The presses join the strip", note: "<b>No foot; Tend, Start a Tendy and Stop sit in the head strip before the repository, and the folded conversation is the same pill as in A.</b> Nothing covers the canvas; the cost is that in a split pane and on a phone Start a Tendy and Stop are one press further, inside ⋯." },
+  { id: "C", glyph: "say", name: "C · The conversation carries them", note: "<b>No foot; the floating conversation's first row holds the Tendy, where it stands and its presses, and folded it shrinks to that one row.</b> One thing per pane, open or folded, and one bar on a phone; the cost is a row about 470 px wide over the canvas's bottom edge, and on a phone Start a Tendy and Stop show only their glyph." },
+  { id: "D", glyph: "thinbar", name: "D · A thin foot in each pane", note: "<b>The foot stays as one 32 px row inside each pane; pressing the standing, or S, opens the conversation.</b> Closest to today, and a split pane shows both standings while the phone's foot drops from about 150 px to 48; the cost is still a band across every pane, and on a phone Start a Tendy and Stop show only their glyph." },
+];
+
+const QUESTION = {
+  pictures: [
+    { title: "Tend stays with the garden's presses", note: "As drawn in A to D: Tend sits beside Start a Tendy in every garden, and goes to what waits on you anywhere.",
+      html: `<div class="mini" style="width:620px">${side("redwood")}<div class="canvas dots"><div class="stander" style="left:16px;bottom:14px">${tendy("xl")}<div class="float pill presses">${actions(REDWOOD, { sm: true })}</div></div></div></div>` },
+    { title: "Tend sits under Jump", note: "Tend leaves the garden and shows how many things wait on you in all gardens; a garden keeps only Start a Tendy and Stop.",
+      html: `<div class="mini" style="width:620px">${side("tend-under-jump")}<div class="canvas dots"><div class="stander" style="left:16px;bottom:14px">${tendy("xl")}<div class="float pill presses">${actions(REDWOOD, { sm: true, noTend: true })}</div></div></div></div>` },
+  ],
+};
+
+/* appearance */
+const root = document.documentElement;
+const prefersDark = (() => { try { return matchMedia("(prefers-color-scheme: dark)").matches; } catch { return false; } })();
+root.dataset.theme = prefersDark ? "dark" : "light";
+const ap = document.getElementById("appearance");
+[["light", "sun", "Light"], ["dark", "moon", "Dark"]].forEach(([v, glyph, word]) => {
+  const b = document.createElement("button");
+  b.innerHTML = `${G[glyph]}<span>${word}</span>`;
+  b.dataset.theme = v;
+  b.setAttribute("aria-pressed", String(root.dataset.theme === v));
+  b.onclick = () => { root.dataset.theme = v; ap.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.theme === v))); };
+  ap.appendChild(b);
+});
+
+/* scale every drawing to the width it is given */
+const scaleAll = () => document.querySelectorAll(".fit").forEach(f => {
+  const w = +f.dataset.w, h = +f.dataset.h;
+  const s = Math.min(1, f.clientWidth / w);
+  f.firstElementChild.style.transform = `scale(${s})`;
+  f.style.height = `${h * s}px`;
+});
+new ResizeObserver(scaleAll).observe(document.body);
+
+const sections = document.getElementById("sections");
+const s1 = document.createElement("section");
+s1.className = "q"; s1.id = "foot";
+s1.innerHTML = `<h2>Where the foot's things go</h2><p class="why">The Tendy's picture, where it stands, “Say something to …”, Tend, Start a Tendy and Stop. Pick an option; its five drawings follow.</p><div class="switch" role="group" aria-label="Options"></div><p class="option-note"></p><div class="stage"></div>`;
+const sw = s1.querySelector(".switch"), note = s1.querySelector(".option-note"), stage = s1.querySelector(".stage");
+OPTIONS.forEach((o, i) => {
+  const b = document.createElement("button");
+  b.innerHTML = `${G[o.glyph]}<span>${o.name}</span>`;
+  b.dataset.option = o.id;
+  b.onclick = () => { sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); note.innerHTML = o.note; stage.innerHTML = views(o.id); scaleAll(); };
+  sw.appendChild(b);
+  if (i === 0) b.click();
+});
+sections.appendChild(s1);
+
+const s2 = document.createElement("section");
+s2.className = "q"; s2.id = "tend";
+s2.innerHTML = `<h2>Tend goes to what waits on you anywhere, not only in this garden</h2><p class="why">Does it stay with the garden's presses, or sit under Jump in the sidebar?</p><div class="duo" style="gap:28px">${QUESTION.pictures.map(p => `<div class="view" style="flex:1;min-width:280px;width:auto"><h3>${p.title}</h3><p class="option-note" style="min-height:0;margin:0 0 10px">${p.note}</p>${fit(p.html, 620, 300)}</div>`).join("")}</div>`;
+sections.appendChild(s2);
+scaleAll();
+</script>
+</body>
+</html>
