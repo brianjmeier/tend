@@ -1,7 +1,7 @@
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { LineTone, ListItem, PressedOn } from "../../../../packages/view/src/index"
 import { cx, Icon } from "./icons"
-import { RowPress } from "./press-card"
+import { AlsoPress, ROW_END, RowPress } from "./press-card"
 import { pressClass } from "./primitives"
 
 const FACT = "font-mono text-fact text-muted"
@@ -34,7 +34,14 @@ export function ListRow({ item, on, onOpen }: { readonly item: ListItem; readonl
       <Named item={item} onOpen={onOpen} />
       {item.word === null ? null : <span className={cx("min-w-0 text-meta [overflow-wrap:anywhere]", TONE[item.tone])}>{item.word}</span>}
       {item.address === null ? null : <span className={cx(FACT, "min-w-0 [overflow-wrap:anywhere]")}>{item.address}</span>}
-      {item.press === null ? <span className="ml-auto">{end}</span> : <RowPress press={item.press} also={item.also} on={on} asks={item.asks} before={end} />}
+      {item.press === null ? (
+        <span className={ROW_END}>
+          {end}
+          {item.also === null ? null : <AlsoPress press={item.also} on={on} />}
+        </span>
+      ) : (
+        <RowPress press={item.press} also={item.also} on={on} asks={item.asks} before={end} />
+      )}
     </div>
   )
 }

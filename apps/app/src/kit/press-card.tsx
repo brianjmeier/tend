@@ -162,11 +162,11 @@ function PressButton({ pressing, asks, kind }: { readonly pressing: Pressing; re
   )
 }
 
-function PressSaid({ pressing, asks }: { readonly pressing: Pressing; readonly asks: RowAsks | null }) {
+function PressSaid({ pressing, runs }: { readonly pressing: Pressing; readonly runs: boolean }) {
   const { outcome } = pressing
   return (
     <>
-      {asks === null ? <Runs press={pressing.press} /> : null}
+      {runs ? <Runs press={pressing.press} /> : null}
       <OpenInputs fields={pressing.fields} typed={pressing.typed} onType={pressing.onType} />
       {outcome.kind === "waits" ? <p data-press-waits="" className="m-0 text-meta text-amber">{`It waits for ${outcome.waitsFor}, and has not run yet.`}</p> : null}
       {outcome.kind === "refused" ? (
@@ -185,12 +185,14 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         <PressButton pressing={pressing} asks={null} kind="labelled" />
       </div>
-      <PressSaid pressing={pressing} asks={null} />
+      <PressSaid pressing={pressing} runs />
     </div>
   )
 }
 
-function AlsoPress({ press, on, asks }: { readonly press: PressShown; readonly on: PressedOn; readonly asks: RowAsks | null }) {
+export const ROW_END = "ml-auto inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1"
+
+export function AlsoPress({ press, on }: { readonly press: PressShown; readonly on: PressedOn }) {
   const pressing = usePressing(press, on)
   return (
     <>
@@ -198,7 +200,7 @@ function AlsoPress({ press, on, asks }: { readonly press: PressShown; readonly o
         <PressButton pressing={pressing} asks={null} kind="quiet" />
       </span>
       <div className="flex basis-full flex-col items-start gap-1 empty:hidden">
-        <PressSaid pressing={pressing} asks={asks} />
+        <PressSaid pressing={pressing} runs={false} />
       </div>
     </>
   )
@@ -208,15 +210,17 @@ export function RowPress({ press, also, on, asks, before }: { readonly press: Pr
   const pressing = usePressing(press, on)
   return (
     <>
-      <span className="ml-auto inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
+      <span className={ROW_END}>
         {before}
-        <span data-press={press.at} className="inline-flex items-center gap-1">
-          <PressButton pressing={pressing} asks={asks} kind="quiet" />
+        <span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+          <span data-press={press.at} className="inline-flex items-center gap-1">
+            <PressButton pressing={pressing} asks={asks} kind="quiet" />
+          </span>
+          {also === null ? null : <AlsoPress press={also} on={on} />}
         </span>
       </span>
-      {also === null ? null : <AlsoPress press={also} on={on} asks={asks} />}
       <div className="flex basis-full flex-col items-start gap-1 empty:hidden">
-        <PressSaid pressing={pressing} asks={asks} />
+        <PressSaid pressing={pressing} runs={asks === null} />
       </div>
     </>
   )
