@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
@@ -86,6 +86,7 @@ function Seated({ here, live, talk, start, children }: { readonly here: Here; re
   }, [talking])
   const away = () => setTalking(false)
   const talks = seats.talk !== null && !seats.beside.shown(here.tendy.id)
+  const [sheet, setSheet] = useState<HTMLElement | null>(null)
   const acts = (
     <>
       {children}
@@ -123,13 +124,13 @@ function Seated({ here, live, talk, start, children }: { readonly here: Here; re
           <KeyHint command="talk" />
         </button>
       ) : null}
-      <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @max-[560px]/shell:hidden">{acts}</span>
+      <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @max-[560px]/shell:hidden">{sheet === null ? acts : null}</span>
       <span data-foot-more="" className="hidden flex-none @max-[560px]/shell:flex">
         <Opens
           word={ACTIONS}
           glyph="list"
           held={(putAway) => (
-            <div className="flex flex-wrap items-center gap-1.5" onClick={putAway}>
+            <div ref={setSheet} className="flex flex-wrap items-center gap-1.5" onClick={putAway}>
               {acts}
             </div>
           )}
