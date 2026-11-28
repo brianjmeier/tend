@@ -253,6 +253,20 @@ describe("an account card", () => {
   })
 })
 
+describe("an account card's machine", () => {
+  test("says where its program runs, in the words the page uses for that machine", async () => {
+    const read = (entries: readonly PickEntry[]) => ({ kind: "read", pickable: { entries, ladders: [] } }) as const
+    const offers: MapOffers = { ...OFFERS, picks: new Map([["local", read([CLAUDE])], ["oakbank", read([PI])]]), machines: [{ value: "local", label: "Home's machine" }, { value: "oakbank", label: "oakbank" }] }
+    renderOnTheMac(
+      <TimersContext.Provider value={manualClock(0)}>
+        <FallbackMaps maps={kept(DAILY)} offers={offers} picker={pickerHost(0, heldRecents([], []))} measure={sized(AS_ESTIMATED)} write={async () => null} />
+      </TimersContext.Provider>,
+    )
+    await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
+    expect([...mapRow("accounts", "daily").querySelectorAll("[data-card-machine]")].map((one) => one.textContent)).toEqual(["Runs on Home's machine", "Runs on Home's machine", "Runs on oakbank", "Runs on oakbank"])
+  })
+})
+
 describe("a model card", () => {
   test("draws its model or the program's default, its effort, and the marks of the programs whose accounts serve it", async () => {
     await hosted(DAILY, CAREFUL)
