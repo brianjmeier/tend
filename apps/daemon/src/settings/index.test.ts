@@ -1192,3 +1192,23 @@ describe("the garden's repository", () => {
     expect([chosen(reopened, OUTER, REPOSITORY), chosen(back, HOME, OLD)]).toEqual(["/work/shelf", "/work/old"])
   })
 })
+
+describe("Safety's rules listed by a Home on main's code", () => {
+  const at = (garden: TendyId) => ({ kind: "chosen", at: garden }) as const
+
+  test("Home's machine lists its rules object with no items, as main does: here they read as the rows it means, an always-refused pattern among them, alone and under a garden's own rows", async () => {
+    const ROOT = TendyId.spelled("t-root-on-main")
+    const MINE = TendyId.spelled("t-mine")
+    const RULES = id("safety-rules.rules")
+    const kept = { bash: { denyAbsolute: ["shred *"], allow: ["ls"] } }
+    const listed = new Map<TendyId, readonly GardenValue[]>([[ROOT, [{ id: RULES, value: kept, from: at(ROOT), items: null }]]])
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: (one) => one === MINE, far: (one) => listed.get(one) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE })
+    const row = (tier: string, pattern: string): Json => ({ kind: "command", tier, pattern })
+    const alone = settings.items(MINE, RULES)
+    await settings.write(garden(MINE), RULES, [], [row("allow", "make")])
+    expect([alone, settings.items(MINE, RULES)]).toEqual([
+      [{ value: row("allow", "ls"), from: at(ROOT) }, { value: row("denyAbsolute", "shred *"), from: at(ROOT) }],
+      [{ value: row("allow", "make"), from: at(MINE) }, { value: row("allow", "ls"), from: at(ROOT) }, { value: row("denyAbsolute", "shred *"), from: at(ROOT) }],
+    ])
+  })
+})
