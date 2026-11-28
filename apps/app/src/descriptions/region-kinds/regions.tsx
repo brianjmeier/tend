@@ -100,7 +100,7 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const offers = useOffered()
   const line = view.said
   return (
-    <div className="flex h-[38px] min-w-0 items-center gap-3">
+    <div className="flex min-h-[38px] min-w-0 items-center gap-3">
       <Sprite palette={view.palette} size="small" pose="quiet" ahead={null} />
       <h1 className="m-0 min-w-0 [overflow-wrap:anywhere] text-row-title font-semibold" title={view.name}>
         {view.name}
