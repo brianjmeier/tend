@@ -511,6 +511,19 @@
     "device": "a-device"
   },
   "phone.unpair": {},
+  "stored.read": {
+    "key": "seen cards"
+  },
+  "stored.write": {
+    "key": "seen cards",
+    "value": {
+      "cards": ["c-1"]
+    }
+  },
+  "stored.next": {
+    "key": "seen cards",
+    "held": null
+  },
   "folders.list": {
     "on": {
       "kind": "machine",

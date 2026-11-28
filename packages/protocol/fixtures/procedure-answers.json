@@ -1232,6 +1232,20 @@
       "unpaired": "abcdefghijklmnopqrstuvwxyz234567"
     }
   },
+  "stored.read": {
+    "value": {
+      "cards": ["c-1"]
+    }
+  },
+  "stored.write": {
+    "kind": "done",
+    "done": {
+      "stored": "seen cards"
+    }
+  },
+  "stored.next": {
+    "value": null
+  },
   "folders.list": {
     "at": "/Users/you",
     "folders": [

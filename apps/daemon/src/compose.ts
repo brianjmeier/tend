@@ -83,6 +83,7 @@ import { fenced, holdDoor, updates } from "./update/index"
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
 import { gives } from "./gives/index"
+import { storedOn } from "./stored/index"
 import { worktreeActs } from "./worktrees/acts"
 import { sweepEvery, worktrees } from "./worktrees/index"
 import { terminals } from "./terminals/index"
@@ -366,6 +367,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const picked = recents(writer)
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
+  const stored = storedOn(writer, world.clock)
   await given.start()
   const talks = conversations(world, `${under}/conversations`, handed.prepare, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
@@ -819,6 +821,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
       procedure("phone.rekey", "app", () => phoneHere.rekey()),
       procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
+      reading("stored.read", "app", async (input) => stored.read(input.key)),
+      procedure("stored.write", "app", (input) => stored.write(input.key, input.value)),
+      reading("stored.next", "app", (input, _as, signal) => stored.next(input.key, input.held, signal)),
       procedure("code.yours", "app", yoursHere),
       procedure("plugins.look", "app", (input, _as, signal) => plugins.look(input, signal)),
       procedure("plugins.press", "app", (input, _as, signal) => plugins.press(input, signal)),
