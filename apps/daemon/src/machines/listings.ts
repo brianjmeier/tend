@@ -58,6 +58,7 @@ export type Listings = Listed & {
   follow(machine: MachineId, link: Link, signal: AbortSignal): void
   keepOnly(machines: readonly MachineId[]): Promise<void>
   caughtUp(machine: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean>
+  readAfter(machine: MachineId, signal: AbortSignal): Promise<boolean>
 }
 
 export type ListingsOptions = {
@@ -160,6 +161,8 @@ export const listings = (options: ListingsOptions): Listings => {
   const toldRoots = new Set<TendyId>()
   const reads = new Map<MachineId, () => void>()
   const listenedFor = new Set<() => void>()
+  const begun = new Map<MachineId, number>()
+  const kept = new Map<MachineId, number>()
 
   const doc = writer.doc()
   doc.keys().filter((key) => key.startsWith(PREFIX)).forEach((key) => {
@@ -195,8 +198,8 @@ export const listings = (options: ListingsOptions): Listings => {
     return at !== undefined && at.instance === listed.instance && at.revision >= listed.revision
   }
 
-  const caughtUp = (machine: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean> => {
-    if (reached(machine, listed)) return Promise.resolve(true)
+  const waited = (machine: MachineId, reached: () => boolean, signal: AbortSignal): Promise<boolean> => {
+    if (reached()) return Promise.resolve(true)
     return new Promise<boolean>((resolve) => {
       const bound = new AbortController()
       let settled = false
@@ -205,10 +208,10 @@ export const listings = (options: ListingsOptions): Listings => {
         settled = true
         listenedFor.delete(look)
         bound.abort()
-        resolve(reached(machine, listed))
+        resolve(reached())
       }
       const look = (): void => {
-        if (reached(machine, listed)) settle()
+        if (reached()) settle()
       }
       listenedFor.add(look)
       void sleep(clock, LISTED_WAIT_MS, AbortSignal.any([signal, stopping, bound.signal])).then(settle, settle)
@@ -216,7 +219,16 @@ export const listings = (options: ListingsOptions): Listings => {
     })
   }
 
+  const caughtUp = (machine: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean> => waited(machine, () => reached(machine, listed), signal)
+
+  const readAfter = (machine: MachineId, signal: AbortSignal): Promise<boolean> => {
+    const after = begun.get(machine) ?? 0
+    return waited(machine, () => (kept.get(machine) ?? 0) > after, signal)
+  }
+
   const readOnce = async (machine: MachineId, link: Link, signal: AbortSignal): Promise<boolean> => {
+    const mine = (begun.get(machine) ?? 0) + 1
+    begun.set(machine, mine)
     const forwarded = await link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, signal).catch(() => null)
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
     const read = decodeWith(farListing, forwarded.value)
@@ -230,6 +242,8 @@ export const listings = (options: ListingsOptions): Listings => {
     roots.forEach((one) => toldRoots.add(one.id))
     roots.forEach((one) => report(`${machine} listed ${one.id}, which stands under nothing, and the root runs on this machine, so it is not kept`, new Error("there is one root")))
     await keep(machine, rooted ? rootless(listed) : listed)
+    kept.set(machine, mine)
+    heardUpTo()
     return true
   }
 
@@ -325,5 +339,6 @@ export const listings = (options: ListingsOptions): Listings => {
     follow,
     keepOnly,
     caughtUp,
+    readAfter,
   }
 }

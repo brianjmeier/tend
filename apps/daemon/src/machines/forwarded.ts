@@ -1,10 +1,10 @@
 import { decodeWith, machineFaultWords, PROCEDURES, text, union, words, type Decoder, type Hand, type Json, type MachineFault, type MachineReason, type ProcedureName, type Refusal } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
-import type { Link, ListedAt } from "../link/index"
+import type { Link } from "../link/index"
 import type { Read, ReadError } from "../serve/index"
 
-export type Sent<A> = { readonly kind: "answered"; readonly value: A; readonly listed: ListedAt } | { readonly kind: "refused"; readonly refusal: Refusal }
+export type Sent<A> = { readonly kind: "answered"; readonly value: A } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 const reasonOf = (link: Link, why: string): MachineReason => {
   const state = link.state()
@@ -26,7 +26,7 @@ export const forwarded = async <A>(reached: Link | null, to: MachineId, id: stri
   if (sent.kind === "fault") return { kind: "refused", refusal: machineRefusal({ id: to, procedure: name, reason: reasonOf(reached, sent.fault.reason), waited: clock.now() - began }) }
   const read = decodeWith(decoder, sent.value)
   if (read.kind === "refused") return { kind: "refused", refusal: refusal("invalid", `${to} answered ${name} with something this machine does not read: ${read.why}`) }
-  return { kind: "answered", value: read.value, listed: sent.listed }
+  return { kind: "answered", value: read.value }
 }
 
 const errorOf = (refusing: Refusal): ReadError => {

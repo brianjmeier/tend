@@ -112,7 +112,7 @@ describe("Home links a machine over the real ssh pipe and starts its daemon ther
     expect(daemons[0]?.pgid).toBe(daemons[0]?.pid ?? -1)
     expect(ours().filter((one) => one.command.includes("/bin/sh -s") || one.command.includes(" start --log "))).toEqual([])
 
-    expect(await near.request("r-1", { kind: "person" }, "echo", "hello", null)).toEqual({ kind: "answered", value: { by: { kind: "person" }, input: "hello", machine: "devbox" }, listed: expect.anything() })
+    expect(await near.request("r-1", { kind: "person" }, "echo", "hello", null)).toEqual({ kind: "answered", value: { by: { kind: "person" }, input: "hello", machine: "devbox" } })
     expect([machines.links().map((one) => one.build), logged.map((one) => one.words)]).toEqual([["far-build"], ["devbox runs build far-build, and the machine you sit at runs home-build"]])
   }, 30_000)
 

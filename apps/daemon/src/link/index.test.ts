@@ -178,7 +178,7 @@ const settled = async <T>(promise: Promise<T>): Promise<{ readonly kind: "settle
   return found
 }
 
-const answered = (value: Json): Forwarded => ({ kind: "answered", value, listed: LISTS_NOTHING })
+const answered = (value: Json): Forwarded => ({ kind: "answered", value })
 
 const letsGoAtOnce = (fake: FakePipe): void => {
   void (async () => {
@@ -496,7 +496,7 @@ describe("a forwarded call carries the hand it was made in", () => {
 
   test("Tend's hand stated on the wire arrives as Tend's", async () => {
     const b = await up()
-    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: { kind: "tend" }, listed: SAID })).toEqual([{ kind: "answer", id: "x-1", value: 1, listed: LISTS_NOTHING }])
+    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: { kind: "tend" }, listed: SAID })).toEqual([{ kind: "answer", id: "x-1", value: 1 }])
     expect(b.far.heard.map((each) => each.by)).toEqual([{ kind: "tend" }])
   })
 
@@ -939,7 +939,7 @@ describe("who Home hears a far call from", () => {
     await stub.send({ kind: "call", id: "c-2", procedure: "echo", input: null, by: person, listed: SAID, machine: "vm" })
     await settle()
     expect(home.heard).toEqual([{ from: devbox, procedure: "echo", input: claims }])
-    expect(stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))).toEqual([{ kind: "answer", id: "c-1", value: claims, listed: LISTS_NOTHING }])
+    expect(stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))).toEqual([{ kind: "answer", id: "c-1", value: claims }])
     life.abort()
   })
 
@@ -1045,7 +1045,7 @@ describe("the hand a call up to Home carries", () => {
     await stub.send({ kind: "call", id: "c-tend", procedure: "echo", input: null, by: { kind: "tend" }, listed: SAID })
     await settle()
     life.abort()
-    expect([hands, stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))]).toEqual([[{ kind: "tend" }], [{ kind: "answer", id: "c-tend", value: null, listed: LISTS_NOTHING }]])
+    expect([hands, stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))]).toEqual([[{ kind: "tend" }], [{ kind: "answer", id: "c-tend", value: null }]])
   })
 
   test("the far side's link reads dialing, then connected while Home holds its lane, then down once Home is gone, and tells a watcher each change", async () => {
@@ -1162,6 +1162,6 @@ describe("a machine on main's wire and one on this branch", () => {
       { kind: "settled", value: { kind: "answered", value: "busy" } },
       { kind: "settled", value: { kind: "answered", value: "kept" } },
       { kind: "settled", value: { kind: "answered", value: "begun" } },
-    ] as never)
+    ])
   })
 })

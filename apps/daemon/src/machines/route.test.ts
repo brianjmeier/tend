@@ -5,7 +5,7 @@ import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type ListedAt, type Served } from "../link/index"
+import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type Served } from "../link/index"
 import { handOf, reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
 import { appliedOn } from "./applied"
 import { farServed } from "./far"
@@ -75,7 +75,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
   const away: HeardAway[] = []
   const here: HeardHere[] = []
   const sentUnder: string[] = []
-  const caught: { machine: MachineId; listed: ListedAt }[] = []
+  const caught: MachineId[] = []
   let catching = async (): Promise<boolean> => true
   const served: Served = {
     call: async (id, by, name, input) => {
@@ -84,7 +84,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       return { kind: "answered", value: (AWAY_ANSWERS[name] ?? null) as Json }
     },
     frames: async function* () {},
-    listedAt: () => ({ instance: "devbox-daemon", revision: away.length }),
+    listedAt: () => LISTS_NOTHING,
   }
   void serveLink(pipe.serve(devbox), home, credential, served, { clock }, report, life.signal)
   const near = link(devbox, pipe, credential, { clock }, report, life.signal)
@@ -109,8 +109,8 @@ const bench = async (options: { readonly reachable: boolean }) => {
     clock,
     ids: seqIds(),
     waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null,
-    caughtUp: (machine: MachineId, listed: ListedAt) => {
-      caught.push({ machine, listed })
+    readAfter: (machine: MachineId) => {
+      caught.push(machine)
       return catching()
     },
   }
@@ -213,7 +213,7 @@ describe("a write that crosses to another machine answers once this machine has 
     const written = await writing
     const read = await run("tendies.state", { tendy: FAR })
     life.abort()
-    expect([beforeLetGo, written, caught]).toEqual([false, AWAY_ANSWERS["settings.write"]!, [{ machine: devbox, listed: { instance: "devbox-daemon", revision: 1 } }]])
+    expect([beforeLetGo, written, caught]).toEqual([false, AWAY_ANSWERS["settings.write"]!, [devbox]])
     expect([read, caught.length]).toEqual([AWAY_ANSWERS["tendies.state"]!, 1])
   })
 
@@ -337,7 +337,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     const [run] = route([reading("tools.run", "runtime", async () => {
       ran.push("tools.run")
       return { kind: "read", answer: done("here", "tools.run") as never }
-    })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("tools.run is never kept") } }, neverWritten: () => null, caughtUp: async () => true })
+    })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("tools.run is never kept") } }, neverWritten: () => null, readAfter: async () => true })
     const answer = await run!.run({ machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "" } }, { kind: "runtime", hand: { kind: "tend" } }, life.signal)
     life.abort()
     const refusing = answer.kind === "read" ? (answer.answer as { readonly refusal: { readonly kind: object; readonly why: string } }).refusal : null
@@ -362,7 +362,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     const [start] = route([reading("tendies.start", "app", async () => {
       ran.push("tendies.start")
       return { kind: "read", answer: done("here", "tendies.start") as never }
-    })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("a start is never kept") } }, neverWritten: () => null, caughtUp: async () => true })
+    })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("a start is never kept") } }, neverWritten: () => null, readAfter: async () => true })
     const answer = await start!.run({ name: null, role: "builder", parent: NEAR, brief: "", machine: devbox }, APP, life.signal)
     life.abort()
     const refusing = answer.kind === "read" ? (answer.answer as { readonly refusal: { readonly kind: object; readonly why: string } }).refusal : null
@@ -435,7 +435,7 @@ describe("on a daemon that is not Home", () => {
       linked: () => [home],
       clock,
       ids: seqIds(),
-      waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null, caughtUp: async () => true,
+      waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null, readAfter: async () => true,
     })
     const byName = new Map(handlers.map((one) => [one.name, one]))
     const run = (name: ProcedureName, input: unknown, as: Caller = APP) => byName.get(name)!.run(input, as, new AbortController().signal)
@@ -675,7 +675,7 @@ describe("with the link down, what each entry of the table says", () => {
       clock: w.clock,
       ids: seqIds(),
       waits,
-      neverWritten: () => null, caughtUp: async () => true,
+      neverWritten: () => null, readAfter: async () => true,
     })
     const inputOf = (name: ProcedureName): unknown => {
       const read = decodeWith(PROCEDURES[name].input as Decoder<unknown>, { ...fixtures[name], ...ON_A_TENDY[name] })
@@ -725,7 +725,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     void serveLink(pipe.serve(devbox), home, credential, farServed({}, verbsHeard(devbox, heard), async function* () {}, () => [], freshApplied(), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true }), { clock }, report, life.signal)
     const near = link(devbox, pipe, credential, { clock }, report, life.signal)
     const hosts: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
-    const routed = route(verbsHeard(home, heard), { machine: home, host: (tendy) => hosts[tendy] ?? { kind: "here" }, keeps: () => null, root: () => null, link: (machine) => (machine === devbox ? near : null), linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null, caughtUp: async () => true })
+    const routed = route(verbsHeard(home, heard), { machine: home, host: (tendy) => hosts[tendy] ?? { kind: "here" }, keeps: () => null, root: () => null, link: (machine) => (machine === devbox ? near : null), linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null, readAfter: async () => true })
     const handlers = new Map<ProcedureName, Handler>(routed.map((handler) => [handler.name, handler]))
     const run = (name: ProcedureName, input: unknown) => handlers.get(name)!.run(input, APP, new AbortController().signal)
     return { heard, pipe, life, run }

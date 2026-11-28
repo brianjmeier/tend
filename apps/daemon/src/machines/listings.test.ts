@@ -95,7 +95,7 @@ const threadOf = (id: string, tendy: string): Thread => ({ id: ThreadId.spelled(
 
 const keptOn = (listed: Listings) => ({ asks: listed.asks(), drawn: listed.drawn(), pages: listed.pages(), threads: listed.threads(), descriptions: listed.descriptions() })
 
-type Far = { listed: FarListing | Json; serving: boolean; readonly asked: Hand[]; readonly moved: Pulse }
+type Far = { listed: FarListing | Json; serving: boolean; held: Promise<void>; readonly asked: Hand[]; readonly moved: Pulse }
 
 type Bench = { readonly clock: ManualClock; readonly far: Far; readonly writer: Writer; readonly link: Link; readonly life: AbortController; readonly stopping: AbortController; readonly touches: () => number; listings: Listings }
 
@@ -110,12 +110,14 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
   const credential = mintLinkCredential({ random: seededRandom(5n) })
   const pipe = fakePipe()
   const life = new AbortController()
-  const far: Far = { listed: [], serving: true, asked: [], moved: pulse() }
+  const far: Far = { listed: [], serving: true, held: Promise.resolve(), asked: [], moved: pulse() }
   void serveLink(pipe.serve(devbox), home, credential, {
     call: async (_id, by, procedure) => {
       far.asked.push(by)
       if (procedure !== FAR_LISTED || !far.serving) return { kind: "failed", why: `${procedure} is not served now` }
-      return { kind: "answered", value: far.listed }
+      const listed = far.listed
+      await far.held
+      return { kind: "answered", value: listed }
     },
     frames: ticksOf(far.moved),
     listedAt: () => LISTS_NOTHING,
@@ -898,5 +900,64 @@ describe("a call waits until the listing its sender had made is read", () => {
     await settle()
     b.life.abort()
     expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["t-a"], ["devbox listed its Tendies in a shape this daemon does not read"]])
+  })
+})
+
+describe("a write that crossed waits for a listing read begun after its answer", () => {
+  const listedAs = (live: readonly string[]): FarListing => liveOnly(live.map((id) => tendy(id)))
+
+  test("it asks for a read now and is let through once that read is kept, so what the write changed is listed here", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(["t-a"])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const asked = b.far.asked.length
+    b.far.listed = listedAs(["t-a", "t-b"])
+    const read = await b.listings.readAfter(devbox, b.life.signal)
+    b.life.abort()
+    expect([read, b.far.asked.length - asked, ids(b.listings)]).toEqual([true, 1, ["t-a", "t-b"]])
+  })
+
+  test("a read that began before the answer does not let it through: the one after it does", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(["t-a"])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const first = Promise.withResolvers<void>()
+    b.far.held = first.promise
+    b.far.moved.touch()
+    await settle()
+    b.far.held = Promise.resolve()
+    b.far.listed = listedAs(["t-a", "t-b"])
+    const seen: { read: boolean | null } = { read: null }
+    const waiting = b.listings.readAfter(devbox, b.life.signal).then((read) => {
+      seen.read = read
+      return ids(b.listings)
+    })
+    await settle()
+    const beforeFirst = seen.read
+    first.resolve()
+    const listedThen = await waiting
+    b.life.abort()
+    expect([beforeFirst, seen.read, listedThen]).toEqual([null, true, ["t-a", "t-b"]])
+  })
+
+  test("with no read kept within ten seconds on the clock it ends not read", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(["t-a"])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.far.serving = false
+    const seen: { read: boolean | null } = { read: null }
+    void b.listings.readAfter(devbox, b.life.signal).then((read) => {
+      seen.read = read
+    })
+    b.clock.advance(LISTED_WAIT_MS - 1)
+    await settle()
+    const before = seen.read
+    b.clock.advance(1)
+    await settle()
+    b.life.abort()
+    expect([before, seen.read]).toEqual([null, false])
   })
 })

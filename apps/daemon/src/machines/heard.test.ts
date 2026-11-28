@@ -5,7 +5,7 @@ import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import { manualClock, seededRandom, type ManualClock } from "../../../../packages/world/src/fake"
-import { AWAY_AFTER_MS, link, LISTS_NOTHING, mintLinkCredential, serveLink, servingNothing, type Link, type LinkState } from "../link/index"
+import { AWAY_AFTER_MS, link, mintLinkCredential, serveLink, servingNothing, type Link, type LinkState } from "../link/index"
 import { openWriter, type PartKey, type Writer } from "../state/index"
 import { HEARD, heardKept, heardOver, STOPPED } from "./heard"
 
@@ -39,7 +39,7 @@ const linkIn = (first: LinkState): Flipping => {
     },
     away: () => {},
     redial: () => {},
-    request: async () => ({ kind: "answered", value: null, listed: LISTS_NOTHING }),
+    request: async () => ({ kind: "answered", value: null }),
     frames: async function* () {},
     flip: (next) => {
       now = next
