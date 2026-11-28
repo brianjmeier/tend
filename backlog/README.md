@@ -72,7 +72,7 @@ Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins
 | [PLUG-07 — Update and remove a plugin](toolkit-plugins/issues/07-update-and-remove-a-plugin.md) | task | in-review |
 | [PLUG-08 — Saving a way of working can end by writing its `plugin.json`](toolkit-plugins/issues/08-publish-a-plugin.md) | task | needs-triage |
 | [PLUG-09 — A change to the shape of the toolkit interface forces a raise of its number](toolkit-plugins/issues/09-interface-number-follows-shapes.md) | task | needs-triage |
-| [PLUG-10 — An update of a plugin checks, after the press, what its new code defines](toolkit-plugins/issues/10-an-update-checks-ids-after-the-press.md) | task | todo |
+| [PLUG-10 — An update of a plugin checks, after the press, what its new code defines](toolkit-plugins/issues/10-an-update-checks-ids-after-the-press.md) | task | ready-for-agent |
 
 What is left of the frame.
 
@@ -96,6 +96,10 @@ What is left of the frame.
 | [FRAME-25 — The garden's head takes a third of the page](kit-frame/issues/25-the-gardens-head-takes-a-third-of-the-page.md) | task | ready-for-agent |
 | [FRAME-26 — The garden's presses are spread over five places, and Say… repeats the composer](kit-frame/issues/26-the-gardens-presses-in-one-place.md) | task | ready-for-agent |
 | [FRAME-27 — Comment sits in a strip above the board, far from what it comments on](kit-frame/issues/27-comment-on-a-drawing-sits-in-its-region.md) | task | ready-for-agent |
+| [FRAME-28 — The foot is too big, and its presses may belong inside the board](kit-frame/issues/28-the-foot-is-too-big.md) | task | needs-info |
+| [FRAME-29 — On a narrow pane, the pane's presses take a row of their own under the tabs](kit-frame/issues/29-a-narrow-panes-presses-move-into-more.md) | task | ready-for-agent |
+| [FRAME-30 — Dragging a tab does not split a pane or open a window](kit-frame/issues/30-dragging-a-tab-splits-or-opens-a-window.md) | feature | ready-for-agent |
+| [FRAME-31 — Nothing but its outline points at a drawing you have not seen](kit-frame/issues/31-tend-takes-you-to-what-you-have-not-seen.md) | feature | needs-info |
 
 What follows the install.
 
@@ -136,6 +140,11 @@ What follows the install.
 | [AFTER-33 — What the old garden layout showed and no description does](after-first-install/issues/33-what-the-old-garden-layout-showed-and-no-description-does.md) | improvement | todo |
 | [AFTER-34 — A sent line never comes back as a draft, and a long unbroken line never pushes Send off the edge](after-first-install/issues/34-a-sent-line-never-comes-back-as-a-draft.md) | bug | in-review |
 | [AFTER-35 — The sidebar never says a machine is in reach while Tend itself is unreachable](after-first-install/issues/35-the-sidebar-never-says-in-reach-while-tend-is-unreachable.md) | bug | todo |
+| [AFTER-36 — Start over acts at once and nothing brings the conversation back](after-first-install/issues/36-start-over-has-no-way-back.md) | improvement | needs-info |
+| [AFTER-37 — A page a Tendy drew shows as an empty place on the phone](after-first-install/issues/37-every-page-a-tendy-drew-crosses-to-the-phone.md) | feature | ready-for-agent |
+| [AFTER-38 — A Fixer says each step twice, on the pull request and as its standing](after-first-install/issues/38-a-fixers-standing-comes-from-the-step-it-reports.md) | task | ready-for-agent |
+| [AFTER-39 — An ask that names a page cannot take you to that page](after-first-install/issues/39-an-asks-page-opens-on-the-canvas.md) | feature | todo |
+| [AFTER-40 — A Gardener's program stands in an empty folder and cannot read its garden's code](after-first-install/issues/40-what-a-gardener-stands-in.md) | task | needs-info |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

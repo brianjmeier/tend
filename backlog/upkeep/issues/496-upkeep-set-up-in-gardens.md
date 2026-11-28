@@ -75,3 +75,4 @@ its triage at `.scratch/upkeep/triage-2026-10-21.md`. Project gardens
 and the Reviewers garden: FD-R16, FD-R22.
 
 ## Comments
+2026-11-28: Brian answered U1 to U4 (FD-R114): "All in your folder"; "Rule them again" (his 21 October rulings for the old Upkeep do not carry over: go through them one by one with him before anything is set up); "Off everywhere first" (Automations); "Also a Health watcher now" (UPK-501 is built first).

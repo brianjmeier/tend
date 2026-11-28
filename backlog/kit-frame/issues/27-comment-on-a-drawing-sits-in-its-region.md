@@ -22,3 +22,4 @@ Spec: [The app drawn from the kit](../spec.md)
 
 ## Comments
 2026-11-28: Brian locked in option B ("F27 B"). Status set to ready-for-agent.
+2026-11-28: Brian answered what the ruling left open (FD-R103, FD-R106, FD-R107, question 53): Comment on "Any region, we already had this on old comments. Can't we reuse?" (read the old comments code on `origin/backup/main-before-gardens` first and answer that in the plan); a spot is chosen by pointer only; a selected region's bar holds Comment, Keep and Drop, and "Keep locks it at once"; comments still go as one batch with one Send; the unused `mark` field is deleted in the same change as the spot.

@@ -1,0 +1,18 @@
+ID: FRAME-28
+Status: needs-info
+Type: task
+Created: 2026-11-28
+Spec: [The app drawn from the kit](../spec.md)
+
+# The foot is too big, and its presses may belong inside the board
+
+**Why**: Brian, 28 Nov, asked where a split pane without focus should show its Tendy's standing: "I think the foot is too big, we need to think about this and maybe remove it and move the actions somewhere else, probably inside the board, just like we are doing with the chat." The look of the head strip measured the phone's foot at about 150 px when the Tendy's name is long.
+
+**What**: First a page of three or four drawn options for him to pick from, like `backlog/kit-frame/garden-layout/prototype.html`: where Tend, Start a Tendy, Stop, the Tendy's picture, the standing of a pane, and the place the conversation folds to live when the foot shrinks or goes. Each option is drawn at 1440 px, in two 640 px panes and at 390 px. Nothing is built before his pick.
+
+**How it is proved**: He picks an option, or says what is missing from all of them. The pick becomes this ticket's Ruled line.
+
+**Ref**: `apps/app/src/shipped/frame.ts` and the foot's part; FRAME-23 (the canvas folds the conversation into today's foot until this is ruled); FD-R100; his ruling of 27 Nov that what acts on a garden lives in that garden's foot, which this reopens.
+
+## Comments
+2026-11-28: Brian chose "Prototype of options first". The canvas is built meanwhile against today's foot.

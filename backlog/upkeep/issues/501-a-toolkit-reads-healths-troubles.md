@@ -31,3 +31,4 @@ and count, and a second one of the same kind raises the count.
 `apps/daemon/src/compose.ts` (`daemon.report`).
 
 ## Comments
+2026-11-28: Brian: "Also a Health watcher now" (U4, FD-R114). This is the first Upkeep ticket to build.

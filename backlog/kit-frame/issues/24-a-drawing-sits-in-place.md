@@ -22,3 +22,4 @@ Spec: [The app drawn from the kit](../spec.md)
 
 ## Comments
 2026-11-28: Brian locked in option C ("F24 C"). Status set to ready-for-agent.
+2026-11-28: Brian answered what the ruling left open (FD-R102, FD-R105, question 53): a words-only page gets its size from "Tend's script measures it" (Tend's own script in the sealed frame, never the Tendy's); a region changed while he was away stays outlined until it has really been in view ("If the element is not in view because of scroll zoom, or whatever it does not count as seen"), what he has seen being kept per garden; the turn's card is words and a glyph; no word "new", the outline says it; a region with no title takes its page's own name. Tying the unseen to the Tend press is FRAME-31.

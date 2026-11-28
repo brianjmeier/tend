@@ -1,5 +1,5 @@
 ID: PLUG-10
-Status: todo
+Status: ready-for-agent
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -16,3 +16,4 @@ Spec: [Sharing toolkits as plugins](../plan.md)
 **Ref**: `apps/daemon/src/plugins/index.ts` (the update path, around 371 to 387); question 29 in `backlog/night-2026-11-28-questions.md`; `/Users/brianmeier/dev/tend-worktrees/night-plug-VERDICTS-3.md`.
 
 ## Comments
+2026-11-28: **Ruled (28 Nov)**: "Update checks too" (question 29, FD-R111). Update runs the check Install runs and writes the old files back on a clash.

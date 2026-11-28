@@ -1,0 +1,18 @@
+ID: FRAME-30
+Status: ready-for-agent
+Type: feature
+Created: 2026-11-28
+Spec: [The app drawn from the kit](../spec.md)
+
+# Dragging a tab does not split a pane or open a window
+
+**Why**: Brian, 28 Nov: "dragging a tab around should also split aand open in its own window automatically. Dragging a tab to the side, splits. Dragging a tab outside, opens a new window with it." Today both need a press.
+
+**What**: A tab can be dragged. Dropped on a pane's left or right edge it splits the pane there and opens in the new half; while it is held over an edge that half shows where it will land. Dropped outside the window it opens in its own window. Dropped on the tab row it changes the tabs' order if that exists today, else it stays where it was. Every one of these keeps its press and its key: dragging is a second way, never the only one.
+
+**How it is proved**: Page tests for the drop on a side and on the tab row. The drop outside the window needs the installed app: a test on the WebKit bed or a look by computer use, said plainly in the report.
+
+**Ref**: FD-R108; `apps/app/src/shell/` (tabs, panes, own windows), `native/shell` for the window; the kit's rule that nothing animates at rest.
+
+## Comments
+2026-11-28: filed from his answer to question 13. Check first what the web view gives for a drag that leaves the window; if it gives nothing, say so before building a workaround.
