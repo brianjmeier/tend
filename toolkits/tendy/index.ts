@@ -24,6 +24,12 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => tend.proposeName(input.name),
     },
+    standing: {
+      says: "Sets where your own work stands, never another Tendy's, in one short line of at most 80 characters. It replaces the last one you set and is shown with its age on every board above you, as your line wherever you are listed, so do not repeat it in your reply.",
+      input: { line: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.stand(input.line),
+    },
     result: {
       says: "Reads the whole result a Tendy left (its id, outcome, words and when) or says none was left. of is an id or a name: your own, or one garden.peers lists for you. It only reads.",
       input: { of: "string" },

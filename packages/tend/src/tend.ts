@@ -101,6 +101,7 @@ export type Tend = {
   leaveResult(outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyRef): Promise<Answer>
   proposeName(name: string): Promise<Answer>
+  stand(line: string): Promise<Answer>
   ask(raising: Raising): Promise<Answer>
   revise(revision: Revision): Promise<Answer>
   trouble(tendies: Named, trouble: Trouble): Promise<Answer>
@@ -151,6 +152,7 @@ export type Host = {
   leaveResult(tend: Tend, outcome: string, words: string): Promise<Answer>
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, name: string): Promise<Answer>
+  stand(tend: Tend, line: string): Promise<Answer>
   ask(tend: Tend, raising: Raising): Promise<Answer>
   revise(tend: Tend, revision: Revision): Promise<Answer>
   trouble(tend: Tend, toolkit: ToolkitId, tendies: Named, trouble: Trouble): Promise<Answer>
@@ -213,6 +215,8 @@ export const HANDED_BY_ITS_TOOLKIT = "a part is handed by its own toolkit's code
 export const TROUBLE_SHOWN_BY_ITS_TOOLKIT = "trouble is shown by a toolkit's code, as the Tendy that code acts as: a Tendy's agent asks the person itself, and the person and a supervisor show none"
 
 export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none"
+
+export const STANDING_SET_BY_ITS_TENDY = "a standing is set by a Tendy, for its own work alone: a supervisor and a toolkit's own hand set none"
 
 export const NAME_PROPOSED_BY_ITS_TENDY = "a name is proposed by a Tendy, for its own garden alone: the person names a Tendy at its start or renames it, and a supervisor and a toolkit's own hand propose none"
 
@@ -355,6 +359,7 @@ export const openTend = (opening: Opening): Opened => {
     leaveResult: leaving,
     resultOf: reading,
     proposeName: (name) => act(() => host.proposeName(tend, name)),
+    stand: (line) => act(() => host.stand(tend, line)),
     ask: (raising) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.ask(tend, raising))),
     revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
     trouble: (tendies, trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, toolkit, tendies, trouble))),

@@ -320,6 +320,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     resultOf: async (tendy) => roster.resultOf(tendy),
     proposeName: (tendy, name) => roster.proposeName(tendy, name),
+    stand: (tendy, line) => roster.stand(tendy, line),
     setting: (garden, id) => {
       const read = settings.read(garden, id)
       return chosen.has(id) ? { chosen: chosen.get(id) ?? null, default: read?.default ?? null } : read

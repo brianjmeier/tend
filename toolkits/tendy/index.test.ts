@@ -70,8 +70,8 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
 })
 
 describe("its tools", () => {
-  test("are takeRole, leaveResult, result, proposeName, listen, unlisten and listeners, the tools a Tendy uses on itself, and a hand-off is answered as any tool the toolkit lacks", async () => {
-    expect(Object.keys(tendy.tools).sort()).toEqual(["leaveResult", "listen", "listeners", "proposeName", "result", "takeRole", "unlisten"])
+  test("are takeRole, leaveResult, result, proposeName, standing, listen, unlisten and listeners, the tools a Tendy uses on itself, and a hand-off is answered as any tool the toolkit lacks", async () => {
+    expect(Object.keys(tendy.tools).sort()).toEqual(["leaveResult", "listen", "listeners", "proposeName", "result", "standing", "takeRole", "unlisten"])
     const builder = planted().wear("builder")
     const asked = async (call: string): Promise<Answer> => builder.call(call, { role: "helper", title: "go", brief: "go" })
     expect(await asked("tendy.handOff")).toEqual(refused("denied", "builder does not pick tendy.handOff"))
@@ -215,5 +215,59 @@ describe("tendy.proposeName", () => {
   test("its words say what it is for: a name for your own garden that the person keeps or drops, which renames nothing by itself, within the name's rules", () => {
     const says = tendy.tools.proposeName.says
     expect([["your own garden", "The person keeps it", "keeps", "drops", "renames nothing", "64", "no other Tendy", "replaces"].filter((words) => !says.includes(words)), tendy.tools.proposeName.onlyReads]).toEqual([[], false])
+  })
+})
+
+describe("tendy.standing", () => {
+  const standers = () => garden({ toolkits: [tendy], roles: [role("builder", [...ALL, "tendy.standing"]), role("bare", ["tendy.listeners"])] })
+  const atOf = (g: ReturnType<typeof standers>): string => new Date(g.clock.now()).toISOString()
+
+  test("sets the caller's own standing to the line with the time it was set; a second replaces the first", async () => {
+    const g = standers()
+    const builder = g.wear("builder")
+    expect(g.standing(tendyOf(builder))).toEqual({ kind: "none" })
+    expect((await builder.call("tendy.standing", { line: "Tests pass; opening the pull request." })).kind).toBe("done")
+    await g.advance(3 * 60_000)
+    const at = atOf(g)
+    expect((await builder.call("tendy.standing", { line: "  The pull request is open\n and green. " })).kind).toBe("done")
+    expect(g.standing(tendyOf(builder))).toEqual({ kind: "set", line: "The pull request is open and green.", at })
+  })
+
+  test("its answer says the line is shown on every board above and is not to be said again in the reply", async () => {
+    const answer = await standers().wear("builder").call("tendy.standing", { line: "Slice 2 is in review." })
+    const words = answer.kind === "done" ? String(answer.done["standing"]) : ""
+    expect(["Slice 2 is in review.", "every board above you", "do not say it again"].filter((part) => !words.includes(part))).toEqual([])
+  })
+
+  test("takes the one input line and names no Tendy: another's standing cannot be set", async () => {
+    const g = standers()
+    const builder = g.wear("builder")
+    const other = g.wear("builder")
+    expect(Object.keys(tendy.tools.standing.input)).toEqual(["line"])
+    expect(kindOf(await builder.call("tendy.standing", { line: "done", tendy: tendyOf(other) }))).toBe("invalid")
+    expect([g.standing(tendyOf(builder)), g.standing(tendyOf(other))]).toEqual([{ kind: "none" }, { kind: "none" }])
+  })
+
+  test("an empty line and one over 80 characters are refused in words, and the last standing stays", async () => {
+    const g = standers()
+    const builder = g.wear("builder")
+    await builder.call("tendy.standing", { line: "Slice 2 is in review." })
+    const kept = g.standing(tendyOf(builder))
+    expect([await builder.call("tendy.standing", { line: " " }), await builder.call("tendy.standing", { line: "x".repeat(81) })]).toEqual([
+      refused("invalid", "A standing cannot be empty: say in one short line where your work stands."),
+      refused("invalid", "A standing is at most 80 characters, so it reads whole on a Tendy's line in a list, and this one has 81: say where your work stands in fewer words."),
+    ])
+    expect(g.standing(tendyOf(builder))).toEqual(kept)
+  })
+
+  test("a role that does not pick it is denied, and nothing is set", async () => {
+    const g = standers()
+    const bare = g.wear("bare")
+    expect([await bare.call("tendy.standing", { line: "here" }), g.standing(tendyOf(bare))]).toEqual([refused("denied", "bare does not pick tendy.standing"), { kind: "none" }])
+  })
+
+  test("its words say what it is for: one short line of where your own work stands, replacing the last, shown with its age on every board above, not to be repeated", () => {
+    const says = tendy.tools.standing.says
+    expect([["your own", "one short line", "80", "replaces", "with its age", "every board above you", "do not repeat"].filter((words) => !says.includes(words)), tendy.tools.standing.onlyReads]).toEqual([[], false])
   })
 })

@@ -64,6 +64,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
     leaveResult: async () => refused("unreachable", "no result is left on this bench"),
     proposeName: async () => refused("unreachable", "no name is proposed on this bench"),
+    stand: async () => refused("unreachable", "no standing is set on this bench"),
     rename: async () => refused("unreachable", "no Tendy is renamed on this bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on this bench"),
     archived: () => [],

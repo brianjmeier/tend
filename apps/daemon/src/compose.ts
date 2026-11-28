@@ -552,6 +552,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     takeRole: (tendy, role, by, madeBy) => roster.takeRole({ tendy, role }, by, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     proposeName: async (tendy, name) => roster.proposeName(tendy, name),
+    stand: async (tendy, line) => roster.stand(tendy, line),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),

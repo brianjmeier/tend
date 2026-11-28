@@ -16,6 +16,8 @@ import {
   letterRefusal,
   letterWords,
   nameRefusal,
+  NO_STANDING,
+  type Standing,
   readsOf,
   boardShownOf,
   type BoardShown,
@@ -174,6 +176,7 @@ export type Garden = RoleBook & Holding & {
   folder(yours: YourFolder): void
   lock(tendy: TendyId): Answer
   proposedName(tendy: TendyId): string | null
+  standing(tendy: TendyId): Standing
   advance(ms: number): Promise<readonly Looked[]>
   settle(): Promise<void>
   acted(): Promise<readonly Acted[]>
@@ -785,6 +788,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),
     resultOf: async (_tend, tendy) => resultNow(tendy),
     proposeName: async (tend, name) => proposeNow(tend, name),
+    stand: async () => refused("unreachable", "a standing is not kept in this garden yet"),
     ask: async (tend, raising) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
@@ -1287,6 +1291,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return done("locked", tendy)
     },
     proposedName: (tendy) => proposals.get(tendy) ?? null,
+    standing: () => NO_STANDING,
     advance,
     settle,
     acted,
