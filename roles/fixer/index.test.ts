@@ -86,7 +86,7 @@ const NOT_PICKED = [
 ]
 
 const registry = async (): Promise<Registry> => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [], new Set())
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }

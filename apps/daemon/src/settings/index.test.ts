@@ -967,7 +967,7 @@ describe("the board each role starts from, as the page picks it", () => {
   const OWN = resolve(ROOT, "tests/own")
   const GREETING = ToolkitId.spelled("greeting")
   const loadedWith = async (folders: readonly string[]) => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), folders, [])
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), folders, [], new Set())
     if (loaded.kind === "refused") throw new Error(loaded.why)
     return loaded
   }

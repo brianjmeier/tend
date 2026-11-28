@@ -454,7 +454,7 @@ const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<R
   await files.createDirAll("/code/roles")
   const all: Readonly<Record<string, unknown>> = { "/code/toolkits/board.ts": { default: BOARD_KIT }, ...modules }
   for (const path of Object.keys(all)) await files.writeAtomic(path, new Uint8Array())
-  const loaded = await loadRegistry(files, async (path) => all[path], ["/code"], [])
+  const loaded = await loadRegistry(files, async (path) => all[path], ["/code"], [], new Set())
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }
@@ -533,7 +533,7 @@ describe("the stock board a Fixer gets", () => {
   const MAY_MERGE = { from: "Pull requests", items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "every gate and merge rule holds at this head: it may merge", tone: "ok" as const }] }
 
   test("shows the pull requests at their bar as pr lists them, with nothing set by the person", async () => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [], new Set())
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const board = startedBoard(loaded.registry, RoleId.spelled("fixer"), [])
     const region = board.template.regions.filter(bindsSource).find((one) => one.source.name === "pr.landable")
