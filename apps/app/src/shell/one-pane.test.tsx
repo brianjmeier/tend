@@ -3,7 +3,7 @@ import { frame, openMenu } from "../../test-support/dom"
 import { renderOnTheMac } from "../../test-support/reach"
 import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, onTheOldLayout } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
@@ -328,8 +328,9 @@ describe("the app's edges on a touch screen", () => {
     ],
   }
 
-  const app = async (layout: Layout) => {
-    const client = fakeClient({ live: [], reachable: true, stream: [DEVBOX_AWAY], script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "machines.press": () => failed(503, "unreachable", "devbox did not answer") } })
+  const app = (layout: Layout) => appOn(layout, DEVBOX_AWAY)
+  const appOn = async (layout: Layout, data: Data) => {
+    const client = fakeClient({ live: [], reachable: true, stream: [data], script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "machines.press": () => failed(503, "unreachable", "devbox did not answer") } })
     renderOnTheMac(
       <GardenApp
         stashes={() => NOWHERE}
@@ -378,7 +379,7 @@ describe("the app's edges on a touch screen", () => {
   })
 
   test("on a phone the ground under the home bar is the screen's own: the column paints none, and the board and the settings page each carry their own ground down into the clear edge", async () => {
-    const { box } = await app("one")
+    const { box } = await appOn("one", onTheOldLayout(DEVBOX_AWAY))
     const column = box[0] as HTMLElement
     const reaches = (element: Element | null): boolean => element !== null && ["after:bg-inherit", "after:h-[var(--safe-bottom"].every((part) => element.className.includes(part))
     const board = document.querySelector("[data-board]")

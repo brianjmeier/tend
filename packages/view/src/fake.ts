@@ -311,6 +311,8 @@ export const fixture = (): Data => ({
   descriptions: tendies().map((tendy) => ({ tendy: tendy.id, text: tendy.id === JUNIPER ? HOME_DESCRIPTION : GARDEN_DESCRIPTION, kit: KIT_VERSION })),
 })
 
+export const onTheOldLayout = (data: Data): Data => ({ ...data, descriptions: [] })
+
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"
 
 export const linkDownFixture = (): Data => ({

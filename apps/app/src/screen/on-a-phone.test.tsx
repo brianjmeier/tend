@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, onTheOldLayout, fixtureBodies } from "../../../../packages/view/src/fake"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
@@ -38,7 +38,7 @@ const SCRIPT: Script = {
 }
 
 const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
-  const client = fakeClient({ live: [], reachable: true, stream: [data], script: SCRIPT })
+  const client = fakeClient({ live: [], reachable: true, stream: [onTheOldLayout(data)], script: SCRIPT })
   const clock = manualClock(FIXTURE_NOW)
   const view = render(
     <GardenApp

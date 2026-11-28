@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { PageId, TendyId, ThreadId, type LiveLine, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, onTheOldLayout, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { DESK_SCREENS } from "../../test-support/screens"
@@ -35,7 +35,7 @@ const SCRIPT: Script = {
 }
 
 const mountedWith = (live: readonly LiveLine[], data: Data) => {
-  const client = fakeClient({ live, reachable: true, script: SCRIPT, stream: [data] })
+  const client = fakeClient({ live, reachable: true, script: SCRIPT, stream: [onTheOldLayout(data)] })
   render(
     <GardenApp
       stashes={() => NOWHERE}
@@ -122,16 +122,16 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
     const letters = sent("comments.send") as readonly { readonly letter: { readonly to: string; readonly comments: readonly unknown[] } }[]
     expect(letters.map(({ letter }) => [letter.to, letter.comments.length])).toEqual([[OTTER, 3]])
-    await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", null, [
+    await act(async () => client.show(onTheOldLayout(threadsAfter(fixture(), [sentThread("th-sent", null, [
             { from: { kind: "tendy", tendy: OTTER }, body: "Finance did.", at: "2026-11-11T11:29:00.000Z" },
             { from: { kind: "tend" }, body: "Delivered.", at: "2026-11-11T11:29:00.000Z" },
-          ])])))
+          ])]))))
     expect(within(canvas()).getByRole("button", { name: "Comments 1" }).getAttribute("aria-expanded")).toBe("true")
     expect([...canvas().querySelectorAll("[data-said-by]")].map((said) => said.getAttribute("data-said-by"))).toEqual(["you", "Willow", "Tend"])
     keyed("Thanks.", "Reply")
     fireEvent.click(within(canvas()).getByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))
-    await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", { by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" }, [])])))
+    await act(async () => client.show(onTheOldLayout(threadsAfter(fixture(), [sentThread("th-sent", { by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" }, [])]))))
     fireEvent.click(within(canvas()).getByRole("button", { name: /Resolved/ }))
     expect(canvas().querySelector('[data-resolved-thread="th-sent"]')!.textContent).toContain("Resolved by you at 11:30 AM")
     fireEvent.click(within(canvas()).getByRole("button", { name: "Reopen" }))
