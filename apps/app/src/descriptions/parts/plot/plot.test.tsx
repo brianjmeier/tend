@@ -6,7 +6,7 @@ import { cleanup, fireEvent, within } from "@testing-library/react"
 import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
-import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -96,4 +96,36 @@ test("a need line carries the alert glyph in the colour that means waits on you,
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const line = within(view.getByRole("article")).getByRole("button", { name: "Linden asks: Cap per endpoint, or per plan?" })
   expect([line.querySelector("[data-alert-mark]")?.className.includes("bg-waits"), line.querySelector("[data-state]")]).toEqual([true, null])
+})
+
+const standingOn = (data: Data, tendies: readonly string[], line: string): Data => ({
+  ...data,
+  tendies: data.tendies.map((tendy) => (tendies.includes(tendy.id) ? { ...tendy, standing: { kind: "set", line, at: "2026-11-11T11:27:00.000Z" } } : tendy)),
+})
+
+const WHOLE_STANDING = "Staking the tomatoes in the long bed, two rows left before the first frost comes"
+
+test("a Tendy that said where it stands shows that line with its age on its card on Home, in Home's rows and on its lead's board, and one with no standing shows its last words", () => {
+  const data = standingOn(fixture(), ["t-moss", "t-dusk-otter"], "Walking the beds before the frost")
+  const said = "Walking the beds before the frost · 3m ago"
+  const tagOf = (text: string, inside: () => HTMLElement): string => {
+    const tag = within(inside()).getByText(text).tagName
+    cleanup()
+    return tag
+  }
+  const drawnOn = (text: string) => drawnLive(text, data).view
+  expect([
+    tagOf(said, () => drawnOn('root = Stack("stack", [Plot("t-moss", [])])').getByRole("article")),
+    tagOf(said, () => drawnOn('root = Stack("stack", [Plots("Growing here", "rows")])').getAllByRole("article")[0]!),
+    tagOf(said, () => drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', data, TendyId.spelled("t-moss")).view.container.querySelector('[data-column="idle"] article') as HTMLElement),
+  ]).toEqual(["P", "P", "P"])
+  const lastWords = within(drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture()).view.getByRole("article"))
+  expect(lastWords.getByText("Slice 3 is up; the rounding cap waits on you.")).toBeTruthy()
+})
+
+test("an 80-character standing with its age is whole on a card, wrapping at any width rather than cut", () => {
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', standingOn(fixture(), ["t-moss"], WHOLE_STANDING))
+  const line = within(view.getByRole("article")).getByText(`${WHOLE_STANDING} · 3m ago`)
+  const classes = line.className.split(" ")
+  expect([WHOLE_STANDING.length, classes.includes("[overflow-wrap:anywhere]"), classes.some((one) => one.includes("truncate") || one.includes("line-clamp") || one.includes("nowrap"))]).toEqual([80, true, false])
 })

@@ -820,6 +820,31 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
     expect([first?.kind, second?.kind, broken?.kind]).toEqual(["read", "read", "kept"])
     expect([opened, refusedFor(stale), refusedFor(unread)]).toEqual([done("opened", { item: "a", drawnBy: { kind: "toolkit", toolkit: "ledger" } }), ["invalid", true], ["invalid", true]])
   }, 60_000)
+
+  test("a lead and the Tendy it started each set where they stand with tendy.standing, and the window is sent each line with the time it was set, for Home's list and for the lead's board", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(resolve(import.meta.dir, "../../../toolkits/tendy/index.ts"), `${code}/toolkits/tendy.ts`)
+    const role = `${code}/roles/builder.ts`
+    await writeFile(role, (await readFile(role, "utf8")).replace(`"shelf.put"]`, `"shelf.put", "tendy.standing"]`))
+    const clock = manualClock(FAKE_START)
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK), NONE, "yolo")
+    const lead = await startUnder(daemon, "builder", await homeOf(daemon))
+    const worker = await startUnder(daemon, "builder", lead)
+    await until(async () => daemon.program.launches().length, (launched) => launched > 1)
+    const set = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: "tendy.standing", input: { line: "Walking the beds before the frost" } })
+    clock.advance(60_000)
+    await rpc(daemon, "tools.call", tendyToken(daemon, 1), { call: "tendy.standing", input: { line: "Staking the tomatoes, two rows left" } })
+    const standingOf = async (tendy: TendyId) => (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)?.standing
+    const onBoard = await until(() => standingOf(worker), (seen) => seen?.kind === "set")
+    const inHome = await standingOf(lead)
+    await daemon.stop()
+    expect(set.kind).toBe("done")
+    expect([inHome, onBoard]).toEqual([
+      { kind: "set", line: "Walking the beds before the frost", at: new Date(FAKE_START).toISOString() },
+      { kind: "set", line: "Staking the tomatoes, two rows left", at: new Date(FAKE_START + 60_000).toISOString() },
+    ])
+  }, 60_000)
 })
 
 describe("the composed daemon, while its code changes", () => {
