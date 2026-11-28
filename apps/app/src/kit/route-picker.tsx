@@ -269,16 +269,16 @@ function GroupRows({ group, under, optionId, onPress }: { readonly group: Group;
             aria-selected={row === under}
             data-chosen={row.chosen ? "" : undefined}
             {...described(row)}
-            className={cx("flex cursor-pointer items-center gap-2 rounded-tab px-3 text-ink", row.facts.length === 0 ? "h-8" : "min-h-8 py-1", row === under ? "bg-selected" : "bg-transparent hover:bg-hover")}
+            className={cx("flex min-h-8 cursor-pointer items-center gap-2 rounded-tab px-3 py-1 text-ink", row === under ? "bg-selected" : "bg-transparent hover:bg-hover")}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPress(row)}
           >
             <MarkOf marked={row.mark} size={14} />
-            <span className="min-w-0 flex-1 truncate text-ui text-ink">
+            <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink">
               {row.label}
               {row.sub === null ? null : <span className="text-meta text-faint">{` · ${row.sub}`}</span>}
               {row.facts.length === 0 ? null : (
-                <span data-row-facts="" className="block truncate text-meta text-faint">
+                <span data-row-facts="" className="block text-meta text-faint">
                   {row.facts.join(" · ")}
                 </span>
               )}

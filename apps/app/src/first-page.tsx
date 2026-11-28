@@ -124,15 +124,15 @@ function PlaceStep({ shown, onChoose, onPress, onLetGo, onRetry, pressed }: {
 
 function ProgramRow({ line, onAdd, busy }: { readonly line: ProgramLine; readonly onAdd: (line: ProgramLine) => void; readonly busy: boolean }) {
   return (
-    <div data-program={line.key} className="flex h-11 items-center gap-[10px] border-b border-line px-3 last:border-b-0">
+    <div data-program={line.key} className="flex min-h-11 items-center gap-[10px] border-b border-line px-3 py-[6px] last:border-b-0">
       <span className="flex text-ink">
         <ProgramMark kind={line.adapter} size={14} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-ui text-ink">
+        <span className="whitespace-normal break-words text-ui text-ink">
           {line.name} <span className="text-muted">on {line.where}</span>
         </span>
-        <span className="truncate font-mono text-meta text-muted">{line.path}</span>
+        <span className="whitespace-normal break-words font-mono text-meta text-muted">{line.path}</span>
       </span>
       {line.added ? (
         <span className="inline-flex flex-none items-center gap-[4px] text-meta text-muted">
