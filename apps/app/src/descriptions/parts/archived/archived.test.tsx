@@ -287,3 +287,24 @@ describe("the archive's head", () => {
     expect([shown.textContent, shown.className.split(" ").includes("truncate"), shown.className.includes("[overflow-wrap:anywhere]"), head.className.split(" ").includes("h-[50px]")]).toEqual([title, false, true, false])
   })
 })
+
+describe("the archive in a narrow window", () => {
+  const classesOf = (element: Element | null): readonly string[] => (element === null ? [] : element.className.split(" "))
+
+  test("a row's words keep their room beside its glyph, the presses of a row not chosen leave the room when the list is narrow, and the chosen row's presses wrap under the words inside the row", async () => {
+    await page(archivedFixture(), {})
+    const [chosen, other] = [...document.querySelectorAll("[data-archive-row]")] as HTMLElement[]
+    const words = (one: HTMLElement) => one.querySelector("[data-archive-meta]")!.parentElement!
+    const presses = (one: HTMLElement) => one.querySelector("[data-archive-actions]")
+    expect([classesOf(chosen!).includes("flex-wrap"), classesOf(words(chosen!)).includes("min-w-0"), classesOf(words(chosen!)).includes("min-w-[min(10rem,100%)]")]).toEqual([true, false, true])
+    expect([classesOf(presses(chosen!)).includes("flex-wrap"), classesOf(presses(chosen!)).some((one) => one.endsWith(":hidden")), classesOf(presses(other!)).includes("@max-[560px]/archive:hidden")]).toEqual([true, false, true])
+    expect(classesOf(document.querySelector('[role="listbox"][aria-label="Archived"]'))).toContain("@container/archive")
+  })
+
+  test("the head never breaks its title inside a word: the title keeps the room of its longest word and what stands beside it wraps under", () => {
+    const { view } = drawnShipped('root = Stack("stack", [Archived("Archive")])', fixture())
+    const shown = view.container.querySelector("[data-page-title]")!
+    const head = view.container.querySelector("[data-page-header]")!
+    expect([classesOf(head).includes("flex-wrap"), classesOf(shown).includes("break-words"), classesOf(shown).includes("[overflow-wrap:anywhere]"), classesOf(shown.parentElement).includes("min-w-0"), classesOf(shown.nextElementSibling).includes("whitespace-nowrap")]).toEqual([true, true, false, false, true])
+  })
+})
