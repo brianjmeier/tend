@@ -307,6 +307,13 @@ describe("board.add, board.show, board.move and board.remove", () => {
     expect([board.tools.add.says.includes("source"), board.tools.add.says.includes("board.show"), board.tools.show.says.includes("<toolkit>.<name>"), board.tools.show.says.includes("no source"), board.tools.show.says.includes("board.add")]).toEqual([true, true, true, true, true])
   })
 
+  test("each says what a column, a row and a source may be, and the page tools which region takes a page", () => {
+    const placing = [board.tools.add, board.tools.show, board.tools.move].map((tool) => tool.says.includes("column and row count from 1"))
+    const sources = ["canvas shows garden.canvas", "drawn shows garden.drawing", "garden.drawing needs drawing=", "<toolkit>.<name>"].map((words) => board.tools.add.says.includes(words))
+    const paged = [board.tools.page, board.tools.scripted].map((tool) => tool.says.includes("garden.canvas"))
+    expect([placing, sources, paged]).toEqual([[true, true, true], [true, true, true, true], [true, true]])
+  })
+
   test("move proposes a region's new area, and remove proposes taking a region off", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
