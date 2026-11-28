@@ -96,6 +96,8 @@ const readAs =
     return why === null ? read : { kind: "refused", why: `${name} ${why}` }
   }
 
+export const writtenForWords = (_written: number, _has: number): string | null => null
+
 export const pluginManifestOf = readAs(PLUGIN_MANIFEST, manifest, manifestWords)
 
 export const pluginsLockOf = readAs(PLUGINS_LOCK, lock, lockWords)

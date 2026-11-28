@@ -580,24 +580,43 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
       [],
     ] as never)
   })
-  test("a toolkit written for a newer number of Tend's toolkit interface is refused by name, one written for this number serves, and the rest serve", async () => {
+  test("the entries a plugin placed are refused by name when its line in plugins.lock says it is written for a newer version of Tend's toolkit interface, and the rest serve", async () => {
     const newer = SDK_INTERFACE + 1
+    const line = (name: string, writtenFor: number, files: readonly string[]) => ({ name, version: "1.0.0", writtenFor, source: { kind: "folder", path: "/plugins/" + name }, toolkits: [], roles: [], files, sha256: "ab".repeat(32) })
     const { files, load } = await planted({
       ...SHIPPED_CODE,
-      "/mine/toolkits/kettle.ts": { default: { ...lit, id: ToolkitId.spelled("kettle"), name: "Kettle" }, writtenFor: newer },
-      "/mine/toolkits/lamp.ts": { default: lit, writtenFor: SDK_INTERFACE },
-      "/mine/toolkits/stove.ts": { default: { ...lit, id: ToolkitId.spelled("stove"), name: "Stove" }, writtenFor: "soon" },
+      "/mine/toolkits/kettle.ts": { default: { ...lit, id: ToolkitId.spelled("kettle"), name: "Kettle" } },
+      "/mine/roles/boiler.ts": { default: bare("boiler", ["shelf.peek"]) },
+      "/mine/toolkits/lamp.ts": { default: lit },
       "/mine/roles/peeker.ts": { default: bare("peeker", ["shelf.peek"]) },
     })
+    await files.writeAtomic("/mine/plugins.lock", new TextEncoder().encode(JSON.stringify({ plugins: [line("Kettles", newer, ["toolkits/kettle.ts", "roles/boiler.ts"]), line("Lamps", SDK_INTERFACE, ["toolkits/lamp.ts"])] })))
     const loaded = await loadRegistry(files, load, ["/code", "/mine"], [])
     if (loaded.kind === "refused") throw new Error(loaded.why)
+    const words = `is written for version ${newer} of Tend's toolkit interface, and this Tend has version ${SDK_INTERFACE}: update Tend to load it, or use a copy written for version ${SDK_INTERFACE}`
     expect([loaded.refused.map((one) => [one.name, one.why]), loaded.registry.toolkits().map((toolkit) => toolkit.name), loaded.registry.roles().map((role) => role.id)]).toEqual([
       [
-        ["toolkits/kettle.ts", `is written for version ${newer} of Tend's toolkit interface, and this Tend has version ${SDK_INTERFACE}: update Tend to load it, or use a copy written for version ${SDK_INTERFACE}`],
-        ["toolkits/stove.ts", `says it is written for "soon", which is no version of Tend's toolkit interface: write a whole number, as export const writtenFor = ${SDK_INTERFACE}`],
+        ["roles/boiler.ts", words],
+        ["toolkits/kettle.ts", words],
       ],
       ["Board", "Lamp", "Shelf"],
       ["peeker", GARDENER],
+    ] as never)
+  })
+
+  test("a malformed plugins.lock is said in words and refuses nothing else, and a folder with no plugins.lock loads as it did", async () => {
+    const modules = { ...SHIPPED_CODE, "/mine/toolkits/lamp.ts": { default: lit }, "/mine/roles/peeker.ts": { default: bare("peeker", ["shelf.peek"]) } }
+    const broken = await planted(modules)
+    await broken.files.writeAtomic("/mine/plugins.lock", new TextEncoder().encode("{}"))
+    const none = await planted(modules)
+    const read = async (files: typeof none.files, load: typeof none.load) => {
+      const loaded = await loadRegistry(files, load, ["/code", "/mine"], [])
+      if (loaded.kind === "refused") throw new Error(loaded.why)
+      return [loaded.refused.map((one) => [one.name, one.why]), loaded.registry.toolkits().map((toolkit) => toolkit.name)]
+    }
+    expect([await read(broken.files, broken.load), await read(none.files, none.load)]).toEqual([
+      [[["plugins.lock", 'plugins.lock is missing "plugins"']], ["Board", "Lamp", "Shelf"]],
+      [[], ["Board", "Lamp", "Shelf"]],
     ] as never)
   })
 })
