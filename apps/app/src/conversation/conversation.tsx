@@ -160,11 +160,8 @@ const shownRoute = (on: RunsOn | null, kind: string | null, stepped: Stepped | n
   return { ...on, kind, effort: stepped.effort }
 }
 
-export const NOT_ASKED = "this page cannot ask Tend for it"
-
 const routeShownOf = (hosting: Hosting, route: Route | null): RouteShown => {
   if (hosting.kind === "reading") return { kind: "reading" }
-  if (hosting.kind === "unasked") return { kind: "unread", why: NOT_ASKED }
   if (hosting.kind === "unread") return { kind: "unread", why: hosting.why }
   if (route === null) return { kind: "none" }
   return hosting.kind === "stale" ? { kind: "stale", route, why: hosting.why } : { kind: "chosen", route }
