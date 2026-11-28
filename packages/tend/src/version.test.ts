@@ -1,12 +1,20 @@
 import { describe, expect, test } from "bun:test"
 
-import { signatureProblems } from "../../kit/src/signature"
+import { signatureProblems, type Numbered } from "../../kit/src/signature"
 import * as sdk from "./index"
 import { SIGNED } from "./sdk.signature"
 
 const inRecordedOrder = (now: readonly string[]): readonly string[] => [...SIGNED.map(([name]) => name).filter((name) => now.includes(name)), ...now.filter((name) => !SIGNED.some(([signed]) => signed === name))]
 
-const problems = (now: readonly string[]) => signatureProblems([{ name: "The SDK", folder: "tend", signed: SIGNED, now: inRecordedOrder(now) }], sdk.SDK_INTERFACE)
+const SDK_NUMBERED: Numbered = {
+  number: "SDK_INTERFACE",
+  file: "packages/tend/src/version.ts",
+  item: "export",
+  grow: "A toolkit written for an older version of the SDK still imports what it imported: put it back, and add a new export last.",
+  record: () => "packages/tend/src/sdk.signature.ts",
+}
+
+const problems = (now: readonly string[]) => signatureProblems([{ name: "The SDK", folder: "tend", signed: SIGNED, now: inRecordedOrder(now) }], sdk.SDK_INTERFACE, SDK_NUMBERED)
 
 describe("the SDK's exports, held against the record beside its interface number", () => {
   test("what a toolkit can import from the SDK is what the record holds, and SDK_INTERFACE is the latest version recorded", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { signatureProblems, type Signed } from "./signature"
+import { KIT_NUMBERED, signatureProblems, type Signed } from "./signature"
 
 const recorded: Signed = [
   ["word", 1],
@@ -8,7 +8,7 @@ const recorded: Signed = [
   ["does", 1],
 ]
 
-const checked = (now: readonly string[], signed: Signed = recorded, version = 1) => signatureProblems([{ name: "Press", folder: "press", signed, now }], version)
+const checked = (now: readonly string[], signed: Signed = recorded, version = 1) => signatureProblems([{ name: "Press", folder: "press", signed, now }], version, KIT_NUMBERED)
 
 describe("a part's props, held against its signature record", () => {
   test("the same props in the same order pass", () => {
