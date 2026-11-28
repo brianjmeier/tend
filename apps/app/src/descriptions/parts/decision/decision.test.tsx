@@ -49,10 +49,10 @@ test("a Decision past the time its asker gave says how far past, worked out from
   expect(within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" })).getByText("Past its time by 12m, and still waiting.")).toBeTruthy()
 })
 
-test("a Decision kept from before asks said what they hold up says it was not said, and one never changed shows no change", () => {
+test("a Decision kept from before asks said what they hold up shows no holds-up line, and one never changed shows no change", () => {
   const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, holdsUp: null, version: 1, changes: [] })))
   const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))
-  expect([decision.getByText("Holds up: not said.") !== null, decision.queryByText(/^Changed /)]).toEqual([true, null])
+  expect([decision.queryByText(/^Holds up/), decision.queryByText(/^Changed /)]).toEqual([null, null])
 })
 
 test("Enter answers only once something is picked, and sends what was picked", () => {
