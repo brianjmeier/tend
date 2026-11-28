@@ -219,3 +219,21 @@
 - Options: (a) both: the pull request holds the round's plan, the board holds one line; (b) the Fixer's standing is set by code from its `pr.progress` step, so the agent says it once; (c) the Fixer is not told to set a standing.
 - Taken: (a) for now. (b) is the one that follows "no model where an if can decide"; it is a small change in the pull-request toolkit and I would take it after your test shows what a Fixer's line reads like.
 
+## Q42. Which parts a Tendy's own description may name (found by the review of the render layer's slice 5)
+- What it is about: new this night, on its branch. Health and the archive became descriptions built from two new parts. A Tendy writes its own garden's description from the same set of parts.
+- The case: a Tendy's description names the archive part. Its garden's board then shows every archived Tendy of every garden, with Restore, Delete forever and Clear all. The Tendy reads nothing new and every press is still yours, with its confirm; but a board an agent laid out now holds your destructive presses.
+- Options: (a) allow it, as every part is allowed today; (b) some parts belong to Tend's own screens only, and a garden's description that names one is refused in words: two lists and one check, which Settings as a description will need for installing a plugin or keeping a key; (c) allow them in a garden but drawn read-only.
+- Taken: (b), built in the slice's fix round.
+
+## Q43. How a form's press leaves a description (RENDER-05, Start a Tendy)
+- What it is about: Start a Tendy is a dialog with six fields and one Start press. As a description, its fields would keep their values in the renderer and the press would hand all of them over at once. Today a press in a description can only run one named act; nothing carries a form's fields out.
+- Options: (a) a new required way out for forms at every place a description is drawn (four places); (b) one more kind of act, "submit this form", through the one press route that exists, offered only where Tend's own screens allow it, with secret fields refused by the check; (c) one typed question to the host per form.
+- Taken: nothing built. Start a Tendy stays as it is and moves to the slice that owns dialogs (RENDER-08, after your rulings' "8 to 11 after main"). My lean for then is (b): one press route. The slice's builder and its reviewer both stopped at this question on their own.
+
+## Q44. How deep Settings goes as a description, and how its writes leave it (RENDER-05, planned, not built)
+- What it is about: Settings is the last screen of the render layer's slice 5: about 5,500 lines, seven tabs, some 35 different calls to the daemon. A plan was written this night (`/Users/brianmeier/dev/tend-worktrees/night-settings-desc-PLAN.md`); nothing is built.
+- How it works today: one React page holds the tabs and the state they share (the garden picked, Home's settings read once, the machines' links polled from opening). Its rows are declared by the daemon at run time, so a fixed description cannot list them.
+- How deep: (a) one part for the whole screen, as Health and the archive each are one part: one new part, nothing a person sees changes; (b) a part per tab under the kit's tabs: nine parts, a new rule for a part that only works inside another, and a change to tabs in every garden; (c) field by field: cannot be built, because the rows are not known until the daemon answers.
+- How a write leaves it: (a) the Settings screen alone is handed the daemon's call, and the part belongs to Tend's own screens only (Q42), so no garden can reach it; (b) one typed question per call through the one route parts already use: about 33 new ones that only pass through.
+- Taken for the plan: one part for the screen, and the call handed to that screen alone. Four small slices: page tests first, then the mechanical change, then the part, then the move. It starts after the small tickets land, because two of them change Settings.
+
