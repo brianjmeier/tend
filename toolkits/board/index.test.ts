@@ -4,6 +4,7 @@ import { defineRole, defineToolkit, doneAll, done, type Answer, type Hand, type 
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
 import { problemsIn } from "../../packages/kit/src/check"
+import { partsIn } from "../../packages/kit/src/presses"
 
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
@@ -463,6 +464,24 @@ describe("the board toolkit's components", () => {
   test("ships a template for Home, a lead and a garden, each a description the kit draws with no problems", () => {
     expect(Object.keys(board.templates)).toEqual(["home", "garden", "lead"])
     Object.values(board.templates).forEach((text) => expect(problemsIn(text)).toEqual([]))
+  })
+})
+
+const BEFORE_IT_CHANGED = 'root = Stack("stack", [head, details, asks, page, waiting, held, databases, regions])\nhead = Head([strips])\nstrips = Strips()\ndetails = Details("Details")\nasks = Asks("inside")\npage = Page("canvas")\nwaiting = Proposals("asks")\nheld = Holds("Held here")\ndatabases = Listed("databases")\nregions = Regions()'
+
+describe("a garden started before its role's template changed", () => {
+  test("opens on the template its role ships now, with its board beside the conversation and nothing for the person to do", async () => {
+    const shipped = { ...board, templates: { ...board.templates, garden: BEFORE_IT_CHANGED } }
+    const g = gardenDescribedBy({ toolkits: [shipped, databases, refusedListed], roles: [role("drawer", [])] }, KIT_DESCRIBER)
+    const tendy = tendyOf(g.wear("drawer").caller.who)
+    const textOf = (): string | null => {
+      const shown = g.described(tendy)
+      return shown.kind === "described" ? shown.text : null
+    }
+    const before = textOf()
+    g.swap({ kind: "toolkit", toolkit: board })
+    const after = textOf()
+    expect([before, after, partsIn(after ?? "").some((one) => one.part === "Conversation")]).toEqual([BEFORE_IT_CHANGED, board.templates.garden!, true])
   })
 })
 
