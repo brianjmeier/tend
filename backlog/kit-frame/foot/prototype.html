@@ -131,6 +131,21 @@
   .stander { position: absolute; display: flex; align-items: flex-end; gap: 8px; }
   .stander > .float { position: relative; }
 
+  /* A bis: the Tendy alone, its bubble */
+  .tbtn { position: absolute; display: flex; cursor: pointer; }
+  .tbtn .tendy { margin-top: 0; }
+  .tendy.works::before { transform: rotate(18deg); top: -26%; }
+  .tbtn .wdot { position: absolute; right: 0; top: 0; width: 11px; height: 11px; border-radius: 50%; background: var(--waits); box-shadow: 0 0 0 2px var(--paper); }
+  .tbtn.on .tendy { box-shadow: inset 0 0 0 1px var(--tendy-edge), 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .bubble { position: absolute; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; width: max-content; z-index: 2; }
+  .bubble::after { content: ""; position: absolute; left: var(--tail, 18px); bottom: -7px; width: 12px; height: 12px; background: var(--float); border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); transform: rotate(45deg); }
+  .bubble .brow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .bubble .sayfield { flex: 1; min-width: 0; background: var(--card); }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .pair.phones { grid-template-columns: repeat(2, minmax(0, 390px)); }
+  .pair h4 { font-size: 12px; font-weight: 600; color: var(--faint); margin: 0 0 6px; }
+  @media (max-width: 900px) { .pair, .pair.phones { grid-template-columns: minmax(0, 1fr); } }
+
   .wfoot { flex: none; border-top: 1px solid var(--line); background: var(--card); padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 6px; }
   .wfoot .line { display: flex; align-items: center; gap: 10px; }
   .wfoot .grow { flex: 1; }
@@ -265,6 +280,25 @@ const strip = (g, opt, o = {}) => {
 
 const tabs = (names) => `<div class="tabs">${names.map((n, i) => `<span class="tab ${i === 0 ? "on" : ""}">${n}</span>`).join("")}<span class="grow"></span>${press("split", "Split right", { cls: "ghost" })}</div>`;
 
+/* A bis: the Tendy alone in the corner, and the bubble it speaks */
+const lone = (g, o) => {
+  const size = o.narrow ? "lg" : "xl";
+  return `<span class="tbtn ${o.bubble ? "on" : ""}" style="left:${o.left}px;bottom:${o.bottom}px" title="${g.tendyName || g.name}: open its bubble">${tendy(`${size}${g.working ? " works" : ""}`)}${g.kid && g.kid.waits ? `<span class="wdot"></span>` : ""}</span>`;
+};
+const bubble = (g, v, o) => {
+  const px = o.narrow ? 40 : 50;
+  const keys = o.keys !== false;
+  const name = g.tendyName || g.name;
+  const where = o.full ? `left:${o.left}px;right:${o.left}px;width:auto` : `left:${o.left}px`;
+  const lines = [];
+  if (v === "A1" || !o.talkOpen) lines.push(`<div class="brow">${standing(g)}</div>`);
+  if (v === "A2" && !o.talkOpen) lines.push(`<div class="brow"><span class="sayfield">${G.say}<span>Say something to ${name}</span>${keys ? `<span class="key">S</span>` : ""}</span>${press("send", "Send", { cls: "sm" })}</div>`);
+  const open = v === "A2" && !o.talkOpen ? press("up", "Open the conversation", { cls: "sm ghost" }) : "";
+  lines.push(`<div class="brow">${actions(g, { sm: true, keys })}${open}</div>`);
+  return `<div class="float bubble" style="${where};bottom:${o.bottom + px + 16}px;--tail:${px / 2 - 6}px">${lines.join("")}</div>`;
+};
+const abis = (g, v, o) => `${o.bubble ? bubble(g, v, o) : ""}${lone(g, o)}`;
+
 /* what floats on a garden's canvas, per option */
 const overlay = (g, opt, o) => {
   const narrow = o.width < 700;
@@ -273,8 +307,11 @@ const overlay = (g, opt, o) => {
   if (opt === "A") {
     out += `<div class="stander" style="left:16px;bottom:14px">${tendy(narrow ? "lg" : "xl")}<div class="float pill presses">${actions(g, { sm: true })}</div></div>`;
   }
+  const bis = opt === "A1" || opt === "A2";
+  if (bis) out += abis(g, opt, { ...o, narrow, left: 16, bottom: 14 });
   if (o.talkOpen) {
     let head = "";
+    if (bis) head = opt === "A1" && o.bubble ? `<span class="grow"></span>${foldPress}` : `${standing(g)}<span class="grow"></span>${foldPress}`;
     if (opt === "today") head = `${tendy("sm")}${standing({ ...g, age: g.age + " · 1 Tendy" })}<span class="grow"></span>`;
     if (opt === "A") head = `${standing(g)}<span class="grow"></span>${foldPress}`;
     if (opt === "B") head = `${tendy("sm")}${standing(g)}<span class="grow"></span>${foldPress}`;
@@ -284,6 +321,7 @@ const overlay = (g, opt, o) => {
     out += `<div class="float talkf" style="right:14px;top:12px;bottom:${bottom}px;width:${talkW}px"><div class="talkhead">${head}</div>${turns(g)}${composer()}</div>`;
   } else {
     if (opt === "A") out += `<div class="float pill" style="right:14px;bottom:16px">${standing(g)}${openPress}</div>`;
+    if (opt === "A1") out += `<div class="float pill" style="right:14px;bottom:16px${o.bubble ? ";padding:4px" : ""}">${o.bubble ? "" : standing(g)}${openPress}</div>`;
     if (opt === "B") out += `<div class="float pill" style="right:14px;bottom:16px">${tendy("sm")}${standing(g)}${openPress}</div>`;
     if (opt === "C") out += `<div class="float row" style="right:14px;bottom:14px;width:${talkW}px">${tendy("sm")}${standing(g)}<span class="grow"></span>${actions(g, { sm: true })}${openPress}</div>`;
   }
@@ -313,8 +351,8 @@ const windowFoot = (g, folded) => {
 };
 
 const W = 1380, H = 780;
-const wideGarden = (opt, talkOpen) => `<div class="win" style="width:${W}px;height:${H}px">${side("redwood")}<div class="main"><div class="panes">${pane(REDWOOD, opt, { width: 1180, talkOpen, focus: false, tabs: ["Redwood", "Settings", "Home"] })}</div>${opt === "today" ? windowFoot(REDWOOD, !talkOpen) : ""}</div></div>`;
-const twoPanes = (opt) => `<div class="win" style="width:${W}px;height:${H}px">${side("redwood")}<div class="main"><div class="panes">${pane(REDWOOD, opt, { width: 590, talkOpen: false, focus: true, tabs: ["Redwood"] })}${pane(MEADOW, opt, { width: 590, talkOpen: true, tabs: ["Meadowsweet of the Long North Spring Beds"] })}</div>${opt === "today" ? windowFoot(REDWOOD, true) : ""}</div></div>`;
+const wideGarden = (opt, talkOpen, bub = false) => `<div class="win" style="width:${W}px;height:${H}px">${side("redwood")}<div class="main"><div class="panes">${pane(REDWOOD, opt, { width: 1180, talkOpen, focus: false, bubble: bub, tabs: ["Redwood", "Settings", "Home"] })}</div>${opt === "today" ? windowFoot(REDWOOD, !talkOpen) : ""}</div></div>`;
+const twoPanes = (opt, bub = false) => `<div class="win" style="width:${W}px;height:${H}px">${side("redwood")}<div class="main"><div class="panes">${pane(REDWOOD, opt, { width: 590, talkOpen: false, focus: true, bubble: bub, tabs: ["Redwood"] })}${pane(MEADOW, opt, { width: 590, talkOpen: true, tabs: ["Meadowsweet of the Long North Spring Beds"] })}</div>${opt === "today" ? windowFoot(REDWOOD, true) : ""}</div></div>`;
 
 /* phone */
 const phoneStrip = (g, opt) => {
@@ -323,12 +361,14 @@ const phoneStrip = (g, opt) => {
   return `<div class="strip">${press("back", "", { cls: "ghost icon", title: "Back" })}<span class="crumb">${G.home} Home ${G.right}</span><b>${g.name}</b><span class="grow"></span>${tend}${press("more", "", { cls: opt === "B" ? "icon" : "ghost icon", title: "More" })}</div>
   <div class="strip" style="padding-top:0"><span class="chip"><span class="dot"></span>${g.role}</span><span class="meta">on Home's machine</span>${press("folder", g.repo, { cls: "sm" })}${press("terminal", "", { cls: "ghost icon sm", title: "Open terminal" })}</div>${menu}`;
 };
-const phone = (opt) => {
+const phone = (opt, bub = false) => {
   const g = REDWOOD;
   let over = "", after = "";
   if (opt === "today") after = `<div class="pfoot"><div class="line">${tendy("lg")}<span class="sayfield">${G.say}<span>Say something to Redwood</span></span>${press("more", "Actions", { cls: "ghost" })}</div><span class="meta">${g.standing} · ${g.age} · 1 Tendy</span></div>`;
   if (opt === "A") over = `<div class="float pill" style="right:12px;bottom:80px">${standing(g)}${openPress}</div><div class="stander" style="left:12px;bottom:14px">${tendy("lg")}<div class="float pill presses">${actions(g, { sm: true, keys: false })}</div></div>`;
   if (opt === "B") over = `<div class="float pill" style="right:12px;bottom:16px">${tendy("sm")}${standing(g)}${openPress}</div>`;
+  if (opt === "A1") over = `<div class="float pill" style="right:12px;bottom:16px${bub ? ";padding:4px" : ""}">${bub ? "" : standing(g)}${openPress}</div>${abis(g, opt, { narrow: true, bubble: bub, keys: false, full: true, left: 12, bottom: 14 })}`;
+  if (opt === "A2") over = abis(g, opt, { narrow: true, bubble: bub, keys: false, full: true, left: 12, bottom: 14 });
   if (opt === "C") over = `<div class="pbar" title="Open the conversation">${tendy()}<div class="two"><span>${g.standing}</span><span class="meta">${g.age}</span></div><span class="grow"></span>${press("inbox", "Tend")}${actions(g, { words: "none", noTend: true })}</div>`;
   if (opt === "D") after = `<div class="thin tall">${tendy("sm")}<span class="standing">${g.standing} <span class="age">· ${g.age}</span></span><span class="grow"></span>${press("inbox", "Tend")}${actions(g, { words: "none", noTend: true })}</div>`;
   return `<div class="phone"><div class="ptop"><span>${G.split} Gardens</span><span>${G.search} Jump</span></div><div class="ppane">${phoneStrip(g, opt)}<div class="canvas dots">${workingHere(g, 12, 10)}${over}</div>${after}</div></div>`;
@@ -336,12 +376,14 @@ const phone = (opt) => {
 
 /* Home: a column of cards, no canvas */
 const gardenCard = (name, line) => `<div class="kid" style="width:270px"><div class="who">${tendy()}<div><b>${name}</b><small>Gardener</small></div></div><span class="meta">${line}</span></div>`;
-const homeWin = (opt) => {
+const homeWin = (opt, bub = false) => {
   const g = HOME;
   const homeStanding = standing(g);
   let over = "", after = "";
   if (opt === "A") over = `<div class="stander" style="left:16px;bottom:14px">${tendy("xl")}<div class="float pill presses">${actions(g, { sm: true })}</div></div><div class="float pill" style="right:16px;bottom:16px">${homeStanding}${openPress}</div>`;
   if (opt === "B") over = `<div class="float pill" style="right:16px;bottom:16px">${tendy("sm")}${homeStanding}${openPress}</div>`;
+  if (opt === "A1") over = `<div class="float pill" style="right:16px;bottom:16px${bub ? ";padding:4px" : ""}">${bub ? "" : homeStanding}${openPress}</div>${abis(g, opt, { bubble: bub, left: 16, bottom: 14 })}`;
+  if (opt === "A2") over = abis(g, opt, { bubble: bub, left: 16, bottom: 14 });
   if (opt === "C") over = `<div class="float row" style="right:16px;bottom:14px;width:470px">${tendy("sm")}${homeStanding}<span class="grow"></span>${actions(g, { sm: true })}${openPress}</div>`;
   if (opt === "D") after = thinFoot(g);
   if (opt === "today") after = windowFoot(g, true);
@@ -363,9 +405,37 @@ const views = (opt) => `<div class="views">
   <div class="duo"><div class="view"><h3>Phone</h3>${fit(phone(opt), 390, 800)}</div><div class="view"><h3>Home</h3>${fit(homeWin(opt), W, H)}</div></div>
 </div>`;
 
+const pairOf = (title, rest, open, w, h, cls = "") => `<div class="view"><h3>${title}</h3><div class="pair ${cls}"><div><h4>At rest</h4>${fit(rest, w, h)}</div><div><h4>The bubble open</h4>${fit(open, w, h)}</div></div></div>`;
+const bisViews = (v) => `<div class="views">
+  ${pairOf("Wide, conversation open", wideGarden(v, true), wideGarden(v, true, true), W, H)}
+  ${pairOf("Wide, conversation folded", wideGarden(v, false), wideGarden(v, false, true), W, H)}
+  ${pairOf("Two panes, the left one in focus", twoPanes(v), twoPanes(v, true), W, H)}
+  ${pairOf("Phone", phone(v), phone(v, true), 390, 800, "phones")}
+  ${pairOf("Home", homeWin(v), homeWin(v, true), W, H)}
+</div>`;
+const VARIANTS = [
+  { id: "A1", glyph: "sprout", name: "A bis 1 · The bubble holds the actions", note: "Solves the pill of presses crowding the corner while keeping the folded conversation one press away at the bottom-right; costs a press before Tend, Start a Tendy or Stop for anyone who uses the mouse, and while the bubble is open the pill leaves where the Tendy stands to the bubble." },
+  { id: "A2", glyph: "say", name: "A bis 2 · The bubble is how you talk to the Tendy", note: "Solves two things in one corner: the canvas keeps only the Tendy, and talking to it is the same press as acting on it; costs seeing at a glance where the Tendy stands, which shows only once the bubble opens, and a bubble about 440 px wide over the canvas while it is open." },
+];
+const bisStage = () => {
+  const box = document.createElement("div");
+  box.innerHTML = `<div class="switch" role="group" aria-label="A bis variants"></div><p class="option-note" style="min-height:0"></p><div class="bisviews"></div>`;
+  const vs = box.querySelector(".switch"), vn = box.querySelector(".option-note"), vv = box.querySelector(".bisviews");
+  VARIANTS.forEach((v, i) => {
+    const b = document.createElement("button");
+    b.innerHTML = `${G[v.glyph]}<span>${v.name}</span>`;
+    b.dataset.variant = v.id;
+    b.onclick = () => { vs.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); vn.textContent = v.note; vv.innerHTML = bisViews(v.id); scaleAll(); };
+    vs.appendChild(b);
+    if (i === 0) b.click();
+  });
+  return box;
+};
+
 const OPTIONS = [
   { id: "today", glyph: "window", name: "Today", note: "One band under the whole window that follows the pane in focus: the right pane's Tendy shows where it stands only while its conversation is open, and on a phone the band takes about 150 px of 800." },
   { id: "A", glyph: "sprout", name: "A · The Tendy stands on the board", note: "<b>No foot; each pane's Tendy stands in its canvas's bottom-left corner with its presses beside it, and the folded conversation is a pill at the bottom-right.</b> A split pane shows where both Tendies stand and the phone gets its full height back; the cost is a corner of every canvas, and in a 590 px pane the two pills nearly meet." },
+  { id: "Abis", glyph: "say", name: "A bis · Just the Tendy, its actions in a bubble", note: "<b>No foot and no pill of presses; only the Tendy's picture stands in the canvas's bottom-left corner, with a dot on it when something there waits on you, and pressing it opens a speech bubble out of it.</b> T, C and S still act without opening the bubble. Two ways to fill the bubble:" },
   { id: "B", glyph: "strip", name: "B · The presses join the strip", note: "<b>No foot; Tend, Start a Tendy and Stop sit in the head strip before the repository, and the folded conversation is the same pill as in A.</b> Nothing covers the canvas; the cost is that in a split pane and on a phone Start a Tendy and Stop are one press further, inside ⋯." },
   { id: "C", glyph: "say", name: "C · The conversation carries them", note: "<b>No foot; the floating conversation's first row holds the Tendy, where it stands and its presses, and folded it shrinks to that one row.</b> One thing per pane, open or folded, and one bar on a phone; the cost is a row about 560 px wide over the canvas's bottom edge, and on a phone Start a Tendy and Stop show only their glyph." },
   { id: "D", glyph: "thinbar", name: "D · A thin foot in each pane", note: "<b>The foot stays as one 32 px row inside each pane; pressing the standing, or S, opens the conversation.</b> Closest to today, and a split pane shows both standings while the phone's foot drops from about 150 px to 48; the cost is still a band across every pane, and on a phone Start a Tendy and Stop show only their glyph." },
@@ -412,7 +482,7 @@ OPTIONS.forEach((o, i) => {
   const b = document.createElement("button");
   b.innerHTML = `${G[o.glyph]}<span>${o.name}</span>`;
   b.dataset.option = o.id;
-  b.onclick = () => { sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); note.innerHTML = o.note; stage.innerHTML = views(o.id); scaleAll(); };
+  b.onclick = () => { sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); note.innerHTML = o.note; if (o.id === "Abis") { stage.replaceChildren(bisStage()); } else { stage.innerHTML = views(o.id); } scaleAll(); };
   sw.appendChild(b);
   if (i === 0) b.click();
 });
@@ -420,7 +490,7 @@ sections.appendChild(s1);
 
 const s2 = document.createElement("section");
 s2.className = "q"; s2.id = "tend";
-s2.innerHTML = `<h2>Tend goes to what waits on you anywhere, not only in this garden</h2><p class="why">Does it stay with the garden's presses, or sit under Jump in the sidebar?</p><div class="duo" style="gap:28px">${QUESTION.pictures.map(p => `<div class="view" style="flex:1;min-width:280px;width:auto"><h3>${p.title}</h3><p class="option-note" style="min-height:0;margin:0 0 10px">${p.note}</p>${fit(p.html, 620, 300)}</div>`).join("")}</div>`;
+s2.innerHTML = `<h2>Tend goes to what waits on you anywhere, not only in this garden</h2><p class="why">Does it stay with the garden's presses, or sit under Jump in the sidebar?</p><p class="why"><b>Ruled 28 Nov: Tend stays with the garden's presses.</b></p><div class="duo" style="gap:28px">${QUESTION.pictures.map(p => `<div class="view" style="flex:1;min-width:280px;width:auto"><h3>${p.title}</h3><p class="option-note" style="min-height:0;margin:0 0 10px">${p.note}</p>${fit(p.html, 620, 300)}</div>`).join("")}</div>`;
 sections.appendChild(s2);
 scaleAll();
 </script>
