@@ -148,6 +148,22 @@ test("a new question from the Tendy in view raises nothing", async () => {
   expect(world.notes).toEqual([])
 })
 
+test("a standing notice leaves once its Tendy's garden opens in a pane, where its card says it, and does not come back when that garden closes", async () => {
+  const world = worldOf()
+  const view = render(shown(world, { asks: [], connected: true, inView: [] }))
+  const frame = async (inView: readonly TendyId[]) => {
+    await act(async () => {
+      view.rerender(shown(world, { asks: [ask("ask-1", FIXER)], connected: true, inView }))
+    })
+  }
+  await frame([])
+  expect(notices()).toHaveLength(1)
+  await frame([FIXER])
+  expect(notices()).toHaveLength(0)
+  await frame([])
+  expect(notices()).toHaveLength(0)
+})
+
 test("the first data and the first data after the daemon was lost and is back raise nothing", async () => {
   const world = worldOf()
   const { frame } = mount(world, [ask("ask-1", FIXER)])
