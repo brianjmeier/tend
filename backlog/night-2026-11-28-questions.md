@@ -478,3 +478,7 @@ The plan is `/Users/brianmeier/dev/tend-worktrees/night-framebody-PLAN.md`. Each
   - **Ruled 28 Nov:** in his words: "Abis Let's make A show just the Tendy sprite with actions like a bubble, like me talking to Tendy. Try that."
 - Where Tend lives.
   - **Ruled 28 Nov:** "With the garden's presses".
+- A bis, drawn two ways: which one?
+  - **Ruled 28 Nov:** in his words: "let's explore a bit 2 further, and combine the bubble to make it the full composer. It is "talking to tend" after all. I also want more resizing on the chat, not only collapse and expand."
+- Should the resting Tendy show its standing?
+  - Not answered ("-"). Drawn as only the Tendy.
