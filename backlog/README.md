@@ -54,6 +54,7 @@ Safety and Databases gaps. What the old app had and the new lacks: [safety-datab
 | [SAFE-04 — The list of refused calls is empty after a daemon restart, and once missed a refusal](safety-databases/issues/04-refused-calls-survive-a-restart.md) | bug | needs-triage |
 | [SAFE-05 — Keep on a held database stops its idle take-back](safety-databases/issues/05-keep-on-a-held-database.md) | task | ready-for-agent |
 | [SAFE-06 — The Databases region says how many it holds; disk and memory need new reads](safety-databases/issues/06-databases-figures.md) | task | needs-triage |
+| [SAFE-07 — The Databases recipe is set in fields, not a box of JSON](safety-databases/issues/07-the-databases-recipe-as-fields.md) | task | needs-triage |
 
 Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins/plan.md](toolkit-plugins/plan.md).
 
@@ -78,6 +79,7 @@ What is left of the frame.
 | [FRAME-13 — A kanban by workflow steps, as a kit part beside the kanban by state](kit-frame/issues/13-a-kanban-by-workflow-steps.md) | task | needs-triage |
 | [FRAME-14 — A Fixer's garden has no Open terminal press](kit-frame/issues/14-a-fixers-garden-has-no-open-terminal-press.md) | task | needs-triage |
 | [FRAME-15 — A narrow pane's presses wrap onto a row above its tabs](kit-frame/issues/15-a-narrow-panes-presses-wrap-above-its-tabs.md) | task | needs-triage |
+| [FRAME-16 — The foot on a phone takes three rows](kit-frame/issues/16-the-phones-foot-is-three-rows-tall.md) | task | needs-triage |
 
 What follows the install.
 
@@ -90,6 +92,7 @@ What follows the install.
 | [AFTER-05 — Remove the worktrees and branches this push left behind](after-first-install/issues/05-worktrees-and-parked-branches.md) | task | ready-for-agent |
 | [AFTER-06 — A setting kept in an older shape is read in one declared place](after-first-install/issues/06-a-setting-kept-in-an-older-shape.md) | task | needs-triage |
 | [AFTER-07 — A setting written to a Home on another machine reads back at once on this one](after-first-install/issues/07-a-setting-written-across-machines-reads-back-at-once.md) | bug | ready-for-agent |
+| [AFTER-08 — First run asks about programs again in every new window until one is added](after-first-install/issues/08-first-run-asks-again-in-a-new-window.md) | task | needs-triage |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
