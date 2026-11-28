@@ -162,20 +162,25 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
     return !unseen && (ellipsis || clamp || clipped) ? [`${where}: ${saidBy(element)} is cut short`] : []
   })
 
+const settled = async (left: number, done: () => boolean): Promise<boolean> => {
+  if (done()) return true
+  if (left === 0) return false
+  await nextTask()
+  return settled(left - 1, done)
+}
+
 const tipWhole = async (): Promise<string | null> => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: fixed; right: 0; bottom: 0"
   document.body.append(holder)
   drawnInto(holder, createElement(Surface, { text: `root = Stack("row", [Press("Run it", "play", @Do("${LONG}"))])`, ports: portsIn(IN_THE_WINDOW, () => {}) }))
   holder.querySelector("button")?.focus()
-  const shown = async (left: number): Promise<HTMLElement | null> => {
-    await nextTask()
+  const tipOf = (): HTMLElement | null => {
     const tip = document.querySelector<HTMLElement>('[role="tooltip"]')
-    if (tip !== null && tip.getBoundingClientRect().width > 0) return tip
-    return left === 0 ? null : shown(left - 1)
+    return tip !== null && tip.getBoundingClientRect().width > 0 ? tip : null
   }
-  const tip = await shown(ROUNDS)
-  if (tip === null) return "focusing a press with a long sentence showed no tooltip"
+  if (!(await settled(ROUNDS, () => tipOf() !== null))) return "focusing a press with a long sentence showed no tooltip"
+  const tip = tipOf()!
   await nextTask()
   const rect = tip.getBoundingClientRect()
   const onScreen = rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
@@ -251,13 +256,6 @@ const talking = (key: string, above: Crowd) => {
     { value: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null } },
     createElement(ReachContext.Provider, { value: WINDOW_REACH }, createElement(TimersContext.Provider, { value: timers }, createElement(ScrollContext.Provider, { value: browserScroll }, createElement(VisibilityContext.Provider, { value: browserVisibility }, talk)))),
   )
-}
-
-const settled = async (left: number, done: () => boolean): Promise<boolean> => {
-  if (done()) return true
-  if (left === 0) return false
-  await nextTask()
-  return settled(left - 1, done)
 }
 
 const talksWhole = async (): Promise<readonly string[]> => {
