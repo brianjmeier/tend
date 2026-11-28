@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react"
+import { createContext, useContext, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react"
 
 import { SayId, type TendyId } from "../../../../../packages/protocol/src/index"
 import { FIELD } from "../../kit/field"
@@ -22,7 +22,7 @@ const Kept = createContext<Sayings | null>(null)
 
 export function SayingsKept({ children }: { readonly children: ReactNode }) {
   const [held, setHeld] = useState<ReadonlyMap<TendyId, Saying>>(new Map())
-  const sayings = useMemo<Sayings>(() => ({ of: (tendy) => held.get(tendy) ?? SHUT, set: (tendy, saying) => setHeld((was) => new Map([...was, [tendy, saying]])) }), [held])
+  const sayings: Sayings = { of: (tendy) => held.get(tendy) ?? SHUT, set: (tendy, saying) => setHeld((was) => new Map([...was, [tendy, saying]])) }
   return <Kept.Provider value={sayings}>{children}</Kept.Provider>
 }
 
@@ -78,7 +78,7 @@ export function SayTo({ tendy, name, waitsSaid }: { readonly tendy: TendyId; rea
           aria-busy={saying.sending || undefined}
           readOnly={saying.sending}
           placeholder={`Say something to ${name}`}
-          className={cx(FIELD, "flex-1 basis-40 touch:min-h-11")}
+          className={cx(FIELD, "flex-1 basis-40")}
           value={saying.words}
           onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, id: minted(), refused: null })}
           onKeyDown={onKeyDown}
