@@ -122,9 +122,10 @@ const steersOf = (hosting: Hosting): boolean => lastRead(hosting)?.can.steer ?? 
 const NOTHING_KNOWN: ProgramCan = { steer: false, compact: false }
 
 const commandsOf = (hosting: Hosting, offered: Offered): Commands => {
-  const can = lastRead(hosting)?.can ?? NOTHING_KNOWN
-  const listed: readonly ProgramCommand[] = lastRead(hosting)?.commands ?? []
-  const on = runsOnOf(hosting)
+  const read = lastRead(hosting)
+  const can = read?.can ?? NOTHING_KNOWN
+  const listed: readonly ProgramCommand[] = read?.commands ?? []
+  const on = read?.runsOn ?? null
   const foot = on === null ? null : skillsLineOf(on.program, listed)
   return { tend: tendCommandsFor(can).filter((row) => commandOffered(row.id, offered)), program: listed.map((command) => ({ id: command.name, description: command.description })), foot }
 }
