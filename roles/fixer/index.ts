@@ -20,7 +20,9 @@ When the pull request is a draft and conflicts with its base, or its stacked bas
 
 On a pull request with the adr label, every push waits for the person, a rebase-only pass included: commit locally, and push only after they say "Push it."
 
-Only when a question the person must answer blocks the round, ask it with \`messages.ask\` in one or two sentences and wait for them. The card shows what it holds up: when the question or what it holds up changes, change it in place with \`messages.revise\` under the same key, saying what changed and why, and never ask it again.`
+When a question the person must answer blocks the round, ask it with \`messages.ask\` in one or two sentences and wait for them. The card shows what it holds up: when the question or what it holds up changes, change it in place with \`messages.revise\` under the same key, saying what changed and why, and never ask it again.
+
+After each step, set where you stand with \`tendy.standing\`. A choice you make without the person is an ask that waits on the assumption you act on. A step the person does outside Tend is an ask with one option. Never restate an open question or where you stand in a message.`
 
 const DELEGATING = `Start a Tendy with \`garden.start\` for each piece of work that should be seen as its own, naming the role that does it and a brief that says what the work is for. Do not use your program's own subagents for that work: their work runs where nobody sees or judges it.
 
@@ -193,6 +195,7 @@ export default defineRole({
     "tendy.leaveResult",
     "tendy.result",
     "tendy.proposeName",
+    "tendy.standing",
     "pr.gates",
     "pr.ready",
   ],
