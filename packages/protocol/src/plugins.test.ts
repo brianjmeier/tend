@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { pluginsLockOf, pluginManifestOf, writtenForWords } from "./plugins"
+import { decodeWith } from "./decode"
+import { pluginSheet, pluginsLockOf, pluginManifestOf, writtenForWords } from "./plugins"
 
 const MANIFEST = { name: "Reviewers", version: "1.2.0", writtenFor: 1, toolkits: ["reviewers"], roles: ["pull-reviewer"] }
 
@@ -81,5 +82,13 @@ describe("your folder's plugins.lock", () => {
 describe("the version of Tend's toolkit interface a plugin is written for", () => {
   test("one written for this version or an older one is fine, and one written for a newer version is refused in words", () => {
     expect([writtenForWords(1, 1), writtenForWords(1, 2), writtenForWords(3, 2)]).toEqual([null, null, "is written for version 3 of Tend's toolkit interface, and this Tend has version 2: update Tend to load it, or use a copy written for version 2"])
+  })
+})
+
+describe("a plugin's sheet", () => {
+  test("carries the press of its own kind, and a sheet carrying another kind's press is refused", () => {
+    const remove = { kind: "remove", name: "Lamps", version: "0.1.0", files: ["toolkits/lamp.ts"], carried: [], changed: false }
+    const sheets = [{ ...remove, press: { kind: "remove", name: "Lamps", sha256: HASH } }, { ...remove, press: { kind: "install", source: FROM_FOLDER.source, sha256: HASH } }]
+    expect(sheets.map((sheet) => decodeWith(pluginSheet, sheet).kind)).toEqual(["decoded", "refused"])
   })
 })
