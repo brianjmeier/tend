@@ -3081,6 +3081,23 @@ describe("a garden opens on its board with the talk beside it", () => {
     expect([main().querySelectorAll('[data-ask="ask-moss"]').length, talkColumn()!.querySelector("[data-conversation-asks]")]).toEqual([1, null])
   })
 
+  test("at a wide width what waits on the person comes first in the board column, and the conversation column starts beside it rather than under it", async () => {
+    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const { scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(talkColumn()?.querySelector('[aria-label="Message"]')).not.toBeNull())
+    const asks = main().querySelectorAll("[data-asks]")
+    expect([asks.length, boardColumn()!.querySelector("section") === asks[0], boardColumn()!.contains(main().querySelector('[data-ask="ask-moss"]'))]).toEqual([1, true, true])
+  })
+
+  test("at a narrow width what waits on the person still sits on top of the board", async () => {
+    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
+    await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
+    const asks = main().querySelector("[data-asks]")!
+    expect([talkColumn(), asks.compareDocumentPosition(main().querySelector('[data-region-part="plan"]')!) & Node.DOCUMENT_POSITION_FOLLOWING]).toEqual([null, Node.DOCUMENT_POSITION_FOLLOWING])
+  })
+
   test("at a narrow width a garden's body holds no conversation, and the foot's talk field opens the panel as before", async () => {
     const { client } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: said })
     await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
