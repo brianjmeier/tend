@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { decodeWith, PROCEDURES, RoleId, TendyId, type Addressing, type Answer, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { decodeWith, machineFaultWords, PROCEDURES, RoleId, TendyId, type Addressing, type Answer, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type Served } from "../link/index"
+import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type ListedAt, type Served } from "../link/index"
 import { handOf, reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
 import { appliedOn } from "./applied"
 import { farServed } from "./far"
 import { openWriter } from "../state/index"
-import { forPeers, route, type Host } from "./route"
+import { forPeers, route, type Host, type RouteOptions } from "./route"
 import { openWaits } from "./waiting"
 
 const devbox = "devbox" as MachineId
@@ -75,6 +75,8 @@ const bench = async (options: { readonly reachable: boolean }) => {
   const away: HeardAway[] = []
   const here: HeardHere[] = []
   const sentUnder: string[] = []
+  const caught: { machine: MachineId; listed: ListedAt }[] = []
+  let catching = async (): Promise<boolean> => true
   const served: Served = {
     call: async (id, by, name, input) => {
       sentUnder.push(id)
@@ -82,7 +84,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       return { kind: "answered", value: (AWAY_ANSWERS[name] ?? null) as Json }
     },
     frames: async function* () {},
-    listedAt: () => LISTS_NOTHING,
+    listedAt: () => ({ instance: "devbox-daemon", revision: away.length }),
   }
   void serveLink(pipe.serve(devbox), home, credential, served, { clock }, report, life.signal)
   const near = link(devbox, pipe, credential, { clock }, report, life.signal)
@@ -93,7 +95,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     })
   const answering = (name: ProcedureName): unknown => HERE_ANSWERS[name] ?? done("here", name)
   const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "tendies.dropDeletion"]
-  const handlers = route([...names.map((name) => handler(name, () => answering(name), "app")), handler("tendies.end", () => answering("tendies.end"), "runtime"), handler("tools.run", () => answering("tools.run"), "runtime")], {
+  const routing: RouteOptions & { readonly caughtUp: (machine: MachineId, listed: ListedAt) => Promise<boolean> } = {
     machine: home,
     host: (tendy) => {
       const at = HOSTS[tendy]
@@ -107,10 +109,18 @@ const bench = async (options: { readonly reachable: boolean }) => {
     clock,
     ids: seqIds(),
     waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null,
-  })
+    caughtUp: (machine: MachineId, listed: ListedAt) => {
+      caught.push({ machine, listed })
+      return catching()
+    },
+  }
+  const handlers = route([...names.map((name) => handler(name, () => answering(name), "app")), handler("tendies.end", () => answering("tendies.end"), "runtime"), handler("tools.run", () => answering("tools.run"), "runtime")], routing)
+  const catchUp = (next: () => Promise<boolean>): void => {
+    catching = next
+  }
   const run = (name: ProcedureName, input: unknown, as: Caller = APP) => handlers.find((one) => one.name === name && one.opens === (as.kind === "runtime" ? "runtime" : "app"))!.run(input, as, new AbortController().signal)
   await connected(near)
-  return { here, away, run, life, handlers, sentUnder }
+  return { here, away, run, life, handlers, sentUnder, caught, catchUp }
 }
 
 const connected = async (reached: Link): Promise<void> => {
@@ -184,6 +194,36 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
     expect(said).toEqual({ kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: words("tendies.say") } } } as never)
     expect(state).toEqual({ kind: "refused", error: "unknown", why: words("tendies.state") } as never)
     expect([b.here, b.away]).toEqual([[], []])
+  })
+})
+
+describe("a write that crosses to another machine answers once this machine has read that machine's listing past it", () => {
+  test("a setting written for a Tendy on devbox answers only once this machine's listing of devbox has reached what devbox listed after the write, and a read waits for nothing", async () => {
+    const { run, life, caught, catchUp } = await bench({ reachable: true })
+    let letGo = (_caught: boolean): void => {}
+    catchUp(() => new Promise<boolean>((resolve) => { letGo = resolve }))
+    let answered = false
+    const writing = run("settings.write", { tendy: FAR, id: "hours.zone", path: [], value: "utc" }).then((answer) => {
+      answered = true
+      return answer
+    })
+    for (let tick = 0; tick < 30 && caught.length === 0; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
+    const beforeLetGo = answered
+    letGo(true)
+    const written = await writing
+    const read = await run("tendies.state", { tendy: FAR })
+    life.abort()
+    expect([beforeLetGo, written, caught]).toEqual([false, AWAY_ANSWERS["settings.write"]!, [{ machine: devbox, listed: { instance: "devbox-daemon", revision: 1 } }]])
+    expect([read, caught.length]).toEqual([AWAY_ANSWERS["tendies.state"]!, 1])
+  })
+
+  test("when devbox's listing never reaches the write, the write ends with the words for a machine out of reach", async () => {
+    const { run, life, catchUp } = await bench({ reachable: true })
+    catchUp(async () => false)
+    const written = await run("settings.write", { tendy: FAR, id: "hours.zone", path: [], value: "utc" })
+    life.abort()
+    const words = machineFaultWords({ id: devbox, procedure: "settings.write", reason: { kind: "unreachable" }, waited: 0 })
+    expect(written).toEqual({ kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "machine", fault: { id: devbox, procedure: "settings.write", reason: { kind: "unreachable" }, waited: 0 } }, why: words } } })
   })
 })
 
