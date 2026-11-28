@@ -60,3 +60,9 @@ test("a card whose question changed starts its picks over and keeps the words be
   view.rerender(<AskCard ask={{ ...several, version: 4 }} onAct={() => {}} opens={false} />)
   expect([view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed"), (view.getByRole("textbox") as HTMLInputElement).value]).toEqual(["false", "per endpoint, but only for writes"])
 })
+
+test("an ask's title of one long unbroken run may break anywhere, so it wraps inside its card", () => {
+  const title = "cap-per-endpoint-or-per-plan-for-the-rate-limiter-and-the-plans-page-and-the-refunds-queue"
+  const view = render(<AskCard ask={{ ...CARD, title }} onAct={() => {}} opens={false} />)
+  expect(view.getByText(title).className.split(" ")).toContain("[overflow-wrap:anywhere]")
+})

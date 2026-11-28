@@ -273,6 +273,12 @@ describe("the conversation region", () => {
     expect(surface.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)]")
   })
 
+  test("the column holding the asks and the composer is bounded by the room it is given, so a long unbroken draft cannot push the ask, the field or Send past its edge", async () => {
+    talking({}, REED, fixture(), ROWS)
+    await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+    expect(document.querySelector("[data-composer-column]")!.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)]")
+  })
+
   test("draws the newest page's person, tool, mail, agent and note rows in order, above the composer", async () => {
     const { client } = talking({}, REED, fixture(), ROWS)
     const log = await body().findByRole("log", { name: "Transcript with Thistle" })
