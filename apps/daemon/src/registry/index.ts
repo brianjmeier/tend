@@ -190,7 +190,7 @@ const lockedIn = async (files: Files, layout: Layout & { readonly yours: boolean
   const path = `${layout.code}/${PLUGINS_LOCK}`
   if (!layout.yours || (await files.kind(path)).kind !== "file") return { newer: new Map(), refused: [] }
   const read = pluginsLockOf(new TextDecoder().decode(await files.read(path)))
-  if (read.kind === "refused") return { newer: new Map(), refused: [{ entry: { code: layout.code, path, yours: true }, why: read.why, id: null, needs: null }] }
+  if (read.kind === "refused") return { newer: new Map(), refused: [{ entry: { code: layout.code, path, yours: true }, why: read.why.slice(PLUGINS_LOCK.length).replace(/^[ .]/, ""), id: null, needs: null }] }
   const newer = read.value.plugins.flatMap((line) => {
     const why = writtenForWords(line.writtenFor, SDK_INTERFACE)
     return why === null ? [] : line.files.map((file) => [`${layout.code}/${file}`, why] as const)
