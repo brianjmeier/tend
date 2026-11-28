@@ -184,6 +184,7 @@ export function TranscriptView({
   const [detailed, setDetailed] = useState<Detailed | null>(null)
   const pin = paging.pin
   const sent = useRef<readonly string[]>(sentKeys(mine))
+  const placed = useRef<number | null>(null)
   const latest = (): void => {
     anchor.current = null
     setReveal(NOTHING_REVEALED)
@@ -196,14 +197,22 @@ export function TranscriptView({
     const fresh = keys.some((key) => !sent.current.includes(key))
     sent.current = keys
     if (fresh && !following) return latest()
-    if (following) scroll.bottom(log)
+    const moved = placed.current !== null && placed.current !== scroll.position(log)
+    if (moved) anchor.current = scroll.anchor(log)
+    const follows = moved ? scroll.near(log, STICKS_WITHIN_PX) : following
+    if (follows) scroll.bottom(log)
     else if (anchor.current !== null && !scroll.hold(log, anchor.current)) anchor.current = scroll.anchor(log)
+    placed.current = scroll.position(log)
+    if (follows !== following) setFollowing(follows)
     pin(scroll.seen(log))
   }, [scroll, pin, following, reveal, transcript, open, interrupted, mine])
   useEffect(() => {
     const log = scroller.current
     if (log === null || !following) return
-    return scroll.resized(log, () => scroll.bottom(log))
+    return scroll.resized(log, () => {
+      scroll.bottom(log)
+      placed.current = scroll.position(log)
+    })
   }, [scroll, following])
   useFollowedWhenShown(following, () => {
     const log = scroller.current
@@ -232,6 +241,7 @@ export function TranscriptView({
       tabIndex={-1}
       onScroll={(event) => {
         const log = event.currentTarget
+        placed.current = scroll.position(log)
         anchor.current = scroll.anchor(log)
         setFollowing(scroll.near(log, STICKS_WITHIN_PX))
         pin(scroll.seen(log))
