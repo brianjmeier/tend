@@ -462,6 +462,20 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return typeof cleaned === "string" ? { kind: "refreshed" } : cleaned
   }
 
+  const placedAt = async (clone: string, at: string, tip: string): Promise<{ readonly kind: "placed" } | RepoFault> => {
+    await emptied(at)
+    const pruned = await done({ kind: "clone", clone }, ["worktree", "prune"])
+    if (typeof pruned !== "string") return pruned
+    const added = await done({ kind: "clone", clone }, ["worktree", "add", "--quiet", "--detach", "--", at, tip])
+    if (typeof added !== "string") return added
+    const gitdir = await madeAt(clone, at)
+    if (gitdir === null) return refusedBy(`git made no checkout of ${clone} at ${at}`)
+    const now = await readRecord(clone)
+    if (now === null || "kind" in now) return now ?? { kind: "missing", path: clone }
+    await save(clone, { ...now, readings: [...now.readings, { at, gitdir }] })
+    return { kind: "placed" }
+  }
+
   const read = (dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | { readonly kind: "emptied"; readonly fault: RepoFault } | RepoFault> =>
     serially(async () => {
       signal?.throwIfAborted()
@@ -477,16 +491,9 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (held !== null && "kind" in held) return held
       if (held !== null && held.clone === clone && (await present(held.reading))) return refreshed(clone, held.reading, tip)
       const gone = held === null ? null : await left(held.clone, at)
-      if (gone !== null) return gone
-      await emptied(at)
-      const added = await done({ kind: "clone", clone }, ["worktree", "add", "--quiet", "--detach", "--", at, tip])
-      if (typeof added !== "string") return added
-      const gitdir = await madeAt(clone, at)
-      if (gitdir === null) return refusedBy(`git made no checkout of ${clone} at ${at}`)
-      const now = await readRecord(clone)
-      if (now === null || "kind" in now) return now ?? { kind: "missing", path: clone }
-      await save(clone, { ...now, readings: [...now.readings, { at, gitdir }] })
-      return { kind: "placed" }
+      if (gone !== null) return { kind: "emptied", fault: gone }
+      const placed = await placedAt(clone, at, tip)
+      return placed.kind === "placed" ? placed : { kind: "emptied", fault: placed }
     })
 
   const readings = async (dir: RepoDir): Promise<{ readonly kind: "readings"; readonly readings: readonly string[] } | RepoFault> => {

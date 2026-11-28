@@ -20,6 +20,7 @@ export type Reading =
   | { readonly kind: "refreshed"; readonly at: string }
   | { readonly kind: "folder"; readonly at: string; readonly cleared: boolean }
   | { readonly kind: "kept"; readonly at: string; readonly why: string }
+  | { readonly kind: "emptied"; readonly at: string; readonly why: string }
 
 export type Worktrees = {
   checkout(owner: TendyId, spec: CheckoutSpec, signal: AbortSignal | null): Promise<CheckedOut>
@@ -168,7 +169,8 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     const read = await repo.read(ensured.dir, at, signal)
     if (read.kind === "placed") return { kind: "placed", at, remote }
     if (read.kind === "refreshed") return { kind: "refreshed", at }
-    return folder(at, { kind: "kept", at, why: faultWords(read.kind === "emptied" ? read.fault : read) })
+    if (read.kind === "emptied") return folder(at, { kind: "emptied", at, why: faultWords(read.fault) })
+    return folder(at, { kind: "kept", at, why: faultWords(read) })
   }
 
   const givenUp = (at: string, signal: AbortSignal): Promise<Reading> => {
