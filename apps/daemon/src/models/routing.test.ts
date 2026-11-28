@@ -330,6 +330,40 @@ describe("the lines a refusal or a wake follows from a card", () => {
     ])
   })
 
+  test("a Tendy on a card no arrow reaches, while every reached card is listed for another machine, stays on every event unless its own card is refused, and then holds until it frees", () => {
+    const model = (name: string) => ({ kind: "model", model: ModelId.spelled(name) }) as const
+    const serving = (name: string, serves: readonly string[]) => ({ ...card(name), serves: serves.map(model) })
+    const elsewhere = walkOfPair(
+      {
+        accounts: { kind: "accounts", name: LadderName.spelled("drawn"), applies: { kind: "everything" }, start: id("s"), cards: [serving("s", ["big", "small"]), serving("b", ["big", "small"]), serving("c", ["small"])], lines: [{ from: id("s"), on: "any-refusal", to: id("b") }] },
+        models: { kind: "models", name: LadderName.spelled("drawn"), applies: { kind: "everything" }, start: id("big"), cards: ["big", "small"].map((name) => ({ id: id(name), target: model(name), effort: null, at: { x: 0, y: 0 } })), lines: [] },
+      },
+      ANYTHING,
+      (account) => sameAccount(account, accountOf(onCard("c"))),
+    )
+    const onC = route(CLAUDE, home("c"), "small")
+    const wanting = (name: string, locked: boolean) => ({ map: LadderName.spelled("drawn"), target: model(name), effort: null, locked })
+    const at = (wanted: Standing["wanted"], startedHere: boolean): Standing => ({ route: onC, wanted, startedHere, warnedOff: null })
+    const spentC = ledger(until("c", "five_hour", noon))
+    const tooMany: ModelRefusal = { kind: "rate-limited", resets: null }
+    const stay = { kind: "stay" }
+    const cases: readonly (readonly [string, unknown, unknown])[] = [
+      ["refused, its card spent", decide(at(null, true), refused, elsewhere, spentC), { kind: "hold", until: noon }],
+      ["refused, its card left free", decide(at(null, true), { kind: "refused", refusal: tooMany }, elsewhere, ledger()), stay],
+      ["a wake, its card spent", decide(at(null, true), { kind: "wake" }, elsewhere, spentC), { kind: "hold", until: noon }],
+      ["a restore on idle", decide(at(null, false), { kind: "idle" }, elsewhere, ledger()), stay],
+      ["a restore on a wake", decide(at(null, false), { kind: "wake" }, elsewhere, ledger()), stay],
+      ["a warning", decide(at(null, true), { kind: "warned" }, elsewhere, ledger()), stay],
+      ["a pin or an unpin", decide(at(null, true), { kind: "pinned" }, elsewhere, ledger()), stay],
+      ["a pin, its card spent", decide(at(null, true), { kind: "pinned" }, elsewhere, spentC), { kind: "hold", until: noon }],
+      ["a model change it serves", decide(at(wanting("small", true), false), { kind: "pinned" }, elsewhere, ledger()), stay],
+      ["a wanted model it cannot run, pinned", decide(at(wanting("big", true), false), { kind: "pinned" }, elsewhere, ledger()), stay],
+      ["a wanted model it cannot run, idle", decide(at(wanting("big", true), false), { kind: "idle" }, elsewhere, ledger()), stay],
+      ["a wanted model it cannot run, refused", decide(at(wanting("big", true), false), refused, elsewhere, spentC), { kind: "hold", until: noon }],
+    ]
+    expect(cases.map(([event, got]) => [event, got])).toEqual(cases.map(([event, , want]) => [event, want]))
+  })
+
   test("Usage limit reached catches a usage limit no line on its own window catches, and Any refusal catches what no other line does", () => {
     const fallbacks = lined([{ from: id("s"), on: "any-refusal", to: id("b") }, { from: id("s"), on: "usage", to: id("c") }])
     const tooMany: ModelRefusal = { kind: "rate-limited", resets: null }
