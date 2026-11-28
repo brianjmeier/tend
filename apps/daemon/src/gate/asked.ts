@@ -132,6 +132,8 @@ export const ALWAYS_TOOL = "safety-rules.alwaysAllow"
 
 export const DECISIONS = "safety-rules.decisions"
 
+export const REFUSED = "safety-rules.refused"
+
 const listed = (value: Json | null): readonly Json[] => (Array.isArray(value) ? value : [])
 
 export const alwaysAllowing =

@@ -25,7 +25,7 @@ import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentin
 import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
-import { alwaysAllowing, DECISIONS, refusalAsks } from "../../gate/asked"
+import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks } from "../../gate/asked"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
@@ -294,7 +294,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     safety: () => "reviewing",
     refusing: (refused) => {
       refusals.refused(refused)
-      looking.readShown()
+      looking.readShown(REFUSED)
     },
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),

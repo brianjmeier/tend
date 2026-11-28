@@ -47,7 +47,7 @@ export type Listeners = {
   reload(): void
   changed(): void
   boardsChanged(): void
-  readShown(): void
+  readShown(source: string): void
   stop(): void
 }
 

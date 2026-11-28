@@ -865,6 +865,23 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     ])
     await d.stop()
   })
+
+  test("reading the units of one source again reads only that source's units, and every other unit's next look stays when it was due", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    d.show([{ garden: HOME, sources: [kept("todo")] }])
+    await settle()
+    await stepped(d, MINUTE / 2)
+    d.schedule.readShown("notes.count")
+    await settle()
+    const unnamed = shelf.reads.length
+    await stepped(d, MINUTE / 2)
+    const due = shelf.reads.length
+    d.schedule.readShown("notes.kept")
+    await settle()
+    expect([unnamed, due, shelf.reads.length]).toEqual([1, 2, 3])
+    await d.stop()
+  })
 })
 
 describe("what a listener last did, kept beside its last look", () => {

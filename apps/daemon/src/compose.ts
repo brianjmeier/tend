@@ -12,7 +12,7 @@ import { appCredential, installUnder } from "../../../packages/world/src/install
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
-import { alwaysAllowing, DECISIONS, refusalAsks } from "./gate/asked"
+import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
@@ -500,7 +500,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     safety: (garden) => gating.safety(garden),
     refusing: (refused) => {
       refusals.refused(refused)
-      schedule?.readShown()
+      schedule?.readShown(REFUSED)
     },
     writer,
     worktree: worktreeActs(lookup, repo),
