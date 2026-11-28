@@ -1,4 +1,4 @@
-import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, parseTemplate, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
+import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, parseTemplate, pluginsLockOf, PLUGINS_LOCK, writtenForWords, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -138,18 +138,11 @@ const refusedAs = <T>(entry: Entry, why: string, id: string | null): Tried<T> =>
   return { kind: "refused", refusal: { entry, why, id, needs: null } }
 }
 
-const writtenForWords = (module: unknown): string | null => {
-  if (!isRecord(module) || !Object.hasOwn(module, "writtenFor")) return null
-  const said = module.writtenFor
-  if (typeof said !== "number" || !Number.isSafeInteger(said) || said < 1) return `says it is written for ${JSON.stringify(said)}, which is no version of Tend's toolkit interface: write a whole number, as export const writtenFor = ${SDK_INTERFACE}`
-  return said > SDK_INTERFACE ? `is written for version ${said} of Tend's toolkit interface, and this Tend has version ${SDK_INTERFACE}: update Tend to load it, or use a copy written for version ${SDK_INTERFACE}` : null
-}
-
-const tried = async <T extends { readonly id: string }>(load: Load, entry: Entry, shape: Shape<T>): Promise<Tried<T>> => {
+const tried = async <T extends { readonly id: string }>(load: Load, entry: Entry, shape: Shape<T>, newer: Newer): Promise<Tried<T>> => {
+  const written = newer.get(entry.path)
+  if (written !== undefined) return refusedAs(entry, written, null)
   const module = entry.yours ? await load(entry.path).catch((error: unknown) => new Thrown(thrownWords(error))) : await load(entry.path)
   if (module instanceof Thrown) return refusedAs(entry, module.message, null)
-  const written = writtenForWords(module)
-  if (written !== null) return refusedAs(entry, written, null)
   const value = isRecord(module) ? module.default : null
   if (!shape.is(value)) return refusedAs(entry, `does not default-export a ${shape.what} made by ${shape.maker}`, null)
   const refused = shape.refusal(value)
@@ -189,12 +182,28 @@ const clashWords = (id: string, what: string, shipped: boolean, provided: boolea
   return `${named(yours)} ${yours.length === 2 ? "both" : "all"} have the id ${id}: give each an id of its own`
 }
 
-const loadedAll = async <T extends { readonly id: string }>(files: Files, load: Load, folders: readonly Held[], shape: Shape<T>): Promise<{ readonly found: readonly Found<T>[]; readonly refused: readonly Refusal[] }> => {
+type Newer = ReadonlyMap<string, string>
+
+type Locked = { readonly newer: Newer; readonly refused: readonly Refusal[] }
+
+const lockedIn = async (files: Files, layout: Layout & { readonly yours: boolean }): Promise<Locked> => {
+  const path = `${layout.code}/${PLUGINS_LOCK}`
+  if (!layout.yours || (await files.kind(path)).kind !== "file") return { newer: new Map(), refused: [] }
+  const read = pluginsLockOf(new TextDecoder().decode(await files.read(path)))
+  if (read.kind === "refused") return { newer: new Map(), refused: [{ entry: { code: layout.code, path, yours: true }, why: read.why, id: null, needs: null }] }
+  const newer = read.value.plugins.flatMap((line) => {
+    const why = writtenForWords(line.writtenFor, SDK_INTERFACE)
+    return why === null ? [] : line.files.map((file) => [`${layout.code}/${file}`, why] as const)
+  })
+  return { newer: new Map(newer), refused: [] }
+}
+
+const loadedAll = async <T extends { readonly id: string }>(files: Files, load: Load, folders: readonly Held[], shape: Shape<T>, newer: Newer): Promise<{ readonly found: readonly Found<T>[]; readonly refused: readonly Refusal[] }> => {
   const found: Found<T>[] = []
   const refused: Refusal[] = []
   for (const { code, at, yours } of folders) {
     for (const path of await sourcesIn(files, at)) {
-      const one = await tried(load, { code, path, yours }, shape)
+      const one = await tried(load, { code, path, yours }, shape, newer)
       if (one.kind === "found") found.push(one.found)
       if (one.kind === "refused") refused.push(one.refusal)
     }
@@ -356,11 +365,13 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
   try {
     const layouts: (Layout & { readonly yours: boolean })[] = []
     for (const folder of foldersOf(folders)) layouts.push({ ...(await layoutOf(files, folder)), yours: folder.kind === "yours" })
-    const toolkitsRead = await loadedAll(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.toolkits, yours: layout.yours })), TOOLKIT)
-    const rolesRead = await loadedAll(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles, yours: layout.yours })), ROLE)
+    const locked = await Promise.all(layouts.map((layout) => lockedIn(files, layout)))
+    const newer = new Map(locked.flatMap((one) => [...one.newer]))
+    const toolkitsRead = await loadedAll(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.toolkits, yours: layout.yours })), TOOLKIT, newer)
+    const rolesRead = await loadedAll(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles, yours: layout.yours })), ROLE, newer)
     const toolkitsPlaced = placed(toolkitsRead.found, "toolkit", new Set(provided.map((toolkit) => toolkit.id)))
     const rolesPlaced = placed(rolesRead.found, "role", new Set())
-    const { checked, refused } = checkedOf({ toolkits: toolkitsPlaced.found, roles: rolesPlaced.found }, [...toolkitsRead.refused, ...toolkitsPlaced.refused, ...rolesRead.refused, ...rolesPlaced.refused], provided)
+    const { checked, refused } = checkedOf({ toolkits: toolkitsPlaced.found, roles: rolesPlaced.found }, [...locked.flatMap((one) => one.refused), ...toolkitsRead.refused, ...toolkitsPlaced.refused, ...rolesRead.refused, ...rolesPlaced.refused], provided)
     const foundToolkits = checked.toolkits
     const found = checked.roles
     const toolkits = withProvided(foundToolkits, provided)

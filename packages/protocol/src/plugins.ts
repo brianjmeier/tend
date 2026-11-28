@@ -9,7 +9,7 @@ export type PluginManifest = { readonly name: string; readonly version: string; 
 
 export type PluginSource = { readonly kind: "git"; readonly address: string; readonly revision: string; readonly folder: string } | { readonly kind: "folder"; readonly path: string }
 
-export type LockLine = { readonly name: string; readonly version: string; readonly source: PluginSource; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[]; readonly files: readonly string[]; readonly sha256: string }
+export type LockLine = { readonly name: string; readonly version: string; readonly writtenFor: number; readonly source: PluginSource; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[]; readonly files: readonly string[]; readonly sha256: string }
 
 export type PluginsLock = { readonly plugins: readonly LockLine[] }
 
@@ -41,6 +41,7 @@ const manifest = struct<PluginManifest>({ name: said, version: said, writtenFor,
 const lockLine = struct<LockLine>({
   name: said,
   version: said,
+  writtenFor,
   source,
   toolkits: list(ToolkitId),
   roles: list(RoleId),
@@ -96,7 +97,8 @@ const readAs =
     return why === null ? read : { kind: "refused", why: `${name} ${why}` }
   }
 
-export const writtenForWords = (_written: number, _has: number): string | null => null
+export const writtenForWords = (written: number, has: number): string | null =>
+  written > has ? `is written for version ${written} of Tend's toolkit interface, and this Tend has version ${has}: update Tend to load it, or use a copy written for version ${has}` : null
 
 export const pluginManifestOf = readAs(PLUGIN_MANIFEST, manifest, manifestWords)
 
