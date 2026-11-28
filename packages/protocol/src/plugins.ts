@@ -155,6 +155,8 @@ export const pluginSheet = union<PluginSheet>({
 
 export const RUNS_WITH_ALL = "Its code runs inside Tend with everything you can do: it can read and change your files, run programs, reach the network and call every tool."
 
+export const LOADED_AFTER = "Once its files are placed, Tend loads them, and if its code defines other ids than these or one of yours stops loading, Tend takes out what it placed and says why."
+
 export type SheetWords = { readonly title: string; readonly said: readonly string[]; readonly listed: string; readonly files: readonly string[]; readonly press: string; readonly pressed: string }
 
 const idsWords = (kind: string, ids: readonly string[]): readonly string[] => (ids.length === 0 ? [] : [`the ${kind} id${ids.length === 1 ? "" : "s"} ${ids.join(", ")}`])
@@ -180,7 +182,7 @@ export const sheetWords = (sheet: PluginSheet): SheetWords => {
     return { title: `Remove ${sheet.name} ${sheet.version}`, said: removedWords(sheet), listed: "It deletes these files from your folder:", files: sheet.files, press: "Remove", pressed: `Removed ${sheet.name} from your folder.` }
   return {
     title: `Install ${sheet.name} ${sheet.version}`,
-    said: [`From ${sheet.from}.`, `It brings ${[...idsWords("toolkit", sheet.toolkits), ...idsWords("role", sheet.roles)].join(", and ")}, and none of your toolkits or roles has one of them.`, RUNS_WITH_ALL],
+    said: [`From ${sheet.from}.`, `It says it brings ${[...idsWords("toolkit", sheet.toolkits), ...idsWords("role", sheet.roles)].join(", and ")}.`, LOADED_AFTER, RUNS_WITH_ALL],
     listed: "It places these files in your folder:",
     files: sheet.files,
     press: "Install",

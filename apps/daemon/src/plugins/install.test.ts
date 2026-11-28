@@ -112,29 +112,29 @@ describe("installing a plugin into your folder, on your press", () => {
   test("a plugin whose placed code defines an id its plugin.json does not list, one of yours, is taken out again after the press: your toolkit serves as before and nothing of the plugin is left", async () => {
     const files = await planted(MANIFEST, {})
     await write(files, "/mine/toolkits/reviewers.ts", "export default reviewers")
-    await write(files, "/lamps/plugin.json", JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["lamp"], roles: [] }))
-    await write(files, "/lamps/toolkits/lamp/index.ts", "export default reviewers")
+    await write(files, "/lamps/plugin.json", JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["torch"], roles: [] }))
+    await write(files, "/lamps/toolkits/torch/index.ts", "export default reviewers")
     const plugins = pluginsOf(benchOf(files, MINE, []).ports)
     const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: "/lamps" } }, signal))
     const before = await everything(files, "/mine")
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before), await servedIn(files)("/mine")]).toEqual([
-      "The code of Lamps does not define what its plugin.json lists: your toolkit reviewers stopped loading beside it, and the toolkit lamp it lists did not load. Tend took out what it placed, so your folder is as it was.",
+      "The code of Lamps does not define what its plugin.json lists: your toolkit reviewers stopped loading beside it, and the toolkit torch it lists did not load. Tend took out what it placed, so your folder is as it was.",
       true,
-      { kind: "served", toolkits: ["reviewers"], roles: [] },
+      { kind: "served", toolkits: ["lamp", "reviewers"], roles: [] },
     ] as never)
   })
 
   test("a plugin whose code defines an id it does not list, clashing with nothing, is taken out again too, naming that id", async () => {
     const files = await planted(MANIFEST, {})
-    await write(files, "/lamps/plugin.json", JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["lamp"], roles: [] }))
-    await write(files, "/lamps/toolkits/lamp/index.ts", "export default lantern")
+    await write(files, "/lamps/plugin.json", JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["torch"], roles: [] }))
+    await write(files, "/lamps/toolkits/torch/index.ts", "export default lantern")
     const plugins = pluginsOf(benchOf(files, MINE, []).ports)
     const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: "/lamps" } }, signal))
     const before = await everything(files, "/mine")
     const pressed = await plugins.press(sheet.press, signal)
     expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)]).toEqual([
-      "The code of Lamps does not define what its plugin.json lists: its code defines the toolkit lantern, which plugin.json does not list, and the toolkit lamp it lists did not load. Tend took out what it placed, so your folder is as it was.",
+      "The code of Lamps does not define what its plugin.json lists: its code defines the toolkit lantern, which plugin.json does not list, and the toolkit torch it lists did not load. Tend took out what it placed, so your folder is as it was.",
       true,
     ])
   })

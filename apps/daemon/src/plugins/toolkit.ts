@@ -54,7 +54,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
     secrets: [],
     tools: {
       look: {
-        says: "Looks at a plugin before anything is written: to install, its name and version, where it came from (a git address is read at its newest commit), every file it would place in the person's folder and the ids it brings; to update, what changed at its source, file by file; to remove, which roles and gardens carry its toolkits, which Tendies run on its roles, and every file it deletes. A plugin that would clash with what the folder holds or write outside it, and an update of a copy the person changed by hand, are refused in words.",
+        says: "Looks at a plugin before anything is written: to install, its name and version, where it came from (a git address is read at its newest commit), every file it would place in the person's folder and the ids its plugin.json says it brings, which the install checks against what the placed code defines and takes out again if they differ; to update, what changed at its source, file by file; to remove, which roles and gardens carry its toolkits, which Tendies run on its roles, and every file it deletes. A plugin that would clash with what the folder holds or write outside it, and an update of a copy the person changed by hand, are refused in words.",
         input: { what: WHAT, plugin: PLUGIN },
         onlyReads: false,
         call: (tend, input) => lookAt(plugins, input.what, input.plugin, tend.signal),

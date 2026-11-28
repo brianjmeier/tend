@@ -221,6 +221,45 @@ const installLook = (ports: PluginPorts, wanted: Wanted, signal: AbortSignal): P
     })
   })
 
+type Ids = { readonly toolkits: readonly string[]; readonly roles: readonly string[] }
+
+const idsOf = (serving: Serving): Ids => (serving.kind === "served" ? serving : { toolkits: [], roles: [] })
+
+const outside = (ids: readonly string[], others: readonly string[]): readonly string[] => ids.filter((id) => !others.includes(id))
+
+const definedWords = (manifest: PluginManifest, before: Serving, after: Serving): string | null => {
+  if (after.kind === "refused") return `Once ${manifest.name} was placed, your folder did not load: ${after.why}. Tend took out what it placed, so your folder is as it was.`
+  const was = idsOf(before)
+  const parts = (["toolkit", "role"] as const).flatMap((kind) => {
+    const [had, now, listed] = kind === "toolkit" ? [was.toolkits, after.toolkits, manifest.toolkits] : [was.roles, after.roles, manifest.roles]
+    return [
+      ...outside(had, now).map((id) => `your ${kind} ${id} stopped loading beside it`),
+      ...outside(outside(now, had), listed).map((id) => `its code defines the ${kind} ${id}, which plugin.json does not list`),
+      ...outside(listed, now).map((id) => `the ${kind} ${id} it lists did not load`),
+    ]
+  })
+  if (parts.length === 0) return null
+  return `The code of ${manifest.name} does not define what its plugin.json lists: ${parts.join(", and ")}. Tend took out what it placed, so your folder is as it was.`
+}
+
+const lockBack = async (files: Files, folder: string, had: boolean, lines: readonly LockLine[]): Promise<void> => {
+  if (had) return lockWritten(files, folder, lines)
+  await files.remove(`${folder}/${PLUGINS_LOCK}`)
+}
+
+const placedChecked = async (ports: PluginPorts, folder: string, read: Read, lines: readonly LockLine[]): Promise<void> => {
+  const had = (await ports.files.kind(`${folder}/${PLUGINS_LOCK}`)).kind === "file"
+  const before = await ports.served(folder)
+  await placedIn(ports.files, folder, read.placed)
+  await lockWritten(ports.files, folder, [...lines, lineOf(read)])
+  const wrong = definedWords(read.manifest, before, await ports.served(folder))
+  if (wrong === null) return
+  await deleted(ports.files, folder, await deletableOf(ports.files, folder, read.placed.map((one) => one.file)))
+  await lockBack(ports.files, folder, had, lines)
+  await ports.served(folder)
+  refuse(wrong)
+}
+
 const installPress = (ports: PluginPorts, source: PluginSource, sha256: string, signal: AbortSignal): Promise<Answer> =>
   answered(async () => {
     const folder = await yoursOf(ports)
@@ -229,8 +268,7 @@ const installPress = (ports: PluginPorts, source: PluginSource, sha256: string, 
       if (read.shown !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
       installedAlready(lines, read.manifest.name)
       await checked(ports, folder, read, null)
-      await placedIn(ports.files, folder, read.placed)
-      await lockWritten(ports.files, folder, [...lines, lineOf(read)])
+      await placedChecked(ports, folder, read, lines)
       return done("installed", { name: read.manifest.name, version: read.manifest.version, files: read.placed.map((one) => one.file) })
     })
   })
