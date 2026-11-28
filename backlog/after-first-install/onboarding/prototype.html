@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tend · first run hosted by Tendy · prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @font-face { font-family: "Caveat"; font-weight: 400 700; src: url("../../../apps/app/public/fonts/caveat-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Geist"; font-weight: 400 600; src: url("../../../apps/app/public/fonts/geist-latin.woff2") format("woff2"); }
+  :root {
+    --paper: #e9eee3; --paper-deep: #dfe6d6; --surface: #fbfcf8; --card: #fbfcf8; --ink: #16221b; --muted: #4a5950; --faint: #58665d;
+    --turn: #f1f4ea; --line: #d2dbc9; --line-strong: #b4c2a9; --accent: #35591d; --accent-wash: #e0ebd3; --accent-text: #35591d;
+    --hover: #dee5d4; --selected: #d6dfcb; --control: #dfe6d6; --focus: #4d7a2c; --green: #3d7653; --amber: #8f641e;
+    --waits: #c8451f; --waits-text: #9f3514; --waits-wash: #fae4d9;
+    --home: #4280b2; --home-wash: #e8f1fb; --teal: #238b8b; --teal-wash: #e5f4f3; --sage: #668644; --sage-wash: #edf1e9; --indigo: #4943af; --indigo-wash: #edeaff;
+    --board-accent: #7a5c92; --board-sel: #0a87b8;
+    --sans: "Geist", -apple-system, "SF Pro Text", system-ui, sans-serif; --hand: "Caveat", "Bradley Hand", cursive;
+    font-family: var(--sans); color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font-size: 13.5px; }
+  button { font: inherit; color: inherit; }
+  svg.g { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  #stage { position: fixed; inset: 0; overflow: hidden; }
+  .band { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: #fff; border-bottom: 1px solid var(--line); z-index: 69; }
+  #white { position: absolute; inset: 0; background: #fff; z-index: 40; transition: opacity 1.1s ease; pointer-events: none; }
+  #white.gone { opacity: 0; }
+
+  /* the app */
+  .app { position: absolute; inset: 0; display: flex; background: var(--paper); }
+  .side { width: 0; flex: none; overflow: hidden; background: var(--paper-deep); border-right: 1px solid var(--line); transition: width .6s ease; }
+  .side.on { width: 236px; }
+  .side-in { width: 236px; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  .wordmark { font-family: var(--hand); font-size: 22px; font-weight: 600; padding: 2px 8px; display: flex; gap: 6px; align-items: center; }
+  .jumpbtn { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 8px; padding: 6px 8px; color: var(--muted); cursor: default; }
+  .jumpbtn kbd { margin-left: auto; font: 11px var(--sans); color: var(--faint); }
+  .sg { margin-top: 6px; transition: opacity .9s ease, transform .9s ease; }
+  .sg.wilt { opacity: 0; transform: translateY(8px) scale(.97); }
+  .sg-name { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 6px; font-weight: 600; }
+  .sg-name.here { background: var(--selected); }
+  .mark { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+  .tr { display: grid; grid-template-columns: 24px 1fr; column-gap: 7px; padding: 4px 8px 4px 20px; border-radius: 6px; align-items: center; }
+  .tr.here { background: var(--hover); }
+  .tr .who { font-size: 13px; font-weight: 560; display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+  .tr .role { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 99px; }
+  .tr .doing { grid-column: 2; font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tr .doing.waits { color: var(--waits-text); font-weight: 600; }
+  .mini { width: 24px; height: 25px; grid-row: span 2; background-repeat: no-repeat; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  .tabs { display: flex; gap: 2px; padding: 6px 10px 0; height: 0; overflow: hidden; opacity: 0; transition: height .5s ease, opacity .5s ease; background: var(--paper-deep); }
+  .tabs.on { height: 38px; opacity: 1; }
+  .tab { display: flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 8px 8px 0 0; color: var(--muted); font-size: 13px; transition: opacity .9s; }
+  .tab.on { background: var(--paper); color: var(--ink); font-weight: 600; }
+  .tab.wilt { opacity: 0; }
+  .head { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); min-height: 44px; opacity: 0; transition: opacity .6s; }
+  .head.on { opacity: 1; }
+  .crumb { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  .crumb .name { color: var(--ink); font-weight: 600; font-size: 14.5px; display: inline-block; min-width: 4.4em; }
+  .crumb .name .caret { display: inline-block; width: 1px; height: 1em; background: var(--ink); margin-left: 1px; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .chip { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 99px; }
+  .meta { color: var(--faint); font-size: 12px; }
+  .cluster { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .press { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 8px; padding: 5px 10px; font-size: 13px; cursor: default; transition: transform .15s, background .2s; }
+  .press.lead { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .press.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .press.pressed { transform: scale(.94); background: var(--selected); }
+  .press.lead.pressed { background: #284414; }
+  .press .badge { background: var(--waits); color: #fff; font-size: 11px; font-weight: 700; border-radius: 99px; padding: 0 6px; }
+  .press.lead .badge { background: #fff; color: var(--waits-text); }
+
+  .body { flex: 1; min-height: 0; position: relative; }
+  .board { position: absolute; inset: 0; background-color: var(--paper); background-image: radial-gradient(var(--line-strong) 1px, transparent 1.2px); background-size: 22px 22px; overflow: hidden; }
+  .board-in { position: absolute; left: 40px; top: 34px; right: 380px; bottom: 20px; }
+  .region { position: absolute; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 1px 2px rgb(22 34 27 / 6%); animation: arrive .7s ease both; }
+  .region.fresh { outline: 2px solid var(--board-accent); outline-offset: 2px; }
+  .region > h4 { margin: 0; padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; gap: 6px; }
+  .region > h4 i { font-style: normal; font-weight: 400; color: var(--faint); }
+  .region .in { padding: 12px; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
+
+  .talk { position: absolute; top: 14px; right: 14px; bottom: 14px; width: 340px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgb(22 34 27 / 12%); display: flex; flex-direction: column; opacity: 0; transform: translateX(16px); transition: opacity .5s, transform .5s; pointer-events: none; }
+  .talk.on { opacity: 1; transform: none; pointer-events: auto; }
+  .standing { padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--green); flex: none; }
+  .dot.work { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .turns { flex: 1; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .turn { animation: arrive .45s ease both; }
+  .turn .by { font-size: 11.5px; font-weight: 600; margin-bottom: 2px; display: flex; gap: 6px; align-items: center; }
+  .turn .say { font-size: 13.5px; line-height: 1.5; }
+  .turn.you .say { background: var(--turn); border-radius: 8px; padding: 6px 9px; }
+  .turn.ask .say { background: var(--waits-wash); border-radius: 8px; padding: 6px 9px; }
+  .turn .did { font-size: 12px; color: var(--faint); display: flex; gap: 6px; align-items: center; }
+  .composer { margin: 10px; border: 1px solid var(--input-line, #7d8c7c); border-radius: 10px; padding: 8px 10px; min-height: 54px; font-size: 13.5px; line-height: 1.45; color: var(--ink); background: #fff; }
+  .composer .ph { color: var(--faint); }
+  .composer .caret { display: inline-block; width: 1px; height: 1em; background: var(--ink); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  .composer.pressed { background: var(--accent-wash); }
+  .composer.focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  .foot { display: flex; gap: 8px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--paper); height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; opacity: 0; transition: all .5s ease; }
+  .foot.on { height: 50px; padding-top: 8px; padding-bottom: 8px; opacity: 1; }
+  .foot [hidden] { display: none; }
+  .foot .gap { flex: 1; }
+  .switch { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .switch .knob { width: 30px; height: 18px; border-radius: 99px; background: var(--control); position: relative; transition: background .2s; border: 1px solid var(--line-strong); }
+  .switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 99px; background: #fff; box-shadow: 0 1px 2px rgb(22 34 27 / 25%); transition: left .2s; }
+  .switch.on .knob { background: var(--accent); border-color: var(--accent); }
+  .switch.on .knob::after { left: 14px; }
+  .switch kbd { font: 11px var(--sans); color: var(--faint); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 4px; }
+
+  /* board pieces */
+  .choices { display: grid; gap: 14px; }
+  .choices .q { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+  .choices .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .opt { display: inline-flex; gap: 7px; align-items: center; border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 11px; background: #fff; cursor: pointer; }
+  .opt:hover { background: var(--hover); }
+  .opt[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .opt small { color: var(--faint); font-weight: 400; }
+  .bed { position: absolute; left: 0; top: 0; display: flex; gap: 16px; animation: arrive .7s ease both; }
+  .board.column { background-image: none; }
+  .board.column #boardIn { right: 40px; display: flex; flex-direction: column; gap: 14px; overflow: auto; padding: 0 4px 24px; max-width: 1080px; }
+  .board.column.talkon #boardIn { right: 380px; }
+  .board.column.proposing #boardIn { top: 58px; }
+  .board.column #boardIn > .region { position: relative; left: auto; top: auto; width: 100% !important; flex: none; }
+  .gcard .bed { position: static; animation: none; }
+  .propband { display: flex; align-items: center; gap: 8px; margin: -16px -22px 14px; padding: 8px 14px 8px 22px; background: var(--board-accent-wash, rgb(122 92 146 / 9%)); border-bottom: 1px solid rgb(122 92 146 / 25%); border-radius: 10px 10px 0 0; font-size: 13px; color: #5d4673; font-weight: 600; }
+  .propband .press { padding: 3px 9px; }
+  .propband .gap { flex: 1; }
+  .changes { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 5px 6px 5px 12px; font-size: 13px; box-shadow: 0 4px 14px rgb(22 34 27 / 10%); animation: arrive .4s ease both; }
+  .zoom { position: absolute; z-index: 35; border-radius: 10px; background: var(--teal-wash); border: 1px solid #b5dcd9; pointer-events: none; transition: all .75s cubic-bezier(.45,.05,.3,1); }
+  .plot { width: 200px; height: 124px; box-shadow: 0 1px 2px rgb(22 34 27 / 6%); border-radius: 10px; border: 1px solid var(--line); background: var(--paper); display: flex; flex-direction: column; justify-content: flex-end; padding: 10px; gap: 2px; transition: opacity .9s, transform .9s; }
+  .plot.empty { color: var(--faint); font-size: 12px; align-items: center; justify-content: center; background: repeating-linear-gradient(135deg, transparent 0 8px, rgb(180 194 169 / 18%) 8px 9px); }
+  .plot.filled { background: var(--teal-wash); border-color: #b5dcd9; position: relative; }
+  .plot.filled .mini { position: absolute; top: 10px; right: 10px; }
+  .plot.filled b { font-size: 14px; }
+  .plot.filled span { font-size: 12px; color: var(--muted); }
+  .plot.wilt { opacity: 0; transform: scale(.94); }
+  .phone { width: 150px; border: 1px solid var(--line-strong); border-radius: 18px; padding: 10px 8px; background: #fff; }
+  .phone .pic { height: 78px; border-radius: 10px; background: linear-gradient(#cfe5f2, #e9f3df 60%, #b9d39d); position: relative; overflow: hidden; }
+  .phone .pic::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 8px; height: 22px; border-radius: 4px; background: #9c7a50; box-shadow: inset 0 6px 0 #6f9a46; }
+  .phone .nm { font-weight: 600; font-size: 13px; margin: 6px 2px 2px; }
+  .badges { display: flex; gap: 4px; margin: 0 2px; }
+  .bdg { font-size: 11px; border-radius: 99px; padding: 1px 6px; background: var(--paper); position: relative; }
+  .bdg.sun { background: #fbeec9; } .bdg.soil { background: #eadfcf; }
+  .phone .acts { display: flex; justify-content: space-around; margin-top: 8px; }
+  .phone .acts span { width: 30px; height: 30px; border-radius: 99px; border: 1px solid var(--line-strong); display: grid; place-items: center; }
+  .flow { display: flex; align-items: center; gap: 10px; }
+  .node { border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px 10px; background: #fff; font-size: 12.5px; min-width: 96px; max-width: 150px; animation: arrive .5s ease both; }
+  .node b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .node .by { font-size: 11px; color: var(--faint); display: flex; gap: 5px; align-items: center; }
+  .node.kit { background: var(--indigo-wash); border-color: #c9c4ef; }
+  .node.auto { background: var(--accent-wash); border-color: #b9cfa3; }
+  .arrow { width: 28px; height: 2px; background: var(--line-strong); position: relative; flex: none; animation: arrive .5s ease both; }
+  .arrow::after { content: ""; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left-color: var(--line-strong); }
+  .pr { display: flex; gap: 10px; align-items: center; }
+  .pr .num { font-weight: 700; color: var(--green); }
+  .selbar { position: absolute; display: flex; gap: 4px; background: var(--ink); color: #fff; border-radius: 8px; padding: 3px; box-shadow: 0 4px 14px rgb(22 34 27 / 25%); animation: arrive .3s ease both; z-index: 2; }
+  .selbar .press { background: transparent; border: 0; color: #fff; padding: 3px 8px; }
+  .pin { position: absolute; width: 20px; height: 20px; border-radius: 99px 99px 99px 2px; background: var(--board-sel); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; animation: arrive .3s ease both; }
+  .pinnote { position: absolute; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; width: 190px; box-shadow: 0 4px 14px rgb(22 34 27 / 10%); animation: arrive .4s ease both; }
+  .pinnote .by { font-size: 11px; color: var(--faint); }
+  .variant { display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; }
+  .variant .lbl { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+  /* Jump and toast */
+  .jumpdlg { position: absolute; left: calc(50% - 230px); top: 90px; width: 460px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgb(22 34 27 / 22%); z-index: 30; animation: arrive .3s ease both; }
+  .jumpdlg .q { display: flex; gap: 8px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .jumpdlg .q .caret { width: 1px; height: 18px; background: var(--ink); animation: blink 1s steps(1) infinite; }
+  .jumpdlg .res { padding: 6px; min-height: 84px; }
+  .jumpdlg .row { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 7px; }
+  .jumpdlg .row.on { background: var(--selected); }
+  .jumpdlg .row small { color: var(--faint); margin-left: auto; }
+  .toast { position: absolute; right: 18px; top: 18px; background: #16221b; color: #e1e9db; border-radius: 10px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; z-index: 30; box-shadow: 0 10px 30px rgb(22 34 27 / 30%); animation: arrive .4s ease both; font-size: 13px; }
+  .toast .press { background: #2f4138; border-color: #2f4138; color: #e1e9db; }
+  .overcard { position: absolute; right: 18px; bottom: 64px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; z-index: 25; box-shadow: 0 10px 30px rgb(22 34 27 / 14%); animation: arrive .4s ease both; }
+
+  /* Tendy, his bubble, the light on what he talks about */
+  .sprite { position: absolute; background-repeat: no-repeat; z-index: 50; transition: left .9s cubic-bezier(.45,.05,.3,1), top .9s cubic-bezier(.45,.05,.3,1), width .9s ease, height .9s ease, background-size .9s ease, opacity .6s; pointer-events: none; }
+  .sprite.fly { transition-duration: 1.1s; }
+  .sprite.fade { opacity: 0; }
+  #spot { position: absolute; border-radius: 12px; z-index: 45; pointer-events: none; transition: left .9s cubic-bezier(.45,.05,.3,1), top .9s cubic-bezier(.45,.05,.3,1), width .9s cubic-bezier(.45,.05,.3,1), height .9s cubic-bezier(.45,.05,.3,1), opacity .35s ease; box-shadow: 0 0 0 3px rgb(53 89 29 / 35%), 0 0 0 100vmax rgb(22 34 27 / 10%); opacity: 0; }
+  #spot.on { opacity: 1; }
+  .bubble { position: absolute; z-index: 60; width: 384px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 10px; box-shadow: 0 12px 36px rgb(22 34 27 / 16%); transition: opacity .35s ease; }
+  .bubble.hush { opacity: 0; pointer-events: none; }
+  .bubble .line { font-size: 15px; line-height: 1.5; min-height: 2.6em; }
+  .bubble .line .w { opacity: 0; animation: word .35s ease forwards; }
+  @keyframes word { to { opacity: 1; } }
+  .bubble .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .bubble .count { font-size: 11px; color: var(--faint); margin-right: auto; }
+  .t { font-family: var(--hand); font-size: 1.32em; font-weight: 600; color: var(--accent-text); line-height: 1; letter-spacing: .01em; }
+  .t.home { color: var(--home); }
+  .ring { position: absolute; z-index: 44; pointer-events: none; border-radius: 999px; border: 2px solid var(--board-accent); opacity: 0; transition: opacity .4s; }
+
+  /* the chapters, Skip, the notes */
+  .steprow { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .steprow #notesbtn { padding: 3px 4px; }
+  .steps { display: flex; gap: 4px; align-items: center; margin-right: auto; }
+  .steps span { width: 7px; height: 7px; border-radius: 99px; background: var(--line); font-size: 11px; font-weight: 600; color: var(--accent-text); white-space: nowrap; transition: all .3s; }
+  .steps span.done { background: var(--line-strong); }
+  .steps span.on { width: auto; height: auto; padding: 1px 8px; background: var(--accent-wash); }
+  .bubble .row #skip { padding-left: 0; color: var(--faint); }
+  .bubble .row .count { margin-right: auto; }
+  .chapters { white-space: nowrap; position: fixed; top: 7px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--faint); background: rgb(251 252 248 / 85%); padding: 4px 6px; border-radius: 99px; border: 1px solid var(--line); }
+  .chapters span { padding: 2px 8px; border-radius: 99px; }
+  .chapters span.on { background: var(--accent-wash); color: var(--accent-text); }
+  .chapters span.done { color: var(--muted); }
+  .skip { position: fixed; top: 7px; right: 12px; z-index: 70; }
+  .autorun { font-size: 12px; gap: 6px; }
+  .autorun .knob { width: 26px; height: 16px; }
+  .autorun .knob::after { width: 10px; height: 10px; }
+  .autorun.on .knob::after { left: 12px; }
+  .notesbtn { position: fixed; top: 7px; left: 12px; z-index: 70; }
+  .notes { position: fixed; top: 0; left: 0; bottom: 0; width: 440px; background: var(--surface); border-right: 1px solid var(--line); z-index: 80; padding: 20px 20px 30px; overflow: auto; transform: translateX(-100%); transition: transform .35s ease; box-shadow: 0 0 40px rgb(22 34 27 / 15%); font-size: 13.5px; line-height: 1.55; }
+  .notes.on { transform: none; }
+  .notes h2 { font-size: 16px; margin: 0 0 8px; }
+  .notes h3 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .notes ol, .notes ul { padding-left: 18px; margin: 0; }
+  .notes li { margin: 0 0 8px; }
+  .notes li.now { background: var(--accent-wash); border-radius: 6px; padding: 2px 6px; margin-left: -6px; }
+  .show-parts [data-part] { outline: 1px solid rgb(122 92 146 / 55%) !important; outline-offset: -1px; position: relative; }
+  .show-parts [data-part]::before { content: attr(data-part); position: absolute; top: -1px; left: -1px; font: 600 9.5px var(--sans); color: #fff; background: rgb(122 92 146 / 85%); padding: 0 4px; border-radius: 0 0 4px 0; z-index: 9; pointer-events: none; }
+  .recapbox { padding: 16px 22px 14px; overflow: hidden; }
+  .recapbox h3 { margin: 0 0 14px; font-size: 18px; font-weight: 600; }
+  .recap { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 26px; }
+  .recap h5 { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+  .rc { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; }
+  .rc svg { width: 16px; height: 16px; margin-top: 4px; color: var(--accent); flex: none; }
+  .rc .t { font-size: 21px; }
+  .rc p { margin: 1px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+  .rcfoot { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .rcfoot a { color: var(--accent-text); }
+  .todo { background: var(--waits-wash); color: var(--waits-text); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+  .rcfoot + .rcfoot { margin-top: 0; border-top: 0; padding-top: 4px; }
+  .still, .still .node, .still .arrow { animation: none !important; }
+  .press { white-space: nowrap; }
+  .end { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(233 238 227 / 70%); z-index: 90; }
+  .end > div { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; max-width: 460px; line-height: 1.55; box-shadow: 0 12px 36px rgb(22 34 27 / 16%); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="app" id="app">
+    <aside class="side" id="side" data-part="sidebar"><div class="side-in">
+      <div class="wordmark" data-part="wordmark">Tend</div>
+      <div class="jumpbtn" id="jumpbtn" data-part="jump"><span data-g="search"></span>Jump<kbd>⌘K</kbd></div>
+      <div id="sideGardens" data-part="gardens"></div>
+    </div></aside>
+    <main class="main">
+      <nav class="tabs" id="tabs" data-part="tabs"></nav>
+      <header class="head" id="head" data-part="head"></header>
+      <div class="body">
+        <div class="board" id="board" data-part="board"><div class="board-in" id="boardIn"></div></div>
+        <section class="talk" id="talk" data-part="conversation">
+          <div class="standing" id="standing"></div>
+          <div class="turns" id="turns"></div>
+          <div class="composer" id="composer" data-part="composer"></div>
+        </section>
+      </div>
+      <footer class="foot" id="foot" data-part="foot">
+        <button class="press lead" id="pTend" data-part="press"><span data-g="tend"></span>Tend <span class="badge" id="tendBadge">1</span></button>
+        <button class="press" id="pStart" data-part="press"><span data-g="sprout"></span>Start a Tendy</button>
+        <button class="press ghost" id="pStop" data-part="press"><span data-g="stop"></span>Stop</button>
+      </footer>
+    </main>
+  </div>
+  <div id="layer"></div>
+  <div id="spot"></div>
+  <div class="ring" id="ring"></div>
+  <div id="white"></div>
+</div>
+
+
+<aside class="notes" id="notes">
+  <button class="press ghost" id="notesclose" style="float:right">×</button>
+  <h2>First run hosted by Tendy: notes</h2>
+  <p>Space, Enter or → goes on; ← goes back; Esc skips. Tendy's lines are your script, tidied; the gaps I filled and the questions are below. The step you are on is lit.</p>
+  <label class="switch" id="partsSwitch"><span class="knob"></span>Show the kit part behind each element</label>
+  <h3>Gaps I filled</h3>
+  <ol id="gapList"></ol>
+  <h3>Suggestions</h3>
+  <ul>
+    <li><b>No fake screens.</b> Every element here is named for the kit part it is in the app (turn on the switch above). In the real build the tour runs a scripted garden through the daemon with a <i>rehearsal program</i>: one more adapter in <code>packages/programs</code> that replays the script's turns, drawings and pull request instead of calling a model. The real sidebar, board, talk, Tend and Jump then draw it, so nothing can drift, and the presses Tendy uses are the real presses driven by the same actions an agent can call.</li>
+    <li><b>Tendy only points; the person does the first real press.</b> Tendy presses Tend and Start a Tendy to show them; the very last step hands the composer to the person. The one choice the person makes during the tour is where Home runs, so they learn by doing the one thing that matters.</li>
+    <li><b>One idea per bubble.</b> No bubble names more than one new word. Each new word (Home, Garden, Tendy, Tend, Jump, toolkit) appears styled the first time, on the thing it names.</li>
+    <li><b>The person sets the pace.</b> Nothing moves on by a timer; drawings and turns play out, then wait. Reduced motion turns movement into cuts.</li>
+    <li><b>Skip is never a loss.</b> Skip goes to the one required choice (where Home runs) if it is not made yet, then to the end. Tendy offers the tour again from Home's ⋯ ("Show me around again").</li>
+  </ul>
+  <h3>Questions for you</h3>
+  <ul>
+    <li>Home stays a column (no canvas), and Home's Tendy may draw into it: a drawing on Home is a full-width card in the column, proposed and locked like any region. That is what this prototype shows; it is also the answer to FRAME-23's \"Does Home become a canvas too?\".</li>
+    <li>Safety: the 27 Nov ruling puts it in first run, off when skipped. I made it the third choice of Home's set-up. Keep it there, or let Tendy bring it up when the first clone starts working?</li>
+    <li>Naming: in your script the Builder has no name until Tendy names it. Should every Tendy start nameless in the app too, named by its Gardener or the person when it first earns it?</li>
+    <li>"A machine I link": linking a devbox is its own flow today (Settings › Machines). Does the tour open it in place, or finish on This Mac and offer the link at the end?</li>
+    <li>Open source: the recap links github.com/brianjmeier/tend under the MIT licence (your call, 28 Nov); LICENSE added at the root the same day.</li>
+    <li>On a phone: the same script with the sidebar as a sheet, or a short version (Hello, Home, Tend, done)?</li>
+    <li>Terms are in the hand of the wordmark (Caveat), in green, the first time Tendy says them. Is that the app style you meant, or should it be the bold plain style the gardens use in the sidebar?</li>
+  </ul>
+  <h3>Storytelling it follows</h3>
+  <ul>
+    <li>Show, don't tell: every line is said on top of the thing happening (the board draws while Tendy talks).</li>
+    <li>Progressive disclosure: the app builds up one part per chapter, in the order a person needs it, and the empty app at the end is the whole app, now known.</li>
+    <li>Learn by doing, low stakes: a pretend garden that is thrown away, so nothing the person sees can break anything.</li>
+    <li>Character voice: Tendy is warm, a little vain about gardening, never a manual. Short sentences, first person, no "click here".</li>
+  </ul>
+</aside>
+
+<script>
+const ASSETS = "../../../apps/app/src/face/assets/tendy-";
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const pose = (cells, first, last, once) => ({ cells, dur: cells.map((_, i) => i === 0 ? first : i === cells.length - 1 ? last : 33), once });
+const POSES = {
+  quiet: pose([...range(0, 27), 0], 904, 1146),
+  attentive: pose([...range(32, 69), 32], 704, 1113),
+  working: pose([...range(72, 109), 72], 221, 446),
+  presenting: pose(range(112, 146), 421, 729, true),
+};
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+class Sprite {
+  constructor(colour, scale, cls = "") {
+    this.el = document.createElement("div");
+    this.el.className = "sprite " + cls;
+    this.el.style.backgroundImage = `url(${ASSETS}${colour}.png)`;
+    this.timer = 0; this.scale(scale); this.pose("quiet");
+    document.getElementById("layer").appendChild(this.el);
+  }
+  scale(s) {
+    this.s = s;
+    Object.assign(this.el.style, { width: 60 * s + "px", height: 64 * s + "px", backgroundSize: `${480 * s}px ${1216 * s}px` });
+    this.cell(this.c ?? 0);
+  }
+  cell(c) { this.c = c; this.el.style.backgroundPosition = `${-(c % 8) * 60 * this.s}px ${-Math.floor(c / 8) * 64 * this.s}px`; }
+  pose(name) {
+    if (this.p === name) return;
+    this.p = name; clearTimeout(this.timer);
+    const p = POSES[name];
+    if (REDUCED) { this.cell(p.cells[p.once ? p.cells.length - 1 : 0]); return; }
+    let i = 0;
+    const tick = () => {
+      this.cell(p.cells[i]);
+      const d = p.dur[i]; i += 1;
+      if (i >= p.cells.length) { if (p.once) return; i = 0; }
+      this.timer = setTimeout(tick, d);
+    };
+    tick();
+  }
+  at(x, y) { this.el.style.left = x + "px"; this.el.style.top = y + "px"; }
+  get w() { return 60 * this.s; } get h() { return 64 * this.s; }
+  remove() { clearTimeout(this.timer); this.el.remove(); }
+}
+
+const GLYPHS = {
+  search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>',
+  tend: '<path d="M3 8h9M9 4.5 12.5 8 9 11.5"/>',
+  sprout: '<path d="M8 14V8"/><path d="M8 8C8 5 6 3.5 3 3.5 3 6.5 5 8 8 8Z"/><path d="M8 8c0-3 2-4.5 5-4.5 0 3-2 4.5-5 4.5Z"/>',
+  stop: '<rect x="4" y="4" width="8" height="8" rx="1.5"/>',
+  back: '<path d="M10 3 5 8l5 5"/>',
+  term: '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="m5 7 2 1.5L5 10M8.5 10.5H11"/>',
+  more: '<circle cx="4" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12" cy="8" r=".8"/>',
+  repo: '<path d="M4 2.5h7.5v11H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5ZM2.5 11.5A1.5 1.5 0 0 1 4 10h7.5"/>',
+  comment: '<path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z"/>',
+  check: '<path d="m3.5 8.5 3 3 6-7"/>',
+  x: '<path d="m4 4 8 8M12 4l-8 8"/>',
+  heart: '<path d="M8 13S2.5 9.8 2.5 6.2A2.7 2.7 0 0 1 8 4.8a2.7 2.7 0 0 1 5.5 1.4C13.5 9.8 8 13 8 13Z"/>',
+  pr: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="12.5" r="1.5"/><path d="M4.5 5v6M11.5 11V6.5A2 2 0 0 0 9.5 4.5H7.5M9 3l-1.5 1.5L9 6"/>',
+  next: '<path d="m6 3 5 5-5 5"/>',
+  skip: '<path d="m4 3.5 5 4.5-5 4.5M11 3.5v9"/>',
+  note: '<path d="M3.5 2.5h9v11h-9zM6 5.5h4M6 8h4M6 10.5h2"/>',
+  ear: '<path d="M5 6a3 3 0 1 1 6 0c0 2-2 2.5-2 4.5a2 2 0 0 1-4 0"/>',
+  bolt: '<path d="M9 2 4 9h4l-1 5 5-7H8z"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  sun: '<circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/>',
+};
+const g = (name) => `<svg class="g" viewBox="0 0 16 16">${GLYPHS[name]}</svg>`;
+const paintGlyphs = (root = document) => root.querySelectorAll("[data-g]").forEach((el) => { el.outerHTML = g(el.dataset.g); });
+
+const COLOURS = { blue: ["var(--home)", "var(--home-wash)"], teal: ["var(--teal)", "var(--teal-wash)"], sage: ["var(--sage)", "var(--sage-wash)"], indigo: ["var(--indigo)", "var(--indigo-wash)"] };
+const term = (s) => s.replace(/\[\[(.+?)\]\]/g, (_, w) => `<span class="t${w === "Home" ? " home" : ""}">${w}</span>`);
+
+const RECAP = [
+  ["The place", [
+    ["sprout", "Home", "The Garden I live in, and the whole of this window. Every other Garden grows inside it."],
+    ["sprout", "Garden", "A Tendy and its Tendies, for whatever you want to grow: an app, a chore, a whole company."],
+    ["note", "The list", "Down the side: every Garden, every Tendy in it, and what each one is doing right now."],
+    ["search", "Tabs and Jump", "What you open stays as a tab. ⌘K finds any Garden, Tendy or pull request by a few letters."],
+  ]],
+  ["The Tendies", [
+    ["sprout", "Tendy", "That's me. Every agent here is a Tendy, and every Tendy can start more."],
+    ["check", "Roles", "Tools and rules. A Gardener plans, a Builder builds, a Reviewer reads. You can write your own."],
+    ["sprout", "Start a Tendy", "Clones me into a new Garden, or adds a helper to the one you're in."],
+  ]],
+  ["Working together", [
+    ["tend", "Tend", "Takes you to whoever waits on you, one at a time, oldest first."],
+    ["comment", "Comments", "Point at a drawing and say what you think. The Tendy reads the spot and the words."],
+    ["check", "Layouts", "Any Tendy can propose a change to a board. You Keep it, then Lock layout; nothing sticks until you do."],
+    ["next", "Over other apps", "I can sit on top of everything with ⌥ Space and tell you when a Garden needs you."],
+  ]],
+  ["Reaching out", [
+    ["ear", "Toolkits and listeners", "A toolkit is the tools a role brings; its listeners hear the world, like a review on GitHub."],
+    ["bolt", "Automations", "Say who wakes up when a listener hears something."],
+    ["plus", "Plugins", "Toolkits anyone can add from a git address: Linear, Slack, your own."],
+  ]],
+];
+
+const stage = document.getElementById("stage");
+
+/* ---------- the app's state, drawn by one render ---------- */
+
+const BASE = {
+  white: true, side: false, tabs: [], tab: null, head: false, page: "home", foot: [], badge: 0,
+  board: "none", fresh: null, talk: false, turns: [], draft: "", composerFocus: false,
+  builder: null, builderWaits: false, plotmate: false, wilt: false, jump: null, toast: null, overcard: false, overlay: false,
+  pinned: false, selbar: false, machine: null, program: null, safety: null, buildersDoing: "Building the match card", gardenerDoing: "Planning the next slice", reviewerDoing: "Waiting for a pull request",
+};
+let S = { ...BASE };
+
+const builderName = () => S.builder ?? "Builder";
+const gardens = () => {
+  const list = [{ name: "Home", mark: "var(--home)", here: S.page === "home", tendies: [{ name: "Tendy", role: "Home", colour: "blue", doing: S.page === "home" && S.plotmate === false ? "Showing you around" : "Showing you around" }] }];
+  if (S.plotmate) list.push({ name: "Plotmate", mark: "var(--teal)", here: S.page !== "home", wilt: S.wilt, tendies: [
+    { name: "Gardener", role: "Gardener", colour: "teal", doing: S.gardenerDoing, here: S.page === "plotmate" },
+    ...(S.turns.length > 2 || S.board === "pr" || S.page === "builder" || S.builder ? [
+      { name: builderName(), role: "Builder", colour: "sage", doing: S.builderWaits ? "Waits on you" : S.buildersDoing, waits: S.builderWaits, here: S.page === "builder", id: "builderRow" },
+      { name: "Reviewer", role: "Reviewer", colour: "indigo", doing: S.reviewerDoing },
+    ] : []),
+  ] });
+  return list;
+};
+
+const miniStyle = (colour) => `background-image:url(${ASSETS}${colour}.png);background-size:${480 * 0.4}px ${1216 * 0.4}px;background-position:0 0`;
+
+const put = (el, html) => { if (el._html === html) return false; el._html = html; el.innerHTML = html; return true; };
+const STILL = "#boardIn > *, .turn, .jumpdlg, .toast, .overcard";
+function keepStill(root, before) { root.querySelectorAll(":scope > [id], :scope > .turn").forEach((e, k) => { if (before.has(e.id || "turn" + k)) e.classList.add("still"); }); }
+
+function renderSide() {
+  document.getElementById("side").classList.toggle("on", S.side);
+  put(document.getElementById("sideGardens"), gardens().map((gd) => `
+    <div class="sg${gd.wilt ? " wilt" : ""}" ${gd.name === "Plotmate" ? 'id="sgPlotmate"' : ""}>
+      <div class="sg-name${gd.here ? " here" : ""}"><span class="mark" style="background:${gd.mark}"></span>${gd.name}</div>
+      ${gd.tendies.map((t) => `<div class="tr${t.here ? " here" : ""}" ${t.id ? `id="${t.id}"` : ""} data-part="tendies">
+        <span class="mini" style="${miniStyle(t.colour)}"></span>
+        <span class="who">${t.name} <span class="role" style="color:${COLOURS[t.colour][0]};background:${COLOURS[t.colour][1]}">${t.role}</span></span>
+        <span class="doing${t.waits ? " waits" : ""}">${t.doing}</span></div>`).join("")}
+    </div>`).join(""));
+}
+
+function renderTabs() {
+  const el = document.getElementById("tabs");
+  el.classList.toggle("on", S.tabs.length > 0);
+  put(el, S.tabs.map((t) => `<span class="tab${t === S.tab ? " on" : ""}${S.wilt && t !== "Home" ? " wilt" : ""}" data-tab="${t}" data-part="tab"><span class="mark" style="background:${t === "Home" ? "var(--home)" : t === "Plotmate" ? "var(--teal)" : "var(--sage)"}"></span>${t}</span>`).join(""));
+}
+
+const PAGES = {
+  home: () => ({ crumb: [], name: "Home", role: ["Home", "blue"] }),
+  plotmate: () => ({ crumb: ["Home"], name: "Plotmate", role: ["Gardener", "teal"] }),
+  builder: () => ({ crumb: ["Home", "Plotmate"], name: builderName(), role: ["Builder", "sage"] }),
+};
+
+function renderHead() {
+  const el = document.getElementById("head");
+  el.classList.toggle("on", S.head);
+  const p = PAGES[S.page]();
+  const machine = S.machine ?? "Not planted yet";
+  put(el, `
+    ${p.crumb.length ? `<button class="press ghost" style="padding:4px 6px">${g("back")}</button>` : ""}
+    <span class="crumb">${p.crumb.map((c) => `<span>${c}</span><span>›</span>`).join("")}<span class="name" id="headName">${S.typing ?? p.name}${S.typing !== undefined && S.typing !== null ? '<span class="caret"></span>' : ""}</span></span>
+    <span class="chip" style="color:${COLOURS[p.role[1]][0]};background:${COLOURS[p.role[1]][1]}">${p.role[0]}</span>
+    <span class="meta">${machine}</span>
+    <span class="cluster" id="cluster" data-part="head cluster">
+      <button class="press">${g("repo")}No repository</button>
+      <button class="press" title="Open terminal">${g("term")}Open terminal</button>
+      <button class="press ghost" title="More">${g("more")}</button>
+    </span>`);
+}
+
+const region = (id, name, who, x, y, w, inner, extra = "") =>
+  `<div class="region${S.fresh === id ? " fresh" : ""}" id="${id}" data-part="region" style="left:${x}px;top:${y}px;width:${w}px;${extra}"><h4>${name}<i>· ${who} drew this</i></h4><div class="in">${inner}</div></div>`;
+
+const opt = (key, value, glyph, words, small = "") => `<button class="opt" data-key="${key}" data-value="${value}" aria-pressed="${S[key] === value}">${g(glyph)}${words}${small ? ` <small>${small}</small>` : ""}</button>`;
+
+const phone = (first = "sun") => `<div class="phone"><div class="pic"></div><div class="nm">Rosa's raised beds</div>
+  <div class="badges">${first === "sun" ? '<span class="bdg sun" id="sunBadge">☀ 6 h sun</span><span class="bdg soil">loam</span>' : '<span class="bdg soil">loam</span><span class="bdg sun">☀ 6 h sun</span>'}</div>
+  <div class="acts"><span>${g("x")}</span><span style="color:var(--red,#a64743)">${g("heart")}</span></div></div>`;
+
+const gardensRegion = (state) => `<div class="region gcard" id="rGardens" data-part="region"><h4>Gardens</h4><div class="in"><div class="bed" data-part="plots">${
+  state === "plotmate" ? `<div class="plot filled${S.wilt ? " wilt" : ""}" id="plotmate" data-part="plot"><span class="mini" style="${miniStyle("teal")}"></span><b>Plotmate</b><span>Gardener · ${S.turns.length > 2 || S.builder ? "3 Tendies" : "1 Tendy"}</span></div>` : ""}
+  <div class="plot empty" id="emptyPlot">${state === "end" ? "Your first Garden grows here" : state === "plotmate" ? "Room for the next one" : "Nothing growing yet"}</div></div></div></div>`;
+
+const BOARDS = {
+  none: () => "",
+  setup: () => region("rSetup", "Setting up Home", "Tendy", 0, 0, 520, `<div class="choices" data-part="choice">
+    <div><div class="q">Where does Home run?</div><div class="opts">${opt("machine", "This Mac", "term", "This Mac")}${opt("machine", "dev-brian", "repo", "A machine I link", "a devbox, a server")}</div></div>
+    <div><div class="q">Who does Tendy think with?</div><div class="opts">${opt("program", "Claude Code", "sprout", "Claude Code")}${opt("program", "Pi", "sprout", "Pi")}</div></div>
+    <div><div class="q">Who checks what Tendies run? (Safety)</div><div class="opts">${opt("safety", "reviewer", "check", "A reviewer Tendy")}${opt("safety", "off", "x", "Not now", "Safety off, and Tendy says so")}</div></div>
+  </div>`),
+  gardens: () => gardensRegion("empty"),
+  garden2: () => gardensRegion("plotmate"),
+  sketch: () => region("rSketch", "Plotmate", "Gardener", 0, 0, 200, phone()),
+  plan: () => BOARDS.sketch() + region("rPlan", "Plan", "Gardener", 230, 0, 560, `<div class="flow">
+    <div class="node"><b>Match card</b><span class="by"><span class="mini" style="${miniStyle("sage")};width:16px;height:17px;background-size:${480 * .27}px ${1216 * .27}px"></span>${builderName()}</span></div><span class="arrow"></span>
+    <div class="node"><b>Swiping</b><span class="by">nobody yet</span></div><span class="arrow"></span>
+    <div class="node"><b>Chat</b><span class="by">nobody yet</span></div></div>`),
+  pr: () => BOARDS.plan() + region("rPr", "Pull request", builderName(), 230, 120, 360, `<div class="pr">${g("pr")}<span class="num">#1</span><span>Match Gardeners with Gardens</span><span class="chip" style="background:var(--green-wash,#edf3ed);color:var(--green);margin-left:auto">open</span></div>`),
+  question: () => region("rMatch", "Match card", builderName(), 0, 0, 400, `<div style="display:flex;gap:30px;justify-content:center">
+    <div class="variant" id="varA"><span class="lbl">A · sun first</span>${phone("sun")}</div>
+    <div class="variant"><span class="lbl">B · soil first</span>${phone("soil")}</div></div>`),
+  commented: () => BOARDS.question(),
+  toolkits: () => region("rKits", "How " + builderName() + " heard", "Tendy", 0, 0, 690, `<div class="flow">
+      <div class="node kit" id="nKit"><b>${g("ear")} GitHub toolkit</b>its listener hears reviews</div><span class="arrow"></span>
+      <div class="node auto" id="nAuto"><b>${g("bolt")} Automation</b>a review arrives → wake the Builder</div><span class="arrow"></span>
+      <div class="node"><b>${builderName()}</b>reads the comments</div><span class="arrow"></span>
+      <div class="node"><b>${g("pr")} #1</b>a fix is pushed</div></div>
+    <div style="margin-top:14px;display:flex;gap:10px;align-items:center;color:var(--muted)" id="nPlugins">${g("plus")} <b style="color:var(--ink)">Plugins</b> add a toolkit from a git address: Linear, Slack, your own.</div>`),
+  end: () => gardensRegion("end"),
+  recap: () => (picks.recap === "dropped" ? "" : `<div class="region recapbox${S.fresh === "rRecap" ? " fresh" : ""}" id="rRecap" data-part="region">${picks.recap === "locked" ? "" : `<div class="propband" id="propband">${g("sprout")}${picks.recap === "kept" ? "Kept · locks with the layout" : "Proposed by Tendy"}<span class="gap"></span>${picks.recap === "kept" ? "" : `<button class="press" data-recap="kept">${g("check")}Keep</button>`}<button class="press ghost" data-recap="dropped">${g("x")}Drop</button></div>`}<h3>What you've met</h3>
+    <div class="recap">${RECAP.map(([group, items]) => `<section><h5>${group}</h5>${items.map(([glyph, word, what]) => `<div class="rc">${g(glyph)}<div><span class="t${word === "Home" ? " home" : ""}">${word}</span><p>${what}</p></div></div>`).join("")}</section>`).join("")}</div>
+    <div class="rcfoot" id="rcAsk">${g("comment")}<span>Ask me anything about Tend: how it works, or to build you a toolkit, a listener or an automation.</span></div>
+    <div class="rcfoot" id="rcOpen">${g("repo")}<span>Tend is open source: <a href="https://github.com/brianjmeier/tend" target="_blank" rel="noopener">github.com/brianjmeier/tend</a> · MIT licence</span></div></div>`) + gardensRegion("end"),
+};
+
+function renderBoard() {
+  const host = document.getElementById("boardIn");
+  const html = BOARDS[S.board]();
+  const key = html + S.selbar + S.pinned + picks.recap;
+  if (host._html === key) return;
+  const before = new Set([...host.children].map((e) => e.id).filter(Boolean));
+  host._html = key; host.innerHTML = html;
+  keepStill(host, before);
+  const board = document.getElementById("board");
+  board.classList.toggle("column", S.page === "home");
+  board.querySelector(".changes")?.remove();
+  const shown = S.board === "recap" && (picks.recap === null || picks.recap === "kept");
+  board.classList.toggle("proposing", shown);
+  if (shown) board.insertAdjacentHTML("beforeend", `<div class="changes" id="changes" data-part="changes">1 change<button class="press ghost" data-recap="dropped">${g("x")}Discard</button><button class="press lead" data-recap="locked">${g("check")}Lock layout</button></div>`);
+  board.querySelectorAll("[data-recap]").forEach((b) => b.addEventListener("click", () => { picks.recap = b.dataset.recap; host._html = null; render(); refreshNext(); }));
+  if (S.board === "commented") {
+    const a = document.getElementById("sunBadge");
+    const r = a.getBoundingClientRect(), h = host.getBoundingClientRect();
+    if (S.pinned) host.insertAdjacentHTML("beforeend", `
+      <div class="pin" style="left:${r.left - h.left + 24}px;top:${r.top - h.top - 22}px">1</div>
+      <div class="pinnote" style="left:${document.getElementById("rMatch").getBoundingClientRect().right - h.left + 14}px;top:${r.top - h.top - 40}px"><div class="by">Tendy · on Match card, at the sun badge</div>Sun first. Gardeners choose by light.</div>`);
+    if (S.selbar) host.insertAdjacentHTML("beforeend", `<div class="selbar" id="selbar" style="left:${r.left - h.left - 10}px;top:${r.top - h.top + 26}px"><button class="press">${g("comment")}Comment</button></div>`);
+  }
+  document.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => { S[b.dataset.key] = b.dataset.value; picks[b.dataset.key] = b.dataset.value; render(); refreshNext(); }));
+}
+
+function renderTalk() {
+  document.getElementById("talk").classList.toggle("on", S.talk);
+  document.getElementById("board").classList.toggle("talkon", S.talk);
+  const who = S.page === "home" ? ["Tendy", "Home", "blue"] : S.page === "plotmate" ? ["Gardener", "Gardener", "teal"] : [builderName(), "Builder", "sage"];
+  const working = S.page !== "home" && !S.builderWaits;
+  put(document.getElementById("standing"), `<span class="dot${working ? " work" : ""}" style="${S.builderWaits && S.page === "builder" ? "background:var(--waits)" : ""}"></span>${who[0]} · ${S.builderWaits && S.page === "builder" ? "waits on you · 1 min" : working ? "working · 2 min" : "here · just now"}`);
+  const turns = document.getElementById("turns");
+  const had = new Set([...turns.children].map((e, k) => "turn" + k));
+  if (put(turns, S.turns.map((t) => {
+    if (t.did) return `<div class="turn"><div class="did">${g(t.glyph ?? "check")}${t.did}</div></div>`;
+    const c = COLOURS[t.colour ?? "blue"];
+    return `<div class="turn ${t.kind ?? ""}"><div class="by" style="color:${c[0]}">${t.who === "builder" ? builderName() : t.who}</div><div class="say">${t.say}</div></div>`;
+  }).join(""))) keepStill(turns, had);
+  const c = document.getElementById("composer");
+  c.classList.toggle("focus", S.composerFocus);
+  put(c, S.draft ? S.draft : `<span class="ph">${S.page === "home" ? "Tell Tendy what you want to grow" : "Say something to " + who[0]}</span>`);
+  const t = document.getElementById("turns"); t.scrollTop = t.scrollHeight;
+}
+
+function renderFoot() {
+  const f = document.getElementById("foot");
+  f.classList.toggle("on", S.foot.length > 0);
+  document.getElementById("pTend").hidden = !S.foot.includes("tend");
+  document.getElementById("pStart").hidden = !S.foot.includes("start");
+  document.getElementById("pStop").hidden = !S.foot.includes("stop");
+  const b = document.getElementById("tendBadge"); b.hidden = S.badge === 0; b.textContent = S.badge;
+}
+
+function float(id, cls, html) {
+  let el = document.getElementById(id);
+  if (html === null) { el?.remove(); return null; }
+  if (!el) { el = document.createElement("div"); el.id = id; el.className = cls; stage.appendChild(el); }
+  else el.classList.add("still");
+  return put(el, html) ? el : null;
+}
+function renderFloats() {
+  float("jumpdlg", "jumpdlg", S.jump === null ? null : `<div class="q">${g("search")}<span>${S.jump}</span><span class="caret"></span></div><div class="res">${S.jump.length >= 2 ? `
+    <div class="row on">${g("sprout")}Reviewer<small>Plotmate · Waiting for a pull request</small></div>
+    <div class="row">${g("pr")}#1 Match Gardeners with Gardens<small>Plotmate · review asked</small></div>` : `<div class="row" style="color:var(--faint)">Gardens, Tendies, pull requests…</div>`}</div>`);
+  float("toast", "toast", S.toast ? `${g("pr")}<span>${S.toast}</span><button class="press">Open</button>` : null);
+  const card = float("overcard", "overcard", S.overcard ? `<div class="switch${S.overlay ? " on" : ""}" id="overlaySwitch"><span class="knob"></span>Tendy over other apps <kbd>⌥ Space</kbd></div>` : null);
+  card?.querySelector("#overlaySwitch").addEventListener("click", () => { S.overlay = !S.overlay; picks.overlay = S.overlay; render(); });
+}
+
+function render() {
+  document.getElementById("white").classList.toggle("gone", !S.white);
+  renderSide(); renderTabs(); renderHead(); renderBoard(); renderTalk(); renderFoot(); renderFloats();
+}
+
+/* ---------- Tendy, his bubble, the light ---------- */
+
+const tendy = new Sprite("blue", 2.2);
+const bubble = document.createElement("div");
+bubble.className = "bubble";
+bubble.innerHTML = `<div class="line" id="line"></div>
+  <div class="steprow"><div class="steps" id="chapters"></div><label class="switch autorun" id="autorun" title="Play by itself"><span class="knob"></span>Auto</label><button class="press ghost" id="notesbtn" title="Notes for Brian">${g("note")}</button></div>
+  <div class="row"><button class="press ghost" id="skip" title="Esc">${g("skip")}Skip the tour</button><span class="count" id="count"></span><button class="press ghost" id="back">${g("back")}Back</button><button class="press lead" id="next">Next ${g("next")}</button></div>`;
+stage.appendChild(bubble);
+let extras = [];
+
+const rectOf = (sel) => {
+  const el = typeof sel === "string" ? document.querySelector(sel) : sel;
+  if (!el) return null;
+  const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect();
+  return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height };
+};
+
+function placeTendy(spot) {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  let x, y;
+  if (!spot || spot.at === "center") { x = W / 2 - tendy.w / 2; y = H / 2 - tendy.h / 2 - 60; }
+  else if (spot.xy) { [x, y] = spot.xy(W, H, tendy); }
+  else {
+    const r = rectOf(spot.at);
+    if (!r) { x = W / 2 - tendy.w / 2; y = H / 2 - tendy.h / 2; tendy.at(x, y); return { x, y }; }
+    const side = spot.side ?? "left";
+    if (side === "left") { x = r.x - tendy.w - 6; y = r.y + r.h / 2 - tendy.h / 2; }
+    if (side === "right") { x = r.x + r.w + 6; y = r.y + r.h / 2 - tendy.h / 2; }
+    if (side === "above") { x = r.x + r.w / 2 - tendy.w / 2; y = r.y - tendy.h - 4; }
+    if (side === "below") { x = r.x + r.w / 2 - tendy.w / 2; y = r.y + r.h + 4; }
+    if (side === "on") { x = r.x + r.w / 2 - tendy.w / 2; y = r.y + r.h / 2 - tendy.h / 2; }
+  }
+  x = Math.max(6, Math.min(W - tendy.w - 6, x)); y = Math.max(6, Math.min(H - tendy.h - 6, y));
+  tendy.at(x, y);
+  return { x, y };
+}
+
+function placeBubble(p, focusSel) {
+  if (!p) return;
+  const W = stage.clientWidth, H = stage.clientHeight, bw = bubble.offsetWidth || 384, bh = bubble.offsetHeight || 150, m = 10;
+  const f0 = focusSel ? rectOf(focusSel) : null;
+  const f = f0 && f0.w * f0.h < W * H * 0.5 ? f0 : null;
+  const t = { x: p.x, y: p.y, w: tendy.w, h: tendy.h };
+  const strict = [t, ...(f ? [{ x: f.x - 8, y: f.y - 8, w: f.w + 16, h: f.h + 16 }] : []), ...[...document.querySelectorAll(".pinnote, .selbar, .overcard, .jumpdlg, .toast")].map((e) => rectOf(e))];
+  const soft = [...document.querySelectorAll("#boardIn .region, .talk.on, .side.on, .foot.on, .head.on, .tabs.on")].map((e) => rectOf(e)).filter((r) => r.w > 0 && r.h > 0);
+  const ty = p.y > H / 2 ? p.y + tendy.h - bh : p.y + tendy.h * 0.15 - m;
+  const near = [[p.x + tendy.w + 8, ty], [p.x - bw - 8, ty], [p.x + tendy.w + 8, p.y + tendy.h + 8], [p.x - bw - 8, p.y - bh - 8], [p.x - bw / 2, p.y + tendy.h + 8], [p.x - bw / 2, p.y - bh - 8]];
+  const grid = [];
+  for (let y = m; y + bh <= H - m; y += 24) for (let x = m; x + bw <= W - m; x += 24) grid.push([x, y]);
+  const cx = p.x + tendy.w / 2, cy = p.y + tendy.h / 2;
+  grid.sort((a, b) => Math.hypot(a[0] + bw / 2 - cx, a[1] + bh / 2 - cy) - Math.hypot(b[0] + bw / 2 - cx, b[1] + bh / 2 - cy));
+  const hits = ([x, y], r) => x < r.x + r.w && x + bw > r.x && y < r.y + r.h && y + bh > r.y;
+  const inside = ([x, y]) => x >= m && y >= m && x + bw <= W - m && y + bh <= H - m;
+  const clear = (rects) => (c) => inside(c) && !rects.some((r) => hits(c, r));
+  const all = clear([...strict, ...soft]), must = clear(strict);
+  const close = (c) => Math.hypot(c[0] + bw / 2 - cx, c[1] + bh / 2 - cy) < 520;
+  const [x, y] = near.find(all) ?? grid.find((c) => all(c) && close(c)) ?? near.find(must) ?? grid.find(must) ?? [m, m];
+  bubble.style.left = x + "px"; bubble.style.top = y + "px";
+}
+
+function placeSpot(sel) {
+  const spot = document.getElementById("spot");
+  const r = sel ? rectOf(sel) : null;
+  spot.classList.toggle("on", !!r);
+  if (r) Object.assign(spot.style, { left: r.x - 6 + "px", top: r.y - 6 + "px", width: r.w + 12 + "px", height: r.h + 12 + "px" });
+}
+
+function settleTendy() {
+  const step = STEPS[at];
+  tendy.scale(step.big ? 2.2 : 1.3);
+  return placeTendy(step.tendy);
+}
+function settle() { const p = settleTendy(); if (!bubble.classList.contains("hush")) { placeSpot(STEPS[at].focus); placeBubble(p, STEPS[at].focus); } }
+
+const LAYOUT = ["side", "tabs", "foot", "head", "talk", "white", "page", "board", "overcard", "jump", "toast"];
+async function rest(sel) {
+  const el = sel ? document.querySelector(sel) : null;
+  if (el) await Promise.race([Promise.all(el.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)), wait(1200)]);
+}
+async function lightFirst(step) {
+  if (LAYOUT.some((k) => k in val(step.set ?? {}))) await wait(650);
+  if (!step.focus || !document.querySelector(step.focus)) return;
+  await rest(step.focus); placeSpot(step.focus); await wait(900);
+}
+async function speak(i) {
+  const step = STEPS[i];
+  const before = { x: tendy.el.offsetLeft, y: tendy.el.offsetTop };
+  if (LAYOUT.some((k) => k in val(step.set ?? {}))) await wait(650);
+  let p = settleTendy();
+  await rest(step.focus);
+  const spot = document.getElementById("spot"), was = spot.classList.contains("on") && [spot.style.left, spot.style.top, spot.style.width, spot.style.height].join();
+  placeSpot(step.focus);
+  const slid = was && spot.classList.contains("on") && was !== [spot.style.left, spot.style.top, spot.style.width, spot.style.height].join();
+  const moved = (q) => q && Math.hypot(q.x - before.x, q.y - before.y) > 4;
+  if (moved(p)) { tendy.pose("attentive"); await wait(950); }
+  else if (slid) await wait(900);
+  p = settleTendy();
+  say(val(step.line));
+  placeSpot(step.focus);
+  placeBubble(p, step.focus);
+  bubble.classList.remove("hush");
+  tendy.pose(step.pose ?? (i === 0 ? "presenting" : "attentive"));
+}
+
+function say(text) {
+  const line = document.getElementById("line");
+  let n = 0;
+  line.innerHTML = term(text).split(/(<span class="t[^"]*">[^<]*<\/span>|\s+)/).filter(Boolean).map((w) => /^\s+$/.test(w) ? w : `<span class="w" style="animation-delay:${REDUCED ? 0 : (n++) * 45}ms">${w}</span>`).join("");
+}
+
+/* ---------- the script ---------- */
+
+const picks = { machine: null, program: null, safety: null, overlay: false, recap: null };
+const ROLES = { gardener: { who: "Gardener", colour: "teal" }, builder: { who: "builder", colour: "sage" }, tendy: { who: "Tendy", colour: "blue", kind: "you" } };
+const turn = (who, say, kind) => ({ ...ROLES[who], say, ...(kind ? { kind } : {}) });
+const PLOTMATE_TURNS = [
+  turn("tendy", "Grow a dating app for Gardeners. It matches Gardeners with Gardens."),
+  turn("gardener", "Plotmate: Gardeners swipe through Gardens near them. Three pieces: the match card, swiping, chat."),
+  { did: "Started a Builder for the match card · Started a Reviewer", glyph: "sprout" },
+  turn("builder", "On the match card. Drawing it first."),
+];
+const PR_TURN = turn("builder", "Opened pull request #1: Match Gardeners with Gardens. Asked the Reviewer.");
+const ASK = turn("builder", "Question for Tendy: should a match show the Garden's sun or its soil first? Both are on the board.", "ask");
+const DRAFT = "On <b>Match card</b>, at the sun badge: Sun first. Gardeners choose by light.";
+const SENT = turn("tendy", "On <b>Match card</b>, at the sun badge: Sun first. Gardeners choose by light.");
+const THANKS = turn("builder", "Sun first it is. Updating the card.");
+const FIXING = [{ did: "Review on #1: 2 comments", glyph: "pr" }, turn("builder", "Both fair. Fixing the spacing and the alt text."), { did: "Pushed 1 commit to #1", glyph: "check" }];
+
+const wait = (ms) => new Promise((r, no) => { const id = setTimeout(r, REDUCED ? 0 : ms); cancels.push(() => { clearTimeout(id); no("stop"); }); });
+let cancels = [];
+const press = async (sel) => { const el = document.querySelector(sel); el?.classList.add("pressed"); await wait(220); el?.classList.remove("pressed"); };
+const moveTendy = (spot, poseName = "attentive") => { tendy.pose(poseName); placeTendy(spot); return wait(950); };
+
+const CHAPTERS = ["Hello", "Home", "Gardens", "Plotmate", "The list", "Tend", "Tabs and Jump", "Toolkits", "Where I'll be", "Your turn"];
+
+const STEPS = [
+  { ch: 0, big: true, pose: "presenting", tendy: { at: "center" }, line: "Hey! I'm [[Tendy]]!" },
+  { ch: 0, big: true, tendy: { at: "center" }, line: "This is [[Tend]], where I tend you, your work… and my [[Gardens]]! I love [[Gardens]]!" },
+  { ch: 1, set: { white: false, head: true, board: "none", page: "home", tabs: [] }, tendy: { xy: (W, H) => [W * 0.32, H * 0.45] }, focus: "#board", gap: 0,
+    line: "I love them so much I call this one [[Home]]. I've been living here since… I can't recall!" },
+  { ch: 1, set: { board: "setup" }, tendy: { at: "#rSetup", side: "right" }, focus: "#rSetup", gate: () => picks.machine && picks.program && picks.safety, gap: 1,
+    line: () => skipping ? "Leaving already? Fine. Just tell me where [[Home]] runs, and who I think with." : "Whatever! Where do you want [[Home]] to run?" },
+  { ch: 1, set: () => ({ board: "gardens", machine: picks.machine, setupDone: true }), tendy: { at: "#head", side: "below" }, focus: "#head",
+    line: () => `Oh, cosy [[Home]] on ${picks.machine === "This Mac" ? "this Mac" : "your devbox"}! Love ${picks.program}, good choice! ${picks.safety === "off" ? "No Safety, ok, I like that trust!" : "A reviewer for Safety? Very responsible, I like it!"}` },
+  { ch: 2, set: { board: "gardens" }, tendy: { at: "#rGardens", side: "right" }, focus: "#board", gap: 2,
+    line: "Ok, as I was saying, I love [[Gardens]] so much I keep a [[Garden]] of [[Gardens]]! They all grow right here, inside [[Home]]." },
+  { ch: 2, set: { foot: ["start"] }, tendy: { at: "#pStart", side: "above" }, focus: "#pStart",
+    line: "I don't trust you to tend them yet, so I clone myself for that. I'm good at Gardening." },
+  { ch: 2, tendy: { at: "#rGardens", side: "right" }, focus: "#plotmate", after: { plotmate: true, board: "garden2", fresh: "rGardens" }, pose: "presenting", speakAfter: true,
+    beat: async () => {
+      await press("#pStart");
+      const clone = new Sprite("teal", 1.3, "fly"); extras.push(clone);
+      const from = tendy.el.getBoundingClientRect(), s = stage.getBoundingClientRect();
+      clone.at(from.left - s.left, from.top - s.top); await wait(60);
+      const plot = rectOf("#emptyPlot"); clone.at(plot.x + plot.w / 2 - clone.w / 2, plot.y + plot.h / 2 - clone.h / 2); clone.pose("attentive");
+      await wait(1200); clone.el.classList.add("fade"); await wait(400);
+      S = { ...S, plotmate: true, board: "garden2", fresh: "rGardens" }; render();
+    },
+    line: "Ta-da. My clone is the [[Gardener]] of a brand new [[Garden]]." },
+  { ch: 3, after: { page: "plotmate", board: "sketch", fresh: "rSketch", talk: true, turns: PLOTMATE_TURNS.slice(0, 2) }, tendy: { at: "#rSketch", side: "right" }, focus: "#rSketch", gap: 3, speakAfter: true,
+    beat: async () => { await zoom("#plotmate", "#board"); S = { ...S, page: "plotmate", board: "sketch", fresh: "rSketch", talk: true, turns: PLOTMATE_TURNS.slice(0, 2) }; render(); },
+    line: "This is a [[Garden]] for a dating app for [[Gardeners]]! It matches [[Gardeners]] with [[Gardens]]. I named it Plotmate." },
+  { ch: 3, set: { turns: PLOTMATE_TURNS.slice(0, 2) }, after: { turns: PLOTMATE_TURNS, board: "plan", fresh: "rPlan" }, tendy: { at: "#talk", side: "left" }, focus: "#talk",
+    beat: async () => {
+      for (const t of PLOTMATE_TURNS.slice(2)) { await wait(900); S.turns = [...S.turns, t]; renderTalk(); renderSide(); }
+      await wait(500); S = { ...S, board: "plan", fresh: "rPlan" }; renderBoard();
+    },
+    line: "The [[Gardener]] plans, then starts [[Tendies]] to build it. Each one has a role: its tools and its rules." },
+  { ch: 3, set: { turns: [...PLOTMATE_TURNS, PR_TURN], board: "pr", fresh: "rPr" }, tendy: { at: "#rPr", side: "below" }, focus: "#rPr",
+    line: "And there's a pull request already. Told you I'm good." },
+  { ch: 4, set: { side: true, fresh: null }, tendy: { xy: (W, H) => [W * 0.45, H * 0.5] }, gap: 4,
+    line: "Sometimes it gets messy, and a big part of Gardening is keeping everything organised." },
+  { ch: 4, tendy: { at: "#sgPlotmate", side: "right" }, focus: "#sideGardens",
+    line: "So I keep a list of my [[Gardens]] here: every [[Garden]], and every [[Tendy]] in it." },
+  { ch: 4, tendy: { at: "#sgPlotmate", side: "right" }, focus: "#sgPlotmate",
+    line: "Here I can see what everybody is doing, without opening a thing." },
+  { ch: 5, set: { foot: ["tend", "start", "stop"], badge: 1, builderWaits: true }, tendy: { at: "#builderRow", side: "right" }, focus: "#builderRow", gap: 5,
+    line: "Even with all that, sometimes I don't know what to do next… so I [[Tend]]." },
+  { ch: 5, tendy: { at: "#pTend", side: "above" }, focus: "#pTend",
+    line: "[[Tend]] takes me to whoever waits on me, one at a time, oldest first. Watch." },
+  { ch: 5, set: {}, after: { page: "builder", board: "question", fresh: "rMatch", turns: [ASK], tabs: [], badge: 0 }, speakAfter: true, tendy: { at: "#rMatch", side: "right" }, focus: "#rMatch", pose: "attentive",
+    beat: async () => {
+      await moveTendy({ at: "#pTend", side: "above" }); await press("#pTend");
+      S = { ...S, page: "builder", board: "question", fresh: "rMatch", turns: [ASK], badge: 0 }; render(); settle();
+    },
+    line: "This one needs my help. Sun or soil first?" },
+  { ch: 5, set: { board: "commented", selbar: false, pinned: false, draft: "", composerFocus: false, fresh: null }, after: { selbar: false, pinned: true, draft: DRAFT, composerFocus: true }, tendy: { at: "#rMatch", side: "below" }, focus: "#rMatch", gap: 6, speakAfter: true,
+    beat: async () => {
+      await moveTendy({ at: "#sunBadge", side: "left" });
+      S.selbar = true; renderBoard(); await wait(700);
+      await press("#selbar .press"); S = { ...S, selbar: false, pinned: true, composerFocus: true }; render(); await wait(500);
+      const plain = DRAFT.replace(/<[^>]+>/g, "");
+      for (let k = 1; k <= plain.length; k += 2) { S.draft = plain.slice(0, k) + '<span class="caret"></span>'; renderTalk(); await wait(28); }
+      S.draft = DRAFT; renderTalk(); await wait(300);
+    },
+    line: "I point at the thing and say what I think, right on the drawing. You see the whole message before it goes." },
+  { ch: 5, set: { selbar: false, pinned: true, draft: DRAFT, composerFocus: true }, after: { draft: "", composerFocus: false, turns: [ASK, SENT, THANKS], builderWaits: false, buildersDoing: "Updating the match card" }, tendy: { at: "#talk", side: "left" }, focus: "#turns", speakAfter: true,
+    beat: async () => {
+      await wait(500); await press("#composer");
+      S = { ...S, draft: "", composerFocus: false, turns: [ASK, SENT], builderWaits: false }; render(); await wait(1300);
+      S = { ...S, turns: [ASK, SENT, THANKS], buildersDoing: "Updating the match card" }; render(); await wait(400);
+    },
+    line: "Good job keeping me in the loop, my guy! I'll call you…" },
+  { ch: 5, after: { builder: "Sprig", typing: null }, tendy: { at: "#headName", side: "below" }, focus: "#headName", pose: "presenting", gap: 7, speakAfter: true,
+    beat: async () => { for (let i = 0; i <= 5; i += 1) { S.typing = "Sprig".slice(0, i); renderHead(); await wait(i === 0 ? 300 : 140); } await wait(250); S = { ...S, builder: "Sprig", typing: null }; render(); },
+    line: "…[[Sprig]]!" },
+  { ch: 6, set: { tabs: ["Home", "Plotmate", "Sprig"], tab: "Sprig" }, tendy: { at: '[data-tab="Sprig"]', side: "below" }, focus: "#tabs", speakAfter: true,
+    beat: async () => { await wait(400); await moveTendy({ at: '[data-tab="Home"]', side: "below" }); await moveTendy({ at: '[data-tab="Plotmate"]', side: "below" }); await moveTendy({ at: '[data-tab="Sprig"]', side: "below" }, "quiet"); },
+    line: "Every [[Garden]] and [[Tendy]] I open stays up here as a tab, so I can hop back." },
+  { ch: 6, set: { jump: "" }, after: { jump: "rev" }, tendy: { at: "#jumpdlg", side: "below" }, focus: "#jumpdlg", gap: 8,
+    beat: async () => { await wait(600); for (const c of ["r", "re", "rev"]) { S.jump = c; renderFloats(); await wait(260); } },
+    line: "And when I can't find something, I [[Jump]]: ⌘K and a few letters of any [[Garden]], [[Tendy]] or pull request." },
+  { ch: 7, set: { jump: null, toast: "Sprig's pull request #1 got a review · 2 comments" }, tendy: { at: "#toast", side: "below" }, focus: "#toast",
+    line: "[[Sprig]] finished and got a review on its pull request!" },
+  { ch: 7, set: { toast: null, turns: [ASK, SENT, THANKS], buildersDoing: "Pushing a fix to #1" }, after: { turns: [ASK, SENT, THANKS, ...FIXING] }, tendy: { at: "#talk", side: "left" }, focus: "#talk", pose: "working",
+    beat: async () => { for (const t of FIXING) { await wait(900); S.turns = [...S.turns, t]; renderTalk(); } },
+    line: "Let's see how it's doing… oh, already pushing a fix!" },
+  { ch: 7, set: { board: "toolkits", fresh: "rKits" }, tendy: { at: "#rKits", side: "below" }, focus: "#nKit", gap: 9,
+    line: "Nobody told [[Sprig]]. A role's tools come in [[toolkits]], and the GitHub [[toolkit]] brings a [[listener]]. It heard the review." },
+  { ch: 7, tendy: { at: "#rKits", side: "below" }, focus: "#nAuto",
+    line: "An [[automation]] says who wakes up when a [[listener]] hears something. Here: a review arrives, the Builder wakes." },
+  { ch: 7, tendy: { at: "#rKits", side: "below" }, focus: "#nPlugins",
+    line: "And [[plugins]] are toolkits anyone can add, so my [[Tendies]] can reach your other tools." },
+  { ch: 8, set: { fresh: null, page: "home", board: "garden2", tab: "Home", talk: false, turns: [] }, tendy: { xy: (W, H, t) => [W - t.w - 24, H - t.h - 70] }, gap: 10,
+    beat: async () => {
+      await zoom("#board", "#plotmate");
+      const W = stage.clientWidth, H = stage.clientHeight, w = tendy.w, h = tendy.h;
+      for (const [x, y] of [[20, 10], [W - w - 20, 44], [W - w - 20, H - h - 70]]) { await moveTendy({ xy: () => [x, y] }); await wait(150); }
+      tendy.pose("quiet");
+    }, speakAfter: true,
+    line: "Here's where I'll be for you: all over this window, keeping an eye on my [[Gardens]]." },
+  { ch: 8, set: { overcard: true }, tendy: { at: "#overcard", side: "above" }, focus: "#overcard",
+    line: "If you want to take me out there, switch this on. I'll sit over your other apps and keep you in the loop of my [[Gardens]], even when you're not looking." },
+  { ch: 9, set: { overcard: false }, tendy: { xy: (W, H) => [W * 0.42, H * 0.42] }, pose: "presenting",
+    line: "One more thing. You're not at my Gardening level yet, and this is a very exclusive app…" },
+  { ch: 9, after: { plotmate: false, wilt: false, tabs: ["Home"], tab: "Home", board: "end", builder: null }, tendy: { at: "#rGardens", side: "right" }, focus: "#rGardens", gap: 11,
+    beat: async () => { await wait(500); S.wilt = true; render(); await wait(1300); S = { ...S, plotmate: false, wilt: false, tabs: ["Home"], tab: "Home", board: "end", builder: null }; render(); },
+    line: "…so Plotmate goes back in the ground. Bye, [[Sprig]]." },
+  { ch: 9, set: { board: "recap", fresh: "rRecap" }, tendy: { at: "#changes", side: "right" }, focus: "#rRecap", gap: 12,
+    line: "Here's everything we met, for whenever you forget. I won't judge. Much. I've only proposed it: any [[Tendy]] can propose a change to a board, and nothing sticks until you say so." },
+  { ch: 9, set: { fresh: null }, tendy: { at: "#changes", side: "right" }, focus: "#propband", gate: () => picks.recap === "locked" || picks.recap === "dropped",
+    line: "Your turn! Keep it, then Lock layout. Or Drop it, if you've got a great memory." },
+  { ch: 9, tendy: { at: "#rRecap", side: "right" }, focus: "#rcAsk", pose: "presenting",
+    line: () => `${picks.recap === "dropped" ? "Bold. Fine, it's gone." : "Locked in, it's yours now."} And I know all about [[Tend]], so just ask me: how something works, or to build you a [[toolkit]], a [[listener]], anything.` },
+  { ch: 9, tendy: { at: "#rRecap", side: "right" }, focus: "#rcOpen",
+    line: "Oh, and [[Tend]] is open source! Peek inside, change it, grow your own plugins." },
+  { ch: 9, set: { talk: true, turns: [], composerFocus: true, foot: ["tend", "start", "stop"], badge: 0 }, tendy: { at: "#talk", side: "left" }, focus: "#composer", final: true,
+    line: () => skipping ? "Here's [[Home]]. I've proposed a card with everything I would have shown you: Keep it and Lock layout if you want it. Or just tell me what you want to grow." : "To start your own, tell me what you want to grow, or press Start a Tendy. I'll take it from there." },
+];
+
+const GAPS = [
+  "The empty Garden that appears is Home itself: the app fades in from white with Home's head, board and nothing else.",
+  "Home's set-up is drawn by Tendy on Home's board, three choices: where Home runs, which program Tendy thinks with, and Safety. Next waits for all three; this is the only thing the tour asks.",
+  "\"A Garden of Gardens\" is Home's Gardens region, empty, with a soft plot where the first Garden will grow.",
+  "The dating app is called Plotmate. Its Gardener plans it into three pieces and starts a Builder and a Reviewer; the plan is drawn on the board, and the run ends at pull request #1.",
+  "The sidebar slides in with Home and Plotmate, each Tendy with its role and one line of what it is doing.",
+  "Tend shows a count, and the Builder's row turns to \"Waits on you\" before Tendy explains Tend, so the press has a reason before it has a name.",
+  "Tendy answers by pointing at the sun badge on the board (FRAME-27 B: point, then comment). A numbered pin stays on the drawing; the composer shows the whole sentence before it is sent.",
+  "The name is typed into the head in place, the way a rename works, and the sidebar follows.",
+  "Jump is shown with ⌘K and three letters, finding the Reviewer and the pull request.",
+  "Toolkits, listeners (a highlighted word too), automations and plugins are one diagram on the board, read left to right: listener hears → automation wakes → Sprig fixes → push.",
+  "\"Here's where I'll be\": Tendy walks the window's corners and settles bottom right, where the overlay switch appears (⌥ Space).",
+  "Plotmate wilts out of the sidebar, the tabs and the board; the end is Home, empty, with the composer lit and Start a Tendy in the foot.",
+  "The recap is a card Tendy proposes on Home: a Proposed band with Keep and Drop, and the strip over the board with Discard and Lock layout. The person locks it in (or drops it) themselves: the tour's second real act after Home's set-up, and how layouts are taught.",
+];
+document.getElementById("gapList").innerHTML = GAPS.map((t, i) => `<li data-gap="${i}">${t}</li>`).join("");
+
+async function zoom(fromSel, toSel) {
+  const a = rectOf(fromSel), b = rectOf(toSel);
+  if (!a || !b) return;
+  const z = document.createElement("div");
+  z.className = "zoom"; stage.appendChild(z);
+  const put = (r) => Object.assign(z.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+  z.style.transition = "none"; put(a); z.getBoundingClientRect(); z.style.transition = "";
+  cancels.push(() => z.remove());
+  put(b); await wait(800); z.style.opacity = 0; await wait(300); z.remove();
+}
+
+/* ---------- moving through it ---------- */
+
+let at = 0;
+let autorun = false;
+const readingMs = (text) => {
+  const words = text.replace(/\[\[|\]\]/g, "").split(/\s+/).filter(Boolean).length;
+  const terms = (text.match(/\[\[/g) ?? []).length;
+  return Math.max(2800, 1600 + words * 260 + terms * 250);
+};
+let skipping = false;
+const val = (v) => typeof v === "function" ? v() : v;
+
+function stateAt(i) {
+  let s = { ...BASE, ...picks };
+  for (let k = 0; k <= i; k += 1) { s = { ...s, ...val(STEPS[k].set ?? {}) }; if (k < i) s = { ...s, ...(STEPS[k].after ?? {}) }; }
+  return s;
+}
+
+function refreshNext() {
+  const step = STEPS[at];
+  const n = document.getElementById("next");
+  n.disabled = !!step.gate && !step.gate();
+  n.style.opacity = n.disabled ? .45 : 1;
+  n.innerHTML = step.final ? `Start tending ${g("check")}` : step.gate && step.ch === 1 ? `Plant Home ${g("sprout")}` : `Next ${g("next")}`;
+  document.getElementById("back").style.visibility = at === 0 || skipping ? "hidden" : "visible";
+}
+
+async function go(i) {
+  cancels.forEach((c) => c()); cancels = [];
+  extras.forEach((e) => e.remove()); extras = [];
+  at = i;
+  const step = STEPS[i];
+  S = stateAt(i);
+  render();
+  document.getElementById("chapters").innerHTML = CHAPTERS.map((c, k) => `<span class="${k === step.ch ? "on" : k < step.ch ? "done" : ""}" title="${c}">${k === step.ch ? c : ""}</span>`).join("");
+  document.getElementById("count").textContent = "";
+  document.querySelectorAll("[data-gap]").forEach((li) => li.classList.toggle("now", +li.dataset.gap === step.gap));
+  bubble.classList.add("hush");
+  refreshNext();
+  try {
+    if (step.beat && step.speakAfter) { await lightFirst(step); await step.beat(); S = { ...S, ...(step.after ?? {}) }; render(); await speak(i); }
+    else if (step.beat) { await speak(i); await step.beat(); S = { ...S, ...(step.after ?? {}) }; render(); placeSpot(step.focus); }
+    else await speak(i);
+    if (autorun && !step.final) {
+      while (step.gate && !step.gate()) await wait(400);
+      await wait(readingMs(val(step.line)));
+      if (at === i) next();
+      return;
+    }
+    await wait(2600);
+    if (!step.pose) tendy.pose("quiet");
+  } catch (e) { if (e !== "stop") throw e; }
+}
+
+function next() {
+  const step = STEPS[at];
+  if (step.gate && !step.gate()) return;
+  if (step.final) { finish(); return; }
+  if (skipping) { go(STEPS.length - 1); return; }
+  go(at + 1);
+}
+function back() { if (at > 0 && !skipping) go(at - 1); }
+function skip() {
+  if (STEPS[at].final) { finish(); return; }
+  skipping = true;
+  if (!picks.machine || !picks.program || !picks.safety) go(STEPS.findIndex((s) => s.gate && s.ch === 1));
+  else go(STEPS.length - 1);
+}
+function finish() {
+  document.body.insertAdjacentHTML("beforeend", `<div class="end" id="end"><div><b>That's the tour.</b><p>In the app this is where it ends: Home, Tendy in the corner, the composer waiting for the first thing to grow. Home runs on ${picks.machine ?? "—"}, Tendy thinks with ${picks.program ?? "—"}, Safety is ${picks.safety === "off" ? "off" : "a reviewer Tendy"}, and Tendy over other apps is ${picks.overlay ? "on" : "off"}.</p><button class="press lead" id="again">${g("back")}Play it again</button></div></div>`);
+  document.getElementById("again").addEventListener("click", () => { document.getElementById("end").remove(); skipping = false; Object.assign(picks, { machine: null, program: null, safety: null, overlay: false, recap: null }); go(0); });
+}
+
+document.getElementById("next").addEventListener("click", next);
+document.getElementById("back").addEventListener("click", back);
+document.getElementById("skip").addEventListener("click", skip);
+document.getElementById("autorun").addEventListener("click", (e) => {
+  autorun = !autorun; e.currentTarget.classList.toggle("on", autorun);
+  if (autorun && !bubble.classList.contains("hush")) go(at);
+});
+document.getElementById("notesbtn").addEventListener("click", () => document.getElementById("notes").classList.toggle("on"));
+document.getElementById("notesclose").addEventListener("click", () => document.getElementById("notes").classList.remove("on"));
+document.getElementById("partsSwitch").addEventListener("click", (e) => { e.currentTarget.classList.toggle("on"); document.body.classList.toggle("show-parts"); });
+addEventListener("keydown", (e) => {
+  if (document.getElementById("end")) return;
+  if (e.key === "Escape") skip();
+  if (e.key === "ArrowRight" || e.key === " " || e.key === "Enter") { e.preventDefault(); next(); }
+  if (e.key === "ArrowLeft") back();
+});
+addEventListener("resize", settle);
+paintGlyphs();
+go(Number(new URLSearchParams(location.search).get("step") ?? 1) - 1);
+</script>
+</body>
+</html>
