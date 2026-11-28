@@ -1032,6 +1032,36 @@ describe("a list", () => {
     expect([seen("safety-rules.rules").length, within(row("safety-rules.rules")).queryByText(REPLACES)]).toEqual([2, null])
   })
 
+  test("a garden's Safety rules say once that they add to Home's and cannot loosen them, never at Home, and never beside the sentence that older rules replace Home's", async () => {
+    const control: Control = { kind: "list", titledBy: "pattern", shows: [], starts: { pattern: "" }, fields: [{ path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null }] }
+    const rows = [{ kind: "command", tier: "allow", pattern: "ls" }]
+    const listedAt = (at: TendyId, above: From, value: Json): ListedSetting[] => [
+      {
+        setting: { id: SettingId.spelled("safety-rules.rules"), path: [], label: "The rules Safety judges every call by", control, value },
+        heading: "Safety rules",
+        chosen: true,
+        from: { kind: "chosen", at },
+        above,
+        default: [],
+        items: rows.map((one): ListItem => ({ value: one, from: { kind: "chosen", at } })),
+      },
+    ]
+    const ADDS = "These rules add to Home's and cannot loosen them."
+    const said = async (garden: Json): Promise<readonly [number, boolean]> => {
+      const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(listedAt(HOME, { kind: "default" }, rows)), "tendies.settings": () => answered(listedAt(BUILDER, { kind: "chosen", at: HOME }, garden)) } })
+      await openSection(client, "builder 1")
+      const seenThere = [within(row("safety-rules.rules")).queryAllByText(ADDS).length, row("safety-rules.rules").textContent!.includes("replace the ones from Home")] as const
+      cleanup()
+      return seenThere
+    }
+    const atHome = async (): Promise<number> => {
+      const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(listedAt(HOME, { kind: "default" }, rows)) } })
+      await openHome(client)
+      return within(row("safety-rules.rules")).queryAllByText(ADDS).length
+    }
+    expect([await said(rows), await said({ bash: { allow: ["ls"] } }), await atHome()]).toEqual([[1, false], [0, true], 0])
+  })
+
   test("rules a garden keeps in an older shape that cannot be read are one sentence that says so and a press that removes them, and no JSON", async () => {
     const control: Control = { kind: "list", titledBy: "pattern", shows: [], starts: { pattern: "" }, fields: [{ path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null }] }
     const broken = { bash: "shred *" }
