@@ -69,6 +69,7 @@ export type {
   Answered,
   Ask,
   AskId,
+  OwnAsk,
   Raising,
   Revision,
   At,

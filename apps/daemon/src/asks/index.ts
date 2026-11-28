@@ -22,6 +22,7 @@ import {
   type Answered,
   type Answering,
   type Ask,
+  type OwnAsk,
   type AskReply,
   type At,
   type Decoder,
@@ -78,7 +79,7 @@ export type AnswerRead = { readonly kind: "answered"; readonly answered: Answere
 export type Waiting = { readonly ask: AskId; readonly since: At; readonly program: boolean }
 
 export type Asks = {
-  raise(by: Hand, ask: Ask): Promise<Answer>
+  raise(by: Hand, ask: OwnAsk): Promise<Answer>
   raiseAs(tendy: TendyId, raised: Trouble): Promise<Answer>
   revise(by: Hand, revision: Revision): Promise<Answer>
   answer(answering: Answering): Promise<AnswerRead>
@@ -423,17 +424,14 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return refused("gone", `${last.ask.id} was answered at ${last.state.at} before your change landed, and its answer is on its way to you: wait for it`)
   }
 
-  const raiseOwn = (tendy: TendyId, ask: Ask): Promise<Answer> =>
+  const raiseOwn = (tendy: TendyId, ask: OwnAsk): Promise<Answer> =>
     serial(async () => {
-      const { key, holdsUp } = ask
-      if (key === null || key.trim() === "") return refused("invalid", "an ask needs a key: a short name for the question, unique among your open asks, by which you revise it")
-      if (holdsUp === null || holdsUp.trim() === "") return refused("invalid", "an ask needs a holds-up line: say what waiting on the answer holds up now")
-      const same = keyed(tendy, key)
-      if (same !== null) return refused("invalid", REVISE_THE_ASK(key, same.ask.id))
-      return raising(tendy, { ...ask, key, holdsUp }, "itself")
+      const same = keyed(tendy, ask.key)
+      if (same !== null) return refused("invalid", REVISE_THE_ASK(ask.key, same.ask.id))
+      return raising(tendy, ask, "itself")
     })
 
-  const raise = (by: Hand, ask: Ask): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, ask) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
+  const raise = (by: Hand, ask: OwnAsk): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, ask) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
 
   const revise = (by: Hand, revision: Revision): Promise<Answer> =>
     serial(async () => {

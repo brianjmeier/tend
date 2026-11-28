@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type OwnAsk, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -263,7 +263,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[]; readonly made: string[] }
 
-const askBy = (tend: Tend): Ask => ({
+const askBy = (tend: Tend): OwnAsk => ({
   id: AskId.spelled("ask-named"),
   from: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : TendyId.spelled("t-nobody"),
   askedBy: "tendy",

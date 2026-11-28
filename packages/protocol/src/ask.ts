@@ -84,6 +84,8 @@ const raisedBefore = (value: unknown): unknown =>
 
 export const ask: Decoder<Ask> = { decode: (value, where, refuse) => askFields.decode(raisedBefore(value), where, refuse) }
 
+export type OwnAsk = Ask & { readonly key: string; readonly holdsUp: string }
+
 export type Raising = Pick<Ask, "context" | "questions" | "wait" | "answerBy" | "field"> & { readonly key: string; readonly holdsUp: string }
 
 export type Revision = Omit<Raising, "field"> & { readonly change: string }

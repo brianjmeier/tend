@@ -10,6 +10,7 @@ import {
   SettingId,
   type Answer,
   type Ask,
+  type OwnAsk,
   type AskId,
   type Revision,
   type BuildId,
@@ -102,7 +103,7 @@ export type Tend = {
   leaveResult(outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyRef): Promise<Answer>
   proposeName(name: string): Promise<Answer>
-  ask(ask: Ask): Promise<Answer>
+  ask(ask: OwnAsk): Promise<Answer>
   revise(revision: Revision): Promise<Answer>
   trouble(tendies: Named, trouble: Trouble): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
@@ -152,7 +153,7 @@ export type Host = {
   leaveResult(tend: Tend, outcome: string, words: string): Promise<Answer>
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, name: string): Promise<Answer>
-  ask(tend: Tend, ask: Ask): Promise<Answer>
+  ask(tend: Tend, ask: OwnAsk): Promise<Answer>
   revise(tend: Tend, revision: Revision): Promise<Answer>
   trouble(tend: Tend, toolkit: ToolkitId, tendies: Named, trouble: Trouble): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>

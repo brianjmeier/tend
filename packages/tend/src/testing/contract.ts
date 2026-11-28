@@ -13,6 +13,7 @@ import {
   type ToolInputs,
   type Answer,
   type Ask,
+  type OwnAsk,
   type AskId,
   type BoardEdit,
   type Covers,
@@ -1401,7 +1402,7 @@ export const places = (make: MakeBench): void => {
 
 export const asks = (make: MakeBench): void => {
   describe("asks", () => {
-    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
+    const askBy = (raiser: Tend, questions: Ask["questions"]): OwnAsk => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
 
     const raisedId = (answer: Answer): AskId => {
       if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
