@@ -1,5 +1,5 @@
 ID: BNC-07
-Status: ready-for-human
+Status: in-review
 Type: task
 Created: 2026-11-24
 Blocked by: ruling 8; BOARD-2 (in flight)
@@ -16,3 +16,4 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as STAT
 **Ref**: `apps/daemon/src/turns/index.ts:1011-1027` (the line is the last words, in memory), `packages/view/src/fill.ts:167`, `apps/daemon/src/tendies/index.ts:1533` (a row's age is its start).
 
 ## Comments
+- 2026-11-28: built on brian/night-standing. `tendy.standing` sets one line of at most 80 characters, kept on the Tendy's record with the daemon's time; every list of Tendies shows it with its age in place of the last words, on both machines. No region (ruling 8); the roles do not pick it yet (BNC-09).
