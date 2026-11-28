@@ -325,7 +325,7 @@ test("the repository's own drawings import neither OpenUI, zod nor the kit's inn
 
 const DRAWINGS_RULE = "a part's drawing is reached through apps/app/src/descriptions/drawn.tsx alone, and this imports"
 const OLD_DRAWING_RULE = "the descriptions draw without the old drawing in apps/app/src/board/ and apps/app/src/regions/, and this imports"
-const HOST_RULE = "the host and the frame's text import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page, board), and this imports"
+const HOST_RULE = "the host and the descriptions Tend ships (apps/app/src/shipped/) import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page, board), and this imports"
 const renderTree = {
   ...CARRIES_NOTHING,
   "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n`,
@@ -339,19 +339,22 @@ const renderTree = {
   "apps/app/src/kit/icons.tsx": `export const Icon = 1\n`,
   "apps/app/src/settings/settings-page.tsx": `import { Icon } from "../kit/icons"\nexport const SettingsPage = Icon\n`,
   "apps/app/src/garden-app.tsx": `import { Description } from "./descriptions/description"\nimport { Icon } from "./kit/icons"\nimport { SettingsPage } from "./settings/settings-page"\nexport const GardenApp = [Description, Icon, SettingsPage]\n`,
-  "apps/app/src/frame/frame.ts": `import type { GardenBoard } from "../board/board"\nexport type Frame = typeof GardenBoard\n`,
+  "apps/app/src/shipped/frame.ts": `import type { GardenBoard } from "../board/board"\nexport type Frame = typeof GardenBoard\n`,
+  "apps/app/src/shipped/health.ts": `import { Icon } from "../kit/icons"\nexport const HEALTH = Icon\n`,
+  "apps/app/src/frame/next.ts": `import { Icon } from "../kit/icons"\nexport const next = Icon\n`,
   "apps/app/src/garden-app.test.tsx": `import { DrawnPress } from "./descriptions/parts/press/press"\nexport const tested = DrawnPress\n`,
 }
 
-test("the render layer's rules: only the registry reaches a part's drawing, the descriptions reach no old drawing, and the host and the frame's text reach no primitive or screen; tests are outside them", async () => {
+test("the render layer's rules: only the registry reaches a part's drawing, the descriptions reach no old drawing, and the host and every description Tend ships reach no primitive or screen; tests are outside them", async () => {
   const root = await tree(renderTree)
   expect((await check(root)).violations).toEqual([
     `apps/app/src/board/board.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
     `apps/app/src/descriptions/parts/head/head.tsx: ${OLD_DRAWING_RULE} apps/app/src/regions/role-chip.tsx`,
     `apps/app/src/descriptions/parts/region/region.tsx: ${OLD_DRAWING_RULE} apps/app/src/board/board.tsx`,
-    `apps/app/src/frame/frame.ts: ${HOST_RULE} apps/app/src/board/board.tsx`,
     `apps/app/src/garden-app.tsx: ${HOST_RULE} apps/app/src/kit/icons.tsx`,
     `apps/app/src/garden-app.tsx: ${HOST_RULE} apps/app/src/settings/settings-page.tsx`,
+    `apps/app/src/shipped/frame.ts: ${HOST_RULE} apps/app/src/board/board.tsx`,
+    `apps/app/src/shipped/health.ts: ${HOST_RULE} apps/app/src/kit/icons.tsx`,
   ])
 })
 
@@ -380,7 +383,7 @@ test("a crossing the render layer carries today passes while it is listed, and a
     "tooling/render-carried.json": JSON.stringify({
       drawings: ["apps/app/src/board/board.tsx -> apps/app/src/descriptions/parts/press/press.tsx"],
       oldDrawing: ["apps/app/src/descriptions/parts/head/head.tsx -> apps/app/src/regions/role-chip.tsx", "apps/app/src/descriptions/parts/piece/piece.tsx -> apps/app/src/regions/role-chip.tsx"],
-      host: ["apps/app/src/garden-app.tsx -> apps/app/src/kit/icons.tsx", "apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx", "apps/app/src/frame/frame.ts -> apps/app/src/board/board.tsx"],
+      host: ["apps/app/src/garden-app.tsx -> apps/app/src/kit/icons.tsx", "apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx", "apps/app/src/shipped/frame.ts -> apps/app/src/board/board.tsx", "apps/app/src/shipped/health.ts -> apps/app/src/kit/icons.tsx"],
     }),
   })
   expect((await check(root)).violations).toEqual([
