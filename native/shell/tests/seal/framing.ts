@@ -29,6 +29,20 @@ import { pageBook } from "../../../../apps/app/src/pages/book"
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/descriptions/region-kinds/framing"
 import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
+import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import { ProgramName as Program, RoleId, TendyId, type LiveLine, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
+import { seqIds } from "../../../../packages/world/src/fake"
+import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
+import { NO_PRINT_LINE } from "../../../../apps/app/src/composer/print-line"
+import { NOTHING_HELD, Talk } from "../../../../apps/app/src/conversation/conversation"
+import { ReachContext } from "../../../../apps/app/src/kit/offered"
+import { TimersContext } from "../../../../apps/app/src/kit/timers"
+import { NOWHERE } from "../../../../apps/app/src/shell/tabs"
+import { WordsContext } from "../../../../apps/app/src/transcript/markdown"
+import { ScrollContext } from "../../../../apps/app/src/transcript/scroll"
+import { NO_TENDY_REFS } from "../../../../apps/app/src/transcript/tendy-refs"
+import { VisibilityContext } from "../../../../apps/app/src/transcript/visibility"
 
 const timers = browserClock
 
@@ -185,6 +199,67 @@ const spilled = (box: HTMLElement, where: string): readonly string[] =>
     return [...outside, ...over]
   })
 
+const LONGEST_ROUTE: Route = { program: "claude-code", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "claude-code" }
+
+const composing = (route: Route) =>
+  createElement(Composer, { placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route, onRoute: () => {}, picker: null, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED })
+
+const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): TranscriptRow =>
+  n % 2 === 0 ? { kind: "person", words: `Message ${n}: tidy the shelf and say what you moved.`, id: null, files: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the jars on row ${n} to the left, dusted the shelf and put the labels back in their order.`, ended: { kind: "whole" } },
+)
+
+const TALK_WINDOWS = [600, 720, 900] as const
+
+const PANEL_TALLEST = 640
+
+const talking = (key: string) => {
+  const data = fixture()
+  const tendy = data.tendies[0]!
+  const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
+  const hosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code" }], can: { steer: false, compact: true }, commands: [], widgets: [], interrupted: false }
+  const client = fakeClient({ live: [stand], reachable: true, script: { "tendies.hosting": () => answered(hosting) }, stream: [] })
+  const talk = createElement(Talk, { key, asked: "shown", client, ids: seqIds(), data, tendy, started: null, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, boxes: { hold: () => () => {} }, onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
+  return createElement(
+    WordsContext.Provider,
+    { value: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null } },
+    createElement(ReachContext.Provider, { value: WINDOW_REACH }, createElement(TimersContext.Provider, { value: timers }, createElement(ScrollContext.Provider, { value: browserScroll }, createElement(VisibilityContext.Provider, { value: browserVisibility }, talk)))),
+  )
+}
+
+const settled = async (left: number, done: () => boolean): Promise<boolean> => {
+  if (done()) return true
+  if (left === 0) return false
+  await nextTask()
+  return settled(left - 1, done)
+}
+
+const talksWhole = async (): Promise<readonly string[]> => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
+  document.body.append(holder)
+  drawnInto(
+    holder,
+    TALK_WINDOWS.map((window) =>
+      createElement(
+        "div",
+        { key: window, "data-talk-box": `the talk panel in a ${window} px tall window`, style: { display: "flex", flexDirection: "column", width: "640px", maxHeight: `${Math.min(window * 0.7, PANEL_TALLEST)}px` } },
+        createElement("div", { style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } }, talking(String(window))),
+      ),
+    ),
+  )
+  const boxes = [...holder.querySelectorAll<HTMLElement>("[data-talk-box]")]
+  const drawn = await settled(ROUNDS, () => boxes.every((box) => box.querySelector("[data-composer]") !== null && box.querySelectorAll("[data-entry-key]").length === TALKED.length))
+  const found = drawn
+    ? boxes.flatMap((box) => {
+        const edge = box.getBoundingClientRect()
+        const composer = box.querySelector<HTMLElement>("[data-composer]")!.getBoundingClientRect()
+        return composer.top >= edge.top - 0.5 && composer.bottom <= edge.bottom + 0.5 ? [] : [`${box.dataset.talkBox}: the composer runs from ${Math.round(composer.top - edge.top)} to ${Math.round(composer.bottom - edge.top)} px in a panel ${Math.round(edge.height)} px tall`]
+      })
+    : ["the talk panels never drew their conversation"]
+  holder.remove()
+  return found
+}
+
 const measureKit = async () => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
@@ -194,6 +269,7 @@ const measureKit = async () => {
   const board = boardIn({ ...HOME, act: PRESSES.send })!
   drawnInto(holder, [
     ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(Surface, { text: box.text, ports: boxed }))),
+    createElement("div", { key: "composer", "data-box": "the composer at 320 px, running on the longest program the fixtures name", style: { width: "320px" } }, composing(LONGEST_ROUTE)),
     ...LINED.map(({ window, body, arranged }) =>
       createElement(
         "div",
@@ -221,7 +297,7 @@ const measureKit = async () => {
   const controls = drawn.reduce((count, box) => count + box.querySelectorAll(CONTROLS).length, 0)
   const problems = holder.querySelectorAll("[data-problems]").length
   holder.remove()
-  return { samples: drawn.length, controls, problems, cut, tip: await tipWhole() }
+  return { samples: drawn.length, controls, problems, cut: [...cut, ...(await talksWhole())], tip: await tipWhole() }
 }
 
 Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, drawKit, measureKit }) })
