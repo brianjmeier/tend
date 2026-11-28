@@ -72,7 +72,7 @@ const refuse = (why: string): never => {
 
 type Placed = { readonly file: string; readonly bytes: Uint8Array }
 
-type Read = { readonly manifest: PluginManifest; readonly placed: readonly Placed[]; readonly sha256: string; readonly source: PluginSource }
+type Read = { readonly manifest: PluginManifest; readonly placed: readonly Placed[]; readonly sha256: string; readonly shown: string; readonly source: PluginSource }
 
 const PARTS = ["toolkits", "roles"]
 
@@ -98,7 +98,8 @@ const sourceRead = async (ports: PluginPorts, root: string, source: PluginSource
   const from = sourceWords(source)
   const manifestAt = `${root}/${PLUGIN_MANIFEST}`
   if ((await ports.files.kind(manifestAt)).kind !== "file") refuse(`${from} holds no ${PLUGIN_MANIFEST}: a plugin is a folder with ${PLUGIN_MANIFEST} beside its toolkits/ and roles/`)
-  const decoded = pluginManifestOf(new TextDecoder().decode(await ports.files.read(manifestAt)))
+  const manifestBytes = await ports.files.read(manifestAt)
+  const decoded = pluginManifestOf(new TextDecoder().decode(manifestBytes))
   if (decoded.kind === "refused") return refuse(`${from}: ${decoded.why}`)
   const manifest = decoded.value
   const newer = writtenForWords(manifest.writtenFor, SDK_INTERFACE)
@@ -106,7 +107,7 @@ const sourceRead = async (ports: PluginPorts, root: string, source: PluginSource
   const listed = await filesUnder(ports.files, root)
   if (listed.length === 0) refuse(`${manifest.name} places no file under toolkits/ or roles/`)
   const placed = await Promise.all(listed.map(async (file) => ({ file, bytes: await ports.files.read(`${root}/${file}`) })))
-  return { manifest, placed, sha256: await sha256Of(ports.hashing, placed), source }
+  return { manifest, placed, sha256: await sha256Of(ports.hashing, placed), shown: await sha256Of(ports.hashing, [...placed, { file: PLUGIN_MANIFEST, bytes: manifestBytes }]), source }
 }
 
 const opened = async <T>(ports: PluginPorts, opening: Opening, signal: AbortSignal, use: (read: Read) => Promise<T>): Promise<T> => {
@@ -178,7 +179,7 @@ const sheetOf = (read: Read): PluginSheet => ({
   files: read.placed.map((one) => one.file),
   toolkits: read.manifest.toolkits,
   roles: read.manifest.roles,
-  press: { kind: "install", source: read.source, sha256: read.sha256 },
+  press: { kind: "install", source: read.source, sha256: read.shown },
 })
 
 const installedAlready = (lines: readonly LockLine[], name: string): void => {
@@ -214,7 +215,7 @@ const installPress = (ports: PluginPorts, source: PluginSource, sha256: string, 
     const folder = await yoursOf(ports)
     const lines = await lockOf(ports, folder)
     return opened(ports, sourceOpening(source), signal, async (read) => {
-      if (read.sha256 !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
+      if (read.shown !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
       installedAlready(lines, read.manifest.name)
       await checked(ports, folder, read, null)
       await placedIn(ports.files, folder, read.placed)
@@ -260,7 +261,7 @@ const updateLook = (ports: PluginPorts, name: string, signal: AbortSignal): Prom
       sameName(read, line)
       if (read.sha256 === line.sha256) refuse(`${line.name} is as its source has it: there is nothing to update`)
       await checked(ports, folder, read, line)
-      const sheet: PluginSheet = { kind: "update", name: line.name, was: line.version, version: read.manifest.version, from: sourceWords(read.source), changes: await changesIn(ports.files, folder, line, read), press: { kind: "update", name: line.name, source: read.source, sha256: read.sha256 } }
+      const sheet: PluginSheet = { kind: "update", name: line.name, was: line.version, version: read.manifest.version, from: sourceWords(read.source), changes: await changesIn(ports.files, folder, line, read), press: { kind: "update", name: line.name, source: read.source, sha256: read.shown } }
       return done("sheet", sheet as unknown as Json)
     })
   })
@@ -286,7 +287,7 @@ const updatePress = (ports: PluginPorts, name: string, source: PluginSource, sha
     const line = lineNamed(lines, name)
     await keptByHand(ports, folder, line)
     return opened(ports, sourceOpening(source), signal, async (read) => {
-      if (read.sha256 !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before updating it`)
+      if (read.shown !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before updating it`)
       sameName(read, line)
       await checked(ports, folder, read, line)
       await placedIn(ports.files, folder, read.placed)
