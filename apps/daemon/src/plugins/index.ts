@@ -53,7 +53,9 @@ export type HeldId = { readonly kind: "toolkit" | "role"; readonly id: string; r
 
 export type YourPlace = { readonly kind: "named"; readonly folder: string } | { readonly kind: "refused"; readonly why: string }
 
-export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[]; readonly carriers: (line: LockLine) => readonly string[] }
+export type Serving = { readonly kind: "served"; readonly toolkits: readonly string[]; readonly roles: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+
+export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[]; readonly carriers: (line: LockLine) => readonly string[]; readonly served: (folder: string) => Promise<Serving> }
 
 export type Plugins = {
   look(asking: PluginAsking, signal: AbortSignal): Promise<Answer>

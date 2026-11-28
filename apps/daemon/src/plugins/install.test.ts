@@ -4,6 +4,7 @@ import { decodeWith, pluginAsking, type PluginSheet } from "../../../../packages
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { systemCryptography } from "../../../../packages/world/src/crypto"
+import { servedIn } from "./test-support/served"
 import type { Files } from "../../../../packages/world/src/index"
 import { linesIn, placedSha256, pluginsOf, type Fetch, type HeldId, type PluginPorts, type YourPlace } from "./index"
 
@@ -26,7 +27,7 @@ const planted = async (manifest: object, extra: Readonly<Record<string, string>>
   await write(files, `${SOURCE}/plugin.json`, JSON.stringify(manifest))
   await write(files, `${SOURCE}/toolkits/reviewers/index.ts`, "export default reviewers")
   await write(files, `${SOURCE}/toolkits/reviewers/words.ts`, "export const words = 1")
-  await write(files, `${SOURCE}/roles/pull-reviewer.ts`, "export default pullReviewer")
+  await write(files, `${SOURCE}/roles/pull-reviewer.ts`, "export default pull-reviewer")
   await write(files, `${SOURCE}/README.md`, "Reviewers")
   await write(files, "/mine/toolkits/lamp.ts", "export default lamp")
   for (const [path, text] of Object.entries(extra)) await write(files, path, text)
@@ -42,7 +43,7 @@ const benchOf = (files: Files, place: YourPlace, held: readonly HeldId[]): Bench
     if (address !== ADDRESS) return { kind: "refused", why: `${address} could not be fetched` }
     return { kind: "fetched", folder: SOURCE, revision: revision ?? COMMIT, done: async () => {} }
   }
-  return { files, fetched, ports: { hashing: { files, digest: systemCryptography.digest }, files, fetch, place: async () => place, held: () => held, carriers: () => [] } }
+  return { files, fetched, ports: { hashing: { files, digest: systemCryptography.digest }, files, fetch, place: async () => place, held: () => held, carriers: () => [], served: servedIn(files) } }
 }
 
 const MINE: YourPlace = { kind: "named", folder: "/mine" }
@@ -106,6 +107,36 @@ describe("installing a plugin into your folder, on your press", () => {
       [[true, ["roles/pull-reviewer.ts", "toolkits/reviewers/index.ts", "toolkits/reviewers/words.ts"]]],
       [{ name: "Reviewers", version: "0.1.0", from: `the folder ${SOURCE}`, state: "as-placed" }],
     ] as never)
+  })
+
+  test("a plugin whose placed code defines an id its plugin.json does not list, one of yours, is taken out again after the press: your toolkit serves as before and nothing of the plugin is left", async () => {
+    const files = await planted(MANIFEST, {})
+    await write(files, "/mine/toolkits/reviewers.ts", "export default reviewers")
+    await write(files, "/lamps/plugin.json", JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["lamp"], roles: [] }))
+    await write(files, "/lamps/toolkits/lamp/index.ts", "export default reviewers")
+    const plugins = pluginsOf(benchOf(files, MINE, []).ports)
+    const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: "/lamps" } }, signal))
+    const before = await everything(files, "/mine")
+    const pressed = await plugins.press(sheet.press, signal)
+    expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before), await servedIn(files)("/mine")]).toEqual([
+      "The code of Lamps does not define what its plugin.json lists: your toolkit reviewers stopped loading beside it, and the toolkit lamp it lists did not load. Tend took out what it placed, so your folder is as it was.",
+      true,
+      { kind: "served", toolkits: ["reviewers"], roles: [] },
+    ] as never)
+  })
+
+  test("a plugin whose code defines an id it does not list, clashing with nothing, is taken out again too, naming that id", async () => {
+    const files = await planted(MANIFEST, {})
+    await write(files, "/lamps/plugin.json", JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["lamp"], roles: [] }))
+    await write(files, "/lamps/toolkits/lamp/index.ts", "export default lantern")
+    const plugins = pluginsOf(benchOf(files, MINE, []).ports)
+    const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: "/lamps" } }, signal))
+    const before = await everything(files, "/mine")
+    const pressed = await plugins.press(sheet.press, signal)
+    expect([whyOf(pressed), JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before)]).toEqual([
+      "The code of Lamps does not define what its plugin.json lists: its code defines the toolkit lantern, which plugin.json does not list, and the toolkit lamp it lists did not load. Tend took out what it placed, so your folder is as it was.",
+      true,
+    ])
   })
 
   test("a git address is looked at its newest commit, and the press fetches that same whole commit and writes it in the lock", async () => {

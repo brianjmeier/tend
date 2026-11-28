@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { PluginSheet } from "../../../../packages/protocol/src/index"
 import { systemCryptography } from "../../../../packages/world/src/crypto"
+import { servedIn } from "./test-support/served"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
 import { linesIn, pluginsOf, type Plugins } from "./index"
@@ -46,7 +47,7 @@ const installed = async () => {
   await write(files, `${SOURCE}/plugin.json`, JSON.stringify(MANIFEST))
   await write(files, `${SOURCE}/toolkits/reviewers/index.ts`, "export default reviewers")
   await write(files, `${SOURCE}/toolkits/reviewers/words.ts`, "export const words = 1")
-  await write(files, `${SOURCE}/roles/pull-reviewer.ts`, "export default pullReviewer")
+  await write(files, `${SOURCE}/roles/pull-reviewer.ts`, "export default pull-reviewer")
   await write(files, "/mine/toolkits/lamp.ts", "export default lamp")
   const asked: (readonly string[])[] = []
   const plugins: Plugins = pluginsOf({
@@ -59,6 +60,7 @@ const installed = async () => {
       asked.push(line.toolkits)
       return CARRIED
     },
+    served: servedIn(files),
   })
   const sheet = sheetIn(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal))
   await plugins.press(sheet.press, signal)
@@ -172,7 +174,7 @@ describe("removing a plugin", () => {
       await movedOn(files)
       const updating = sheetIn(await plugins.look({ kind: "update", name: "Reviewers" }, signal)).press
       await files.createDirAll("/repository")
-      await write(files, "/repository/pull-reviewer.ts", "export default pullReviewer")
+      await write(files, "/repository/pull-reviewer.ts", "export default pull-reviewer")
       await files.remove("/mine/roles")
       await files.symlink("/repository", "/mine/roles")
       return [await refusedWritingNothing(files, () => plugins.press(pressing === "remove" ? removing : updating, signal)), await everything(files, "/repository")]
@@ -180,7 +182,7 @@ describe("removing a plugin", () => {
     const words = "roles in your folder is a link, so roles/pull-reviewer.ts is not a file in your folder: Tend deletes nothing"
     const kept = [
       ["/repository", "folder"],
-      ["/repository/pull-reviewer.ts", "export default pullReviewer"],
+      ["/repository/pull-reviewer.ts", "export default pull-reviewer"],
     ]
     expect([await linkedAway("update"), await linkedAway("remove")]).toEqual([
       [[words, true], kept],

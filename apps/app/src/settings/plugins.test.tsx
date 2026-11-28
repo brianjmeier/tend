@@ -108,7 +108,7 @@ describe("installing a plugin from this machine's settings", () => {
     const folder = await opened(client)
     await lookedAt(folder, ` ${SOURCE} `)
     const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Install Lamps 1.0.0" }))
-    const shown = [sheet.textContent?.includes(`From the folder ${SOURCE}.`), sheet.textContent?.includes("It brings the toolkit id lamp, and the role id lighter, and none of your toolkits or roles has one of them."), sheet.textContent?.includes(RUNS_WITH_ALL), within(sheet).getAllByRole("listitem").map((item) => item.textContent)]
+    const shown = [sheet.textContent?.includes(`From the folder ${SOURCE}.`), sheet.textContent?.includes("It says it brings the toolkit id lamp, and the role id lighter."), sheet.textContent?.includes(RUNS_WITH_ALL), within(sheet).getAllByRole("listitem").map((item) => item.textContent)]
     const pressedBefore = callsOf(client, "plugins.press").length
     await act(async () => void fireEvent.click(within(sheet).getByRole("button", { name: "Install" })))
     await waitFor(() => expect(folder.textContent).toContain("Installed Lamps 1.0.0 in your folder."))
