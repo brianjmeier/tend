@@ -58,6 +58,7 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
   const [notices, setNotices] = useState<readonly AskNotice[]>([])
   const known = useRef(new Set<string>())
   const pastTime = useRef(new Set<string>())
+  const pastTimeTaken = useRef(false)
   const primed = useRef(false)
   const away = useRef<readonly AskRow[]>([])
   const latest = useRef({ nameOf, inView, notifier, focus, onOpenTendy, onOpenAll })
@@ -78,7 +79,8 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
     rows.forEach((row) => known.current.add(row.key))
     const late = asks.filter((one) => one.overdue && !pastTime.current.has(one.id))
     late.forEach((one) => pastTime.current.add(one.id))
-    if (primed.current) late.forEach((one) => void now.notifier.notify(pastTimeNoteOf(now.nameOf(one.from), one)).catch(() => {}))
+    if (pastTimeTaken.current) late.forEach((one) => void now.notifier.notify(pastTimeNoteOf(now.nameOf(one.from), one)).catch(() => {}))
+    pastTimeTaken.current = true
     if (!primed.current) {
       primed.current = true
       return
