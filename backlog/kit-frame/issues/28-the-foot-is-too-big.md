@@ -1,5 +1,5 @@
 ID: FRAME-28
-Status: needs-info
+Status: ready-for-agent
 Type: task
 Created: 2026-11-28
 Spec: [The app drawn from the kit](../spec.md)
@@ -14,8 +14,11 @@ Spec: [The app drawn from the kit](../spec.md)
 
 **Ref**: `apps/app/src/shipped/frame.ts` and the foot's part; FRAME-23 (the canvas folds the conversation into today's foot until this is ruled); FD-R100; his ruling of 27 Nov that what acts on a garden lives in that garden's foot, which this reopens.
 
+**Ruled (28 Nov)**: "A ter", with "One bubble", "Bottom-right", "Free drag, plus the step press" and "Only the Tendy" (FD-R135). The foot goes. The garden's Tendy stands in the canvas's bottom-right corner, and the bubble that comes out of it is the whole conversation: what was said above, the one composer below, with Tend, Start a Tendy and Stop in it. Its size is his: a grip on the free corner and edges, a press that steps through the sizes, and pressing the Tendy to fold and open. Folded, only the Tendy shows, with the dot when something waits. The picture is the "A ter" entry of `backlog/kit-frame/foot/prototype.html` with "One bubble" and "Bottom-right" chosen: two panes, the phone (the composer alone, half the screen, the whole screen) and Home are drawn there.
+
 ## Comments
 2026-11-28: Brian chose "Prototype of options first". The canvas is built meanwhile against today's foot.
 2026-11-28: the options are drawn: `backlog/kit-frame/foot/prototype.html` (today, then A the Tendy stands on the board, B the presses join the strip, C the conversation carries them, D a thin foot in each pane; each wide, folded, in two panes, on a phone and on Home; a last question on where Tend goes). Shots: `/Users/brianmeier/dev/tend-worktrees/night-shots/foot-A.png` to `foot-D.png`.
 2026-11-28: Brian, on the page: "Abis Let's make A show just the Tendy sprite with actions like a bubble, like me talking to Tendy. Try that." Tend stays "With the garden's presses" (FD-R133). A bis is being drawn on the same page, in two variants.
 2026-11-28: A bis is on the page in two ways. Brian: "let's explore a bit 2 further, and combine the bubble to make it the full composer. It is "talking to tend" after all. I also want more resizing on the chat, not only collapse and expand." (FD-R134). "A ter" is being drawn: the bubble is the composer, the conversation takes sizes.
+2026-11-28: Brian picked on the page: "One bubble", "Bottom-right", "Free drag, plus the step press", "Only the Tendy". Status set to ready-for-agent. It is built with FRAME-23, whose floating conversation it replaces.

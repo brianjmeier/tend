@@ -482,3 +482,5 @@ The plan is `/Users/brianmeier/dev/tend-worktrees/night-framebody-PLAN.md`. Each
   - **Ruled 28 Nov:** in his words: "let's explore a bit 2 further, and combine the bubble to make it the full composer. It is "talking to tend" after all. I also want more resizing on the chat, not only collapse and expand."
 - Should the resting Tendy show its standing?
   - Not answered ("-"). Drawn as only the Tendy.
+- A ter, drawn with two toggles and six sizes: where the words go, which corner, how it resizes, what the folded Tendy shows.
+  - **Ruled 28 Nov:** "One bubble", "Bottom-right", "Free drag, plus the step press", "Only the Tendy".
