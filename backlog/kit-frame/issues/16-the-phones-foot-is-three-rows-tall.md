@@ -1,5 +1,5 @@
 ID: FRAME-16
-Status: needs-triage
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `tmp/frame-shots/walk-20-phone-380-home.png`; the `tendy` and `bar` parts.
 
 ## Comments
+- 2026-11-28 (night-phone, decided for Brian): at 560 px and narrower the foot is one row: the Tendy's picture, the talk field and one Actions press (list glyph) that opens Tend, Start a Tendy and Stop in the kit's More sheet; a press in it puts it away. The name and role are left to the garden's head and the field's words. The seal bed measures the row at 380 and 360 px.

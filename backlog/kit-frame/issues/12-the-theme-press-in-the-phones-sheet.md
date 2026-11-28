@@ -1,5 +1,5 @@
 ID: FRAME-12
-Status: needs-info
+Status: in-review
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `backlog/decisions-2026-11-23.md`, "Waiting on you".
 
 ## Comments
+- 2026-11-28 (night-phone, decided for Brian): the phone's sheet offers no Theme press; `frame.ts` already leaves Theme out where `keepAppearance` is not offered, and a test now opens the phone's sheet and finds none.

@@ -1,5 +1,5 @@
 ID: AFTER-11
-Status: needs-triage
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `tmp/frame-shots/install-0110-phone-home.png`; `apps/phone`, `tests/by-hand/phone-in-the-simulator.md`.
 
 ## Comments
+- 2026-11-28 (night-phone): every phone sentence now says "On your Mac, open Settings, then Phone, then that Mac's block"; no "This machine" is left in the phone's pairing words.

@@ -1,5 +1,5 @@
 ID: AFTER-10
-Status: needs-triage
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `tmp/frame-shots/install-0110-phone-garden.png`; `tests/by-hand/phone-in-the-simulator.md` (its last paragraph).
 
 ## Comments
+- 2026-11-28 (night-phone): the description's Page and Region parts read the board through what the client may do (`boardIn`/`placedIn` in `descriptions/live.tsx` apply `boardOffered`), so on the phone a page a Tendy drew is not asked for and its place draws nothing; no red line, no Try again. The page does not cross yet: that takes `boards.page` in `PHONE_CALLS` and comments and presses on a page staying gated on the phone.
