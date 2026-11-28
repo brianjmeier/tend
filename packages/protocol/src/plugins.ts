@@ -65,7 +65,8 @@ const placedWords = (lines: readonly LockLine[]): string | null => {
     line.files.flatMap((path) => {
       const owner = owners.get(path)
       owners.set(path, line.name)
-      return owner === undefined ? [] : [owner === line.name ? `places ${path} twice for ${owner}` : `places ${path} for both ${owner} and ${line.name}`]
+      if (owner === undefined) return []
+      return [owner === line.name ? `places ${path} twice for ${owner}` : `places ${path} for both ${owner} and ${line.name}`]
     }),
   )
   return clash[0] ?? null
