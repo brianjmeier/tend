@@ -85,3 +85,9 @@ export type PicksOf =
   | { readonly kind: "start"; readonly parent: TendyId; readonly role: RoleId; readonly machine: string }
   | { readonly kind: "garden"; readonly garden: TendyId; readonly machine: string }
 export const picksOf = union<PicksOf>({ tendy: { tendy: TendyId }, start: { parent: TendyId, role: RoleId, machine: text }, garden: { garden: TendyId, machine: text } })
+
+export type StartsOn = { readonly kind: "runs"; readonly map: LadderName; readonly program: ProgramName } | { readonly kind: "none"; readonly map: LadderName } | { readonly kind: "unserved" }
+export const startsOn = union<StartsOn>({ runs: { map: LadderName, program: ProgramName }, none: { map: LadderName }, unserved: {} })
+
+export type StartsAsked = { readonly parent: TendyId; readonly role: RoleId; readonly machine: string }
+export const startsAsked = struct<StartsAsked>({ parent: TendyId, role: RoleId, machine: text })

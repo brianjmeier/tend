@@ -69,24 +69,25 @@ describe("the person's list of programs", () => {
 describe("the entry chosen for a machine and a name", () => {
   const entries = read([claude, pi, { ...claude, name: "far-claude", machine: "devbox" }])
   const named = (name: string) => ProgramName.spelled(name)
+  const on = (machine: typeof LOCAL) => ({ machine, words: (one: typeof LOCAL): string => (one === LOCAL ? "Home's machine" : one) })
 
   test("a listed entry that is on and on this machine is chosen", () => {
-    expect(chosenEntry(entries, LOCAL, named("claude"))).toEqual({ kind: "chosen", entry: entries[0]! })
+    expect(chosenEntry(entries, on(LOCAL), named("claude"))).toEqual({ kind: "chosen", entry: entries[0]! })
   })
 
   test("an entry that is off is refused, wherever it is listed", () => {
-    expect(chosenEntry(entries, DEVBOX, named("pi"))).toEqual({ kind: "refused", why: "the program pi is turned off: turn it on under Programs in the garden's settings" })
-    expect(chosenEntry(entries, LOCAL, named("pi"))).toEqual({ kind: "refused", why: "the program pi is turned off: turn it on under Programs in the garden's settings" })
+    expect(chosenEntry(entries, on(DEVBOX), named("pi"))).toEqual({ kind: "refused", why: "the program pi is turned off: turn it on under Programs in the garden's settings" })
+    expect(chosenEntry(entries, on(LOCAL), named("pi"))).toEqual({ kind: "refused", why: "the program pi is turned off: turn it on under Programs in the garden's settings" })
   })
 
-  test("an entry listed for another machine is elsewhere, naming both machines", () => {
-    expect(chosenEntry(entries, LOCAL, named("far-claude"))).toEqual({ kind: "elsewhere", why: "the program far-claude is listed for the machine devbox, not for local, where this Tendy runs" })
-    expect(chosenEntry(entries, DEVBOX, named("far-claude")).kind).toBe("chosen")
+  test("an entry listed for another machine is elsewhere, naming both machines as a person reads them", () => {
+    expect(chosenEntry(entries, on(LOCAL), named("far-claude"))).toEqual({ kind: "elsewhere", why: "the program far-claude is listed for devbox, not for Home's machine, where this Tendy runs" })
+    expect(chosenEntry(entries, on(DEVBOX), named("far-claude")).kind).toBe("chosen")
   })
 
   test("a name that is not listed is refused, saying where to list it", () => {
-    expect(chosenEntry(entries, LOCAL, named("codex"))).toEqual({ kind: "refused", why: "the program codex is not listed: list it under Programs in the garden's settings" })
-    expect(chosenEntry([], LOCAL, named("claude")).kind).toBe("refused")
+    expect(chosenEntry(entries, on(LOCAL), named("codex"))).toEqual({ kind: "refused", why: "the program codex is not listed: list it under Programs in the garden's settings" })
+    expect(chosenEntry([], on(LOCAL), named("claude")).kind).toBe("refused")
   })
 })
 

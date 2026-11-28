@@ -46,7 +46,7 @@ const listing = (world: World, programs: readonly Program[], listed: readonly Pr
   const kept = runs({
     world,
     adapters: fakeAdapters((entry) => programs.find((one) => one.name === entry.name)!),
-    machine: HERE,
+    here: { machine: HERE, words: (one) => one },
     entries: () => listed,
     scope: runtime.scope("runs"),
     report: (what, error) => reported.push(`${what}: ${String(error)}`),
@@ -330,7 +330,7 @@ describe("runs", () => {
     expect(refused).toEqual([
       { kind: "refused", why: "the program pi is not listed: list it under Programs in the garden's settings" },
       { kind: "refused", why: "the program resting is turned off: turn it on under Programs in the garden's settings" },
-      { kind: "refused", why: "the program devbox-pi is listed for the machine devbox, not for local, where this Tendy runs" },
+      { kind: "refused", why: "the program devbox-pi is listed for devbox, not for local, where this Tendy runs" },
     ])
     expect([program.launches().length, off.launches().length, far.launches().length]).toEqual([0, 0, 0])
     await runtime.dispose()
@@ -363,7 +363,7 @@ describe("runs", () => {
     let listed: readonly ProgramEntry[] = [fakeEntry(program, HERE)]
     const owed: Owed[] = []
     const runtime = createDaemonRuntime()
-    const kept = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: HERE, entries: () => listed, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: HELPER, opened: (_tendy, _run, running) => {
+    const kept = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: HERE, words: (one) => one }, entries: () => listed, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: HELPER, opened: (_tendy, _run, running) => {
       void (async () => {
         for await (const event of running.events()) void event
       })()
@@ -540,7 +540,7 @@ describe("runs", () => {
       },
     }
     const runtime = createDaemonRuntime()
-    const kept = runs({ world, adapters: fakeAdapters(() => sleeper), machine: HERE, entries: () => [fakeEntry(sleeper, HERE)], scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
+    const kept = runs({ world, adapters: fakeAdapters(() => sleeper), here: { machine: HERE, words: (one) => one }, entries: () => [fakeEntry(sleeper, HERE)], scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
       void (async () => {
         for await (const event of running.events()) void event
       })()

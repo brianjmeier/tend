@@ -36,6 +36,7 @@ import {
   type PinnedOn,
   type Refusal,
   type RoleId,
+  type StartsOn,
   type TendyId,
   type Until,
 } from "../../../../packages/protocol/src/index"
@@ -105,6 +106,7 @@ export type Models = {
   pinned(tendy: TendyId): Pinned | null
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[]
   serving(garden: TendyId, role: RoleId): LadderName | null
+  startsOn(garden: TendyId, role: RoleId): StartsOn
   moved(tendy: TendyId, from: Route, to: Route, why: Why, wanted: Wanted | null): Promise<void>
   land(tendy: TendyId, route: Route): Landing
   retry(tendy: TendyId, refusal: ModelRefusal, retried: number): Promise<Retry>
@@ -364,6 +366,14 @@ export const models = (options: ModelsOptions): Models => {
     return maps(garden).flatMap((map) => (map.kind === "accounts" && crossingOfAccounts(map, fence) === null ? [map.name] : []))
   }
 
+  const startsOn = (garden: TendyId, role: RoleId): StartsOn => {
+    const fence = fenceOf(role)
+    const pair = ladderOf(garden, gardensAround(garden), role, fence, null)
+    if (pair === null) return { kind: "unserved" }
+    const runs = orderOf(walkOf(pair, fence, () => true), null).find((rung) => usable(garden, rung.program).kind !== "elsewhere") ?? null
+    return runs === null ? { kind: "none", map: pair.accounts.name } : { kind: "runs", map: pair.accounts.name, program: runs.program }
+  }
+
   const serving = (garden: TendyId, role: RoleId): LadderName | null => servingOf(maps(garden), role, gardensAround(garden), fenceOf(role)).accounts?.name ?? null
 
   const untilOf = (from: Route, reason: LandingReason): Until => {
@@ -472,6 +482,7 @@ export const models = (options: ModelsOptions): Models => {
     pinned: (tendy) => kept(tendy).pin,
     pinnable,
     serving,
+    startsOn,
     moved,
     land,
     retry,

@@ -304,20 +304,21 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const laddersFor = (garden: TendyId): readonly FallbackItem[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
-  const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => choices.serving(standing(garden), SAFETY_REVIEWER) !== null })
+  const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => choices.startsOn(standing(garden), SAFETY_REVIEWER).kind === "runs" })
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy)
     return entry === null ? tendy : standsIn(entry)
   }
+  const machineWords = (one: MachineId): string => machineWordsOf(roster.homeOn(), one)
   const usable = (garden: TendyId, program: ProgramName): Usable => {
-    const chosen = chosenEntry(programsIn(garden), machine, program)
+    const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords }, program)
     return chosen.kind === "chosen" ? { kind: "here" } : chosen
   }
   const toolsRefusal = (garden: TendyId, role: RoleId, program: ProgramName): string | null => {
-    const chosen = chosenEntry(programsIn(garden), machine, program)
+    const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords }, program)
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry)) : null
   }
-  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, words: { here: () => machineWordsOf(roster.homeOn(), machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`) }, ...modelSettings })
+  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`) }, ...modelSettings })
   const listedHere = (): readonly ProgramEntry[] => {
     const all = showing.roster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
     return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)
@@ -337,7 +338,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const ran = runs({
     world,
     adapters,
-    machine,
+    here: { machine, words: machineWords },
     entries: (tendy) => programsIn(standing(tendy)),
     scope: runtime.scope("programs"),
     report,
@@ -820,6 +821,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
         const serving = choices.serving(input.parent, input.role)
         return answered(picksFor(input.parent, serving === null ? [] : [serving]))
+      }),
+      reading("models.startsOn", "app", async (input) => {
+        if (input.machine !== machine) return { kind: "refused", error: "invalid", why: `this read names ${input.machine}, and it reached ${machine}, which reads only what its own programs offer` }
+        if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
+        return answered(choices.startsOn(input.parent, input.role))
       }),
       procedure("models.recents", "app", async () => picked.list()),
       procedure("models.recent", "app", async (input) => {

@@ -753,6 +753,11 @@
       "second"
     ]
   },
+  "models.startsOn": {
+    "kind": "runs",
+    "map": "main",
+    "program": "pi"
+  },
   "models.recents": [
     {
       "program": "pi",

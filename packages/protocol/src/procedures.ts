@@ -20,7 +20,7 @@ import { yourFolder, yourFolderOn } from "./your-folder"
 import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
-import { picked, pickable, picksOf, pinnedOn, recentModel, type Picked, type PicksOf, type PinnedOn } from "./picks"
+import { picked, pickable, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type Picked, type PicksOf, type PinnedOn } from "./picks"
 import { inputField, pageBody, pressKept, subject, view, type PageBody, type PressKept, type Subject } from "./view"
 import { howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
@@ -384,6 +384,7 @@ export const PROCEDURES = {
   "tendies.landed": procedure(tendyOf, landing, itsTendy, unkept),
   "tendies.hosting": procedure(tendyOf, tendyHosting, itsTendy, unkept),
   "tendies.picks": procedure(picksOf, pickable, picksAddress, unkept),
+  "models.startsOn": procedure(startsAsked, startsOn, itsMachine, unkept),
   "models.recents": procedure(noInput, list(recentModel), daemon, unkept),
   "models.recent": procedure(recentModel, doneCodec, daemon, unkept),
   "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy, unkept),

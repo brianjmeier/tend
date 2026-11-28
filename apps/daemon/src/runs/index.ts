@@ -1,9 +1,9 @@
 import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
-import { chosenEntry, type ProgramEntry } from "../../../../packages/programs/src/entries"
+import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
-import { nowAt, tokenOf, type MachineId, type World } from "../../../../packages/world/src/index"
+import { nowAt, tokenOf, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
 import { ownTask, type Report } from "../scope/task"
 import type { HandOffWhy } from "../turns/index"
@@ -13,7 +13,7 @@ export type Helper = { readonly command: string; readonly args: readonly string[
 export type RunsOptions = {
   readonly world: World
   readonly adapters: Adapters
-  readonly machine: MachineId
+  readonly here: Here
   readonly entries: (tendy: TendyId) => readonly ProgramEntry[]
   readonly scope: DaemonScope
   readonly report: Report
@@ -83,7 +83,7 @@ const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] 
 const skillInWords = (skill: Skill): string => `Your skill ${skill.name}, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${skill.body}`
 
 export const runs = (options: RunsOptions): Runs => {
-  const { world, adapters, machine, entries, scope, report, under, socket, helper, opened, fresh, answer } = options
+  const { world, adapters, here, entries, scope, report, under, socket, helper, opened, fresh, answer } = options
   const records: RunRecord[] = []
   const credentials = new Map<string, TendyId>()
   const starting = new Set<TendyId>()
@@ -105,7 +105,7 @@ export const runs = (options: RunsOptions): Runs => {
   }
 
   const programFor = (tendy: TendyId, route: Route): Program | string => {
-    const chosen = chosenEntry(entries(tendy), machine, route.program)
+    const chosen = chosenEntry(entries(tendy), here, route.program)
     return chosen.kind === "chosen" ? programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry) : chosen.why
   }
 
