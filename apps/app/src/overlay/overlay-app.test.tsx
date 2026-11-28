@@ -8,7 +8,8 @@ import { TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
-import { NOWHERE } from "../shell/tabs"
+import { sendsKey, type Stashes } from "../composer/stash"
+import { NOWHERE, type Place } from "../shell/tabs"
 import { pickingNothing } from "../../test-support/files"
 import { fakeScroll } from "../../test-support/scroll"
 import { fakeVisibility } from "../../test-support/visibility"
@@ -40,7 +41,9 @@ const fakeTray = () => {
 
 const calm = (data: Data): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.state.kind === "waitingOnYou" ? { ...tendy, state: { kind: "idle" } } : tendy)) })
 
-const mounted = (data: Data | null) => {
+const mounted = (data: Data | null) => mountedWith(data, () => NOWHERE)
+
+const mountedWith = (data: Data | null, stashes: Stashes) => {
   const client = fakeClient({
     live: [{ kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }],
     reachable: data !== null,
@@ -59,7 +62,7 @@ const mounted = (data: Data | null) => {
       scroll={fakeScroll()}
       visibility={fakeVisibility()}
       files={pickingNothing}
-      stashes={() => NOWHERE}
+      stashes={stashes}
       tray={tray}
     />,
   )
@@ -135,6 +138,24 @@ describe("Home's Tendy over your other windows", () => {
     expect(asked.filter((one) => one === "put away")).toEqual([])
     fireEvent.keyDown(body().getByRole("textbox", { name: "Message" }), { key: "Escape", code: "Escape" })
     expect(asked.filter((one) => one === "put away")).toEqual(["put away"])
+  })
+
+  test("its unlanded lines are kept apart from the window's: it brings back only its own, and a window's kept line is left as it was", async () => {
+    const kept = new Map<string, string>()
+    const placeOf = (key: string): Place => ({ read: () => kept.get(key) ?? null, write: (text) => void kept.set(key, text) })
+    const lineOf = (id: string, words: string): string => JSON.stringify([{ id, words, goes: "now", files: [], why: "The page closed before Tend answered." }])
+    kept.set(sendsKey(JUNIPER, "window"), lineOf("id-window", "sweep the porch"))
+    kept.set(sendsKey(JUNIPER, "overlay"), lineOf("id-overlay", "water the ferns"))
+    const { told } = mountedWith(fixture(), placeOf)
+    await sprite()
+    told({ kind: "open", left: true, up: true })
+    const line = (await body().findByText("Not delivered")).closest("[data-not-delivered]") as HTMLElement
+    expect(body().getAllByText("Not delivered").length).toBe(1)
+    expect(body().queryByText("sweep the porch")).toBeNull()
+    expect(body().getByText("water the ferns")).toBeDefined()
+    fireEvent.click(within(line).getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
+    expect([kept.get(sendsKey(JUNIPER, "overlay")), kept.get(sendsKey(JUNIPER, "window"))]).toEqual(["[]", lineOf("id-window", "sweep the porch")])
   })
 
   test("carried past a few points it asks the shell to drag the window and is not pressed", async () => {

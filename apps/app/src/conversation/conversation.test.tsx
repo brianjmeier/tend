@@ -1051,6 +1051,22 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     await waitFor(() => expect(menuRows()).toEqual(["/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reloadReload the extensions", "/review"]))
   })
 
+  test("a read that fails after a good one keeps the program's commands, its widgets and Steer now as they were", async () => {
+    const reading: { current: "answers" | "unreachable" } = { current: "answers" }
+    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }]
+    const planned: TendyHosting = { ...RELOADS, widgets: [{ key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next stock the jars"] }] }
+    const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered(planned) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [], queued)
+    const queuedRow = () => (document.querySelector("[data-queued]") as HTMLElement).textContent
+    await body().findByRole("region", { name: "Plan" })
+    await waitFor(() => expect(queuedRow()).toBe("and also thisQueued…Steer nowTake back"))
+    reading.current = "unreachable"
+    show(fixture())
+    await waitFor(() => expect(document.querySelector("[data-route-unread]")).not.toBeNull())
+    expect([queuedRow(), body().queryByRole("region", { name: "Plan" }) !== null]).toEqual(["and also thisQueued…Steer nowTake back", true])
+    await typed("/")
+    await waitFor(() => expect(menuRows()).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reloadReload the extensions", "/review"]))
+  })
+
   test("/model alone opens the route picker and says nothing; words after it go to the program as words", async () => {
     const { client } = talking({ ...hostingScript(HOSTING), "tendies.picks": () => answered(PICKS), "tendies.say": () => answered(SAID) }, REED, fixture(), [])
     const field = await sentAs("/model")
