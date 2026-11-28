@@ -72,7 +72,7 @@ Sharing toolkits as plugins, all six rulings answered (FD-R35): [toolkit-plugins
 | [PLUG-07 — Update and remove a plugin](toolkit-plugins/issues/07-update-and-remove-a-plugin.md) | task | in-review |
 | [PLUG-08 — Saving a way of working can end by writing its `plugin.json`](toolkit-plugins/issues/08-publish-a-plugin.md) | task | needs-triage |
 | [PLUG-09 — A change to the shape of the toolkit interface forces a raise of its number](toolkit-plugins/issues/09-interface-number-follows-shapes.md) | task | needs-triage |
-| [PLUG-10 — An update of a plugin checks, after the press, what its new code defines](toolkit-plugins/issues/10-an-update-checks-ids-after-the-press.md) | task | ready-for-agent |
+| [PLUG-10 — An update of a plugin checks, after the press, what its new code defines](toolkit-plugins/issues/10-an-update-checks-ids-after-the-press.md) | task | in-review |
 
 What is left of the frame.
 

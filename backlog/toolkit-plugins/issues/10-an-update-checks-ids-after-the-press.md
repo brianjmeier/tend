@@ -1,5 +1,5 @@
 ID: PLUG-10
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [Sharing toolkits as plugins](../plan.md)
 
 ## Comments
 2026-11-28: **Ruled (28 Nov)**: "Update checks too" (question 29, FD-R111). Update runs the check Install runs and writes the old files back on a clash.
+2026-11-28: **Built** on brian/night-smalls3: Update now runs the same before-and-after check as Install (`placedChecked` in `apps/daemon/src/plugins/index.ts`, the old plugin's own ids left out of "before"); on a mismatch it deletes the new-only files, writes the old files and the old lock back, and refuses with the same words. Proved through the real loader in `apps/daemon/src/compose.test.ts`.
