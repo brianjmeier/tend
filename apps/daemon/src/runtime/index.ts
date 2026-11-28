@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type Decoder, type At, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -221,17 +221,19 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return weigh(heard)
     },
   }
-  const readRefused = (): readonly KeptRefusal[] => {
-    const read = decodeWith(keptRefusals, writer.doc().part(REFUSED) ?? [])
+  const readList = <T>(decoder: Decoder<readonly T[]>, part: PartKey, words: string): readonly T[] => {
+    const read = decodeWith(decoder, writer.doc().part(part) ?? [])
     if (read.kind === "decoded") return read.value
-    report(`the calls Safety refused, kept at ${REFUSED}, do not read, so the list of refused calls starts empty`, new Error(read.why))
+    report(words, new Error(read.why))
     return []
   }
-  const keepRefused = (refusals: readonly KeptRefusal[]): void => {
-    void writer
-      .commit(() => new Map<PartKey, Json | null>([[REFUSED, refusals.length === 0 ? null : refusals]]))
-      .catch((error: unknown) => report("a call Safety refused was not kept in this daemon's state, so a restart does not list it", error))
-  }
+  const keepList = (part: PartKey, kept: readonly Json[], words: string): Promise<void> =>
+    writer.commit(() => new Map<PartKey, Json | null>([[part, kept.length === 0 ? null : kept]])).then(
+      () => undefined,
+      (error: unknown) => report(words, error),
+    )
+  const readRefused = (): readonly KeptRefusal[] => readList(keptRefusals, REFUSED, `the calls Safety refused, kept at ${REFUSED}, do not read, so the list of refused calls starts empty`)
+  const keepRefused = (refusals: readonly KeptRefusal[]): Promise<void> => keepList(REFUSED, refusals, "a call Safety refused was not kept in this daemon's state, so a restart does not list it")
   const judged = gate(checker, safety, lookup, turns, world, life.signal, refusing, { before: readRefused(), keep: keepRefused })
 
   const runTool = async (on: Opening, call: CallName, tool: Tool, input: Json, signal: AbortSignal): Promise<Answer> => {
@@ -567,21 +569,15 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return { kind: "refuse", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
   }
 
-  const readUnfinished = (): readonly Unfinished[] => {
-    const read = decodeWith(unfinishedCodec, writer.doc().part(UNFINISHED) ?? [])
-    if (read.kind === "decoded") return read.value.map((one) => ({ ...one, by: one.by ?? endedBy(one.tendy) ?? TEND }))
-    report(`the toolkits' ended hooks that did not finish, kept at ${UNFINISHED}, do not read, so this daemon runs none of them again`, new Error(read.why))
-    return []
-  }
+  const readUnfinished = (): readonly Unfinished[] =>
+    readList(unfinishedCodec, UNFINISHED, `the toolkits' ended hooks that did not finish, kept at ${UNFINISHED}, do not read, so this daemon runs none of them again`).map((one) => ({ ...one, by: one.by ?? endedBy(one.tendy) ?? TEND }))
   let unfinished = readUnfinished()
   const runningEnds = new Set<string>()
   const saidOfEnds = new Map<string, string>()
 
   const keptUnfinished = (next: readonly Unfinished[], words: string): Promise<void> => {
     unfinished = next
-    return writer
-      .commit(() => new Map<PartKey, Json | null>([[UNFINISHED, unfinished.length === 0 ? null : (unfinished as unknown as Json)]]))
-      .then(() => undefined, (error: unknown) => report(words, error))
+    return keepList(UNFINISHED, unfinished as unknown as readonly Json[], words)
   }
 
   const finished = async (one: Unfinished): Promise<void> => {
