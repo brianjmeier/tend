@@ -194,6 +194,28 @@ describe("a start on each machine an Accounts map's cards run on", () => {
     expect([routeOf(onFernhill), routeOf(onOakbank)]).toEqual([on(ROWAN), on(ALDER)])
   })
 
+  test("what a start takes on this machine and what the reading says agree: a card here that cannot run the role's tools is refused with its reason, a fence that refuses every card says so, and no card here says none", async () => {
+    const why = "rowan-code cannot run a Tendy whose role holds none of its program's own tools"
+    const unfit = { ...standard(), ladders: [shared], refusing: new Map([[ALDER, listedFor(ALDER, "oakbank")]]), cannotRun: new Map([[ROWAN, why]]) }
+    const fenced = { ...standard(), ladders: [{ ...shared, applies: { kind: "roles", roles: [BUILDER] } } as const], fences: new Map([[BUILDER, { programs: [], kinds: [], denyProviders: [] }]]) }
+    const elsewhere = { ...standard(), ladders: [shared], refusing: new Map([[ROWAN, listedFor(ROWAN, "fernhill")], [ALDER, listedFor(ALDER, "oakbank")]]) }
+    const both = await Promise.all(
+      [unfit, fenced, elsewhere].map(async (setup) => {
+        const { models } = await bench(setup)
+        const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
+        const reading: unknown = models().startsOn(GARDEN, BUILDER)
+        return [spawn.kind === "refused" && spawn.refusal.why, reading]
+      }),
+    )
+    const unfitWhy = `No card of the Accounts map shared can run the role builder: ${why}.`
+    const fencedWhy = "Every card of the Accounts map shared is refused on this machine for the role builder: the role's fence refuses them. Change the map under Fallbacks, or the fence."
+    expect(both).toEqual([
+      [unfitWhy, { kind: "refused", map: LadderName.spelled("shared"), why: unfitWhy }],
+      [fencedWhy, { kind: "refused", map: LadderName.spelled("shared"), why: fencedWhy }],
+      ["The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.", { kind: "none", map: LadderName.spelled("shared") }],
+    ])
+  })
+
   test("a start on a machine none of the map's cards runs on is refused naming the map, saying none of its accounts runs there and where to add one", async () => {
     const spawn = await startOn([[ROWAN, "fernhill"], [ALDER, "oakbank"]])
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.")

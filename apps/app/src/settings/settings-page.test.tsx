@@ -421,11 +421,13 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
 })
 
 describe("Safety, said for each machine in reach", () => {
-  const MACHINES = [{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "oakbank", label: "oakbank" }]
+  const MACHINES = [{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "oakbank", label: "oakbank" }, { value: "birchwood", label: "birchwood" }]
+  const UNFIT = "No card of the Accounts map everyday can run the reviewer: rowan-code cannot run a Tendy whose role holds none of its program's own tools."
   const STARTS: Readonly<Record<string, Frame>> = {
     local: answered({ kind: "runs", map: "everyday", program: "pi" }),
     devbox: answered({ kind: "none", map: "everyday" }),
     oakbank: failed(503, "unreachable", "oakbank is not linked right now"),
+    birchwood: answered({ kind: "refused", map: "everyday", why: UNFIT }),
   }
   const shown = () => daemon([SAFETY], ALWAYS, ALWAYS, (asked) => answered({ entries: [], ladders: (asked as { readonly kind: string }).kind === "start" ? ["everyday"] : [] }), (asked) => STARTS[asked.machine]!)
   const lines = (): readonly string[] => [...row("gate.safety").querySelectorAll("[data-reviewer-on]")].map((one) => one.textContent ?? "")
@@ -433,14 +435,15 @@ describe("Safety, said for each machine in reach", () => {
     "On Home's machine the reviewer runs on pi.",
     "Safety is off on devbox because no account of everyday runs there, so every call there runs unchecked. Add an account that runs on devbox to everyday under Fallbacks.",
     "What the reviewer runs on oakbank is not known: oakbank cannot be heard.",
+    `The reviewer cannot start on birchwood. ${UNFIT}`,
   ]
 
-  test("one line for each machine: what the reviewer runs on there, that Safety is off there and what to do, or that the machine cannot be heard", async () => {
+  test("one line for each machine: what the reviewer runs on there, that Safety is off there and what to do, that the machine cannot be heard, or why the reviewer cannot start there", async () => {
     const daemon = shown()
     const view = await pageOn(daemon.client, MACHINES)
     await go(view, "Home")
     await waitFor(() => expect(lines()).toEqual(SAID))
-    expect([...row("gate.safety").querySelectorAll("[data-reviewer-on]")].map((one) => one.tagName)).toEqual(["P", "P", "P"])
+    expect([...row("gate.safety").querySelectorAll("[data-reviewer-on]")].map((one) => one.tagName)).toEqual(["P", "P", "P", "P"])
   })
 
   test("a garden says the same for each machine, read for that garden", async () => {
