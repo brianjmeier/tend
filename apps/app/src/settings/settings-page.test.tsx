@@ -1006,7 +1006,7 @@ describe("a list", () => {
     expect(seen(NOTES.id).map(([title]) => title)).toEqual(['{"grants":{"kind":"readOnlyGit"}}', "7", "Keep it short."])
   })
 
-  test("rules a garden keeps in their older shape are the rows they mean, each with Remove, and one sentence says they replace Home's until they are saved again; at Home nothing is said", async () => {
+  test("rules a garden keeps in their older shape are the rows they mean, each with Remove, and two sentences say they replace Home's today and that once saved Home's apply here too; at Home nothing is said", async () => {
     const RULES_FIELDS: readonly ItemField[] = [{ path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null }]
     const control: Control = { kind: "list", titledBy: "pattern", shows: [], starts: { pattern: "" }, fields: RULES_FIELDS }
     const older = { bash: { allow: ["ls"], deny: ["rm *"] } }
@@ -1023,7 +1023,7 @@ describe("a list", () => {
       },
     ]
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(listedAt(HOME, { kind: "default" })), "tendies.settings": () => answered(listedAt(BUILDER, { kind: "chosen", at: HOME })) } })
-    const REPLACES = "These replace the ones from Home until they are saved again."
+    const REPLACES = "These rules replace the ones from Home today. Once they are saved, the ones from Home apply here too."
     await openSection(client, "builder 1")
     const onGarden = [seen("safety-rules.rules"), within(row("safety-rules.rules")).queryByText(REPLACES) !== null, row("safety-rules.rules").textContent?.includes("bash") ?? true]
     cleanup()

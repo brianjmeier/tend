@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { Answer, Json, TendyId } from "../../../../packages/protocol/src/index"
+import { doneAll } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import safetyRules from "../../../../toolkits/safety-rules/index"
@@ -42,6 +43,14 @@ describe("a garden's rules kept as one object, as before rows, replace Home's in
     await rows.b.write(rows.garden, RULES, [row("allow", "ls")])
     const asRows = [await judged(rows.inner, "git push"), await judged(rows.inner, "ls")]
     expect([asObject, asRows]).toEqual([["review", "allow"], ["allow", "allow"]])
+  })
+
+  test("saving a garden's kept object unchanged, as the rows it means, lets Home's allow stand there from then on, and the answer to the save says so", async () => {
+    const kept = await planted([row("allow", "git *")])
+    await kept.b.keptAsBefore(kept.garden, RULES, keptWhole({ allow: ["ls"] }))
+    const before = await judged(kept.inner, "git push")
+    const saved = await kept.b.write(kept.garden, RULES, [row("allow", "ls"), CLASSIFIES])
+    expect([before, await judged(kept.inner, "git push"), saved]).toEqual(["review", "allow", doneAll({ written: RULES, replaced: "These rules replaced the ones from Home here until now. Now that they are saved, the ones from Home apply here too." })])
   })
 
   test("Home refuses git: a garden's kept object that allows git push exactly allows it there, as before, and the same rule as a row cannot loosen Home's refusal", async () => {
