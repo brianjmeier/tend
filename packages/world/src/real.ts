@@ -42,11 +42,23 @@ import { systemCryptography, systemRandom } from "./crypto"
 import { realLines } from "./real-line"
 import { realSockets } from "./real-socket"
 
+const LONGEST_TIMER_MS = 2 ** 31 - 1
+
+type LongTimer = { handle: ReturnType<typeof setTimeout> | null }
+
+const armed = (timer: LongTimer, callback: () => void, leftMs: number): LongTimer => {
+  timer.handle = setTimeout(() => {
+    if (leftMs > LONGEST_TIMER_MS) armed(timer, callback, leftMs - LONGEST_TIMER_MS)
+    else callback()
+  }, Math.min(leftMs, LONGEST_TIMER_MS))
+  return timer
+}
+
 const realClock: Clock = {
   now: () => Date.now(),
   monotonic: () => performance.now(),
-  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-  clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
+  setTimeout: (callback, delayMs) => armed({ handle: null }, callback, delayMs),
+  clearTimeout: (handle) => clearTimeout((handle as LongTimer).handle ?? undefined),
 }
 
 type CpuUsage = { readonly user: number; readonly system: number }
