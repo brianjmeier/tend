@@ -207,3 +207,15 @@
 - The case: a Tendy sets "Slice 4 is in review" and then works for three days without setting another. The list still shows that line, "3d ago", and hides everything it said since.
 - Options: (a) a standing stays until the Tendy replaces it, and its age is what tells you it is stale; (b) a standing clears when the Tendy's next turn ends without a new one, so the last words show again; (c) newer last words replace a standing older than some time.
 - Taken: (a), as the ticket words it ("one line that replaces the last"). The role words that tell Tendies to keep it current are the next ticket.
+
+## Q40. Words two roles share are kept as two copies (BNC-09)
+- What it is about: new this night, on its branch, not on main yet. The Builder and the Fixer are told the same thing about asking once and keeping their standing, word for word.
+- How it works today: a role may not import from another role, and the check that guards this (`tooling/check-boundaries-roles.ts`) counts every folder under `roles/` as a role, so there is no place under `roles/` for words two roles share. The words that tell a Tendy how to start another Tendy are already kept as two copies for the same reason.
+- Options: (a) two copies, with a test that fails when they differ; (b) the check lets a folder under `roles/` with no role in it hold shared words, which changes an architecture gate, the registry and the pack together.
+- Taken: (a). (b) is worth it only when a third role needs the same words.
+
+## Q41. A Fixer says each step twice, on the pull request and as its standing (BNC-09)
+- What it is about: new this night, on its branch. A Fixer already reports each step of a fix round on the pull request (`pr.progress`). It is now also told to set where it stands after each step, which is the line every board above it shows.
+- Options: (a) both: the pull request holds the round's plan, the board holds one line; (b) the Fixer's standing is set by code from its `pr.progress` step, so the agent says it once; (c) the Fixer is not told to set a standing.
+- Taken: (a) for now. (b) is the one that follows "no model where an if can decide"; it is a small change in the pull-request toolkit and I would take it after your test shows what a Fixer's line reads like.
+
