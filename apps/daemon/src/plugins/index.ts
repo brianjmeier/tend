@@ -24,7 +24,7 @@ const gitWords = (source: Extract<PluginSource, { readonly kind: "git" }>): stri
 
 export const sourceWords = (source: PluginSource): string => (source.kind === "folder" ? `the folder ${source.path}` : gitWords(source))
 
-const shortSourceWords = (source: PluginSource): string => (source.kind === "folder" ? `the folder ${source.path.split("/").at(-1)}` : gitWords(source))
+const shortSourceWords = (source: PluginSource): string => (source.kind === "folder" ? `the folder ${source.path.split("/").filter((part) => part !== "").at(-1)}` : gitWords(source))
 
 export const lockIn = async (files: Hashing["files"], folder: string): Promise<readonly LockLine[] | string> => {
   const path = `${folder}/${PLUGINS_LOCK}`
