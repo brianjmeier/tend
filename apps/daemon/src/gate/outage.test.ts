@@ -17,15 +17,19 @@ const DOWN = "No reviewer could be started, so the call is refused: the program 
 
 const SILENT = "Its reviewer Moss did not answer within 40 s, so the call is refused."
 
+const WREN_ID = TendyId.spelled("t-wren")
+
+const FINCH_ID = TendyId.spelled("t-finch")
+
 const ORCHARD = TendyId.spelled("t-orchard")
 
 const MEADOW = TendyId.spelled("t-meadow")
 
-const NAMES = new Map([[ORCHARD, "Orchard"], [MEADOW, "Meadow"]])
+const NAMES = new Map([[ORCHARD, "Orchard"], [MEADOW, "Meadow"], [WREN_ID, "Wren"], [FINCH_ID, "Finch"]])
 
-const WREN = TendyId.spelled("t-wren")
+const WREN = WREN_ID
 
-const FINCH = TendyId.spelled("t-finch")
+const FINCH = FINCH_ID
 
 const HERON = TendyId.spelled("t-heron")
 
@@ -35,17 +39,19 @@ const watching = (clock: ReturnType<typeof manualClock>) => outages(clock, { gar
 
 const reviewing = (): boolean => true
 
-const said = (held: readonly HeldOutage[], machine: string) => outageGroups(held, { garden: (garden) => NAMES.get(garden) ?? garden, machine })
+const PROGRAMS = new Map([[FINCH_ID, "pi-reviewer"]])
+
+const said = (held: readonly HeldOutage[], machine: string) => outageGroups(held, { tendy: (tendy) => NAMES.get(tendy) ?? tendy, program: (tendy) => PROGRAMS.get(tendy) ?? null, machine })
 
 describe("Safety's reviewer outage in a garden on a machine", () => {
-  test("a check the review does not judge is trouble naming the garden, the machine and the cause, counted from the first, and the newest cause is the one said", () => {
+  test("a check the review does not judge is trouble naming, once, the Tendy whose reviewer could not answer, the machine, the program the reviewer runs on and the cause, counted from the first, and the newest cause is the one said", () => {
     const clock = manualClock(1_000)
     const watched = watching(clock)
     watched.heard(WREN, unjudged(DOWN))
     clock.advance(5_000)
     watched.heard(FINCH, unjudged(SILENT))
     expect(said(watched.now(reviewing), "Home's machine")).toEqual([
-      { kind: "safety", reason: "not judged", subject: "Safety's reviewer for Orchard on Home's machine", words: `Safety could not judge a call: ${SILENT}`, count: 2, firstSeen: 1_000, lastSeen: 6_000 },
+      { kind: "safety", reason: "not judged", subject: "Finch's Safety reviewer on Home's machine, which runs on pi-reviewer", words: `Safety could not judge a call: ${SILENT}`, count: 2, firstSeen: 1_000, lastSeen: 6_000 },
     ])
   })
 
@@ -64,7 +70,7 @@ describe("Safety's reviewer outage in a garden on a machine", () => {
     const watched = watching(manualClock(1_000))
     watched.heard(WREN, unjudged(DOWN))
     watched.heard(HERON, judged)
-    expect(said(watched.now(reviewing), "oakbank").map((group) => group.subject)).toEqual(["Safety's reviewer for Orchard on oakbank"])
+    expect(said(watched.now(reviewing), "oakbank").map((group) => group.subject)).toEqual(["Wren's Safety reviewer on oakbank"])
   })
 
   test("a garden whose Safety is turned off, or that has no reviewer any more, has no trouble, and none comes back when it reviews again", () => {

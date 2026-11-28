@@ -6,7 +6,7 @@ import type { LogGroup } from "../diagnostics/index"
 
 export type Outage = { readonly cause: string; readonly count: number; readonly firstSeen: number; readonly lastSeen: number }
 
-export type HeldOutage = { readonly garden: TendyId; readonly outage: Outage }
+export type HeldOutage = { readonly garden: TendyId; readonly subject: TendyId; readonly outage: Outage }
 
 export type Outages = { heard(subject: TendyId, ruled: readonly Ruled[]): void; now(reviewing: (subject: TendyId) => boolean): readonly HeldOutage[] }
 
@@ -32,12 +32,12 @@ export const outages = (clock: Pick<Clock, "now">, reads: OutageReads): Outages 
     },
     now: (reviewing) => {
       for (const [garden] of [...held].filter(([, one]) => !reviewing(one.subject))) held.delete(garden)
-      return [...held].map(([garden, kept]) => ({ garden, outage: kept.outage }))
+      return [...held].map(([garden, kept]) => ({ garden, subject: kept.subject, outage: kept.outage }))
     },
   }
 }
 
-export type OutageWords = { readonly garden: (garden: TendyId) => string; readonly machine: string }
+export type OutageWords = { readonly tendy: (tendy: TendyId) => string; readonly program: (tendy: TendyId) => string | null; readonly machine: string }
 
 export const outageGroups = (held: readonly HeldOutage[], words: OutageWords): readonly LogGroup[] =>
-  held.map(({ garden, outage }) => ({ kind: "safety", reason: "not judged", subject: `Safety's reviewer for ${words.garden(garden)} on ${words.machine}`, words: `Safety could not judge a call: ${outage.cause}`, count: outage.count, firstSeen: outage.firstSeen, lastSeen: outage.lastSeen }))
+  held.map(({ garden, outage }) => ({ kind: "safety", reason: "not judged", subject: `Safety's reviewer for ${words.tendy(garden)} on ${words.machine}`, words: `Safety could not judge a call: ${outage.cause}`, count: outage.count, firstSeen: outage.firstSeen, lastSeen: outage.lastSeen }))
