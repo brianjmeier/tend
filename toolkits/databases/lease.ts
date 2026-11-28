@@ -28,7 +28,7 @@ export type Lease = {
 
 export type Leases = { readonly [tendy: string]: Lease }
 
-export type Waits = { readonly running: number; readonly most: number }
+export type Waits = { readonly running: number; readonly kept: number; readonly most: number }
 
 export type Held =
   | { readonly kind: "none" }
@@ -119,7 +119,8 @@ export const heldOf = (held: Lease | null, leases: Leases, most: number): Held =
   if (state.kind === "failed") return { kind: "failed", needs: held.needs, why: state.why }
   if (state.kind === "leaving") return { kind: "leaving", needs: held.needs }
   const running = runningBesides(leases, held.tendy)
-  return { kind: "building", needs: held.needs, waits: !state.building && running >= most ? { running, most } : null }
+  const kept = Object.values(leases).filter((one) => one.tendy !== held.tendy && isRunning(one) && one.kept).length
+  return { kind: "building", needs: held.needs, waits: !state.building && running >= most ? { running, kept, most } : null }
 }
 
 const HOUR = 3_600_000
@@ -128,9 +129,14 @@ const MINUTE = 60_000
 
 export const durationWords = (ms: number): string => (ms >= HOUR ? `${Math.round(ms / HOUR)} h` : `${Math.max(1, Math.round(ms / MINUTE))} min`)
 
+const waitsWords = (waits: Waits): string => {
+  const running = `waiting for room: ${waits.running} of ${waits.most} are running`
+  return waits.kept === 0 ? running : `${running}, ${waits.kept} of them kept`
+}
+
 export const heldWords = (held: Held): string => {
   if (held.kind === "none") return "no database"
-  if (held.kind === "building") return held.waits === null ? "being built" : `waiting for room: ${held.waits.running} of ${held.waits.most} are running`
+  if (held.kind === "building") return held.waits === null ? "being built" : waitsWords(held.waits)
   if (held.kind === "ready") return "ready"
   if (held.kind === "stopped") return `stopped after ${durationWords(held.unusedFor)} unused`
   if (held.kind === "failed") return held.why

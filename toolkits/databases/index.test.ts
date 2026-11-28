@@ -417,7 +417,7 @@ describe("the build", () => {
       await tend.call("databases.lease", { needs: "db" })
     }
     await look(g, BUILD_LOOK_MS)
-    expect(leaseOf(await tends[2]!.call("databases.lease", { needs: "db" }))).toEqual({ kind: "building", needs: "db", waits: { running: 2, most: 2 } })
+    expect(leaseOf(await tends[2]!.call("databases.lease", { needs: "db" }))).toEqual({ kind: "building", needs: "db", waits: { running: 2, kept: 0, most: 2 } })
     await look(g, BUILD_LOOK_MS)
     expect(stateOf(await tends[2]!.call("databases.held", {}))).toBe("building")
     expect(g.world.processes.ran().some((one) => one.args.includes(workdirOf(ids[2]!)))).toBe(false)
