@@ -24,7 +24,7 @@ const planted = async () => {
   await write(files, `${SOURCE}/plugin.json`, JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["lamp"], roles: [] }))
   await write(files, `${SOURCE}/toolkits/lamp.ts`, "export default lamp")
   await write(files, "/mine/roles/lighter.ts", "export default lighter")
-  const plugins = pluginsOf({ hashing: { files, digest: systemCryptography.digest }, files, fetch: async () => ({ kind: "refused", why: "no network here" }), place: async () => ({ kind: "named", folder: "/mine" }), held: () => [] })
+  const plugins = pluginsOf({ hashing: { files, digest: systemCryptography.digest }, files, fetch: async () => ({ kind: "refused", why: "no network here" }), place: async () => ({ kind: "named", folder: "/mine" }), held: () => [], carriers: () => [] })
   const g = garden({ toolkits: [pluginsToolkit(plugins)], roles: [PROPOSER] })
   const proposer = g.wear("proposer")
   return { files, plugins, g, proposer }
@@ -82,6 +82,7 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
       listed: "It places these files in your folder:",
       files: ["toolkits/lamp.ts"],
       press: "Install",
+      pressed: "Installed Lamps 1.0.0 in your folder.",
     })
   })
 })

@@ -42,7 +42,7 @@ const benchOf = (files: Files, place: YourPlace, held: readonly HeldId[]): Bench
     if (address !== ADDRESS) return { kind: "refused", why: `${address} could not be fetched` }
     return { kind: "fetched", folder: SOURCE, revision: revision ?? COMMIT, done: async () => {} }
   }
-  return { files, fetched, ports: { hashing: { files, digest: systemCryptography.digest }, files, fetch, place: async () => place, held: () => held } }
+  return { files, fetched, ports: { hashing: { files, digest: systemCryptography.digest }, files, fetch, place: async () => place, held: () => held, carriers: () => [] } }
 }
 
 const MINE: YourPlace = { kind: "named", folder: "/mine" }
@@ -115,7 +115,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "git", address: ADDRESS, folder: "." } }, signal))
     await plugins.press(sheet.press, signal)
     const lock = JSON.parse(new TextDecoder().decode(await files.read("/mine/plugins.lock"))) as { readonly plugins: readonly { readonly source: unknown }[] }
-    expect([sheet.from, bench.fetched, lock.plugins.map((line) => line.source)]).toEqual([`${ADDRESS}, at commit ${COMMIT.slice(0, 10)}`, [null, COMMIT], [{ kind: "git", address: ADDRESS, revision: COMMIT, folder: "." }]] as never)
+    expect([sheet.kind === "install" ? sheet.from : sheet.kind, bench.fetched, lock.plugins.map((line) => line.source)]).toEqual([`${ADDRESS}, at commit ${COMMIT.slice(0, 10)}`, [null, COMMIT], [{ kind: "git", address: ADDRESS, revision: COMMIT, folder: "." }]] as never)
   })
 
   test("a source whose files changed since they were shown is refused in words, and nothing is written", async () => {

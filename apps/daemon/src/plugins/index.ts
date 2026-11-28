@@ -53,7 +53,7 @@ export type HeldId = { readonly kind: "toolkit" | "role"; readonly id: string; r
 
 export type YourPlace = { readonly kind: "named"; readonly folder: string } | { readonly kind: "refused"; readonly why: string }
 
-export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[] }
+export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[]; readonly carriers: (toolkits: readonly string[]) => readonly string[] }
 
 export type Plugins = {
   look(asking: PluginAsking, signal: AbortSignal): Promise<Answer>
@@ -198,6 +198,39 @@ const answered = async (work: () => Promise<Answer>): Promise<Answer> => {
   }
 }
 
+const installLook = (ports: PluginPorts, wanted: Wanted, signal: AbortSignal): Promise<Answer> =>
+  answered(async () => {
+    const folder = await yoursOf(ports)
+    const lines = await lockOf(ports, folder)
+    return opened(ports, wantedOpening(wanted), signal, async (read) => {
+      installedAlready(lines, read.manifest.name)
+      await checked(ports, folder, read, null)
+      return done("sheet", sheetOf(read) as unknown as Json)
+    })
+  })
+
+const installPress = (ports: PluginPorts, source: PluginSource, sha256: string, signal: AbortSignal): Promise<Answer> =>
+  answered(async () => {
+    const folder = await yoursOf(ports)
+    const lines = await lockOf(ports, folder)
+    return opened(ports, sourceOpening(source), signal, async (read) => {
+      if (read.sha256 !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
+      installedAlready(lines, read.manifest.name)
+      await checked(ports, folder, read, null)
+      await placedIn(ports.files, folder, read.placed)
+      await lockWritten(ports.files, folder, [...lines, lineOf(read)])
+      return done("installed", { name: read.manifest.name, version: read.manifest.version, files: read.placed.map((one) => one.file) })
+    })
+  })
+
+const updateLook = async (_ports: PluginPorts, _name: string, _signal: AbortSignal): Promise<Answer> => refused("invalid", "not yet")
+
+const updatePress = async (_ports: PluginPorts, _name: string, _source: PluginSource, _sha256: string, _signal: AbortSignal): Promise<Answer> => refused("invalid", "not yet")
+
+const removeLook = async (_ports: PluginPorts, _name: string): Promise<Answer> => refused("invalid", "not yet")
+
+const removePress = async (_ports: PluginPorts, _name: string, _sha256: string): Promise<Answer> => refused("invalid", "not yet")
+
 export const pluginsOf = (ports: PluginPorts): Plugins => {
   let queue: Promise<unknown> = Promise.resolve()
   const serially = (work: () => Promise<Answer>): Promise<Answer> => {
@@ -205,30 +238,16 @@ export const pluginsOf = (ports: PluginPorts): Plugins => {
     queue = next.catch(() => null)
     return next
   }
-  const look = (asking: PluginAsking, signal: AbortSignal): Promise<Answer> =>
-    answered(async () => {
-      const folder = await yoursOf(ports)
-      const lines = await lockOf(ports, folder)
-      return opened(ports, wantedOpening(asking.wanted), signal, async (read) => {
-        installedAlready(lines, read.manifest.name)
-        await checked(ports, folder, read, null)
-        return done("sheet", sheetOf(read) as unknown as Json)
-      })
-    })
+  const look = (asking: PluginAsking, signal: AbortSignal): Promise<Answer> => {
+    if (asking.kind === "update") return updateLook(ports, asking.name, signal)
+    if (asking.kind === "remove") return removeLook(ports, asking.name)
+    return installLook(ports, asking.wanted, signal)
+  }
   const press = (pressing: PluginPressing, signal: AbortSignal): Promise<Answer> =>
-    serially(() =>
-      answered(async () => {
-        const folder = await yoursOf(ports)
-        const lines = await lockOf(ports, folder)
-        return opened(ports, sourceOpening(pressing.source), signal, async (read) => {
-          if (read.sha256 !== pressing.sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
-          installedAlready(lines, read.manifest.name)
-          await checked(ports, folder, read, null)
-          await placedIn(ports.files, folder, read.placed)
-          await lockWritten(ports.files, folder, [...lines, lineOf(read)])
-          return done("installed", { name: read.manifest.name, version: read.manifest.version, files: read.placed.map((one) => one.file) })
-        })
-      }),
-    )
+    serially(() => {
+      if (pressing.kind === "update") return updatePress(ports, pressing.name, pressing.source, pressing.sha256, signal)
+      if (pressing.kind === "remove") return removePress(ports, pressing.name, pressing.sha256)
+      return installPress(ports, pressing.source, pressing.sha256, signal)
+    })
   return { look, press }
 }

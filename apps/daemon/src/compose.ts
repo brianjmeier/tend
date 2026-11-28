@@ -275,7 +275,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const roles = yours.flatMap((line) => line.holds.roles)
     return [...registry().toolkits().map((toolkit): HeldId => ({ kind: "toolkit", id: toolkit.id, name: toolkit.name, yours: toolkits.includes(toolkit.id) })), ...registry().roles().map((role): HeldId => ({ kind: "role", id: role.id, name: role.name, yours: roles.includes(role.id) }))]
   }
-  const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env)), place: pluginPlace, held: pluginIdsHeld })
+  const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env)), place: pluginPlace, held: pluginIdsHeld, carriers: () => [] })
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : linesIn(hashing, folders[0]))

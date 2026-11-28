@@ -1,4 +1,4 @@
-import { decodeWith, expectNonEmptyString, list, refined, struct, text, union, whole, words, type Decoded, type Decoder } from "./decode"
+import { decodeWith, expectNonEmptyString, flag, list, refined, struct, text, union, whole, words, type Decoded, type Decoder } from "./decode"
 import { RoleId, ToolkitId } from "./ids"
 
 export const PLUGIN_MANIFEST = "plugin.json"
@@ -123,28 +123,67 @@ export const wanted = union<Wanted>({ git: { address: said, folder: repositoryFo
 
 export const wantedOf = (plugin: string): Wanted => (plugin.startsWith("/") ? { kind: "folder", path: plugin } : { kind: "git", address: plugin, folder: "." })
 
-export type PluginAsking = { readonly kind: "install"; readonly wanted: Wanted }
+export type PluginAsking = { readonly kind: "install"; readonly wanted: Wanted } | { readonly kind: "update"; readonly name: string } | { readonly kind: "remove"; readonly name: string }
 
-export const pluginAsking = union<PluginAsking>({ install: { wanted } })
+export const pluginAsking = union<PluginAsking>({ install: { wanted }, update: { name: said }, remove: { name: said } })
 
-export type PluginPressing = { readonly kind: "install"; readonly source: PluginSource; readonly sha256: string }
+export const askingOf = (what: PluginAsking["kind"], plugin: string): PluginAsking => (what === "install" ? { kind: what, wanted: wantedOf(plugin) } : { kind: what, name: plugin })
 
-export const pluginPressing = union<PluginPressing>({ install: { source, sha256 } })
+export type PluginPressing =
+  | { readonly kind: "install"; readonly source: PluginSource; readonly sha256: string }
+  | { readonly kind: "update"; readonly name: string; readonly source: PluginSource; readonly sha256: string }
+  | { readonly kind: "remove"; readonly name: string; readonly sha256: string }
 
-export type PluginSheet = { readonly kind: "install"; readonly name: string; readonly version: string; readonly from: string; readonly files: readonly string[]; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[]; readonly press: PluginPressing }
+export const pluginPressing = union<PluginPressing>({ install: { source, sha256 }, update: { name: said, source, sha256 }, remove: { name: said, sha256 } })
 
-export const pluginSheet = union<PluginSheet>({ install: { name: said, version: said, from: said, files: list(said), toolkits: list(ToolkitId), roles: list(RoleId), press: pluginPressing } })
+export type FileChange = "added" | "changed" | "removed"
+
+export type PlacedChange = { readonly file: string; readonly change: FileChange }
+
+const placedChange = struct<PlacedChange>({ file: said, change: words<FileChange>(["added", "changed", "removed"]) })
+
+export type PluginSheet =
+  | { readonly kind: "install"; readonly name: string; readonly version: string; readonly from: string; readonly files: readonly string[]; readonly toolkits: readonly ToolkitId[]; readonly roles: readonly RoleId[]; readonly press: PluginPressing }
+  | { readonly kind: "update"; readonly name: string; readonly was: string; readonly version: string; readonly from: string; readonly changes: readonly PlacedChange[]; readonly press: PluginPressing }
+  | { readonly kind: "remove"; readonly name: string; readonly version: string; readonly files: readonly string[]; readonly carried: readonly string[]; readonly changed: boolean; readonly press: PluginPressing }
+
+export const pluginSheet = union<PluginSheet>({
+  install: { name: said, version: said, from: said, files: list(said), toolkits: list(ToolkitId), roles: list(RoleId), press: pluginPressing },
+  update: { name: said, was: said, version: said, from: said, changes: list(placedChange), press: pluginPressing },
+  remove: { name: said, version: said, files: list(said), carried: list(said), changed: flag, press: pluginPressing },
+})
 
 export const RUNS_WITH_ALL = "Its code runs inside Tend with everything you can do: it can read and change your files, run programs, reach the network and call every tool."
 
-export type SheetWords = { readonly title: string; readonly said: readonly string[]; readonly listed: string; readonly files: readonly string[]; readonly press: string }
+export type SheetWords = { readonly title: string; readonly said: readonly string[]; readonly listed: string; readonly files: readonly string[]; readonly press: string; readonly pressed: string }
 
 const idsWords = (kind: string, ids: readonly string[]): readonly string[] => (ids.length === 0 ? [] : [`the ${kind} id${ids.length === 1 ? "" : "s"} ${ids.join(", ")}`])
 
-export const sheetWords = (sheet: PluginSheet): SheetWords => ({
-  title: `Install ${sheet.name} ${sheet.version}`,
-  said: [`From ${sheet.from}.`, `It brings ${[...idsWords("toolkit", sheet.toolkits), ...idsWords("role", sheet.roles)].join(", and ")}, and none of your toolkits or roles has one of them.`, RUNS_WITH_ALL],
-  listed: "It places these files in your folder:",
-  files: sheet.files,
-  press: "Install",
-})
+const versionWords = (was: string, version: string): string => (was === version ? `at ${version}` : `from ${was} to ${version}`)
+
+const removedWords = (sheet: Extract<PluginSheet, { readonly kind: "remove" }>): readonly string[] => [
+  ...(sheet.carried.length === 0 ? ["No garden's roles carry its toolkits."] : sheet.carried),
+  ...(sheet.changed ? ["You changed its files by hand since it was placed, and removing it deletes your changes too."] : []),
+]
+
+export const sheetWords = (sheet: PluginSheet): SheetWords => {
+  if (sheet.kind === "update")
+    return {
+      title: `Update ${sheet.name} ${versionWords(sheet.was, sheet.version)}`,
+      said: [`From ${sheet.from}.`, RUNS_WITH_ALL],
+      listed: "What changes in your folder:",
+      files: sheet.changes.map((one) => `${one.file}, ${one.change}`),
+      press: "Update",
+      pressed: `Updated ${sheet.name} to ${sheet.version}.`,
+    }
+  if (sheet.kind === "remove")
+    return { title: `Remove ${sheet.name} ${sheet.version}`, said: removedWords(sheet), listed: "It deletes these files from your folder:", files: sheet.files, press: "Remove", pressed: `Removed ${sheet.name} from your folder.` }
+  return {
+    title: `Install ${sheet.name} ${sheet.version}`,
+    said: [`From ${sheet.from}.`, `It brings ${[...idsWords("toolkit", sheet.toolkits), ...idsWords("role", sheet.roles)].join(", and ")}, and none of your toolkits or roles has one of them.`, RUNS_WITH_ALL],
+    listed: "It places these files in your folder:",
+    files: sheet.files,
+    press: "Install",
+    pressed: `Installed ${sheet.name} ${sheet.version} in your folder.`,
+  }
+}
