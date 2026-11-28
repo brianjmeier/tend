@@ -11,7 +11,7 @@ import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
-import { NOWHERE } from "../shell/tabs"
+import { NOWHERE, type Place } from "../shell/tabs"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { readFile } from "../../test-support/files"
@@ -76,7 +76,7 @@ const standOf = (rows: readonly TranscriptRow[], queued: readonly QueuedSay[]): 
   queued,
 })
 
-const talking = (given: { readonly tendy: TendyId; readonly script: Script; readonly store: Store; readonly rows: readonly TranscriptRow[]; readonly queued: readonly QueuedSay[] }) => {
+const talking = (given: { readonly tendy: TendyId; readonly script: Script; readonly store: Store; readonly rows: readonly TranscriptRow[]; readonly queued: readonly QueuedSay[]; readonly sendsAt: Place }) => {
   const said: Said[] = []
   const drafts: string[] = []
   const script: Script = {
@@ -118,7 +118,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
             onHeld={(change) => setHeld(change)}
             onSettings={() => {}}
             stashAt={NOWHERE}
-            sendsAt={NOWHERE}
+            sendsAt={given.sendsAt}
             boxes={NO_BOXES}
             files={files}
             onAct={() => {}}
@@ -131,7 +131,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
   return { client, clock, notices, said, drafts, picks }
 }
 
-const talk = (tendy: TendyId, script: Script = {}, store: Store = storeOf(), rows: readonly TranscriptRow[] = [], queued: readonly QueuedSay[] = []) => ({ store, ...talking({ tendy, script, store, rows, queued }) })
+const talk = (tendy: TendyId, script: Script = {}, store: Store = storeOf(), rows: readonly TranscriptRow[] = [], queued: readonly QueuedSay[] = []) => ({ store, ...talking({ tendy, script, store, rows, queued, sendsAt: NOWHERE }) })
 
 const box = async (): Promise<HTMLTextAreaElement> => (await body().findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
 
@@ -400,5 +400,25 @@ describe("a long message", () => {
     await act(async () => clock.advance(DRAFT_SAVE_MS))
     await settle()
     expect([drafts, notices]).toEqual([["short"], []])
+  })
+})
+
+describe("a line kept over a reload", () => {
+  test("a line whose file was still attaching when the page closed comes back after a reload with its words only and says so", async () => {
+    const kept = new Map<string, string>()
+    const place: Place = { read: () => kept.get("sends") ?? null, write: (text) => void kept.set("sends", text) }
+    const first = talking({ tendy: REED, script: {}, store: storeOf(), rows: [], queued: [], sendsAt: place })
+    first.client.holds()
+    await attach(first.picks, [fileOf("plan.md", "text/markdown", "# plan")])
+    fireEvent.change(await box(), { target: { value: "read the plan" } })
+    fireEvent.click(body().getByRole("button", { name: "Send" }))
+    await shown("[data-attaching-caption]")
+    cleanup()
+    const { said } = talking({ tendy: REED, script: {}, store: storeOf(), rows: [], queued: [], sendsAt: place })
+    const failed_ = (await shown("[data-not-delivered]"))
+    expect(failed_.textContent).toBe("Not deliveredThe page closed while its file was still attaching, so only the words came back.RetryDelete")
+    expect(failed_.closest("[data-entry-key]")?.querySelector("[data-file-chip]") ?? null).toBeNull()
+    fireEvent.click(within(failed_).getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(said).toEqual([{ words: "read the plan", files: [] }]))
   })
 })

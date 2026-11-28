@@ -13,7 +13,7 @@ import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
-import { NOWHERE } from "../shell/tabs"
+import { NOWHERE, type Place } from "../shell/tabs"
 import { LOST_WORDS, NOTHING_HELD, Talk, type Boxes, type Held, ANSWER_TAKES_WORDS } from "./conversation"
 import { LOST_AFTER_MS } from "./live"
 import { STOP_GRACE_MS } from "./stop"
@@ -81,9 +81,9 @@ type Through = (call: Call) => Call
 
 const straight: Through = (call) => call
 
-const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => talkingThrough(script, straight, tendy, first, rows, queued)
+const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => talkingThrough(script, straight, tendy, first, rows, queued, NOWHERE)
 
-const talkingThrough = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[]) => {
+const talkingThrough = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place) => {
   const client = fakeClient({ live: [standOf(rows, queued)], reachable: true, script, stream: [] })
   const reached = { ...client, call: through(client.call) }
   const clock = manualClock(0)
@@ -122,7 +122,7 @@ const talkingThrough = (script: Script, through: Through, tendy: TendyId, first:
             onHeld={(change) => setHeld(change)}
             onSettings={(garden) => settings.push(garden)}
             stashAt={NOWHERE}
-            sendsAt={NOWHERE}
+            sendsAt={sendsAt}
             boxes={NO_BOXES}
             onAct={async (each) => {
               acts.push(each)
@@ -343,7 +343,7 @@ describe("the conversation region", () => {
       if (name !== "tendies.say") return call(name, input)
       says.push((input as { readonly id: SayId }).id)
       return new Promise(() => {})
-    }, REED, fixture(), [], [])
+    }, REED, fixture(), [], [], NOWHERE)
     fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
     for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
       await waitFor(() => expect(clock.pending()).toEqual([10_000]))
@@ -367,7 +367,7 @@ describe("the conversation region", () => {
       if (name !== "tendies.say") return call(name, input)
       tries.current += 1
       return tries.current === 1 ? new Promise(() => {}) : call(name, input)
-    }, REED, fixture(), [], [])
+    }, REED, fixture(), [], [], NOWHERE)
     fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
     act(() => client.reaches(false))
     await waitFor(() => expect(clock.pending()).toEqual([10_000]))
@@ -380,6 +380,50 @@ describe("the conversation region", () => {
     await waitFor(() => expect(body().getAllByText("put jam on the shelf").length).toBe(1))
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] }])
     expect(body().queryByText("Not delivered")).toBeNull()
+  })
+
+  const keptIn = (kept: Map<string, string>): Place => ({ read: () => kept.get("sends") ?? null, write: (text) => void kept.set("sends", text) })
+
+  const hangingSays: Through = (call) => (name, input) => (name === "tendies.say" ? new Promise(() => {}) : call(name, input))
+
+  const JAM_ROW: TranscriptRow = { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], how: { kind: "typed" } }
+
+  test("a line still on its way when the page closes comes back after a reload as Not delivered; Retry sends it once under the same id, and once it lands it is gone for good", async () => {
+    const kept = new Map<string, string>()
+    talkingThrough({}, hangingSays, REED, fixture(), [], [], keptIn(kept))
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
+    await body().findByRole("status", { name: "Sending" })
+    cleanup()
+    const { client } = talkingThrough({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], keptIn(kept))
+    const failed_ = (await body().findByText("Not delivered")).closest("[data-not-delivered]") as HTMLElement
+    expect(failed_.textContent).toBe("Not deliveredThe page closed before Tend answered.RetryDelete")
+    fireEvent.click(within(failed_).getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: JAM_ROW } } }))
+    await waitFor(() => expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull())
+    expect(body().getAllByText("put jam on the shelf").length).toBe(1)
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] }])
+    cleanup()
+    talking({}, REED, fixture(), [])
+    await box()
+    expect(body().queryByText("put jam on the shelf")).toBeNull()
+    cleanup()
+    talkingThrough({}, straight, REED, fixture(), [], [], keptIn(kept))
+    await box()
+    expect(body().queryByText("Not delivered")).toBeNull()
+  })
+
+  test("a kept line whose row already arrived clears by itself after a reload and is not sent again", async () => {
+    const kept = new Map<string, string>()
+    talkingThrough({}, hangingSays, REED, fixture(), [], [], keptIn(kept))
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
+    await body().findByRole("status", { name: "Sending" })
+    cleanup()
+    const { client } = talkingThrough({}, straight, REED, fixture(), [JAM_ROW], [], keptIn(kept))
+    await waitFor(() => expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull())
+    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
+    expect(body().getAllByText("put jam on the shelf").length).toBe(1)
+    expect(callsOf(client.calls, "tendies.say")).toBe(0)
   })
 
   test("after the last wait the send stands as Not delivered with why; a refusal that is not passing is not tried again", async () => {
@@ -643,7 +687,7 @@ describe("the conversation region", () => {
   })
 
   test("while the first read of the hosting has not answered, the route press says it is reading, not Choose a program", async () => {
-    talkingThrough({}, (call) => (name, input) => (name === "tendies.hosting" ? new Promise(() => {}) : call(name, input)), REED, fixture(), [], [])
+    talkingThrough({}, (call) => (name, input) => (name === "tendies.hosting" ? new Promise(() => {}) : call(name, input)), REED, fixture(), [], [], NOWHERE)
     const press = await body().findByRole("button", { name: "Runs on: Reading the program…" })
     expect(press.textContent).toBe("Reading the program…")
     expect(body().queryByRole("button", { name: "Runs on: Choose a program" })).toBeNull()
@@ -669,6 +713,7 @@ describe("the conversation region", () => {
       fixture(),
       [],
       [],
+      NOWHERE,
     )
     await waitFor(() => expect(answers.length).toBe(1))
     show(fixture())
