@@ -1,5 +1,9 @@
 import { decodeWith, defineRole, json, list, nullable, outcomeOf, refusal, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
 
+const ASKING = `When a question the person must answer blocks your work, ask it with \`messages.ask\` in one or two sentences and wait for them. The card shows what it holds up: when the question or what it holds up changes, change it in place with \`messages.revise\` under the same key, saying what changed and why, and never ask it again.
+
+After each step, set where you stand with \`tendy.standing\`. A choice you make without the person is an ask that waits on the assumption you act on. A step the person does outside Tend is an ask with one option. Never restate an open question or where you stand in a message.`
+
 const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, a stacked base that moved, or a rebase GitHub refused. When \`pr.held\` does not list that pull request, hold it with \`pr.take\` first, so what it owes is told to you. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed. When the person tells you to leave the pull request alone, leave it with \`pr.leave\`, quoting their words as why.
 
 Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
@@ -18,11 +22,7 @@ When the pull request is a draft and conflicts with its base, or its stacked bas
 
 ## The adr label
 
-On a pull request with the adr label, every push waits for the person, a rebase-only pass included: commit locally, and push only after they say "Push it."
-
-When a question the person must answer blocks the round, ask it with \`messages.ask\` in one or two sentences and wait for them. The card shows what it holds up: when the question or what it holds up changes, change it in place with \`messages.revise\` under the same key, saying what changed and why, and never ask it again.
-
-After each step, set where you stand with \`tendy.standing\`. A choice you make without the person is an ask that waits on the assumption you act on. A step the person does outside Tend is an ask with one option. Never restate an open question or where you stand in a message.`
+On a pull request with the adr label, every push waits for the person, a rebase-only pass included: commit locally, and push only after they say "Push it."`
 
 const DELEGATING = `Start a Tendy with \`garden.start\` for each piece of work that should be seen as its own, naming the role that does it and a brief that says what the work is for. Do not use your program's own subagents for that work: their work runs where nobody sees or judges it.
 
@@ -203,6 +203,7 @@ export default defineRole({
     { id: "owed", every: OWED_LOOK_MS, when: ownPullRequests, then: tellAllOwed },
   ],
   skills: [
+    { name: "asking", description: "How you ask the person and show where you stand. Read it before your first step.", body: ASKING },
     { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },
     { name: "delegating", description: "How you hand a piece of work to another Tendy. Read it before your first start.", body: DELEGATING },
   ],
