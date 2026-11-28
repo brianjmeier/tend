@@ -58,7 +58,7 @@ const realClock: Clock = {
   now: () => Date.now(),
   monotonic: () => performance.now(),
   setTimeout: (callback, delayMs) => armed({ handle: null }, callback, delayMs),
-  clearTimeout: (handle) => clearTimeout((handle as LongTimer).handle ?? undefined),
+  clearTimeout: (handle) => clearTimeout((handle as LongTimer | undefined)?.handle ?? undefined),
 }
 
 type CpuUsage = { readonly user: number; readonly system: number }
