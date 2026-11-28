@@ -85,6 +85,8 @@ export const NO_STANDING: Standing = { kind: "none" }
 
 export const STANDING_AT_MOST = 80
 
+export const tidiedStanding = (line: string): string => tidiedName(line.replace(/(?!\s)[\p{Cc}\p{Cf}]/gu, ""))
+
 export const standingRefusal = (line: string): string | null => {
   if (line === "") return "A standing cannot be empty: say in one short line where your work stands."
   const length = [...line].length

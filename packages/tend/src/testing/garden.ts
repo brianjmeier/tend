@@ -19,6 +19,7 @@ import {
   NO_STANDING,
   standingRefusal,
   standingShown,
+  tidiedStanding,
   type Standing,
   readsOf,
   boardShownOf,
@@ -689,7 +690,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const standNow = (tend: Tend, said: string): Answer => {
     const who = tend.caller.who
     if (who.kind !== "tendy") return refused("denied", STANDING_SET_BY_ITS_TENDY)
-    const line = tidiedName(said)
+    const line = tidiedStanding(said)
     const refusing = standingRefusal(line)
     if (refusing !== null) return refused("invalid", refusing)
     standings.set(who.tendy, { kind: "set", line, at: at() })

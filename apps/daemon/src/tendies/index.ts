@@ -17,6 +17,7 @@ import {
   standing,
   standingRefusal,
   standingShown,
+  tidiedStanding,
   filledSince,
   type Standing,
   nameRefusal,
@@ -1149,7 +1150,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const stand = async (tendy: TendyId, said: string): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    const line = tidiedName(said)
+    const line = tidiedStanding(said)
     const refusing = standingRefusal(line)
     if (refusing !== null) return refused("invalid", refusing)
     try {
