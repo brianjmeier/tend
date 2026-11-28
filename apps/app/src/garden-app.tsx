@@ -23,6 +23,7 @@ import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor, WHERE_IN_A_PANE } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
 import { ARCHIVE } from "./shipped/archive"
+import { GARDEN } from "./shipped/garden"
 import { SETTINGS } from "./shipped/settings"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
@@ -338,16 +339,17 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
-    const found = tendy === undefined ? undefined : data.descriptions.find((one) => one.tendy === tendy)
-    if (tendy === undefined || found === undefined) return null
-    const after = standardAfter(found.text, boardFor(tab)?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
+    if (tendy === undefined) return null
+    const text = data.descriptions.find((one) => one.tendy === tendy)?.text ?? (boardFor(tab) === null ? null : GARDEN)
+    if (text === null) return null
+    const after = standardAfter(text, boardFor(tab)?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
     const live: Moment = { data, now, here: tendy, inView: GARDEN_IN_VIEW }
-    const covered = coveredBy(found.text)
+    const covered = coveredBy(text)
     const inside: FrameHeld = { kind: "inside", acts: frameActs }
     const talking: Seats = { ...INERT_SEATS, beside }
     return (
       <>
-        <Surface text={found.text} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
+        <Surface text={text} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
         {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
       </>
     )

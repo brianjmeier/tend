@@ -351,8 +351,6 @@ export const fixture = (): Data => ({
   descriptions: describing(tendies()),
 })
 
-export const onTheOldLayout = (data: Data): Data => ({ ...data, descriptions: [] })
-
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"
 
 export const linkDownFixture = (): Data => ({
