@@ -189,7 +189,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const far = options.far(garden)
     if (far === null) return { ...fallen(declared), from: { kind: "unheard", at: garden } }
     const found = far.find((one) => one.id === id)
-    return found === undefined ? fallen(declared) : { value: found.value, from: found.from, items: found.items }
+    return found === undefined ? fallen(declared) : { value: found.value, from: found.from, items: found.items ?? (declared.control.kind === "list" ? itemsOf(declared, found.value, found.from) : null) }
   }
 
   const grown = (own: readonly ListItem[], from: From, further: Seen): Seen => {
