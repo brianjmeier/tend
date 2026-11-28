@@ -30,7 +30,7 @@ import { scriptedFraming, windowNonce } from "../../../../apps/app/src/descripti
 import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { ProgramName as Program, RoleId, TendyId, type LiveLine, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { AskId, ProgramName as Program, RoleId, TendyId, type LiveLine, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
@@ -204,21 +204,48 @@ const LONGEST_ROUTE: Route = { program: "claude-code", model: "litellm/anthropic
 const composing = (route: Route) =>
   createElement(Composer, { placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route, onRoute: () => {}, picker: null, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED })
 
+const WIDE_ROUTE: Route = { program: "pi-stand-in-on-the-far-machine", model: "litellm/openai/gpt-6-luna-preview", effort: "high", kind: "pi" }
+
+const WIDE_COMPOSER = "the composer at 700 px, running on a program and model whose words are wider than 320 px"
+
+const wrappedWithRoom = (box: HTMLElement): readonly string[] => {
+  const press = box.querySelector<HTMLElement>("[data-route-press]")!
+  const words = [...press.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent === press.title)!
+  const range = document.createRange()
+  range.selectNodeContents(words)
+  const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+  return lines === 1 ? [] : [`${WIDE_COMPOSER}: what it runs on takes ${lines} lines where its row has room for one`]
+}
+
 const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): TranscriptRow =>
   n % 2 === 0 ? { kind: "person", words: `Message ${n}: tidy the shelf and say what you moved.`, id: null, files: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the jars on row ${n} to the left, dusted the shelf and put the labels back in their order.`, ended: { kind: "whole" } },
 )
 
-const TALK_WINDOWS = [600, 720, 900] as const
+type Crowd = "nothing" | "three asks" | "three asks, review notes and widgets"
+
+const TALKS: readonly { readonly window: number; readonly above: Crowd }[] = [
+  { window: 600, above: "nothing" },
+  { window: 720, above: "nothing" },
+  { window: 900, above: "nothing" },
+  { window: 600, above: "three asks" },
+  { window: 600, above: "three asks, review notes and widgets" },
+]
 
 const PANEL_TALLEST = 640
 
-const talking = (key: string) => {
-  const data = fixture()
-  const tendy = data.tendies[0]!
+const NOTED = Array.from({ length: 6 }, (_, n) => ({ file: `shelf/row-${n}.ts`, anchor: null, quote: `const jars = ${n}`, note: `Say why row ${n} keeps its jars on the left.` }))
+
+const WIDGETED: readonly ProgramWidget[] = Array.from({ length: 3 }, (_, n) => ({ key: `w-${n}`, placement: "above", lines: Array.from({ length: 6 }, (_, line) => `Shelf ${n}, line ${line}: dusted and labelled.`) }))
+
+const talking = (key: string, above: Crowd) => {
+  const given = fixture()
+  const tendy = given.tendies[0]!
+  const data = above === "nothing" ? given : { ...given, asks: [0, 1, 2].map((n) => ({ ...given.asks[0]!, id: AskId.spelled(`ask-seal-${n}`), from: tendy.id })) }
+  const crowded = above === "three asks, review notes and widgets"
   const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
-  const hosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code" }], can: { steer: false, compact: true }, commands: [], widgets: [], interrupted: false }
+  const hosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], interrupted: false }
   const client = fakeClient({ live: [stand], reachable: true, script: { "tendies.hosting": () => answered(hosting) }, stream: [] })
-  const talk = createElement(Talk, { key, asked: "shown", client, ids: seqIds(), data, tendy, started: null, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, boxes: { hold: () => () => {} }, onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
+  const talk = createElement(Talk, { key, asked: "shown", client, ids: seqIds(), data, tendy, started: null, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, boxes: { hold: () => () => {} }, onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
   return createElement(
     WordsContext.Provider,
     { value: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null } },
@@ -239,21 +266,24 @@ const talksWhole = async (): Promise<readonly string[]> => {
   document.body.append(holder)
   drawnInto(
     holder,
-    TALK_WINDOWS.map((window) =>
+    TALKS.map(({ window, above }) =>
       createElement(
         "div",
-        { key: window, "data-talk-box": `the talk panel in a ${window} px tall window`, style: { display: "flex", flexDirection: "column", width: "640px", maxHeight: `${Math.min(window * 0.7, PANEL_TALLEST)}px` } },
-        createElement("div", { style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } }, talking(String(window))),
+        { key: `${window} ${above}`, "data-talk-box": `the talk panel in a ${window} px tall window with ${above} above the composer`, "data-crowd": above, style: { display: "flex", flexDirection: "column", width: "640px", maxHeight: `${Math.min(window * 0.7, PANEL_TALLEST)}px` } },
+        createElement("div", { style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } }, talking(`${window} ${above}`, above)),
       ),
     ),
   )
   const boxes = [...holder.querySelectorAll<HTMLElement>("[data-talk-box]")]
-  const drawn = await settled(ROUNDS, () => boxes.every((box) => box.querySelector("[data-composer]") !== null && box.querySelectorAll("[data-entry-key]").length === TALKED.length))
+  const drawn = await settled(ROUNDS, () => boxes.every((box) => box.querySelector("[data-composer]") !== null && box.querySelectorAll("[data-entry-key]").length === TALKED.length && (box.dataset.crowd !== "three asks, review notes and widgets" || box.querySelector('[data-widget-placement="above"]') !== null)))
   const found = drawn
     ? boxes.flatMap((box) => {
         const edge = box.getBoundingClientRect()
         const composer = box.querySelector<HTMLElement>("[data-composer]")!.getBoundingClientRect()
-        return composer.top >= edge.top - 0.5 && composer.bottom <= edge.bottom + 0.5 ? [] : [`${box.dataset.talkBox}: the composer runs from ${Math.round(composer.top - edge.top)} to ${Math.round(composer.bottom - edge.top)} px in a panel ${Math.round(edge.height)} px tall`]
+        const log = box.querySelector<HTMLElement>('[role="log"]')!.getBoundingClientRect()
+        const whole = composer.top >= edge.top - 0.5 && composer.bottom <= edge.bottom + 0.5 ? [] : [`${box.dataset.talkBox}: the composer runs from ${Math.round(composer.top - edge.top)} to ${Math.round(composer.bottom - edge.top)} px in a panel ${Math.round(edge.height)} px tall`]
+        const above = composer.top - log.bottom
+        return above <= edge.height / 2 + 0.5 ? whole : [...whole, `${box.dataset.talkBox}: what sits above the composer takes ${Math.round(above)} px of a panel ${Math.round(edge.height)} px tall, and the conversation ${Math.round(log.height)} px`]
       })
     : ["the talk panels never drew their conversation"]
   holder.remove()
@@ -270,6 +300,7 @@ const measureKit = async () => {
   drawnInto(holder, [
     ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(Surface, { text: box.text, ports: boxed }))),
     createElement("div", { key: "composer", "data-box": "the composer at 320 px, running on the longest program the fixtures name", style: { width: "320px" } }, composing(LONGEST_ROUTE)),
+    createElement("div", { key: "wide composer", "data-box": WIDE_COMPOSER, style: { width: "700px" } }, composing(WIDE_ROUTE)),
     ...LINED.map(({ window, body, arranged }) =>
       createElement(
         "div",
@@ -293,7 +324,7 @@ const measureKit = async () => {
   await document.fonts.ready
   await nextTask()
   const drawn = [...holder.querySelectorAll<HTMLElement>("[data-box]")]
-  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? "")])
+  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? ""), ...(box.dataset.box === WIDE_COMPOSER ? wrappedWithRoom(box) : [])])
   const controls = drawn.reduce((count, box) => count + box.querySelectorAll(CONTROLS).length, 0)
   const problems = holder.querySelectorAll("[data-problems]").length
   holder.remove()
