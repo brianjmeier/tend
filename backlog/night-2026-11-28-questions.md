@@ -192,7 +192,7 @@
 - Where the conversation is reached from: on a phone, in a narrow garden and in every Fixer's garden, the asker's conversation opens only through the foot's "Say something to …" press, so "open, then answer" is two presses there, not one.
 
 ## Q37. "Automations are off" on a garden whose setting equals its parent's (found by the same slice)
-- How it works today, already so in the installed app: the band saying automations are off, with its Open settings press, shows over a garden's board only where that garden differs from the garden above it. A garden that is off like Home is shows no band.
+- How it works today, already so in the installed app: the line in a garden's head saying automations are off, with its Open settings press, shows only where that garden differs from the garden above it. A garden that is off like Home is shows no such line.
 - Options: (a) leave it; (b) every garden whose automations are off says so.
 - Taken: (a).
 
