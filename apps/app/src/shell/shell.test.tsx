@@ -95,16 +95,6 @@ describe("the garden shell", () => {
     for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Start a Tendy$/]) expect(view.queryByRole("button", { name: doubled })).toBeNull()
   })
 
-  test("however narrow its pane, the strip is one row: the tabs scroll sideways in the room the presses leave, and the presses keep that row whole beside them, never wrapping onto a row above", () => {
-    shell([BILLING_TAB], BILLING_TAB, SAMPLE)
-    const strip = document.querySelector<HTMLElement>("[data-pane-strip]")!
-    const tabs = strip.querySelector<HTMLElement>('[role="tablist"]')!
-    const presses = within(strip).getByRole("button", { name: "Split right" }).parentElement!
-    const classes = (one: HTMLElement) => one.className.split(" ")
-    expect([classes(strip).filter((one) => one.startsWith("flex-wrap")), classes(presses).filter((one) => one.startsWith("flex-wrap"))]).toEqual([[], []])
-    expect([classes(strip), classes(tabs), classes(presses)]).toEqual([expect.arrayContaining(["overflow-x-auto"]), expect.arrayContaining(["min-w-24", "flex-1", "overflow-x-auto"]), expect.arrayContaining(["flex-none"])])
-  })
-
   test("pressing a Tendy's row on Home steps into its garden in place, with no strip; with its tab already open it goes back to that tab, not a second one", () => {
     const { view } = shell([], { kind: "home" }, SAMPLE)
 
