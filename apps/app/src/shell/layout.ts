@@ -309,7 +309,6 @@ export const pruned = (workspace: Workspace, live: (tab: Subject) => boolean): W
   return settled(workspace, panes, workspace.focus)
 }
 
-
 const subjectOf = (value: unknown): Subject | null => {
   if (typeof value !== "object" || value === null) return null
   const { kind, tendy } = value as { readonly kind: unknown; readonly tendy: unknown }
