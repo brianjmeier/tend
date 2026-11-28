@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, pickedReply, RegionId, RoleId, TendyId, type Answer, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
+import { AskId, pickedReply, RoleId, TendyId, type Answer, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
@@ -102,7 +102,7 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
     typed.push({ tendy, words, id })
     return done("said", id)
   }
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, say, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, report: (what) => { reported.push(what) }, life: life.signal })
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, say, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
   return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, typed }
 }
@@ -124,7 +124,6 @@ const askOf = (from: RosterEntry, wait: Ask["wait"]): Ask & { readonly key: stri
   version: 1,
   changes: [],
   overdue: false,
-  argument: { kind: "none" },
   context: "choosing when refunds go out",
   questions: [{ question: "Ship the refunds page nightly?", options: [{ label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null }, { label: "Hourly", consequence: "it runs every hour", lean: false, whole: null }], several: false, ownWords: "none" }],
   wait,
@@ -263,7 +262,6 @@ const revisionOf = (asked: Ask & { readonly key: string; readonly holdsUp: strin
   questions: [{ question: "Ship the refunds page nightly or weekly?", options: labels.map((label, at) => ({ label, consequence: `it runs ${label.toLowerCase()}`, lean: at === 0, whole: null })), several: false, ownWords: "none" }],
   wait: asked.wait,
   answerBy: asked.answerBy,
-  argument: asked.argument,
   change,
 })
 
@@ -411,16 +409,6 @@ describe("revising an ask", () => {
     const revisedTrouble = await b.asks.revise(handOf(FERN), revisionOf(trouble, "Allow this other call instead", ["Nightly", "Hourly"]))
     expect([kindOf(revisedTrouble), kindOf(await b.asks.raise(handOf(FERN), trouble))]).toEqual(["invalid", "queued"])
     expect(b.asks.open().find((one) => one.id === id)?.version).toBe(1)
-  })
-
-  test("an argument names a region holding the asker's own page; a region with none is refused naming board.page, on ask and on revise", async () => {
-    const b = await bench(recording().send)
-    const asked = askOf(FERN, BLOCKS)
-    const elsewhere = await b.asks.raise(handOf(FERN), { ...asked, argument: { kind: "page", region: RegionId.spelled("plans") } })
-    expect([kindOf(elsewhere), elsewhere.kind === "refused" && elsewhere.refusal.why.includes("board.page")]).toEqual(["invalid", true])
-    const id = idOf(await b.asks.raise(handOf(FERN), { ...asked, argument: { kind: "page", region: RegionId.spelled("notes") } }))
-    expect(kindOf(await b.asks.revise(handOf(FERN), { ...revisionOf(asked, "the notes moved", ["Nightly", "Hourly"]), argument: { kind: "page", region: RegionId.spelled("plans") } }))).toBe("invalid")
-    expect(b.asks.open().map((one) => [one.id, one.argument])).toEqual([[id, { kind: "page", region: RegionId.spelled("notes") }]])
   })
 
   test("an ask kept before asks had keys reads with no key and no holds-up line, as its first version", async () => {
@@ -599,7 +587,6 @@ describe("a question a Tendy's program asks", () => {
       version: 1,
       changes: [],
       overdue: false,
-      argument: { kind: "none" },
       context: "Claude Code asks",
       questions: [
         { question: "Go on?", options: [{ label: "Yes", consequence: "go on", lean: true, whole: null }, { label: "No", consequence: "stop", lean: false, whole: null }], several: false, ownWords: "none" },
@@ -740,7 +727,6 @@ describe("an answer that holds hidden words", () => {
     version: 1,
     changes: [],
     overdue: false,
-    argument: { kind: "none" },
     context: "Pi asks",
     questions: [
       { question: "Go on?", options: [{ label: "Yes", consequence: "", lean: false, whole: null }], several: false, ownWords: "shown" },

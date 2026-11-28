@@ -27,7 +27,6 @@ const ask = (id: string, from: TendyId, change: Partial<Ask> = {}): Ask => ({
   version: 1,
   changes: [],
   overdue: false,
-  argument: { kind: "none" },
   context: "Fixing the build",
   questions: [{ question: "Which branch?\nThe release one or the next one.", options: [], several: false, ownWords: "shown" }],
   wait: { kind: "blocks" },

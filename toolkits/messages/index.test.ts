@@ -3,13 +3,12 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, done, queued, type Answer, type AskId, type Json, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
-import board from "../board/index"
 import messages from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
-const planted = () => garden({ toolkits: [messages, board], roles: [role("talker", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "board.page"]), role("quiet", [])] })
+const planted = () => garden({ toolkits: [messages], roles: [role("talker", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw"]), role("quiet", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -28,7 +27,7 @@ const QUESTION: Json & { readonly question: string } = {
   words: "none",
 }
 
-const ASKING = { key: "refunds-schedule", holdsUp: "the refunds page", answerWithinMinutes: 45, argument: { kind: "none" }, context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } } as const
+const ASKING = { key: "refunds-schedule", holdsUp: "the refunds page", answerWithinMinutes: 45, context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } } as const
 
 const raise = async (tend: Tend): Promise<AskId> => {
   const answer = await tend.call("messages.ask", ASKING)
@@ -110,7 +109,6 @@ describe("messages.ask", () => {
         version: 1,
         changes: [],
         overdue: false,
-        argument: { kind: "none" },
         context: "choosing when refunds go out",
         questions: [
           {
@@ -196,38 +194,6 @@ const NEXT = {
   ],
   words: "shown",
 }
-
-describe("where an ask's argument is", () => {
-  test("an ask names a region of the asker's own board that holds a page it put up, and the ask carries it", async () => {
-    const g = planted()
-    const talker = g.wear("talker")
-    await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Hourly took 41 s at scale." })
-    await talker.call("messages.ask", { ...ASKING, argument: { kind: "page", region: "canvas" } })
-    expect(g.record().asks).toEqual([expect.objectContaining({ argument: { kind: "page", region: "canvas" } })])
-  })
-
-  test("an ask naming a region that holds no page of the asker's is refused naming board.page, and nothing is asked", async () => {
-    const g = planted()
-    const other = g.wear("talker")
-    await other.call("board.page", { region: "canvas", page: "elsewhere", markdown: "Not the asker's." })
-    const talker = g.wear("talker")
-    for (const argument of [{ kind: "page", region: "canvas" }, { kind: "page" }, { kind: "none", region: "canvas" }] as readonly Json[]) {
-      expect(kindOf(await talker.call("messages.ask", { ...ASKING, argument }))).toBe("invalid")
-    }
-    const named = await talker.call("messages.ask", { ...ASKING, argument: { kind: "page", region: "canvas" } })
-    expect(named.kind === "refused" ? named.refusal.why : "").toContain("board.page")
-    expect(g.record().asks).toEqual([])
-  })
-
-  test("a revise may move its argument to a page, or say it has none", async () => {
-    const g = planted()
-    const talker = g.wear("talker")
-    await raise(talker)
-    await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Weekly measured." })
-    await talker.call("messages.revise", { ...ASKING, argument: { kind: "page", region: "canvas" }, change: "the measurements are on a page now" })
-    expect(g.record().asks).toEqual([expect.objectContaining({ argument: { kind: "page", region: "canvas" } })])
-  })
-})
 
 describe("the time an ask gives the person", () => {
   test("is the asker's own, in minutes from when it is asked or revised", async () => {

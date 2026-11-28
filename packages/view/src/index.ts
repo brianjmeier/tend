@@ -165,7 +165,6 @@ export type AskView = {
   readonly sendsOnPick: boolean
   readonly dismiss: Act | null
   readonly open: Act
-  readonly argument: Act | null
   readonly waitsFor: string | null
   readonly wentAheadOn: string | null
 }

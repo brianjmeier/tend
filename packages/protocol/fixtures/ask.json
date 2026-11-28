@@ -8,7 +8,6 @@
     "version": 1,
     "changes": [],
     "overdue": false,
-    "argument": { "kind": "none" },
     "context": "The spec names two ticket sources.",
     "questions": [
       {
@@ -49,7 +48,6 @@
     "version": 1,
     "changes": [],
     "overdue": false,
-    "argument": { "kind": "none" },
     "context": "The test suite has no fixture for 401.",
     "questions": [
       {
@@ -88,7 +86,6 @@
     "version": 1,
     "changes": [],
     "overdue": false,
-    "argument": { "kind": "none" },
     "context": "#418's checks never finished at its last three heads.",
     "questions": [
       {
@@ -129,7 +126,6 @@
     "version": 1,
     "changes": [],
     "overdue": false,
-    "argument": { "kind": "none" },
     "context": "gcloud needs the code its sign-in page shows.",
     "questions": [
       {
@@ -158,7 +154,6 @@
     "version": 1,
     "changes": [],
     "overdue": false,
-    "argument": { "kind": "none" },
     "context": "GitHub wants this machine signed in.",
     "questions": [
       {
@@ -187,7 +182,6 @@
     "version": 1,
     "changes": [],
     "overdue": false,
-    "argument": { "kind": "none" },
     "context": "Claude Code asks",
     "questions": [
       {

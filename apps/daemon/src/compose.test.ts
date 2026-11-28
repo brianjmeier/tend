@@ -5278,7 +5278,7 @@ const asking = async (): Promise<Asking> => {
 
 let shelfAsks = 0
 
-const shelfAsk = (): Json => ({ argument: { kind: "none" }, key: `shelf-${(shelfAsks += 1)}`, holdsUp: "the shelf going out", answerWithinMinutes: 60, context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } })
+const shelfAsk = (): Json => ({ key: `shelf-${(shelfAsks += 1)}`, holdsUp: "the shelf going out", answerWithinMinutes: 60, context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } })
 
 const raiseAsk = async (daemon: Daemon, token: string): Promise<{ readonly body: Json; readonly id: string }> => {
   const body = (await rpc(daemon, "tools.call", token, { call: "messages.ask", input: shelfAsk() })).body

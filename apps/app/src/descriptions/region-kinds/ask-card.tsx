@@ -105,7 +105,6 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
   const { chosen, pressed, held, replies, pick, write, send, dismiss } = useAnswering(ask, onAct)
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const who = ask.who
-  const argument = ask.argument
   const spots = spotsOf(ask)
 
   const step = (by: 1 | -1) => {
@@ -202,12 +201,6 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
             <button type="button" disabled={held || pressed !== null} className={pressClass("quiet")} onClick={dismiss}>
               <Icon name="x" size={14} />
               Dismiss
-            </button>
-          )}
-          {argument === null ? null : (
-            <button type="button" className={pressClass("quiet")} onClick={() => onAct(argument)}>
-              <Icon name="file" size={14} />
-              The argument
             </button>
           )}
           {opens ? (

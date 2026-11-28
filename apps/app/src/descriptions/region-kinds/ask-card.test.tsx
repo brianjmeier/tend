@@ -28,7 +28,6 @@ const CARD: AskView = {
   sendsOnPick: true,
   dismiss: null,
   open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
-  argument: null,
   waitsFor: null,
   wentAheadOn: null,
 }
@@ -50,14 +49,4 @@ test("a program's question on a card says nothing of what it holds up or of a ch
 test("an ask past its time says on its card how far past it is", () => {
   const view = render(<AskCard ask={{ ...CARD, overdue: "Past its time by 12m, and still waiting" }} onAct={() => {}} opens={false} />)
   expect(view.getByText("Past its time by 12m, and still waiting.")).toBeTruthy()
-})
-
-test("an ask whose argument is on a page offers The argument, which opens its asker; one with none offers no such press", () => {
-  const acts: Act[] = []
-  const opening: Act = { kind: "open", subject: { kind: "tendy", tendy: WREN } }
-  const view = render(<AskCard ask={{ ...CARD, argument: opening }} onAct={(act) => void acts.push(act)} opens={false} />)
-  fireEvent.click(view.getByRole("button", { name: "The argument" }))
-  expect(acts).toEqual([opening])
-  cleanup()
-  expect(render(<AskCard ask={CARD} onAct={() => {}} opens={false} />).queryByRole("button", { name: "The argument" })).toBeNull()
 })
