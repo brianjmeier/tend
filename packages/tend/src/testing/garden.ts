@@ -58,6 +58,7 @@ import {
   type Pressed,
   type PressKept,
   type RegionId,
+  REPOSITORY,
   type RoleId,
   type Setting,
   SettingId,
@@ -75,7 +76,7 @@ import { admit } from "../admission"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
-import { REPOSITORY_SETTING } from "../repository"
+import { REPOSITORY_SETTING, repositoryOf } from "../repository"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
@@ -512,7 +513,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null })
+    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null })
     since.set(`tendy:${tendy}`, now())
     return tendy
   }
@@ -731,10 +732,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return release({ ...held, allowed: weighed.allowed })
   }
 
+  const repositoryChosen = (): boolean => repositoryOf({ chosen: chosen.get(REPOSITORY) ?? null, default: REPOSITORY_SETTING.default }) !== ""
+
   const own = async (tendy: TendyId, gated: Gated): Promise<GateAnswer> => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return { kind: "refuse", reason: notOnRoster(tendy) }
-    const holdsNone = programToolRefusal(code, entry, gated)
+    const holdsNone = programToolRefusal(code, entry, gated, repositoryChosen)
     if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
     const over = supervisorsOver(roster.roster(), supervising(), tendy)
     const call: GatedCall = { check: `check-${mint()}` as CheckId, caller: tendyCaller(entry), gated, at: at(), madeBy: { kind: "caller" } }
@@ -742,7 +745,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (heard.length === 0) return { kind: "refuse", reason: nobodyRuled(over, entry.name) }
     const weighed = weigh(heard)
     if (weighed.kind === "refused") refusedAt(call, weighed.reason)
-    return weighed.kind === "refused" ? { kind: "refuse", reason: `${weighed.by} refused it: ${weighed.reason}` } : stillHeld(code, roster.roster(), tendy, gated)
+    return weighed.kind === "refused" ? { kind: "refuse", reason: `${weighed.by} refused it: ${weighed.reason}` } : stillHeld(code, roster.roster(), tendy, gated, repositoryChosen)
   }
 
   const supervisorOf = (tend: Tend, to: TendyId): ToolkitId | null => {

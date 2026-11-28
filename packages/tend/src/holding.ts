@@ -199,11 +199,18 @@ export const programToolsFor = (code: Pick<Code, "role">, roster: Roster, tendy:
   return entry === null ? "none" : programToolsOf(code, entry.role)
 }
 
-export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry, gated: Gated): string | null => {
+export type RepositoryChosen = (garden: TendyId) => boolean
+
+const readerWords = (entry: RosterEntry, tool: string, chosen: RepositoryChosen): string => {
+  if (chosen(entry.id)) return `${entry.name} reads the code and does not change it, so its ${tool} did not run. Start a Tendy that works in a worktree for the change.`
+  return `${entry.name}'s folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its ${tool} did not run. Choose a repository on ${entry.name}'s board, then start a Tendy that works in a worktree for the change.`
+}
+
+export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry, gated: Gated, chosen: RepositoryChosen): string | null => {
   if (gated.kind === "tool") return null
   const role = code.role(entry.role)
   if (role === null) return `this Tendy's role, ${entry.role}, is not in the loaded code, so ${ownCallWords(gated)} did not run: it runs its program's own tools only while its role is loaded and holds them`
-  if (role.worksIn.kind === "reading" && gated.kind === "program" && gated.callKind === "edit") return `${entry.name} reads the code and does not change it, so its ${gated.tool} did not run. Start a Tendy that works in a worktree for the change.`
+  if (role.worksIn.kind === "reading" && entry.worktree !== null && gated.kind === "program" && gated.callKind === "edit") return readerWords(entry, gated.tool, chosen)
   if (role.programTools === "all") return null
   return `this Tendy's role, ${entry.role}, holds none of its program's own tools, so ${ownCallWords(gated)} did not run: it calls only Tend's tools, and this stands until its role changes`
 }
@@ -215,9 +222,9 @@ export const givenRoleRefusal = (code: Pick<Code, "role">, by: RoleId, role: Rol
 
 export const notOnRoster = (tendy: TendyId): string => `no Tendy ${tendy} is on the roster, so nobody may make this call`
 
-export const stillHeld = (code: Pick<Code, "role">, roster: Roster, tendy: TendyId, gated: Gated): GateAnswer => {
+export const stillHeld = (code: Pick<Code, "role">, roster: Roster, tendy: TendyId, gated: Gated, chosen: RepositoryChosen): GateAnswer => {
   const entry = getTendy(roster, tendy)
-  const refusing = entry === null ? notOnRoster(tendy) : programToolRefusal(code, entry, gated)
+  const refusing = entry === null ? notOnRoster(tendy) : programToolRefusal(code, entry, gated, chosen)
   return refusing === null ? { kind: "allow" } : { kind: "refuse", reason: refusing }
 }
 

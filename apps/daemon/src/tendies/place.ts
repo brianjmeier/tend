@@ -1,6 +1,7 @@
 import { REPOSITORY, type Answer, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
+import { repositoryOf } from "../../../../packages/tend/src/repository"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 
@@ -15,8 +16,7 @@ export const placeOf = (
   named: (garden: TendyId) => string | null,
 ): Placing => {
   if (role.worksIn.kind === "folder") return { kind: "folder" }
-  const read = setting(garden, REPOSITORY)
-  const value = read?.chosen ?? read?.default ?? ""
+  const value = repositoryOf(setting(garden, REPOSITORY))
   const own = named(garden)
   const name = own ?? "Home"
   const above = own === null ? "" : ", nor any garden above it"

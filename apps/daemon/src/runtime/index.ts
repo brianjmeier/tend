@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -47,6 +47,7 @@ import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
 import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
+import { repositoryOf } from "../../../../packages/tend/src/repository"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
@@ -568,10 +569,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return over === null ? pageTell(tendy, region, words) : refused("invalid", over)
   }
 
+  const repositoryChosen = (garden: TendyId): boolean => repositoryOf(setting(garden, REPOSITORY)) !== ""
+
   const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {
     const entry = getTendy(lookup.now(), tendy)
     if (entry === null) return { kind: "refuse", reason: notOnRoster(tendy) }
-    const holdsNone = programToolRefusal(registry(), entry, gated)
+    const holdsNone = programToolRefusal(registry(), entry, gated, repositoryChosen)
     if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
     const caller = tendyCaller(entry)
     const check = CheckId.spelled(`check-${world.ids.mint()}`)
@@ -582,7 +585,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       throw error
     })
     if (judgment === null) return { kind: "refuse", reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}` }
-    if (judgment.kind === "allowed") return stillHeld(registry(), lookup.now(), tendy, gated)
+    if (judgment.kind === "allowed") return stillHeld(registry(), lookup.now(), tendy, gated, repositoryChosen)
     if (judgment.kind === "pending") return { kind: "refuse", reason: `the gate had not decided ${check} when it stopped waiting, so the call did not run` }
     return { kind: "refuse", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
   }

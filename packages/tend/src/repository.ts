@@ -1,5 +1,6 @@
-import { REPOSITORY } from "../../protocol/src/index"
+import { REPOSITORY, type Json } from "../../protocol/src/index"
 import { refusesNothing, type SettingDecl } from "./declare"
+import type { SettingValue } from "./tend"
 
 export const REPOSITORY_SETTING: SettingDecl = {
   id: REPOSITORY,
@@ -8,3 +9,5 @@ export const REPOSITORY_SETTING: SettingDecl = {
   control: { kind: "repository" },
   refuses: refusesNothing,
 }
+
+export const repositoryOf = (read: SettingValue | null): Json => read?.chosen ?? read?.default ?? ""
