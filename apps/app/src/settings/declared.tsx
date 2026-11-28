@@ -65,7 +65,7 @@ export type Place = {
   readonly reviewer: ReviewerPlace
 }
 
-const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
+const FIELD = cx("h-7 touch:min-h-11 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
 function TextField({ setting, control, value, onCommit }: { readonly setting: Setting; readonly control: Control; readonly value: string; readonly onCommit: (value: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
