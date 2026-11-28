@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
 
@@ -143,7 +143,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   state,
   machine: "local",
   line: "",
-  standing: { kind: "none" },
+  standing: NO_STANDING,
   activeAt: "2026-11-11T11:20:00.000Z",
   helping: null,
   proposedName: null,
