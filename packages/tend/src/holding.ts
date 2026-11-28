@@ -203,6 +203,7 @@ export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry,
   if (gated.kind === "tool") return null
   const role = code.role(entry.role)
   if (role === null) return `this Tendy's role, ${entry.role}, is not in the loaded code, so ${ownCallWords(gated)} did not run: it runs its program's own tools only while its role is loaded and holds them`
+  if (role.worksIn.kind === "reading" && gated.kind === "program" && gated.callKind === "edit") return `${entry.name} reads the code and does not change it, so its ${gated.tool} did not run. Start a Tendy that works in a worktree for the change.`
   if (role.programTools === "all") return null
   return `this Tendy's role, ${entry.role}, holds none of its program's own tools, so ${ownCallWords(gated)} did not run: it calls only Tend's tools, and this stands until its role changes`
 }
