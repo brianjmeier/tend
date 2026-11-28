@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
@@ -57,7 +57,7 @@ function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: Te
     return () => stops.forEach((stop) => stop())
   }, [scroll])
   const shown = wide && talk !== null
-  useEffect(() => (shown ? drawnBeside(tendy, () => column.current?.querySelector<HTMLElement>("textarea")?.focus()) : undefined), [shown, drawnBeside, tendy])
+  useLayoutEffect(() => (shown ? drawnBeside(tendy, () => column.current?.querySelector<HTMLElement>("textarea")?.focus()) : undefined), [shown, drawnBeside, tendy])
   return (
     <div ref={box} data-conversation="" className={cx("min-w-0", shown ? "grid grid-cols-[minmax(0,2fr)_1px_minmax(0,1fr)] items-start gap-6" : "flex flex-col")}>
       <Board held={held} />
