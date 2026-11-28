@@ -1032,9 +1032,10 @@ describe("a list", () => {
     expect([seen("safety-rules.rules").length, within(row("safety-rules.rules")).queryByText(REPLACES)]).toEqual([2, null])
   })
 
-  test("a garden's Safety rules say once that they add to Home's and cannot loosen them, never at Home, and never beside the sentence that older rules replace Home's", async () => {
+  test("a garden's Safety rules say once that they add to the rules of the place above and cannot loosen them, naming that place, whether it is Home, a garden, or a garden keeping older-shape rules; never at Home, never with nothing chosen above, and never beside the sentence that older rules replace what is above", async () => {
     const control: Control = { kind: "list", titledBy: "pattern", shows: [], starts: { pattern: "" }, fields: [{ path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null }] }
     const rows = [{ kind: "command", tier: "allow", pattern: "ls" }]
+    const older = { bash: { allow: ["ls"] } }
     const listedAt = (at: TendyId, above: From, value: Json): ListedSetting[] => [
       {
         setting: { id: SettingId.spelled("safety-rules.rules"), path: [], label: "The rules Safety judges every call by", control, value },
@@ -1046,20 +1047,32 @@ describe("a list", () => {
         items: rows.map((one): ListItem => ({ value: one, from: { kind: "chosen", at } })),
       },
     ]
-    const ADDS = "These rules add to Home's and cannot loosen them."
-    const said = async (garden: Json): Promise<readonly [number, boolean]> => {
-      const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(listedAt(HOME, { kind: "default" }, rows)), "tendies.settings": () => answered(listedAt(BUILDER, { kind: "chosen", at: HOME }, garden)) } })
-      await openSection(client, "builder 1")
-      const seenThere = [within(row("safety-rules.rules")).queryAllByText(ADDS).length, row("safety-rules.rules").textContent!.includes("replace the ones from Home")] as const
+    const adds = (): readonly string[] => within(row("safety-rules.rules")).queryAllByText(/^These rules add to /).map((line) => line.textContent ?? "")
+    const said = async (section: string, above: From, values: ReadonlyMap<TendyId, Json>): Promise<readonly [readonly string[], boolean]> => {
+      const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(listedAt(HOME, { kind: "default" }, rows)), "tendies.settings": ({ tendy }) => answered(listedAt(tendy, above, values.get(tendy) ?? rows)) } })
+      await openSection(client, section)
+      const seenThere = [adds(), row("safety-rules.rules").textContent!.includes("These rules replace")] as const
       cleanup()
       return seenThere
     }
-    const atHome = async (): Promise<number> => {
+    const atHome = async (): Promise<readonly string[]> => {
       const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(listedAt(HOME, { kind: "default" }, rows)) } })
       await openHome(client)
-      return within(row("safety-rules.rules")).queryAllByText(ADDS).length
+      return adds()
     }
-    expect([await said(rows), await said({ bash: { allow: ["ls"] } }), await atHome()]).toEqual([[1, false], [0, true], 0])
+    const underHome = await said("builder 1", { kind: "chosen", at: HOME }, new Map())
+    const underGarden = await said("fixer 2", { kind: "chosen", at: BUILDER }, new Map())
+    const underOlder = await said("fixer 2", { kind: "chosen", at: BUILDER }, new Map([[BUILDER, older]]))
+    const ownOlder = await said("builder 1", { kind: "chosen", at: HOME }, new Map([[BUILDER, older]]))
+    const nothingAbove = await said("builder 1", { kind: "default" }, new Map())
+    expect([underHome, underGarden, underOlder, ownOlder, nothingAbove, await atHome()]).toEqual([
+      [["These rules add to Home's and cannot loosen them."], false],
+      [["These rules add to builder 1's and cannot loosen them."], false],
+      [["These rules add to builder 1's and cannot loosen them."], false],
+      [[], true],
+      [[], false],
+      [],
+    ])
   })
 
   test("rules a garden keeps in an older shape that cannot be read are one sentence that says so and a press that removes them, and no JSON", async () => {
