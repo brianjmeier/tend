@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, useState } from "react"
 
+import type { Call } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
 import { AskId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Ask, type LiveLine, type Pickable, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Act, Data } from "../../../../packages/view/src/index"
@@ -76,8 +77,15 @@ const ID_2 = SayId.spelled("id-2")
 
 const QUEUED_ANSWER = { kind: "queued", condition: { waitsFor: "Thistle's turn running now to end", on: { kind: "delivery" } } } as const
 
-const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => {
+type Through = (call: Call) => Call
+
+const straight: Through = (call) => call
+
+const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => talkingThrough(script, straight, tendy, first, rows, queued)
+
+const talkingThrough = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[]) => {
   const client = fakeClient({ live: [standOf(rows, queued)], reachable: true, script, stream: [] })
+  const reached = { ...client, call: through(client.call) }
   const clock = manualClock(0)
   const ids = seqIds()
   const scroll = fakeScroll()
@@ -100,7 +108,7 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk asked="shown"
             key={mount}
-            client={client}
+            client={reached}
             ids={ids}
             data={data}
             tendy={data.tendies.find((each) => each.id === tendy)!}
@@ -579,12 +587,50 @@ describe("the conversation region", () => {
     expect(await body().findByRole("button", { name: "Runs on: Choose a program" })).toBeDefined()
   })
 
-  test("a hosting that cannot be read leaves the route press drawn with nothing chosen and says nothing else", async () => {
+  test("a hosting that was never read says the program could not be read, gives why on the press, and says nothing else", async () => {
     const { notices } = talking({ "tendies.hosting": () => failed(410, "gone", "Thistle has ended") }, REED, fixture(), [])
-    await box()
-    expect(body().getByRole("button", { name: "Runs on: Choose a program" })).toBeDefined()
+    const press = await body().findByRole("button", { name: "Runs on: The program could not be read" })
+    expect(press.textContent).toBe("The program could not be read")
+    expect(press.getAttribute("title")).toBe("Not read: Thistle has ended.")
     expect(body().queryByRole("alert")).toBeNull()
     expect(notices).toEqual([])
+  })
+
+  test("while the first read of the hosting has not answered, the route press says it is reading, not Choose a program", async () => {
+    talkingThrough({}, (call) => (name, input) => (name === "tendies.hosting" ? new Promise(() => {}) : call(name, input)), REED, fixture(), [], [])
+    const press = await body().findByRole("button", { name: "Runs on: Reading the program…" })
+    expect(press.textContent).toBe("Reading the program…")
+    expect(body().queryByRole("button", { name: "Runs on: Choose a program" })).toBeNull()
+  })
+
+  test("a read that fails after a good one keeps the program it read and says on the press that it was not read again, and why", async () => {
+    const reading: { current: "answers" | "unreachable" } = { current: "answers" }
+    const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi-stand-in"), model: null, effort: null } }) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [])
+    const press = await body().findByRole("button", { name: "Runs on: pi-stand-in · the program's own choice" })
+    expect(press.getAttribute("title")).toBe("pi-stand-in · the program's own choice")
+    reading.current = "unreachable"
+    show(fixture())
+    await waitFor(() => expect(press.getAttribute("title")).toBe("Not read again: nothing answers at the daemon's address."))
+    expect(press.textContent).toBe("pi-stand-in · the program's own choice")
+  })
+
+  test("two reads that answer out of order leave the press on the newer one", async () => {
+    const answers: ((hosting: TendyHosting) => void)[] = []
+    const { show } = talkingThrough(
+      {},
+      (call) => (name, input) => (name === "tendies.hosting" ? (new Promise((resolve) => answers.push(resolve)) as ReturnType<typeof call>) : call(name, input)),
+      REED,
+      fixture(),
+      [],
+      [],
+    )
+    await waitFor(() => expect(answers.length).toBe(1))
+    show(fixture())
+    await waitFor(() => expect(answers.length).toBe(2))
+    await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null } }))
+    expect(await body().findByRole("button", { name: "Runs on: work-pi · Kimi K3" })).toBeDefined()
+    await act(async () => answers[0]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: null, effort: null } }))
+    expect(body().getByRole("button", { name: "Runs on: work-pi · Kimi K3" })).toBeDefined()
   })
 
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
