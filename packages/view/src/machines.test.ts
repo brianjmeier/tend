@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { addRegion, lockedBoard, own, TendyId, type Subject } from "../../protocol/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture, fromDevboxFixture, linkDownFixture } from "./fake"
-import { fillBoard, heardWords, homeSettingsWords, machineChoices, machineWords, secretWords } from "./fill"
+import { fillBoard, gardenFactsOf, heardWords, homeSettingsWords, machineChoices, machineWords, secretWords } from "./fill"
 import { boardOf, type Board, type Data, type TendyHeaderView, type TendyRowView } from "./index"
 
 const EMBER = TendyId.spelled("t-ember")
@@ -69,8 +69,7 @@ describe("a Tendy on a machine whose link is down", () => {
     const data = linkDownFixture()
     const rows = rowsOf(filled(data, HOME))
     expect(rows.filter((row) => row.heard !== null).map((row) => [row.id, row.machine, row.heard])).toEqual([[EMBER, "devbox", "last heard 5m ago"]])
-    const ember = filled(data, { kind: "tendy", tendy: EMBER })
-    expect([headerOf(data, EMBER)?.facts, headerOf(data, EMBER)?.heard, ember.tendy.heard]).toEqual([["interrupted by a restart", "in Fern", "on devbox"], "last heard 5m ago", "last heard 5m ago"])
+    expect([headerOf(data, EMBER)?.facts, headerOf(data, EMBER)?.heard]).toEqual([["interrupted by a restart", "in Fern", "on devbox"], "last heard 5m ago"])
   })
 
   test("a Tendy on the root's machine says so too, where no machine is shown, and so does Home's own header", () => {
@@ -79,18 +78,16 @@ describe("a Tendy on a machine whose link is down", () => {
     const moss = rows.find((row) => row.id === MOSS)
     const ember = rows.find((row) => row.id === EMBER)
     expect([moss?.machine, moss?.heard, ember?.machine, ember?.heard]).toEqual([null, "last heard 5m ago", "devbox", null])
-    const fern = filled(data, { kind: "tendy", tendy: FERN })
-    const home = filled(data, HOME)
-    expect([headerOf(data, FERN)?.facts, headerOf(data, FERN)?.heard, fern.tendy.heard]).toEqual([["silent 18 min", "in Home", "1 Tendy"], "last heard 5m ago", "last heard 5m ago"])
-    expect([home.tendy.facts, home.tendy.heard]).toEqual([["8 Tendies"], "last heard 5m ago"])
+    const home = gardenFactsOf(HOME, data, FIXTURE_NOW).header
+    expect([headerOf(data, FERN)?.facts, headerOf(data, FERN)?.heard]).toEqual([["silent 18 min", "in Home", "1 Tendy"], "last heard 5m ago"])
+    expect([home.facts, home.heard]).toEqual([["8 Tendies"], "last heard 5m ago"])
   })
 
   test("a machine never heard says so without a time, and with every link connected no row or header says anything new", () => {
     const never = rowsOf(filled(neverHeard(linkDownFixture()), HOME)).find((row) => row.id === EMBER)
     expect(never?.heard).toBe("not heard from yet")
     expect(rowsOf(filled(fixture(), HOME)).map((row) => row.heard).filter((one) => one !== null)).toEqual([])
-    const ember = filled(fixture(), { kind: "tendy", tendy: EMBER })
-    expect([headerOf(fixture(), EMBER)?.heard, ember.tendy.heard, filled(fixture(), HOME).tendy.heard]).toEqual([null, null, null])
+    expect([headerOf(fixture(), EMBER)?.heard, gardenFactsOf(HOME, fixture(), FIXTURE_NOW).header.heard]).toEqual([null, null])
   })
 })
 

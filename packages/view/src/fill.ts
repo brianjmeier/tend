@@ -68,7 +68,6 @@ import {
   type Drawing,
   type DrawingView,
   type FillBoard,
-  type FloatingTendy,
   type LineTone,
   type ListItem,
   type ListView,
@@ -79,7 +78,6 @@ import {
   type HoldsView,
   type RunningView,
   type SourceView,
-  type Talk,
   type Tendy,
   type TendyHeaderView,
   type TendyRowView,
@@ -130,11 +128,6 @@ const bubbleOf = (asking: number): string | null => {
 const askIdOf = (state: WorkState): AskId | null => (state.kind === "waitingOnYou" ? state.ask : null)
 
 const layoutOf = (board: GardenBoard): Board["layout"] => (board.proposals.length === 0 ? { kind: "locked" } : { kind: "changes", count: board.proposals.length })
-
-const talks = ({ view }: BoardRegion): boolean => {
-  if (view?.shape === "component") return view.view.regions.some(talks)
-  return view?.shape === "conversation"
-}
 
 const cameWithout = (id: ComponentId): string => `${id} came without its regions from the daemon that lists this board.`
 
@@ -326,7 +319,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
 
 export const fillBoard: FillBoard = (subject, board, data, now) => {
   const owner = tendyOf(data, subject)
-  const { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, lineOf, rowOf, pickable } = lookupsOf(data, now, owner)
+  const { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, lineOf, rowOf } = lookupsOf(data, now, owner)
 
   const whoOf = (tendy: Tendy): AskView["who"] => askWhoOf(data, tendy)
 
@@ -356,7 +349,6 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   })
   const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(data, tendy, ask, now))), troubles: [], names, deletions, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
   const { header, running, holds } = gardenFactsOf(subject, data, now)
-  const { facts, heard } = header
 
   const drawingOf = (view: View, region: Region): Drawing => {
     const on = { board: subject, region: RegionId.spelled(region.id) }
@@ -478,19 +470,5 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return { region, view: trouble === null ? viewIn(region, {}, pressedIn(region), []) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
   })
 
-  const holdsConversation = regions.some(talks)
-
-  const tendy: FloatingTendy = {
-    name: owner.name,
-    palette: header.palette,
-    role: header.role,
-    facts,
-    heard,
-    bubble: bubbleOf(asking(members)),
-    talk: holdsConversation ? null : { kind: "tendy", tendy: owner.id },
-    canSpawn: pickable.length > 0,
-    automations: data.automations.find((one) => one.garden === owner.id)?.automations ?? "off",
-  }
-
-  return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), holdsConversation, tendy, repository: repositoryLineOf(data, owner.id) }
+  return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), repository: repositoryLineOf(data, owner.id) }
 }

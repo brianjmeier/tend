@@ -5,7 +5,7 @@ import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixtur
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
-import { boardOf, restingPose, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
+import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
 import { regionPresses } from "../../tend/src/press"
 
@@ -157,10 +157,9 @@ describe("the board filled for Home", () => {
     expect([keys(opened(MOSS)), keys(HOME), keys(opened(FERN)), viewOf(filled(data, HOME), "asks", "asks").deletions]).toEqual([[`deletion-${CLOVER}`, `deletion-${SORREL}`], [], [], []])
   })
 
-  test("a Gardener inside Home's garden has the home starter board, its corner Tendy talks with it where the board draws no conversation, it may spawn, and the Gardener is among the roles to pick", () => {
+  test("a Gardener inside Home's garden has the home starter board, and the Gardener is among the roles to pick", () => {
     const data = gardenerInsideFixture()
-    const board = filled(data, opened(HAZEL))
-    expect([boardOf(data, opened(HAZEL)), board.tendy.name, board.tendy.talk, board.tendy.canSpawn, data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([startingBoard("home"), "Hazel", { kind: "tendy", tendy: HAZEL }, true, true] as never)
+    expect([boardOf(data, opened(HAZEL)), data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([startingBoard("home"), true] as never)
   })
 
   test("what stays of a deleted Tendy is said in words: nothing, its commits at the archive ref, or its checkout and why", () => {
@@ -176,15 +175,14 @@ describe("the board filled for Home", () => {
     expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, items: leases.items.map((item, at) => ({ ...item, press: expect.objectContaining({ at, label: item.press.label, tool: item.press.tool, input: item.press.input }) })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null, here: true } })
   })
 
-  test("Home's resting pose, on its board and over other windows alike, presents while anything waits on you and is quiet otherwise", () => {
+  test("Home's resting pose presents while anything waits on you and is quiet otherwise", () => {
     const calm: Data = { ...data, tendies: data.tendies.map((tendy) => (tendy.state.kind === "waitingOnYou" ? { ...tendy, state: { kind: "idle" } } : tendy)) }
-    expect([homePoseOf(data), restingPose(home.tendy.bubble), homePoseOf(calm), restingPose(filled(calm, HOME).tendy.bubble)]).toEqual(["presenting", "presenting", "quiet", "quiet"])
+    expect([homePoseOf(data), homePoseOf(calm)]).toEqual(["presenting", "quiet"])
   })
 
-  test("its Tendy is named Home on the board and by its own name when it floats, counts every Tendy, and offers to talk where the board draws no conversation", () => {
+  test("its Tendy is named Home on the board and counts every Tendy", () => {
     const header = withRegions(boardOf(data, HOME)!, [regionAt("tendy", 3, "tendy-header", "garden.tendy")])
     expect(viewOf(filled(onBoard(data, JUNIPER, header), HOME), "tendy", "tendy")).toEqual({ tendy: JUNIPER, name: "Home", palette: "home", role: null, facts: ["8 Tendies"], heard: null, said: "" })
-    expect(home.tendy).toEqual({ name: "Juniper", palette: "home", role: null, facts: ["8 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: { kind: "tendy", tendy: JUNIPER }, canSpawn: true, automations: "off" })
   })
 
   test("what runs here counts only the Tendies growing in this garden, by the roles they wear, and leaves out roles none of them wear", () => {
@@ -266,7 +264,7 @@ describe("the board filled for a Tendy", () => {
     expect(viewOf(filled(data, opened(FERN)), "asks", "asks").asks).toEqual([])
   })
 
-  test("its header and floating Tendy carry its role, its state, where it grows and how many it started; it talks in the conversation region", () => {
+  test("its header carries its role, its state, where it grows and how many it started", () => {
     const header = withRegions(boardOf(data, opened(MOSS))!, [regionAt("tendy", 4, "tendy-header", "garden.tendy")])
     expect(viewOf(filled(onBoard(data, MOSS, header), opened(MOSS)), "tendy", "tendy")).toEqual({
       tendy: MOSS,
@@ -277,15 +275,13 @@ describe("the board filled for a Tendy", () => {
       heard: null,
       said: "Slice 3 is up; the rounding cap waits on you.",
     })
-    expect(moss.tendy).toEqual({ name: "Moss", palette: "role-1", role: "Builder", facts: ["working", "in Home", "5 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: null, canSpawn: true, automations: "on" })
-    expect(filled(data, opened(REED)).tendy.facts).toEqual(["idle", "in Moss"])
-    expect(filled(onBoard(data, REED, startingBoard("blank")), opened(REED)).tendy.talk).toEqual({ kind: "tendy", tendy: REED })
+    expect(gardenFactsOf(opened(REED), data, FIXTURE_NOW).header.facts).toEqual(["idle", "in Moss"])
   })
 
   test("a Tendy on another machine than Home's is marked with its machine", () => {
     const [fern] = viewOf(filled(data, HOME), "gardens", "tendies").tendies.slice(1)
     expect(fern!.started[0]).toMatchObject({ id: EMBER, machine: "devbox" })
-    expect(filled(data, opened(EMBER)).tendy.facts).toEqual(["interrupted by a restart", "in Fern", "on devbox"])
+    expect(gardenFactsOf(opened(EMBER), data, FIXTURE_NOW).header.facts).toEqual(["interrupted by a restart", "in Fern", "on devbox"])
   })
 
   test("a drawn region its Tendy has not drawn into, and a source nothing publishes, stay empty", () => {
@@ -562,13 +558,6 @@ describe("a region that shows a component a toolkit declared", () => {
     ])
   })
 
-  test("a conversation inside one is the board's conversation: the board says it holds one, and the floating Tendy offers no second one", () => {
-    const talk = [{ id: ComponentId.spelled("greeting.talk"), params: [], regions: [{ id: "chat", title: null, area: at(1, 1, 12), component: "conversation", source: own("garden.conversation") }] as readonly Region[], troubles: [] }]
-    const blank = showing(REED, [shows("talk", ComponentId.spelled("greeting.talk"), 1)])
-    const reed = filled(withTendy(blank, REED, { components: talk }), opened(REED))
-    const without = filled(showing(REED, []), opened(REED))
-    expect([reed.holdsConversation, reed.tendy.talk, without.holdsConversation, without.tendy.talk]).toEqual([true, null, false, { kind: "tendy", tendy: REED }])
-  })
 })
 
 describe("which Tendies a row started and which help it", () => {
@@ -602,7 +591,7 @@ describe("which Tendies a row started and which help it", () => {
   })
 
   test("the count of a garden's Tendies leaves its helpers out", () => {
-    expect([filled(data, opened(FERN)).tendy.facts, filled(data, opened(REED)).tendy.facts, filled(data, HOME).tendy.facts]).toEqual([
+    expect([opened(FERN), opened(REED), HOME].map((subject) => gardenFactsOf(subject, data, FIXTURE_NOW).header.facts)).toEqual([
       ["silent 18 min", "in Home", "1 Tendy"],
       ["idle", "in Moss"],
       ["8 Tendies"],
@@ -654,9 +643,8 @@ describe("where a row may move", () => {
     expect(all.find((row) => row.id === MOSS)!.moves.roles).toEqual(PICKABLE)
   })
 
-  test("a board offers Start a Tendy only while a role may be given", () => {
+  test("while no role may be given, a row offers none to move to", () => {
     const none = { ...data, roles: data.roles.map((role) => ({ ...role, pickable: false })) }
-    expect([filled(none, HOME).tendy.canSpawn, filled(none, opened(MOSS)).tendy.canSpawn]).toEqual([false, false])
     expect(viewOf(filled(none, HOME), "gardens", "tendies").tendies[0]!.moves.roles).toEqual([])
   })
 })

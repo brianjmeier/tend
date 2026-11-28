@@ -2,7 +2,7 @@ import { render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import { bindsSource, own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
-import type { Board, BoardRegion, Choice, FaceState, FloatingTendy, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
+import type { Board, BoardRegion, Choice, FaceState, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { Naming } from "../src/descriptions/name-in-place"
 import { TimersContext } from "../src/kit/timers"
@@ -149,10 +149,6 @@ const ordered = (regions: readonly Region[]): readonly Region[] => [...regions].
 const regionsOf = (scene: Scene, of: TendyId, template: Template, header: SourceView): readonly BoardRegion[] =>
   ordered(template.regions).map((region) => ({ region, view: viewOf(scene, of, region, header), trouble: null, proposals: [] }))
 
-const holds = (regions: readonly BoardRegion[]): boolean => regions.some(({ view }) => view?.shape === "conversation")
-
-const talkOn = (regions: readonly BoardRegion[], of: TendyId): FloatingTendy["talk"] => (holds(regions) ? null : { kind: "tendy", tendy: of })
-
 export const homeBoard = (scene: Scene, template: Template): Board => {
   const regions = regionsOf(scene, HOME, template, { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], heard: null, said: "" } })
   return {
@@ -160,8 +156,6 @@ export const homeBoard = (scene: Scene, template: Template): Board => {
     id: template.id,
     regions,
     layout: { kind: "locked" },
-    holdsConversation: holds(regions),
-    tendy: { name: "Juniper", palette: "home", role: null, facts: ["6 Tendies"], heard: null, bubble: "1 ask waits on you.", talk: talkOn(regions, HOME), canSpawn: true, automations: "on" },
     repository: null,
   }
 }
@@ -175,8 +169,6 @@ export const gardenBoard = (scene: Scene, of: TendyId, template: Template): Boar
     id: template.id,
     regions,
     layout: { kind: "locked" },
-    holdsConversation: holds(regions),
-    tendy: { name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, heard: null, bubble: null, talk: talkOn(regions, of), canSpawn: true, automations: "on" },
     repository: null,
   }
 }

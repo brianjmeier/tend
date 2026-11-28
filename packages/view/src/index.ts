@@ -5,7 +5,6 @@ import {
   type Ask,
   type AskReply,
   type OwnWords,
-  type Automations,
   type AskId,
   type GardenAutomations,
   type GardenRepository,
@@ -251,20 +250,6 @@ export type ComponentView = { readonly id: ComponentId; readonly regions: readon
 
 export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape] | { readonly shape: "component"; readonly view: ComponentView }
 
-export type Talk = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "choose"; readonly tendies: readonly Choice<TendyId>[] }
-
-export type FloatingTendy = {
-  readonly name: string
-  readonly palette: Palette
-  readonly role: string | null
-  readonly facts: readonly string[]
-  readonly heard: string | null
-  readonly bubble: string | null
-  readonly talk: Talk | null
-  readonly canSpawn: boolean
-  readonly automations: Automations
-}
-
 export type ProposalView = { readonly id: string; readonly change: "add" | "move" | "remove"; readonly by: string }
 
 export type BoardRegion = { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null; readonly proposals: readonly ProposalView[] }
@@ -274,8 +259,6 @@ export type Board = {
   readonly id: string
   readonly regions: readonly BoardRegion[]
   readonly layout: Layout
-  readonly holdsConversation: boolean
-  readonly tendy: FloatingTendy
   readonly repository: RepositoryLine | null
 }
 
