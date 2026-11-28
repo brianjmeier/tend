@@ -526,9 +526,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
     reload,
     changed: follow,
     boardsChanged: showing,
-    readShown: () => {
+    readShown: (source) => {
       const now = clock.now()
-      const shown = [...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading")
+      const shown = [...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && unit.named === source)
       shown.forEach((unit) => {
         void readFor(unit, now).catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
       })
