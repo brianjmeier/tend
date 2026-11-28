@@ -75,6 +75,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   dismiss: ask.askedBy === "program" ? { kind: "dismiss", ask: ask.id } : null,
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
   waitsFor: waitsFor(data, ask),
+  wentAheadOn: null,
 })
 
 export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly AskView[] => {

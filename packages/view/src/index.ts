@@ -162,6 +162,7 @@ export type AskView = {
   readonly dismiss: Act | null
   readonly open: Act
   readonly waitsFor: string | null
+  readonly wentAheadOn: string | null
 }
 
 export type BoxAnswer = { readonly ask: AskId; readonly placeholder: string }

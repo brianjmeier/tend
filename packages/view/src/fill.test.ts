@@ -103,6 +103,7 @@ describe("the board filled for Home", () => {
           dismiss: null,
           open: { kind: "open", subject: opened(TIDAL_WREN) },
           waitsFor: null,
+          wentAheadOn: null,
         },
         expect.objectContaining({ key: "ask-gate", who: expect.objectContaining({ id: CALM_MOTH, garden: "Rowan" }), at: "2h" }),
       ],
@@ -222,6 +223,14 @@ describe("the board filled for a Tendy", () => {
   test("a row held with every rung spent says it waits for an agent in place of what it last said, and reads quiet", () => {
     const held = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "held", until: { kind: "checking" } } as const } : tendy)) }
     expect(viewOf(filled(held, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "waiting for an agent", state: "idle" })
+  })
+
+  test("lists the asks that block before the ones a Tendy went ahead on, each of those with the assumption it works on meanwhile", () => {
+    const reversed = { ...data, asks: [...data.asks].reverse() }
+    expect(viewOf(filled(reversed, opened(MOSS)), "asks", "asks").asks.map((ask) => [ask.key, ask.wentAheadOn])).toEqual([
+      ["ask-cap", null],
+      ["ask-gate", "The install stays refused."],
+    ])
   })
 
   test("lists the asks of the Tendy and every Tendy inside its garden, and no other", () => {

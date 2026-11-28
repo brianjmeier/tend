@@ -63,6 +63,7 @@ describe("a program's question, seen as an ask", () => {
       dismiss: { kind: "dismiss", ask: AskId.spelled("ask-group") },
       open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
       waitsFor: null,
+      wentAheadOn: null,
     })
   })
 

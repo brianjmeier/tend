@@ -35,6 +35,7 @@ const CAP_ASK: AskView = {
   dismiss: null,
   open: opened(TIDAL_WREN),
   waitsFor: null,
+  wentAheadOn: null,
 }
 
 const SPLIT_ASK: AskView = {
@@ -53,6 +54,7 @@ const SPLIT_ASK: AskView = {
   dismiss: null,
   open: opened(CALM_MOTH),
   waitsFor: null,
+  wentAheadOn: null,
 }
 
 const picked = (ask: AskId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, replies: labels.map((label) => ({ kind: "picked", labels: [label] })) })

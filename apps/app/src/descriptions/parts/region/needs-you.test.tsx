@@ -30,7 +30,7 @@ describe("Region of a garden's Needs you", () => {
   test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts them", () => {
     const { view } = drawnIn(fixture(), MOSS)
     const cap = within(card(view.container, CAP))
-    expect(heading(view.container)).toBe("Needs you2")
+    expect(heading(view.container)).toBe("Needs you11 went ahead")
     expect([cap.getByText("Linden"), cap.getByText("Fixer"), cap.getByText("Moss"), cap.getByText("41m"), cap.getByText("Cap per endpoint, or per plan?")].every(Boolean)).toBe(true)
     expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Open"])
     expect(view.container.querySelectorAll("[data-ask]").length).toBe(2)
@@ -61,6 +61,30 @@ describe("Region of a garden's Needs you", () => {
   test("with no ask and no trouble, the quiet line", () => {
     const { view } = drawnIn(fixture(), OTTER)
     expect([view.container.textContent, view.container.querySelector("[data-ask]")]).toEqual(["Needs you0Nothing waits on you.", null])
+  })
+})
+
+describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
+  const GATE = AskId.spelled("ask-gate")
+  const reversed = (data: Data): Data => ({ ...data, asks: [...data.asks].reverse() })
+
+  test("draws after the ones that block, under the assumption it went ahead on, and the heading counts the two apart", () => {
+    const { view } = drawnIn(reversed(fixture()), MOSS)
+    const keys = [...view.container.querySelectorAll<HTMLElement>("[data-ask]")].map((one) => one.dataset.ask)
+    const went = view.getByRole("heading", { name: "Went ahead on: The install stays refused." })
+    expect([keys, heading(view.container)]).toEqual([[CAP, GATE], "Needs you11 went ahead"])
+    expect([card(view.container, CAP).compareDocumentPosition(went) & Node.DOCUMENT_POSITION_FOLLOWING, went.compareDocumentPosition(card(view.container, GATE)) & Node.DOCUMENT_POSITION_FOLLOWING]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING])
+  })
+
+  test("answered, it sends one answer as an ask that blocks does", async () => {
+    const { view, seen } = drawnIn(fixture(), MOSS)
+    await act(async () => fireEvent.click(within(card(view.container, GATE)).getByRole("button", { name: "B · Refuse" })))
+    expect(seen.acts).toEqual([{ kind: "answer", ask: GATE, replies: [{ kind: "picked", labels: ["Refuse"] }] }])
+  })
+
+  test("with only asks that block, no went-ahead count and no assumption heading", () => {
+    const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => one.wait.kind === "blocks") }, MOSS)
+    expect([heading(view.container), view.queryByRole("heading", { name: /^Went ahead on/ })]).toEqual(["Needs you1", null])
   })
 })
 

@@ -96,6 +96,7 @@ const ASK: AskView = {
   dismiss: null,
   open: opened(TIDAL_WREN),
   waitsFor: null,
+  wentAheadOn: null,
 }
 
 const asking = (board: Board): Board =>
