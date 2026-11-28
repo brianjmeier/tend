@@ -21,6 +21,7 @@ const lineOf = (machine: string, read: StartsRead): MachineLine | null => {
   if (read.kind === "unheard") return { machine, words: `What the reviewer runs on ${machine} is not known: ${machine} cannot be heard.`, off: false }
   const starts = read.starts
   if (starts.kind === "runs") return { machine, words: `On ${machine} the reviewer runs on ${starts.program}.`, off: false }
+  if (starts.kind === "refused") return { machine, words: `The reviewer cannot start on ${machine}. ${starts.why}`, off: false }
   if (starts.kind === "none") return { machine, words: `Safety is off on ${machine} because no account of ${starts.map} runs there, so every call there runs unchecked. Add an account that runs on ${machine} to ${starts.map} under Fallbacks.`, off: true }
   return null
 }

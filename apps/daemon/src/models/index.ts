@@ -74,6 +74,10 @@ export type Usable = { readonly kind: "here" } | { readonly kind: "elsewhere"; r
 
 export type Spawn = { readonly kind: "route"; readonly route: Route } | { readonly kind: "refused"; readonly refusal: Refusal }
 
+type Unstarted<K extends string> = { readonly kind: K; readonly map: LadderName; readonly why: string }
+
+type Start = { readonly kind: "runs"; readonly map: LadderName; readonly route: Route } | Unstarted<"empty"> | Unstarted<"none"> | Unstarted<"held"> | { readonly kind: "unserved" }
+
 export type Pinned = { readonly on: PinnedOn; readonly by: Hand; readonly at: At }
 
 export type Placed = Omit<Standing, "warnedOff" | "wanted">
@@ -260,30 +264,37 @@ export const models = (options: ModelsOptions): Models => {
     return { accounts, models: pinnedModels ?? serving.models ?? noModels(accounts.name) }
   }
 
+  const startOf = (garden: TendyId, role: RoleId, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): Start => {
+    const fence = fenceOf(role)
+    const pair = ladderOf(garden, gardensAround(garden), role, fence, pin)
+    if (pair === null) return { kind: "unserved" }
+    const map = pair.accounts.name
+    if (pair.accounts.cards.length === 0) return { kind: "empty", map, why: `The Accounts map ${map} has no card yet: add an account to it under Fallbacks.` }
+    const fenced = orderOf(walkOf(pair, fence, () => true), null)
+    if (fenced.length === 0) return { kind: "held", map, why: `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.` }
+    const here = fenced.filter((rung) => usable(garden, rung.program).kind !== "elsewhere")
+    const first = here[0]
+    if (first === undefined) return { kind: "none", map, why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.` }
+    const fits = here.find((rung) => toolsRefusal(garden, role, rung.program) === null)
+    if (fits === undefined) return { kind: "held", map, why: `No card of the Accounts map ${map} can run ${words.role(role)}: ${toolsRefusal(garden, role, first.program)}.` }
+    return { kind: "runs", map, route: fits }
+  }
+
   const resolveSpawn = (garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn => {
     if (pin !== null && pin.kind === "route") {
       const refusing = pickRefusal(garden, role, pin.route)
       return refusing === null ? { kind: "route", route: pickedRoute(pin.route) } : { kind: "refused", refusal: refusing }
     }
-    const fence = fenceOf(role)
-    const pair = ladderOf(garden, gardensAround(garden), role, fence, pin)
-    if (pair === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
-    const ladder = pair.accounts
-    if (ladder.cards.length === 0) return hold(garden, role, `The Accounts map ${ladder.name} has no card yet: add an account to it under Fallbacks.`)
-    const fenced = orderOf(walkOf(pair, fence, () => true), null)
-    const walked = fenced.filter((rung) => toolsRefusal(garden, role, rung.program) === null)
-    const unfit = fenced[0] === undefined ? null : toolsRefusal(garden, role, fenced[0].program)
-    if (walked.length === 0 && unfit !== null) return hold(garden, role, `No card of the Accounts map ${ladder.name} can run ${words.role(role)}: ${unfit}.`)
-    const first = walked.find((rung) => usable(garden, rung.program).kind !== "elsewhere") ?? null
-    if (first === null && walked.length > 0) return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${ladder.name} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.`) }
-    if (first === null) {
-      return hold(garden, role, `Every card of the Accounts map ${ladder.name} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`)
-    }
+    const start = startOf(garden, role, pin)
+    if (start.kind === "unserved") return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
+    if (start.kind === "held" || start.kind === "empty") return hold(garden, role, start.why)
+    if (start.kind === "none") return { kind: "refused", refusal: refusal("invalid", start.why) }
+    const first = start.route
     const use = usable(garden, first.program)
-    if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${ladder.name} starts ${words.role(role)} on ${first.program}, and ${use.why}.`) }
+    if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${start.map} starts ${words.role(role)} on ${first.program}, and ${use.why}.`) }
     const credential = first.credential
     if (credential.kind !== "own" && !has(accountOf(first))) {
-      return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${ladder.name} starts ${words.role(role)} on ${first.program} with the ${CREDENTIAL_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(first.program, credential)}, or change the card.`) }
+      return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${start.map} starts ${words.role(role)} on ${first.program} with the ${CREDENTIAL_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(first.program, credential)}, or change the card.`) }
     }
     return { kind: "route", route: first }
   }
@@ -367,11 +378,11 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const startsOn = (garden: TendyId, role: RoleId): StartsOn => {
-    const fence = fenceOf(role)
-    const pair = ladderOf(garden, gardensAround(garden), role, fence, null)
-    if (pair === null) return { kind: "unserved" }
-    const runs = orderOf(walkOf(pair, fence, () => true), null).find((rung) => usable(garden, rung.program).kind !== "elsewhere") ?? null
-    return runs === null ? { kind: "none", map: pair.accounts.name } : { kind: "runs", map: pair.accounts.name, program: runs.program }
+    const start = startOf(garden, role, null)
+    if (start.kind === "unserved") return start
+    if (start.kind === "none" || start.kind === "empty") return { kind: "none", map: start.map }
+    if (start.kind === "held") return { kind: "refused", map: start.map, why: start.why }
+    return { kind: "runs", map: start.map, program: start.route.program }
   }
 
   const serving = (garden: TendyId, role: RoleId): LadderName | null => servingOf(maps(garden), role, gardensAround(garden), fenceOf(role)).accounts?.name ?? null

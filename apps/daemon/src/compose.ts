@@ -304,7 +304,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const laddersFor = (garden: TendyId): readonly FallbackItem[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
-  const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => choices.startsOn(standing(garden), SAFETY_REVIEWER).kind === "runs" })
+  const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => ["runs", "refused"].includes(choices.startsOn(standing(garden), SAFETY_REVIEWER).kind) })
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy)
     return entry === null ? tendy : standsIn(entry)
