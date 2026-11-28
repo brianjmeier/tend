@@ -615,7 +615,7 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
       return [loaded.refused.map((one) => [one.name, one.why]), loaded.registry.toolkits().map((toolkit) => toolkit.name)]
     }
     expect([await read(broken.files, broken.load), await read(none.files, none.load)]).toEqual([
-      [[["plugins.lock", 'plugins.lock is missing "plugins"']], ["Board", "Lamp", "Shelf"]],
+      [[["plugins.lock", 'is missing "plugins"']], ["Board", "Lamp", "Shelf"]],
       [[], ["Board", "Lamp", "Shelf"]],
     ] as never)
   })
