@@ -472,3 +472,9 @@ The plan is `/Users/brianmeier/dev/tend-worktrees/night-framebody-PLAN.md`. Each
   - **Ruled 28 Nov:** "As soon as its parts are on main". Set up with the next install that holds them, before your test. I ask you before the real step.
 - Other tabs. You ruled that on a narrow pane the pane's three presses (Split right, Open in its own window, Close pane) move into the head strip's ⋯ menu. Tabs that are not a garden (Settings, a terminal, Health, the archive) have no head strip and so no ⋯. On a narrow pane, where do the three presses go for those tabs?
   - **Ruled 28 Nov:** "A ⋯ at the tab row's end". Every tab gets the same small ⋯ at the end of the tab row on a narrow pane; in a garden the head strip's ⋯ holds them instead. One row of tabs everywhere.
+
+### The foot, after the options were drawn
+- The foot (FRAME-28): which of the four drawn options?
+  - **Ruled 28 Nov:** in his words: "Abis Let's make A show just the Tendy sprite with actions like a bubble, like me talking to Tendy. Try that."
+- Where Tend lives.
+  - **Ruled 28 Nov:** "With the garden's presses".

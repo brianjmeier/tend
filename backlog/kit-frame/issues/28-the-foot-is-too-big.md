@@ -17,3 +17,4 @@ Spec: [The app drawn from the kit](../spec.md)
 ## Comments
 2026-11-28: Brian chose "Prototype of options first". The canvas is built meanwhile against today's foot.
 2026-11-28: the options are drawn: `backlog/kit-frame/foot/prototype.html` (today, then A the Tendy stands on the board, B the presses join the strip, C the conversation carries them, D a thin foot in each pane; each wide, folded, in two panes, on a phone and on Home; a last question on where Tend goes). Shots: `/Users/brianmeier/dev/tend-worktrees/night-shots/foot-A.png` to `foot-D.png`.
+2026-11-28: Brian, on the page: "Abis Let's make A show just the Tendy sprite with actions like a bubble, like me talking to Tendy. Try that." Tend stays "With the garden's presses" (FD-R133). A bis is being drawn on the same page, in two variants.
