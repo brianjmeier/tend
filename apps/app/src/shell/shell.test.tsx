@@ -200,7 +200,7 @@ describe("the garden shell", () => {
     await act(async () => frame())
     expect(tabNames()).toEqual(["Home", "Moss", "Archive"])
     expect(selected()).toBe("Archive")
-    expect(boardShown("Archive")).toBeDefined()
+    expect(boardShown("Archive").querySelector("[data-page-header]")).not.toBeNull()
     fireEvent.click(within(document.body).getByRole("button", { name: "Close Archive" }))
     await act(async () => frame())
     expect(tabNames()).toEqual(["Home", "Moss"])
