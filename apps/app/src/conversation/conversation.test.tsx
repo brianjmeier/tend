@@ -212,6 +212,24 @@ describe("a program's question in the conversation", () => {
     expect([acts, callsOf(client.calls, "tendies.say")]).toEqual([[answer, answer], 0])
   })
 
+  test("words typed while a question showed one version answer that version; once it changed they are refused and stay, and ⏎ again answers the question as it stands", async () => {
+    const { acts, refusing, show } = talking({}, REED, asking([BRANCH]), [])
+    const field = await box()
+    fireEvent.change(field, { target: { value: "fix/refunds" } })
+    show(asking([{ ...BRANCH, version: 2, questions: [{ ...BRANCH.questions[0]!, question: "Name the release branch" }] }]))
+    refusing.current = "Your answer was not sent, because Thistle changed this question since you read it."
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    expect(field.value).toBe("fix/refunds")
+    refusing.current = null
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(acts.map((each) => (each.kind === "answer" ? each.version : null))).toEqual([1, 2])
+  })
+
   test("with a file in the box, ⏎ on an open question that takes words is refused in the old words: nothing is answered or said, and the words and the file stay", async () => {
     const { client, acts, notices } = talking(
       {
