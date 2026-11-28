@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -258,7 +258,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null,
+  result: null, runsOn: null,
 })
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[]; readonly made: string[] }
@@ -300,6 +300,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
   const calls = runtime({
     world: fake.world,
     machine: localMachine(),
+    build: BuildId.spelled("test.1"),
     registry,
     lookup: fakeLookup(roster),
     admit: wrap(admission(roster.roster, () => codeHolding(registry, () => [], () => [])), c),

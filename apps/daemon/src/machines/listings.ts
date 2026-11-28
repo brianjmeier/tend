@@ -1,4 +1,4 @@
-import { type GardenDescription, archivedLine, ask, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, tendyHolds, decodeWith, from, isRecord, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { type GardenDescription, archivedLine, ask, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, tendyHolds, decodeWith, from, isRecord, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, runsOn, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type RunsOn, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -14,7 +14,7 @@ export const READ_AGAIN_MS = 5_000
 
 export const LISTED_WAIT_MS = 10_000
 
-export type FarTendy = Tendy & { readonly turns: number; readonly result: TendyResult | null }
+export type FarTendy = Tendy & { readonly turns: number; readonly result: TendyResult | null; readonly runsOn: RunsOn | null }
 
 export type FarArchived = ArchivedLine
 
@@ -83,6 +83,7 @@ const lineFields = {
   state: workState,
   turns: whole,
   result: nullable(tendyResult),
+  runsOn: nullable(runsOn),
   proposedName: nullable(text),
   line: text,
   startedAt: at,
@@ -91,7 +92,7 @@ const lineFields = {
 
 const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)) })
 
-const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null } as const
+const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, runsOn: null } as const
 
 const LISTING_SINCE = { descriptions: [] } as const
 

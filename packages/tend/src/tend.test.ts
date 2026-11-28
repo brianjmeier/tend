@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RoleId, TendyId, type Answer } from "../../protocol/src/index"
+import { BuildId, RoleId, TendyId, type Answer } from "../../protocol/src/index"
 import { fakeWorld } from "../../world/src/fake"
 import { localMachine } from "../../world/src/index"
 import { doneAll } from "./answers"
@@ -65,7 +65,7 @@ describe("a give", () => {
     },
   })
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
-  const opened = (caller: Caller, madeBy: MadeBy): Tend => openTend({ host, caller, madeBy, machine: localMachine(), world: fakeWorld(0).world, store, allowed: [], toolkit: null }).tend
+  const opened = (caller: Caller, madeBy: MadeBy): Tend => openTend({ host, caller, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), world: fakeWorld(0).world, store, allowed: [], toolkit: null }).tend
 
   test("is a Tendy's own call: a listener's hand, the person and a toolkit's own hand are refused in words, and only the Tendy's reaches the daemon", async () => {
     const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)

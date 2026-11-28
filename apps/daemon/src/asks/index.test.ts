@@ -23,7 +23,7 @@ afterEach(() => {
   reported.length = 0
 })
 
-const entry = (id: string, name: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: null, machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null })
+const entry = (id: string, name: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: null, machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
 
 const FERN = entry("t-fern", "quiet fern")
 const MOSS = entry("t-moss", "soft moss")

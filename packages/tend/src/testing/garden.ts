@@ -3,6 +3,7 @@ import {
   pageToldRefusal,
   type Automations,
   BOARD_COMPONENTS,
+  BuildId,
   askerOf,
   closest,
   CORE_SOURCES,
@@ -198,6 +199,8 @@ export type Planted = { readonly toolkits: readonly Toolkit[]; readonly roles: r
 
 const HOST: MachineId = parseMachineId("mac") as MachineId
 
+const BUILT: BuildId = BuildId.spelled("garden.1")
+
 const HOME = TendyId.spelled("t-home")
 const UNWORN = "unworn" as RoleId
 
@@ -323,7 +326,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       ]),
     ])
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "Tendy", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null }])
+  const roster = fakeRoster([{ id: HOME, name: "Tendy", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
@@ -462,7 +465,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     )
 
   const machineOf = (tendy: TendyId): MachineId => getTendy(roster.roster(), tendy)?.machine ?? HOST
-  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, world: fake.world, store, allowed, toolkit })
+  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, world: fake.world, store, allowed, toolkit })
   const handedHand = (one: Handed, holder: TendyId): Opening => opening(handerCaller(roster.roster(), one), handedBy(one, holder), toolkitStore(one.toolkit, machineOf(holder)), [], one.toolkit, machineOf(holder))
   const toolFor = (caller: Caller, call: CallName): ToolFound | null => {
     const entry = caller.kind === "tendy" ? getTendy(roster.roster(), caller.who.tendy) : null
@@ -498,7 +501,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping, turns: 0, result: null })
+    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null})
     since.set(`tendy:${tendy}`, now())
     return tendy
   }

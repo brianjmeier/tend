@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
@@ -23,7 +23,7 @@ const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
 
-const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null })
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
 
 
 const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
@@ -39,6 +39,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
   const runner = runtime({
     world,
     machine: localMachine(),
+    build: BuildId.spelled("test.1"),
     registry: () => loaded.registry,
     lookup: fakeLookup(roster),
     admit: admission(roster.roster, () => codeHolding(() => loaded.registry, () => [], () => [])),

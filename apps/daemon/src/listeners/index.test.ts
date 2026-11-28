@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
@@ -35,7 +35,7 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const STEP = 100
 
-const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null })
+const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
 
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => named(id, id, role, parent, localMachine())
 
@@ -184,6 +184,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
   const calls = runtime({
     world: fake.world,
     machine: localMachine(),
+    build: BuildId.spelled("test.1"),
     registry: () => code,
     lookup: fakeLookup(roster),
     admit: admission(roster.roster, () => codeHolding(() => code, () => setup.carried, () => [])),

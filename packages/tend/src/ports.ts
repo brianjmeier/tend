@@ -1,4 +1,4 @@
-import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Pressed, type Refusal, type RoleId, type Telling, type TendyId, type TendyResult, type ToolkitId, type WorkState } from "../../protocol/src/index"
+import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Pressed, type Refusal, type RoleId, type RunsOn, type Telling, type TendyId, type TendyResult, type ToolkitId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./tool-schema"
 import type { Role } from "./role"
@@ -23,6 +23,7 @@ export type RosterEntry = {
   readonly helping: ToolkitId | null
   readonly turns: number
   readonly result: TendyResult | null
+  readonly runsOn: RunsOn | null
 }
 
 export type Roster = { readonly entries: readonly RosterEntry[] }

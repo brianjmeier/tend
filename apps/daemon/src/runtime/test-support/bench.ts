@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -293,6 +293,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const calls = runtime({
     world,
     machine,
+    build: BuildId.spelled("test.1"),
     registry: () => registry,
     lookup,
     admit: admission(roster.roster, () => held),

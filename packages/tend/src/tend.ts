@@ -11,6 +11,7 @@ import {
   type Answer,
   type Ask,
   type AskId,
+  type BuildId,
   type BoardEdit,
   type Decoder,
   type Described,
@@ -78,6 +79,7 @@ export type Tend = {
   readonly caller: Caller
   readonly madeBy: MadeBy
   readonly machine: MachineId
+  readonly build: BuildId
   readonly world: World
   readonly store: Store
   readonly signal: AbortSignal
@@ -183,6 +185,7 @@ export type Opening = {
   readonly caller: Caller
   readonly madeBy: MadeBy
   readonly machine: MachineId
+  readonly build: BuildId
   readonly world: World
   readonly store: Store
   readonly allowed: readonly Allowed[]
@@ -323,6 +326,7 @@ export const openTend = (opening: Opening): Opened => {
     caller,
     madeBy,
     machine: opening.machine,
+    build: opening.build,
     world,
     store,
     signal: ending.signal,

@@ -46,6 +46,7 @@ import {
   type Refusal,
   type Renaming,
   type RoleTaking,
+  type RunsOn,
   type KeptFile,
   type Leaves,
   type SayId,
@@ -273,6 +274,8 @@ const credential = union<Credential>({ home: { name: CredentialName }, tag: { na
 const route = struct<Route>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
 
 const routes = struct<Routes>({ home: route, on: route })
+
+const runsOnOf = (on: Route | null): RunsOn | null => (on === null ? null : { program: on.program, model: on.model, effort: on.effort })
 
 const held = struct<Held>({ token: text, program: ProgramName })
 
@@ -1408,7 +1411,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         pinned: models.pinned(entry.id)?.on ?? null,
         ladders: models.pinnable(gardenOf(entry), entry.role),
         worktree: entry.worktree !== null,
-        runsOn: on === null ? null : { program: on.program, model: on.model, effort: on.effort },
+        runsOn: runsOnOf(on),
         programs: options.keptPrograms(gardenOf(entry)),
         facts: conversations.facts(entry.id),
         limit: limitOf(entry.id, on),
@@ -1529,7 +1532,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return woken.kind === "asleep" ? { kind: "refused", why: woken.why } : { kind: "revived" }
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result })
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null) })
 
   const told = async (tendy: TendyId): Promise<Telling> => {
     const entry = live(tendy)

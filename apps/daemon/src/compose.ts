@@ -494,6 +494,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const running = callRuntime({
     world,
     machine,
+    build: buildId,
     registry,
     lookup,
     admit: admission(showing.roster, () => held),
@@ -936,7 +937,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))
       const live = roster.data().tendies.flatMap((one) => {
         const entry = entries.get(one.id)
-        return entry === undefined ? [] : [{ ...one, turns: entry.turns, result: entry.result }]
+        return entry === undefined ? [] : [{ ...one, turns: entry.turns, result: entry.result, runsOn: entry.runsOn }]
       })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
       const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), relayed: relayedTo(from), listed })

@@ -34,7 +34,7 @@ const chore = defineToolkit({
 
 const worker = defineRole({ id: "worker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
-const entry = (id: Tendy, name: string, parent: Tendy | null): RosterEntry => ({ id, name, role: parent === null ? GARDENER : RoleId.spelled("worker"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null })
+const entry = (id: Tendy, name: string, parent: Tendy | null): RosterEntry => ({ id, name, role: parent === null ? GARDENER : RoleId.spelled("worker"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
 
 const settle = async (): Promise<void> => {
   for (let turn = 0; turn < 10; turn += 1) await new Promise<void>((resolve) => { setImmediate(resolve) })

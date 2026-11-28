@@ -566,7 +566,7 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
   const keeper = defineRole({ id: "keeper", tools: ["garden.look", "lamp.look", "ghost.haunt"], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" }, programTools: "all" })
   const code: Code = { role: (id) => (id === keeper.id ? keeper : null), toolkit: (id) => toolkits.find((one) => one.id === id) ?? null }
   const SAGE = TendyId.spelled("t-sage")
-  const entry: RosterEntry = { id: FERN, name: "Fern", role: keeper.id, parent: HOME, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null }
+  const entry: RosterEntry = { id: FERN, name: "Fern", role: keeper.id, parent: HOME, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}
   const ran: readonly ListenerRan[] = [{ of: { kind: "toolkit", toolkit: ToolkitId.spelled("review"), id: "nudge" }, every: 60_000, looked: "2026-11-24T10:00:00.000Z", acted: null, failed: { at: "2026-11-24T09:00:00.000Z", what: "crashed", why: "no pull request" } }]
 
   test("each toolkit once, by its name, with every reason it is held: the role's file, every role, the nearest garden that adds it, or who handed which part; and each listener with what it last did", () => {

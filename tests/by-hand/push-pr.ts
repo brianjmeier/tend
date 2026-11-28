@@ -5,7 +5,7 @@ import { CallName, refused, runTool, tendyCaller, type Tool, type Answer, type H
 import { gitReach } from "../../apps/daemon/src/git-reach"
 import { worktreeActs } from "../../apps/daemon/src/worktrees/acts"
 import { faultWords, worktrees, type CheckedOut, type Released } from "../../apps/daemon/src/worktrees/index"
-import { RoleId, TendyId } from "../../packages/protocol/src/index"
+import { BuildId, RoleId, TendyId } from "../../packages/protocol/src/index"
 import { parseRemote, type Remote, type Worktree } from "../../packages/repo/src/index"
 import { gitRepo } from "../../packages/repo/src/real"
 import { localMachine, parseBranch, type Branch, type Command } from "../../packages/world/src/index"
@@ -192,10 +192,10 @@ const check = async (given: Given): Promise<number> => {
   }
   const owner = TendyId.spelled(`push-pr-check-${process.pid}`)
   const at = `${tmp}/worktrees/${owner}`
-  const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null }
+  const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}
   const acts = worktreeActs({ get: (id) => (id === owner ? entry : null) }, repo)
   const host = hostFor(entry, acts, given.token)
-  const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, machine: entry.machine, world, store, allowed: [], toolkit })
+  const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, machine: entry.machine, build: BuildId.spelled("by-hand.1"), world, store, allowed: [], toolkit })
   const pushing = opening(push.id, memoryStore())
   const asking = opening(pr.id, memoryStore())
   const pushCall = (name: "push" | "squash", tool: Tool, input: Json): Promise<Answer> => runTool(pushing, CallName.spelled(`push.${name}`), tool, input)
