@@ -27,6 +27,8 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 
 ## Parked until the first install is tested — 27 November 2026
 
+The order these are built in from 28 November, with what waits for Brian and what is left out: [night-2026-11-28.md](night-2026-11-28.md) (FD-R48 to FD-R53).
+
 Brian asked for the bare minimum so testing can start (FD-R38 to FD-R40 in [decisions-2026-11-23.md](decisions-2026-11-23.md)). Only the frame's top and foot fix and PLUG-01 stayed in front of the install. Everything below was planned or picked that day and is parked, not dropped; why and what gates it: [after-first-install/spec.md](after-first-install/spec.md).
 
 **First, once the install has tested green: [UPK-496 — Upkeep is set up in Gardens and tested](upkeep/issues/496-upkeep-set-up-in-gardens.md).** Brian: "It will be the Gardener of the garden running on this repo, on this mac. The other top garden will be on Theo, on the devbox. Reporting should work cross machine, just like before gardens and all these tickets should be on upkeeps' backlog to implement." Every ticket below carries `Project: upkeep` and is Upkeep's to build, in this order.
