@@ -2942,6 +2942,33 @@ describe("each pane says where it is, under its tabs", () => {
     expect(wordsIn(topOf())).toEqual(["Gardens", "Jump⌘K"])
   })
 
+  test("⌘B on a wide window hides the sidebar and shows it again, the garden and its tabs staying, and Jump and the tab keys still work with it hidden", async () => {
+    mountedOn(described, openingOf([MOSS_TAB, FERN_TAB], FERN_TAB), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Fern"))
+    await act(async () => {})
+    const commandB = () => act(async () => void fireEvent.keyDown(document.body, { key: "b", metaKey: true }))
+    const hidden = () => sideOf().className.split(" ").includes("hidden")
+    const seen: (readonly [boolean, string])[] = [[hidden(), selected()]]
+    await commandB()
+    seen.push([hidden(), selected()])
+    await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
+    const jump = body().queryByRole("combobox", { name: "Jump to a garden or a Tendy" }) !== null
+    await act(async () => void fireEvent.keyDown(body().getByRole("combobox", { name: "Jump to a garden or a Tendy" }), { key: "Escape" }))
+    await act(async () => void fireEvent.keyDown(document.body, { key: "{", metaKey: true, shiftKey: true }))
+    seen.push([hidden(), selected()])
+    await commandB()
+    seen.push([hidden(), selected()])
+    expect([seen, jump]).toEqual([
+      [
+        [false, "Fern"],
+        [true, "Fern"],
+        [true, "Moss"],
+        [false, "Moss"],
+      ],
+      true,
+    ])
+  })
+
   const footOf = () => frameOf().querySelector<HTMLElement>("[data-shell-foot]")
 
   test("a garden's foot holds, in order, its Tendy, the talk field, Tend, Start a Tendy and Stop, and Tend there does what T does", async () => {
