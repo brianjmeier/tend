@@ -17,19 +17,15 @@ const DOWN = "No reviewer could be started, so the call is refused: the program 
 
 const SILENT = "Its reviewer Moss did not answer within 40 s, so the call is refused."
 
-const WREN_ID = TendyId.spelled("t-wren")
+const WREN = TendyId.spelled("t-wren")
 
-const FINCH_ID = TendyId.spelled("t-finch")
+const FINCH = TendyId.spelled("t-finch")
 
 const ORCHARD = TendyId.spelled("t-orchard")
 
 const MEADOW = TendyId.spelled("t-meadow")
 
-const NAMES = new Map([[ORCHARD, "Orchard"], [MEADOW, "Meadow"], [WREN_ID, "Wren"], [FINCH_ID, "Finch"]])
-
-const WREN = WREN_ID
-
-const FINCH = FINCH_ID
+const NAMES = new Map([[ORCHARD, "Orchard"], [MEADOW, "Meadow"], [WREN, "Wren"], [FINCH, "Finch"]])
 
 const HERON = TendyId.spelled("t-heron")
 
@@ -39,7 +35,7 @@ const watching = (clock: ReturnType<typeof manualClock>) => outages(clock, { gar
 
 const reviewing = (): boolean => true
 
-const PROGRAMS = new Map([[FINCH_ID, "pi-reviewer"]])
+const PROGRAMS = new Map([[FINCH, "pi-reviewer"]])
 
 const said = (held: readonly HeldOutage[], machine: string) => outageGroups(held, { tendy: (tendy) => NAMES.get(tendy) ?? tendy, program: (tendy) => PROGRAMS.get(tendy) ?? null, machine })
 
