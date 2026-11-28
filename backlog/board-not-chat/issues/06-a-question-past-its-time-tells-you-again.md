@@ -1,5 +1,5 @@
 ID: BNC-06
-Status: ready-for-human
+Status: in-review
 Type: task
 Created: 2026-11-24
 Blocked by: ruling 6; BNC-03
@@ -16,3 +16,5 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as ASK-
 **Ref**: `toolkits/messages/index.ts:3`, `:41` (the hour), `apps/daemon/src/asks/index.ts:326` (only a program's question gets a timer), `apps/app/src/asks/notices.tsx:66-80` (one notification, for a new ask).
 
 ## Comments
+
+- 2026-11-28: Built on brian/night-asks, with ruling 6 as decided (b): `messages.ask` and `messages.revise` take `answerWithinMinutes`, at least 10. The daemon marks an open ask overdue from its clock with one timer and keeps the mark (a restart neither loses nor repeats it; a revise gives a new time); the asker is not woken. The app posts one notification per ask ("Past its time, still waiting: …"); the card and Decision say how far past. The phone is not covered: it has no push.
