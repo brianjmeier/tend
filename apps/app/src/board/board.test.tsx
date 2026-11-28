@@ -421,11 +421,11 @@ describe("a garden's board", () => {
     expect(within(region("tendies")).getByRole("button", { name: "Open Billing rewrite" })).toBeDefined()
   })
 
-  test("a region whose source has sent nothing says so, inside the region", () => {
+  test("a region whose source has sent nothing says so in words, inside the region, never naming the source by its id", () => {
     const pulls: Region = { id: "pulls", title: "Pull requests", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "bound-list", source: { name: "prs.open", params: {} } }
     drawn(homeOn({ ...SAMPLE_HOME, regions: [...SAMPLE_HOME.regions, pulls] }))
 
-    expect(region("pulls").textContent).toBe("Pull requestsNothing from prs.open yet.")
+    expect(region("pulls").textContent).toBe("Pull requestsNothing has arrived here yet.")
   })
 
   test("a region fed a shape its component does not show says so, inside the region", () => {

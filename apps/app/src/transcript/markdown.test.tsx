@@ -630,6 +630,13 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
     expect(view.container.textContent).toBe("Ask Moss, or Moss Tayberry, to check.")
   })
 
+  test("a name sits in its sentence: the chip and a short run touching it, as 's or a closing mark, never break apart, and a long run beside it still wraps", () => {
+    const { view } = named(`Moss's board has no region "notes" left to Moss. {"to":"Moss","body":"Which bed first?"}`)
+    const glued = [...view.container.querySelectorAll("[data-tendy-ref]")].map((chip) => (chip.parentElement!.className.includes("whitespace-nowrap") ? chip.parentElement!.textContent : null))
+    expect(glued).toEqual(["Moss's", "Moss.", null])
+    expect(view.container.textContent).toBe(`Moss's board has no region "notes" left to Moss. {"to":"Moss","body":"Which bed first?"}`)
+  })
+
   test("the longest name that starts at a word wins, and a name inside a longer word or in another case stays words", () => {
     const { chips, view } = named("Moss Tayberry and Mossy MOSS and Moss.")
     expect(chips().map(([name, id]) => [name, id])).toEqual([["Moss Tayberry", "t-moss-tayberry"], ["Moss", "t-moss"]])
