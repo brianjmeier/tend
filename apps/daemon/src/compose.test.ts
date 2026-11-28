@@ -7567,7 +7567,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([seen.toReviewer.length, seen.reviewersMidway.map((one) => one.id)]).toEqual([1, [seen.reviewer.id]])
     expect([builderLine?.role, finalLines.filter((one) => one.role === "reviewer").map((one) => one.id), finalLines.some((one) => one.id === seen.builder && one.parent === daemon.head), toHead]).toEqual(["fixer", [], true, []] as never)
     expect(later.map((words) => words.slice(0, words.indexOf(":\n\n") + 1))).toEqual([CHANGES, APPROVED])
-    expect([seen.approvedLetter.length, seen.next.length, seen.next.concat(seen.approvedLetter).some((text) => text.includes(CHANGED_ROLE)), plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined]).toEqual([1, 1, true, ["fixing", "delegating"], "continue"])
+    expect([seen.approvedLetter.length, seen.next.length, seen.next.concat(seen.approvedLetter).some((text) => text.includes(CHANGED_ROLE)), plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined]).toEqual([1, 1, true, ["asking", "fixing", "delegating"], "continue"])
   }, 60_000)
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/
@@ -7769,7 +7769,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await daemon.stop()
     expect([role, woken.length, later.length, letters.length]).toEqual(["fixer", 1, 1, 1] as never)
     expect([woken[0]?.includes(CI_FAILS), letters[0]?.includes(CI_FAILS)]).toEqual([true, true])
-    expect([plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined, daemon.github.asked.every((asked) => JSON.stringify(asked) === JSON.stringify({ owner: "acme", name: "shelf", number: 7 }) || JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" }))]).toEqual([["fixing", "delegating"], "continue", true])
+    expect([plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined, daemon.github.asked.every((asked) => JSON.stringify(asked) === JSON.stringify({ owner: "acme", name: "shelf", number: 7 }) || JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" }))]).toEqual([["asking", "fixing", "delegating"], "continue", true])
   }, 60_000)
 
   test("a Fixer the person started, which takes its pull request, is woken once when a review thread waits on its author", async () => {

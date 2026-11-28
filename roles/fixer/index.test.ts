@@ -114,16 +114,10 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(fixer.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
   })
 
-  test("it picks tendy.standing; its fixing skill says, in the Builder's own words, to set where it stands after each step, that a choice made without the person and a step the person does outside Tend are asks, and never to restate an ask or its standing in a message", () => {
-    const standing = (role: typeof fixer): string => role.skills.map((skill) => skill.body).join("\n\n").split("\n\n").find((paragraph) => paragraph.startsWith("After each step, set where you stand")) ?? ""
+  test("it picks tendy.standing, and holds the Builder's own asking skill, read before its first step; its fixing skill no longer says how to ask", () => {
+    const asking = (role: typeof fixer) => role.skills.find((skill) => skill.name === "asking")
     expect(fixer.tools.includes(CallName.spelled("tendy.standing"))).toBe(true)
-    expect(["After each step, set where you stand with `tendy.standing`.", "A choice you make without the person is an ask that waits on the assumption you act on.", "A step the person does outside Tend is an ask with one option.", "Never restate an open question or where you stand in a message."].filter((sentence) => !said().includes(sentence))).toEqual([])
-    expect(standing(fixer)).toBe(standing(builder))
-  })
-
-  test("its fixing skill says to ask when a question blocks the round, and to change that ask in place with messages.revise instead of asking again", () => {
-    expect(said()).toContain("When a question the person must answer blocks the round, ask it with `messages.ask` in one or two sentences and wait for them.")
-    expect(said()).toContain("change it in place with `messages.revise` under the same key, saying what changed and why, and never ask it again.")
+    expect([asking(fixer), asking(fixer)?.body.includes(' Read it before your first step."\n---'), fixing().includes("`messages.revise`"), fixing().includes("`tendy.standing`")]).toEqual([asking(builder), true, false, false] as never)
   })
 
   test("it picks what a fix round calls and nothing else", () => {
@@ -154,10 +148,10 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect([fixer.settings, fixer.secrets, fixer.worksIn]).toEqual([[], [], { kind: "worktree" }] as never)
   })
 
-  test("it has two skills, fixing and delegating, and each names only calls the role picks or holds from the garden toolkit", () => {
+  test("it has three skills, asking, fixing and delegating, and each names only calls the role picks or holds from the garden toolkit", () => {
     const picked: readonly string[] = [...fixer.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = fixer.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
-    expect(unpicked).toEqual([["fixing", []], ["delegating", []]])
+    expect(unpicked).toEqual([["asking", []], ["fixing", []], ["delegating", []]])
   })
 
   test("it starts a Tendy with the Builder's own words about delegating", () => {
