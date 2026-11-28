@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { systemCryptography } from "../../../../packages/world/src/crypto"
 import type { Files } from "../../../../packages/world/src/index"
-import { linesIn, placedSha256, type Hashing } from "./index"
+import { linesIn, linesKept, placedSha256, type Hashing } from "./index"
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
@@ -58,5 +58,20 @@ describe("where each plugin in your folder came from", () => {
     const none = await linesIn(hashingOf(files), "/mine")
     await write(files, "/mine/plugins.lock", "{}")
     expect([none, await linesIn(hashingOf(files), "/mine")]).toEqual([[], []])
+  })
+
+  test("polling the lines again reads no placed file whose size and time are unchanged, reads only the one that changed, and says it changed", async () => {
+    const files = await copied()
+    const read: string[] = []
+    const counted: Files = { ...files, read: (path) => (read.push(path), files.read(path)) }
+    const poll = linesKept({ files: counted, digest: systemCryptography.digest })
+    await poll("/mine")
+    const first = read.splice(0).filter((path) => path !== "/mine/plugins.lock")
+    const again = await poll("/mine")
+    const second = read.splice(0).filter((path) => path !== "/mine/plugins.lock")
+    await write(files, "/mine/toolkits/reviewers/words.ts", "export const words = 2")
+    const changed = await poll("/mine")
+    const third = read.splice(0).filter((path) => path !== "/mine/plugins.lock")
+    expect([first.length, second, again.map((line) => line.state), third, changed.map((line) => line.state)]).toEqual([3, [], ["as-placed", "as-placed"], ["/mine/toolkits/reviewers/words.ts"], ["changed", "as-placed"]] as never)
   })
 })

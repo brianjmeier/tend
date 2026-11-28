@@ -43,6 +43,8 @@ export const linesIn = async (hashing: Hashing, folder: string): Promise<readonl
   )
 }
 
+export const linesKept = (hashing: Hashing & { readonly files: Pick<Files, "read" | "kind" | "stamp"> }) => (folder: string): Promise<readonly PluginLine[]> => linesIn(hashing, folder)
+
 type Opening = { readonly kind: "git"; readonly address: string; readonly folder: string; readonly revision: string | null } | { readonly kind: "folder"; readonly path: string }
 
 export type Fetched = { readonly kind: "fetched"; readonly folder: string; readonly revision: string; readonly done: () => Promise<void> } | { readonly kind: "refused"; readonly why: string }
