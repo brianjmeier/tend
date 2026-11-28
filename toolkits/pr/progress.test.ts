@@ -106,6 +106,26 @@ describe("the progress comment", () => {
     expect(writesSent(g).map((sent) => [sent.method, sent.url])).toEqual([["POST", COMMENTS], ["PATCH", comment(11)], ["POST", COMMENTS], ["PATCH", comment(13)]])
   })
 
+  test("each line reported becomes the Tendy's standing, through the call a Tendy sets it with, and a standing it sets itself after still holds", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    opened(g, 11)
+    g.world.http.respond("PATCH", comment(11), posted(11))
+    const tendy = fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : null
+    const lineOf = (): string | null => {
+      const standing = tendy === null ? null : g.standing(tendy)
+      return standing === null || standing.kind === "none" ? null : standing.line
+    }
+    const seen: (string | null)[] = []
+    await report(fixer, "reading the diff")
+    seen.push(lineOf())
+    await report(fixer, "running the tests")
+    seen.push(lineOf())
+    await fixer.stand("waiting on the person's answer")
+    seen.push(lineOf())
+    expect(seen).toEqual(["reading the diff", "running the tests", "waiting on the person's answer"])
+  })
+
   test("an empty line is refused and sends nothing", async () => {
     const g = planted("t0ken")
     const answered = await report(g.wear("fixer"), "  ")
