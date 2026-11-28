@@ -1,7 +1,11 @@
 import { decodeWith, pluginAsking, pluginPressing, sheetWords, wantedOf, type Answer, type Json, type PluginSheet, type View } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
+import type { MadeBy } from "../../../../packages/tend/src/ports"
+import { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Plugins } from "./index"
+
+const PLUGINS = ToolkitId.spelled("plugins")
 
 export const ONLY_YOUR_PRESS = "only the person installs, updates or removes a plugin, with their own press: put it up on your board with plugins.propose, and the person presses it"
 
@@ -28,6 +32,8 @@ const parsed = (text: string): Json | undefined => {
   }
 }
 
+const drawnByPlugins = (madeBy: MadeBy): boolean => madeBy.kind === "pressed" && madeBy.pressed.drawnBy.kind === "toolkit" && madeBy.pressed.drawnBy.toolkit === PLUGINS
+
 export const sheetCard = (sheet: PluginSheet): View => {
   const words = sheetWords(sheet)
   return {
@@ -42,7 +48,7 @@ export const sheetCard = (sheet: PluginSheet): View => {
 
 export const pluginsToolkit = (plugins: Plugins): Toolkit =>
   defineToolkit({
-    id: "plugins",
+    id: PLUGINS,
     name: "Plugins",
     settings: [],
     secrets: [],
@@ -70,6 +76,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
         onlyReads: false,
         call: async (tend, input) => {
           if (tend.caller.kind !== "person") return refused("denied", ONLY_YOUR_PRESS)
+          if (!drawnByPlugins(tend.madeBy)) return refused("denied", ONLY_ITS_OWN_PRESS)
           const read = decodeWith(pluginPressing, parsed(input.pressing))
           return read.kind === "refused" ? refused("invalid", PRESSING_UNREAD) : plugins.press(read.value, tend.signal)
         },
