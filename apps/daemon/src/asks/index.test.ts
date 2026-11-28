@@ -298,6 +298,15 @@ describe("revising an ask", () => {
     expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([["1. Ship the refunds page nightly or weekly? → Weekly", "You changed this question before it was answered:", `- ${NOW.slice(11, 16)} UTC: Hourly was measured too slow`]])
   })
 
+  test("an ask code raised in a Tendy's name, as Safety's refusal is, cannot be revised by that Tendy, and its key does not stop the Tendy asking", async () => {
+    const b = await bench(recording().send)
+    const trouble = askOf(FERN, BLOCKS)
+    const id = idOf(await b.asks.raiseAs(FERN.id, trouble))
+    const revisedTrouble = await b.asks.revise(handOf(FERN), revisionOf(trouble, "Allow this other call instead", ["Nightly", "Hourly"]))
+    expect([kindOf(revisedTrouble), kindOf(await b.asks.raise(handOf(FERN), trouble))]).toEqual(["invalid", "queued"])
+    expect(b.asks.open().find((one) => one.id === id)?.version).toBe(1)
+  })
+
   test("an ask kept before asks had keys reads with no key and no holds-up line, as its first version", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
