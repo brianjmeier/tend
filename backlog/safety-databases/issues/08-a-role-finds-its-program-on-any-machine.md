@@ -1,5 +1,5 @@
 ID: SAFE-08
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-27
 Project: upkeep
@@ -19,3 +19,5 @@ Spec: [Safety on any machine: a map](../safety-on-any-machine-map.md)
 ## Comments
 
 2026-11-28: built and reviewed on `brian/frame-joined`, whole suite green on the join; waits for the look on the installed 0.1.10 (Mac and dev-brian).
+
+2026-11-28: proved on the installed 0.1.10+8a358415cfff, Mac and dev-brian. With the card `claude-code-dev-brian` in the map and no arrow to it, a Gardener's call on dev-brian was checked by a reviewer started on dev-brian (it shows as Heath under the Gardener) and ran with no press from the person. Settings › Home and gardens › Safety reads "On Home's machine the reviewer runs on claude-code." and "On dev-brian the reviewer runs on claude-code-dev-brian." Not seen live: a machine with no card.

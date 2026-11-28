@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `toolkits/board/index.ts`.
 
 ## Comments
+
+2026-11-28, on 0.1.10 with Safety working: five more turns before a page landed. The faults, one per try: the area overlaps regions already there; a `drawn` region cannot take a page; the Gardener holds no `board.draw`; "…'s board leaves no region to … to fill, so "sketch" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills" when the region had been proposed and Kept but the layout not yet locked (the words do not say to lock the layout). A kept proposal also takes a second press, Lock layout, before it counts. See FRAME-21.

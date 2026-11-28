@@ -17,3 +17,5 @@ Spec: [The app drawn from the kit](../spec.md)
 **Ref**: `apps/app/src/spawn/spawn.tsx`, `packages/kit` route picker.
 
 ## Comments
+
+2026-11-28: the same cut in the conversation's composer on 0.1.10, where the program reads "claude-code-dev-brian…" in the column beside the board.

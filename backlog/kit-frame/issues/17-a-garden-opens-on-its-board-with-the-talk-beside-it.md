@@ -1,5 +1,5 @@
 ID: FRAME-17
-Status: in-review
+Status: done
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -19,3 +19,5 @@ Spec: [The app drawn from the kit](../spec.md)
 ## Comments
 
 2026-11-28: built and reviewed on `brian/frame-joined`, whole suite green on the join; waits for the look on the installed 0.1.10 (Mac and dev-brian).
+
+2026-11-28: seen on the installed 0.1.10: the Gardener's garden on dev-brian opened on board and conversation with Details at the head, with nothing for the person to do; the phone at its width shows the board alone with the foot's talk field. Follow-ups: FRAME-20, FRAME-21, FRAME-22.
