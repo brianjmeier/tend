@@ -1,5 +1,6 @@
 import type { Call, Called } from "../../../../packages/client/src/index"
-import type { Json } from "../../../../packages/protocol/src/index"
+import type { Heard, Json, StoredChange } from "../../../../packages/protocol/src/index"
+import type { Timers } from "../../../../packages/world/src/index"
 import { noticeOf, outcomeOf } from "../outcome"
 
 export type StoredRead = { readonly kind: "read"; readonly value: Json | null } | { readonly kind: "refused"; readonly why: string }
@@ -10,38 +11,78 @@ export type Stored = {
   readonly follow: (key: string, heard: (read: StoredRead) => void) => () => void
 }
 
-const readOf = (called: Called<"stored.read" | "stored.next">): StoredRead => {
+export const STORED_PACE_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000]
+
+type Listener = { readonly heard: (read: StoredRead) => void }
+
+type Followed = { readonly listeners: Set<Listener>; heard: Heard }
+
+const readOf = (called: Called<"stored.read">): StoredRead => {
   const outcome = outcomeOf(called)
   return outcome.kind === "answer" ? { kind: "read", value: outcome.answer.value } : { kind: "refused", why: outcome.why }
 }
 
-const same = (one: Json | null, other: Json | null): boolean => JSON.stringify(one) === JSON.stringify(other)
+export const storedOver = (call: Call, timers: Timers, follower: string): Stored => {
+  const followed = new Map<string, Followed>()
+  let asked = 0
+  let cuts = 0
+  let retry: unknown = null
 
-export const storedOver = (call: Call): Stored => {
-  const read = async (key: string): Promise<StoredRead> => readOf(await call("stored.read", { key }))
+  const changed = (change: StoredChange): void => {
+    if (change.kind !== "changed") return
+    const one = followed.get(change.key)
+    if (one === undefined) return
+    one.heard = { kind: "heard", value: change.value }
+    one.listeners.forEach((listener) => listener.heard({ kind: "read", value: change.value }))
+  }
 
-  const followed = async (key: string, heard: (read: StoredRead) => void, following: () => boolean): Promise<void> => {
-    const first = await read(key)
-    if (!following()) return
-    heard(first)
-    if (first.kind === "refused") return
-    let held = first.value
-    while (following()) {
-      const next = readOf(await call("stored.next", { key, held }))
-      if (following() && (next.kind === "refused" || !same(next.value, held))) heard(next)
-      if (next.kind === "refused") return
-      held = next.value
-    }
+  const ended = (why: string): void => {
+    const all = [...followed.values()]
+    followed.clear()
+    all.forEach((one) => one.listeners.forEach((listener) => listener.heard({ kind: "refused", why })))
+  }
+
+  const ask = (): void => {
+    timers.clearTimeout(retry)
+    asked += 1
+    const mine = asked
+    const held = [...followed].map(([key, one]) => ({ key, heard: one.heard }))
+    void call("stored.next", { follower, held }).then((called) => {
+      if (mine !== asked) return
+      const outcome = outcomeOf(called)
+      if (outcome.kind === "answer") {
+        cuts = 0
+        changed(outcome.answer)
+        if (outcome.answer.kind !== "replaced" && followed.size > 0) ask()
+        return
+      }
+      if (outcome.kind === "refused" && outcome.cause === "unreachable") {
+        if (followed.size > 0) retry = timers.setTimeout(ask, STORED_PACE_MS[Math.min(cuts, STORED_PACE_MS.length - 1)]!)
+        cuts += 1
+        return
+      }
+      ended(outcome.why)
+    })
   }
 
   return {
-    read,
+    read: async (key) => readOf(await call("stored.read", { key })),
     write: async (key, value) => noticeOf(await call("stored.write", { key, value })),
     follow: (key, heard) => {
-      let following = true
-      void followed(key, heard, () => following)
+      const listener: Listener = { heard }
+      const kept = followed.get(key)
+      if (kept === undefined) {
+        followed.set(key, { listeners: new Set([listener]), heard: { kind: "nothing" } })
+        ask()
+      } else {
+        kept.listeners.add(listener)
+        if (kept.heard.kind === "heard") heard({ kind: "read", value: kept.heard.value })
+      }
       return () => {
-        following = false
+        const one = followed.get(key)
+        if (one === undefined || !one.listeners.delete(listener) || one.listeners.size > 0) return
+        followed.delete(key)
+        ask()
       }
     },
   }

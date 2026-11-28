@@ -823,7 +823,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
       reading("stored.read", "app", async (input) => stored.read(input.key)),
       procedure("stored.write", "app", (input) => stored.write(input.key, input.value)),
-      reading("stored.next", "app", (input, _as, signal) => stored.next(input.key, input.held, signal)),
+      reading("stored.next", "app", (input, _as, signal) => stored.next(input.follower, input.held, signal)),
       procedure("code.yours", "app", yoursHere),
       procedure("plugins.look", "app", (input, _as, signal) => plugins.look(input, signal)),
       procedure("plugins.press", "app", (input, _as, signal) => plugins.press(input, signal)),

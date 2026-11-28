@@ -1,4 +1,4 @@
-import { STORED_FACT_BYTES, STORED_FACTS, STORED_NAME_BYTES, STORED_WAIT_MS, type Answer, type Json, type StoredFact } from "../../../../packages/protocol/src/index"
+import { STORED_FACT_BYTES, STORED_FACTS, STORED_FOLLOWER_BYTES, STORED_FOLLOWS, STORED_NAME_BYTES, STORED_WAIT_MS, type Answer, type Json, type StoredChange, type StoredFact, type StoredHeld } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { thrownWords, type Timers } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
@@ -8,7 +8,7 @@ import type { Doc, PartKey, Writer } from "../state/index"
 export type Stored = {
   read(key: string): Read<StoredFact>
   write(key: string, value: Json | null): Promise<Answer>
-  next(key: string, held: Json | null, signal: AbortSignal): Promise<Read<StoredFact>>
+  next(follower: string, held: readonly StoredHeld[], signal: AbortSignal): Promise<Read<StoredChange>>
 }
 
 const SCOPE = "stored"
@@ -17,10 +17,19 @@ const PREFIX = `${SCOPE}/`
 
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 
-const nameRefusal = (key: string): string | null => {
-  if (key.length === 0) return "A stored fact needs a name, and this one has none."
-  const bytes = bytesOf(key)
-  return bytes > STORED_NAME_BYTES ? `A stored fact's name is at most ${STORED_NAME_BYTES} bytes, and this one is ${bytes} bytes.` : null
+const namedRefusal = (thing: string, most: number, name: string): string | null => {
+  if (name.length === 0) return `${thing} needs a name, and this one has none.`
+  const bytes = bytesOf(name)
+  return bytes > most ? `${thing}'s name is at most ${most} bytes, and this one is ${bytes} bytes.` : null
+}
+
+const nameRefusal = (key: string): string | null => namedRefusal("A stored fact", STORED_NAME_BYTES, key)
+
+const waitRefusal = (follower: string, held: readonly StoredHeld[]): string | null => {
+  const unnamed = namedRefusal("A follower", STORED_FOLLOWER_BYTES, follower)
+  if (unnamed !== null) return unnamed
+  if (held.length > STORED_FOLLOWS) return `One wait follows at most ${STORED_FOLLOWS} facts, and this one follows ${held.length}.`
+  return held.map((one) => nameRefusal(one.key)).find((why) => why !== null) ?? null
 }
 
 const partOf = (key: string): PartKey => partKey([SCOPE, key])
@@ -33,7 +42,18 @@ const same = (one: Json | null, other: Json | null): boolean => JSON.stringify(o
 
 const factOf = (value: Json | null): Read<StoredFact> => ({ kind: "read", answer: { value } })
 
-const unnamed = (why: string): Read<StoredFact> => ({ kind: "refused", error: "invalid", why })
+const unnamed = <T>(why: string): Read<T> => ({ kind: "refused", error: "invalid", why })
+
+const changedIn = (doc: Doc, held: readonly StoredHeld[]): StoredChange | null => {
+  const moved = held.find((one) => one.heard.kind === "nothing" || !same(valueIn(doc, one.key), one.heard.value))
+  return moved === undefined ? null : { kind: "changed", key: moved.key, value: valueIn(doc, moved.key) }
+}
+
+const UNCHANGED: StoredChange = { kind: "unchanged" }
+
+const REPLACED: StoredChange = { kind: "replaced" }
+
+const changeOf = (change: StoredChange): Read<StoredChange> => ({ kind: "read", answer: change })
 
 const FULL = `Tend stores at most ${STORED_FACTS} facts, and all ${STORED_FACTS} are taken: remove one before storing another under a new name.`
 
@@ -54,22 +74,30 @@ export const storedOn = (writer: Writer, timers: Timers): Stored => {
     }
   }
 
-  const next = (key: string, held: Json | null, signal: AbortSignal): Promise<Read<StoredFact>> => {
-    const now = (): Read<StoredFact> => factOf(valueIn(writer.doc(), key))
-    if (!same(valueIn(writer.doc(), key), held) || signal.aborted) return Promise.resolve(now())
+  const open = new Map<string, () => void>()
+
+  const next = (follower: string, held: readonly StoredHeld[], signal: AbortSignal): Promise<Read<StoredChange>> => {
+    open.get(follower)?.()
+    const at = changedIn(writer.doc(), held)
+    if (at !== null || held.length === 0 || signal.aborted) return Promise.resolve(changeOf(at ?? UNCHANGED))
     return new Promise((resolve) => {
       const own = new AbortController()
-      const wake = (): void => {
+      const end = (change: StoredChange): void => {
         if (own.signal.aborted) return
         own.abort()
         timers.clearTimeout(timer)
-        signal.removeEventListener("abort", wake)
-        resolve(now())
+        signal.removeEventListener("abort", quiet)
+        if (open.get(follower) === replace) open.delete(follower)
+        resolve(changeOf(change))
       }
-      const timer = timers.setTimeout(wake, STORED_WAIT_MS)
-      signal.addEventListener("abort", wake, { once: true })
+      const quiet = (): void => end(UNCHANGED)
+      const replace = (): void => end(REPLACED)
+      const timer = timers.setTimeout(quiet, STORED_WAIT_MS)
+      open.set(follower, replace)
+      signal.addEventListener("abort", quiet, { once: true })
       writer.watch((doc) => {
-        if (!same(valueIn(doc, key), held)) wake()
+        const moved = changedIn(doc, held)
+        if (moved !== null) end(moved)
       }, own.signal)
     })
   }
@@ -87,9 +115,9 @@ export const storedOn = (writer: Writer, timers: Timers): Stored => {
       if (bytes > STORED_FACT_BYTES) return refused("invalid", `A stored fact holds at most ${STORED_FACT_BYTES} bytes, and this one is ${bytes} bytes: store less under one name.`)
       return committed(key, (doc) => (valueIn(doc, key) === null && countIn(doc) >= STORED_FACTS ? { kind: "refused", answer: refused("invalid", FULL) } : { kind: "written", answer: done("stored", key), value }))
     },
-    next: (key, held, signal) => {
-      const why = nameRefusal(key)
-      return why === null ? next(key, held, signal) : Promise.resolve(unnamed(why))
+    next: (follower, held, signal) => {
+      const why = waitRefusal(follower, held)
+      return why === null ? next(follower, held, signal) : Promise.resolve(unnamed(why))
     },
   }
 }

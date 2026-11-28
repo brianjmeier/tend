@@ -521,8 +521,15 @@
     }
   },
   "stored.next": {
-    "key": "seen cards",
-    "held": null
+    "follower": "a window",
+    "held": [
+      {
+        "key": "seen cards",
+        "heard": {
+          "kind": "nothing"
+        }
+      }
+    ]
   },
   "folders.list": {
     "on": {

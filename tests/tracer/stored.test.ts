@@ -7,6 +7,7 @@ import { storedOver } from "../../apps/app/src/stored/stored"
 import { realClient } from "../../packages/client/src/real"
 import { lines } from "../../packages/programs/src/lines"
 import { installUnder } from "../../packages/world/src/install"
+import { realWorld } from "../../packages/world/src/real"
 import { CODE, DAEMON_ENV, MAIN, ORIGIN } from "./daemon"
 
 type Line = { readonly origin: string; cut(): Promise<void>; mend(): void; stop(): Promise<void> }
@@ -59,7 +60,12 @@ const lineTo = ({ socket, credential }: Running): Line => {
   return line
 }
 
-const windowOn = (line: Line) => storedOver(realClient(line.origin).call)
+let windows = 0
+
+const windowOn = (line: Line) => {
+  windows += 1
+  return storedOver(realClient(line.origin).call, realWorld().clock, `window ${windows}`)
+}
 
 beforeAll(async () => {
   root = await mkdtemp(`${tmpdir()}/tend-stored-`)

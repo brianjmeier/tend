@@ -32,7 +32,7 @@ import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead }
 import { terminalLease, terminalOpened, terminalOpening, terminalRead, terminalWriting } from "./terminals"
 import { committing } from "./update"
 import { deviceOn, pairing, phoneDevice, phoneOn, phoneShown } from "./phone"
-import { storedFact, storedNext, storedOf, storedWrite } from "./stored"
+import { storedChange, storedFact, storedNext, storedOf, storedWrite } from "./stored"
 
 export type NoInput = {}
 
@@ -336,7 +336,7 @@ export const PROCEDURES = {
   "phone.unpair": procedure(noInput, answer, daemon, unkept),
   "stored.read": procedure(storedOf, storedFact, daemon, unkept),
   "stored.write": procedure(storedWrite, answer, daemon, unkept),
-  "stored.next": procedure(storedNext, storedFact, daemon, unkept),
+  "stored.next": procedure(storedNext, storedChange, daemon, unkept),
   "folders.list": procedure(foldersAsked, folderListing, foldersAddress, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),

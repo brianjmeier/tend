@@ -1244,6 +1244,8 @@
     }
   },
   "stored.next": {
+    "kind": "changed",
+    "key": "seen cards",
     "value": null
   },
   "folders.list": {

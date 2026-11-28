@@ -17,7 +17,7 @@ import type { Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import type { FilePorts } from "./composer/attachments"
 import type { Stashes } from "./composer/stash"
-import { storedOver } from "./stored/stored"
+import { storedOver, type Stored } from "./stored/stored"
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
 import { GardenApp } from "./garden-app"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
@@ -99,6 +99,16 @@ const keptAt = (key: string): Place => ({
 
 const stashes: Stashes = keptAt
 
+const storedFor = new WeakMap<Client, Stored>()
+
+const storedOf = (client: Client): Stored => {
+  const kept = storedFor.get(client)
+  if (kept !== undefined) return kept
+  const made = storedOver(client.call, clock, ids.mint())
+  storedFor.set(client, made)
+  return made
+}
+
 const starts = startNotes(storageKeeps(window.localStorage))
 
 const browserOutside: Outside = {
@@ -156,7 +166,7 @@ const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.l
 const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach) => (
   <GardenApp
     stashes={stashes}
-    stored={storedOver(bindings.client.call)}
+    stored={storedOf(bindings.client)}
     starts={starts}
     client={bindings.client}
     clock={clock}
