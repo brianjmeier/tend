@@ -63,7 +63,7 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
 
 const pointsAt = (view: View, tendy: TendyId, page: PageId): boolean => view.kind === "page" && view.tendy === tendy && view.page === page
 
-const shows = (one: Fill, fill: Fill): boolean => JSON.stringify([one.view, one.made]) === JSON.stringify([fill.view, fill.made])
+const shows = (one: Fill, fill: Fill): boolean => one.at !== null && JSON.stringify([one.view, one.made]) === JSON.stringify([fill.view, fill.made])
 
 const filled = (part: Part, fill: Fill, fresh: boolean): readonly Fill[] =>
   part.draws.some((one) => one.region === fill.region) ? part.draws.map((one) => (one.region === fill.region && (fresh || !shows(one, fill)) ? fill : one)) : [...part.draws, fill]
