@@ -41,3 +41,9 @@ test("at Home nothing is around, so a Path is not drawn at all, for the eye or a
   const { view } = drawnLive('root = Stack("stack", [Path("Where you are")])', fixture())
   expect([view.queryByRole("navigation", { name: "Where you are", hidden: true }), view.container.textContent]).toEqual([null, ""])
 })
+
+test("a Path draws a chevron only between two names, never after the last", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Path("Where you are")])', fixture(), at("t-quiet-heron"))
+  const path = view.getByRole("navigation", { name: "Where you are" })
+  expect(Array.from(path.children).map((child) => child.querySelector("button")?.textContent ?? "›")).toEqual(["Home", "›", "Moss"])
+})
