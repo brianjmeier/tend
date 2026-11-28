@@ -127,3 +127,14 @@
 - How it works today: a daemon on main refuses a listing line with a field it does not know, so a Mac on the new build beside a devbox on the old one shows stale Tendies until both match (about 2 minutes where the Mac places the build, longer on a machine that only logs the difference). The four fields added before (troubles, components, holds, readings) went in the same way.
 - Options: (a) ship the field across and accept the stale stretch at each update; (b) keep it off the link, so a toolkit sees program and model only for Tendies on its own machine; (c) first land "listing lines drop fields they do not know" on main, then add the field one install later, which makes every later field readable by an older machine and gives up exact checking of those lines.
 - Taken: (b), with (c) written as a ticket. Same lean as Q12.
+
+## Q26. A drawing's time crosses between machines (BNC-08)
+- What it is about: new this night. A drawing now says who drew it and how long ago. The time rides in the listing two machines exchange, so a Tendy on the devbox shows its drawing's age on the Mac.
+- How it works today: same shape as Q25. A devbox still on the older build refuses the Mac's listing from the moment the Mac is updated until the Mac replaces the devbox's build, about 2 minutes, and the devbox is being restarted in that stretch anyway. The Mac reads the older devbox's listing without trouble (a drawing without a time reads "time unknown").
+- Options: (a) let the time cross; (b) keep it off the link, so every drawing by a devbox Tendy reads without an age on the Mac; (c) as Q25 (c).
+- Taken: (a) for this one field, against Q25's (b). The difference: nothing reads "what a Tendy runs on" across the link yet, and you read a drawing's age yourself.
+
+## Q27. Home lists what waits on you beneath it (found by the look by eye)
+- How it works today: a garden's "Needs you" lists its own asks and those of the Tendies it started. Home shows an ask from further down only as a line in the waiting colour on that garden's card ("Redwood asks: Go on?"); it has no "Needs you" list of its own for them.
+- Options: (a) leave it: the card says it, and the sidebar marks the garden; (b) Home's "Needs you" lists every ask beneath it, however deep.
+- Taken: (a).
