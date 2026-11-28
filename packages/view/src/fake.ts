@@ -1,5 +1,6 @@
 import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
+import { KIT_VERSION } from "../../kit/src/version"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
 
@@ -153,6 +154,33 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   readings: [],
 })
 
+export const HOME_DESCRIPTION = [
+  'root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])',
+  "head = Head([strips])",
+  "strips = Strips()",
+  'asks = Asks("own")',
+  'waiting = Proposals("asks")',
+  'gardens = Plots("Growing here", "cards")',
+  'databases = Listed("databases")',
+  'safety = Listed("safety")',
+  "regions = Regions()",
+].join("\n")
+
+export const GARDEN_DESCRIPTION = [
+  'root = Stack("stack", [head, state, talk])',
+  "head = Head([strips, details])",
+  "strips = Strips()",
+  'details = More("Details", "list", [held, databases])',
+  'state = Details("State")',
+  'asks = Asks("inside")',
+  'waiting = Proposals("asks")',
+  'talk = Conversation("Talk", [asks, waiting, page, regions])',
+  'page = Page("canvas")',
+  'held = Holds("Held here")',
+  'databases = Listed("databases")',
+  "regions = Regions()",
+].join("\n")
+
 const tendies = (): readonly Tendy[] =>
   [
     { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), board: homeBoard(), readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read" as const, value: LEASES_VALUE } }] },
@@ -280,7 +308,7 @@ export const fixture = (): Data => ({
   automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
   repositories: tendies().map((tendy) => ({ garden: tendy.id, repository: "/Users/you/code/shelf", from: { kind: "chosen", at: JUNIPER }, above: tendy.id === JUNIPER ? { kind: "default" } : { kind: "chosen", at: JUNIPER } })),
   deletions: [],
-  descriptions: [],
+  descriptions: tendies().map((tendy) => ({ tendy: tendy.id, text: tendy.id === JUNIPER ? HOME_DESCRIPTION : GARDEN_DESCRIPTION, kit: KIT_VERSION })),
 })
 
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"
