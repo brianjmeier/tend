@@ -292,7 +292,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     admit: admission(roster.roster, () => held),
     turns: talks.events,
     safety: () => "reviewing",
-    refusing: (refused) => refusals.refused(refused),
+    refusing: (refused) => {
+      refusals.refused(refused)
+      looking.readShown()
+    },
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),
     report,

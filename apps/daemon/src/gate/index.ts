@@ -1,4 +1,4 @@
-import type { Answer, At, CheckId, Hand, Refusal, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
+import { CheckId as CheckIdCodec, list, struct, text, TendyId as TendyIdCodec, type Answer, type At, type CheckId, type Hand, type Refusal, type TendyId, type ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
@@ -12,6 +12,7 @@ export const STOP_AFTER = 5
 
 const SAY_WHY = "say in your answer what was refused and why you needed it"
 export const JOURNAL_SIZE = 500
+export const REFUSALS_KEPT = 300
 
 const REPEATED = "This exact call was already refused since the person last spoke."
 const EARLIER = "The call was made before the person last spoke, so it does not count toward the refusals since."
@@ -36,13 +37,25 @@ export type Decided =
 
 export type Check = { readonly check: CheckId; readonly call: GatedCall; readonly decided: Decided; readonly at: At }
 
-export const refusedSeen = (journal: readonly Check[], seen: Roster): readonly RefusedCall[] => {
-  const ids = new Set(seen.entries.map((entry) => entry.id))
-  return journal.flatMap((one) => {
+export type KeptRefusal = RefusedCall & { readonly check: CheckId }
+
+export const keptRefusals = list<KeptRefusal>(struct<KeptRefusal>({ check: CheckIdCodec, tendy: TendyIdCodec, call: text, reason: text, at: text }))
+
+export type KeptBefore = { readonly before: readonly KeptRefusal[]; keep(refusals: readonly KeptRefusal[]): void }
+
+const refusalsIn = (journal: readonly Check[], before: readonly KeptRefusal[]): readonly KeptRefusal[] => {
+  const ids = new Set(journal.map((one) => one.check))
+  const now = journal.flatMap((one): readonly KeptRefusal[] => {
     const who = one.call.caller.who
-    if (one.decided.kind !== "refused" || who.kind !== "tendy" || !ids.has(who.tendy)) return []
-    return [{ tendy: who.tendy, call: gatedWords(one.call.gated), reason: one.decided.reason, at: one.at }]
+    if (one.decided.kind !== "refused" || who.kind !== "tendy") return []
+    return [{ check: one.check, tendy: who.tendy, call: gatedWords(one.call.gated), reason: one.decided.reason, at: one.at }]
   })
+  return [...now, ...before.filter((one) => !ids.has(one.check))].slice(0, REFUSALS_KEPT)
+}
+
+export const refusedSeen = (refusals: readonly KeptRefusal[], seen: Roster): readonly RefusedCall[] => {
+  const ids = new Set(seen.entries.map((entry) => entry.id))
+  return refusals.flatMap((one) => (ids.has(one.tendy) ? [{ tendy: one.tendy, call: one.call, reason: one.reason, at: one.at }] : []))
 }
 
 export type Refusing = { readonly check: CheckId; readonly tendy: TendyId; readonly call: GatedCall; readonly key: string; readonly reason: string }
@@ -53,6 +66,7 @@ export type Gate = {
   allowOnce(check: CheckId, by: Hand): Answer
   dismiss(check: CheckId, by: Hand): Answer
   journal(): readonly Check[]
+  refusals(): readonly KeptRefusal[]
   pressed(tendy: TendyId): void
 }
 
@@ -112,6 +126,15 @@ const memJournal = (): Journal => {
   }
 }
 
+const keeping = (journal: Journal, kept: KeptBefore): Journal => ({
+  ...journal,
+  put: (check) => {
+    const was = journal.get(check.check)
+    journal.put(check)
+    if (check.decided.kind === "refused" || was?.decided.kind === "refused") kept.keep(refusalsIn(journal.all(), kept.before))
+  },
+})
+
 const canonical = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonical)
   if (value === null || typeof value !== "object") return value
@@ -140,10 +163,10 @@ const judgmentOf = (check: CheckId, decided: Decided): Judgment => {
   return { kind: "allowed", allowed: [] }
 }
 
-export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal, refusing: (refused: Refusing) => void): Gate => {
+export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal, refusing: (refused: Refusing) => void, kept: KeptBefore): Gate => {
   const { clock } = world
   const held = new Map<TendyId, Held>()
-  const journal = memJournal()
+  const journal = keeping(memJournal(), kept)
   const allowedOnce = new Set<CheckId>()
   let heardFailure: string | null = null
 
@@ -431,6 +454,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       return done("dismissed", check)
     },
     journal: () => journal.all(),
+    refusals: () => refusalsIn(journal.all(), kept.before),
     pressed: (tendy) => spoke(tendy),
   }
 }

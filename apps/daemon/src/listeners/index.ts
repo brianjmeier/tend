@@ -47,6 +47,7 @@ export type Listeners = {
   reload(): void
   changed(): void
   boardsChanged(): void
+  readShown(): void
   stop(): void
 }
 
@@ -525,6 +526,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
     reload,
     changed: follow,
     boardsChanged: showing,
+    readShown: () => {
+      const now = clock.now()
+      const shown = [...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading")
+      shown.forEach((unit) => {
+        void readFor(unit, now).catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
+      })
+    },
     stop: () => {
       stopped = true
       life.abort()
