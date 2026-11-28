@@ -22,7 +22,7 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 | [BNC-07 — A Tendy says where it stands in one line that replaces the last](board-not-chat/issues/07-a-tendy-says-where-it-stands.md) | task | in-review |
 | [BNC-08 — A drawing says who drew it and how long ago, and tells its agent it is shown](board-not-chat/issues/08-a-drawing-says-it-is-shown-and-how-old.md) | task | in-review |
 | [BNC-09 — The Builder, the Fixer and the Gardener ask once and keep their standing](board-not-chat/issues/09-the-roles-that-report-ask-once-and-keep-their-standing.md) | task | ready-for-human |
-| [BNC-10 — "Say…" on a Tendy's line sends your typed line without opening its transcript](board-not-chat/issues/10-say-on-a-tendys-line-sends-your-typed-line.md) | task | ready-for-human |
+| [BNC-10 — "Say…" on a Tendy's line sends your typed line without opening its transcript](board-not-chat/issues/10-say-on-a-tendys-line-sends-your-typed-line.md) | task | in-review |
 | [BNC-11 — The finish line: 45 minutes away, every question answered from the board](board-not-chat/issues/11-the-finish-line.md) | task | ready-for-human |
 
 ## Parked until the first install is tested — 27 November 2026
