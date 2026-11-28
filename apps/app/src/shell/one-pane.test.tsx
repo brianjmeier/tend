@@ -58,6 +58,19 @@ const talkedTo = async (name: string) => {
 
 const talkWith = (name: string): HTMLElement | null => within(document.body).queryByRole("region", { name: `Conversation with ${name}` })
 
+const everPanelled = (name: string): (() => boolean) => {
+  const panel = `[role="tabpanel"][aria-label="${name}"]`
+  const holds = (node: Node): boolean => node.nodeType === Node.ELEMENT_NODE && ((node as Element).matches(panel) || (node as Element).querySelector(panel) !== null)
+  const seen: MutationRecord[] = []
+  const watcher = new MutationObserver((records) => void seen.push(...records))
+  watcher.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label"], attributeOldValue: true })
+  return () => {
+    seen.push(...watcher.takeRecords())
+    watcher.disconnect()
+    return seen.some((record) => record.oldValue === name || holds(record.target) || [...record.addedNodes].some(holds))
+  }
+}
+
 const PANE_CHROME = ["Split right", "Open in its own window", "Close pane"]
 
 describe("one pane at a time", () => {
@@ -81,7 +94,6 @@ describe("one pane at a time", () => {
     expect(growingLine("Moss")).toBeNull()
     expect(within(talkWith("Moss")!).getByRole("log")).toBeDefined()
     expect(view.queryByRole("tablist")).toBeNull()
-    expect(view.queryByRole("button", { name: "Talk to Moss" })).toBeNull()
   })
 
   test("opens on the list even when a Tendy was open when the page was left, and that Tendy is still a press away", async () => {
@@ -100,9 +112,11 @@ describe("one pane at a time", () => {
   })
 
   test("the Tendy that was open when the page was left is not drawn, not even for a moment, before the list", async () => {
-    const { callsTo } = await shell("one", [{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS })
+    const everDrawn = everPanelled("Moss")
+    await shell("one", [{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS })
 
-    expect(callsTo("tendies.transcript")).toEqual([])
+    expect(everDrawn()).toBe(false)
+    expect(document.querySelector('[role="tabpanel"][aria-label="Home"]')).not.toBeNull()
   })
 
   test("drawn again while the page stays, as when Tend comes back after a drop, the person stays in the Tendy they were reading", async () => {

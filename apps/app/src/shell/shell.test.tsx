@@ -144,7 +144,7 @@ describe("the garden shell", () => {
     expect(tabNames()).toEqual(["Home", "Settings"])
     expect(selected()).toBe("Settings")
     expect(boardShown("Settings").querySelector("[data-settings]")).not.toBeNull()
-    expect(document.querySelector("[data-region]")).toBeNull()
+    expect(document.querySelector("[data-described]")).toBeNull()
 
     fireEvent.click(view.getByRole("button", { name: "Close Settings" }))
     await act(async () => frame())
@@ -159,7 +159,7 @@ describe("the garden shell", () => {
     expect(tabNames()).toEqual(["Home", "Moss", "Terminal · Moss"])
     expect(selected()).toBe("Terminal · Moss")
     expect(boardShown("Terminal · Moss").querySelector(`[data-terminal-seat="${MOSS}"]`)).not.toBeNull()
-    expect(document.querySelector("[data-region]")).toBeNull()
+    expect(document.querySelector("[data-described]")).toBeNull()
     expect(document.querySelector('[role="tab"][aria-selected="true"] svg')?.classList.contains("lucide-terminal")).toBe(true)
 
     fireEvent.click(view.getByRole("button", { name: "Close Terminal · Moss" }))
