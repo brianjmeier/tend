@@ -87,6 +87,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   sendsOnPick: sendsOnPick(ask),
   dismiss: ask.askedBy === "program" ? { kind: "dismiss", ask: ask.id } : null,
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
+  argument: null,
   waitsFor: waitsFor(data, ask),
   wentAheadOn: ask.wait.kind === "assumption" ? ask.wait.assumption : null,
 })

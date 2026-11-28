@@ -106,6 +106,7 @@ describe("the board filled for Home", () => {
           sendsOnPick: true,
           dismiss: null,
           open: { kind: "open", subject: opened(TIDAL_WREN) },
+          argument: null,
           waitsFor: null,
           wentAheadOn: null,
         },

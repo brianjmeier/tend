@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
+import { AskId, RegionId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
 import { askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
@@ -72,6 +72,7 @@ describe("a program's question, seen as an ask", () => {
       sendsOnPick: false,
       dismiss: { kind: "dismiss", ask: AskId.spelled("ask-group") },
       open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+      argument: null,
       waitsFor: null,
       wentAheadOn: null,
     })
@@ -140,5 +141,14 @@ describe("an ask's one line, what is being asked", () => {
   test("is what a waiting ask's view names it by in one line", () => {
     const [view] = viewsOf(holding([GROUP]), WREN)
     expect([view?.title, view?.line]).toEqual(["Claude Code asks", "Which checks? And one more question."])
+  })
+})
+
+describe("where an ask's argument is", () => {
+  test("an ask whose argument is a page of its asker's board offers to open the asker there; one with none offers nothing", () => {
+    const own = { ...WORDS, askedBy: "tendy", key: "branch", holdsUp: "the release" } as const
+    const [paged] = viewsOf(holding([{ ...own, argument: { kind: "page", region: RegionId.spelled("canvas") } }]), WREN)
+    const [none] = viewsOf(holding([own]), WREN)
+    expect([paged?.argument, none?.argument]).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }, null])
   })
 })
