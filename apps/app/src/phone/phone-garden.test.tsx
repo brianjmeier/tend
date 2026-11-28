@@ -87,7 +87,7 @@ const templated = (data: Data): Data => ({
   descriptions: data.tendies.map((one) => ({ tendy: one.id, kit: KIT_VERSION, text: one.parent === null ? HOME_TEMPLATE : one.id === MOSS ? LEAD_TEMPLATE : GARDEN_TEMPLATE })),
 })
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
-const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`)
+const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-shell-side] [role="treeitem"][data-garden="${id}"]`)
 const settled = () => act(async () => frame())
 
 describe("the garden through the phone's door", () => {
@@ -228,7 +228,7 @@ describe("the garden through the phone's door", () => {
   })
 
   test("a refusal that happens anyway is one plain sentence", async () => {
-    mountedOnPhone(onTheOldLayout(fixture()))
+    mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true })
@@ -241,10 +241,10 @@ describe("the garden through the phone's door", () => {
 describe("a daemon with no Home, through the phone's door", () => {
   test("says Home is started on the Mac and how, never the Mac's set-up, and opens the garden by itself once Home is there", async () => {
     const noHome: Data = { ...fixture(), tendies: [], asks: [], waiting: [], machines: [{ kind: "here", machine: "local" }] }
-    const client = mountedOnPhone(onTheOldLayout(noHome))
+    const client = mountedOnPhone(noHome)
     await waitFor(() => expect(body().getByRole("heading", { name: "Home is not started on the Mac yet" })).toBeDefined())
     expect([body().getByText("Start it there: open Tend on the Mac and press “Start Home here”. This phone opens the garden by itself once Home is there.").tagName, body().queryByText("Where should Home run?")]).toEqual(["P", null])
-    await act(async () => client.show(onTheOldLayout(fixture())))
+    await act(async () => client.show(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     expect([...new Set(outsideOf(client))]).toEqual([])
   })
@@ -279,6 +279,8 @@ const presses = (): readonly string[] => [...document.querySelectorAll("button")
 
 const opened = async (tendy: TendyId, name: string): Promise<HTMLElement> => {
   fireEvent.click(gardenLine(tendy)!)
+  await settled()
+  fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: `Say something to ${name}` }))
   const talk = await waitFor(() => body().getByRole("region", { name: `Conversation with ${name}` }))
   await settled()
   return talk
@@ -304,7 +306,7 @@ const suggested = async (talk: HTMLElement): Promise<readonly string[]> => {
 
 describe("what a phone may not do is neither asked nor drawn", () => {
   test("a board with a canvas page and a drawn press asks for neither the page nor the press's fields, and draws no press", async () => {
-    const client = mountedOnPhone(onTheOldLayout(withPlanPress(fixture())))
+    const client = mountedOnPhone(withPlanPress(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")
     fireEvent.click(body().getByRole("button", { name: /^Out/ }))
@@ -335,7 +337,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("a Builder's foot on the phone offers one press, Tend, in its row with its glyph, and no Actions press", async () => {
-    mountedOnPhone(onTheOldLayout(fixture()))
+    mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")
     await settled()
@@ -344,17 +346,17 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
-    const client = mountedOnPhone(onTheOldLayout(fixture()))
+    const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")
-    await act(async () => client.show(onTheOldLayout({ ...fixture(), tendies: fixture().tendies.filter((one) => one.id !== MOSS) })))
+    await act(async () => client.show({ ...fixture(), tendies: fixture().tendies.filter((one) => one.id !== MOSS), descriptions: fixture().descriptions.filter((one) => one.tendy !== MOSS) }))
     await settled()
     await settled()
     expect([[...new Set(outsideOf(client))], presses().filter((name) => ["Restore", "Open the Archive"].includes(name)), body().queryByText("Moss has ended.") !== null]).toEqual([[], [], true])
   })
 
   test("/compact, /model and /fork are not suggested, and typed anyway go to the Tendy as words", async () => {
-    const client = mountedOnPhone(onTheOldLayout(fixture()))
+    const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     const talk = await opened(MOSS, "Moss")
     const rows = await suggested(talk)
@@ -367,9 +369,10 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("R on an open Tendy opens no rename and says it is done on the Mac", async () => {
-    const client = mountedOnPhone(onTheOldLayout(fixture()))
+    const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-    await opened(MOSS, "Moss")
+    fireEvent.click(gardenLine(MOSS)!)
+    await settled()
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "r" })
       await frame()
@@ -380,7 +383,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("a kept workspace with an archive, a health and a terminal tab brings none of them back", async () => {
     const kept = workspaceOf([{ kind: "home" }, { kind: "archive" }, { kind: "health" }, { kind: "terminal", tendy: MOSS }], { kind: "archive" })
     const opening: Opening = { start: HOME_OPENING.start, place: { read: () => workspaceText(kept), write: () => {} }, windows: NO_WINDOWS, reload: () => {} }
-    const client = mountedAs({ data: onTheOldLayout(fixture()), opening, screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
+    const client = mountedAs({ data: fixture(), opening, screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
     await settled()
@@ -396,7 +399,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("Escape and the box's stop ask for no stop while a Tendy works", async () => {
-    const client = mountedOnPhone(onTheOldLayout(fixture()))
+    const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     const talk = await opened(MOSS, "Moss")
     const box = within(talk).getByRole("textbox", { name: "Message" })
@@ -409,7 +412,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("the palette searched for a terminal offers none", async () => {
-    mountedOnPhone(onTheOldLayout(fixture()))
+    mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true })
@@ -422,7 +425,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("files dragged over a Tendy stand no drop target", async () => {
-    mountedOnPhone(onTheOldLayout(fixture()))
+    mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     const talk = await opened(MOSS, "Moss")
     fireEvent.dragEnter(talk, { dataTransfer: { types: ["Files"], files: [], dropEffect: "none" } })
@@ -440,7 +443,7 @@ describe("the garden's opening", () => {
           writes.push(text)
         },
       }, windows: NO_WINDOWS, reload: () => {} })
-    const client = fakeClient({ live: [], reachable: true, stream: [onTheOldLayout(fixture())], script: PHONE_SCRIPT })
+    const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: PHONE_SCRIPT })
     const page = (opening: Opening) => (
       <GardenApp
         stashes={() => NOWHERE}

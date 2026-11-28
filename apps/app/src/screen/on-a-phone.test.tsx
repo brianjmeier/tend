@@ -38,7 +38,7 @@ const SCRIPT: Script = {
 }
 
 const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
-  const client = fakeClient({ live: [], reachable: true, stream: [onTheOldLayout(data)], script: SCRIPT })
+  const client = fakeClient({ live: [], reachable: true, stream: [data], script: SCRIPT })
   const clock = manualClock(FIXTURE_NOW)
   const view = render(
     <GardenApp
@@ -71,11 +71,15 @@ const leftIn = (tab: Subject): Opening => ({ ...HOME_OPENING, place: { read: () 
 
 const body = () => within(document.body)
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
-const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`)
+const growingLine = (id: TendyId): HTMLElement | null => {
+  const growing = body().queryByRole("region", { name: "Growing here" })
+  return growing === null ? null : within(growing).queryByRole("button", { name: new RegExp(`^${fixture().tendies.find((one) => one.id === id)!.name}`) })
+}
+const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) ?? growingLine(id)
 
 describe("the page on a phone", () => {
   test("opens on the list of Tendies, Home first, with what needs you, and none of the panes' chrome", async () => {
-    mountedAt("phone", "one")
+    mountedAt("phone", "one", HOME_OPENING, onTheOldLayout(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
     expect(body().getByRole("button", { name: "Talk to Juniper" })).toBeDefined()
@@ -90,6 +94,8 @@ describe("the page on a phone", () => {
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
     fireEvent.click(gardenLine(MOSS)!)
+    await act(async () => frame())
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Say something to Moss" }))
     const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
     expect(within(talk).getByRole("log")).toBeDefined()
     expect(within(talk).getByRole("textbox", { name: "Message" })).toBeDefined()
@@ -110,7 +116,7 @@ describe("the page on a phone", () => {
   test("a phone that reads as a tablet until the page has loaded still starts on the list, the Tendy left open marked and never drawn", async () => {
     const held = controlledWindow(PHONE_BEFORE_LOAD)
     const screens = screensOf(held.window, document.documentElement)
-    const { client } = mountedOn(screens, leftIn({ kind: "tendy", tendy: MOSS }), fixture())
+    const { client } = mountedOn(screens, leftIn({ kind: "tendy", tendy: MOSS }), onTheOldLayout(fixture()))
     await act(async () => frame())
     held.measured = PHONE
     await act(async () => held.changed())
@@ -126,6 +132,8 @@ describe("the page on a phone", () => {
     const { client, clock } = mountedAt("phone", "one")
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     fireEvent.click(gardenLine(MOSS)!)
+    await act(async () => frame())
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Say something to Moss" }))
     await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
 
     client.reaches(false)
@@ -140,7 +148,7 @@ describe("the page on a phone", () => {
 
   test("an ask is answered where the list shows it", async () => {
     const ask = fixture().asks[0]!
-    const { client } = mountedAt("phone", "one")
+    const { client } = mountedAt("phone", "one", HOME_OPENING, onTheOldLayout(fixture()))
     const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
@@ -164,7 +172,7 @@ const longChoice = (data: Data): Data => ({
 describe("an ask on a phone", () => {
   const shownAsk = async () => {
     const ask = fixture().asks[0]!
-    mountedAt("phone", "one", HOME_OPENING, longChoice(fixture()))
+    mountedAt("phone", "one", HOME_OPENING, onTheOldLayout(longChoice(fixture())))
     return await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
   }
 
@@ -194,7 +202,7 @@ describe("an ask on a phone", () => {
 
 describe("the page on a tablet on its side", () => {
   test("the list stands beside the Tendy that is open", async () => {
-    mountedAt("tablet", "beside")
+    mountedAt("tablet", "beside", HOME_OPENING, onTheOldLayout(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
 
     fireEvent.click(gardenLine(MOSS)!)
