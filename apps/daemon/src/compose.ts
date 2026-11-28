@@ -275,7 +275,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const roles = yours.flatMap((line) => line.holds.roles)
     return [...registry().toolkits().map((toolkit): HeldId => ({ kind: "toolkit", id: toolkit.id, name: toolkit.name, yours: toolkits.includes(toolkit.id) })), ...registry().roles().map((role): HeldId => ({ kind: "role", id: role.id, name: role.name, yours: roles.includes(role.id) }))]
   }
-  const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env)), place: pluginPlace, held: pluginIdsHeld, carriers: () => [] })
+  const pluginCarriers = (toolkits: readonly string[]): readonly string[] =>
+    roster.roster().entries.flatMap((entry) =>
+      keptIn(settings.items(entry.id, ROLES_CARRY))
+        .filter((kept) => kept.at === entry.id && toolkits.includes(kept.toolkit))
+        .map((kept) => `In the garden ${entry.name}, ${registry().roles().find((role) => role.id === kept.role)?.name ?? kept.role} carries ${registry().toolkit(kept.toolkit)?.name ?? kept.toolkit}.`),
+    )
+  const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env)), place: pluginPlace, held: pluginIdsHeld, carriers: (toolkits) => pluginCarriers(toolkits) })
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : linesIn(hashing, folders[0]))

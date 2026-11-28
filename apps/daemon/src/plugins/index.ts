@@ -1,4 +1,4 @@
-import { placeable, pluginManifestOf, pluginsLockOf, PLUGIN_MANIFEST, PLUGINS_LOCK, writtenForWords, type Answer, type Json, type LockLine, type PluginAsking, type PluginLine, type PluginManifest, type PluginPressing, type PluginSheet, type PluginSource, type Wanted } from "../../../../packages/protocol/src/index"
+import { placeable, pluginManifestOf, pluginsLockOf, PLUGIN_MANIFEST, PLUGINS_LOCK, writtenForWords, type Answer, type Json, type LockLine, type PluginAsking, type PluginLine, type PluginManifest, type PlacedChange, type PluginPressing, type PluginSheet, type PluginSource, type Wanted } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { hexOf, nameOf, thrownWords, type Files } from "../../../../packages/world/src/index"
@@ -223,13 +223,97 @@ const installPress = (ports: PluginPorts, source: PluginSource, sha256: string, 
     })
   })
 
-const updateLook = async (_ports: PluginPorts, _name: string, _signal: AbortSignal): Promise<Answer> => refused("invalid", "not yet")
+const lineNamed = (lines: readonly LockLine[], name: string): LockLine => lines.find((line) => line.name === name) ?? refuse(`no plugin named ${name} is in your folder`)
 
-const updatePress = async (_ports: PluginPorts, _name: string, _source: PluginSource, _sha256: string, _signal: AbortSignal): Promise<Answer> => refused("invalid", "not yet")
+const asPlaced = async (ports: PluginPorts, folder: string, line: LockLine): Promise<boolean> => (await placedSha256(ports.hashing, folder, line.files)) === line.sha256
 
-const removeLook = async (_ports: PluginPorts, _name: string): Promise<Answer> => refused("invalid", "not yet")
+const keptByHand = async (ports: PluginPorts, folder: string, line: LockLine): Promise<void> => {
+  if (!(await asPlaced(ports, folder, line)))
+    refuse(`you changed ${line.name} by hand since it was placed, so Tend keeps your edit and does not update it: remove it and install it again to take its source's files, which deletes your edit`)
+}
 
-const removePress = async (_ports: PluginPorts, _name: string, _sha256: string): Promise<Answer> => refused("invalid", "not yet")
+const sameName = (read: Read, line: LockLine): void => {
+  if (read.manifest.name !== line.name) refuse(`${sourceWords(read.source)} holds the plugin ${read.manifest.name} now, not ${line.name}: remove ${line.name} and install ${read.manifest.name} instead`)
+}
+
+const sameBytes = (one: Uint8Array, other: Uint8Array): boolean => one.length === other.length && one.every((byte, at) => byte === other[at])
+
+const changesIn = async (files: Files, folder: string, line: LockLine, read: Read): Promise<readonly PlacedChange[]> => {
+  const placed = await Promise.all(
+    read.placed.map(async (one): Promise<readonly PlacedChange[]> => {
+      if (!line.files.includes(one.file)) return [{ file: one.file, change: "added" }]
+      return sameBytes(await files.read(`${folder}/${one.file}`), one.bytes) ? [] : [{ file: one.file, change: "changed" }]
+    }),
+  )
+  const gone = line.files.filter((file) => !read.placed.some((one) => one.file === file)).map((file): PlacedChange => ({ file, change: "removed" }))
+  return [...placed.flat(), ...gone].sort((one, other) => one.file.localeCompare(other.file))
+}
+
+const lineSource = (line: LockLine): Opening => (line.source.kind === "folder" ? line.source : { kind: "git", address: line.source.address, folder: line.source.folder, revision: null })
+
+const updateLook = (ports: PluginPorts, name: string, signal: AbortSignal): Promise<Answer> =>
+  answered(async () => {
+    const folder = await yoursOf(ports)
+    const line = lineNamed(await lockOf(ports, folder), name)
+    await keptByHand(ports, folder, line)
+    return opened(ports, lineSource(line), signal, async (read) => {
+      sameName(read, line)
+      if (read.sha256 === line.sha256) refuse(`${line.name} is as its source has it: there is nothing to update`)
+      await checked(ports, folder, read, line)
+      const sheet: PluginSheet = { kind: "update", name: line.name, was: line.version, version: read.manifest.version, from: sourceWords(read.source), changes: await changesIn(ports.files, folder, line, read), press: { kind: "update", name: line.name, source: read.source, sha256: read.sha256 } }
+      return done("sheet", sheet as unknown as Json)
+    })
+  })
+
+const emptied = async (files: Files, folder: string, file: string): Promise<void> => {
+  const parent = parentOf(file)
+  if (!parent.includes("/")) return
+  const at = `${folder}/${parent}`
+  if ((await files.kind(at)).kind !== "folder" || (await files.list(at)).length > 0) return
+  await files.remove(at)
+  await emptied(files, folder, parent)
+}
+
+const deleted = async (files: Files, folder: string, gone: readonly string[]): Promise<void> => {
+  for (const file of gone) await files.remove(`${folder}/${file}`)
+  for (const file of gone) await emptied(files, folder, file)
+}
+
+const updatePress = (ports: PluginPorts, name: string, source: PluginSource, sha256: string, signal: AbortSignal): Promise<Answer> =>
+  answered(async () => {
+    const folder = await yoursOf(ports)
+    const lines = await lockOf(ports, folder)
+    const line = lineNamed(lines, name)
+    await keptByHand(ports, folder, line)
+    return opened(ports, sourceOpening(source), signal, async (read) => {
+      if (read.sha256 !== sha256) refuse(`the files at ${sourceWords(read.source)} are not the ones you were shown: look at the plugin again before updating it`)
+      sameName(read, line)
+      await checked(ports, folder, read, line)
+      await placedIn(ports.files, folder, read.placed)
+      await deleted(ports.files, folder, line.files.filter((file) => !read.placed.some((one) => one.file === file)))
+      await lockWritten(ports.files, folder, lines.map((one) => (one.name === line.name ? lineOf(read) : one)))
+      return done("updated", { name: line.name, version: read.manifest.version })
+    })
+  })
+
+const removeLook = (ports: PluginPorts, name: string): Promise<Answer> =>
+  answered(async () => {
+    const folder = await yoursOf(ports)
+    const line = lineNamed(await lockOf(ports, folder), name)
+    const sheet: PluginSheet = { kind: "remove", name: line.name, version: line.version, files: line.files, carried: ports.carriers(line.toolkits), changed: !(await asPlaced(ports, folder, line)), press: { kind: "remove", name: line.name, sha256: line.sha256 } }
+    return done("sheet", sheet as unknown as Json)
+  })
+
+const removePress = (ports: PluginPorts, name: string, sha256: string): Promise<Answer> =>
+  answered(async () => {
+    const folder = await yoursOf(ports)
+    const lines = await lockOf(ports, folder)
+    const line = lineNamed(lines, name)
+    if (line.sha256 !== sha256) refuse(`${line.name} was placed again since you looked at it: look at it again before removing it`)
+    await deleted(ports.files, folder, line.files)
+    await lockWritten(ports.files, folder, lines.filter((one) => one.name !== line.name))
+    return done("removed", { name: line.name, files: [...line.files] })
+  })
 
 export const pluginsOf = (ports: PluginPorts): Plugins => {
   let queue: Promise<unknown> = Promise.resolve()

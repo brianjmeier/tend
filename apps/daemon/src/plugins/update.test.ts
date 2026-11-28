@@ -99,6 +99,7 @@ describe("updating a plugin when you ask", () => {
       true,
       "done",
       [
+        ["/mine", "folder"],
         ["/mine/roles", "folder"],
         ["/mine/toolkits", "folder"],
         ["/mine/toolkits/lamp.ts", "export default lamp"],
@@ -154,6 +155,7 @@ describe("removing a plugin", () => {
       true,
       "done",
       [
+        ["/mine", "folder"],
         ["/mine/plugins.lock", '{\n  "plugins": []\n}\n'],
         ["/mine/roles", "folder"],
         ["/mine/toolkits", "folder"],

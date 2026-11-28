@@ -1,4 +1,4 @@
-import { decodeWith, pluginAsking, pluginPressing, sheetWords, wantedOf, type Answer, type Json, type PluginSheet, type View } from "../../../../packages/protocol/src/index"
+import { askingOf, decodeWith, pluginAsking, pluginPressing, sheetWords, type Answer, type Json, type PluginSheet, type View } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import type { MadeBy } from "../../../../packages/tend/src/ports"
@@ -15,12 +15,12 @@ export const ONLY_ITS_OWN_PRESS = "a plugin is placed only by the press the Plug
 
 const PRESSING_UNREAD = "pressing is the press a look answered, written out as JSON, as plugins.propose puts it on the board"
 
-const WHAT = { type: "string", enum: ["install"], description: "What is to be done: install a plugin." } as const
+const WHAT = { type: "string", enum: ["install", "update", "remove"], description: "What is to be done: install a plugin, update one in the person's folder from its source, or remove one from it." } as const
 
-const PLUGIN = { type: "string", description: "For install, a git address, or the whole path of a folder on this machine, starting with /." } as const
+const PLUGIN = { type: "string", description: "For install, a git address, or the whole path of a folder on this machine, starting with /; for update and remove, the plugin's name as saving.where lists it." } as const
 
-const lookAt = (plugins: Plugins, what: "install", plugin: string, signal: AbortSignal): Promise<Answer> => {
-  const asked = decodeWith(pluginAsking, { kind: what, wanted: wantedOf(plugin) })
+const lookAt = (plugins: Plugins, what: "install" | "update" | "remove", plugin: string, signal: AbortSignal): Promise<Answer> => {
+  const asked = decodeWith(pluginAsking, askingOf(what, plugin))
   return asked.kind === "refused" ? Promise.resolve(refused("invalid", asked.why)) : plugins.look(asked.value, signal)
 }
 
@@ -41,7 +41,7 @@ export const sheetCard = (sheet: PluginSheet): View => {
     items: [
       { kind: "heading", text: words.title, level: 3 },
       { kind: "prose", markdown: [...words.said, words.listed, words.files.map((file) => `- ${file}`).join("\n")].join("\n\n") },
-      { kind: "press", label: words.press, tool: "plugins.press", input: { pressing: JSON.stringify(sheet.press) }, open: [], glyph: "play" },
+      { kind: "press", label: words.press, tool: "plugins.press", input: { pressing: JSON.stringify(sheet.press) }, open: [], glyph: sheet.kind === "remove" ? "trash" : "play" },
     ],
   }
 }
@@ -54,7 +54,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
     secrets: [],
     tools: {
       look: {
-        says: "Looks at a plugin before it is installed, writing nothing: its name and version, where it came from (a git address is read at its newest commit), every file it would place in the person's folder and the ids it brings. A plugin that would clash with what the folder holds, or write outside it, is refused in words.",
+        says: "Looks at a plugin before anything is written: to install, its name and version, where it came from (a git address is read at its newest commit), every file it would place in the person's folder and the ids it brings; to update, what changed at its source, file by file; to remove, which gardens' roles carry its toolkits and every file it deletes. A plugin that would clash with what the folder holds or write outside it, and an update of a copy the person changed by hand, are refused in words.",
         input: { what: WHAT, plugin: PLUGIN },
         onlyReads: true,
         call: (tend, input) => lookAt(plugins, input.what, input.plugin, tend.signal),
@@ -71,7 +71,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
         },
       },
       press: {
-        says: "The person's press on a plugin put up with plugins.propose: places what it showed. An agent proposes; only the person presses.",
+        says: "The person's press on a plugin put up with plugins.propose: installs, updates or removes what it showed. An agent proposes; only the person presses.",
         input: { pressing: { type: "string", description: "The press a look answered, written out as JSON." } },
         onlyReads: false,
         call: async (tend, input) => {
