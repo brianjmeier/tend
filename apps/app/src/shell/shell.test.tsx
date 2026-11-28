@@ -102,7 +102,7 @@ describe("the garden shell", () => {
     const presses = within(strip).getByRole("button", { name: "Split right" }).parentElement!
     const classes = (one: HTMLElement) => one.className.split(" ")
     expect([classes(strip).filter((one) => one.startsWith("flex-wrap")), classes(presses).filter((one) => one.startsWith("flex-wrap"))]).toEqual([[], []])
-    expect([classes(tabs), classes(presses)]).toEqual([expect.arrayContaining(["min-w-0", "flex-1", "overflow-x-auto"]), expect.arrayContaining(["flex-none"])])
+    expect([classes(strip), classes(tabs), classes(presses)]).toEqual([expect.arrayContaining(["overflow-x-auto"]), expect.arrayContaining(["min-w-24", "flex-1", "overflow-x-auto"]), expect.arrayContaining(["flex-none"])])
   })
 
   test("pressing a Tendy's row on Home steps into its garden in place, with no strip; with its tab already open it goes back to that tab, not a second one", () => {

@@ -237,8 +237,8 @@ function Pane(props: PaneProps) {
       }}
     >
       {many || leaf.tabs.length > 1 ? (
-        <div data-pane-strip="" className="flex min-h-10 flex-none items-end justify-between gap-x-2 border-b border-line bg-paper px-[14px]" onPointerDown={begin}>
-          <div role="tablist" aria-label="Gardens and Tendies" className="-mb-px flex min-w-0 flex-1 items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
+        <div data-pane-strip="" className="flex min-h-10 flex-none items-end justify-between gap-x-2 overflow-x-auto overflow-y-hidden bg-paper px-[14px] shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none]" onPointerDown={begin}>
+          <div role="tablist" aria-label="Gardens and Tendies" className="flex min-w-24 flex-1 items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
             {leaf.tabs.map((tab) => (
               <PaneTab
                 key={tabKey(tab)}
