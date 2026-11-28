@@ -185,6 +185,14 @@ describe("installing a plugin into your folder, on your press", () => {
     expect(await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))).toEqual(["The files in the folder garden-tools are not the ones you were shown: look at the plugin again before installing it", true])
   })
 
+  test("a folder typed with a trailing slash whose files changed since they were shown is refused naming the folder's last part", async () => {
+    const files = await planted(MANIFEST, {})
+    const plugins = pluginsOf(benchOf(files, MINE, []).ports)
+    const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "folder", path: `${SOURCE}/` } }, signal))
+    await write(files, `${SOURCE}/toolkits/reviewers/words.ts`, "export const words = 'changed'")
+    expect(await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))).toEqual(["The files in the folder garden-tools are not the ones you were shown: look at the plugin again before installing it", true])
+  })
+
   test("a folder source whose plugin.json changed since it was shown, with the same files, is refused in words, and nothing is written", async () => {
     const files = await planted(MANIFEST, {})
     const plugins = pluginsOf(benchOf(files, MINE, []).ports)
