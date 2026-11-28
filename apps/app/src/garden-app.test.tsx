@@ -3116,6 +3116,20 @@ describe("a garden opens on its board with the talk beside it", () => {
     expect([asks.length, boardColumn()!.querySelector("section") === asks[0], boardColumn()!.contains(main().querySelector('[data-ask="ask-moss"]'))]).toEqual([1, true, true])
   })
 
+  test("when a garden widens, the conversation comes beside the board and the foot's talk field leaves in the same paint", async () => {
+    const { scroll } = mountedIn(REED, { stream: [described(fixture(), [[REED, GARDEN_TEMPLATE]])], script: NO_TRANSCRIPT })
+    await waitFor(() => within(foot()).getByRole("button", { name: "Say something to Thistle" }))
+    const both: boolean[] = []
+    const drawn = (): readonly boolean[] => [document.querySelector("[data-talk-column]") !== null, document.querySelector("[data-shell-foot] [data-talk-field]") !== null]
+    const seen = new MutationObserver(() => void both.push(drawn().every(Boolean)))
+    seen.observe(document.body, { childList: true, subtree: true })
+    scroll.wide = 1200
+    scroll.resize()
+    await waitFor(() => expect(drawn()).toEqual([true, false]))
+    seen.disconnect()
+    expect(both.includes(true)).toBe(false)
+  })
+
   test("a talk panel open when the garden widens gives way to the column: the draft is in the column's composer with the cursor, and Esc steps out", async () => {
     const kept = { ...NO_TRANSCRIPT, "tendies.keepDraft": () => answered({ kind: "done", done: { kept: true } }) }
     const { scroll } = mountedIn(REED, { stream: [described(fixture(), [[REED, GARDEN_TEMPLATE]])], script: kept })
