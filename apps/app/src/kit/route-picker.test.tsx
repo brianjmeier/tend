@@ -182,6 +182,12 @@ describe("the route picker", () => {
     expect(within(shown({ kind: "refused", why: "the link to devbox is down" }, null, "each").dialog).getByRole("alert").textContent).toBe("the link to devbox is down")
   })
 
+  test("every row's words, its program, model and facts, show whole and wrap: none ends in an ellipsis", () => {
+    const { dialog } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "each")
+    const spans = within(dialog).getAllByRole("option").flatMap((one) => [...one.querySelectorAll("span")])
+    expect([spans.length > 0, spans.filter((one) => one.classList.contains("truncate")).length]).toEqual([true, 0])
+  })
+
   test("a program or a model being looked at carries no check: only what is chosen now does", () => {
     const { dialog } = shown(READ(PICKS), { kind: "garden" }, "each")
     fireEvent.click(within(dialog).getByRole("option", { name: "Opus X" }))
