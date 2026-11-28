@@ -28,6 +28,12 @@ test("Listed draws the rows a toolkit publishes for that region under the region
   expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["Mossready127.0.0.1:54322database only", "Fernwaiting for room: 8 of 8 are runningdatabase, API and sign-in"])
 })
 
+test("Listed says beside its title how many rows it holds, the same count as the rows it draws", () => {
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture()))
+  const heading = view.getByRole("heading", { name: "Databases" })
+  expect([heading.nextElementSibling?.textContent, view.container.querySelectorAll("[data-list-row]").length]).toEqual(["2", 2])
+})
+
 test("a list's source is not named again when its toolkit's name is the list's title, and is named by that name when it is not", () => {
   const same = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture())).view
   const sameSaid = same.container.querySelector("section")?.textContent ?? ""
