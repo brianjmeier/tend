@@ -343,6 +343,35 @@ describe("the git repo", () => {
     answered(await gitRepo(world, served.under, () => REACH).ensure(served.remote, null), "ensured")
   })
 
+  test("places a reading checkout again in its folder when the clone's ledger lost its record and git still lists it", async () => {
+    const { repo, remote, bare, folder, bench } = await ready()
+    const dir = await ensured(repo, remote)
+    const at = join(bench.base, "reads")
+    expect(await repo.read(dir, at, null)).toEqual({ kind: "placed" })
+    const ledger = `${dir.path.slice(0, -".git".length)}.json`
+    const kept = JSON.parse(await readFile(ledger, "utf8")) as { readonly readings: readonly unknown[] }
+    await writeFile(ledger, JSON.stringify({ ...kept, readings: [] }))
+
+    expect(await repo.read(dir, at, null)).toEqual({ kind: "placed" })
+    expect(answered(await repo.readings(dir), "readings").readings).toEqual([at])
+    expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(await benchGit(["--git-dir", bare, "rev-parse", "refs/heads/main"], folder))
+  })
+
+  test("a read that emptied the folder and then could not make the checkout answers emptied, with git's reason", async () => {
+    const served = await serve()
+    const failing: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => (cmd.args.includes("add") && cmd.args.includes("worktree") ? Promise.resolve({ exit: { kind: "code", code: 128 }, stdout: new Uint8Array(), stderr: encoder.encode("fatal: no room") }) : world.processes.run(cmd, signal)),
+    }
+    const repo = gitRepo({ processes: failing, files: world.files }, served.under, () => REACH)
+    const dir = await ensured(repo, served.remote)
+    const at = join(served.bench.base, "reads")
+    await world.files.createDirAll(at)
+    await writeFile(join(at, "notes"), "written while it was a plain folder\n")
+
+    expect([await repo.read(dir, at, null), await readdir(at)]).toEqual([{ kind: "emptied", fault: { kind: "refused", why: "fatal: no room" } }, []])
+  })
+
   test("a read that waits behind a stalled fetch and is cancelled while it waits runs nothing once its turn comes", async () => {
     const served = await serve()
     const other = await serve()

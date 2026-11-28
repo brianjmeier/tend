@@ -168,7 +168,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     const read = await repo.read(ensured.dir, at, signal)
     if (read.kind === "placed") return { kind: "placed", at, remote }
     if (read.kind === "refreshed") return { kind: "refreshed", at }
-    return folder(at, { kind: "kept", at, why: faultWords(read) })
+    return folder(at, { kind: "kept", at, why: faultWords(read.kind === "emptied" ? read.fault : read) })
   }
 
   const givenUp = (at: string, signal: AbortSignal): Promise<Reading> => {

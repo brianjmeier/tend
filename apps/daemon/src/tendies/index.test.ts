@@ -1800,6 +1800,22 @@ describe("a role whose Tendies read the code", () => {
     await b.stop()
   })
 
+  test("a read that emptied its folder and could not make the checkout says the folder is empty, once", async () => {
+    const setup = readerSetup()
+    const failing: Setup = { ...setup, repo: { ...setup.repo, read: async () => ({ kind: "emptied", fault: { kind: "refused", why: "no room" } }) } }
+    const b = await bench(fakeWorld(FAKE_START), failing)
+    choose(setup, b.roster.root()!, REMOTE)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+    choose(setup, tendy, REMOTE)
+    await turn(b, tendy, "first")
+    await turn(b, tendy, "second")
+
+    const empty = `Tend could not make your folder ${at} a checkout of ${REMOTE} before this turn (no room), so it is empty until Tend can.`
+    expect([told(await b.rows(tendy)), b.program.deliveries().map((one) => one.text)]).toEqual([[empty], [`${empty}\n\nfirst`, "second"]])
+    await b.stop()
+  })
+
   test("ending it gives up the checkout with its folder, and the ended record says it was removed", async () => {
     const setup = readerSetup()
     const b = await bench(fakeWorld(FAKE_START), setup)

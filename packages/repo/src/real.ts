@@ -462,7 +462,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return typeof cleaned === "string" ? { kind: "refreshed" } : cleaned
   }
 
-  const read = (dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | RepoFault> =>
+  const read = (dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | { readonly kind: "emptied"; readonly fault: RepoFault } | RepoFault> =>
     serially(async () => {
       signal?.throwIfAborted()
       const clone = dir.path
