@@ -157,12 +157,6 @@ const decodeAskedArea: AreaDecoder = (value, where, refuse) => {
 const decodeParams = (value: unknown, where: string, refuse: Refuse): Record<string, string> =>
   Object.fromEntries(Object.entries(expectRecord(value, where, refuse)).map(([key, param]) => [key, expectString(param, `${where}.${key}`, refuse)]))
 
-const decodeDrawnRegion = (value: unknown, where: string, refuse: Refuse): Region => {
-  const region = regionWith(decodeAskedArea)(value, where, refuse)
-  if (bindsSource(region) && !isComponent(region.component) && ComponentId.parse(region.component).kind === "refused") refuse(`${where}.component must be one of ${Object.keys(COMPONENTS).join(", ")}, or a component a toolkit declares, as board.garden`)
-  return region
-}
-
 const keysOf = (shows: Record<string, unknown>): readonly string[] => {
   if (Object.hasOwn(shows, "source")) return REGION_KEYS
   return Object.hasOwn(shows, "params") ? DECLARED_REGION_KEYS : DECLARED_REGION_KEYS.filter((key) => key !== "params")
@@ -195,18 +189,24 @@ export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): T
 
 const EDIT_KINDS = Object.keys(EDIT_KEYS) as (keyof typeof EDIT_KEYS)[]
 
-const editWith = (added: (value: unknown, where: string, refuse: Refuse) => Region, decodeArea: AreaDecoder) => (value: unknown, where: string, refuse: Refuse): BoardEdit => {
+const editWith = (decodeArea: AreaDecoder) => (value: unknown, where: string, refuse: Refuse): BoardEdit => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, EDIT_KINDS, `${where}.kind`, refuse)
   const record = expectExactRecord(value, EDIT_KEYS[kind], where, refuse)
-  if (kind === "add") return { kind, region: added(record.region, `${where}.region`, refuse) }
+  if (kind === "add") return { kind, region: regionWith(decodeArea)(record.region, `${where}.region`, refuse) }
   const region = expectNonEmptyString(record.region, `${where}.region`, refuse)
   if (kind === "move") return { kind, region, area: decodeArea(record.area, `${where}.area`, refuse) }
   return { kind, region }
 }
 
-export const decodeEdit = editWith(decodeDrawnRegion, decodeAskedArea)
+const askedEdit = editWith(decodeAskedArea)
 
-const decodeKeptEdit = editWith(decodeRegion, decodeArea)
+export const decodeEdit = (value: unknown, where: string, refuse: Refuse): BoardEdit => {
+  const edit = askedEdit(value, where, refuse)
+  if (edit.kind === "add" && bindsSource(edit.region) && !isComponent(edit.region.component) && ComponentId.parse(edit.region.component).kind === "refused") refuse(`${where}.region.component must be one of ${Object.keys(COMPONENTS).join(", ")}, or a component a toolkit declares, as board.garden`)
+  return edit
+}
+
+const decodeKeptEdit = editWith(decodeArea)
 
 const decodeProposer = (value: unknown, where: string, refuse: Refuse): Proposer => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["person", "tendy", "role"] as const, `${where}.kind`, refuse)
