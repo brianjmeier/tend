@@ -27,6 +27,12 @@ test("Strips offers to lock or discard the changes to the garden's layout", () =
   ])
 })
 
+test("Strips counts two changes to the garden's layout in the plural", () => {
+  const data = fixture()
+  const twice = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === FERN ? { ...tendy, board: { ...tendy.board, proposals: [...tendy.board.proposals, { ...tendy.board.proposals[0]!, id: "fern-again" }] } } : tendy)) }
+  expect(drawnLiveAt('root = Stack("stack", [Strips()])', twice, FERN).view.getByText("2 changes to this layout")).toBeTruthy()
+})
+
 test("Strips says quietly that automations are off, with Open settings for that garden, and nothing of the layout when it is locked", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-juniper"))
   expect([view.getByText("Automations off") !== null, view.queryByText(/to this layout/), view.container.querySelector(".bg-accent-wash")]).toEqual([true, null, null])
