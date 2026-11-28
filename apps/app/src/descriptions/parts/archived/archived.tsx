@@ -102,7 +102,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
         {view === null
           ? null
           : view.away.map((words) => (
-              <p key={words} data-archive-away="" className="m-0 px-3 py-2 text-meta text-muted">
+              <p key={words} data-archive-away="" aria-live="polite" className="m-0 px-3 py-2 text-meta text-muted">
                 {words}
               </p>
             ))}

@@ -13,7 +13,12 @@ import { useHealth } from "./use-health"
 
 function Body({ body }: { readonly body: HealthBody }) {
   if (body.kind === "reading") return <p className="m-0 text-ui text-muted">Reading its report…</p>
-  if (body.kind === "out") return <p className="m-0 text-ui text-muted">{body.words}</p>
+  if (body.kind === "out")
+    return (
+      <p aria-live="polite" className="m-0 text-ui text-muted">
+        {body.words}
+      </p>
+    )
   if (body.kind === "refused")
     return (
       <p role="alert" className="m-0 text-ui text-red">
