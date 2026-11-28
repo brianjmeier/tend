@@ -16,6 +16,7 @@ import {
   NO_STANDING,
   standing,
   standingRefusal,
+  standingShown,
   filledSince,
   type Standing,
   nameRefusal,
@@ -1156,7 +1157,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${entry.name}'s standing was not set: its record could not be kept (${thrownWords(error)})`)
     }
-    return done("standing", `"${line}" is shown as your line, with its age, on every board above you, in place of the last one: do not say it again in your reply.`)
+    return done("standing", standingShown(line))
   }
 
   type Proposal = { readonly kind: "proposal"; readonly entry: Live; readonly name: string } | Refused

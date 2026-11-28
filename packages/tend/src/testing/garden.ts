@@ -17,6 +17,8 @@ import {
   letterWords,
   nameRefusal,
   NO_STANDING,
+  standingRefusal,
+  standingShown,
   type Standing,
   readsOf,
   boardShownOf,
@@ -106,7 +108,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, startedBoard, startedFrom, startRefusal, startsOf, templateOf, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -682,6 +684,18 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("proposed", name)
   }
 
+  const standings = new Map<TendyId, Standing>()
+
+  const standNow = (tend: Tend, said: string): Answer => {
+    const who = tend.caller.who
+    if (who.kind !== "tendy") return refused("denied", STANDING_SET_BY_ITS_TENDY)
+    const line = tidiedName(said)
+    const refusing = standingRefusal(line)
+    if (refusing !== null) return refused("invalid", refusing)
+    standings.set(who.tendy, { kind: "set", line, at: at() })
+    return done("standing", standingShown(line))
+  }
+
   const resultNow = (tendy: TendyId): Answer => {
     const entry = entryOf(tendy)
     return entry.result === null ? done("none", `${entry.name} has left no result`) : done("result", entry.result)
@@ -788,7 +802,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),
     resultOf: async (_tend, tendy) => resultNow(tendy),
     proposeName: async (tend, name) => proposeNow(tend, name),
-    stand: async () => refused("unreachable", "a standing is not kept in this garden yet"),
+    stand: async (tend, line) => standNow(tend, line),
     ask: async (tend, raising) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
@@ -1291,7 +1305,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return done("locked", tendy)
     },
     proposedName: (tendy) => proposals.get(tendy) ?? null,
-    standing: () => NO_STANDING,
+    standing: (tendy) => standings.get(tendy) ?? NO_STANDING,
     advance,
     settle,
     acted,

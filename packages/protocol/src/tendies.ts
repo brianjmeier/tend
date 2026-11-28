@@ -92,6 +92,8 @@ export const standingRefusal = (line: string): string | null => {
   return null
 }
 
+export const standingShown = (line: string): string => `"${line}" is shown as your line, with its age, on every board above you, in place of the last one: do not say it again in your reply.`
+
 export type Deletion = { readonly by: TendyId; readonly why: string; readonly at: At }
 
 export const deletion = struct<Deletion>({ by: TendyId, why: text, at })
