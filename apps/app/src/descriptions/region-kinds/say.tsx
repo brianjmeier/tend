@@ -43,7 +43,6 @@ export function SayTo({ tendy, name, waitsSaid }: { readonly tendy: TendyId; rea
     setSaying({ kind: "shut", said: waitsSaid === "here" ? `Your line to ${name} waits for ${answer.waitsFor}.` : null })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    keep(event)
     if (saying.kind !== "open" || saying.sending) return
     if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault()
