@@ -95,8 +95,16 @@ const joined = (one: Rules, other: Rules): Rules => ({
   tools: joinedTiers(one.tools, other.tools),
 })
 
+const foundWords = (item: Json): string => {
+  if (typeof item === "string") return `the text ${JSON.stringify(item)}`
+  if (typeof item === "number") return `the number ${item}`
+  if (typeof item === "boolean") return `the word ${item}`
+  if (Array.isArray(item)) return "a list"
+  return "empty"
+}
+
 const withItem = (rules: Rules, item: Json, at: number): Rules => {
-  if (!isFields(item)) throw new Malformed(`rule ${at} is not an object`)
+  if (!isFields(item)) throw new Malformed(`rule ${at} is ${foundWords(item)}, and a rule is an object of kind, tier and pattern`)
   return Object.keys(item).some((key) => ROW_FIELDS.includes(key)) ? withRow(rules, item, at) : joined(rules, objectRules(item))
 }
 
