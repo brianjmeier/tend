@@ -63,6 +63,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
       <TimersContext.Provider value={manualClock(0)}>
         <SettingsPage
           first="home"
+          onShown={() => {}}
           client={client}
           here="mac"
           home={HOME}

@@ -76,7 +76,7 @@ const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp",
 const opened = async (client: ReturnType<typeof daemon>["client"]) => {
   const view = await act(async () => renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
+        <SettingsPage first="machine" onShown={() => {}} client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
       </TimersContext.Provider>,
     ))
   return view

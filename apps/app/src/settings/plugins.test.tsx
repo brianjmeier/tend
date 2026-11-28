@@ -70,6 +70,7 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
       <TimersContext.Provider value={clock}>
         <SettingsPage
           first="machine"
+          onShown={() => {}}
           client={client}
           here="mac"
           home={HOME}

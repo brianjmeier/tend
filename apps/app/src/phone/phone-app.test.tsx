@@ -748,7 +748,7 @@ describe("settings on the phone", () => {
       <Reached reach={reach}>
         <TimersContext.Provider value={manualClock(0)}>
           <>
-            <SettingsPage first="appearance" client={client} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
+            <SettingsPage first="appearance" onShown={() => {}} client={client} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} />
           </>
         </TimersContext.Provider>
       </Reached>,

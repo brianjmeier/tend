@@ -45,7 +45,9 @@ import { useMachineLinks, type MachineLinks } from "../use-machine-links"
 import { ThisPhoneSection } from "../phone/this-phone"
 import { useReach, type ThisPhone } from "../kit/offered"
 
-export type FirstSection = "appearance" | "keyboard" | "machine" | "programs" | "home" | TendyId
+type NamedSection = "appearance" | "keyboard" | "machine" | "programs" | "phone" | "updates" | "home"
+
+export type FirstSection = NamedSection | TendyId
 
 type TabKind = "appearance" | "keyboard" | "programs" | "machines" | "phone" | "updates" | "gardens"
 
@@ -59,14 +61,19 @@ const TAB_WORDS: Readonly<Record<TabKind, string>> = {
   gardens: "Home and gardens",
 }
 
-const tabOf = (first: FirstSection): TabKind => {
-  if (first === "appearance") return "appearance"
-  if (first === "keyboard") return "keyboard"
-  if (first === "programs") return "programs"
-  return first === "machine" ? "machines" : "gardens"
-}
+const TAB_OF: Readonly<Record<NamedSection, TabKind>> = { appearance: "appearance", keyboard: "keyboard", machine: "machines", programs: "programs", phone: "phone", updates: "updates", home: "gardens" }
 
-const gardenOf = (first: FirstSection, home: TendyId): TendyId => (first === "appearance" || first === "keyboard" || first === "machine" || first === "programs" || first === "home" ? home : first)
+const SECTION_OF: Readonly<Record<Exclude<TabKind, "gardens">, NamedSection>> = { appearance: "appearance", keyboard: "keyboard", machines: "machine", programs: "programs", phone: "phone", updates: "updates" }
+
+const isNamed = (first: FirstSection): first is NamedSection => Object.hasOwn(TAB_OF, first)
+
+const tabOf = (first: FirstSection): TabKind => (isNamed(first) ? TAB_OF[first] : "gardens")
+
+const gardenOf = (first: FirstSection, home: TendyId): TendyId => (isNamed(first) ? home : first)
+
+const gardenSection = (garden: TendyId, home: TendyId): FirstSection => (garden === home ? "home" : garden)
+
+const sectionOf = (tab: TabKind, picked: TendyId, home: TendyId): FirstSection => (tab === "gardens" ? gardenSection(picked, home) : SECTION_OF[tab])
 
 const SETTINGS_MEASURE_PX = 780
 
@@ -203,6 +210,7 @@ function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
 
 function EverySetting({
   first,
+  onShown,
   client,
   here,
   home,
@@ -221,6 +229,7 @@ function EverySetting({
   overlay,
 }: {
   readonly first: FirstSection
+  readonly onShown: (shown: FirstSection) => void
   readonly client: Client
   readonly here: string | null
   readonly home: TendyId
@@ -343,7 +352,15 @@ function EverySetting({
     if (kind === "updates") return updates === null ? null : <SettingsCard><UpdateSettings port={updates} /></SettingsCard>
     return (
       <>
-        <GardenPicker home={home} gardens={gardens} picked={picked} onPick={setPicked} />
+        <GardenPicker
+          home={home}
+          gardens={gardens}
+          picked={picked}
+          onPick={(garden) => {
+            setPicked(garden)
+            onShown(gardenSection(garden, home))
+          }}
+        />
         {garden === null ? (
           <HomesOwn heard={heard} settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} />
         ) : (
@@ -360,7 +377,11 @@ function EverySetting({
           name="Settings"
           panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: <div data-settings-section={kind} className="flex min-w-0 flex-col gap-4">{drawnOf(kind)}</div> }))}
           open={Math.max(0, tabs.indexOf(tab))}
-          onOpen={(at) => setTab(tabs[at] ?? "appearance")}
+          onOpen={(at) => {
+            const opened = tabs[at] ?? "appearance"
+            setTab(opened)
+            onShown(sectionOf(opened, picked, home))
+          }}
         />
       </div>
     </div>
