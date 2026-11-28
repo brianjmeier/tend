@@ -37,3 +37,14 @@ test("narrower than 720px it holds only what it holds, and draws the conversatio
   await act(async () => scroll.resize())
   expect([view.container.querySelector("[data-talk-column]") !== null, drawnBeside]).toEqual([true, [MOSS_GARDEN]])
 })
+
+test("its conversation takes the room left under it, and follows that room when only the height changes", async () => {
+  const { view, scroll } = drawnAt(900)
+  scroll.room = 700
+  await act(async () => scroll.resize())
+  const column = view.container.querySelector<HTMLElement>("[data-talk-column]")!
+  const tall = column.style.height
+  scroll.room = 300
+  await act(async () => scroll.resize())
+  expect([tall, column.style.height]).toEqual(["660px", "420px"])
+})
