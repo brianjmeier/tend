@@ -11,6 +11,7 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry, type Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
+import { partKey } from "../runtime/stores"
 import { fakeSecretStore } from "./fake"
 import { startedFrom, startOf } from "../../../../packages/tend/src/starts"
 import { carriedIn, gardenWrite, REPOSITORY, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf, rolesStartedOf } from "./tend"
@@ -753,6 +754,17 @@ describe("a list grows down the gardens", () => {
     await settings.write(HOME_SCOPE, NOTES, [], [note("home")])
     await settings.write(garden(INNER), NOTES, [], [])
     expect(listing(settings, INNER, NOTES)).toMatchObject({ chosen: true, from: at(INNER), setting: { value: [note("home"), note("from the code")] } })
+  })
+
+  test("a value kept for a list before it was a list reads as one item where it was kept, so nothing kept is lost", async () => {
+    const { settings, writer } = await listBench()
+    await settings.write(garden(INNER), NOTES, [], [note("inner")])
+    await writer.commit(() => new Map([[partKey(["settings", "home"]), { "hours.notes": { says: "kept whole" } }]]))
+    expect(listing(settings, INNER, NOTES)?.items).toEqual([
+      { value: note("inner"), from: at(INNER) },
+      { value: { says: "kept whole" }, from: at(HOME) },
+      { value: note("from the code"), from: DEFAULT },
+    ])
   })
 
   test("a write that is not an array is refused and writes nothing", async () => {

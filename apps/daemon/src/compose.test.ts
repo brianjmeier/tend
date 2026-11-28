@@ -8546,6 +8546,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
 
 describe("what Safety learned from the person is settings on gardens", () => {
   const PEERS_ALLOWED = { tend: { tend: { allow: ["garden.peers*"] } } }
+  const peersRow = (tier: string, pattern: string): Json => ({ kind: "tool", tier, pattern })
   const UNTIL = "2099-01-01T00:00:00.000Z"
   const refusing = (says: string): Json => ({ says, grants: { kind: "refuse", on: "tool", pattern: "garden.peers*" }, role: null, until: UNTIL })
   const SHELF_REPO: RepoOf = () => {
@@ -8591,6 +8592,28 @@ describe("what Safety learned from the person is settings on gardens", () => {
     expect(before).toEqual(["done", "done", "done"])
     expect(onOuter).toEqual(["done", refusedBy("Not inside the outer garden."), "done"])
     expect(onRoot).toEqual([refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers.")])
+  }, 60_000)
+
+  test("rules kept at Home as one object still judge; a garden's rows add to Home's inside it and not beside it, and cannot loosen what Home's refuse", async () => {
+    const daemon = await buildersAtHome()
+    const home = daemon.home
+    await choose(daemon, home, "gate.safety", "reviewing")
+    await rulesChosen(daemon, home, [{ tend: { tend: { allow: ["garden.peers*"] } } }])
+    const outer = await startUnder(daemon, "builder", home)
+    await startUnder(daemon, "builder", outer)
+    await launched(daemon, 3)
+    const [side, outerToken, inner] = [0, 1, 2].map((at) => tendyToken(daemon, at)) as [string, string, string]
+    const keptWhole = [await peers(daemon, outerToken), await peers(daemon, inner), await peers(daemon, side)]
+    await choose(daemon, outer, "safety-rules.rules", [peersRow("deny", "garden.peers*")])
+    const tightened = [await peers(daemon, outerToken), await peers(daemon, inner), await peers(daemon, side)]
+    await rulesChosen(daemon, home, [peersRow("deny", "garden.peers*")])
+    await choose(daemon, outer, "safety-rules.rules", [peersRow("allow", "garden.peers {}")])
+    const loosened = [await peers(daemon, outerToken), await peers(daemon, inner), await peers(daemon, side)]
+    await daemon.stop()
+    const refused = "safety-rules refused garden.peers: Matched garden.peers*"
+    expect(keptWhole).toEqual(["done", "done", "done"])
+    expect(tightened).toEqual(["done", refused, "done"])
+    expect([loosened[0], loosened[1] === "done", loosened[2]]).toEqual([refused, false, refused])
   }, 60_000)
 
   test("rules and a decision chosen at Home judge a call of a Tendy on devbox; one chosen on a garden on devbox holds there and not at Home; with Home's daemon gone, devbox judges by what it last read", async () => {

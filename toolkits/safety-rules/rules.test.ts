@@ -36,7 +36,7 @@ test("rules that cannot be read whole are refused, naming where", () => {
   expect(decodeRules({ bash: { allow: [" "] } })).toBe("bash.allow must be a list of patterns")
   expect(decodeRules({ tend: { files: { allow: [] } } })).toBe('tend names no kind "files"')
   expect(decodeRules({ tend: { edit: { maybe: [] } } })).toBe('tend.edit takes allow, deny, check and denyAbsolute, not "maybe"')
-  expect(decodeRules(["hg *"])).toBe("The rules must be a JSON object.")
+  expect(decodeRules("hg *")).toBe("The rules must be a list of rules.")
 })
 
 test("a command naming a rules file goes to the reviewer even where a broader allow matches", () => {
@@ -283,4 +283,37 @@ test("a quote that spans a line, ANSI-C or locale quoting, or an unclosed quote 
 
 test("a substitution inside double quotes is still not vouched for", () => {
   expect(tierOf(quoting(), 'echo "$(rm -rf y; ls)"')).toBe("check")
+})
+
+const KEPT_AS_ONE = {
+  bash: { allow: ["hg *", "ls*"], deny: ["hg push --force*"], check: ["hg push*"], denyAbsolute: ["~/.ssh/*"] },
+  tend: { edit: { allow: ["{cwd}/*"], deny: ["*/.env*"] }, tend: { allow: ["board.*"], check: ["actions.*"] } },
+}
+
+const AS_ROWS: Json = [
+  { kind: "command", tier: "allow", pattern: "hg *" },
+  { kind: "command", tier: "allow", pattern: "ls*" },
+  { kind: "command", tier: "deny", pattern: "hg push --force*" },
+  { kind: "command", tier: "check", pattern: "hg push*" },
+  { kind: "command", tier: "denyAbsolute", pattern: "~/.ssh/*" },
+  { kind: "edit", tier: "allow", pattern: "{cwd}/*" },
+  { kind: "edit", tier: "deny", pattern: "*/.env*" },
+  { kind: "tool", tier: "allow", pattern: "board.*" },
+  { kind: "tool", tier: "check", pattern: "actions.*" },
+]
+
+test("rules kept as one object and the same rules as rows judge every call the same, and a list may hold the old object as one of its items", () => {
+  const calls = [command("hg status"), command("hg push origin main"), command("hg push --force"), command("ls -la"), command("cat ~/.ssh/id"), command("make"), programCall("edit", `${CWD}/a.ts`), programCall("edit", `${CWD}/.env.local`), toolCall("board.patch", {}), toolCall("actions.run", {}), toolCall("pr.view", {})]
+  const judged = (rules: Rules): readonly Classified[] => calls.map((call) => classify(call, rules, null, HOME))
+  expect(judged(rulesOf(AS_ROWS))).toEqual(judged(rulesOf(KEPT_AS_ONE)))
+  expect(judged(rulesOf([KEPT_AS_ONE]))).toEqual(judged(rulesOf(KEPT_AS_ONE)))
+  expect(judged(rulesOf([KEPT_AS_ONE, { kind: "command", tier: "deny", pattern: "make*" }])).map((one) => one.tier)).toEqual([...judged(rulesOf(KEPT_AS_ONE)).slice(0, 5).map((one) => one.tier), "deny", ...judged(rulesOf(KEPT_AS_ONE)).slice(6).map((one) => one.tier)])
+})
+
+test("a row that is not a rule is refused, naming which row and what is wrong with it", () => {
+  expect(decodeRules([{ kind: "shell", tier: "allow", pattern: "ls" }])).toBe("rule 1's kind is none of command, tool, edit, read, mcp, web, other")
+  expect(decodeRules([AS_ROWS[0]!, { kind: "command", tier: "maybe", pattern: "ls" }])).toBe("rule 2's tier is none of allow, deny, check, denyAbsolute")
+  expect(decodeRules([{ kind: "command", tier: "allow", pattern: " " }])).toBe("rule 1 needs a pattern")
+  expect(decodeRules([{ kind: "command", tier: "allow", pattern: "ls", bash: {} }])).toBe('rule 1 takes kind, tier and pattern, not "bash"')
+  expect(decodeRules(["hg *"])).toBe("rule 1 is not an object")
 })
