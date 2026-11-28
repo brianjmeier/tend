@@ -14,7 +14,10 @@ function Rows({ title, view, act }: { readonly title: string; readonly view: Lis
   return (
     <section aria-label={title} className="flex min-w-0 flex-col">
       <div className="flex flex-wrap items-baseline justify-between gap-2 pb-1">
-        <h3 className="m-0 text-pane-title font-semibold text-ink">{title}</h3>
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h3 className="m-0 text-pane-title font-semibold text-ink">{title}</h3>
+          <span className="font-mono text-fact text-faint">{view.items.length}</span>
+        </div>
         {view.from === title ? null : <span className="text-meta text-muted">{WORDS.from(view.from)}</span>}
       </div>
       {view.unpressed === null ? null : <p className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">{view.unpressed}</p>}
