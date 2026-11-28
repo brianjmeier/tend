@@ -1,5 +1,6 @@
 import { decodeWith, expectNonEmptyString, flag, list, refined, struct, text, union, whole, words, type Decoded, type Decoder } from "./decode"
 import { RoleId, ToolkitId } from "./ids"
+import type { PressGlyph } from "./view"
 
 export const PLUGIN_MANIFEST = "plugin.json"
 
@@ -152,6 +153,8 @@ export const pluginSheet = union<PluginSheet>({
   update: { name: said, was: said, version: said, from: said, changes: list(placedChange), press: pluginPressing },
   remove: { name: said, version: said, files: list(said), carried: list(said), changed: flag, press: pluginPressing },
 })
+
+export const PLUGIN_GLYPH = { install: "play", update: "play", remove: "trash" } as const satisfies Readonly<Record<PluginSheet["kind"], PressGlyph>>
 
 export const RUNS_WITH_ALL = "Its code runs inside Tend with everything you can do: it can read and change your files, run programs, reach the network and call every tool."
 

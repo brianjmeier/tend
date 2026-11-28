@@ -1,10 +1,10 @@
 import { useState, type KeyboardEvent } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
-import { decodeWith, pluginSheet, sheetWords, wantedOf, type Answer, type Done, type PluginAsking, type PluginPressing, type PluginSheet } from "../../../../packages/protocol/src/index"
+import { decodeWith, PLUGIN_GLYPH, pluginSheet, sheetWords, wantedOf, type Answer, type Done, type PluginAsking, type PluginPressing, type PluginSheet } from "../../../../packages/protocol/src/index"
 import type { YourPluginRow } from "../../../../packages/view/src/your-folder"
 import { FIELD } from "../kit/field"
-import { cx, type IconName } from "../kit/icons"
+import { cx } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
@@ -35,8 +35,6 @@ const sheetIn = (heard: Heard): Step => {
   return read.kind === "decoded" ? { kind: "sheet", sheet: read.value } : { kind: "refused", why: UNANSWERED }
 }
 
-const PRESS_ICON: Readonly<Record<PluginSheet["kind"], IconName>> = { install: "download", update: "retry", remove: "trash" }
-
 function Rows({ rows, onLook }: { readonly rows: readonly YourPluginRow[]; readonly onLook: (asking: PluginAsking) => void }) {
   if (rows.length === 0) return null
   return (
@@ -45,10 +43,10 @@ function Rows({ rows, onLook }: { readonly rows: readonly YourPluginRow[]; reado
         <div key={row.name} data-plugin={row.name} className="flex flex-wrap items-center gap-3 py-[2px] text-meta">
           <span className="w-[220px] flex-none break-words text-muted">{row.label}</span>
           <span className={cx("min-w-0 flex-1 break-words", MARK)}>{row.names}</span>
-          <Press kind="ghost" icon="retry" onClick={() => onLook({ kind: "update", name: row.name })}>
+          <Press kind="ghost" icon={PLUGIN_GLYPH.update} onClick={() => onLook({ kind: "update", name: row.name })}>
             Update
           </Press>
-          <Press kind="ghost" icon="trash" onClick={() => onLook({ kind: "remove", name: row.name })}>
+          <Press kind="ghost" icon={PLUGIN_GLYPH.remove} onClick={() => onLook({ kind: "remove", name: row.name })}>
             Remove
           </Press>
         </div>
@@ -76,7 +74,7 @@ function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readon
         ))}
       </ul>
       <div className="flex flex-wrap items-center gap-2">
-        <Press kind="primary" icon={PRESS_ICON[sheet.kind]} onClick={onPress}>
+        <Press kind="primary" icon={PLUGIN_GLYPH[sheet.kind]} onClick={onPress}>
           {words.press}
         </Press>
         <Press kind="ghost" icon="x" onClick={onAway}>

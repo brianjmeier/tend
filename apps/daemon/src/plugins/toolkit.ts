@@ -1,4 +1,4 @@
-import { askingOf, decodeWith, pluginAsking, pluginPressing, sheetWords, type Answer, type Json, type PluginSheet, type View } from "../../../../packages/protocol/src/index"
+import { askingOf, decodeWith, PLUGIN_GLYPH, pluginAsking, pluginPressing, sheetWords, type Answer, type Json, type PluginSheet, type View } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import type { MadeBy } from "../../../../packages/tend/src/ports"
@@ -41,7 +41,7 @@ export const sheetCard = (sheet: PluginSheet): View => {
     items: [
       { kind: "heading", text: words.title, level: 3 },
       { kind: "prose", markdown: [...words.said, words.listed, words.files.map((file) => `- ${file}`).join("\n")].join("\n\n") },
-      { kind: "press", label: words.press, tool: "plugins.press", input: { pressing: JSON.stringify(sheet.press) }, open: [], glyph: sheet.kind === "remove" ? "trash" : "play" },
+      { kind: "press", label: words.press, tool: "plugins.press", input: { pressing: JSON.stringify(sheet.press) }, open: [], glyph: PLUGIN_GLYPH[sheet.kind] },
     ],
   }
 }
