@@ -271,6 +271,7 @@ const askBy = (tend: Tend): Ask => ({
   holdsUp: "the shelf",
   version: 1,
   changes: [],
+  overdue: false,
   context: "shelving",
   questions: [],
   wait: { kind: "blocks" },

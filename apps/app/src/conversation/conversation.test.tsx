@@ -154,6 +154,7 @@ const programAsk = (id: string, questions: Ask["questions"]): Ask => ({
   holdsUp: null,
   version: 1,
   changes: [],
+  overdue: false,
   context: "Claude Code asks",
   questions,
   wait: { kind: "blocks" },

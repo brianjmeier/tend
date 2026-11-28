@@ -1,6 +1,8 @@
 import { ambiguousTendy, closest, defineToolkit, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type Tend, type TendyId } from "tend"
 
-const ANSWER_WITHIN_MS = 3_600_000
+const FLOOR_MINUTES = 10
+
+const MINUTE_MS = 60_000
 
 type OptionInput = { readonly label: string; readonly consequence: string; readonly lean: boolean; readonly whole?: { readonly label: string; readonly consequence: string } }
 
@@ -26,7 +28,7 @@ const optionOf = (option: OptionInput) => ({ label: option.label, consequence: o
 
 type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[]; readonly words: "none" | "shown" }
 
-type AskInput = { readonly key: string; readonly holdsUp: string; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: WaitInput }
+type AskInput = { readonly key: string; readonly holdsUp: string; readonly answerWithinMinutes: number; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: WaitInput }
 
 const NO_KEY = "key is a short name for this question, unique among your open asks, by which you revise it later: give one and ask again"
 
@@ -34,11 +36,14 @@ const NO_HOLDS_UP = "holdsUp says in a few words what waiting on the answer hold
 
 const NO_WAIT = "wait is blocks with no assumption, or assumption with the assumption you work on meanwhile: give one of the two and ask again"
 
+const TOO_SOON = `answerWithinMinutes is how many whole minutes the person has before you are past your time, at least ${FLOOR_MINUTES} minutes: give that and ask again`
+
 const NO_CHANGE = "change says what changed in the question and why, in a sentence the person reads on its card: give it and revise again"
 
 const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   if (input.key.trim() === "") return NO_KEY
   if (input.holdsUp.trim() === "") return NO_HOLDS_UP
+  if (!Number.isInteger(input.answerWithinMinutes) || input.answerWithinMinutes < FLOOR_MINUTES) return TOO_SOON
   const waiting = waitOf(input.wait)
   if (waiting === null) return NO_WAIT
   return {
@@ -47,7 +52,7 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
     context: input.context,
     questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false, ownWords: one.words })),
     wait: waiting,
-    answerBy: stampOf(tend.world.clock.now() + ANSWER_WITHIN_MS),
+    answerBy: stampOf(tend.world.clock.now() + input.answerWithinMinutes * MINUTE_MS),
     field: { kind: "choice" },
   }
 }
@@ -57,7 +62,7 @@ const ask = async (tend: Tend, input: AskInput): Promise<Answer> => {
   if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy")
   const raising = raisingOf(tend, input)
   if (typeof raising === "string") return refused("invalid", raising)
-  return tend.ask({ ...raising, id: `ask-${tend.world.ids.mint()}` as AskId, from: who.tendy, askedBy: "tendy", version: 1, changes: [], raisedAt: stampOf(tend.world.clock.now()) })
+  return tend.ask({ ...raising, id: `ask-${tend.world.ids.mint()}` as AskId, from: who.tendy, askedBy: "tendy", version: 1, changes: [], overdue: false, raisedAt: stampOf(tend.world.clock.now()) })
 }
 
 const revise = async (tend: Tend, input: AskInput & { readonly change: string }): Promise<Answer> => {
@@ -81,6 +86,7 @@ const option = {
 const asking = {
   key: "string",
   holdsUp: "string",
+  answerWithinMinutes: "number",
   context: "string",
   questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option }, words: { type: "string", enum: ["none", "shown"] } } } },
   wait: { type: "object", properties: { kind: { type: "string", enum: ["blocks", "assumption"] }, assumption: { type: "string", optional: true } } },
@@ -99,7 +105,7 @@ export default defineToolkit({
       call: async (tend, input) => mail(tend, input.to, input.body),
     },
     ask: {
-      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. When the question changes, revise it by its key instead of asking again.",
+      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
       call: async (tend, input) => ask(tend, input),

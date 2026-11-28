@@ -108,6 +108,7 @@ describe("messages.ask", () => {
         holdsUp: "the refunds page",
         version: 1,
         changes: [],
+        overdue: false,
         context: "choosing when refunds go out",
         questions: [
           {
@@ -199,10 +200,10 @@ describe("the time an ask gives the person", () => {
     const g = planted()
     const talker = g.wear("talker")
     await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 90 })
-    const asked = new Date(g.clock.now() + 90 * 60_000).toISOString()
+    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 90 * 60_000).toISOString() })])
     g.clock.advance(5 * 60_000)
     await talker.call("messages.revise", { ...ASKING, answerWithinMinutes: 20, change: "the release moved up" })
-    expect([asked, g.record().asks]).toEqual([asked, [expect.objectContaining({ answerBy: new Date(g.clock.now() + 20 * 60_000).toISOString() })]])
+    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 20 * 60_000).toISOString() })])
   })
 
   test(`below ${10} minutes, not whole or not given, it is refused in words that name the floor, and nothing is asked`, async () => {

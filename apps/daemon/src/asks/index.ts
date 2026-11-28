@@ -340,6 +340,21 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     }).catch((error: unknown) => report(`${id} was not dismissed at its deadline`, error))
   }
 
+  const pastItsTime = (id: AskId): void => {
+    deadlines.delete(id)
+    void serial(async () => {
+      const part = openOf(id)
+      if (part !== null && !part.ask.overdue) await keep([{ ...part, ask: { ...part.ask, overdue: true } }])
+    }).catch((error: unknown) => report(`${id} was not marked past its time`, error))
+  }
+
+  const timed = (part: Part): void => {
+    if (part.ask.askedBy !== "tendy" || part.state.kind !== "open" || part.ask.overdue) return
+    const was = deadlines.get(part.ask.id)
+    if (was !== undefined) world.clock.clearTimeout(was)
+    deadlines.set(part.ask.id, world.clock.setTimeout(() => pastItsTime(part.ask.id), Math.max(0, Date.parse(part.ask.answerBy) - world.clock.now())))
+  }
+
   const raiseProgram = (tendy: TendyId, asked: Asked): Promise<void> =>
     serial(async () => {
       const id = AskId.spelled(`ask-${world.ids.mint()}`)
@@ -353,6 +368,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         holdsUp: null,
         version: 1,
         changes: [],
+        overdue: false,
         context: asked.title,
         questions: asked.questions.map(tendyQuestion),
         wait: { kind: "blocks" },
@@ -388,8 +404,10 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const id = AskId.spelled(`ask-${world.ids.mint()}`)
     const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
     const { key, holdsUp, context, questions, wait, answerBy, field } = raised
-    const ask: Ask = { id, from: tendy, askedBy: "tendy", key, holdsUp, version: 1, changes: [], context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
-    await keep([{ n, asker: asker.name, ask, raisedBy, programId: null, state: { kind: "open" } }])
+    const ask: Ask = { id, from: tendy, askedBy: "tendy", key, holdsUp, version: 1, changes: [], overdue: false, context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
+    const part: Part = { n, asker: asker.name, ask, raisedBy, programId: null, state: { kind: "open" } }
+    await keep([part])
+    timed(part)
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
 
@@ -414,7 +432,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (by.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it, as its own")
       const part = keyed(by.tendy, revision.key)
       if (part === null) return refused("invalid", NO_ASK_KEYED(revision.key))
-      await keep([{ ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }])
+      const next: Part = { ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }
+      await keep([next])
+      timed(next)
       return queued("the person to answer the changed question", { kind: "asks", asks: [part.ask.id] })
     })
 
@@ -540,6 +560,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const first = nextOrder()
     await keep(stale.map((part, index) => ({ ...part, state: { kind: "settled", at: now, why: STARTED_AGAIN, order: first + index } })))
   }
+  openParts().forEach(timed)
   void following().catch((error: unknown) => report("the questions of programs were not followed", error))
   life.addEventListener("abort", () => {
     deadlines.forEach((deadline) => world.clock.clearTimeout(deadline))
@@ -567,6 +588,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       },
       resume: () => parts.forEach(send),
       stop: async () => {
+        deadlines.forEach((deadline) => world.clock.clearTimeout(deadline))
+        deadlines.clear()
         await Promise.allSettled([...sending])
         await chain
       },

@@ -176,6 +176,7 @@ const asks = (): readonly Ask[] => [
     holdsUp: "the rate limiter and the plans page",
     version: 2,
     changes: [{ at: "2026-11-11T11:20:00Z", why: "A cap per user was measured too costly at scale, so a cap per plan replaces it", options: "changed" }],
+    overdue: false,
     context: "The rate limiter takes one cap.",
     questions: [
       {
@@ -201,6 +202,7 @@ const asks = (): readonly Ask[] => [
     holdsUp: "Maple's checkout, which has no packages yet",
     version: 1,
     changes: [],
+    overdue: false,
     context: "Maple wants to install packages in its checkout.",
     questions: [
       {

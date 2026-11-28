@@ -125,6 +125,7 @@ const askOf = (id: string, from: TendyId): Ask => ({
   holdsUp: "the shelf",
   version: 1,
   changes: [],
+  overdue: false,
   context: "Which week?",
   questions: [],
   wait: { kind: "blocks" },

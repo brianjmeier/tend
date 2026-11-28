@@ -7,6 +7,7 @@
     "holdsUp": "the import of tickets",
     "version": 1,
     "changes": [],
+    "overdue": false,
     "context": "The spec names two ticket sources.",
     "questions": [
       {
@@ -46,6 +47,7 @@
     "holdsUp": "the import of tickets",
     "version": 1,
     "changes": [],
+    "overdue": false,
     "context": "The test suite has no fixture for 401.",
     "questions": [
       {
@@ -83,6 +85,7 @@
     "holdsUp": "the import of tickets",
     "version": 1,
     "changes": [],
+    "overdue": false,
     "context": "#418's checks never finished at its last three heads.",
     "questions": [
       {
@@ -122,6 +125,7 @@
     "holdsUp": "the import of tickets",
     "version": 1,
     "changes": [],
+    "overdue": false,
     "context": "gcloud needs the code its sign-in page shows.",
     "questions": [
       {
@@ -149,6 +153,7 @@
     "holdsUp": "the import of tickets",
     "version": 1,
     "changes": [],
+    "overdue": false,
     "context": "GitHub wants this machine signed in.",
     "questions": [
       {
@@ -176,6 +181,7 @@
     "holdsUp": null,
     "version": 1,
     "changes": [],
+    "overdue": false,
     "context": "Claude Code asks",
     "questions": [
       {

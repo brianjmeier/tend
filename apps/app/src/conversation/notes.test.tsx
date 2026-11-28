@@ -52,6 +52,7 @@ const BRANCH: Ask = {
   holdsUp: null,
   version: 1,
   changes: [],
+  overdue: false,
   context: "Claude Code asks",
   questions: [{ question: "Name the branch", options: [], several: false, ownWords: "shown" }],
   wait: { kind: "blocks" },

@@ -123,11 +123,12 @@ const askOf = (from: RosterEntry, wait: Ask["wait"]): Ask & { readonly key: stri
   holdsUp: "the refunds page",
   version: 1,
   changes: [],
+  overdue: false,
   context: "choosing when refunds go out",
   questions: [{ question: "Ship the refunds page nightly?", options: [{ label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null }, { label: "Hourly", consequence: "it runs every hour", lean: false, whole: null }], several: false, ownWords: "none" }],
   wait,
   raisedAt: "2020-01-01T00:00:00.000Z",
-  answerBy: "2020-01-01T01:00:00.000Z",
+  answerBy: new Date(FAKE_START + 24 * 60 * 60_000).toISOString(),
   field: { kind: "choice" },
 })
 
@@ -294,6 +295,70 @@ describe("words the person writes on a Tendy's question", () => {
     const id = await raised(b, FERN, BLOCKS)
     const refusedWords = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "weekly" }] })
     expect([refusedWords.kind, b.typed, b.asks.open().map((one) => one.id)]).toEqual(["refused", [], [id]])
+  })
+})
+
+describe("an ask past the time its asker gave", () => {
+  const due = (from: RosterEntry, minutes: number): Ask & { readonly key: string; readonly holdsUp: string } => ({ ...askOf(from, BLOCKS), answerBy: new Date(FAKE_START + minutes * 60_000).toISOString() })
+
+  test("is marked overdue by the daemon's clock once its time passes, and its asker is not woken", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const id = idOf(await b.asks.raise(handOf(FERN), due(FERN, 30)))
+    b.fake.clock.advance(30 * 60_000 - 1)
+    await settle()
+    expect(b.asks.open().map((one) => one.overdue)).toEqual([false])
+    b.fake.clock.advance(1)
+    await settle()
+    expect([b.asks.open().map((one) => [one.id, one.overdue]), mail.sent, b.typed]).toEqual([[[id, true]], [], []])
+  })
+
+  test("an ask answered in time is never marked overdue", async () => {
+    const b = await bench(recording().send)
+    const id = idOf(await b.asks.raise(handOf(FERN), due(FERN, 30)))
+    await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
+    b.fake.clock.advance(60 * 60_000)
+    await settle()
+    expect(partOf(b.writer, id)).toMatchObject({ ask: { overdue: false }, state: { kind: "answered" } })
+  })
+
+  test("a revise gives it a new time, and it is not overdue until that time passes", async () => {
+    const b = await bench(recording().send)
+    const asked = due(FERN, 30)
+    await b.asks.raise(handOf(FERN), asked)
+    b.fake.clock.advance(30 * 60_000)
+    await settle()
+    await b.asks.revise(handOf(FERN), { ...revisionOf(asked, "the release moved", ["Nightly", "Hourly"]), answerBy: new Date(FAKE_START + 50 * 60_000).toISOString() })
+    expect(b.asks.open().map((one) => one.overdue)).toEqual([false])
+    b.fake.clock.advance(20 * 60_000)
+    await settle()
+    expect(b.asks.open().map((one) => one.overdue)).toEqual([true])
+  })
+
+  test("after a restart an ask still open is marked once its time passes, and one marked before stays marked", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([FERN, MOSS])
+    const first = await opened(fake, roster, recording().send)
+    const marked = idOf(await first.asks.raise(handOf(FERN), due(FERN, 10)))
+    const later = idOf(await first.asks.raise(handOf(FERN), due(FERN, 40)))
+    fake.clock.advance(10 * 60_000)
+    await settle()
+    await first.asks.stop()
+    await first.writer.close()
+    const second = await opened(fake, roster, recording().send)
+    const touchedAfterOpen = second.touches()
+    fake.clock.advance(30 * 60_000)
+    await settle()
+    expect(second.asks.open().map((one) => [one.id, one.overdue])).toEqual([[marked, true], [later, true]])
+    expect(second.touches() - touchedAfterOpen).toBe(1)
+  })
+
+  test("a program's question is never marked overdue: it is dismissed at its deadline as before", async () => {
+    const b = await bench(recording().send)
+    await fromProgram(b, FERN, programAsked("toolu_9", null))
+    b.fake.clock.advance(2 * 60 * 60_000)
+    await settle()
+    expect(b.asks.open().map((one) => one.overdue)).toEqual([false])
   })
 })
 
@@ -521,6 +586,7 @@ describe("a question a Tendy's program asks", () => {
       holdsUp: null,
       version: 1,
       changes: [],
+      overdue: false,
       context: "Claude Code asks",
       questions: [
         { question: "Go on?", options: [{ label: "Yes", consequence: "go on", lean: true, whole: null }, { label: "No", consequence: "stop", lean: false, whole: null }], several: false, ownWords: "none" },
@@ -660,6 +726,7 @@ describe("an answer that holds hidden words", () => {
     holdsUp: null,
     version: 1,
     changes: [],
+    overdue: false,
     context: "Pi asks",
     questions: [
       { question: "Go on?", options: [{ label: "Yes", consequence: "", lean: false, whole: null }], several: false, ownWords: "shown" },

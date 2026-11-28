@@ -66,6 +66,7 @@ export type Ask = {
   readonly holdsUp: string | null
   readonly version: number
   readonly changes: readonly AskChange[]
+  readonly overdue: boolean
   readonly context: string
   readonly questions: readonly Question[]
   readonly wait: Wait
@@ -74,9 +75,9 @@ export type Ask = {
   readonly field: AskField
 }
 
-const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
+const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
 
-const RAISED_BEFORE_KEYS = { key: null, holdsUp: null, version: 1, changes: [] } as const
+const RAISED_BEFORE_KEYS = { key: null, holdsUp: null, version: 1, changes: [], overdue: false } as const
 
 const raisedBefore = (value: unknown): unknown =>
   isRecord(value) ? { ...Object.fromEntries(Object.entries(RAISED_BEFORE_KEYS).filter(([name]) => !Object.hasOwn(value, name))), ...value } : value
@@ -125,6 +126,7 @@ export const revised = (ask: Ask, revision: Revision, at: At): Ask => ({
   wait: revision.wait,
   holdsUp: revision.holdsUp,
   answerBy: revision.answerBy,
+  overdue: false,
   version: ask.version + 1,
   changes: [...ask.changes, { at, why: revision.change, options: labelsOf(ask.questions) === labelsOf(revision.questions) ? "kept" : "changed" }],
 })

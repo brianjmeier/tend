@@ -26,6 +26,7 @@ const asked = (id: string, words: string, change: Partial<Question>, field: AskF
   holdsUp: null,
   version: 1,
   changes: [],
+  overdue: false,
   context: `Why ${words}`,
   questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", ...change }],
   wait: { kind: "blocks" },
