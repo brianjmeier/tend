@@ -703,7 +703,7 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
-        className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_fit-content(50%)_auto]"
+        className="relative grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_fit-content(50%)_auto]"
         data-conversation-surface=""
         {...dropHandlers}
         onKeyDown={(event) => {
