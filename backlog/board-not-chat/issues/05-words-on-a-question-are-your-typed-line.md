@@ -1,5 +1,5 @@
 ID: BNC-05
-Status: ready-for-human
+Status: in-review
 Type: task
 Created: 2026-11-24
 Blocked by: ruling 2; BNC-03
@@ -16,3 +16,5 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as ASK-
 **Ref**: `toolkits/messages/index.ts:38` (words off), `apps/daemon/src/asks/index.ts:368` (the letter drops words), `apps/daemon/src/turns/transcript.ts:242-251` and `toolkits/safety-rules/review.ts:223` (Safety reads typed person lines only).
 
 ## Comments
+
+- 2026-11-28: Built on brian/night-asks. Each question says `words: none | shown`; words on a shown question reach the asker as a person row `how: typed` (the tracer `tests/tracer/asks.test.ts` proves it on a real daemon and stand-in), then Tend's letter names the picks and which question was answered in words. A pick never becomes a typed line. The composer is unchanged: its line already reaches the Tendy typed, but does not close the ask.
