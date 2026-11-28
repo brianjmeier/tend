@@ -454,7 +454,7 @@ const published = async (tend: Tend): Promise<Json> => {
         opens: one.tendy,
         asks: releaseAsked(name),
         press: { label: "Release", tool: "databases.releaseFor", input: { tendy: one.tendy }, open: [], glyph: "trash" },
-        also: keepPress(one.tendy, one.kept),
+        also: held.kind === "ready" || held.kind === "stopped" ? keepPress(one.tendy, one.kept) : null,
       }
     })
   if (items.length === 0 && !isHome(tend)) return { from: DATABASES, kind: "not here" }
