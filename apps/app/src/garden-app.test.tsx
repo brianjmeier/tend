@@ -1318,6 +1318,29 @@ describe("the garden shell on the daemon's data", () => {
         }
       })
 
+      test("first run answered in one window with no program added, a second window on that Home opens on the board, and a fresh Home still asks", async () => {
+        const kept = [keptAs("programs", []), keptAs("models.ladders", [LADDER])]
+        const write = (input: unknown) => {
+          const { id, value } = input as { readonly id: string; readonly value: unknown }
+          kept.push(keptAs(id, value))
+          return WRITTEN(input)
+        }
+        const script = { ...NO_TRANSCRIPT, "settings.list": () => answered(kept), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": write }
+        mounted({ stream: [fixture()], script })
+        expect(await programsQuestion()).toBeDefined()
+        await act(async () => void fireEvent.click(body().getByRole("button", { name: GO_ON })))
+        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Skip Safety" })))
+        await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+        cleanup()
+        const { client } = mounted({ stream: [fixture()], script })
+        await waitFor(() => expect(inputsOf(client.calls, "settings.list").length).toBeGreaterThan(0))
+        await act(async () => frame())
+        expect([body().queryByRole("heading", { name: QUESTION })?.textContent ?? null, region("gardens") === null]).toEqual([null, false])
+        cleanup()
+        mounted({ stream: [fixture()], script: { ...script, ...listedAre([], [LADDER]) } })
+        expect(await programsQuestion()).toBeDefined()
+      })
+
       test("a window opened on a Home that can answer goes to the board and never draws the programs step", async () => {
         const drawn: string[] = []
         const watch = new MutationObserver(() => {
