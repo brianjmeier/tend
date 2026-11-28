@@ -291,8 +291,16 @@ export function Talk({ asked, client, ids, data, tendy, started, now, viewer, ou
   const asks = tendyAsks(data, tendy.id, now)
   const boxAnswer = boxAnswerOf(data, tendy.id)
 
+  const typedFor = useRef<BoxAnswer | null>(null)
+  useEffect(() => {
+    if (held.draft === "") typedFor.current = null
+    else if (typedFor.current === null) typedFor.current = boxAnswer
+  })
+
   const answerFromBox = (answer: BoxAnswer, words: string): void => {
-    const answering = Promise.resolve(onAct({ kind: "answer", ask: answer.ask, version: answer.version, replies: [{ kind: "words", words }] }))
+    const shown = typedFor.current?.ask === answer.ask ? typedFor.current : answer
+    typedFor.current = null
+    const answering = Promise.resolve(onAct({ kind: "answer", ask: answer.ask, version: shown.version, replies: [{ kind: "words", words }] }))
     void answering.then(
       () => onHeld((now) => ({ ...now, draft: now.draft === words ? "" : now.draft })),
       () => undefined,
