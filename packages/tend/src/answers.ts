@@ -22,9 +22,9 @@ export const doneAll = (fields: { readonly [field: string]: Json }): Answer => {
 
 export const SHOWN = "The person sees this region on the board now: do not describe what it shows in your reply."
 
-export const drawnAnswer = (region: string): Answer => done("drawn", region)
+export const drawnAnswer = (region: string): Answer => doneAll({ drawn: region, shown: SHOWN })
 
-export const pagedAnswer = (page: string, region: string): Answer => doneAll({ drawn: page, region })
+export const pagedAnswer = (page: string, region: string): Answer => doneAll({ drawn: page, region, shown: SHOWN })
 
 export const refusal = (kind: Refusing, why: string): Refusal => ({ kind: typeof kind === "string" ? { kind } : kind, why })
 

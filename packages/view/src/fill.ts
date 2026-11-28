@@ -263,7 +263,10 @@ const whenWords = (at: At | null, now: number): string => {
   return now - Date.parse(at) < MINUTE_MS ? "just now" : `${ageOf(at, now)} ago`
 }
 
-export const drawnLineOf = (maker: string | null, _ended: boolean, _at: At | null, _now: number): string => (maker === null ? "" : `drawn by ${maker}`)
+export const drawnLineOf = (maker: string | null, ended: boolean, at: At | null, now: number): string => {
+  const drawn = `Drawn${maker === null ? "" : ` by ${maker}`} ${whenWords(at, now)}.`
+  return ended ? `${drawn} The Tendy that drew it has ended.` : drawn
+}
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 

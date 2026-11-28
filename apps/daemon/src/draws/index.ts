@@ -173,7 +173,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
   return {
     draw: async (tendy, region, drawn, made) => {
       const view = decodeView(drawn)
-      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made, at: null }, false) }, drawnAnswer(region))
+      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made, at: nowAt(clock) }, false) }, drawnAnswer(region))
     },
     page: async (tendy, region, page, given, made) => {
       const read = decodeWith(pageBody, given)
@@ -187,7 +187,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
         region,
         (part) => {
           const kept = written(part, page, body)
-          return { ...kept, draws: filled(part, { region, view, made, at: null }, kept !== part) }
+          return { ...kept, draws: filled(part, { region, view, made, at: nowAt(clock) }, kept !== part) }
         },
         pagedAnswer(page, region),
       )
