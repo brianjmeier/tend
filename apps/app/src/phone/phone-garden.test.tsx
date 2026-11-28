@@ -7,7 +7,7 @@ import { answered, failed, fakeClient, type FakeClient, type Script } from "../.
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { KIT_VERSION } from "../../../../packages/kit/src/index"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
-import { GARDENER, PROCEDURES, TendyId, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { GARDENER, PageId, PROCEDURES, RegionId, TendyId, type ProcedureName } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -268,6 +268,13 @@ const devboxAway = (data: Data): Data => ({
   ],
 })
 
+const pagedOnMoss = (data: Data): Data => ({
+  ...data,
+  descriptions: data.descriptions.map((one) => (one.tendy === MOSS ? { ...one, text: GARDEN_TEMPLATE } : one)),
+  drawn: [...data.drawn, { by: MOSS, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: MOSS, page: PageId.spelled("notes") }, made: { kind: "tendy", tendy: MOSS } }],
+  pages: [...data.pages, { tendy: MOSS, page: PageId.spelled("notes"), format: "markdown", revision: 1 }],
+})
+
 const presses = (): readonly string[] => [...document.querySelectorAll("button")].map((one) => one.getAttribute("aria-label") ?? one.textContent ?? "")
 
 const opened = async (tendy: TendyId, name: string): Promise<HTMLElement> => {
@@ -306,6 +313,16 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     await settled()
     await settled()
     expect([[...new Set(outsideOf(client))], presses().filter((name) => name.includes("Approve the plan")), document.querySelector("[data-page-fetching]") === null]).toEqual([[], [], true])
+  })
+
+  test("a garden drawn from its description, whose canvas holds a page, asks for no page and draws nothing in its place, with no refusal and no Try again", async () => {
+    const client = mountedOnPhone(pagedOnMoss(templated(fixture())))
+    const card = await waitFor(() => document.querySelector<HTMLElement>('[data-shell-body] button[aria-label="Moss"]')!)
+    fireEvent.click(card)
+    await waitFor(() => expect(document.querySelector("[data-shell-body] h1")?.textContent).toBe("Moss"))
+    await settled()
+    const said = document.querySelector<HTMLElement>("[data-shell-body]")!.textContent ?? ""
+    expect([[...new Set(outsideOf(client))], document.querySelector("[data-page-part], [data-page-fetching], [data-page-refused]") === null, said.includes("Try again"), said.includes("no region by that name")]).toEqual([[], true, false, false])
   })
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
