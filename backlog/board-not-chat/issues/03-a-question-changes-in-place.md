@@ -1,5 +1,5 @@
 ID: BNC-03
-Status: ready-for-human
+Status: in-review
 Type: task
 Created: 2026-11-24
 Blocked by: ruling 1; ruling 5 and ruling 9 shape it; BNC-02 (same files)
@@ -16,3 +16,5 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as ASK-
 **Ref**: `apps/daemon/src/asks/index.ts:71-85` (no revise), `toolkits/messages/index.ts:34` (a new id each time), `packages/protocol/src/ask.ts:55-65`, `apps/daemon/src/asks/index.ts:347-356` (trouble raised as an ask must give the new fields too).
 
 ## Comments
+
+- 2026-11-28: Built on brian/night-asks. Every ask a Tendy raises has a key and a holds-up line; `messages.revise` changes the asker's own open ask in place (same id, new version, change line with when); `messages.ask` with a key already open is refused naming `messages.revise`; an answer names the version it read and one for an earlier version is refused in words saying what changed; the letter lists each change; card and Decision show the holds-up line and the last change; a change of options notifies again (ruling 9). Troubles code raises are not revisable. Kept and listed asks from before read as now.
