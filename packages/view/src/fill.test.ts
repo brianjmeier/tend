@@ -228,6 +228,22 @@ describe("the board filled for a Tendy", () => {
     expect(viewOf(filled(data, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "Slice 3 is up; the rounding cap waits on you.", state: "working", place: "Home" })
   })
 
+  test("a row of a Tendy that said where it stands shows that line with its age in place of its last words, everywhere it is listed; an ask and a hold still come first", () => {
+    const standing = (at: string): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS || tendy.id === TIDAL_WREN ? { ...tendy, standing: { kind: "set", line: "Slice 4 is in review.", at } } as const : tendy)) })
+    const three = standing("2026-11-11T11:27:00.000Z")
+    const shown = "Slice 4 is in review. · 3m ago"
+    const header = withRegions(boardOf(three, opened(MOSS))!, [regionAt("tendy", 4, "tendy-header", "garden.tendy")])
+    expect([
+      viewOf(filled(three, HOME), "gardens", "tendies").tendies[0]!.line,
+      gardenTreeOf(three, FIXTURE_NOW)!.gardens[0]!.line,
+      viewOf(filled(onBoard(three, MOSS, header), opened(MOSS)), "tendy", "tendy").said,
+      viewOf(filled(three, opened(MOSS)), "conversation", "conversation").started[0]!.line,
+      viewOf(filled(standing("2026-11-11T11:29:30.000Z"), HOME), "gardens", "tendies").tendies[0]!.line,
+    ]).toEqual([shown, shown, shown, "Cap per endpoint, or per plan?", "Slice 4 is in review. · just now"])
+    const held = { ...three, tendies: three.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "held", until: { kind: "checking" } } as const } : tendy)) }
+    expect(viewOf(filled(held, HOME), "gardens", "tendies").tendies[0]!.line).toBe("waiting for an agent")
+  })
+
   test("a row waiting on an ask of several questions says the first and how many more", () => {
     const two = { ...data, asks: data.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, questions: [...ask.questions, { ...ask.questions[0]!, question: "Who reviews it?" }] } : ask)) }
     const [wren] = viewOf(filled(two, opened(MOSS)), "conversation", "conversation").started

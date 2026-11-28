@@ -77,6 +77,21 @@ export const nameRefusal = (name: string, goesBy: string, holder: NameHolder | n
   return `${name} is taken by ${holder.name}${holder.ended ? ", which has ended" : ""}: type a name no other Tendy here goes by.`
 }
 
+export type Standing = { readonly kind: "set"; readonly line: string; readonly at: At } | { readonly kind: "none" }
+
+export const standing = union<Standing>({ set: { line: text, at }, none: {} })
+
+export const NO_STANDING: Standing = { kind: "none" }
+
+export const STANDING_AT_MOST = 80
+
+export const standingRefusal = (line: string): string | null => {
+  if (line === "") return "A standing cannot be empty: say in one short line where your work stands."
+  const length = [...line].length
+  if (length > STANDING_AT_MOST) return `A standing is at most ${STANDING_AT_MOST} characters, so it reads whole on a Tendy's line in a list, and this one has ${length}: say where your work stands in fewer words.`
+  return null
+}
+
 export type Deletion = { readonly by: TendyId; readonly why: string; readonly at: At }
 
 export const deletion = struct<Deletion>({ by: TendyId, why: text, at })

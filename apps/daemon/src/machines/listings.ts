@@ -1,4 +1,4 @@
-import { type GardenDescription, archivedLine, ask, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { type GardenDescription, archivedLine, ask, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -85,13 +85,14 @@ const lineFields = {
   result: nullable(tendyResult),
   proposedName: nullable(text),
   line: text,
+  standing,
   startedAt: at,
   activeAt: at,
 }
 
 const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)) })
 
-const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null } as const
+const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING } as const
 
 const LISTING_SINCE = { descriptions: [] } as const
 

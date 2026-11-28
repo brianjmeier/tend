@@ -66,6 +66,7 @@ const sprout: Tendy = {
   state: { kind: "idle" },
   proposedName: null,
   line: "",
+  standing: { kind: "none" },
   startedAt: "2026-11-11T11:30:00.000Z",
   activeAt: "2026-11-11T11:30:00.000Z",
   board: startingBoard("garden"),

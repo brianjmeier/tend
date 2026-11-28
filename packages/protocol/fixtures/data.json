@@ -54,6 +54,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": null,
@@ -162,6 +165,9 @@
         },
         "machine": "local",
         "line": "Slice 3 is up; the rounding cap waits on you.",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": null,
@@ -259,6 +265,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": null,
@@ -338,6 +347,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": null,
@@ -418,6 +430,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": null,
@@ -496,6 +511,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": null,
@@ -575,6 +593,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": null,
@@ -666,6 +687,9 @@
         },
         "machine": "devbox",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": null,
@@ -825,6 +849,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
         "proposedName": "rate limiter",
@@ -938,6 +965,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": "safety-rules",
         "proposedName": null,
@@ -1016,6 +1046,9 @@
         },
         "machine": "local",
         "line": "",
+        "standing": {
+          "kind": "none"
+        },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": "safety-rules",
         "proposedName": null,

@@ -22,6 +22,7 @@ import {
   type RoleId,
   type RoleInfo,
   type Shape,
+  type Standing,
   type Subject,
   type TendyHolds,
   type TendyId,
@@ -41,6 +42,7 @@ export { unseenEscaped } from "../../protocol/src/index"
 
 export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly line: string
+  readonly standing: Standing
   readonly startedAt: At
   readonly activeAt: At
   readonly board: GardenBoard

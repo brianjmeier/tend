@@ -13,6 +13,7 @@ import {
   growsFrom,
   hand,
   markOf,
+  NO_STANDING,
   nameRefusal,
   tidiedName,
   list,
@@ -1587,7 +1588,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const tendyOf = (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, ...boardShown(entry), holds: options.holds(rosterEntry(entry)) }
+    return { ...shown, line: conversations.said(entry.id), standing: NO_STANDING, startedAt: entry.startedAt, activeAt: entry.startedAt, ...boardShown(entry), holds: options.holds(rosterEntry(entry)) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

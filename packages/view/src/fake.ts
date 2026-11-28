@@ -142,6 +142,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   state,
   machine: "local",
   line: "",
+  standing: { kind: "none" },
   activeAt: "2026-11-11T11:20:00.000Z",
   helping: null,
   proposedName: null,
