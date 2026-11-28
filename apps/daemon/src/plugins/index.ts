@@ -258,13 +258,13 @@ const definedWords = (manifest: PluginManifest, placed: readonly string[], befor
     const [had, now, listed] = kind === "toolkit" ? [was.toolkits, after.toolkits, manifest.toolkits] : [was.roles, after.roles, manifest.roles]
     return [
       ...outside(had, now).map((id) => `your ${kind} ${id} stopped loading beside it`),
-      ...outside(outside(now, had), listed).map((id) => `it defines the ${kind} ${id}, which is not listed`),
+      ...outside(outside(now, had), listed).map((id) => `it defines the ${kind} ${id}, which its plugin.json does not list`),
       ...outside(listed, now).map((id) => `the listed ${kind} ${id} did not load`),
     ]
   })
   const wrong = [...ownRefused(after, placed), ...parts]
   if (wrong.length === 0) return null
-  return `The code of ${manifest.name} does not match its plugin.json: ${wrong.join(", and ")}. Tend took out what it placed, so your folder is as it was.`
+  return `Once ${manifest.name} was placed, its code did not load as it should beside yours: ${wrong.join(", and ")}. Tend took out what it placed, so your folder is as it was.`
 }
 
 const lockBack = async (files: Files, folder: string, had: boolean, lines: readonly LockLine[]): Promise<void> => {

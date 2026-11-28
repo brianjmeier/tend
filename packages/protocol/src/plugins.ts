@@ -162,7 +162,7 @@ export const PLUGIN_GLYPH = { install: "play", update: "play", remove: "trash" }
 
 export const RUNS_WITH_ALL = "Its code runs inside Tend with everything you can do: it can read and change your files, run programs, reach the network and call every tool."
 
-export const LOADED_AFTER = "Once its files are placed, Tend loads them, and if its code defines other ids than these or one of yours stops loading, Tend takes out what it placed and says why."
+export const LOADED_AFTER = "Once its files are placed, Tend loads them, and if its code defines other toolkits or roles than these or one of yours stops loading, Tend takes out what it placed and says why."
 
 export type SheetWords = { readonly title: string; readonly said: readonly string[]; readonly listed: string; readonly files: readonly string[]; readonly press: string; readonly pressed: string }
 
