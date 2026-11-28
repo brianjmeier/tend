@@ -271,7 +271,7 @@ const devboxAway = (data: Data): Data => ({
 const pagedOnMoss = (data: Data): Data => ({
   ...data,
   descriptions: data.descriptions.map((one) => (one.tendy === MOSS ? { ...one, text: GARDEN_TEMPLATE } : one)),
-  drawn: [...data.drawn, { by: MOSS, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: MOSS, page: PageId.spelled("notes") }, made: { kind: "tendy", tendy: MOSS } }],
+  drawn: [...data.drawn, { by: MOSS, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: MOSS, page: PageId.spelled("notes") }, made: { kind: "tendy", tendy: MOSS }, at: null }],
   pages: [...data.pages, { tendy: MOSS, page: PageId.spelled("notes"), format: "markdown", revision: 1 }],
 })
 
