@@ -17,3 +17,5 @@ Spec: [The render layer: every screen is a description](../spec.md)
 **Ref**: `backlog/render-layer/spec.md`, the slice table and "From OpenUI's own examples".
 
 ## Comments
+
+- 2026-11-28 (night-render5): Health (`shipped/health.ts`, part `Reports`) and the archive (`shipped/archive.ts`, part `Archived`) are shipped descriptions drawn through Surface, each with a page test from the frame. Start a Tendy has its page test and `formState` is pinned, but the screen is left whole (see night-render5-REPORT.md). Settings is still to do.
