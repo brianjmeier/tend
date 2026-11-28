@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
-import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE } from "./fake"
+import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
-import { fillBoard, gardenFactsOf, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
+import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
 import { boardOf, restingPose, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
@@ -190,6 +190,16 @@ describe("the board filled for Home", () => {
       { name: "Safety reviewer", line: "1 Tendy", tone: "plain" },
     ])
     expect(gardenFactsOf(opened(TIDAL_WREN), data, FIXTURE_NOW).running.items).toEqual([])
+  })
+})
+
+describe("what waits on the person behind a garden's Details", () => {
+  test("a list counts its rows that wait on the person, and Held here the listeners that failed since they last looked; with neither, both count none", () => {
+    const counted = (data: Data) => [listWaits(viewOf(filled(data, HOME), "databases", "list")), holdsWaits(gardenFactsOf(HOME, data, FIXTURE_NOW).holds)]
+    expect([counted(waitsBehindDetailsFixture()), counted(fixture())]).toEqual([
+      [1, 1],
+      [0, 0],
+    ])
   })
 })
 

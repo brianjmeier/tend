@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
@@ -25,7 +25,7 @@ const REED = TendyId.spelled("t-reed")
 const STILL_SEDGE = TendyId.spelled("t-still-sedge")
 const PALE_RUSH = TendyId.spelled("t-pale-rush")
 
-const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone: "plain" | "ok" | "warn", address: string | null): Json => ({
+const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone: RowTone, address: string | null): Json => ({
   id: tendy,
   title: name,
   end,
@@ -366,6 +366,19 @@ export const archivedFixture = (): ArchivedLine[] => [
     leaves: { kind: "nothing" },
   },
 ]
+
+const FAILED_LISTENER: TendyHolds = {
+  toolkits: [],
+  listeners: [{ of: { kind: "toolkit", toolkit: ToolkitId.spelled("follow-ups"), id: "due" }, every: 15 * 60_000, looked: "2026-11-11T11:25:00.000Z", acted: null, failed: { at: "2026-11-11T11:25:00.000Z", what: "crashed", why: "no pull request is held" } }],
+  looking: { kind: "looks" },
+}
+
+const WAITING_FOR_ROOM: Json = { from: "Databases", items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "waiting for room: 8 of 8 are running", "waits", null)] }
+
+export const waitsBehindDetailsFixture = (): Data => {
+  const base = fixture()
+  return { ...base, tendies: base.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, holds: FAILED_LISTENER, readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read" as const, value: WAITING_FOR_ROOM } }] } : tendy)) }
+}
 
 export const deletionsFixture = (): Data => {
   const [clover, sorrel] = archivedFixture()

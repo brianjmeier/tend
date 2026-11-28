@@ -127,7 +127,7 @@ export const paletteOf = (role: RoleInfo): Palette => (role.slot === 0 ? "home" 
 
 export type Choice<Value extends string> = { readonly value: Value; readonly label: string }
 
-export type LineTone = "plain" | "ok" | "warn"
+export type LineTone = "plain" | "ok" | "warn" | "waits"
 
 export type Layout = { readonly kind: "locked" } | { readonly kind: "changes"; readonly count: number }
 

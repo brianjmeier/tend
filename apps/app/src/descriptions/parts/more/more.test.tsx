@@ -3,7 +3,10 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
+import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { fixture, waitsBehindDetailsFixture } from "../../../../../../packages/view/src/fake"
 import { drawnPressing, problemsOf } from "../../../../test-support/descriptions/seen"
+import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -34,4 +37,17 @@ test("Close, Esc and pressing the dimmed page close it, it opens again each time
   expect(view.queryByRole("dialog")).toBeNull()
   fireEvent.click(within(opened()).getByRole("button", { name: "Keep it" }))
   expect(pressed).toEqual(["keep"])
+})
+
+const DETAILS = 'root = Stack("stack", [More("Details", "list", [Holds("Held here"), Listed("databases")])])'
+
+const JUNIPER = TendyId.spelled("t-juniper")
+
+test("a garden with a database waiting for room and a listener that failed counts both on its Details press, in the colour that waits on you, with Details closed; with neither the press carries no count", () => {
+  const waiting = drawnLiveAt(DETAILS, waitsBehindDetailsFixture(), JUNIPER)
+  const count = waiting.view.getByRole("button", { name: /^Details/ }).querySelector<HTMLElement>("[data-waits]")
+  expect([count?.textContent, count?.className.includes("text-waits-text"), waiting.view.queryByRole("dialog")]).toEqual(["2", true, null])
+  cleanup()
+  const quiet = drawnLiveAt(DETAILS, fixture(), JUNIPER)
+  expect(quiet.view.getByRole("button", { name: "Details" }).querySelector("[data-waits]")).toBeNull()
 })

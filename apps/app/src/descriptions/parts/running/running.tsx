@@ -8,7 +8,7 @@ const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
 const NONE_HERE = "No Tendy grows in this garden."
 
-const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber" }
+const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
 const runningIn = (live: Live) => {
   const tendy = tendyIn(live.data, live.here)

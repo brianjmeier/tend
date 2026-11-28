@@ -262,6 +262,10 @@ export const stateWordsOf = (tendy: Tendy, now: number): { readonly word: string
   return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.startedAt, now)] }
 }
 
+export const listWaits = (_list: ListView): number => 0
+
+export const holdsWaits = (_holds: HoldsView): number => 0
+
 const blockingFirst = (asks: readonly AskView[]): readonly AskView[] => [...asks.filter((ask) => ask.wentAheadOn === null), ...asks.filter((ask) => ask.wentAheadOn !== null)]
 
 export type GardenFacts = { readonly header: TendyHeaderView; readonly details: DetailsView; readonly running: RunningView; readonly holds: HoldsView }

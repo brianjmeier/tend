@@ -31,7 +31,7 @@ export const readsOf = (board: GardenBoard, catalogue: Catalogue): readonly Sour
 
 export const readingOf = (readings: readonly Reading[], source: SourceBinding): SourceRead | null => readings.find((one) => sourceKey(one.source) === sourceKey(source))?.read ?? null
 
-export type RowTone = "plain" | "ok" | "warn"
+export type RowTone = "plain" | "ok" | "warn" | "waits"
 
 export type RowAsks = { readonly question: string; readonly says: string }
 

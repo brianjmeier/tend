@@ -703,7 +703,7 @@ describe("databases.leases", () => {
     await other.call("databases.lease", { needs: "auth" })
     await look(g, IDLE_LOOK_MS)
     const name = g.roster.roster().entries.find((one) => one.id === waiting)!.name
-    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "plain", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting) })
+    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting) })
     await other.call("databases.release", {})
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     await look(g, 2 * 3_600_000 + 2 * IDLE_LOOK_MS)

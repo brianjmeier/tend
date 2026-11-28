@@ -55,7 +55,7 @@ import { lineSpot, NameInPlace } from "../name-in-place"
 import { useSurfaces } from "../room"
 
 
-const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-green", warn: "text-amber" }
+const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
 const FACT = "font-mono text-fact text-muted"
 
