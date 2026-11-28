@@ -25,7 +25,7 @@ describe("Safety's reviewer outage on a machine", () => {
     clock.advance(5_000)
     watched.heard(unjudged(SILENT))
     expect(outageGroups(watched.now(), "Home's machine")).toEqual([
-      { kind: "safety", reason: "not judged", subject: "Safety's reviewer on Home's machine", words: `Safety could not judge a call, so it was refused: ${SILENT}`, count: 2, firstSeen: 1_000, lastSeen: 6_000 },
+      { kind: "safety", reason: "not judged", subject: "Safety's reviewer on Home's machine", words: `Safety could not judge a call: ${SILENT}`, count: 2, firstSeen: 1_000, lastSeen: 6_000 },
     ])
   })
 
