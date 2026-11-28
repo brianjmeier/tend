@@ -197,6 +197,37 @@ describe("what Settings keeps while it is open and when it opens again", () => {
   })
 })
 
+describe("covers in Settings hand focus back to the press that opened them", () => {
+  test("Escape in an account's zone picker closes it and puts focus back on the zone press", async () => {
+    pageOn(fixture(), SETTINGS)
+    await settingsFromTheFoot()
+    await go("Programs and accounts")
+    const program = await waitFor(() => panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!)
+    await press(within(program).getByRole("button", { name: "Set daily reset" }))
+    const zone = within(program.querySelector<HTMLElement>("[data-account-schedule]")!).getByRole("button", { name: "UTC" })
+    zone.focus()
+    await press(zone)
+    const zones = page().getByRole("dialog", { name: "The zone spare resets in" })
+    const heldWhileOpen = zones.contains(document.activeElement)
+    await act(async () => void fireEvent.keyDown(within(zones).getByRole("combobox"), { key: "Escape" }))
+    expect([heldWhileOpen, page().queryByRole("dialog", { name: "The zone spare resets in" }), document.activeElement === zone]).toEqual([true, null, true])
+  })
+
+  test("Remove on a linked machine asks first, and Cancel closes the question, writes nothing and puts focus back on Remove", async () => {
+    const linked: ListedSetting = { ...declared("machines.linked", "Tend", "Linked machines", { kind: "json" }, { oakbank: "oakbank" }), chosen: true, from: { kind: "machine" } }
+    const { callsTo } = pageOn(fixture(), { ...SETTINGS, "settings.listHere": () => answered([linked]), "machines.hosts": () => answered({ hosts: ["oakbank"], notes: [] }) })
+    await settingsFromTheFoot()
+    await go("Machines")
+    const remove = await waitFor(() => within(panel().querySelector<HTMLElement>('[data-linked-machine="oakbank"]')!).getByRole("button", { name: "Remove oakbank" }))
+    remove.focus()
+    await press(remove)
+    const asked = page().getByRole("alertdialog", { name: "Remove oakbank?" })
+    const heldWhileAsked = asked.parentElement!.contains(document.activeElement)
+    await press(within(asked).getByRole("button", { name: "Cancel" }))
+    expect([heldWhileAsked, page().queryByRole("alertdialog", { name: "Remove oakbank?" }), document.activeElement === remove, callsTo("settings.writeHere")]).toEqual([true, null, true, []])
+  })
+})
+
 describe("Settings on the phone through the relay", () => {
   test("it shows This phone alone and reads none of the Mac's settings", async () => {
     const { client } = pageAs(fixture(), SETTINGS, relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} }), null)
