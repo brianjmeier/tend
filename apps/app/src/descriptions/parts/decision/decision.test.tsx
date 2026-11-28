@@ -37,6 +37,19 @@ test("a Decision shows the question, why it is asked, and every option with what
   expect(view.queryByRole("button", { name: "Pick one to answer" })).toBeNull()
 })
 
+test("a Decision says what waiting on it holds up, and what changed in it last and when, in words", () => {
+  const { view } = drawnLive(DECIDES, fixture())
+  const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))
+  expect(decision.getByText("Holds up: the rate limiter and the plans page.")).toBeTruthy()
+  expect(decision.getByText("Changed 10m ago: A cap per user was measured too costly at scale, so a cap per plan replaces it.")).toBeTruthy()
+})
+
+test("a Decision kept from before asks said what they hold up says it was not said, and one never changed shows no change", () => {
+  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, holdsUp: null, version: 1, changes: [] })))
+  const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))
+  expect([decision.getByText("Holds up: not said.") !== null, decision.queryByText(/^Changed /)]).toEqual([true, null])
+})
+
 test("Enter answers only once something is picked, and sends what was picked", () => {
   const { view, seen } = drawnLive(DECIDES, asking(withOwnWords))
   const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
