@@ -1976,14 +1976,13 @@ describe("a Tendy's terminal in its tab", () => {
 
 describe("the frame round the gardens", () => {
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
-  const tree = () => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
   const DESCRIBED = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
   const describing = (): Data => ({ ...fixture(), descriptions: [{ tendy: MOSS, text: DESCRIBED, kit: 1 }] })
 
   test("the tree of gardens sits at its side, Jump at its top, the gardens in their tabs in its body, and the garden's Tendy at its foot", async () => {
     mounted({})
     expect(await body().findByRole("navigation", { name: "Gardens" })).toBeDefined()
-    expect(within(tree()).getByRole("treeitem", { name: "Home" }).getAttribute("aria-current")).toBe("page")
+    expect(within(sideTree()).getByRole("treeitem", { name: "Home" }).getAttribute("aria-current")).toBe("page")
     expect(within(frameOf().querySelector<HTMLElement>("[data-shell-top]")!).getByRole("button", { name: /^Jump/ })).toBeDefined()
     expect(within(within(frameOf()).getByRole("main")).getByRole("tabpanel", { name: "Home" })).toBeDefined()
     expect(within(frameOf()).getByRole("button", { name: "Say something to Juniper" })).toBeDefined()
@@ -1995,15 +1994,15 @@ describe("the frame round the gardens", () => {
     const where = within(frameOf()).getByRole("navigation", { name: "Where you are" })
     expect(where.textContent).toBe("Home")
     fireEvent.click(body().getByRole("tab", { name: /^Home/ }))
-    expect([within(tree()).getAllByRole("treeitem", { name: "Home" }).length, within(within(frameOf()).getByRole("main")).getAllByRole("tabpanel", { name: "Home" }).length]).toEqual([1, 1])
+    expect([within(sideTree()).getAllByRole("treeitem", { name: "Home" }).length, within(within(frameOf()).getByRole("main")).getAllByRole("tabpanel", { name: "Home" }).length]).toEqual([1, 1])
     fireEvent.click(within(frameOf()).getByRole("button", { name: "Say something to Tendy" }))
     expect(body().getByRole("dialog", { name: "Talking to Tendy" })).toBeDefined()
-    expect(within(tree()).queryByRole("treeitem", { name: "Tendy" })).toBeNull()
+    expect(within(sideTree()).queryByRole("treeitem", { name: "Tendy" })).toBeNull()
   })
 
   test("a garden pressed in the tree opens its tab, and the path and the bar follow it", async () => {
     mounted({})
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     expect(selected()).toBe("Moss")
     const path = within(frameOf()).getByRole("navigation", { name: "Where you are" })
     expect(within(path).getAllByRole("button").map((step) => step.textContent)).toEqual(["Home"])
@@ -2033,7 +2032,7 @@ describe("the frame round the gardens", () => {
 
   test("the talk panel holds the garden's own conversation, and what is sent there reaches that Tendy", async () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     fireEvent.click(within(frameOf()).getByRole("button", { name: "Say something to Moss" }))
     const talk = body().getByRole("dialog", { name: "Talking to Moss" })
     expect(within(talk).getByRole("region", { name: "Conversation with Moss" })).toBeDefined()
@@ -2045,14 +2044,14 @@ describe("the frame round the gardens", () => {
 
   test("a garden whose Tendy wrote a description is drawn from it, and a press there reaches that Tendy", async () => {
     const { client } = mounted({ stream: [describing()], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "done", done: { told: MOSS } }) } })
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     fireEvent.click(await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" }))
     await waitFor(() => expect(callsTo(client, "gardens.press")).toEqual([{ tendy: MOSS, word: "Ship it", what: "Ship the kitchen now.", done: { kind: "pressed" } }]))
   })
 
   test("a press the daemon refuses says why in the strip", async () => {
     mounted({ stream: [describing()], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not in Moss's description any more." } }) } })
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     fireEvent.click(await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" }))
     await waitFor(() => expect(strip()?.textContent).toContain("That press is not in Moss's description any more."))
   })
@@ -2060,7 +2059,7 @@ describe("the frame round the gardens", () => {
   test("a Tendy's Overlay dims only its garden's panel, and Esc or a press on the dim puts it away until its text changes, still telling the Tendy", async () => {
     const covering = 'root = Stack("stack", [Overlay("Tend needs you to sign in again", @Do("closed"), [Text("Your session expired.")])])'
     const { client } = mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: covering, kit: 1 }] }], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "done", done: { told: MOSS } }) } })
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     const dialog = await body().findByRole("dialog", { name: "Tend needs you to sign in again" })
     const dim = dialog.closest<HTMLElement>("[data-dimmed]")!
     expect(dim.getAttribute("data-dimmed")).toBe("garden")
@@ -2068,13 +2067,13 @@ describe("the frame round the gardens", () => {
     fireEvent.keyDown(dialog, { key: "Escape" })
     expect(body().queryByRole("dialog", { name: "Tend needs you to sign in again" })).toBeNull()
     await waitFor(() => expect(callsTo(client, "gardens.press")).toHaveLength(1))
-    expect(within(tree()).getByRole("treeitem", { name: "Home" })).toBeDefined()
+    expect(within(sideTree()).getByRole("treeitem", { name: "Home" })).toBeDefined()
   })
 
   test("a Tendy's Toast is placed in its garden's panel, not over the window", async () => {
     const toasting = 'root = Stack("stack", [Toast("Answered.", "Take back", "retry", @Do("Take it back."), @Do("Let it stand."))])'
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: toasting, kit: 1 }] }], script: NO_TRANSCRIPT })
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     const toast = (await body().findByText("Answered.")).closest<HTMLElement>("[data-toast]")!
     expect(toast.getAttribute("data-toast")).toBe("garden")
     expect(toast.closest('[role="tabpanel"]')).not.toBeNull()
@@ -2083,7 +2082,7 @@ describe("the frame round the gardens", () => {
   test("a Tendy's Overlay put away by a press on the dim comes back once its description's text changes", async () => {
     const covering = (said: string) => `root = Stack("stack", [Overlay("${said}", @Do("closed"), [Text("Here.")])])`
     const { client } = mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: covering("First"), kit: 1 }] }], script: { ...NO_TRANSCRIPT, "gardens.press": () => answered({ kind: "done", done: { told: MOSS } }) } })
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     const dialog = await body().findByRole("dialog", { name: "First" })
     fireEvent.click(dialog.closest<HTMLElement>("[data-dimmed]")!)
     expect(body().queryByRole("dialog", { name: "First" })).toBeNull()
@@ -2095,7 +2094,7 @@ describe("the frame round the gardens", () => {
   test("a Tendy part in a Tendy's description seats no talk, no Stop and no Theme, and S still opens the frame's own talk", async () => {
     const seating = 'root = Stack("stack", [Tendy("on", "on", []), Theme()])'
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: seating, kit: 1 }] }], script: NO_TRANSCRIPT })
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     const main = within(frameOf()).getByRole("main")
     await within(main).findByRole("button", { name: "Start a Tendy" })
     expect(within(main).queryByRole("button", { name: "Say something to Moss" })).toBeNull()
@@ -2112,7 +2111,7 @@ describe("the frame round the gardens", () => {
   test("an Outlet in a Tendy's description seats nothing, so the garden is drawn once", async () => {
     const seating = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now.")), Outlet()])'
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: MOSS, text: seating, kit: 1 }] }], script: NO_TRANSCRIPT })
-    fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
     await within(within(frameOf()).getByRole("main")).findByRole("button", { name: "Ship it" })
     expect(frameOf().querySelectorAll("[data-described]")).toHaveLength(1)
     expect(within(frameOf()).getAllByRole("button", { name: "Ship it" })).toHaveLength(1)
@@ -2398,10 +2397,9 @@ describe("the design's keys", () => {
   test("Stop is offered while a Tendy's turn is held open by its program's ask, and sends the stop; a Tendy resting on its own ask keeps it off", async () => {
     const programAsked = { ...fixture(), asks: fixture().asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, askedBy: "program" as const, context: "Pi asks" } : ask)) }
     const stopIn = () => within(frameOf().querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Stop" })
-    const tree = () => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
-    const intoWren = async () => {
-      fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name: "Moss" }))
-      fireEvent.click(await waitFor(() => within(tree()).getByRole("treeitem", { name: "Linden" })))
+      const intoWren = async () => {
+      fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
+      fireEvent.click(await waitFor(() => within(sideTree()).getByRole("treeitem", { name: "Linden" })))
     }
     const { client } = mounted({ stream: [programAsked], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
     await intoWren()
@@ -2477,11 +2475,10 @@ describe("the design's keys", () => {
 describe("Tend goes to the next thing that needs you", () => {
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const gardenOf = () => frameOf().querySelector("[data-shell-body]") as HTMLElement
-  const tree = () => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
   const next = () => within(frameOf().querySelector("[data-shell-foot]") as HTMLElement).getByRole("button", { name: "Tend" })
   const dialog = () => body().queryByRole("dialog", { name: "Tend" })
   const PLOTS = lines('root = Stack("stack", [moss])', 'moss = Plot("t-moss", [])')
-  const stepped = async (name: string) => fireEvent.click(within(await waitFor(tree)).getByRole("treeitem", { name }))
+  const stepped = async (name: string) => fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name }))
 
   test("the press at the top goes to the first line that needs you in the garden in view", async () => {
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: JUNIPER, text: PLOTS, kit: 1 }] }], script: NO_TRANSCRIPT })
@@ -2517,7 +2514,7 @@ describe("Tend goes to the next thing that needs you", () => {
   test("a question waiting inside this garden but not drawn here opens where it was asked", async () => {
     mounted({ stream: [describedAs(fixture(), TendyId.spelled("t-quiet-heron"), OWN_ASKS)], script: NO_TRANSCRIPT })
     await stepped("Moss")
-    fireEvent.click(within(tree()).getByRole("treeitem", { name: "Rowan" }))
+    fireEvent.click(within(sideTree()).getByRole("treeitem", { name: "Rowan" }))
     await act(async () => void fireEvent.click(next()))
     expect(dialog()).toBeNull()
     expect(selected()).toBe("Maple")
