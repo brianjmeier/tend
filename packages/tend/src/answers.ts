@@ -20,7 +20,7 @@ export const doneAll = (fields: { readonly [field: string]: Json }): Answer => {
   return { kind: "done", done: fields as Done }
 }
 
-export const SHOWN = "This is drawn on the person's board: do not describe what it shows in your reply."
+const SHOWN = "This is drawn on the person's board: do not describe what it shows in your reply."
 
 export const drawnAnswer = (region: string): Answer => doneAll({ drawn: region, shown: SHOWN })
 

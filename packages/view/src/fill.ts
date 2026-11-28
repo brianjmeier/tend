@@ -263,7 +263,7 @@ const whenWords = (at: At | null, now: number): string => {
   return now - Date.parse(at) < MINUTE_MS ? "just now" : `${ageOf(at, now)} ago`
 }
 
-export const drawnLineOf = (maker: string | null, ended: boolean, at: At | null, now: number): string => {
+const drawnLineOf = (maker: string | null, ended: boolean, at: At | null, now: number): string => {
   const drawn = `Drawn${maker === null ? "" : ` by ${maker}`} ${whenWords(at, now)}.`
   return ended ? `${drawn} The Tendy that drew it has ended.` : drawn
 }
