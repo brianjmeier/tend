@@ -1,5 +1,5 @@
 ID: AFTER-40
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-28: not settled; he wants to discuss.
 2026-11-28: **Ruled (28 Nov)**: "Reading checkout" (FD-R118). A Gardener stands in a checkout of its own garden's repository, refreshed before each turn; its edit calls are refused in code with the reason. Two steps: the checkout placed from its own garden (a new Gardener starts before its garden has a repository, so the start carries it and the Gardener moves when the repository is first chosen or changed), then the reading kind beside "worktree" and "folder" with the refusal. Facts and options: `/Users/brianmeier/dev/tend-worktrees/night-gardener-OPTIONS.md`.
+2026-11-28: **Built** on brian/night-gardener: a third worksIn kind, "reading", which the Gardener wears. Its folder under the worktrees is a checkout of its own garden's repository (inherited from above when its garden has none of its own), on no branch, at the default branch; before each of its turns Tend brings it up to date, moves it in place when the repository was first chosen or changed, or empties it when the repository is taken away, and tells the Tendy once in a Tend line. A fetch that fails keeps the folder as it was and says so once. Its program's own edit calls are refused by one check in core beside the holds-none check. The wire still says "folder" for it, so older builds read the role listing. Report: night-gardener-REPORT.md.
