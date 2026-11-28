@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from "react"
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
+import { seqIds } from "../../../../packages/world/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
 import { pressesOf, type Answering, type Presses } from "../descriptions/acts"
@@ -104,7 +105,7 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   sayTo: async ({ words }) => (did(`say to a Tendy: ${words}`), { kind: "sent" }),
 })
 
-const kitPresses = (did: (words: string) => void): Presses => pressesOf((act) => did(actWords(act)), kitAnswers(did))
+const kitPresses = (did: (words: string) => void): Presses => pressesOf((act) => did(actWords(act)), kitAnswers(did), seqIds())
 
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)

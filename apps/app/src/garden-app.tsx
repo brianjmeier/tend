@@ -397,7 +397,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return client.call("boards.lock", { board }).then(changed(act.tendy))
   }
 
-  const presses = pressesOf(doing, answersOn(client.call, ids))
+  const presses = pressesOf(doing, answersOn(client.call), ids)
 
   const onAct: Send = presses.send
 

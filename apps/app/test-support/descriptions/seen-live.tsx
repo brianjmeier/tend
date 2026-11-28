@@ -36,7 +36,7 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
 
 export const recordedPresses = (call: Call): { readonly presses: Presses; readonly seen: Pressed[] } => {
   const seen: Pressed[] = []
-  return { seen, presses: pressesOf((act) => void seen.push(act), noted(answersOn(call, seqIds()), seen)) }
+  return { seen, presses: pressesOf((act) => void seen.push(act), noted(answersOn(call), seen), seqIds()) }
 }
 
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => {

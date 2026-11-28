@@ -59,10 +59,14 @@ Every press a part makes goes through one required pair, `Presses` in
   a refusal. A part reads the pair with `usePresses()`.
   `sayTo` is the composer's own `tendies.say` with no files, which the
   daemon marks as typed. Only `region-kinds/say.tsx` asks it, from words the
-  person typed into its field; no part's props or controls reach it.
+  person typed into its field; no part's props or controls reach it. The
+  field mints the line's id from `ids` when it opens and when its words
+  change, and sends that id with each try, so a try whose answer was lost
+  and the next one are heard once.
+- `ids` mints ids, handed in from where the page is put together.
 
-`pressesOf(send, answering)` is the one way to build the pair, so neither half
-can be left out. The page answers with `answersOn(client.call, ids)` in
+`pressesOf(send, answering, ids)` is the one way to build the pair, so neither half
+can be left out. The page answers with `answersOn(client.call)` in
 `apps/app/src/answers.ts`, the adapter that turns each question into its
 daemon call and the client's shapes into the answers; the kit page answers
 with its own fixed answers.

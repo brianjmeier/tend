@@ -1,6 +1,5 @@
 import { isRefused, isWaits, type Call, type Called, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, SayId } from "../../../packages/protocol/src/index"
-import type { Ids } from "../../../packages/world/src/index"
+import { REPOSITORY } from "../../../packages/protocol/src/index"
 import { openFieldsOf, type OpenFields, type PressShown } from "../../../packages/view/src/index"
 import type { Answer } from "../../../packages/protocol/src/index"
 import type { Answering, CommentAnswer, PressAnswer, RepositoryAnswer, SayAnswer, TellAnswer } from "./descriptions/acts"
@@ -56,7 +55,7 @@ const sayAnswerOf = (called: Answer | Refused | Waits): SayAnswer => {
   return { kind: "sent" }
 }
 
-export const answersOn = (call: Call, ids: Ids): Answering => ({
+export const answersOn = (call: Call): Answering => ({
   pressBoard: ({ on, press, input }) => asked(() => call("boards.press", { board: on.board, region: on.region, at: press.at, label: press.label, tool: press.tool, input }), pressAnswerOf, (why) => ({ kind: "refused", words: `This press failed before the daemon answered: ${why}` })),
   readFields: ({ on, press }) => asked(() => call("boards.fields", { board: on.board, tool: press.tool }), (read) => fieldsOf(press, read), (why) => ({ kind: "unread", words: unreadWords(press.tool, `${FAILED}: ${why}`) })),
   tellBoard: ({ on, words }) => asked(() => call("boards.tell", { board: on.board, region: on.region, words }), (called) => tellAnswerOf(called, words), (why) => ({ kind: "refused", why: `The page's words failed before the daemon answered: ${why}` })),
@@ -64,5 +63,5 @@ export const answersOn = (call: Call, ids: Ids): Answering => ({
   browseFolders: ({ garden, at }) => foldersListed(call, { kind: "garden", garden }, at),
   replyComment: ({ thread, body }) => asked(() => call("comments.reply", { thread, body }), commentAnswerOf, (why) => ({ kind: "refused", why: `The reply was not sent: ${FAILED}: ${why}` })),
   resolveComment: ({ thread, resolved }) => asked(() => call("comments.resolve", { thread, resolved }), commentAnswerOf, (why) => ({ kind: "refused", why: `The thread was not ${resolved ? "resolved" : "reopened"}: ${FAILED}: ${why}` })),
-  sayTo: ({ tendy, words }) => asked(() => call("tendies.say", { tendy, words, id: SayId.spelled(ids.mint()), goes: "now", files: [] }), sayAnswerOf, (why) => ({ kind: "refused", why: `Your line was not sent: ${FAILED}: ${why}` })),
+  sayTo: ({ tendy, words, id }) => asked(() => call("tendies.say", { tendy, words, id, goes: "now", files: [] }), sayAnswerOf, (why) => ({ kind: "refused", why: `Your line was not sent: ${FAILED}: ${why}` })),
 })

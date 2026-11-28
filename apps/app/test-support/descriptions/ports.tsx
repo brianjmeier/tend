@@ -31,7 +31,7 @@ export const SEEN_SEATS: Seats = { talk: talkShownFor, beside: NOTHING_BESIDE, s
 
 export const UNSCRIPTED: Call = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
 
-export const pressPort = ({ sent, answers }: { readonly sent: Send; readonly answers: Call }): Presses => pressesOf(sent, answersOn(answers, seqIds()))
+export const pressPort = ({ sent, answers }: { readonly sent: Send; readonly answers: Call }): Presses => pressesOf(sent, answersOn(answers), seqIds())
 
 const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new Map() }, add: () => {}, reword: () => {}, remove: () => {}, keepUnsent: () => {}, send: () => {}, retry: () => {} }
 

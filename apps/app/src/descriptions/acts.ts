@@ -1,4 +1,5 @@
-import type { Json, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
+import type { Json, SayId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
+import type { Ids } from "../../../../packages/world/src/index"
 import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
 import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
 
@@ -31,7 +32,7 @@ type Asks = {
   readonly browseFolders: { readonly garden: TendyId; readonly at: string | null }
   readonly replyComment: { readonly thread: ThreadId; readonly body: string }
   readonly resolveComment: { readonly thread: ThreadId; readonly resolved: boolean }
-  readonly sayTo: { readonly tendy: TendyId; readonly words: string }
+  readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId }
 }
 
 export type Question<K extends keyof Answers> = { readonly kind: K } & Asks[K]
@@ -42,10 +43,10 @@ export type Send = (act: Act) => Promise<void> | void
 
 export type Ask = <K extends keyof Answers>(question: Question<K>) => Promise<Answers[K]>
 
-export type Presses = { readonly send: Send; readonly ask: Ask }
+export type Presses = { readonly send: Send; readonly ask: Ask; readonly ids: Ids }
 
 export type Answering = { readonly [K in keyof Answers]: (question: Question<K>) => Promise<Answers[K]> }
 
-export const pressesOf = (send: Send, answering: Answering): Presses => ({ send, ask: <K extends keyof Answers>(question: Question<K>) => answering[question.kind](question) })
+export const pressesOf = (send: Send, answering: Answering, ids: Ids): Presses => ({ send, ids, ask: <K extends keyof Answers>(question: Question<K>) => answering[question.kind](question) })
 
 export type { Act } from "../../../../packages/view/src/index"

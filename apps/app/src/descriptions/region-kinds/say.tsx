@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type SyntheticEvent } from "react"
 
-import type { TendyId } from "../../../../../packages/protocol/src/index"
+import { SayId, type TendyId } from "../../../../../packages/protocol/src/index"
 import { cx, Icon } from "../../kit/icons"
 import { FOCUS_RING } from "../../kit/primitives"
 import { PressButton } from "../parts/press/press"
@@ -8,7 +8,7 @@ import { usePresses } from "../presses"
 
 type Saying =
   | { readonly kind: "shut"; readonly said: string | null }
-  | { readonly kind: "open"; readonly words: string; readonly refused: string | null; readonly sending: boolean }
+  | { readonly kind: "open"; readonly words: string; readonly id: SayId; readonly refused: string | null; readonly sending: boolean }
 
 const SAY = "Say…"
 
@@ -32,12 +32,13 @@ function Said({ words, tone }: { readonly words: string; readonly tone: "said" |
 export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name: string }) {
   const presses = usePresses()
   const [saying, setSaying] = useState<Saying>(SHUT)
-  const send = async (words: string) => {
+  const minted = (): SayId => SayId.spelled(presses.ids.mint())
+  const send = async (words: string, id: SayId) => {
     const line = words.trim()
     if (line === "") return
-    setSaying({ kind: "open", words, refused: null, sending: true })
-    const answer = await presses.ask({ kind: "sayTo", tendy, words: line })
-    if (answer.kind === "refused") return setSaying({ kind: "open", words, refused: answer.why, sending: false })
+    setSaying({ kind: "open", words, id, refused: null, sending: true })
+    const answer = await presses.ask({ kind: "sayTo", tendy, words: line, id })
+    if (answer.kind === "refused") return setSaying({ kind: "open", words, id, refused: answer.why, sending: false })
     setSaying({ kind: "shut", said: answer.kind === "sent" ? `Sent to ${name}.` : `Your line to ${name} waits for ${answer.waitsFor}.` })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -45,7 +46,7 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
     if (saying.kind !== "open" || saying.sending) return
     if (event.key === "Enter") {
       event.preventDefault()
-      void send(saying.words)
+      void send(saying.words, saying.id)
     }
     if (event.key === "Escape") {
       event.preventDefault()
@@ -65,11 +66,11 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
           placeholder={`Say something to ${name}`}
           className={FIELD}
           value={saying.words}
-          onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, refused: null })}
+          onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, id: minted(), refused: null })}
           onKeyDown={onKeyDown}
         />
       ) : (
-        <PressButton look="ghost" glyph="comment" word={SAY} onPress={() => setSaying({ kind: "open", words: "", refused: null, sending: false })} />
+        <PressButton look="ghost" glyph="comment" word={SAY} onPress={() => setSaying({ kind: "open", words: "", id: minted(), refused: null, sending: false })} />
       )}
       {saying.kind === "shut" && saying.said !== null ? <Said words={saying.said} tone="said" /> : null}
       {saying.kind === "open" && saying.refused !== null ? <Said words={saying.refused} tone="refused" /> : null}
