@@ -635,11 +635,11 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
     expect(view.container.textContent).toBe("Ask Moss, or Moss Tayberry, to check.")
   })
 
-  test("a name sits in its sentence: the chip and a short run touching it, as 's or a closing mark, never break apart, and a long run beside it still wraps", () => {
-    const { view } = named(`Moss's board has no region "notes" left to Moss. {"to":"Moss","body":"Which bed first?"}`)
+  test("a name sits in its sentence whatever stands before or after it: the chip and what touches it, as 's, a closing mark or the quotes of a long run, never break apart, and the long run beside it still wraps", () => {
+    const { view } = named(`Moss's board has no region "notes" left to Moss. {"to":"Moss","body":"Which bed first?"} starting the Moss, or (Moss)`)
     const glued = [...view.container.querySelectorAll("[data-tendy-ref]")].map((chip) => (chip.parentElement!.className.includes("whitespace-nowrap") ? chip.parentElement!.textContent : null))
-    expect(glued).toEqual(["Moss's", "Moss.", null])
-    expect(view.container.textContent).toBe(`Moss's board has no region "notes" left to Moss. {"to":"Moss","body":"Which bed first?"}`)
+    expect(glued).toEqual(["Moss's", "Moss.", '"Moss"', "Moss,", "(Moss)"])
+    expect(view.container.textContent).toBe(`Moss's board has no region "notes" left to Moss. {"to":"Moss","body":"Which bed first?"} starting the Moss, or (Moss)`)
     expect(named("Ask Moss,Linden now.").view.container.textContent).toBe("Ask Moss,Linden now.")
   })
 
