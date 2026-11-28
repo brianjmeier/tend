@@ -1211,4 +1211,10 @@ describe("Safety's rules listed by a Home on main's code", () => {
       [{ value: row("allow", "make"), from: at(MINE) }, { value: row("allow", "ls"), from: at(ROOT) }, { value: row("denyAbsolute", "shred *"), from: at(ROOT) }],
     ])
   })
+
+  test("the items of a setting nothing declares are refused as its value is, not answered as none", async () => {
+    const ROOT = TendyId.spelled("t-root-on-main")
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE })
+    expect(() => settings.items(ROOT, id("safety-rules.nothing"))).toThrow("nothing declares the setting safety-rules.nothing")
+  })
 })

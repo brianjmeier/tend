@@ -361,6 +361,25 @@ describe("settings", () => {
     const g = garden({ toolkits: [stray], roles: [role("reader", ["stray.read"])] })
     expect(why(await g.wear("reader").call("stray.read", {}))).toContain("nothing declares the setting stray.missing")
   })
+
+  test("a toolkit that reads the items of a setting nothing declares has the same bug its tests meet", async () => {
+    const stray = defineToolkit({
+      id: "stray",
+      name: "Stray",
+      settings: [],
+      secrets: [],
+      tools: { read: { says: "Reads items it never declared.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.items("stray.missing").length) } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: {},
+      components: {},
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [stray], roles: [role("reader", ["stray.read"])] })
+    expect(why(await g.wear("reader").call("stray.read", {}))).toContain("nothing declares the setting stray.missing")
+  })
 })
 
 describe("Tendies", () => {
