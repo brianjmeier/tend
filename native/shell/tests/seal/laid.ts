@@ -103,6 +103,7 @@ const RULES = {
   askingOver: "on the phone the line asking for a spot lies over no other card",
   wholeStill: "Esc while a spot is asked for leaves the comment on the page as a whole open with the drawing where it lay in its card",
   shows: "a press in a window on an ask's Show for the page it names lands that page's card inside the open part",
+  showsWhole: "a press in a window on an ask's Show in the bubble at its largest step lands that page's card inside the open part as it is after the bubble has stepped down",
 } as const
 
 type Rule = keyof typeof RULES
@@ -897,6 +898,30 @@ const showsOn = async (named: Named, face: Face): Promise<{ readonly shown: numb
   return { shown: ready && press !== undefined ? 1 : 0, found: lands ? [] : [{ rule: "shows", said: `${where}: ${read}` }] }
 }
 
+const showsWholeOn = async (named: Named, face: Face): Promise<{ readonly shown: number; readonly found: readonly Finding[] }> => {
+  const where = `${SHOWING.name}, the bubble at its largest step, ${named.name}, ${face}`
+  const { drawn, ready } = await openedOn(SHOWING, named, face, new Map())
+  const holder = drawn.holder
+  holder.querySelector<HTMLElement>('[data-tendy-press][aria-expanded="false"]')?.click()
+  await until(() => holder.querySelector("[data-bubble]") !== null, performance.now() + WAIT_MS)
+  const bigger = (): HTMLElement | null => holder.querySelector<HTMLElement>('[data-bubble] button[aria-label="Make it bigger"]')
+  const ends = performance.now() + WAIT_MS
+  for (let step = bigger(); step !== null && performance.now() < ends; step = bigger()) {
+    step.click()
+    await settledOn(holder)
+  }
+  const press = [...holder.querySelectorAll<HTMLElement>("[data-bubble] button")].find((one) => (one.textContent ?? "").trim().startsWith("Show "))
+  press?.click()
+  await settledOn(holder)
+  const open = openOn(holder)
+  const card = cardsIn(holder).find((one) => one.key === "canvas")
+  const lands = open !== null && card !== undefined && landed(card.box, open)
+  const left = card === undefined ? "undrawn" : said(card.box)
+  const read = press === undefined ? `no Show press was drawn in the bubble${bigger() === null ? "" : ", which never reached its largest step"}` : `the press left the page's card ${left}${openSaid(open)}`
+  drawn.remove()
+  return { shown: ready && press !== undefined ? 1 : 0, found: lands ? [] : [{ rule: "showsWhole", said: `${where}: ${read}` }] }
+}
+
 const spotsOn = async (named: Named, face: Face): Promise<Handled> => {
   const where = `${SPOTS.name}, ${named.name}, ${face}`
   const { drawn, ready } = await openedOn(SPOTS, { ...named, reach: WINDOW_REACH }, face, new Map())
@@ -923,6 +948,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const seen: Seen[] = []
   const ringed: { readonly rings: number; readonly found: readonly Finding[] }[] = []
   const showed: { readonly shown: number; readonly found: readonly Finding[] }[] = []
+  const showedWhole: { readonly shown: number; readonly found: readonly Finding[] }[] = []
   const unsized: string[] = []
   for (const named of SIZES) {
     const fits = await sizedTo(sized, named)
@@ -935,10 +961,12 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
       }
       ringed.push(named.touch ? { rings: 0, found: [] } : await ringOn(named, face))
       showed.push(named.touch ? { shown: 0, found: [] } : await showsOn(named, face))
+      showedWhole.push(named.touch ? { shown: 0, found: [] } : await showsWholeOn(named, face))
     }
   }
-  const found = [...seen.flatMap((one) => one.found), ...ringed.flatMap((one) => one.found), ...showed.flatMap((one) => one.found)]
+  const found = [...seen.flatMap((one) => one.found), ...ringed.flatMap((one) => one.found), ...showed.flatMap((one) => one.found), ...showedWhole.flatMap((one) => one.found)]
   const shown = showed.reduce((count, one) => count + one.shown, 0)
+  const shownWhole = showedWhole.reduce((count, one) => count + one.shown, 0)
   const rings = ringed.reduce((count, one) => count + one.rings, 0)
   const outlined = seen.reduce((count, one) => count + one.outlined, 0)
   const pressed = seen.reduce((count, one) => count + one.pressed, 0)
@@ -954,7 +982,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const rows = seen.reduce((count, one) => count + one.rows, 0)
   const fixers = seen.reduce((count, one) => count + one.fixers, 0)
   const seens = seen.reduce((count, one) => count + one.seens, 0)
-  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings, boxBar: spots, askingOver: phones, wholeStill: spots, shows: shown }
+  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings, boxBar: spots, askingOver: phones, wholeStill: spots, shows: shown, showsWhole: shownWhole }
   const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
   const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
@@ -984,6 +1012,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     askingOver: `${phones} phone drawings measured the line asking for a spot over no other card`,
     wholeStill: `the drawing measured in its card before asking for a spot and after Esc opened the comment on the page as a whole, at ${SIZES.length} sizes`,
     shows: `${shown} presses on an ask's Show each landed the page's card inside the open part`,
+    showsWhole: `${shownWhole} presses on an ask's Show in the bubble at its largest step each landed the page's card inside the open part after the step`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
