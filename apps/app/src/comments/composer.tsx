@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent } from "react"
 import { commentSentence, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { Press, pressClass } from "../kit/primitives"
+import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { sendsAbout, type Draft } from "./book"
 import { focusKept, useCommenting } from "./context"
 
@@ -32,7 +32,7 @@ export function Composer({ where, spot, editing, unsent, onKeep, onCommit, onClo
         aria-label="Comment"
         rows={2}
         value={words}
-        className="w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink"
+        className={`w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink ${FOCUS_RING}`}
         onChange={(event) => {
           setWords(event.target.value)
           if (editing === null) onKeep(event.target.value)
