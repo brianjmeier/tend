@@ -37,6 +37,7 @@ function Chosen({ name, chosen, told }: { readonly name: string; readonly chosen
           opens={OPENS_ON_ROUTE}
           host={routes.host}
           working={false}
+          onModel={null}
           onChoose={(choice) => {
             setOpen(false)
             write(routeChoiceWords(choice, routes.picks))

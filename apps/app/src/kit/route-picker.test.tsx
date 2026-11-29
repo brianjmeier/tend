@@ -44,6 +44,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
       opens={opens}
       host={pickerHost(around.now, heldRecents(around.recent, noted))}
       working={around.working}
+      onModel={null}
       onChoose={(choice) => chose.push(choice)}
       onSettings={() => settings.push("settings")}
       onClose={() => closed.push("close")}

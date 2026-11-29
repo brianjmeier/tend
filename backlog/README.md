@@ -153,7 +153,7 @@ What follows the install.
 | [AFTER-46 — A role says what is special about it, and nothing reads its place in a list](after-first-install/issues/46-a-role-says-what-is-special-about-it.md) | task | in-review |
 | [AFTER-47 — A message sent to a Tendy after it called garden.fork waits until the fork is launched](after-first-install/issues/47-a-message-sent-after-the-fork-call-waits-for-the-fork.md) | bug | in-review |
 | [AFTER-48 — A card that does not serve the map's model is refused in words that say so, not as the fence's refusal](after-first-install/issues/48-a-card-that-does-not-serve-the-maps-model-is-not-the-fences-refusal.md) | bug | in-review |
-| [AFTER-49 — A model picked in the Models map applies when it is picked](after-first-install/issues/49-a-model-picked-in-the-models-map-applies-when-picked.md) | bug | ready-for-agent |
+| [AFTER-49 — A model picked in the Models map applies when it is picked](after-first-install/issues/49-a-model-picked-in-the-models-map-applies-when-picked.md) | bug | in-review |
 | [AFTER-50 — An Accounts card moved to another program drops the models it served](after-first-install/issues/50-an-accounts-card-moved-to-another-program-drops-the-models-it-served.md) | bug | ready-for-agent |
 | [AFTER-51 — A fork that waits for its starter's turn says so where the person looks](after-first-install/issues/51-a-fork-that-waits-says-so-where-the-person-looks.md) | task | ready-for-agent |
 | [AFTER-52 — A Tendy whose role is not listed is named in words, not by the role's id](after-first-install/issues/52-a-tendy-whose-role-is-not-listed-is-named-in-words.md) | bug | ready-for-agent |

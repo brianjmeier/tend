@@ -517,7 +517,7 @@ describe("what the editor offers", () => {
     await fromMenu(card(mapRow("models", "careful"), N), "Change…")
     await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Oak" }))
     await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "high" }))
-    expect([within(mapRow("models", "careful")).getByRole("alert").textContent, writes]).toEqual([`${M} is already a card on careful`, []])
+    expect([within(mapRow("models", "careful")).getByRole("alert").textContent, writes.map((one) => ((one[0] as Readonly<Record<string, unknown>>)["cards"] as readonly Json[])[1])]).toEqual([`${M} is already a card on careful`, [{ ...CAREFUL.cards[1], target: model("oak"), effort: null }]])
   })
 
   test("a new map named as another of its kind is said in words and nothing is written", async () => {

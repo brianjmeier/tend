@@ -804,6 +804,7 @@ export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, le
                     opens={opens}
                     host={{ now, viewer, recents: recentsOf(client.call) }}
                     working={working}
+                    onModel={null}
                     onChoose={choose}
                     onSettings={() => {
                       setPicking(null)

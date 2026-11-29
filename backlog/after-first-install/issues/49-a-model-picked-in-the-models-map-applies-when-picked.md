@@ -1,5 +1,5 @@
 ID: AFTER-49
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the first real fork on Pi and on Claude Code (the check of AFTER-03).
+2026-11-29: built on brian/night-settle (the first way): a model pressed in a Models map card's Change… is written at once, with the effort the card had when the model offers it, else the model's own; the picker stays open on the model's levels, and a level pressed is written and closes it. The shared picker hands the model press to its caller (onModel); every other caller passes none, so the start sheet, the conversation and Models served… are unchanged.

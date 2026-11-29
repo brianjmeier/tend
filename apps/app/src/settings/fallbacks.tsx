@@ -164,7 +164,7 @@ function ModelFace({ card, starts, seen }: { readonly card: ShownModel; readonly
 
 const pressedClass = (on: boolean): string => cx(pressClass(on ? "quiet" : "ghost"), on && "bg-selected")
 
-function ModelPicker({ title, seen, picker, onPicked, onClose }: { readonly title: string; readonly seen: Seen; readonly picker: PickerHost; readonly onPicked: (picked: Picked) => void; readonly onClose: () => void }) {
+function ModelPicker({ title, seen, picker, onModel, onPicked, onClose }: { readonly title: string; readonly seen: Seen; readonly picker: PickerHost; readonly onModel: ((picked: Picked) => void) | null; readonly onPicked: (picked: Picked) => void; readonly onClose: () => void }) {
   return (
     <RoutePicker
       title={title}
@@ -174,6 +174,7 @@ function ModelPicker({ title, seen, picker, onPicked, onClose }: { readonly titl
       opens={OPENS_ON_ROUTE}
       host={picker}
       working={false}
+      onModel={onModel}
       onChoose={(choice) => {
         onClose()
         if (choice.kind === "picked") onPicked(choice.picked)
@@ -286,6 +287,7 @@ function ServedPanel({ card, seen, picker, onServe, onDone }: { readonly card: S
       title={`A model ${words} serves`}
       seen={seen}
       picker={picker}
+      onModel={null}
       onPicked={(picked) => {
         if (picked.model !== null) onServe([...card.serves, { kind: "model", model: picked.model }])
       }}
@@ -515,10 +517,14 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const [panel, setPanel] = useState<Panel | null>(null)
   const [gutters, setGutters] = useState<ReadonlyMap<CardId, number> | null>(null)
   const editable = at !== null
+  const saved = async (next: ShownItem | null): Promise<void> => {
+    if (at === null) return
+    setNotice(await save(at, next))
+  }
   const written = async (next: ShownItem | null): Promise<void> => {
     if (at === null) return
     setPanel(null)
-    setNotice(await save(at, next))
+    await saved(next)
   }
   const entries = seen.entries
   const cardWords = new Map<CardId, string>(map.kind === "accounts" ? map.cards.map((card) => [card.id, accountCardWords(card)]) : map.cards.map((card) => [card.id, modelCardWords(card, entries)]))
@@ -583,22 +589,28 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   })
   const drawing: Drawing = { name: map.name, start: map.start, cards: map.kind === "accounts" ? accountCards(map) : modelCards(map), lines }
   const acts: DrawActs = editable ? { place: (id, place) => void written(placeCard(map, id, place)), connect: (from, to) => connect(from, to) } : null
-  const modelPicked = (card: CardId | null, target: ModelTarget, effort: ShownModel["effort"]): void => {
+  const modelPicked = (card: CardId | null, target: ModelTarget, effort: ShownModel["effort"], write: (next: ShownItem) => Promise<void>): void => {
     if (map.kind !== "models") return
     const other = map.cards.find((one) => one.id !== card && sameTarget(one.target, target) && one.effort === effort)
     if (other !== undefined) return setNotice({ tone: "error", words: `${modelCardWords(other, entries)} is already a card on ${map.name}` })
-    void written(card === null ? addModel(map, target, effort) : changeModel(map, card, { target, effort }))
+    void write(card === null ? addModel(map, target, effort) : changeModel(map, card, { target, effort }))
+  }
+  const modelAlone = (card: CardId, picked: Picked): void => {
+    const had = map.kind === "models" ? (map.cards.find((one) => one.id === card)?.effort ?? null) : null
+    const efforts = (entries.find((one) => one.name === picked.program)?.models?.listed?.models ?? []).find((offer) => offer.id === picked.model)?.efforts ?? []
+    modelPicked(card, targetOf(picked.model), had !== null && efforts.includes(had) ? had : null, saved)
   }
   const accountPicked = (card: CardId | null, choice: AccountChoice): void => {
     if (map.kind !== "accounts") return
     void written(card === null ? addAccount(map, choice.program, choice.credential, everyModel(choice.program, entries)) : changeAccount(map, card, (one) => ({ ...one, program: choice.program, credential: choice.credential })))
   }
   const pickedPanel = panel?.kind === "model" ? panel : null
+  const changing = pickedPanel?.card ?? null
   const accountAsked = (card: CardId | null): string => (card === null ? `Which account ${map.name} adds` : `Which account ${words(card)} becomes`)
   const modelAsked = (card: CardId | null): string => (card === null ? `New model on ${map.name}` : `Change ${words(card)}`)
   const modelPicker =
     pickedPanel === null ? null : (
-      <ModelPicker title={modelAsked(pickedPanel.card)} seen={seen} picker={picker} onPicked={(picked) => modelPicked(pickedPanel.card, targetOf(picked.model), picked.effort)} onClose={() => setPanel(null)} />
+      <ModelPicker title={modelAsked(pickedPanel.card)} seen={seen} picker={picker} onModel={changing === null ? null : (picked) => modelAlone(changing, picked)} onPicked={(picked) => modelPicked(pickedPanel.card, targetOf(picked.model), picked.effort, written)} onClose={() => setPanel(null)} />
     )
   return (
     <li data-fallback-map={map.name} data-kind={map.kind} className="border-b border-line py-2 pl-3">
@@ -718,7 +730,7 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
           <ModelStart said={said} onPick={() => setPicking(true)} />
         )}
         {picking ? (
-          <ModelPicker title={`Where the new ${MAP_KIND_WORDS[kind]} map starts`} seen={seen} picker={picker} onPicked={(picked) => setStart({ kind: "models", target: targetOf(picked.model), effort: picked.effort })} onClose={() => setPicking(false)} />
+          <ModelPicker title={`Where the new ${MAP_KIND_WORDS[kind]} map starts`} seen={seen} picker={picker} onModel={null} onPicked={(picked) => setStart({ kind: "models", target: targetOf(picked.model), effort: picked.effort })} onClose={() => setPicking(false)} />
         ) : null}
       </div>
       <AppliesPicker label="Where the new map applies" applies={applies} offers={offers} onChange={setApplies} />

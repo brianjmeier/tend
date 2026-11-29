@@ -30,6 +30,7 @@ export type RoutePickerProps = {
   readonly opens: PickerOpens
   readonly host: PickerHost
   readonly working: boolean
+  readonly onModel: ((picked: Picked) => void) | null
   readonly onChoose: (choice: RouteChoice) => void
   readonly onSettings: () => void
   readonly onClose: () => void
@@ -323,7 +324,7 @@ const startCursor = (opens: PickerOpens): string | null => (opens.kind === "effo
 
 const recorded = (choice: RouteChoice): RecentModel | null => (choice.kind === "picked" && choice.picked.model !== null ? { program: choice.picked.program, model: choice.picked.model } : null)
 
-function Picker({ title, picks, chosen, ladders, opens, host, working, onChoose, onSettings, onClose }: RoutePickerProps) {
+function Picker({ title, picks, chosen, ladders, opens, host, working, onModel, onChoose, onSettings, onClose }: RoutePickerProps) {
   const [draft, setDraft] = useState<Draft>(() => startDraft(picks, chosen, opens))
   const [cursor, setCursor] = useState<string | null>(() => startCursor(opens))
   const [query, setQuery] = useState("")
@@ -365,6 +366,7 @@ function Picker({ title, picks, chosen, ladders, opens, host, working, onChoose,
     if (act.model === null || act.model.efforts.length === 0) return choose({ kind: "picked", picked: { program: program.program, credential: program.credential, model: act.model?.id ?? null, effort: null } })
     setDraft({ ...program, model: act.model.id })
     setCursor("effort-own")
+    if (onModel !== null) onModel({ program: program.program, credential: program.credential, model: act.model.id, effort: null })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === "Escape") {

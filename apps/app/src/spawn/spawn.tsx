@@ -178,6 +178,7 @@ export function SpawnTendyDialog({
                     opens={OPENS_ON_ROUTE}
                     host={host}
                     working={false}
+                    onModel={null}
                     onChoose={(next) => {
                       setChoice(next)
                       setPicking(false)

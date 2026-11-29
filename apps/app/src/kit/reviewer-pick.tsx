@@ -22,6 +22,7 @@ export function ReviewerPick({ picks, host, chosen, onChoose }: { readonly picks
           opens={OPENS_ON_ROUTE}
           host={host}
           working={false}
+          onModel={null}
           onChoose={(choice) => {
             if (choice.kind === "picked") onChoose(choice.picked)
             setOpen(false)
