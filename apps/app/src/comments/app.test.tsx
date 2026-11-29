@@ -202,7 +202,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     await openReed()
     const back = [draftWords(), pins(), sendLine()]
     fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-pin]")!)
-    expect([back, canvas().querySelector("[data-spot-box] [data-draft] p")?.textContent]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"], "On invoice-preview, at the spot 25% across and 50% down: Move this up."])
+    expect([back, canvas().querySelector("[data-spot-box] [data-draft] p")?.textContent]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"], "On Invoice preview, at the spot 25% across and 50% down: Move this up."])
   })
 
   test("a kept draft whose card is gone when the page comes back is dropped, and no Send line is left", async () => {
