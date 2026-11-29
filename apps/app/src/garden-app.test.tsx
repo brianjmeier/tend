@@ -2769,6 +2769,20 @@ describe("the design's keys", () => {
     expect([live, stayed, stopping, body().queryByRole("dialog", { name: "Talking to Moss" }), callsTo(client, "tendies.stop")]).toEqual([["Fold Moss's bubble", "Fold Moss's bubble"], true, ["Fold Moss's bubble (Esc)", "Fold Moss's bubble (Esc)"], null, [{ tendy: MOSS }]])
   })
 
+  test("with Moss's stop under way, Esc on the fold press folds the bubble once its words are put away, and sends no second stop", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss (S)" }))
+    const box = await within(body().getByRole("dialog", { name: "Talking to Moss" })).findByRole("textbox", { name: "Message" })
+    await pressed("Escape", box)
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+    const fold = frameOf().querySelector<HTMLElement>("[data-tendy-press]")!
+    fold.focus()
+    await pressed("Escape", fold)
+    await pressed("Escape", fold)
+    expect([body().queryByRole("dialog", { name: "Talking to Moss" }), selected(), callsTo(client, "tendies.stop")]).toEqual([null, "Moss", [{ tendy: MOSS }]])
+  })
+
   test("stepping into a garden from the tree replaces Home in place, so no tab strip is drawn, and Out steps back to Home in the same place", async () => {
     mounted({ script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Fern" }))
