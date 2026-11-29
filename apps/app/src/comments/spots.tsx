@@ -5,6 +5,7 @@ import { onWords, type On } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
 import { clamp, type Size } from "../kit/measure"
 import { FOCUS_RING_OFF_A_MARK } from "../kit/primitives"
+import { focusablesIn } from "../kit/use-overlay-focus"
 import { Tip } from "../kit/tip"
 import { useCardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
@@ -35,18 +36,41 @@ export const spotKeyOf = (on: SpotOn): string => `${on.x}% ${on.y}%`
 
 const shareOf = (offset: number, length: number): number => (length > 0 ? Math.round(clamp((offset / length) * 100, 0, 100) * 10) / 10 : 0)
 
+const tabbedAfter = (all: readonly HTMLElement[], pin: HTMLElement, box: readonly HTMLElement[]): readonly HTMLElement[] => {
+  const rest = all.filter((one) => !box.includes(one))
+  const at = rest.indexOf(pin)
+  return at === -1 ? all : [...rest.slice(0, at + 1), ...box, ...rest.slice(at + 1)]
+}
+
 const PIN_SIZES = "[--pin-seen:24px] [--pin-press:var(--pin-seen)] touch:[--pin-press:44px]"
 
 const PIN_PRESS = "group absolute z-[1] flex outline-none size-[calc(var(--pin-press)*var(--pin-grow))] -translate-y-full cursor-pointer items-center justify-center rounded-full ml-[calc((var(--pin-seen)-var(--pin-press))/2*var(--pin-grow))] mt-[calc((var(--pin-press)-var(--pin-seen))/2*var(--pin-grow))]"
 
 const PIN_SEEN = "pointer-events-none flex size-[calc(var(--pin-seen)*var(--pin-grow))] items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card"
 
-function SpotBox({ at, pin, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
+function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly opener: string; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
   const scroll = useScroll()
   const seat = useCanvasSeat()
   const card = useCardSeat()
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
   const size = useSizeOf(own, scroll.size)
+  useEffect(() => {
+    if (own === null) return
+    const tabbed = (event: KeyboardEvent): void => {
+      const pinned = drawing.querySelector<HTMLElement>(`[data-spot-pin="${CSS.escape(opener)}"]`)
+      const active = document.activeElement
+      if (event.key !== "Tab" || event.defaultPrevented || pinned === null || !(active instanceof HTMLElement)) return
+      const all = focusablesIn(document.body)
+      const order = tabbedAfter(all, pinned, focusablesIn(own))
+      const step = event.shiftKey ? -1 : 1
+      const next = order[order.indexOf(active) + step]
+      if (!order.includes(active) || next === undefined || next === all[all.indexOf(active) + step]) return
+      event.preventDefault()
+      next.focus()
+    }
+    window.addEventListener("keydown", tabbed)
+    return () => window.removeEventListener("keydown", tabbed)
+  }, [own, drawing, opener])
   const drawn = (
     <div ref={setOwn} data-spot-box="" className="flex w-80 max-w-[min(100%,calc(100vw-32px))] flex-col rounded-card border border-line bg-paper px-2 shadow-card">
       {children}
@@ -155,7 +179,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
       })}
       {marks.aiming ? <ClearLayer marks={marks} /> : null}
       {open === undefined ? null : (
-        <SpotBox at={open} pin={drawn} drawing={drawing} room={size}>
+        <SpotBox at={open} pin={drawn} opener={spotKeyOf(open.on)} drawing={drawing} room={size}>
           {marks.box}
         </SpotBox>
       )}

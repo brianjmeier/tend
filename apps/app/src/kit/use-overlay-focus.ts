@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Mous
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
 
-const focusablesIn = (container: HTMLElement): readonly HTMLElement[] =>
+export const focusablesIn = (container: HTMLElement): readonly HTMLElement[] =>
   [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((item) => item.closest("[hidden]") === null && item.closest('[aria-hidden="true"]') === null)
 
 const trapTabKey = (event: KeyboardEvent<HTMLElement>, container: HTMLElement): void => {
