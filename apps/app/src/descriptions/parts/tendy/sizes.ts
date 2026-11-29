@@ -43,8 +43,8 @@ export const shownIn = (kept: Kept, pane: Size): Shown => ({ asks: coversPane(ke
 type Share = { readonly width: number; readonly height: number }
 
 const stepsIn = (pane: Size): readonly Share[] => {
-  if (onPhone(pane)) return [{ width: 1, height: 0 }, { width: 1, height: 0.5 }, { width: 1, height: 1 }]
   const room = roomOf(pane)
+  if (onPhone(pane)) return [{ width: 1, height: 0 }, { width: 1, height: shareOf(pane.height / 2, room.height) }, { width: 1, height: 1 }]
   const composer = clamp(COMPOSER_PX / room.width)
   const reading = clamp(Math.max(COMPOSER_PX, room.width / 3) / room.width)
   return [

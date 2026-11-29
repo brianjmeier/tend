@@ -49,9 +49,9 @@ test("a size dragged between the steps steps to the first one that holds it whol
   expect(rounded(stepOf({ open: true, width: 0.9, height: 0.2 }, WIDE).to)).toEqual({ open: true, width: 1, height: 1 })
 })
 
-test("on a phone the steps are the composer alone, half the screen and the whole screen, each the screen's width", () => {
+test("on a phone the steps are the composer alone, half the room under the head strip and the whole screen, each the screen's width", () => {
   expect(steps({ open: true, width: 1, height: 0 }, PHONE, 3)).toEqual([
-    { open: true, width: 1, height: 0.5 },
+    { open: true, width: 1, height: 0.572 },
     { open: true, width: 1, height: 1 },
     { open: true, width: 1, height: 0 },
   ])

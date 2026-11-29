@@ -221,7 +221,7 @@ test("on a phone the bubble takes the pane's width, opens on the whole screen, a
   step(view)
   const alone = sizeOf(view)
   step(view)
-  expect([opened, alone, sizeOf(view), [...view.container.querySelectorAll("[data-grip]")].map((grip) => grip.getAttribute("data-grip"))]).toEqual([["356px", "612px"], ["356px", ""], ["356px", "306px"], ["top"]])
+  expect([opened, alone, sizeOf(view), [...view.container.querySelectorAll("[data-grip]")].map((grip) => grip.getAttribute("data-grip"))]).toEqual([["356px", "612px"], ["356px", ""], ["356px", "350px"], ["top"]])
 })
 
 test("the bubble's size follows the pane, kept as shares of it", async () => {
@@ -446,7 +446,7 @@ test("at 380 by 820, with a conversation far taller than the screen, every step 
     [
       ["348px", "732px", "732px", "shown", false],
       ["348px", "", "732px", "hidden", false],
-      ["348px", "366px", "732px", "shown", false],
+      ["348px", "410px", "732px", "shown", false],
       ["348px", "732px", "732px", "shown", false],
     ],
     3,
