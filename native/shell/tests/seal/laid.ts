@@ -891,7 +891,8 @@ const showsOn = async (named: Named, face: Face): Promise<{ readonly shown: numb
   const open = openOn(holder)
   const card = cardsIn(holder).find((one) => one.key === "canvas")
   const lands = open !== null && card !== undefined && landed(card.box, open)
-  const read = press === undefined ? "no Show press was drawn on the ask's card" : `the press left the page's card ${card === undefined ? "undrawn" : said(card.box)}${openSaid(open)}`
+  const left = card === undefined ? "undrawn" : said(card.box)
+  const read = press === undefined ? "no Show press was drawn on the ask's card" : `the press left the page's card ${left}${openSaid(open)}`
   drawn.remove()
   return { shown: ready && press !== undefined ? 1 : 0, found: lands ? [] : [{ rule: "shows", said: `${where}: ${read}` }] }
 }
