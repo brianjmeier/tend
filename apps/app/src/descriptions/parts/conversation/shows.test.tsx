@@ -12,6 +12,9 @@ import { windowOf } from "../../window"
 import { showsOf, type Shows } from "../../shows"
 import { fakeStored } from "../../../stored/fake"
 import type { Box } from "../../../transcript/scroll"
+import type { Size } from "../../../kit/measure"
+import type { Json } from "../../../../../../packages/protocol/src/index"
+import type { Stored } from "../../../stored/stored"
 import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
 import { fakeScroll } from "../../../../test-support/scroll"
@@ -32,27 +35,47 @@ const withNotes = (): Data => {
 
 const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
 
-const BOXES: Readonly<Record<string, Box>> = { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 } }
+const KEY = `tend.canvas.seen.${MOSS_GARDEN}`
 
-const drawnShowing = async (shows: Shows) => {
+const NOTES_MARK = `${NOTES_AT}#1`
+
+const SEEN = { plan: "2026-11-11T11:18:00.000Z", canvas: NOTES_MARK }
+
+type Sized = { readonly wide: number; readonly tall: number; readonly extent: Size; readonly boxes: Readonly<Record<string, Box>> }
+
+const DESK: Sized = { wide: 1000, tall: 600, extent: { width: 600, height: 900 }, boxes: { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 } } }
+
+const WIDE_DESK: Sized = { ...DESK, extent: { width: 1500, height: 900 } }
+
+const PHONE: Sized = { wide: 380, tall: 820, extent: { width: 693, height: 900 }, boxes: { plan: { x: 0, y: 0, width: 693, height: 200 }, canvas: { x: 0, y: 700, width: 693, height: 200 } } }
+
+const drawnSized = async (shows: Shows, sized: Sized, seen: Json) => {
   const stored = fakeStored()
-  await stored.write(`tend.canvas.seen.${MOSS_GARDEN}`, { plan: "2026-11-11T11:18:00.000Z", canvas: `${NOTES_AT}#1` })
+  await stored.write(KEY, seen)
   const scroll = fakeScroll()
-  scroll.wide = 1000
-  scroll.tall = 600
-  scroll.extent = { width: 600, height: 900 }
-  scroll.boxOf = (element) => BOXES[element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part") ?? ""] ?? NOTHING
+  scroll.wide = sized.wide
+  scroll.tall = sized.tall
+  scroll.extent = sized.extent
+  scroll.boxOf = (element) => sized.boxes[element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part") ?? ""] ?? NOTHING
+  const clock = manualClock(0)
   const ports = {
     ...portsFor({ data: withNotes(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),
-    window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: manualClock(0), visibility: fakeVisibility(), stored, shows }),
+    window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, visibility: fakeVisibility(), stored, shows }),
     seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } },
   }
   const view = drawnWith(BOARD, ports)
   await act(async () => {})
-  return view
+  return { view, clock, stored }
 }
 
+const drawnShowing = async (shows: Shows) => (await drawnSized(shows, DESK, SEEN)).view
+
 type View = Awaited<ReturnType<typeof drawnShowing>>
+
+const keptIn = async (stored: Stored): Promise<Json | null> => {
+  const read = await stored.read(KEY)
+  return read.kind === "read" ? read.value : null
+}
 
 const cameraOf = (view: View) => {
   const world = view.container.querySelector<HTMLElement>("[data-board-column]")!
@@ -79,12 +102,25 @@ test("with the garden already drawn, a wish only moves its canvas to the card an
   expect([before, cameraOf(view), outlinedIn(view), shows.wanted(MOSS_GARDEN)]).toEqual([[{ x: 24, y: 24, scale: 1 }, []], { x: 44, y: -344, scale: 1 }, ["canvas"], null])
 })
 
-test("a canvas zoomed out past the size at which a card counts as seen is brought back to 100 % before the card is brought in", async () => {
+test("on a desktop zoomed out to a third, a wish goes back to the zoom the garden opens at before the card is brought in", async () => {
   const shows = showsOf()
-  const view = await drawnShowing(shows)
-  ;["Zoom out to 75 %", "Zoom out to 67 %", "Zoom out to 50 %", "Zoom out to 33 %"].forEach((name) => fireEvent.click(view.getByRole("button", { name })))
+  const { view } = await drawnSized(shows, WIDE_DESK, SEEN)
+  const opened = cameraOf(view).scale
+  ;["Zoom out to 50 %", "Zoom out to 33 %"].forEach((name) => fireEvent.click(view.getByRole("button", { name })))
+  const zoomed = cameraOf(view).scale
   act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
-  expect([cameraOf(view).scale, outlinedIn(view)]).toEqual([1, ["canvas"]])
+  expect([opened, zoomed, cameraOf(view).scale, outlinedIn(view)]).toEqual([0.635, 0.33, 0.635, ["canvas"]])
+})
+
+test("on a phone whose garden opens under half size, a wish from further out brings the card in at the zoom the garden opens at, and the card then counts as seen", async () => {
+  const shows = showsOf()
+  const { view, clock, stored } = await drawnSized(shows, PHONE, { ...SEEN, canvas: "2026-11-10T09:00:00.000Z" })
+  fireEvent.click(view.getByRole("button", { name: /^Zoom out/ }))
+  const zoomed = cameraOf(view).scale
+  act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
+  const scale = cameraOf(view).scale
+  act(() => clock.advance(1_000))
+  expect([zoomed, scale, await keptIn(stored)]).toEqual([0.33, 0.479, SEEN])
 })
 
 test("a wish for a card the garden does not hold moves nothing, marks nothing and says nothing, and is dropped when the garden is left", async () => {
