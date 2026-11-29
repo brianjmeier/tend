@@ -14,6 +14,7 @@ import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNot
 import { useFace } from "../../kit/face"
 import { useCardSelected } from "../card"
 import { useWords } from "../../transcript/markdown"
+import { WEB } from "../../transcript/markdown-inline"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
 
@@ -227,7 +228,7 @@ function WordsFrame({ title, html }: { readonly title: string; readonly html: st
       const link = linkOf(event.target)
       if (link === null) return
       event.preventDefault()
-      open(link.href)
+      if (WEB.test(link.href)) open(link.href)
     }
     root.addEventListener("click", pressed)
     return () => root.removeEventListener("click", pressed)

@@ -14,7 +14,7 @@ const INLINE_PATTERN = new RegExp(
   ["(`[^`\\n]*`)", "(\\*\\*[^*\\n]+\\*\\*)", "(\\*[^*\\n]+\\*)", "(\\[[^\\]\\n]+\\]\\((?:<[^>\\n]+>|[^)\\s]+)\\))", `(${AUTOLINK_PATTERN})`].join("|"),
 )
 
-const WEB = /^https?:/i
+export const WEB = /^https?:/i
 
 function WebLink({ href, words, open }: { readonly href: string; readonly words: string; readonly open: OpenLink }) {
   return (
