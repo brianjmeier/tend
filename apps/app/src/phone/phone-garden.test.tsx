@@ -556,10 +556,10 @@ const frameShown = (): Promise<HTMLIFrameElement> =>
     return frame!
   })
 
-const PLAN_SAID = "Plan is drawn on the Mac only: it runs a script, and scripts do not run on this phone."
+const SCRIPTED_SAID = "This page is drawn on the computer only: it runs a script, and scripts do not run on this phone."
 
 describe("a page a Tendy drew, on the phone", () => {
-  test("a page of words draws in a frame that runs no script and loads nothing, and a scripted page's place says in one sentence it is drawn on the Mac only, naming it", async () => {
+  test("a page of words draws in a frame that runs no script and loads nothing, and a scripted page's place says in one sentence, once, that it is drawn on the computer only, under the head that names it", async () => {
     const client = await onMoss(() => {}, fakeScroll, SEEDS_CROSSED)
     await waitFor(() => expect(shownBody().querySelector("iframe")).not.toBeNull())
     await settled()
@@ -569,9 +569,9 @@ describe("a page a Tendy drew, on the phone", () => {
       frames.length,
       frames[0]!.getAttribute("sandbox"),
       frames[0]!.getAttribute("srcdoc")!.startsWith(`<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}">`),
-      said.split(PLAN_SAID).length - 1,
+      [...shownBody().querySelectorAll("[data-page-not-crossed]")].map((place) => place.querySelector("p")?.textContent), said.split(SCRIPTED_SAID).length - 1,
       [...new Set(client.calls.map((call) => call.name).filter((name) => name.startsWith("boards.")))],
-    ]).toEqual([1, PAGE_CONTRACT.words.sandbox, true, 1, ["boards.phonePage"]])
+    ]).toEqual([1, PAGE_CONTRACT.words.sandbox, true, [SCRIPTED_SAID], 1, ["boards.phonePage"]])
   })
 
   test("a page of words takes neither the pointer nor the focus, and a link in it opens only through the phone's own opener and only over http(s)", async () => {
