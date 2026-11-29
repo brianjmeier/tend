@@ -462,6 +462,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return belowRefusal(pair.from, pair.to) ?? takeBack(tendy, toolkit, part)
   }
 
+  const ownStart = (by: TendyId, garden: TendyId, role: RoleId, place: Place): TendyId | Answer => givenRoleRefusal(registry(), roleNow(by), role) ?? (place === "beside" ? garden : by)
+
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
@@ -472,9 +474,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (caller.kind === "supervisor") return startHelper(caller.toolkit, caller.owner, role, brief, once)
       if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief, null, [], pressedOf(tend.madeBy), null) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, place, once, null, pressedOf(tend.madeBy), [])
       if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy, a supervisor or the person")
-      const given = givenRoleRefusal(registry(), roleNow(caller.who.tendy), role)
-      if (given !== null) return given
-      const parent = place === "beside" ? caller.garden : caller.who.tendy
+      const parent = ownStart(caller.who.tendy, caller.garden, role, place)
+      if (typeof parent !== "string") return parent
       if (handing !== null) return startHanded(caller.who, role, brief, handing.toolkit, handing.parts, once)
       if (once === null) return start(caller.who, parent, role, brief, null, [], null, null)
       return startOnce([caller.who.tendy], caller.who, parent, role, brief, place, once, null, null, [])
@@ -484,9 +485,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (caller.kind !== "tendy" || caller.who.kind !== "tendy") return notWired("a fork asked by anyone but a Tendy")
       const refusing = briefed(role, brief, startsUnder(caller, place, null), handedAtStart(caller, null))
       if (refusing !== null) return refusing
-      const given = givenRoleRefusal(registry(), roleNow(caller.who.tendy), role)
-      if (given !== null) return given
-      return options.fork(caller.who.tendy, place === "beside" ? caller.garden : caller.who.tendy, role, brief)
+      const parent = ownStart(caller.who.tendy, caller.garden, role, place)
+      return typeof parent === "string" ? options.fork(caller.who.tendy, parent, role, brief) : parent
     },
     hand: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => handTo(by, toolkit, tendy, part)),
     takeBack: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => takeBackFrom(by, toolkit, tendy, part)),
