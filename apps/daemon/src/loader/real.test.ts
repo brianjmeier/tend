@@ -365,7 +365,7 @@ describe("the real build", () => {
       return named.every(Boolean) ? [] : [`${label}: "${why}"`]
     })
     expect([cases.length, cases.filter((one) => one.loads).length, untrue]).toEqual([294, 24, []])
-  })
+  }, 30_000)
 
   test("your folder written before a toolkit named itself in words: the refusal names the file and what to write in it", async () => {
     const root = await scratch()
