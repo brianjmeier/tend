@@ -5682,7 +5682,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     expect([over, restarted, overAgain]).toEqual([{ kind: "done", done: { startedOver: tendy, setAside: true } }, nothingKept, { kind: "done", done: { startedOver: tendy, setAside: false } }])
   })
 
-  const pickedOver = async (picked: Route): Promise<{ readonly plans: ReturnType<FakeProgram["launches"]>; readonly back: Json }> => {
+  const pickedOver = async (picked: Route, times: number): Promise<{ readonly plans: ReturnType<FakeProgram["launches"]>; readonly back: Json; readonly overs: readonly Json[] }> => {
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)
     await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "stand-in-two", kind: "claude-code", machine: "local", executable: "/programs/stand-in", on: true }] })
@@ -5697,42 +5697,78 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.at(-1)?.kind === "agent" && rows.filter((row) => row.kind === "agent").length >= 2)
     await until(() => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }), (state) => state.kind === "idle")
-    await rpc(daemon, "tendies.startOver", daemon.app, { tendy })
+    const overs: Json[] = []
+    for (const _ of Array.from({ length: times })) overs.push((await rpc(daemon, "tendies.startOver", daemon.app, { tendy })).body)
     const back = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })).body
     daemon.program.play([{ kind: "say", text: "still planting" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "and on", id: sayOf("and on"), goes: "now", files: [] })
     const plans = await until(async () => daemon.program.launches(), (launched) => launched.length >= 3)
     await daemon.stop()
-    return { plans, back }
+    return { plans, back, overs }
   }
 
   test("a Tendy picked onto another program than the default continues the very session it had after a start over is brought back, on that program", async () => {
     const picked: Route = { program: ProgramName.spelled("stand-in-two"), credential: { kind: "own" }, model: null, effort: null }
-    const { plans, back } = await pickedOver(picked)
+    const { plans, back } = await pickedOver(picked, 1)
     expect([kindOfBody(back), plans.length, plans[1]!.resume?.kind, plans[2]!.resume, plans.map((plan) => plan.route)]).toEqual(["done", 3, "continue", plans[1]!.resume, [picked, picked, picked]])
   })
 
   test("a Tendy picked onto another model of the default program continues the very session it had after a start over is brought back, on that model and effort", async () => {
     const picked: Route = { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }
-    const { plans, back } = await pickedOver(picked)
+    const { plans, back } = await pickedOver(picked, 1)
     expect([kindOfBody(back), plans.length, plans[1]!.resume?.kind, plans[2]!.resume, plans.map((plan) => plan.route)]).toEqual(["done", 3, "continue", plans[1]!.resume, [picked, picked, picked]])
   })
 
-  test("a start over is not brought back once something is said in the new conversation, nor where nothing was started over, and each refusal says why", async () => {
+  const noneKept = (name: string): Json => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${name} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend` } })
+
+  const holdsSomething = (name: string): Json => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${name}'s earlier conversation was not brought back: the new one already holds something, and bringing the earlier one back would lose it` } })
+
+  const nameIn = async (daemon: Daemon, tendy: TendyId): Promise<string> => (await rpcAnswer(daemon, "tendies.list", daemon.app, {})).find((one) => one.id === tendy)!.name
+
+  test("nothing is kept to bring back where nothing was started over, once something is said in the new conversation, or once the Tendy is archived and restored, and a Tendy may not bring one back", async () => {
     const { daemon, tendy } = await overOn()
-    const never = await rpc(daemon, "tendies.bringBack", daemon.app, { tendy: await homeOf(daemon) })
+    const home = await homeOf(daemon)
+    const never = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy: home })).body
+    const byTendy = (await rpc(daemon, "tendies.bringBack", tendyToken(daemon, 0), { tendy })).status
     daemon.program.play([{ kind: "say", text: "fresh" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.at(-1)?.kind === "agent")
-    const said = await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })
-    const listed = await rpcAnswer(daemon, "tendies.list", daemon.app, {})
-    const name = listed.find((one) => one.id === tendy)!.name
-    const home = listed.find((one) => one.parent === null)!.name
+    const said = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })).body
+    const name = await nameIn(daemon, tendy)
+    const homeName = await nameIn(daemon, home)
     await daemon.stop()
-    expect([never.body, said.body]).toEqual([
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${home} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend` } },
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${name}'s earlier conversation was not brought back: something was already said in the new one, and bringing the earlier one back would lose it` } },
-    ])
+    expect([never, byTendy, said]).toEqual([noneKept(homeName), 401, noneKept(name)])
+  })
+
+  test("a start over archived and restored keeps nothing to bring back", async () => {
+    const { daemon, tendy } = await overOn()
+    const ended = kindOfBody((await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done with the hedge" })).body)
+    const restored = kindOfBody((await rpc(daemon, "tendies.restore", daemon.app, { tendy })).body)
+    const back = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })).body
+    const name = await nameIn(daemon, tendy)
+    await daemon.stop()
+    expect([ended, restored, back]).toEqual(["done", "done", noneKept(name)])
+  })
+
+  test("words that wait to go into the new conversation keep a start over from being brought back, in words true of what waits", async () => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null })).body as Answer)!
+    daemon.program.play([{ kind: "say", text: "planting" }, { kind: "pause" }, { kind: "say", text: "planted" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
+    await until(() => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }), (state) => state.kind === "working")
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "then water it", id: sayOf("then water it"), goes: "after", files: [] })
+    const over = (await rpc(daemon, "tendies.startOver", daemon.app, { tendy })).body
+    const back = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })).body
+    const name = await nameIn(daemon, tendy)
+    await daemon.stop()
+    expect([over, back]).toEqual([{ kind: "done", done: { startedOver: tendy, setAside: true } }, holdsSomething(name)])
+  })
+
+  test("started over twice in a row with nothing said between, the conversation from before the first start over comes back, and the next words continue its very session", async () => {
+    const picked: Route = { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }
+    const { plans, back, overs } = await pickedOver(picked, 2)
+    expect([overs.map((one) => (one as { done: { setAside: boolean } }).done.setAside), kindOfBody(back), plans.length, plans[2]!.resume]).toEqual([[true, true], "done", 3, plans[1]!.resume])
   })
 })
 
