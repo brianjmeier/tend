@@ -1,5 +1,5 @@
 ID: AFTER-44
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: filed from the third look at the head strip; not held for the first install.
+2026-11-29: built on brian/night-smalls2 (carried from brian/night-smalla, checked on today's base): a rename refused after its field was left closes the field on the name as it was; refused with the focus still in it, the field stays open with the daemon's words.

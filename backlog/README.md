@@ -148,15 +148,15 @@ What follows the install.
 | [AFTER-41 — The app has nowhere to keep a small fact that follows the person across devices](after-first-install/issues/41-the-daemon-keeps-small-facts-under-a-key.md) | feature | in-review |
 | [AFTER-42 — The repository picker offers Tendies' worktrees as repositories](after-first-install/issues/42-the-repository-picker-offers-tendies-worktrees.md) | bug | in-review |
 | [AFTER-43 — After Archive the pane shows whichever tab was beside the garden's](after-first-install/issues/43-after-archive-the-pane-shows-the-next-tab.md) | bug | in-review |
-| [AFTER-44 — A refused rename leaves an empty field where the garden's name was](after-first-install/issues/44-a-refused-rename-leaves-an-empty-field.md) | bug | ready-for-agent |
-| [AFTER-45 — The repository picker's heading names the garden where it should name the machine](after-first-install/issues/45-the-repository-pickers-heading-names-the-garden-as-a-machine.md) | bug | ready-for-agent |
+| [AFTER-44 — A refused rename leaves an empty field where the garden's name was](after-first-install/issues/44-a-refused-rename-leaves-an-empty-field.md) | bug | in-review |
+| [AFTER-45 — The repository picker's heading names the garden where it should name the machine](after-first-install/issues/45-the-repository-pickers-heading-names-the-garden-as-a-machine.md) | bug | in-review |
 | [AFTER-46 — A role says what is special about it, and nothing reads its place in a list](after-first-install/issues/46-a-role-says-what-is-special-about-it.md) | task | in-review |
 | [AFTER-47 — A message sent to a Tendy after it called garden.fork waits until the fork is launched](after-first-install/issues/47-a-message-sent-after-the-fork-call-waits-for-the-fork.md) | bug | in-review |
 | [AFTER-48 — A card that does not serve the map's model is refused in words that say so, not as the fence's refusal](after-first-install/issues/48-a-card-that-does-not-serve-the-maps-model-is-not-the-fences-refusal.md) | bug | in-review |
 | [AFTER-49 — A model picked in the Models map applies when it is picked](after-first-install/issues/49-a-model-picked-in-the-models-map-applies-when-picked.md) | bug | in-review |
 | [AFTER-50 — An Accounts card moved to another program drops the models it served](after-first-install/issues/50-an-accounts-card-moved-to-another-program-drops-the-models-it-served.md) | bug | in-review |
 | [AFTER-51 — A fork that waits for its starter's turn says so where the person looks](after-first-install/issues/51-a-fork-that-waits-says-so-where-the-person-looks.md) | task | in-review |
-| [AFTER-52 — A Tendy whose role is not listed is named in words, not by the role's id](after-first-install/issues/52-a-tendy-whose-role-is-not-listed-is-named-in-words.md) | bug | ready-for-agent |
+| [AFTER-52 — A Tendy whose role is not listed is named in words, not by the role's id](after-first-install/issues/52-a-tendy-whose-role-is-not-listed-is-named-in-words.md) | bug | in-review |
 | [AFTER-53 — An ask's tool row in the conversation reads as words, not as raw input](after-first-install/issues/53-an-asks-tool-row-in-the-conversation-reads-as-words.md) | bug | ready-for-agent |
 | [AFTER-54 — A long message turned into a file is named in words, not by a file name with an id](after-first-install/issues/54-a-long-message-turned-into-a-file-is-named-in-words.md) | bug | ready-for-agent |
 | [AFTER-55 — Archive lists what was archived, and archiving says so every time](after-first-install/issues/55-archive-lists-what-was-archived-and-says-so-every-time.md) | bug | ready-for-agent |
