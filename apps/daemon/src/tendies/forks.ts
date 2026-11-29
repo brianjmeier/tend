@@ -27,7 +27,10 @@ export const STARTER_ENDED = "it ended before its turn did"
 
 export const STARTER_UNNAMED = "its program never named that conversation"
 
-export const unforkedWords = (why: string): string => `its conversation could not be forked (${why})`
+export const movedWords = (held: string, role: RoleId, runs: string): string => `that conversation is ${held}'s and the role ${role} now runs on ${runs}`
+
+export const freshFailedWords = (name: string, starter: string, why: string, failed: string): string =>
+  `Tend could not start ${name} as a fork of ${starter} (${why}), and starting it fresh failed too: ${failed}`
 
 export const turnToEnd = (starter: string): string => `${starter}'s turn to end`
 

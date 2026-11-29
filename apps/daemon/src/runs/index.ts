@@ -69,8 +69,8 @@ const resumeOf = (going: Continuing): LaunchPlan["resume"] => (going.kind === "c
 
 const plannedOf = (history: History, going: Continuing): LaunchPlan["resume"] => (history === "forked" && going.kind === "continue" ? { kind: "fork", token: going.token } : resumeOf(going))
 
-const forkRefusal = (tendy: TendyId, holding: Holding | null, to: ProgramName): string =>
-  holding === null ? `${tendy} has no conversation to fork` : `a conversation is one program's: ${holding.program} keeps the one ${tendy} would fork, and ${tendy} runs on ${to}`
+const forkRefusal = (holding: Holding | null, to: ProgramName): string =>
+  holding === null ? "there is no conversation to fork" : `a conversation is one program's: this one is ${holding.program}'s, and the launch runs on ${to}`
 
 const whyOf = (going: Continuing): HandOffWhy | null => (going.kind === "fresh" ? going.why : null)
 
@@ -166,7 +166,7 @@ export const runs = (options: RunsOptions): Runs => {
     const program = programFor(tendy, launching.route)
     if (typeof program === "string") return { kind: "refused", why: program }
     const going = continuing(launching.resume, null, launching.route.program)
-    if (launching.history === "forked" && going.kind === "fresh") return { kind: "refused", why: forkRefusal(tendy, launching.resume, launching.route.program) }
+    if (launching.history === "forked" && going.kind === "fresh") return { kind: "refused", why: forkRefusal(launching.resume, launching.route.program) }
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()

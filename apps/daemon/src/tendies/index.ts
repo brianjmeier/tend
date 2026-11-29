@@ -94,7 +94,7 @@ import { nowAt, parseBranch, parseRefName, thrownWords, type Branch, type Machin
 import type { Models } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import type { History, Launched, Launching, RunRecord, Runs } from "../runs/index"
-import { cannotForkWords, forkedWords, forkIn, forkKey, freshWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unforkedWords, waitingWords } from "./forks"
+import { cannotForkWords, forkedWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, waitingWords } from "./forks"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Claim, Doc, PartKey, Writer } from "../state/index"
@@ -546,7 +546,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const state = (tendy: TendyId): WorkState => {
     const of = forkIn(writer.doc(), tendy)
-    if (of !== null) return { kind: "waits", forStep: turnToEnd(find(of)?.name ?? of) }
+    if (of !== null) return { kind: "waits", forStep: turnToEnd(starterName(of)) }
     const open = conversations.of(tendy)
     if (open === null && cutHere(find(tendy))) return { kind: "stoppedByDaemon" }
     const now = open?.state() ?? { kind: "idle" }
@@ -737,20 +737,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   type Source = { readonly kind: "fork"; readonly held: Held } | { readonly kind: "fresh"; readonly why: string }
 
-  const sourceOf = (of: TendyId): Source => {
+  const sourceOf = (of: TendyId, on: Route, role: RoleId): Source => {
     const starter = live(of)
     if (!isLive(starter)) return { kind: "fresh", why: STARTER_ENDED }
-    return starter.conversation === null ? { kind: "fresh", why: STARTER_UNNAMED } : { kind: "fork", held: starter.conversation }
+    if (starter.conversation === null) return { kind: "fresh", why: STARTER_UNNAMED }
+    if (starter.conversation.program !== on.program) return { kind: "fresh", why: movedWords(starter.conversation.program, role, on.program) }
+    return { kind: "fork", held: starter.conversation }
   }
 
-  type Opened = { readonly launched: Launched; readonly why: string | null }
+  const starterName = (of: TendyId): string => find(of)?.name ?? "its starter"
 
-  const forkLaunched = async (launching: Omit<Launching, "resume" | "history">, source: Source): Promise<Opened> => {
-    if (source.kind === "fresh") return { launched: await runs.launch({ ...launching, resume: null, history: "new" }), why: source.why }
-    const forked = await runs.launch({ ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program }, history: "forked" })
-    if (forked.kind === "launched") return { launched: forked, why: null }
-    return { launched: await runs.launch({ ...launching, resume: null, history: "new" }), why: unforkedWords(forked.why) }
-  }
+  const forkLaunched = (launching: Omit<Launching, "resume" | "history">, source: Source): Promise<Launched> =>
+    runs.launch(source.kind === "fork" ? { ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program }, history: "forked" } : { ...launching, resume: null, history: "new" })
 
   const forkTaken = async (asked: Live, of: TendyId): Promise<Woken> => {
     await following
@@ -760,19 +758,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (role === null) return { kind: "asleep", why: `${entry.name} wears the role ${entry.role}, which is no longer in the code folder` }
     const route = await routed(entry)
     if (route.kind !== "routed") return route
-    const starter = find(of)?.name ?? of
-    const opened = await forkLaunched({ tendy: entry.id, worktree: entry.worktree, skills: [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))], brief: entry.brief, route: route.routes.on, home: route.routes.home }, sourceOf(of))
+    const starter = starterName(of)
+    const source = sourceOf(of, route.routes.on, entry.role)
+    const launched = await forkLaunched({ tendy: entry.id, worktree: entry.worktree, skills: [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))], brief: entry.brief, route: route.routes.on, home: route.routes.home }, source)
     await writer.commit(() => new Map<PartKey, Json | null>([[forkKey(entry.id), null]]))
     touched()
     const run = runs.live(entry.id)
-    if (opened.launched.kind === "refused" || run === null) {
-      const why = opened.launched.kind === "refused" ? opened.launched.why : "its run ended at once"
-      await conversations.note(entry.id, `Tend did not start ${entry.name} as a fork of ${starter}: ${why}`)
+    if (launched.kind === "refused" || run === null) {
+      const why = launched.kind === "refused" ? launched.why : "its run ended at once"
+      await conversations.note(entry.id, source.kind === "fresh" ? freshFailedWords(entry.name, starter, source.why, why) : `Tend did not start ${entry.name} as a fork of ${starter}: ${why}`)
       return { kind: "asleep", why }
     }
     await keepHeld(entry.id)
     const becoming = { name: entry.name, role: entry.role, folder: run.plan.cwd, starter, brief: entry.brief }
-    const words = opened.why === null ? forkedWords(becoming) : freshWords(becoming, opened.why)
+    const words = source.kind === "fork" ? forkedWords(becoming) : freshWords(becoming, source.why)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
     if (delivered.kind === "refused") await conversations.note(entry.id, `Tend did not send ${entry.name} its first words, so it rests until it is told something: ${delivered.refusal.why}`)
@@ -948,7 +947,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
     const forkOf = forkIn(writer.doc(), entry.id)
-    if (forkOf !== null) return { kind: "asleep", why: waitingWords(entry.name, find(forkOf)?.name ?? forkOf) }
+    if (forkOf !== null) return { kind: "asleep", why: waitingWords(entry.name, starterName(forkOf)) }
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
     return relaunch(entry, "kept")
   }

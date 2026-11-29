@@ -4945,7 +4945,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await turnEnds(b, starter)
     await until(() => b.ran.all().length === 1 && b.roster.state(forked).kind !== "waits")
     await settle()
-    expect([b.program.launches().length, (await notesOf(b, forked)).map((one) => (one as { words: string }).words).find((words) => words.startsWith("Tend could not start"))]).toEqual([1, `Tend could not start ${nameIn(b, forked)} as a fork of ${nameIn(b, starter)} (that conversation is stand-in's and the role fixer now runs on other-program), and starting it fresh failed too: ?`])
+    expect([b.program.launches().length, (await notesOf(b, forked)).map((one) => (one as { words: string }).words).find((words) => words.startsWith("Tend could not start"))]).toEqual([1, `Tend could not start ${nameIn(b, forked)} as a fork of ${nameIn(b, starter)} (that conversation is stand-in's and the role fixer now runs on other-program), and starting it fresh failed too: the program other-program is not listed: list it under Programs in the garden's settings`])
     await b.stop()
   })
 

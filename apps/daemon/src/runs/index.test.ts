@@ -451,8 +451,8 @@ describe("runs", () => {
     const forked = await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: HELD_ON_STAND_IN("the-starters"), history: "forked" })
     if (forked.kind !== "launched") throw new Error(forked.why)
     expect([away, none, program.launches().map((plan) => plan.resume), owed]).toEqual([
-      { kind: "refused", why: "a conversation is one program's: home-pi keeps the one t-other would fork, and t-other runs on stand-in" },
-      { kind: "refused", why: "t-other has no conversation to fork" },
+      { kind: "refused", why: "a conversation is one program's: this one is home-pi's, and the launch runs on stand-in" },
+      { kind: "refused", why: "there is no conversation to fork" },
       [{ kind: "fork", token: resumeToken("the-starters") }],
       [],
     ])
