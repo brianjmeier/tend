@@ -25,7 +25,7 @@ const clampTo = (value: number, least: number, most: number): number => Math.min
 
 const SEEN_AFTER_MS = 1_000
 
-const LEAST_SCALE = 0.5
+export const LEAST_SCALE = 0.5
 
 const BROUGHT_MARGIN_PX = 44
 

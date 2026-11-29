@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
@@ -27,7 +27,7 @@ import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selectio
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { MARGIN_PX, placeBeside } from "../../../comments/pins"
-import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
+import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, LEAST_SCALE, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, percentOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const LEAST_TALL = 420
@@ -187,7 +187,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const named = useDrawingNamer()
   const ground = useRef<HTMLDivElement | null>(null)
   const world = useRef<HTMLDivElement | null>(null)
-  const { stashes, stored, visibility } = useWindowPorts()
+  const { stashes, stored, visibility, shows } = useWindowPorts()
   const place = useMemo(() => stashes(cameraKey(tendy)), [stashes, tendy])
   const [viewed, setViewed] = useState<Viewed>(() => ({ pane: NOTHING_MEASURED, extent: NOTHING_MEASURED, kept: readCamera(place), moved: null }))
   const { pane, extent, kept } = viewed
@@ -330,20 +330,28 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const free = clearOf(seen, measured.foot, [])
   const open = clearOf(free, [], measured.head)
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.cards.map((card) => card.box) }
+  const goTo = (region: string, from: Camera): void => {
+    const card = measured.cards.find((one) => one.region === region)
+    const element = world.current === null ? null : cardIn(world.current, region)
+    if (card === undefined || element === null) return
+    element.tabIndex = -1
+    element.focus({ preventScroll: true })
+    moveTo(broughtIn(card.box, from, open))
+    setFocused(region)
+    element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
+  }
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region, named) : null),
     light: setLit,
-    go: (region) => {
-      const card = measured.cards.find((one) => one.region === region)
-      const element = world.current === null ? null : cardIn(world.current, region)
-      if (card === undefined || element === null) return
-      moveTo(broughtIn(card.box, camera, open))
-      element.tabIndex = -1
-      element.focus({ preventScroll: true })
-      setFocused(region)
-      element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
-    },
+    go: (region) => goTo(region, camera),
   }
+  const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
+  useEffect(() => () => shows.drop(tendy), [shows, tendy])
+  useLayoutEffect(() => {
+    if (wished === null || !measured.cards.some((card) => card.region === wished)) return
+    shows.drop(tendy)
+    goTo(wished, camera.scale < LEAST_SCALE ? scaledAbout(camera, 1, centreOf(pane)) : camera)
+  }, [wished, measured])
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const barAt = (card: HTMLElement, bar: Size): Box | null => {
     if (covering || world.current === null) return null
