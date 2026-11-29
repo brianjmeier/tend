@@ -165,3 +165,21 @@ test("a turn that drew into the garden's own canvas, drawn by its Page, names th
   fireEvent.click(press)
   expect([press.textContent, lit, cameraOf(view), document.activeElement?.getAttribute("data-card")]).toEqual(["Drew on the boardrounding-notes", ["canvas"], { x: 24, y: -800, scale: 1 }, "canvas"])
 })
+
+test("a pressed turn's card keeps its card outlined while the pointer stays on the row or the card it brought in has the focus, and a second press lights it again", () => {
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")], PLAN_BOX, "plan")
+  const press = within(rowsOf(view)).getByRole("button")
+  const card = view.container.querySelector<HTMLElement>('[data-region-part="plan"]')!
+  fireEvent.mouseEnter(press)
+  fireEvent.focus(press)
+  fireEvent.click(press)
+  fireEvent.blur(press, { relatedTarget: card })
+  const pressed = outlinedIn(view)
+  fireEvent.mouseLeave(press)
+  const left = outlinedIn(view)
+  fireEvent.blur(card)
+  const away = outlinedIn(view)
+  fireEvent.mouseEnter(press)
+  fireEvent.click(press)
+  expect([pressed, left, away, outlinedIn(view)]).toEqual([["plan"], ["plan"], [], ["plan"]])
+})
