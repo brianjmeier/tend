@@ -1,5 +1,5 @@
 ID: FRAME-29
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Spec: [The app drawn from the kit](../spec.md)
@@ -17,3 +17,4 @@ Spec: [The app drawn from the kit](../spec.md)
 ## Comments
 2026-11-28: **Ruled (28 Nov)**: "3 + dragging a tab around should also split aand open in its own window automatically." Option 3 was: the pane's presses join the head strip's ⋯ on a narrow pane. The dragging is FRAME-30.
 2026-11-28: for tabs that are not a garden (Settings, a terminal, Health, the archive): "A ⋯ at the tab row's end" (FD-R132).
+2026-11-28: measured the pane strip's tabs and presses widths in `apps/app/src/shell/shell.tsx` via `ResizeObserver`; when too narrow for both, `PaneMoreContext` (`apps/app/src/shell/pane-more.ts`) moves Split right, Open in its own window and Close pane into `apps/app/src/descriptions/parts/head/head.tsx`'s ⋯ with a separator, or into a `More for this pane` `MenuButton` at the tab row's end on non-garden tabs; proved in `apps/app/src/shell/panes.test.tsx`, `apps/app/src/descriptions/parts/head/head.test.tsx`, and confirmed in Chromium at 645 px against a scratch daemon.
