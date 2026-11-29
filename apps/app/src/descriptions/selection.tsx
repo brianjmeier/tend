@@ -9,8 +9,6 @@ export type Selection = { readonly selected: Selected | null; readonly select: (
 
 const SelectionContext = createContext<Selection | null>(null)
 
-const inCardField = (target: EventTarget | null): boolean => isEditable(target) && target instanceof Element && target.closest("[data-card]") !== null
-
 const outerOf = (selected: Selected): Selected | null => (selected.inner === null ? null : { card: selected.card, inner: null })
 
 export function SelectionIn({ children }: { readonly children: ReactNode }) {
@@ -20,7 +18,7 @@ export function SelectionIn({ children }: { readonly children: ReactNode }) {
   useEffect(() => {
     const escaped = (event: KeyboardEvent): void => {
       const now = held.current
-      if (event.key !== "Escape" || now === null || event.defaultPrevented || inCardField(event.target) || ownerOf(event.target) !== "page") return
+      if (event.key !== "Escape" || now === null || event.defaultPrevented || isEditable(event.target) || ownerOf(event.target) !== "page") return
       event.preventDefault()
       event.stopPropagation()
       select(outerOf(now))
