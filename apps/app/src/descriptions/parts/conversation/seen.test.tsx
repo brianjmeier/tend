@@ -428,3 +428,13 @@ test("the outline hugs the card: the outlined card is as wide as what it holds, 
   const hugs = (region: string) => view.container.querySelector(`[data-card="${region}"]`)?.classList.contains("w-fit") ?? false
   expect([cardsOutlinedIn(view), hugs("plan"), hugs("canvas")]).toEqual([["canvas", "plan"], true, true])
 })
+
+test("a fling keeps 48 px of the narrowest card in the open part, so a card always shows, not the empty corner of the column", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: NOTES_MARK })
+  const narrow: Boxes = { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 300, height: 200 }, bubble: NOTHING }
+  const { view } = drawnOn(stored, withNotes(1), narrow)
+  const canvas = view.container.querySelector("[data-conversation]")!
+  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 0, deltaMode: 0 })
+  fireEvent.wheel(canvas, { deltaX: 20000, deltaY: -20000, deltaMode: 0 })
+  expect(cameraOf(view)).toEqual({ x: 48 - 300, y: 600 - 48, scale: 1 })
+})
