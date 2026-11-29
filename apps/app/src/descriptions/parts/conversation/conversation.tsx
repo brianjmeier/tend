@@ -17,7 +17,7 @@ import { useWindowPorts } from "../../window"
 import { askIn, boardIn, useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { Corner, useBubble } from "../tendy/tendy"
-import { coversPane } from "../tendy/sizes"
+import { coversPane, stepOf } from "../tendy/sizes"
 import { NOTHING_DRAWN } from "../../region-kinds/regions"
 import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
@@ -180,7 +180,7 @@ function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; rea
   )
 }
 
-function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly covers: (pane: Size) => boolean; readonly over: (pane: Size) => ReactNode }) {
+function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly covers: (pane: Size) => boolean; readonly uncover: (pane: Size) => void; readonly over: (pane: Size) => ReactNode }) {
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
@@ -349,9 +349,10 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   useEffect(() => () => shows.drop(tendy), [shows, tendy])
   useLayoutEffect(() => {
     if (wished === null || !measured.cards.some((card) => card.region === wished)) return
+    if (covering) return uncover(pane)
     shows.drop(tendy)
     goTo(wished, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
-  }, [wished, measured])
+  }, [wished, measured, covering])
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const barAt = (card: HTMLElement, bar: Size): Box | null => {
     if (covering || world.current === null) return null
@@ -439,7 +440,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
 
 function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
   const bubble = useBubble(tendy)
-  return <Canvas tendy={tendy} held={held} covers={(pane) => coversPane(bubble.kept, pane)} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
+  return <Canvas tendy={tendy} held={held} covers={(pane) => coversPane(bubble.kept, pane)} uncover={(pane) => bubble.keep(stepOf(bubble.kept, pane).to)} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
 }
 
 export const DrawnConversation = drawn(Conversation, ({ props, held }) => {
