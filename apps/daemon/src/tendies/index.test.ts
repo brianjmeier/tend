@@ -17,7 +17,7 @@ import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
 import { CLOSES, OPENS } from "../turns/hand-off"
-import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, type Conversations } from "../turns/index"
+import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, STOP_GRACE_MS, type Conversations, type TurnRow } from "../turns/index"
 import { followed } from "../turns/live"
 import { gardenFactsOf, gardenTreeOf } from "../../../../packages/view/src/fill"
 import type { TendyRowView } from "../../../../packages/view/src/index"
@@ -1654,6 +1654,66 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     await b.stop()
     expect(stopped).toEqual({ kind: "stopped", stopping: true, withdrawn: [{ words: "and this", files: [] }] })
     expect([rows.at(-1), delivered]).toEqual([{ kind: "note", words: "Stopped.", detail: null }, ["first"]])
+  })
+
+  const shown = async (b: Bench, tendy: TendyId): Promise<readonly TurnRow[]> => (await b.rows(tendy)) as readonly TurnRow[]
+
+  const until = async (met: () => Promise<boolean>): Promise<void> => {
+    for (let tries = 0; tries < 400 && !(await met()); tries += 1) await settle()
+  }
+
+  const ignoring = async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    b.fake.processes.script("/bun", { kind: "runs" })
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const token = await named(b, tendy)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "call", tool: "shelf_peek" }, { kind: "say", text: "the first steer, answered" }, { kind: "say", text: "the second steer, answered" }, { kind: "pause" }])
+    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
+    await until(async () => (await shown(b, tendy)).some((row) => row.kind === "agent"))
+    const steered = [await b.roster.say({ tendy, words: "steer one", id: sayOf("steer one"), goes: "now", files: [] }, []), await b.roster.say({ tendy, words: "steer two", id: sayOf("steer two"), goes: "now", files: [] }, [])]
+    b.program.refuseStop("it carries on")
+    const stopped = await b.roster.stop(tendy, PERSON)
+    const atThePress = [b.roster.state(tendy).kind, (await shown(b, tendy)).at(-1)]
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    for (let turns = 0; turns < 20; turns += 1) await settle()
+    const lateRows = await shown(b, tendy)
+    return { b, tendy, token, steered, stopped, atThePress, lateRows }
+  }
+
+  test("a program that ignores the Stop reads stopped at the press, what it still says draws nothing, it is ended at the grace, and the next words launch it again from its conversation", async () => {
+    const { b, tendy, token, steered, stopped, atThePress, lateRows } = await ignoring()
+    const beforeGrace = [b.roster.state(tendy).kind, lateRows.at(-1), b.ran.live(tendy) !== null]
+    b.fake.clock.advance(STOP_GRACE_MS)
+    await until(async () => b.ran.live(tendy) === null)
+    for (let turns = 0; turns < 20; turns += 1) await settle()
+    const ended = [b.roster.state(tendy).kind, (await shown(b, tendy)).at(-1), b.program.launches().length]
+    b.program.play([{ kind: "say", text: "back again" }])
+    const said = await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
+    await until(async () => (await shown(b, tendy)).at(-1)?.kind === "agent")
+    const rows = await shown(b, tendy)
+    await b.stop()
+    expect([steered.map((one) => one.kind), Object.keys(stopped)]).toEqual([["done", "done"], ["kind", "withdrawn"]])
+    expect(atThePress).toEqual(["idle", { kind: "note", words: "Stopped.", detail: null }])
+    expect(beforeGrace).toEqual(["idle", { kind: "note", words: "Stopped.", detail: null }, true])
+    expect(lateRows.some((row) => row.kind === "agent" && row.words.includes("steer"))).toBe(false)
+    expect(ended).toEqual(["idle", { kind: "note", words: "Stopped.", detail: null }, 1])
+    expect([said.kind, b.program.launches().map((plan) => plan.resume), rows.at(-1)]).toEqual(["done", [null, { kind: "continue", token }], { kind: "agent", words: "back again", ended: { kind: "whole" } }])
+  })
+
+  test("words the person sends to a program that ignores the Stop wait for it to finish stopping, then run exactly once in the program launched again", async () => {
+    const { b, tendy, token } = await ignoring()
+    b.program.play([{ kind: "say", text: "back again" }])
+    const said = await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
+    const waiting = b.program.deliveries().filter((one) => one.text.includes("go on")).length
+    b.fake.clock.advance(STOP_GRACE_MS)
+    await until(async () => (await shown(b, tendy)).at(-1)?.kind === "agent")
+    for (let turns = 0; turns < 20; turns += 1) await settle()
+    const rows = await shown(b, tendy)
+    const delivered = b.program.deliveries().filter((one) => one.text.includes("go on")).length
+    const name = nameIn(b, tendy)
+    await b.stop()
+    expect([said, waiting]).toEqual([{ kind: "queued", condition: { waitsFor: `${name}'s turn to finish stopping`, on: { kind: "delivery" } } }, 0])
+    expect([delivered, b.program.launches().map((plan) => plan.resume), rows.filter((row) => row.kind === "person" && row.words === "go on").length, rows.at(-1)]).toEqual([1, [null, { kind: "continue", token }], 1, { kind: "agent", words: "back again", ended: { kind: "whole" } }])
   })
 
   test("an idle Tendy and one with no conversation have nothing stopping and nothing taken back; an ended or unknown one is refused", async () => {
