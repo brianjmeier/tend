@@ -847,3 +847,69 @@ describe("narrow pane presses in More", () => {
     }
   })
 })
+
+describe("dragging a tab to reorder, split, or open outside", () => {
+  test("dragging a tab over the tab row marks the insertion spot with a solid line, carries its tab glyph, and drops into the new order", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      mounted(withTabs(MOSS_TAB, SETTINGS_TAB))
+      await ready()
+      await drag(body().getByRole("tab", { name: /Settings/ }), { x: 140, y: 20 })
+      const mark = document.querySelector<HTMLElement>("[data-drop-target]")!
+      expect(mark.getAttribute("data-drop-target")).toBe("tab")
+      expect(mark.className).not.toMatch(/border-dashed|border-dotted/)
+      expect(document.querySelector("[data-drag-ghost] svg")!.getAttribute("data-glyph")).toBe("settings")
+      await release({ x: 140, y: 20 })
+      expect(panes().map(tabsIn)).toEqual([["Home", "Settings", "Moss"]])
+
+      await drag(body().getByRole("tab", { name: /Home/ }), { x: 450, y: 20 })
+      expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("tab")
+      await release({ x: 450, y: 20 })
+      expect(panes().map(tabsIn)).toEqual([["Settings", "Moss", "Home"]])
+
+      await drag(body().getByRole("tab", { name: /Moss/ }), { x: 190, y: 20 })
+      await release({ x: 190, y: 20 })
+      expect(panes().map(tabsIn)).toEqual([["Settings", "Moss", "Home"]])
+    } finally {
+      restore()
+    }
+  })
+
+  test("dragging Settings to a pane's left edge splits it there, while dropping Settings outside does not ask for a window of its own and a narrow pane does not offer to split", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      const { outside } = mounted(withTabs(MOSS_TAB, SETTINGS_TAB))
+      await ready()
+      await drag(body().getByRole("tab", { name: /Settings/ }), { x: 500, y: 400 })
+      await release({ x: 5000, y: 400 })
+      expect(outside.windows).toEqual([])
+      expect(panes().map(tabsIn)).toEqual([["Home", "Moss", "Settings"]])
+
+      await drag(body().getByRole("tab", { name: /Settings/ }), { x: 10, y: 400 })
+      expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("left")
+      await release({ x: 10, y: 400 })
+      expect(panes().map(tabsIn)).toEqual([["Settings"], ["Home", "Moss"]])
+    } finally {
+      restore()
+    }
+
+    cleanup()
+    const narrow = laidOut((element) => {
+      if (element.dataset.pane !== undefined) return { left: 0, top: 0, width: 640, height: 740 }
+      if (element.dataset.paneStrip !== undefined) return { left: 0, top: 0, width: 640, height: 40 }
+      if (element.dataset.tabId === undefined) return null
+      const at = [...element.parentElement!.querySelectorAll("[data-tab-id]")].indexOf(element)
+      return { left: 14 + at * 120, top: 4, width: 110, height: 32 }
+    })
+    try {
+      mounted(withTabs(MOSS_TAB))
+      await ready()
+      await drag(body().getByRole("tab", { name: /Moss/ }), { x: 630, y: 400 })
+      expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("into")
+      await release({ x: 630, y: 400 })
+      expect(panes()).toHaveLength(1)
+    } finally {
+      narrow()
+    }
+  })
+})
