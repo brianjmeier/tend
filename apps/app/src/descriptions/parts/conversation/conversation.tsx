@@ -46,11 +46,11 @@ type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; re
 
 const STILL: Moving = { kind: "still" }
 
-type Laid = { readonly cards: readonly Card[]; readonly covered: Box }
+type Measured = { readonly cards: readonly Card[]; readonly covered: Box }
 
-const NOTHING_LAID: Laid = { cards: [], covered: NO_BOX }
+const NOTHING_MEASURED_YET: Measured = { cards: [], covered: NO_BOX }
 
-const sameLaid = (one: Laid, other: Laid): boolean => JSON.stringify(one) === JSON.stringify(other)
+const sameMeasured = (one: Measured, other: Measured): boolean => JSON.stringify(one) === JSON.stringify(other)
 
 const EDGE_PX = 12
 
@@ -243,26 +243,29 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
   const marks = marksIn(live.data, tendy, new Set(board === null ? [] : board.regions.map((shown) => shown.region.id)))
   const { unseen, see } = useSeenMarks(stored, tendy, marks)
   const shown = useShown(visibility)
-  const [laid, setLaid] = useState<Laid>(NOTHING_LAID)
+  const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED_YET)
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
     if (element === null || content === null) return
-    const cards = [...content.querySelectorAll<HTMLElement>("[data-region-part]")].map((card) => ({ region: card.dataset.regionPart ?? "", box: scroll.box(card, content) }))
+    const cards = [...content.querySelectorAll<HTMLElement>("[data-region-part]")].flatMap((card) => {
+      const region = card.dataset.regionPart
+      return region === undefined ? [] : [{ region, box: scroll.box(card, content) }]
+    })
     const bubble = element.querySelector<HTMLElement>("[data-bubble]")
-    const next: Laid = { cards, covered: bubble === null ? NO_BOX : scroll.box(bubble, element) }
-    setLaid((was) => (sameLaid(was, next) ? was : next))
+    const next: Measured = { cards, covered: bubble === null ? NO_BOX : scroll.box(bubble, element) }
+    setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
   const [lit, setLit] = useState<string | null>(null)
-  const changed = laid.cards.filter((card) => unseen.has(card.region))
-  const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, laid.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
+  const changed = measured.cards.filter((card) => unseen.has(card.region))
+  const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
-  const open = openPartOf(pane, laid.covered)
+  const open = openPartOf(pane, measured.covered)
   const beside: CardsBeside = {
-    nameOf: (region) => (laid.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
+    nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
     light: setLit,
     go: (region) => {
-      const card = laid.cards.find((one) => one.region === region)
+      const card = measured.cards.find((one) => one.region === region)
       const element = world.current === null ? null : cardIn(world.current, region)
       if (card === undefined || element === null) return
       moveTo(centredOn(card.box, camera, open))
@@ -293,10 +296,10 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
         <HoldsContext.Provider value={holds}>
           <Bare held={held} />
         </HoldsContext.Provider>
-        <Outlines cards={laid.cards.filter((card) => unseen.has(card.region) || card.region === lit)} />
+        <Outlines cards={measured.cards.filter((card) => unseen.has(card.region) || card.region === lit)} />
       </div>
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
-      <Compass pointers={compassOf(changed, camera, pane, laid.covered)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
+      <Compass pointers={compassOf(changed, camera, pane, measured.covered)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
       <CardsContext.Provider value={beside}>{over(pane)}</CardsContext.Provider>
     </div>
   )
