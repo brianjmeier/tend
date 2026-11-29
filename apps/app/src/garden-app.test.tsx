@@ -128,10 +128,11 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
   const ticks = manualEvery()
   const scroll = fakeScroll()
   const stashed = new Map<string, string>()
+  const stored = fakeStored()
   const view = render(
     <GardenApp
       stashes={(key) => ({ read: () => stashed.get(key) ?? null, write: (text) => void stashed.set(key, text) })}
-      stored={fakeStored()}
+      stored={stored}
       starts={memoryNotes().notes}
       client={client}
       clock={clock}
@@ -151,7 +152,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       reach={WINDOW_REACH}
     />,
   )
-  return { view, client, clock, ticks, scroll }
+  return { view, client, clock, ticks, scroll, stored }
 }
 
 const sideTree = (): HTMLElement => within(body().getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
@@ -790,6 +791,15 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.takeRole"))
     act(() => clock.advance(TOAST_MS))
     expect(strip()).toBeNull()
+  })
+
+  test("archiving a garden from this window forgets what was seen in it, so its fact leaves the store", async () => {
+    const { stored } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.end": () => answered({ kind: "done", done: { ended: true } }) } })
+    await stored.write(`tend.canvas.seen.${MOSS}`, { plan: "2026-11-11T11:18:00.000Z" })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Archive")
+    await waitFor(() => expect(strip()?.textContent).toContain("Moss is archived."))
+    expect(await stored.read(`tend.canvas.seen.${MOSS}`)).toEqual({ kind: "read", value: null })
   })
 
   test("an open ask is a card in its Tendy's conversation, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {
