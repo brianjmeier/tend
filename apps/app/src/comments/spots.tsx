@@ -30,7 +30,11 @@ export const spotKeyOf = (on: SpotOn): string => `${on.x}% ${on.y}%`
 
 const shareOf = (offset: number, length: number): number => (length > 0 ? Math.round(clamp((offset / length) * 100, 0, 100) * 10) / 10 : 0)
 
-const PIN = "absolute z-[1] flex size-[calc(24px*var(--pin-grow))] -translate-y-full cursor-pointer items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card touch:size-[calc(44px*var(--pin-grow))]"
+const PIN_SIZES = "[--pin-seen:24px] [--pin-press:var(--pin-seen)] touch:[--pin-press:44px]"
+
+const PIN_PRESS = "absolute z-[1] flex size-[calc(var(--pin-press)*var(--pin-grow))] -translate-y-full cursor-pointer items-center justify-center rounded-full ml-[calc((var(--pin-seen)-var(--pin-press))/2*var(--pin-grow))] mt-[calc((var(--pin-press)-var(--pin-seen))/2*var(--pin-grow))]"
+
+const PIN_SEEN = "flex size-[calc(var(--pin-seen)*var(--pin-grow))] items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card"
 
 function SpotBox({ at, pin, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
   const scroll = useScroll()
@@ -101,7 +105,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
   const seat = useCanvasSeat()
   const size = useSizeOf(drawing, scroll.place)
   const [first, setFirst] = useState<HTMLButtonElement | null>(null)
-  const drawn = useSizeOf(first, scroll.size).width
+  const drawn = useSizeOf(first, scroll.place).width
   const shrink = Math.min(1, seat === null ? 1 : seat.scale)
   const grow = { "--pin-grow": String(1 / shrink) } as CSSProperties
   const ordered = [...marks.pins].sort((one, other) => one.y - other.y || one.x - other.x)
@@ -123,7 +127,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
               data-spot-pin={key}
               aria-label={words}
               aria-expanded={marks.open === key}
-              className={cx(PIN, FOCUS_RING)}
+              className={cx(PIN_SIZES, PIN_PRESS, FOCUS_RING)}
               style={{ ...grow, left: `${pin.left}px`, top: `${pin.top}px` }}
               onClick={() => {
                 const card = drawing.closest<HTMLElement>("[data-card]")
@@ -131,7 +135,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
                 marks.onPin(key)
               }}
             >
-              {index + 1}
+              <span className={PIN_SEEN}>{index + 1}</span>
             </button>
           </Tip>
         )
