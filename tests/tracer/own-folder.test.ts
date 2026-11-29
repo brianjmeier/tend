@@ -31,7 +31,7 @@ export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], ski
 `
 
 const OLDER = `import { defineRole } from "tend"
-export default defineRole({ id: "older", tools: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+export default defineRole({ id: "older", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 `
 
 const READS = 200
@@ -148,8 +148,8 @@ describe("the tracer: the daemon is told where your folder is", () => {
     expect([seen.yoursBefore, seen.yoursAfter, seen.yoursCleared]).toEqual([{ kind: "unnamed", from: "here" }, { kind: "current", plugins: [], from: "here", notes: [], refused: [], folder: `${root}/own`, roles: ["lighter"], toolkits: ["Lamp"] }, { kind: "unnamed", from: "here" }])
   })
 
-  test("a file written for an older Tend, lacking a field every role has, is refused by name in words naming the field; the rest of your folder and the shipped folder still run", () => {
+  test("a role file written before a role said its colours and whether Start a Tendy offers it first is refused once, in one sentence naming both fields; the rest of your folder and the shipped folder still run", () => {
     const refused = seen.yoursRefused as { readonly kind: string; readonly refused: readonly { readonly name: string; readonly why: string }[]; readonly roles: readonly string[]; readonly toolkits: readonly string[] }
-    expect([refused.kind, refused.refused, refused.roles, refused.toolkits]).toEqual(["current", [{ name: "roles/older.ts", why: 'role "older": carries must be a list of the toolkits the role carries whole: [] when it carries none' }], ["lighter"], ["Lamp"]])
+    expect([refused.kind, refused.refused, refused.roles, refused.toolkits]).toEqual(["current", [{ name: "roles/older.ts", why: 'role "older": palette and offeredFirst are needed: add the line palette: "role-1" for the colours its Tendies wear, with any one of "home", "role-1", "role-2", "role-3", "role-4", "role-5" or "role-6" in its quotes, and the line offeredFirst: false, or true when Start a Tendy offers this role first' }], ["lighter"], ["Lamp"]])
   })
 })
