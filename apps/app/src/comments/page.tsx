@@ -348,10 +348,17 @@ export function CommentablePage({
   const standIn = card.standIn
   const whole = useRef(marks.onWhole)
   whole.current = marks.onWhole
+  const composerOf = useRef(spots.composer)
+  composerOf.current = spots.composer
+  const floating = body.kind !== "markdown" && composing !== null && composing.spot === WHOLE ? composing : null
   useEffect(() => {
-    standIn(aiming ? <Asking onWhole={() => whole.current()} /> : null)
+    const instead = (): ReactNode | null => {
+      if (aiming) return <Asking onWhole={() => whole.current()} />
+      return floating === null ? null : composerOf.current(floating)
+    }
+    standIn(instead())
     return () => standIn(null)
-  }, [aiming, standIn])
+  }, [aiming, floating, standIn])
 
   const lead = (
     <>
@@ -367,7 +374,7 @@ export function CommentablePage({
         <>
           {above}
           {lead}
-          {body.kind !== "markdown" ? <Spot spot={WHOLE} spots={spots} /> : null}
+          {body.kind !== "markdown" ? <Spot spot={WHOLE} spots={{ ...spots, composing: null }} /> : null}
         </>,
       )}
       {body.kind !== "markdown" ? (

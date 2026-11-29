@@ -262,11 +262,11 @@ test("Esc leaves the comment on the page as a whole, and a press on the card off
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
-  const escaped = [layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected")]
-  fireEvent.keyDown(within(shown.card).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
+  const escaped = [layerOf(shown), within(shown.view.container).getByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected")]
+  fireEvent.keyDown(within(shown.view.container).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
   fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
   fireEvent.click(within(shown.card).getByRole("heading", { name: "Invoice preview" }))
-  expect([escaped, layerOf(shown), within(shown.card).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), pinsOf(shown)]).toEqual([[null, true, true], null, false, true, []])
+  expect([escaped, layerOf(shown), within(shown.view.container).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), pinsOf(shown)]).toEqual([[null, true, true], null, false, true, []])
 })
 
 const tendyPressOf = (shown: Mounted) => shown.view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!
@@ -275,7 +275,7 @@ test("a press outside the card while a spot is asked for does what it pressed an
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   fireEvent.click(tendyPressOf(shown))
-  expect([layerOf(shown), tendyPressOf(shown).getAttribute("aria-expanded"), within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([null, "true", false])
+  expect([layerOf(shown), tendyPressOf(shown).getAttribute("aria-expanded"), within(shown.view.container).queryByText("On the page as a whole") !== null]).toEqual([null, "true", false])
 })
 
 test("Enter on a press elsewhere while a spot is asked for does what it pressed and ends the asking, and opens no comment by itself", async () => {
@@ -283,14 +283,14 @@ test("Enter on a press elsewhere while a spot is asked for does what it pressed 
   commentOn(shown)
   tendyPressOf(shown).focus()
   fireEvent.click(tendyPressOf(shown), { detail: 0 })
-  expect([layerOf(shown), tendyPressOf(shown).getAttribute("aria-expanded"), within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([null, "true", false])
+  expect([layerOf(shown), tendyPressOf(shown).getAttribute("aria-expanded"), within(shown.view.container).queryByText("On the page as a whole") !== null]).toEqual([null, "true", false])
 })
 
 test("Comment by M never asks for a spot", async () => {
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)
   fireEvent.keyDown(shown.card, { key: "m" })
-  expect([layerOf(shown) !== null, within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([false, true])
+  expect([layerOf(shown) !== null, within(shown.view.container).queryByText("On the page as a whole") !== null]).toEqual([false, true])
 })
 
 for (const key of ["Enter", " "]) {
@@ -301,7 +301,7 @@ for (const key of ["Enter", " "]) {
     press.focus()
     fireEvent.keyDown(press, { key })
     fireEvent.click(press, { detail: 0 })
-    expect([layerOf(shown) !== null, within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([false, true])
+    expect([layerOf(shown) !== null, within(shown.view.container).queryByText("On the page as a whole") !== null]).toEqual([false, true])
   })
 }
 
@@ -436,7 +436,7 @@ for (const pointerType of ["mouse", "touch"]) {
     commentOn(shown)
     fireEvent.pointerDown(wholePressOf(shown), { pointerType })
     fireEvent.click(wholePressOf(shown), { detail: 1 })
-    expect([layerOf(shown), within(shown.card).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), shown.view.container.querySelector("[role=status]") !== null, pinsOf(shown)]).toEqual([null, true, true, false, []])
+    expect([layerOf(shown), within(shown.view.container).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), shown.view.container.querySelector("[role=status]") !== null, pinsOf(shown)]).toEqual([null, true, true, false, []])
   })
 }
 
