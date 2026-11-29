@@ -153,6 +153,13 @@ export const offeredFirstOf = (roles: readonly RoleInfo[]): RoleId | null => {
 
 export type Choice<Value extends string> = { readonly value: Value; readonly label: string }
 
+export type Offered = { readonly roles: readonly Choice<RoleId>[]; readonly first: RoleId | null }
+
+export const offeredOn = (data: Pick<Data, "machineRoles">, machine: string): Offered => {
+  const roles = rolesOn(data, machine)
+  return { roles: roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name })), first: offeredFirstOf(roles) }
+}
+
 export type LineTone = "plain" | "ok" | "warn" | "waits"
 
 export type Layout = { readonly kind: "locked" } | { readonly kind: "changes"; readonly count: number }

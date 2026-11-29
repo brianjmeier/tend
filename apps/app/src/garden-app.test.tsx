@@ -655,7 +655,8 @@ describe("the garden shell on the daemon's data", () => {
     const data = fixture()
     const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", palette: "role-6", offeredFirst: false, pickable: false, worksIn: "folder" } as const
     const free = { id: RoleId.spelled("note-taker"), name: "Note taker", palette: "role-1", offeredFirst: false, pickable: true, worksIn: "folder" } as const
-    mounted({ stream: [{ ...data, roles: [...data.roles, handedOnly, free] }] })
+    const listed = [...data.roles, handedOnly, free]
+    mounted({ stream: [{ ...data, roles: listed, machineRoles: data.machineRoles.map((one) => (one.machine === "local" ? { ...one, roles: listed } : one)) }] })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
@@ -668,7 +669,7 @@ describe("the garden shell on the daemon's data", () => {
     const data = fixture()
     const alder = { id: RoleId.spelled("alder-keeper"), name: "Alder keeper", palette: "role-5", offeredFirst: false, pickable: true, worksIn: "folder" } as const
     const listed = [...data.roles, alder]
-    const { client } = mounted({ stream: [{ ...data, roles: listed }], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+    const { client } = mounted({ stream: [{ ...data, roles: listed, machineRoles: data.machineRoles.map((one) => (one.machine === "local" ? { ...one, roles: listed } : one)) }], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })

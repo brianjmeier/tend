@@ -55,8 +55,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, answ
   const shown = (held: readonly Choice<RoleId>[]) => (
     <SpawnTendyDialog
       garden="Home"
-      roles={held}
-      first={first}
+      rolesOf={() => ({ roles: held, first })}
       machines={machines}
       machine={machine}
       readPicks={async (role, on) => {

@@ -58,6 +58,7 @@ import {
   homeOf,
   roleWordsIn,
   rolesOn,
+  offeredOn,
   type AskView,
   type AsksView,
   type DeletionView,
@@ -184,7 +185,6 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   }
   const saidOf = (tendy: Tendy): string => [standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
   const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" ? faceOf(tendy.state).word : "", saidOf(tendy)].find(isWords) ?? ""
-  const pickableOn = (machine: string): readonly Choice<RoleId>[] => rolesOn(data, machine).filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
     under.helping === null && under.machine === tendy.machine && !growsFrom((id) => byId.get(id)?.parent ?? undefined, under.id, tendy.id)
@@ -192,7 +192,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent ?? owner.id
     if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [] }
-    return { role: tendy.role, roles: pickableOn(tendy.machine), parent, parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))] }
+    return { role: tendy.role, roles: offeredOn(data, tendy.machine).roles, parent, parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))] }
   }
 
   const rowOf = (tendy: Tendy): TendyRowView => {
