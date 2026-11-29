@@ -182,7 +182,7 @@ What follows the install.
 | [AFTER-75 — What the fourth look by eye left](after-first-install/issues/75-what-the-fourth-look-by-eye-left.md) | bug | ready-for-agent |
 | [AFTER-76 — A borderless field in a box of its own shows where the focus is](after-first-install/issues/76-a-borderless-field-in-a-box-shows-where-the-focus-is.md) | bug | needs-info |
 | [AFTER-77 — A page is never named by its id, while it loads or where it did not cross](after-first-install/issues/77-a-page-is-never-named-by-its-id.md) | bug | ready-for-agent |
-| [AFTER-78 — After Stop, a program that is still working reads Idle](after-first-install/issues/78-after-stop-a-program-still-working-reads-idle.md) | bug | ready-for-agent |
+| [AFTER-78 — After Stop, a program that is still working reads Idle](after-first-install/issues/78-after-stop-a-program-still-working-reads-idle.md) | bug | in-progress |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

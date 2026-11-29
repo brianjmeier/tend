@@ -1,5 +1,5 @@
 ID: AFTER-78
-Status: ready-for-agent
+Status: in-progress
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the fifth look by eye and the reading that followed. Nothing was changed in Tend.
 2026-11-29: **Ruled (29 Nov)**: "stop should mean stop instantly." So Stop does not wait on the program: the turn ends for the person at once, and a program that has not ended is ended by Tend (its run is killed), never left working under a head that reads Idle. Nothing steered into the stopped turn runs afterwards by itself. To build after the canvas install, with a test on the daemon's bench for a program that ignores the abort, and a real run with Pi and Claude Code.
+2026-11-29: being built on `brian/night-stopnow` from main, as decided in FD-R184. Not on main and in no install.
