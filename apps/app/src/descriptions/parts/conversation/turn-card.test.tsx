@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
-import type { ToolOutcome, TranscriptRow } from "../../../../../../packages/protocol/src/index"
+import { PageId, RegionId, type ToolOutcome, type TranscriptRow } from "../../../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
@@ -41,6 +41,11 @@ const endedIn = (tool: string, region: string, outcome: ToolOutcome): Transcript
 
 const drewIn = (tool: string, region: string): TranscriptRow => endedIn(tool, region, { kind: "done" })
 
+const PAGED_CANVAS = () => {
+  const data = fixture()
+  return { ...data, drawn: [...data.drawn, { by: MOSS_GARDEN, region: RegionId.spelled("canvas"), view: { kind: "page" as const, tendy: MOSS_GARDEN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy" as const, tendy: MOSS_GARDEN }, at: "2026-11-11T11:20:00.000Z" }] }
+}
+
 const drawnWithRows = (text: string, width: number, rows: readonly TranscriptRow[], plan: Box, region: string) => {
   const scroll = fakeScroll()
   scroll.wide = width
@@ -59,7 +64,7 @@ const drawnWithRows = (text: string, width: number, rows: readonly TranscriptRow
     </WholesContext.Provider>
   )
   const ports = {
-    ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),
+    ...portsFor({ data: PAGED_CANVAS(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),
     window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: manualClock(0), stored: fakeStored() }),
     seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, talk, drawn: () => () => {} } },
   }

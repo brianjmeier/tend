@@ -7,7 +7,7 @@ import { useOffered } from "../../../kit/offered"
 import { Reading, regionPlacedIn, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"
 import { cx } from "../../../kit/icons"
-import { useOutlined } from "../../outlined"
+import { useCardLook } from "../../outlined"
 
 const noRegion = (region: string): Missing => ({ words: "This garden has no region by that name.", id: region })
 
@@ -32,9 +32,9 @@ export function Changes({ shown, live, named }: { readonly shown: BoardRegion; r
 }
 
 export function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
-  const outlined = useOutlined(shown.region.id)
+  const look = useCardLook(shown.region.id)
   return (
-    <section data-region-part={shown.region.id} data-component={shown.region.component} className={cx("flex min-w-0 flex-col gap-2 empty:hidden", outlined && "rounded-card outline-2 outline-offset-2 outline-accent")}>
+    <section data-region-part={shown.region.id} data-card={shown.region.id} data-component={shown.region.component} className={cx("flex min-w-0 flex-col gap-2 empty:hidden", look)}>
       <Changes shown={shown} live={live} named={false} />
       <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />
     </section>

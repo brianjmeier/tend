@@ -4,6 +4,8 @@ import { CanvasShown, RENDERS } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
 import { Reading, regionPlacedIn, Unread, type Live, type Missing } from "../../live"
 import { drawn } from "../drawing"
+import { cx } from "../../../kit/icons"
+import { useCardLook } from "../../outlined"
 
 const WORDS = { nothing: "Nothing is drawn here yet.", region: "This garden has no region by that name." } as const
 
@@ -18,8 +20,9 @@ function Drawing({ shown }: { readonly shown: BoardRegion }) {
 }
 
 function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
+  const look = useCardLook(shown.region.id)
   return (
-    <section data-page-part={shown.region.id} className="flex min-w-0 flex-col">
+    <section data-page-part={shown.region.id} data-card={shown.region.id} className={cx("flex min-w-0 flex-col", look)}>
       <Drawing shown={shown} />
     </section>
   )

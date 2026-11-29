@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
-import { OutlinedContext } from "../../outlined"
+import { cardsOn, OutlinedContext } from "../../outlined"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
@@ -73,7 +73,7 @@ const nameOn = (board: Board | null, region: string): string | null => {
   return null
 }
 
-const cardIn = (world: HTMLElement, region: string): HTMLElement | null => [...world.querySelectorAll<HTMLElement>("[data-region-part]")].find((card) => card.dataset.regionPart === region) ?? null
+const cardIn = (world: HTMLElement, region: string): HTMLElement | null => cardsOn(world).find((card) => card.region === region)?.element ?? null
 
 function Compass({ pointers, open, pane, onGo }: { readonly pointers: readonly Pointer[]; readonly open: Box; readonly pane: Size; readonly onGo: (box: Box) => void }) {
   return pointers.map((pointer) => {
@@ -245,10 +245,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     const element = ground.current
     const content = world.current
     if (element === null || content === null) return
-    const cards = [...content.querySelectorAll<HTMLElement>("[data-region-part]")].flatMap((card) => {
-      const region = card.dataset.regionPart
-      return region === undefined ? [] : [{ region, box: scroll.box(card, content) }]
-    })
+    const cards = cardsOn(content).map((card) => ({ region: card.region, box: scroll.box(card.element, content) }))
     const bubble = element.querySelector<HTMLElement>("[data-bubble]")
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
     const next: Measured = { cards, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot }
