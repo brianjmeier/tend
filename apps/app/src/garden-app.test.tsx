@@ -4055,4 +4055,16 @@ describe("a Tendy on a linked machine", () => {
     await waitFor(() => expect(headChip()).not.toBeNull())
     expect(headChip()).toEqual(["Loam sifter, not loaded", "unlisted"])
   })
+
+  test("Start a Tendy in its garden offers a role only that machine lists, and not a role only this machine lists", async () => {
+    const WEEDER = { ...SIFTER, id: RoleId.spelled("bramble-weeder"), name: "Bramble weeder" }
+    const held = linked()
+    mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "local" ? { ...one, roles: [...one.roles, WEEDER] } : one)) }] })
+    await waitFor(() => expect(headChip()).not.toBeNull())
+    fireEvent.click(startPress())
+    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Alder" })
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
+    const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
+    expect([offered.includes("Loam sifter"), offered.includes("Bramble weeder")]).toEqual([true, false])
+  })
 })
