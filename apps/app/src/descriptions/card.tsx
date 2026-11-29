@@ -160,7 +160,6 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const mine = selected !== null && selected.card === key
   const inner = mine ? selected.inner : null
   const element = useRef<HTMLElement | null>(null)
-  const pointing = useRef(false)
   const [claimed, setClaimed] = useState<Commenter | null>(null)
   const commentable = useOffered().commentPages && (shape.about.kind !== "page" || claimed !== null)
   const [writing, setWriting] = useState(false)
@@ -203,11 +202,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         tabIndex={0}
         className={cx(shape.look, "relative outline-none", FOCUS_RING, mine && SELECTED)}
         {...shape.marks}
-        onPointerDown={() => (pointing.current = true)}
-        onPointerUp={() => (pointing.current = false)}
-        onPointerCancel={() => (pointing.current = false)}
         onFocus={(event) => {
-          if (event.target !== event.currentTarget || pointing.current) return
+          if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return
           if (!mine) select({ card: key, inner: null })
           seat?.bring(event.currentTarget)
         }}
