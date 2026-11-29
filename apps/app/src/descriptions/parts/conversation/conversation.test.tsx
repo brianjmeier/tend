@@ -128,6 +128,25 @@ test("a pan stops with 48 px of what the canvas holds still in the pane on each 
   ])
 })
 
+test("a pan stops with 48 px of what the canvas holds in the open part: above the zoom corner and the Tendy, and beside an open bubble", () => {
+  const { view, scroll } = drawnAt(1000, fixture())
+  scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-zoom")) return { x: 12, y: 546, width: 170, height: 30 }
+    if (element.hasAttribute("data-tendy-press")) return { x: 936, y: 536, width: 48, height: 48 }
+    if (element.hasAttribute("data-bubble")) return { x: 600, y: 16, width: 384, height: 504 }
+    return { x: 0, y: 0, width: 0, height: 0 }
+  }
+  const canvas = canvasOf(view)
+  fireEvent.wheel(canvas, { deltaX: 20000, deltaY: -20000, deltaMode: 0 })
+  const downLeft = cameraOf(view)
+  opened(view)
+  fireEvent.wheel(canvas, { deltaX: -20000, deltaY: 0, deltaMode: 0 })
+  expect([downLeft, cameraOf(view)]).toEqual([
+    { x: 48 - 600, y: 536 - 48, scale: 1 },
+    { x: 600 - 48, y: 536 - 48, scale: 1 },
+  ])
+})
+
 test("a drag on the ground pans, and two fingers pinch about their middle", () => {
   const { view } = drawnAt(1000, fixture())
   const canvas = canvasOf(view)
