@@ -247,6 +247,27 @@ describe("an account card", () => {
     expect((last(writes)[0]!["cards"] as readonly Json[])[3]).toEqual({ ...DAILY.cards[3], credential: { kind: "own" } })
   })
 
+  test("Change account… onto another program leaves the card serving that program's default alone", async () => {
+    const { view, writes } = await hosted(DAILY)
+    await fromMenu(card(mapRow("accounts", "daily"), B), "Change account…")
+    await press(within(view.getByRole("group", { name: `Which account ${B} becomes` })).getByRole("button", { name: "pi · The machine's own sign-in" }))
+    expect((last(writes)[0]!["cards"] as readonly Json[])[1]).toEqual({ ...DAILY.cards[1], program: "pi", credential: { kind: "own" }, serves: [DEFAULT] })
+  })
+
+  test("Models served… removes a served model its program does not list, whether another program lists it or none does", async () => {
+    const MOVED = { ...DAILY, cards: [account("a", "pi", BASE, [DEFAULT, model("oak"), model("acme/large")], true, 184, 0)], start: "a", lines: [] }
+    const { view, writes } = await hosted(MOVED)
+    await fromMenu(card(mapRow("accounts", "daily"), `Starts here: ${C}`), "Models served…")
+    await press(within(view.getByRole("group", { name: `Models ${C} serves` })).getByRole("button", { name: "Oak" }))
+    const first = (last(writes)[0]!["cards"] as readonly Json[])[0]
+    await fromMenu(card(mapRow("accounts", "daily"), `Starts here: ${C}`), "Models served…")
+    await press(within(view.getByRole("group", { name: `Models ${C} serves` })).getByRole("button", { name: "acme/large" }))
+    expect([first, (last(writes)[0]!["cards"] as readonly Json[])[0]]).toEqual([
+      { ...MOVED.cards[0], serves: [DEFAULT, model("acme/large")] },
+      { ...MOVED.cards[0], serves: [DEFAULT, model("oak")] },
+    ])
+  })
+
   test("a card on a program not listed, or on an account its machine lacks, says so on the card", async () => {
     await hosted({ ...DAILY, cards: [{ ...DAILY.cards[0], program: "gone" }, { ...DAILY.cards[1], credential: { kind: "home", name: "away" } }, DAILY.cards[2], DAILY.cards[3]] })
     expect([...mapRow("accounts", "daily").querySelectorAll("[data-card-refused]")].map((one) => one.textContent)).toEqual(["gone is not listed under Programs for this garden", "Not on This Mac. Tendies pass it over."])
