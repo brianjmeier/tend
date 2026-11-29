@@ -2430,6 +2430,31 @@ describe("the design's keys", () => {
     expect(callsTo(client, "tendies.stop")).toHaveLength(1)
   })
 
+  test("Esc with the bubble folded and the bubble's Stop are one stopper for Moss: after either, the other says Stopping Moss… and no second stop is sent", async () => {
+    const stopping = () => answered({ kind: "stopped", stopping: true, withdrawn: [] })
+    const intoMoss = async () => fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    const opened = async () => {
+      fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss (S)" }))
+      return within(body().getByRole("dialog", { name: "Talking to Moss" }))
+    }
+    const folded = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": stopping } })
+    await intoMoss()
+    await pressed("Escape", gardenOf())
+    await waitFor(() => expect(callsTo(folded.client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+    const shown = await (await opened()).findByRole("button", { name: "Stopping Moss…" })
+    fireEvent.click(shown)
+    const afterEsc = callsTo(folded.client, "tendies.stop").length
+    cleanup()
+    const inBubble = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": stopping } })
+    await intoMoss()
+    fireEvent.click(await (await opened()).findByRole("button", { name: "Stop Moss (Esc)" }))
+    await waitFor(() => expect(callsTo(inBubble.client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+    await (await opened()).findByRole("button", { name: "Stopping Moss…" })
+    fireEvent.click(within(frameOf()).getByRole("button", { name: /^Fold Moss's bubble/ }))
+    await pressed("Escape", gardenOf())
+    expect([afterEsc, callsTo(inBubble.client, "tendies.stop").length]).toEqual([1, 1])
+  })
+
   test("Stop is offered while a Tendy's turn is held open by its program's ask, and sends the stop; a Tendy resting on its own ask offers none", async () => {
     const programAsked = { ...fixture(), asks: fixture().asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, askedBy: "program" as const, context: "Pi asks" } : ask)) }
     const stopIn = () => within(talk()).queryByRole("button", { name: "Stop Linden (Esc)" })
