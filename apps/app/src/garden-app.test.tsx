@@ -2904,6 +2904,20 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     expect([within(head()).getByRole("heading", { level: 1 }).textContent, within(head()).queryByRole("alert"), document.activeElement === composer, composer?.tagName]).toEqual(["Moss", null, true, "TEXTAREA"])
   })
 
+  test("an empty name refused by Enter and refused again in the same words as the field is left closes it on the name as it was", async () => {
+    const EMPTY = "A Tendy needs a name: type one."
+    const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: { ...RENAMES, "tendies.rename": (input) => (input.name === "" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: EMPTY } }) : answered({ kind: "done", done: { name: input.name } })) } })
+    const name = await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
+    await act(async () => void fireEvent.click(name, { detail: 0 }))
+    typed(head(), "")
+    await keyed(head(), "Enter")
+    await waitFor(() => expect(within(head()).getByRole("alert").textContent).toBe(EMPTY))
+    await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Say something to Moss (S)" })))
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "" }, { tendy: MOSS, name: "" }])
+    await waitFor(() => expect(field(head())).toBeNull())
+    expect([within(head()).getByRole("heading", { level: 1 }).textContent, within(head()).queryByRole("alert")]).toEqual(["Moss", null])
+  })
+
   test("a single click on a sidebar row still steps into its garden at once, and Home's place name opens no field", async () => {
     mounted({ script: RENAMES })
     await waitFor(() => sideLine(MOSS))
