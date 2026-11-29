@@ -519,7 +519,8 @@
   }
   button:focus-visible,
   input:focus-visible,
-  select:focus-visible {
+  select:focus-visible,
+  textarea:focus-visible {
     @apply outline-2 outline-solid outline-accent outline-offset-2;
   }
   a {
