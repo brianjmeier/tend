@@ -2271,6 +2271,20 @@ describe("what waits on the person in the garden in view is always drawn", () =>
     await waitFor(() => expect(callsTo(client, "boards.drop")).toEqual([{ board: { kind: "tendy", tendy: FERN }, proposal: "p-pairing-1" }]))
   })
 
+  test("while a Keep is awaited its press shows that it is going, both of the bar's change presses are off, and a second press sends nothing", async () => {
+    const { client } = mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "changed" }) } })
+    const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
+    fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
+    const keep = within(document.body).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' })
+    const drop = within(document.body).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' })
+    const release = client.holds()
+    await act(async () => void fireEvent.click(keep))
+    const going = [keep.getAttribute("aria-busy"), keep.hasAttribute("disabled"), drop.hasAttribute("disabled"), keep.querySelector("[data-loader]") !== null]
+    await act(async () => void fireEvent.click(keep))
+    await act(async () => release())
+    expect([going, callsTo(client, "boards.keep").length]).toEqual([["true", true, true, true], 1])
+  })
+
   test("a Keep the daemon refuses is said beside the card's bar in the daemon's words, and the change stays proposed", async () => {
     mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "refused", reasons: ["The board changed since you looked."] }) } })
     const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
