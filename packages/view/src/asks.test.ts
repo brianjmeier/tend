@@ -4,6 +4,7 @@ import { AskId, PageId, RegionId, RoleId, type Ask, type Question, type TendyId,
 import { askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
+import { KIT_VERSION } from "../../kit/src/version"
 
 const data = fixture()
 const WREN = data.asks.find((ask) => ask.id === "ask-cap")!.from
@@ -163,5 +164,14 @@ describe("where an ask's argument is", () => {
     const [unpaged] = viewsOf(drawnOn({ kind: "stack", items: [] }), WREN)
     const [none] = viewsOf(holding([own]), WREN)
     expect([shown?.argument, gone?.argument, unpaged?.argument, none?.argument]).toEqual([{ show: { kind: "show", tendy: WREN, region: canvas }, title: null, page: { tendy: WREN, page: notes } }, null, null, null])
+  })
+
+  test("an ask whose asker's board draws no canvas, as Home's own board draws none, offers no page to show, though the page is on that board", () => {
+    const canvas = RegionId.spelled("canvas")
+    const paged = { ...WORDS, askedBy: "tendy", key: "branch", holdsUp: "the release", argument: { kind: "page", region: canvas } } as const
+    const listed = 'root = Stack("stack", [asks, regions])\nasks = Asks("own")\nregions = Regions()'
+    const held = holding([paged])
+    const shown: Data = { ...held, descriptions: [...held.descriptions.filter((one) => one.tendy !== WREN), { tendy: WREN, text: listed, kit: KIT_VERSION }], drawn: [...data.drawn, { by: WREN, region: canvas, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }] }
+    expect(viewsOf(shown, WREN).map((one) => one.argument)).toEqual([null])
   })
 })
