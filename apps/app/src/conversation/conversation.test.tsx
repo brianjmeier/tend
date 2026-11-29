@@ -942,6 +942,23 @@ describe("the conversation region", () => {
     expect([first, second, callsOf(client.calls, "tendies.stop")]).toEqual([false, true, 1])
   })
 
+  test("Escape on a stalled Tendy with a message queued is left to the bubble and withdraws nothing; its Stop takes the queue back", async () => {
+    const { client } = talking(
+      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: false, withdrawn: [{ words: "and also this", files: [] }] }) },
+      MOSS,
+      resting(fixture(), MOSS, { kind: "stalled", silentFor: 18 * 60_000 }),
+      [],
+      [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }],
+    )
+    const field = await box()
+    expect(await body().findByText("Queued…")).toBeDefined()
+    const left = fireEvent.keyDown(field, { key: "Escape" })
+    const afterEsc = callsOf(client.calls, "tendies.stop")
+    fireEvent.click(body().getByRole("button", { name: "Stop Moss" }))
+    await waitFor(() => expect(field.value).toBe("and also this"))
+    expect([left, afterEsc, callsOf(client.calls, "tendies.stop")]).toEqual([true, 0, 1])
+  })
+
   test("Escape on a resting Tendy with nothing queued stops nothing", async () => {
     const { client } = talking({ ...hostingScript(HOSTING) }, REED, resting(fixture(), REED, { kind: "idle" }), [])
     fireEvent.keyDown(await box(), { key: "Escape" })
