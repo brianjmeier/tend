@@ -165,7 +165,7 @@ What follows the install.
 | [AFTER-58 — A message held for a fork says so on the page, and offers no steer](after-first-install/issues/58-a-message-held-for-a-fork-says-so-on-the-page.md) | bug | ready-for-agent |
 | [AFTER-59 — The theme changes in every window at once, and a reload reopens the garden in view](after-first-install/issues/59-the-theme-changes-in-every-window-at-once.md) | bug | ready-for-agent |
 | [AFTER-60 — The sidebar's waits-on-you dot shows as soon as the ask opens](after-first-install/issues/60-the-sidebars-waits-dot-shows-when-the-ask-opens.md) | bug | needs-info |
-| [AFTER-61 — What the looks by eye check runs as a test of real boxes](after-first-install/issues/61-the-looks-by-eye-run-as-a-test-of-boxes.md) | task | ready-for-agent |
+| [AFTER-61 — What the looks by eye check runs as a test of real boxes](after-first-install/issues/61-the-looks-by-eye-run-as-a-test-of-boxes.md) | task | in-review |
 | [AFTER-62 — On a phone, a drawing counts as seen at the zoom the garden opens at](after-first-install/issues/62-on-a-phone-a-drawing-can-be-seen-at-the-zoom-the-garden-opens-at.md) | bug | ready-for-agent |
 | [AFTER-63 — An ask is headed by the Tendy that asks, not by its program](after-first-install/issues/63-an-ask-is-headed-by-its-tendy-not-by-the-program.md) | bug | ready-for-agent |
 | [AFTER-64 — The fold press's tooltip names Esc whenever Esc folds](after-first-install/issues/64-the-fold-tooltip-names-esc-whenever-esc-folds.md) | bug | ready-for-agent |

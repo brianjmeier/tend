@@ -1,5 +1,5 @@
 ID: AFTER-61
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the second look by eye at the canvas line on a scratch daemon.
+2026-11-29: built on the canvas line (`brian/canvas-line`), not yet on main. A fifth window, `layout`, in `bun run test:seal` draws the real app on fake data in the hidden web view at 1440×900, 900×700 and a phone's 380×820, light and dark, and reads real boxes for eight rules: the seven of this ticket and "every press of the bubble's step changes its size". Five of them were proved to go red when their fix is undone. It adds about a minute to the seal run (128 s to about 155 s), so the bed alone is under two minutes but is not a group of its own. Two findings it made: at 900×700 an ask brought in by its arrow is left 15 px above the canvas's top; on a phone a window opened straight onto a Tendy's tab draws nothing in the web view (being traced).
