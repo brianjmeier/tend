@@ -214,6 +214,7 @@ export function CommentablePage({
     if (card.selected) return
     setComposing(null)
     setAiming(false)
+    setBeside(null)
   }, [card.selected])
   const spotKey = (spot: string): string => `${tendy}\u0000${page}\u0000${spot}`
   const pinned = blocks.filter((block) => open.some((each) => each.spot === block.selector) || drafts.some((each) => each.spot === block.selector)).map((block) => block.selector)
