@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react"
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { decodeWith, PLUGIN_GLYPH, pluginSheet, sheetWords, wantedOf, type Answer, type Done, type PluginAsking, type PluginPressing, type PluginSheet } from "../../../../packages/protocol/src/index"
@@ -6,7 +6,9 @@ import type { YourPluginRow } from "../../../../packages/view/src/your-folder"
 import { FIELD } from "../kit/field"
 import { cx } from "../kit/icons"
 import { Press } from "../kit/primitives"
+import { closesOnEscape, NOTHING_MORE } from "../kit/use-overlay-focus"
 import { noticeOf, outcomeOf } from "../outcome"
+import { Opener, useFocusBack } from "./focus-back"
 import { Note } from "./note"
 import { MARK } from "./row"
 
@@ -57,22 +59,34 @@ function Rows({ rows, open, onLook }: { readonly rows: readonly YourPluginRow[];
 function RowPresses({ name, onLook }: { readonly name: string; readonly onLook: (asking: PluginAsking) => void }) {
   return (
     <>
-      <Press kind="ghost" icon={PLUGIN_GLYPH.update} onClick={() => onLook({ kind: "update", name })}>
-        Update
-      </Press>
-      <Press kind="ghost" icon={PLUGIN_GLYPH.remove} onClick={() => onLook({ kind: "remove", name })}>
-        Remove
-      </Press>
+      <Opener name={`update:${name}`}>
+        <Press kind="ghost" icon={PLUGIN_GLYPH.update} onClick={() => onLook({ kind: "update", name })}>
+          Update
+        </Press>
+      </Opener>
+      <Opener name={`remove:${name}`}>
+        <Press kind="ghost" icon={PLUGIN_GLYPH.remove} onClick={() => onLook({ kind: "remove", name })}>
+          Remove
+        </Press>
+      </Opener>
     </>
   )
 }
 
 const openFor = (step: Step): string | null => (step.kind === "sheet" && step.sheet.kind !== "install" ? step.sheet.name : null)
 
+const openerOf = (sheet: PluginSheet): string => (sheet.kind === "install" ? "install" : `${sheet.kind}:${sheet.name}`)
+
+const sheetKey = (sheet: PluginSheet): string => `${sheet.kind}:${sheet.name}`
+
 function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readonly onPress: () => void; readonly onAway: () => void }) {
   const words = sheetWords(sheet)
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    root.current?.querySelector<HTMLElement>("button")?.focus()
+  }, [])
   return (
-    <section aria-label={words.title} className="flex flex-col gap-2 rounded-press border border-line bg-card p-3 text-ui">
+    <section ref={root} aria-label={words.title} className="flex flex-col gap-2 rounded-press border border-line bg-card p-3 text-ui" onKeyDown={closesOnEscape(onAway, NOTHING_MORE)}>
       <span className="font-medium">{words.title}</span>
       {words.said.map((line) => (
         <p key={line} className="m-0 break-words">
@@ -102,6 +116,7 @@ function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readon
 export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly rows: readonly YourPluginRow[] }) {
   const [draft, setDraft] = useState("")
   const [step, setStep] = useState<Step>({ kind: "idle" })
+  const { root, backTo } = useFocusBack()
   const field = useId()
   const lookAt = async (asking: PluginAsking): Promise<void> => setStep(sheetIn(heardOf(await calls.look(asking))))
   const look = async (): Promise<void> => {
@@ -113,13 +128,17 @@ export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly
     const heard = heardOf(await calls.press(sheet.press))
     setStep(heard.kind === "done" ? { kind: "pressed", words: sheetWords(sheet).pressed } : { kind: "refused", why: heard.why })
   }
+  const away = (sheet: PluginSheet): void => {
+    backTo(openerOf(sheet))
+    setStep({ kind: "idle" })
+  }
   const onKey = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return
     event.preventDefault()
     void look()
   }
   return (
-    <div role="group" aria-label={PLUGINS} className="flex flex-col gap-2 py-2">
+    <div ref={root} role="group" aria-label={PLUGINS} className="flex flex-col gap-2 py-2">
       <p className="m-0 pb-1 text-meta font-medium text-muted">{PLUGINS}</p>
       <Rows rows={rows} open={openFor(step)} onLook={(asking) => void lookAt(asking)} />
       <div className="flex flex-wrap items-center gap-2">
@@ -135,11 +154,13 @@ export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={onKey}
         />
-        <Press kind="quiet" icon="search" onClick={() => void look()}>
-          Look at it
-        </Press>
+        <Opener name="install">
+          <Press kind="quiet" icon="search" onClick={() => void look()}>
+            Look at it
+          </Press>
+        </Opener>
       </div>
-      {step.kind === "sheet" ? <Sheet sheet={step.sheet} onPress={() => void press(step.sheet)} onAway={() => setStep({ kind: "idle" })} /> : null}
+      {step.kind === "sheet" ? <Sheet key={sheetKey(step.sheet)} sheet={step.sheet} onPress={() => void press(step.sheet)} onAway={() => away(step.sheet)} /> : null}
       {step.kind === "refused" ? <Note notice={{ words: step.why, tone: "error" }} /> : null}
       {step.kind === "pressed" ? (
         <p role="status" className="m-0 break-words pb-1 text-meta text-muted">
