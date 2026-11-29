@@ -3,10 +3,10 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent } from "@testing-library/react"
 
-import { PageId, RegionId, type Json } from "../../../../../../packages/protocol/src/index"
+import { addRegion, lockedBoard, PageId, RegionId, type Json } from "../../../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
+import { CATALOGUE, FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
 import { windowOf } from "../../window"
 import { fakeStored } from "../../../stored/fake"
@@ -44,7 +44,7 @@ const planAt = (data: Data, at: string): Data => ({ ...data, drawn: data.drawn.m
 
 const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
 
-type Boxes = { plan: Box; canvas: Box; bubble: Box }
+type Boxes = Readonly<Record<string, Box>> & { readonly bubble: Box }
 
 const BELOW: Boxes = { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 }, bubble: NOTHING }
 
@@ -69,8 +69,7 @@ const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => {
   scroll.extent = { width: 600, height: 900 }
   scroll.boxOf = (element) => {
     if (element.hasAttribute("data-bubble")) return boxes.bubble
-    const region = element.getAttribute("data-region-part")
-    return region === "plan" || region === "canvas" ? boxes[region] : NOTHING
+    return boxes[element.getAttribute("data-region-part") ?? ""] ?? NOTHING
   }
   const clock = manualClock(0)
   const visibility = fakeVisibility()
@@ -263,4 +262,51 @@ test("the outline is the card's own, so it is the card's size whatever the card 
   const card = (region: string) => view.container.querySelector(`[data-region-part="${region}"]`)!
   const outlined = (region: string) => ["rounded-card", "outline-2", "outline-accent", "outline-offset-2"].every((name) => card(region).classList.contains(name))
   expect([outlined("plan"), outlined("canvas"), view.container.querySelectorAll("[data-board-column] > [aria-hidden]").length]).toEqual([true, false, 0])
+})
+
+const withDrawings = (regions: readonly string[]): Data => {
+  const data = withNotes(1)
+  const added = (board: Data["tendies"][number]["board"], region: string, n: number) => {
+    const parsed = addRegion(board.template, { id: RegionId.spelled(region), title: `Drawing ${n + 1}`, area: { column: 1, row: 4 + n, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: region } } }, CATALOGUE)
+    if (parsed.kind === "refused") throw new Error(parsed.reasons.join("\n"))
+    return lockedBoard(parsed.template)
+  }
+  return {
+    ...data,
+    tendies: data.tendies.map((tendy) => (tendy.id === MOSS_GARDEN ? { ...tendy, board: regions.reduce(added, tendy.board) } : tendy)),
+    drawn: [...data.drawn, ...regions.map((region) => ({ by: MOSS_GARDEN, region: RegionId.spelled(region), view: { kind: "stack" as const, items: [{ kind: "prose" as const, markdown: "A drawing." }] }, made: { kind: "tendy" as const, tendy: MOSS_GARDEN }, at: PLAN_AT }))],
+  }
+}
+
+test("two changed drawings that come into view in the same second are both recorded as seen, in one write, and both lose their outline", async () => {
+  const { port, writes } = recording(await seeded({ plan: STALE, canvas: STALE }))
+  const { view, clock } = drawnOn(port, withNotes(1), { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 250, width: 600, height: 200 }, bubble: NOTHING })
+  const before = outlinedIn(view)
+  after(clock, 1000)
+  after(clock, 1000)
+  expect([before, outlinedIn(view), await keptIn(port), writes.length]).toEqual([["plan", "canvas"], [], { plan: PLAN_AT, canvas: NOTES_MARK }, 1])
+})
+
+test("ten changed drawings that come into view in the same second are all recorded as seen in one write", async () => {
+  const more = ["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8"]
+  const all = ["plan", "canvas", ...more]
+  const { port, writes } = recording(await seeded(Object.fromEntries(all.map((region) => [region, STALE]))))
+  const boxes = Object.fromEntries(all.map((region, n) => [region, { x: 0, y: n * 55, width: 600, height: 50 }]))
+  const { view, clock } = drawnOn(port, withDrawings(more), { ...boxes, bubble: NOTHING })
+  const before = outlinedIn(view).length
+  after(clock, 1000)
+  expect([before, outlinedIn(view), Object.keys((await keptIn(port)) as Record<string, string>).length, writes.length]).toEqual([10, [], 10, 1])
+})
+
+test("a drawing seen a second after another, before the store has echoed the first, keeps the first one's seen", async () => {
+  const { port, writes } = recording(await seeded({ plan: STALE, canvas: STALE }))
+  const held = { now: false }
+  const slow: Stored = { ...port, follow: (key, heard) => port.follow(key, (read) => (held.now ? undefined : heard(read))) }
+  const { view, clock } = drawnOn(slow, withNotes(1), { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 500, width: 600, height: 200 }, bubble: NOTHING })
+  await act(async () => {})
+  held.now = true
+  after(clock, 1000)
+  fireEvent.wheel(view.container.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 400, deltaMode: 0 })
+  after(clock, 1000)
+  expect([writes.length, await keptIn(port)]).toEqual([2, { plan: PLAN_AT, canvas: NOTES_MARK }])
 })
