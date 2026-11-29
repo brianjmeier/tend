@@ -64,6 +64,9 @@ const RULES = {
   outline: "a changed card's outline is its card's box",
   home: "Home's bubble stands below Home's head strip and its row of presses at every step",
   arrow: "a press on an arrow to a changed drawing or to a question lands its card inside the open part with the margin",
+  send: "nothing a press brings in lies under the Send line",
+  bar: "a selected card's bar covers no words, and is not drawn while its card is out of the open part",
+  reopen: "the zoom read after a reopen is the zoom that was left",
 } as const
 
 type Rule = keyof typeof RULES
@@ -74,7 +77,7 @@ type Finding = { readonly rule: Rule; readonly said: string }
 
 type Into = { readonly kind: "home" } | { readonly kind: "garden"; readonly tendy: TendyId }
 
-type Scene = { readonly name: string; readonly into: Into; readonly data: Data; readonly bodies: readonly FixtureBody[]; readonly seen: readonly TendyId[] }
+type Scene = { readonly name: string; readonly into: Into; readonly data: Data; readonly bodies: readonly FixtureBody[]; readonly seen: readonly TendyId[]; readonly handled: boolean }
 
 const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): TranscriptRow =>
   n % 2 === 0 ? { kind: "person", words: `Message ${n}: water the bed by the pond and say what you moved.`, id: null, files: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the seedlings in row ${n} to the shade, watered the bed and put the labels back in their order.`, ended: { kind: "whole" } },
@@ -102,9 +105,9 @@ const mossAskingAlone = (): Data => {
 }
 
 const SCENES: readonly Scene[] = [
-  { name: "Moss's garden, an ask beside a tall page and a plan", into: { kind: "garden", tendy: MOSS }, data: mossWithCards(), bodies: bodiesWithTallNotes(), seen: [MOSS] },
-  { name: "Moss's garden, an ask alone on the canvas", into: { kind: "garden", tendy: MOSS }, data: mossAskingAlone(), bodies: fixtureBodies(), seen: [] },
-  { name: "Home", into: { kind: "home" }, data: fixture(), bodies: fixtureBodies(), seen: [] },
+  { name: "Moss's garden, an ask beside a tall page and a plan", into: { kind: "garden", tendy: MOSS }, data: mossWithCards(), bodies: bodiesWithTallNotes(), seen: [MOSS], handled: true },
+  { name: "Moss's garden, an ask alone on the canvas", into: { kind: "garden", tendy: MOSS }, data: mossAskingAlone(), bodies: fixtureBodies(), seen: [], handled: false },
+  { name: "Home", into: { kind: "home" }, data: fixture(), bodies: fixtureBodies(), seen: [], handled: false },
 ]
 
 const task = (): Promise<void> =>
@@ -162,7 +165,7 @@ const screenOf = (named: Named): ScreenWindow => ({
 
 const openingInto = (into: Into): Opening => (into.kind === "garden" ? openingOf([{ kind: "tendy", tendy: into.tendy }], { kind: "tendy", tendy: into.tendy }) : HOME_OPENING)
 
-const drawnOn = (scene: Scene, named: Named, face: Face) => {
+const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, string>) => {
   document.documentElement.dataset.appearance = face
   const holder = document.createElement("div")
   holder.id = "root"
@@ -170,7 +173,6 @@ const drawnOn = (scene: Scene, named: Named, face: Face) => {
   const screens = screensOf(screenOf(named), document.documentElement)
   const stored = fakeStored()
   scene.seen.forEach((tendy) => void stored.write(seenKey(tendy), {}))
-  const stashed = new Map<string, string>()
   const script = {
     "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
     "boards.page": answersBodies(scene.bodies),
@@ -375,13 +377,90 @@ const arrowsFound = async (holder: HTMLElement, where: string): Promise<{ readon
 
 const stepPress = (holder: HTMLElement): HTMLElement | undefined => [...(holder.querySelector("[data-bubble]")?.querySelectorAll<HTMLElement>("button") ?? [])].find((one) => /^Make it (bigger|smaller)$/.test(one.getAttribute("aria-label") ?? ""))
 
-type Seen = { readonly found: readonly Finding[]; readonly outlined: number; readonly pressed: number; readonly steps: number; readonly asks: number; readonly homes: number }
+const zoomOn = (holder: HTMLElement): string => holder.querySelector<HTMLElement>('[data-zoom] button[aria-label="Back to 100 %"]')?.textContent ?? "no zoom"
 
-const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => {
-  const where = `${scene.name}, ${named.name}, ${face}`
-  const drawn = drawnOn(scene, named, face)
-  const holder = drawn.holder
+const pressed = (holder: HTMLElement, label: string): void => holder.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click()
+
+const typedInto = (box: HTMLInputElement | HTMLTextAreaElement, words: string): void => {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), "value")?.set?.call(box, words)
+  box.dispatchEvent(new Event("input", { bubbles: true }))
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }))
+}
+
+const wordBoxes = (holder: HTMLElement): readonly { readonly word: string; readonly box: Box }[] => {
+  const column = holder.querySelector<HTMLElement>("[data-board-column]")
+  if (column === null) return []
+  const walker = document.createTreeWalker(column, NodeFilter.SHOW_TEXT)
+  const boxes: { readonly word: string; readonly box: Box }[] = []
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node.textContent ?? ""
+    const outside = node.parentElement !== null && node.parentElement.closest("[data-card-bar]") === null
+    for (const word of outside ? text.matchAll(/\S+/g) : []) {
+      const range = document.createRange()
+      range.setStart(node, word.index)
+      range.setEnd(node, word.index + word[0].length)
+      boxes.push(...[...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => ({ word: word[0], box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } })))
+    }
+  }
+  return [...boxes, ...[...column.querySelectorAll("iframe")].map((frame) => ({ word: "a page's words", box: boxOf(frame) }))]
+}
+
+const coveredWords = (holder: HTMLElement, where: string): readonly Finding[] => {
+  const bar = holder.querySelector<HTMLElement>("[data-card-bar]")
+  if (bar === null) return []
+  const box = boxOf(bar)
+  const under = wordBoxes(holder).filter((one) => crossing(one.box, box))
+  return under.length === 0 ? [] : [{ rule: "bar", said: `${where}: the bar at ${said(box)} covers ${under.length} words, first ${JSON.stringify(under.slice(0, 3).map((one) => one.word))}` }]
+}
+
+const panned = async (holder: HTMLElement, down: number): Promise<void> => {
+  holder.querySelector<HTMLElement>("[data-conversation]")?.dispatchEvent(new WheelEvent("wheel", { deltaY: down, bubbles: true, cancelable: true }))
+  await settledOn(holder)
+}
+
+type Handled = { readonly found: readonly Finding[]; readonly bars: number; readonly sends: number; readonly reopens: number }
+
+const NOTHING_HANDLED: Handled = { found: [], bars: 0, sends: 0, reopens: 0 }
+
+const handledFound = async (holder: HTMLElement, where: string): Promise<Handled> => {
   const found: Finding[] = []
+  const card = [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card]")].filter((one) => one.closest("[data-ask]") === null && one.querySelector("[data-ask]") === null).sort((one, other) => boxOf(one).top - boxOf(other).top)[0]
+  const head = card?.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6") ?? null
+  if (card === undefined || head === null) return { ...NOTHING_HANDLED, found: [{ rule: "bar", said: `${where}: no card with a head stood on the canvas to select` }] }
+  head.click()
+  await settledOn(holder)
+  const bar = holder.querySelector<HTMLElement>("[data-card-bar]")
+  if (bar === null) found.push({ rule: "bar", said: `${where}: selecting ${card.dataset.card} drew no bar` })
+  found.push(...coveredWords(holder, `${where}, ${card.dataset.card} selected`))
+  bar?.querySelector<HTMLElement>('button[aria-label^="Comment on"]')?.click()
+  await settledOn(holder)
+  const box = card.querySelector<HTMLInputElement | HTMLTextAreaElement>('[aria-label="Comment"]')
+  if (box !== null) typedInto(box, "Water the bed by the pond first.")
+  await settledOn(holder)
+  const line = holder.querySelector<HTMLElement>("[data-canvas-send]")
+  if (line === null) found.push({ rule: "send", said: `${where}: a comment on ${card.dataset.card} drew no Send line` })
+  await panned(holder, 6_000)
+  const open = openOn(holder)
+  const out = open !== null && areaOf(boxOf(card)) > 0 && !crossing(boxOf(card), open)
+  const drawnOut = out && holder.querySelector("[data-card-bar]") !== null
+  if (drawnOut) found.push({ rule: "bar", said: `${where}: ${card.dataset.card} lies at ${said(boxOf(card))}, out of the open part at ${said(open)}, and its bar is still drawn at ${said(boxOf(holder.querySelector("[data-card-bar]")!))}` })
+  const aims = [...holder.querySelectorAll<HTMLElement>("[data-compass]")].map((one) => one.getAttribute("aria-label") ?? "").filter((aim) => AIMED.test(aim))
+  for (const aim of aims) {
+    [...holder.querySelectorAll<HTMLElement>("[data-compass]")].find((one) => one.getAttribute("aria-label") === aim)?.click()
+    await settledOn(holder)
+    const send = holder.querySelector<HTMLElement>("[data-canvas-send]")
+    const after = openOn(holder)
+    const under = send === null || after === null ? [] : cardsIn(holder).filter((one) => crossing(one.box, after) && crossing(one.box, boxOf(send)))
+    found.push(...under.map((one) => ({ rule: "send" as const, said: `${where}: after the arrow "${aim}" ${one.key} lies at ${said(one.box)}, under the Send line at ${said(boxOf(send!))}` })))
+  }
+  return { found, bars: (bar === null ? 0 : 1) + (out ? 1 : 0), sends: line === null ? 0 : aims.length, reopens: 0 }
+}
+
+type Opened = { readonly drawn: ReturnType<typeof drawnOn>; readonly panel: HTMLElement | null; readonly ready: boolean }
+
+const openedOn = async (scene: Scene, named: Named, face: Face, stashed: Map<string, string>): Promise<Opened> => {
+  const drawn = drawnOn(scene, named, face, stashed)
+  const holder = drawn.holder
   const garden = scene.into.kind === "garden"
   const line = scene.into.kind === "garden" && named.opens === "list" ? `[role="treeitem"][data-garden="${scene.into.tendy}"]` : null
   const home = await until(() => holder.querySelector("[data-tendy-press]") !== null && (line === null || holder.querySelector(line) !== null), performance.now() + WAIT_MS)
@@ -389,11 +468,40 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   const ready = home && (await until(() => holder.querySelector("[data-tendy-press]") !== null && (!garden || holder.querySelector("[data-board-column] [data-ask]") !== null), performance.now() + WAIT_MS))
   await rendered()
   await settledOn(holder)
-  const panel = paneOf(holder)
+  return { drawn, panel: paneOf(holder), ready }
+}
+
+const reopenFound = async (scene: Scene, named: Named, face: Face, where: string): Promise<Handled> => {
+  const stashed = new Map<string, string>()
+  const first = await openedOn(scene, named, face, stashed)
+  pressed(first.drawn.holder, "Zoom out")
+  await settledOn(first.drawn.holder)
+  pressed(first.drawn.holder, "Zoom out")
+  await settledOn(first.drawn.holder)
+  const left = zoomOn(first.drawn.holder)
+  first.drawn.remove()
+  const reads: string[] = []
+  for (const _ of [1, 2]) {
+    const again = await openedOn(scene, named, face, stashed)
+    reads.push(zoomOn(again.drawn.holder))
+    again.drawn.remove()
+  }
+  const drifted = reads.filter((read) => read !== left)
+  return { ...NOTHING_HANDLED, reopens: reads.length, found: drifted.length === 0 ? [] : [{ rule: "reopen", said: `${where}: the zoom was left at ${left} and read ${reads.join(", then ")} on reopening` }] }
+}
+
+type Seen = { readonly found: readonly Finding[]; readonly outlined: number; readonly pressed: number; readonly steps: number; readonly asks: number; readonly homes: number; readonly bars: number; readonly sends: number; readonly reopens: number }
+
+const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => {
+  const where = `${scene.name}, ${named.name}, ${face}`
+  const { drawn, panel, ready } = await openedOn(scene, named, face, new Map())
+  const holder = drawn.holder
+  const found: Finding[] = []
+  const garden = scene.into.kind === "garden"
   if (!ready || panel === null) {
     drawn.remove()
     const threw = drawn.thrown.length === 0 ? "" : `, and it threw ${drawn.thrown.slice(0, 2).join("; ")}`
-    return { found: [{ rule: "inside", said: `${where}: the page drew ${panel === null ? "no pane holding a Tendy" : "no ask's card on its canvas"}${threw}` }], outlined: 0, pressed: 0, steps: 0, asks: 0, homes: 0 }
+    return { found: [{ rule: "inside", said: `${where}: the page drew ${panel === null ? "no pane holding a Tendy" : "no ask's card on its canvas"}${threw}` }], outlined: 0, pressed: 0, steps: 0, asks: 0, homes: 0, bars: 0, sends: 0, reopens: 0 }
   }
   const pane = boxOf(panel)
   found.push(...placedFound(holder, `${where}, folded`, pane), ...apartFound(holder, `${where}, folded`))
@@ -425,7 +533,18 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   const repeated = sizes.filter((size, at) => at > 0 && size === sizes[at - 1])
   if (repeated.length > 0) found.push({ rule: "steps", said: `${where}: a step press left the bubble at the size it had, through ${sizes.join(", ")}` })
   drawn.remove()
-  return { found, outlined: outline.outlined, pressed, steps: sizes.length, asks: asked.asks, homes: garden ? 0 : sizes.length }
+  const handles = scene.handled && face === "light"
+  const handled = handles && named.reach.offered.commentPages ? await handledOn(scene, named, face, where) : NOTHING_HANDLED
+  const reopened = handles ? await reopenFound(scene, named, face, where) : NOTHING_HANDLED
+  found.push(...handled.found, ...reopened.found)
+  return { found, outlined: outline.outlined, pressed, steps: sizes.length, asks: asked.asks, homes: garden ? 0 : sizes.length, bars: handled.bars, sends: handled.sends, reopens: reopened.reopens }
+}
+
+const handledOn = async (scene: Scene, named: Named, face: Face, where: string): Promise<Handled> => {
+  const { drawn, ready } = await openedOn(scene, named, face, new Map())
+  const handled = ready ? await handledFound(drawn.holder, where) : { ...NOTHING_HANDLED, found: [{ rule: "bar" as const, said: `${where}: the page was not drawn to select a card on` }] }
+  drawn.remove()
+  return handled
 }
 
 const sizedTo = async (sized: Sized, named: Named): Promise<boolean> => {
@@ -455,7 +574,10 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const steps = seen.reduce((count, one) => count + one.steps, 0)
   const asks = seen.reduce((count, one) => count + one.asks, 0)
   const homes = seen.reduce((count, one) => count + one.homes, 0)
-  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed }
+  const bars = seen.reduce((count, one) => count + one.bars, 0)
+  const sends = seen.reduce((count, one) => count + one.sends, 0)
+  const reopens = seen.reduce((count, one) => count + one.reopens, 0)
+  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens }
   const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
   const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
@@ -468,6 +590,9 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     outline: `${outlined} outlines measured round their cards`,
     home: "Home's bubble measured below its head strip and its row of presses at every step",
     arrow: `${pressed} arrow presses each landed a card inside the open part with its margin`,
+    send: `${sends} arrow presses with a comment waiting each left every card they brought in clear of the Send line`,
+    bar: `${bars} times a selected card's bar was measured, beside its card over no words and gone with its card out of the open part`,
+    reopen: `${reopens} reopenings each read the zoom that was left`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
