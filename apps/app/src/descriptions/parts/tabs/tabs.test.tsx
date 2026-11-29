@@ -1,4 +1,4 @@
-import "../../../../test-support/dom"
+import { ringOf } from "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
@@ -40,4 +40,9 @@ test("the open tab stays open by its name when the Tendy reorders the tabs, and 
   expect([view.getByRole("tab", { selected: true }).textContent, view.getByRole("tabpanel").textContent]).toEqual(["Logs", "The Logs pane."])
   view.redraw(panes(["Plan", "Diff"]))
   expect([view.getByRole("tab", { selected: true }).textContent, view.getByRole("tabpanel").textContent]).toEqual(["Plan", "The Plan pane."])
+})
+
+test("a tab's panel that the keyboard reaches by Tab draws the app's one focus ring, and nothing takes it off", () => {
+  const panel = drawnFrom(PANES).getByRole("tabpanel")
+  expect([panel.tabIndex, ringOf(panel)]).toEqual([0, [[], false]])
 })
