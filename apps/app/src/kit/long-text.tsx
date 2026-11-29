@@ -19,7 +19,7 @@ export function LongTextField({ label, text, json, onText }: { readonly label: s
       aria-label={label}
       {...TYPED}
       rows={4}
-      className={cx("w-full min-w-0 resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 text-meta text-ink outline-none [overflow-wrap:anywhere]", json ? "font-mono" : "font-sans", FOCUS_RING)}
+      className={cx("w-full min-w-0 resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 text-meta text-ink [overflow-wrap:anywhere]", json ? "font-mono" : "font-sans", FOCUS_RING)}
       value={text}
       onChange={(event) => onText(event.currentTarget.value)}
     />
