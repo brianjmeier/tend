@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, NO_EDITS, onWords, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, NO_EDITS, onWords, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { ProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -86,15 +86,21 @@ function Slots({ slots }: { readonly slots: readonly SlotShown[] }) {
   )
 }
 
+const withoutFile = (carried: Carried, file: string): Carried =>
+  carried.kind === "sent" ? { kind: "sent", files: carried.files.filter((one) => one.name !== file) } : { kind: "slots", slots: carried.slots.filter((one) => one.name !== file || one.state === "failed") }
+
 export function PersonWords({ words, caption, carried, edit }: { readonly words: string; readonly caption: Caption; readonly carried: Carried; readonly edit: (() => void) | null }) {
+  const long = longMessageOf(words)
+  const said = long === null ? words : long.words
+  const kept = long === null ? carried : withoutFile(carried, long.file)
   return (
     <UserTurn caption={caption} edit={edit}>
-      {words === "" ? null : (
+      {said === "" ? null : (
         <span className="whitespace-pre-wrap">
-          <ProseLinks text={words} />
+          <ProseLinks text={said} />
         </span>
       )}
-      {carried.kind === "sent" ? <SentFiles files={carried.files} /> : <Slots slots={carried.slots} />}
+      {kept.kind === "sent" ? <SentFiles files={kept.files} /> : <Slots slots={kept.slots} />}
     </UserTurn>
   )
 }
