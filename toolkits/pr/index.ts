@@ -15,7 +15,6 @@ import { landingTools } from "./tools/landing"
 import { PR } from "./tools/answers"
 import { readTools } from "./tools/reads"
 import { writeTools } from "./tools/writes"
-import { PULL_REQUEST_TEMPLATE } from "./template"
 import { watching } from "./watch"
 
 const LANDABLE_EVERY_MS = 60_000
@@ -53,7 +52,6 @@ export default defineToolkit({
   components: {
     "pull-request": {
       params: [],
-      template: PULL_REQUEST_TEMPLATE,
       regions: [
         { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
         { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },

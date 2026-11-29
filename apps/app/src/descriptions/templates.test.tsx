@@ -5,9 +5,8 @@ import { cleanup, fireEvent } from "@testing-library/react"
 
 import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { fixture, GARDEN_DESCRIPTION, HOME_DESCRIPTION, LEAD_DESCRIPTION, PULL_REQUEST_DESCRIPTION } from "../../../../packages/view/src/fake"
+import { fixture, GARDEN_DESCRIPTION, HOME_DESCRIPTION, LEAD_DESCRIPTION } from "../../../../packages/view/src/fake"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
-import { PULL_REQUEST_TEMPLATE } from "../../../../toolkits/pr/template"
 import { drawnLiveAt } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -15,12 +14,12 @@ afterEach(cleanup)
 const WREN = TendyId.spelled("t-tidal-wren")
 
 test("the test gardens carry what the daemon hands a garden before its Tendy writes one: Home's template on Home and its role's board template on every other", () => {
-  expect([HOME_DESCRIPTION, GARDEN_DESCRIPTION, LEAD_DESCRIPTION, PULL_REQUEST_DESCRIPTION]).toEqual([HOME_TEMPLATE, GARDEN_TEMPLATE, LEAD_TEMPLATE, PULL_REQUEST_TEMPLATE])
+  expect([HOME_DESCRIPTION, GARDEN_DESCRIPTION, LEAD_DESCRIPTION]).toEqual([HOME_TEMPLATE, GARDEN_TEMPLATE, LEAD_TEMPLATE])
   expect(fixture().descriptions.map((one) => one.text === HOME_DESCRIPTION)).toEqual(fixture().tendies.map((one) => one.parent === null))
 })
 
 test("no template Tend ships names Details, a part that draws nothing", () => {
-  expect([HOME_TEMPLATE, GARDEN_TEMPLATE, LEAD_TEMPLATE, PULL_REQUEST_TEMPLATE].filter((one) => one.includes("Details("))).toEqual([])
+  expect([HOME_TEMPLATE, GARDEN_TEMPLATE, LEAD_TEMPLATE].filter((one) => one.includes("Details("))).toEqual([])
 })
 
 const wrenHolding = (data: Data): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === WREN ? { ...each, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: TendyId.spelled("t-moss") }] }], listeners: [], looking: { kind: "looks" } } } : each)) })
@@ -39,12 +38,9 @@ test("a worker's template draws no state region under the head and keeps what it
   expect([regions.includes("State"), regions.includes("Held here")]).toEqual([false, false])
 })
 
-test("a Fixer's template offers Open terminal at its head's end, and it opens what a worker's opens", () => {
-  const opened = (template: string): unknown => {
-    const { view, seen } = drawnLiveAt(template, fixture(), WREN)
-    fireEvent.click(view.getByRole("button", { name: "Open terminal" }))
-    cleanup()
-    return seen.acts
-  }
-  expect(opened(PULL_REQUEST_TEMPLATE)).toEqual(opened(GARDEN_TEMPLATE))
+test("a Fixer is handed the garden's template, whose head offers Open terminal at its end", () => {
+  const handed = fixture().descriptions.find((one) => one.tendy === WREN)?.text
+  const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, fixture(), WREN)
+  fireEvent.click(view.getByRole("button", { name: "Open terminal" }))
+  expect([handed === GARDEN_TEMPLATE, seen.acts.length]).toEqual([true, 1])
 })

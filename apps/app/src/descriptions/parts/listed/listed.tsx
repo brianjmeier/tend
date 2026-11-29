@@ -2,12 +2,10 @@ import { Listed } from "../../../../../../packages/kit/src/parts/listed/listed"
 import type { BoardRegion, ListView } from "../../../../../../packages/view/src/index"
 import { ListRow } from "../../../kit/list-row"
 import { useOffered } from "../../../kit/offered"
-import { Reading, regionIn, Unread, type Live, type Missing } from "../../live"
+import { regionIn, Unread, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 
-const WORDS = { nothing: "Nothing is listed here yet.", region: "This garden has no region by that name.", from: (name: string) => `from ${name}` } as const
-
-const noRegion = (region: string): Missing => ({ words: WORDS.region, id: region })
+const WORDS = { nothing: "Nothing is listed here yet.", from: (name: string) => `from ${name}` } as const
 
 function Rows({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
   if (!view.here) return null
@@ -37,9 +35,7 @@ function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Li
 
 export const DrawnListed = drawn(Listed, ({ props }) => {
   const offered = useOffered()
-  return (
-    <Reading find={(live) => regionIn(live, props.region, offered)} missing={noRegion(props.region)}>
-      {(shown, live) => <Shown shown={shown} live={live} />}
-    </Reading>
-  )
+  const live = useLive()
+  const shown = regionIn(live, props.region, offered)
+  return shown === null ? null : <Shown shown={shown} live={live} />
 })

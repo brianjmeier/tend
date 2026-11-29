@@ -3,13 +3,11 @@ import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
 import { nameOf } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
-import { Reading, regionPlacedIn, type Live, type Missing } from "../../live"
+import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
 import { Card, regionAbout } from "../../card"
-
-const noRegion = (region: string): Missing => ({ words: "This garden has no region by that name.", id: region })
 
 export const cardNameOf = (shown: BoardRegion): string => {
   const view = shown.view
@@ -55,9 +53,7 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
 
 export const DrawnRegion = drawn(Region, ({ props }) => {
   const offered = useOffered()
-  return (
-    <Reading find={(live) => regionPlacedIn(live, props.region, offered)} missing={noRegion(props.region)}>
-      {(placed, live) => (placed.kind === "shown" ? <Shown shown={placed.shown} live={live} body="drawn" /> : null)}
-    </Reading>
-  )
+  const live = useLive()
+  const placed = regionPlacedIn(live, props.region, offered)
+  return placed?.kind === "shown" ? <Shown shown={placed.shown} live={live} body="drawn" /> : null
 })

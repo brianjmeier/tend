@@ -33,7 +33,7 @@ test("Proposals with nothing proposed draws nothing", () => {
   expect(view.container.querySelector("[data-proposals-part]")).toBeNull()
 })
 
-test("Proposals of a region the garden lacks draws one plain line", () => {
+test("Proposals of a region the garden lacks draws nothing", () => {
   const { view } = drawnLive('root = Stack("stack", [Proposals("canvas")])', fixture())
-  expect(view.getByText("This garden has no region by that name.")).toBeTruthy()
+  expect(view.container.textContent).toBe("")
 })

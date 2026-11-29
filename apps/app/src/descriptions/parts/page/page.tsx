@@ -2,23 +2,21 @@ import { Page } from "../../../../../../packages/kit/src/parts/page/page"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { CanvasShown, RENDERS } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
-import { Reading, regionPlacedIn, Unread, type Live, type Missing } from "../../live"
+import { regionPlacedIn, Unread, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
 import { Card, regionAbout } from "../../card"
 import { cardNameOf } from "../region/region"
 
-const WORDS = { nothing: "Nothing is drawn here yet.", region: "This garden has no region by that name." } as const
-
-const noRegion = (region: string): Missing => ({ words: WORDS.region, id: region })
+const WORDS = { nothing: "Nothing is drawn here yet." } as const
 
 function Drawing({ shown }: { readonly shown: BoardRegion }) {
   const view = shown.view
   if (view === null) return <Unread missing={{ words: shown.trouble ?? WORDS.nothing, id: null }} />
   if (view.shape === "canvas") return <CanvasShown title={shown.region.title} view={view.view} />
   if (view.shape === "drawing") return <RENDERS.drawn title={shown.region.title} view={view.view} />
-  return <Unread missing={noRegion(shown.region.id)} />
+  return null
 }
 
 function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
@@ -32,9 +30,7 @@ function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Li
 
 export const DrawnPage = drawn(Page, ({ props }) => {
   const offered = useOffered()
-  return (
-    <Reading find={(live) => regionPlacedIn(live, props.region, offered)} missing={noRegion(props.region)}>
-      {(placed, live) => (placed.kind === "shown" ? <Paged shown={placed.shown} live={live} /> : null)}
-    </Reading>
-  )
+  const live = useLive()
+  const placed = regionPlacedIn(live, props.region, offered)
+  return placed?.kind === "shown" ? <Paged shown={placed.shown} live={live} /> : null
 })

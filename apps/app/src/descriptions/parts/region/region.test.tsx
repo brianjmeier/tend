@@ -54,9 +54,9 @@ test("Region lists each change waiting on one region with its own Keep and Drop 
   expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-2" }])
 })
 
-test("Region of a region the garden lacks draws one plain line", () => {
+test("Region of a region the garden lacks draws nothing", () => {
   const { view } = drawnLive('root = Stack("stack", [Region("canvas")])', fixture())
-  expect(view.getByText("This garden has no region by that name.")).toBeTruthy()
+  expect(view.container.textContent).toBe("")
 })
 
 test("Region's press sends the board's press as an act of the garden in view, with its place, its label, its tool and its input", async () => {

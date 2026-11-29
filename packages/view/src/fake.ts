@@ -195,22 +195,9 @@ export const LEAD_DESCRIPTION = [
   "regions = Regions()",
 ].join("\n")
 
-export const PULL_REQUEST_DESCRIPTION = [
-  'root = Stack("stack", [head, asks, page, waiting, pulls, databases, regions])',
-  "head = Head([strips])",
-  "strips = Strips()",
-  'asks = Asks("inside")',
-  'page = Page("canvas")',
-  'waiting = Proposals("asks")',
-  'pulls = Listed("landable")',
-  'databases = Listed("databases")',
-  "regions = Regions()",
-].join("\n")
-
 const describedAs = (tendy: Tendy): string => {
   if (tendy.parent === null) return HOME_DESCRIPTION
   if (tendy.role === GARDENER) return LEAD_DESCRIPTION
-  if (tendy.role === FIXER) return PULL_REQUEST_DESCRIPTION
   return GARDEN_DESCRIPTION
 }
 

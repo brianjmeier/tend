@@ -59,7 +59,7 @@ test("Listed of a region whose toolkit says its list is not here draws nothing a
   expect(view.container.textContent).toBe("")
 })
 
-test("Listed of a region the garden lacks draws one plain line", () => {
+test("Listed of a region the garden lacks yet draws nothing", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("landable")])', fixture())
-  expect(view.getByText("This garden has no region by that name.")).toBeTruthy()
+  expect(view.container.textContent).toBe("")
 })
