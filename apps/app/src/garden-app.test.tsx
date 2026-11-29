@@ -3104,6 +3104,25 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     expect(field(sideLine(JUNIPER))).toBeNull()
   })
 
+  test("one press on the head's name, or Enter on it, opens its field with the name selected, and its tooltip says Rename Moss (R)", async () => {
+    mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    const name = await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
+    await act(async () => void fireEvent.focus(name))
+    const tip = body().queryByRole("tooltip")?.textContent
+    await act(async () => void fireEvent.click(name, { detail: 1 }))
+    const pressed = field(head())!
+    const byPress = [pressed.value, document.activeElement === pressed, pressed.selectionStart, pressed.selectionEnd]
+    await keyed(head(), "Escape")
+    const again = within(head()).getByRole("button", { name: "Rename Moss" })
+    again.focus()
+    await act(async () => {
+      fireEvent.keyDown(again, { key: "Enter" })
+      fireEvent.click(again, { detail: 0 })
+    })
+    const entered = field(head())!
+    expect([tip, byPress, [entered.value, document.activeElement === entered, entered.selectionStart, entered.selectionEnd]]).toEqual(["Rename Moss (R)", ["Moss", true, 0, 4], ["Moss", true, 0, 4]])
+  })
+
   test("the head of the garden in view holds no Rename press, and R there still opens the head's own field", async () => {
     const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
     await waitFor(() => within(head()).getByRole("heading", { level: 1, name: "Moss" }))
