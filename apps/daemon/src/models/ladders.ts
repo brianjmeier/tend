@@ -1,4 +1,4 @@
-import { appliesClash, decodeWith, duplicateMap, isKeptLadder, isMapOfAKind, keptFallbacksOf, keptLadderCodec, MAP_KIND_WORDS, mapNameKey, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
+import { appliesClash, decodeWith, duplicateMap, duplicateWords, isKeptLadder, isMapOfAKind, keptFallbacksOf, keptLadderCodec, mapNameKey, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
 import { CredentialName, sameRoute, type Credential } from "../../../../packages/programs/src/index"
 import { malformed, type FallbackItem, type Ladder } from "./routing"
 
@@ -27,16 +27,7 @@ export const readLadders = (value: Json): ReadLadders => {
     const read = itemIn(item)
     if (read.kind === "refused") return { kind: "refused", why: `fallback map ${index + 1} does not read: ${read.why}` }
     const twice = duplicateMap(maps, read.value.maps)
-    if (twice !== null) {
-      const { existing, added } = twice
-      return {
-        kind: "refused",
-        why:
-          existing.name === added.name
-            ? `two ${MAP_KIND_WORDS[added.kind]} maps are named ${existing.name}: give each its own name`
-            : `two ${MAP_KIND_WORDS[added.kind]} maps are named ${existing.name} and ${added.name}, which differ only by spacing: give each its own name`,
-      }
-    }
+    if (twice !== null) return { kind: "refused", why: duplicateWords(twice, "two") }
     maps.push(...read.value.maps)
   }
   const clash = appliesClash(maps)

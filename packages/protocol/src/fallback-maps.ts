@@ -137,6 +137,15 @@ export const duplicateMap = <C>(existing: readonly FallbackItem<C>[], added: rea
   return null
 }
 
+export type DuplicateSaid = "two" | "another"
+
+export const duplicateWords = <C>({ existing, added }: DuplicateMap<C>, said: DuplicateSaid): string => {
+  const kind = MAP_KIND_WORDS[added.kind]
+  const named = said === "two" ? `two ${kind} maps are named ${existing.name}` : `another ${kind} map is named ${existing.name}`
+  if (existing.name === added.name) return `${named}: give each its own name`
+  return said === "two" ? `${named} and ${added.name}, which differ only by spacing: give each its own name` : `${named}, which differs only by spacing: give each its own name`
+}
+
 export const CONDITION_WORDS: Readonly<Record<AccountCondition | ModelCondition, string>> = {
   "five-hour": "5h limit reached",
   weekly: "Weekly limit reached",
