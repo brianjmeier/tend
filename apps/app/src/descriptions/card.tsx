@@ -20,12 +20,14 @@ export type How = "pointer" | "keyboard"
 
 export type Commenter = (how: How, inner: string | null) => void
 
+export type StandIn = { readonly drawn: ReactNode; readonly bar: "instead" | "with" }
+
 export type CardSeat = {
   readonly selected: boolean
   readonly inner: string | null
   readonly pick: (inner: string | null) => void
   readonly claim: (commenter: Commenter | null) => void
-  readonly standIn: (instead: ReactNode | null) => void
+  readonly standIn: (instead: StandIn | null) => void
   readonly bar: Size | null
   readonly offerWords: (words: string | null) => void
 }
@@ -137,19 +139,20 @@ function CopyWords({ name, words }: { readonly name: string; readonly words: str
   return <BarPress glyph="copy" going={false} off={false} words={`Copy the words of ${name}`} onPress={copied} />
 }
 
-function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly words: string | null; readonly instead: ReactNode | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
+function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
   const arranges = useOffered().arrangeBoards
   const [refused, setRefused] = useState<string | null>(null)
   const choosing = arranges && shape.proposals.length > 0
   const drawn = (
     <div ref={onOwn} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
-      {instead ?? (
+      {instead !== null && instead.bar === "instead" ? instead.drawn : (
         <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
           {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
           {words === null ? null : <CopyWords name={shape.name} words={words} />}
           {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
         </div>
       )}
+      {instead !== null && instead.bar === "with" ? instead.drawn : null}
       {refused === null ? null : (
         <p role="alert" className="m-0 rounded-press border border-line bg-paper px-2 py-1 text-meta text-red shadow-card">
           {refused}
@@ -179,7 +182,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const [claimed, setClaimed] = useState<Commenter | null>(null)
   const commentable = useOffered().commentPages && (shape.about.kind !== "page" || claimed !== null)
   const [writing, setWriting] = useState(false)
-  const [instead, setInstead] = useState<ReactNode | null>(null)
+  const [instead, setInstead] = useState<StandIn | null>(null)
   const [words, setWords] = useState<string | null>(null)
   const scroll = useScroll()
   const [bar, setBar] = useState<HTMLDivElement | null>(null)

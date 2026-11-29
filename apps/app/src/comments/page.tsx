@@ -8,7 +8,7 @@ import { FOCUS_RING, pressClass } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { printedFor } from "../shell/keys"
 import { MARKDOWN_LOOK, MarkdownBlockShown } from "../transcript/markdown"
-import { useCard, useCommentClaim } from "../descriptions/card"
+import { useCard, useCommentClaim, type StandIn } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import { blocksOf, headOf, placeOn, quoteOf, type PageBlock } from "./blocks"
 import type { Draft } from "./book"
@@ -352,9 +352,9 @@ export function CommentablePage({
   composerOf.current = spots.composer
   const floating = body.kind !== "markdown" && composing !== null && composing.spot === WHOLE ? composing : null
   useEffect(() => {
-    const instead = (): ReactNode | null => {
-      if (aiming) return <Asking onWhole={() => whole.current()} />
-      return floating === null ? null : composerOf.current(floating)
+    const instead = (): StandIn | null => {
+      if (aiming) return { drawn: <Asking onWhole={() => whole.current()} />, bar: "instead" }
+      return floating === null ? null : { drawn: composerOf.current(floating), bar: "with" }
     }
     standIn(instead())
     return () => standIn(null)
