@@ -51,9 +51,9 @@ type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; re
 
 const STILL: Moving = { kind: "still" }
 
-type Measured = { readonly cards: readonly Card[]; readonly asks: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[] }
+type Measured = { readonly cards: readonly Card[]; readonly asks: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[]; readonly head: readonly Box[] }
 
-const NOTHING_MEASURED_YET: Measured = { cards: [], asks: [], covered: NO_BOX, foot: [] }
+const NOTHING_MEASURED_YET: Measured = { cards: [], asks: [], covered: NO_BOX, foot: [], head: [] }
 
 const shownBy = ({ kept, moved, extent, pane }: Viewed): Camera => {
   if (moved !== null) return moved
@@ -287,7 +287,8 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     })
     const bubble = element.querySelector<HTMLElement>("[data-bubble]")
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
-    const next: Measured = { cards, asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot }
+    const head = [...element.querySelectorAll<HTMLElement>("[data-canvas-send]")].map((one) => scroll.box(one, element))
+    const next: Measured = { cards, asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head }
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
   const [lit, setLit] = useState<string | null>(null)
@@ -298,7 +299,8 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const covering = covers(pane)
   const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
-  const open = clearOf(openPartOf(pane, measured.covered), measured.foot)
+  const free = clearOf(openPartOf(pane, measured.covered), measured.foot, [])
+  const open = clearOf(free, [], measured.head)
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.cards.map((card) => card.box) }
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
@@ -367,7 +369,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       </div>
       <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
       {covering || sending.length === 0 ? null : (
-        <div data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: open.x + EDGE_PX, top: open.y + EDGE_PX, width: Math.max(0, open.width - 2 * EDGE_PX) }}>
+        <div data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: free.x + EDGE_PX, top: free.y + EDGE_PX, width: Math.max(0, free.width - 2 * EDGE_PX) }}>
           {sending.map((one) => (
             <SendLine key={one} tendy={one} />
           ))}

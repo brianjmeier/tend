@@ -82,9 +82,10 @@ const halfShown = (card: Box, pane: Size, covered: Box): boolean => {
 
 export const inView = (card: Box, pane: Size, covered: Box, scale: number): boolean => scale >= LEAST_SCALE && halfShown(card, pane, covered)
 
-export const clearOf = (open: Box, foot: readonly Box[]): Box => {
+export const clearOf = (open: Box, foot: readonly Box[], head: readonly Box[]): Box => {
   const bottom = foot.filter((box) => areaOf(overlapOf(box, open)) > 0).reduce((least, box) => Math.min(least, box.y), open.y + open.height)
-  return { ...open, height: Math.max(0, bottom - open.y) }
+  const top = head.filter((box) => areaOf(overlapOf(box, open)) > 0).reduce((most, box) => Math.max(most, box.y + box.height), open.y)
+  return { ...open, y: top, height: Math.max(0, bottom - top) }
 }
 
 const beyondOf = (card: Box, open: Box): { readonly edge: Edge; readonly by: number } | null => {

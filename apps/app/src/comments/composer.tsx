@@ -62,7 +62,7 @@ export function Composer({ where, spot, editing, unsent, onKeep, onCommit, onClo
 export function DraftShown({ draft, onEdit }: { readonly draft: Draft; readonly onEdit: () => void }) {
   const { drafting, whoOf, naming } = useCommenting()
   return (
-    <div data-draft={draft.id} className="flex flex-col gap-1 rounded-card bg-amber-wash px-3 py-2">
+    <div data-draft={draft.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper px-3 py-2">
       <div className="flex flex-wrap items-center gap-2 text-meta">
         <span className="font-medium text-amber">Not sent</span>
         <span className="min-w-0 flex-1 text-muted">{whoOf({ kind: "tendy", tendy: draft.tendy })} reads:</span>
@@ -111,7 +111,7 @@ export function SendLine({ tendy }: { readonly tendy: TendyId }) {
   const going = sending?.kind === "going"
   const blocked = earlier !== undefined && sending === undefined
   return (
-    <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press bg-amber-wash py-1 pl-3 pr-1 text-meta">
+    <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press border border-line bg-paper py-1 pl-3 pr-1 text-meta shadow-card">
       <span className="font-medium text-amber">{counted(waiting, "comment")} not sent</span>
       {blocked ? <Waits words={`Earlier comments wait for the link to ${earlier.machine}.`} /> : null}
       {sending?.kind === "refused" ? (
