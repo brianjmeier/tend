@@ -2468,7 +2468,7 @@ describe("the design's keys", () => {
 
   test("Stop is offered while a Tendy's turn is held open by its program's ask, and sends the stop; a Tendy resting on its own ask offers none", async () => {
     const programAsked = { ...fixture(), asks: fixture().asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, askedBy: "program" as const, context: "Pi asks" } : ask)) }
-    const stopIn = () => within(talk()).queryByRole("button", { name: "Stop Linden (Esc)" })
+    const stopIn = () => within(talk()).queryByRole("button", { name: "Stop Linden" })
       const intoWren = async () => {
       fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
       fireEvent.click(await waitFor(() => within(sideTree()).getByRole("treeitem", { name: "Linden" })))

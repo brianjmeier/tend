@@ -49,7 +49,7 @@ export const NO_CARRY_ON: CarryOn = { kind: "none" }
 
 export const CONTINUE_TITLE = "Continue interrupted turn"
 
-export type Garden = { readonly name: string; readonly tend: () => void; readonly start: (() => void) | null }
+export type Garden = { readonly name: string; readonly tend: () => void; readonly start: (() => void) | null; readonly escStops: boolean }
 
 export type ComposerProps = {
   readonly placeholder: string
@@ -255,7 +255,7 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
 }
 
 export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden }: ComposerProps) {
-  const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, printedFor("out")) : STOPPING_WORDS[stop.kind](garden.name)
+  const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, garden.escStops ? printedFor("out") : null) : STOPPING_WORDS[stop.kind](garden.name)
   const continues = carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)

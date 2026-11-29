@@ -44,7 +44,7 @@ import { sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
 import { seenKey } from "./descriptions/seen-key"
 import { intoBox, NOTHING_HELD, Talk, together, type Boxes, type Held } from "./conversation/conversation"
-import { stopsOf, useStop } from "./conversation/stop"
+import { stopsOf, useStop, waitsOnThePerson } from "./conversation/stop"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
@@ -524,7 +524,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
   const stepOut = (): void => {
     if (foot !== null && runInBox(foot, { kind: "abort" })) return
-    if (footLive) return footStop.press()
+    if (footLive && !waitsOnThePerson(data, foot)) return footStop.press()
     const fold = foot === null ? null : (besides.get(foot)?.fold ?? null)
     if (fold !== null) return fold()
     const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null

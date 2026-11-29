@@ -13,6 +13,7 @@ import { capture } from "../../../kit/pointer"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { readKept } from "../../../composer/stash"
+import { waitsOnThePerson } from "../../../conversation/stop"
 import { useScroll } from "../../../transcript/scroll"
 import { standingIn, tendyIn, Unread, useLive, waitsOnYou, whoIn } from "../../live"
 import { useSeats } from "../../seats"
@@ -100,7 +101,7 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     wantsField.current = false
     drawnBubble.current?.querySelector<HTMLElement>("textarea")?.focus()
   }, [open])
-  const escStops = granted.offered.stopTurns && turnOpen(live.data, tendy)
+  const escStops = granted.offered.stopTurns && turnOpen(live.data, tendy) && !waitsOnThePerson(live.data, tendy)
   const planted = tendyIn(live.data, tendy)
   const who = whoIn(live.data, tendy)
   if (talk === null) return null

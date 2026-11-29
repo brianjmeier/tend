@@ -65,7 +65,7 @@ import { useReach } from "../kit/offered"
 import { commandOffered, type Offered } from "../../../../packages/view/src/offered"
 import { DropTarget, useFileDrop } from "./file-drop"
 import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, released, retried, sameSends, sent, sentWithout, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
-import { useStop, type Stops } from "./stop"
+import { useStop, waitsOnThePerson, type Stops } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useKeptSends } from "./use-kept-sends"
 import { useLive } from "./use-live"
@@ -693,6 +693,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     refused,
   )
   const stoppable = turnLive || queued.length > 0
+  const escStops = stoppable && !waitsOnThePerson(data, tendy.id)
 
   const folded = useFolded()
   const [goingOn, setGoingOn] = useState(false)
@@ -714,7 +715,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     onBox(command)
   }
   useBoxCommands(boxes, tendy.id, (command) => {
-    if (command.kind === "abort" && (!stoppable || !offers.stopTurns)) return false
+    if (command.kind === "abort" && (!escStops || !offers.stopTurns)) return false
     boxed(command)
     return true
   })
@@ -736,7 +737,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
         data-conversation-surface=""
         {...dropHandlers}
         onKeyDown={(event) => {
-          if (event.key !== "Escape" || !stoppable || !offers.stopTurns || event.defaultPrevented) return
+          if (event.key !== "Escape" || !escStops || !offers.stopTurns || event.defaultPrevented) return
           event.preventDefault()
           stopper.press()
         }}
@@ -844,7 +845,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               onRemove={remove}
               printLine={printedOf(hosting, now, viewer.timeZone, tendy.state)}
               forks={forks}
-              garden={{ name: tendy.name, tend: () => void onAct({ kind: "next", tendy: tendy.id }), start: offers.startTendies ? () => void onAct({ kind: "spawn", parent: tendy.id }) : null }}
+              garden={{ name: tendy.name, tend: () => void onAct({ kind: "next", tendy: tendy.id }), start: offers.startTendies ? () => void onAct({ kind: "spawn", parent: tendy.id }) : null, escStops }}
             />
             <Widgets widgets={widgetsOf(hosting)} placement="below" folded={folded} />
           </div>

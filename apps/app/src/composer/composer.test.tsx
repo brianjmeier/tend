@@ -63,7 +63,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         onRemove={(key) => removed.push(key)}
         printLine={printLine}
         forks={FORKS_CLOSED}
-        garden={{ name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start") }}
+        garden={{ name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start"), escStops: true }}
       />
     )
   }
@@ -300,7 +300,7 @@ const menuing = (working: boolean) => {
         onRemove={() => {}}
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
-        garden={{ name: "Moss", tend: () => {}, start: null }}
+        garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
       />
     )
   }
@@ -470,7 +470,7 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           onRemove={() => {}}
           printLine={NO_PRINT_LINE}
           forks={forks}
-          garden={{ name: "Moss", tend: () => {}, start: null }}
+          garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
         />
       )
     }
