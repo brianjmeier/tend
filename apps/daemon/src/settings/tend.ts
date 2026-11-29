@@ -207,7 +207,11 @@ export const gatingOf = (reads: SafetyReads): Gating => {
 
 export const automationsOf = (value: SettingValue | null): Automations => ((value?.chosen ?? value?.default) === "on" ? "on" : "off")
 
-export const appearanceOf = (value: SettingValue | null): Appearance => APPEARANCE_CHOICES.find((one) => one === (value?.chosen ?? value?.default)) ?? "system"
+export const appearanceOf = (value: SettingValue | null): Appearance => {
+  const kept = APPEARANCE_CHOICES.find((one) => one === value?.chosen) ?? APPEARANCE_CHOICES.find((one) => one === value?.default)
+  if (kept === undefined) throw new Error(`nothing declares ${APPEARANCE} on this machine with one of its choices as the default`)
+  return kept
+}
 
 export const valueOf = (read: SettingValue | null): Json => (read === null ? {} : (read.chosen ?? read.default))
 
