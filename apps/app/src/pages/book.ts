@@ -53,8 +53,8 @@ const keyOf = (tendy: TendyId, page: PageId): string => `${tendy}\u0000${page}`
 
 const shownOf = (entry: Entry): PageShown => {
   const why = entry.refused === null ? null : entry.refused.why
-  if (entry.held !== null && entry.held.kind === "notCrossed") return { kind: "notCrossed", said: entry.held.said }
-  if (entry.held !== null) return { kind: "shown", body: entry.held.body, refused: why }
+  if (entry.held !== null && entry.held.kind === "crossed") return { kind: "shown", body: entry.held.body, refused: why }
+  if (entry.held !== null && why === null && entry.held.revision >= entry.asked) return { kind: "notCrossed", said: entry.held.said }
   return why === null ? LOADING : { kind: "refused", why }
 }
 
