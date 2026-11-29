@@ -184,6 +184,12 @@ describe("what a supervisor's hand covers", () => {
     const builder = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend
     expect([covered("owner"), covered("garden"), builder.covered()]).toEqual([[BUILDER], [BUILDER, BELOW], []])
   })
+
+  test("a supervisor covering its owner alone reads the calls of every Tendy its board read reaches, Home's among them", async () => {
+    const { runner } = await composed("reviewing", [], [], asOpened)
+    const supervisor = openTend(runner.supervisorHand({ toolkit: SAFETY, owner: BUILDER, covers: "owner" }, { kind: "caller" })).tend
+    expect([supervisor.calls(HOME), supervisor.calls(BUILDER)]).toEqual([{ kind: "calls", calls: [] }, { kind: "calls", calls: [] }])
+  })
 })
 
 describe("a start under a key", () => {
