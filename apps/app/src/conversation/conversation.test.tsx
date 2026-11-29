@@ -964,6 +964,23 @@ describe("the conversation region", () => {
     expect(body().getByRole("button", { name: "Send (↵)" })).toBeDefined()
   })
 
+  test("the red square stops the turn at the press: no step says stopping, no grace time is waited on, and the Tendy reads at rest once the daemon says so", async () => {
+    const { client, clock, show } = talking(
+      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) },
+      MOSS,
+      fixture(), []
+    )
+    await box()
+    fireEvent.click(body().getByRole("button", { name: /^Stop .+ \(Esc\)$/ }))
+    const atThePress = body().queryByText(/stopping/i) !== null
+    await waitFor(() => expect(callsOf(client.calls, "tendies.stop")).toBe(1))
+    await act(async () => {})
+    const afterAnswer = [body().queryByText(/stopping/i) !== null, body().queryByRole("button", { name: /stopping/i }) !== null, clock.pending().includes(STOP_GRACE_MS)]
+    show(resting(fixture(), MOSS, { kind: "idle" }))
+    await waitFor(() => expect(body().queryByRole("button", { name: /^Stop Moss/ })).toBeNull())
+    expect([atThePress, afterAnswer, body().getByRole("button", { name: "Send (↵)" }) !== null]).toEqual([false, [false, false, false], true])
+  })
+
   test("Escape in the conversation stops and takes back everything queued: into the box when it is empty, or into the Taken back line over what was typed since", async () => {
     const { client } = talking(
       {
