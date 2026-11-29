@@ -12,7 +12,7 @@ import { FOCUS_RING } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { readKept } from "../../../composer/stash"
 import { useScroll } from "../../../transcript/scroll"
-import { standingIn, tendyIn, useLive, waitsOnYou, whoIn } from "../../live"
+import { standingIn, tendyIn, Unread, useLive, waitsOnYou, whoIn } from "../../live"
 import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
@@ -20,6 +20,8 @@ import { useKeeping } from "../keeping"
 import { askedIn, bubbleKey, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, pixelsOf, stepOf, type Grip, type Kept } from "./sizes"
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
+
+const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
 type Dragging = { readonly grip: Grip; readonly x: number; readonly y: number; readonly from: Kept }
 
@@ -103,7 +105,15 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
   const escStops = granted.offered.stopTurns && turnOpen(live.data, tendy)
   const planted = tendyIn(live.data, tendy)
   const who = whoIn(live.data, tendy)
-  if (talk === null || planted === null || who === null) return null
+  if (talk === null) return null
+  if (planted === null || who === null)
+    return (
+      <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">
+        <div className="absolute" style={{ right: INSET_PX, bottom: INSET_PX }}>
+          <Unread missing={NOT_HERE} />
+        </div>
+      </div>
+    )
   const fold = (): void => {
     keep({ ...kept, open: false })
     press.current?.focus()
