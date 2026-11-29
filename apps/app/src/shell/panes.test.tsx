@@ -33,10 +33,13 @@ afterEach(cleanup)
 
 const MOSS = TendyId.spelled("t-moss")
 const FERN = TendyId.spelled("t-fern")
+const DUSK_OTTER = TendyId.spelled("t-dusk-otter")
 const GONE = TendyId.spelled("t-gone")
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS_TAB: Subject = { kind: "tendy", tendy: MOSS }
 const FERN_TAB: Subject = { kind: "tendy", tendy: FERN }
+const WILLOW_TAB: Subject = { kind: "tendy", tendy: DUSK_OTTER }
+const SETTINGS_TAB: Subject = { kind: "settings" }
 
 const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }) }
 
@@ -44,7 +47,7 @@ type Outside = { readonly written: string[]; readonly windows: Subject[]; readon
 
 const mounted = (stored: string | null, windowRefusal: string | null = null) => mountedOn(fixture(), stored, windowRefusal)
 
-const mountedOn = (data: Data, stored: string | null, windowRefusal: string | null) => {
+const mountedOn = (data: Data, stored: string | null, windowRefusal: string | null, script: Script = NO_TRANSCRIPT) => {
   const outside: Outside = { written: [], windows: [], titles: [], reloads: [] }
   const opening: Opening = {
     start: workspaceOf([HOME], HOME),
@@ -58,7 +61,7 @@ const mountedOn = (data: Data, stored: string | null, windowRefusal: string | nu
     },
     reload: () => void outside.reloads.push(1),
   }
-  const client = fakeClient({ live: [], reachable: true, script: NO_TRANSCRIPT, stream: [data] })
+  const client = fakeClient({ live: [], reachable: true, script, stream: [data] })
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
@@ -90,7 +93,7 @@ const withTabs = (...tabs: readonly Subject[]): string => workspaceText(opened(t
 const body = () => within(document.body)
 const panes = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-pane]")]
 const shownIn = (pane: HTMLElement): string => pane.getAttribute("aria-label")!
-const tabsIn = (pane: HTMLElement): string[] => (pane.querySelector("[data-pane-strip]") === null ? [shownIn(pane)] : [...pane.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent!.trim()))
+const tabsIn = (pane: HTMLElement): string[] => (pane.querySelector("[data-pane-strip]") === null ? [shownIn(pane)] : [...pane.querySelectorAll('[data-pane-strip] [role="tab"]')].map((tab) => tab.textContent!.trim()))
 const focusedPane = (): HTMLElement => document.querySelector("[data-pane-focused]") as HTMLElement
 const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name
 const gardenLine = (id: TendyId): HTMLElement => {
@@ -691,5 +694,40 @@ describe("closing and the dividers", () => {
     fireEvent.click(within(panes()[1]!).getByRole("button", { name: "Close pane" }))
     expect(panes()).toHaveLength(1)
     expect(body().queryByRole("separator")).toBeNull()
+  })
+})
+
+describe("after archive", () => {
+  const END_SCRIPT: Script = { ...NO_TRANSCRIPT, "tendies.end": () => answered({ kind: "done", done: { ended: true } }) }
+
+  test("with a garden's tab and a Settings tab open, Archive opens the garden above in the closed tab with the notice, while closing by hand keeps the next tab", async () => {
+    mountedOn(fixture(), workspaceText(opened(workspaceOf([WILLOW_TAB], WILLOW_TAB), SETTINGS_TAB)), null, END_SCRIPT)
+    await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Willow", "Settings"]))
+    fireEvent.click(body().getByRole("tab", { name: /Willow/ }))
+    await waitFor(() => expect(shownIn(panes()[0]!)).toBe("Willow"))
+    await press(document.body, cmd("e"))
+    await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("Willow is archived."))
+    expect(tabsIn(panes()[0]!)).toEqual(["Moss", "Settings"])
+    expect(shownIn(panes()[0]!)).toBe("Moss")
+    expect(body().getByRole("button", { name: "Restore" })).toBeDefined()
+
+    cleanup()
+    mountedOn(fixture(), workspaceText(opened(workspaceOf([MOSS_TAB], MOSS_TAB), SETTINGS_TAB)), null, END_SCRIPT)
+    await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Moss", "Settings"]))
+    fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
+    await waitFor(() => expect(shownIn(panes()[0]!)).toBe("Moss"))
+    await press(document.body, cmd("e"))
+    await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("Moss is archived."))
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "Settings"])
+    expect(shownIn(panes()[0]!)).toBe("Home")
+
+    cleanup()
+    mountedOn(fixture(), workspaceText(opened(workspaceOf([MOSS_TAB], MOSS_TAB), SETTINGS_TAB)), null, END_SCRIPT)
+    await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Moss", "Settings"]))
+    fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
+    await waitFor(() => expect(shownIn(panes()[0]!)).toBe("Moss"))
+    fireEvent.click(body().getByRole("button", { name: "Close Moss" }))
+    expect(tabsIn(panes()[0]!)).toEqual(["Settings"])
+    expect(shownIn(panes()[0]!)).toBe("Settings")
   })
 })
