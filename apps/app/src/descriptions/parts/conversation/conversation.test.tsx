@@ -247,7 +247,7 @@ const zoomRead = (view: View) => [percentOf(view), zoomPress(view, "out").getAtt
 
 const walked = (view: View, way: "in" | "out") => [1, 2, 3, 4, 5, 6].map(() => {
   fireEvent.click(zoomPress(view, way))
-  return [percentOf(view), zoomPress(view, way).getAttribute("aria-label"), zoomPress(view, way).disabled]
+  return [percentOf(view), zoomPress(view, way).getAttribute("aria-label"), zoomPress(view, way).getAttribute("aria-disabled") === "true"]
 })
 
 const tapped = (press: HTMLElement) => {
@@ -289,6 +289,28 @@ test("the zoom presses walk the round sizes from 25 % to 300 %, each tooltip nam
       ["300 %", "Zoom in no further: 300 % is the largest size a press reaches", true],
       ["300 %", "Zoom in no further: 300 % is the largest size a press reaches", true],
     ],
+  ])
+})
+
+test("at the end of the ladder the press keeps the keyboard's focus, its words can still be reached, a screen reader is told it is unavailable, and pressing it again does nothing", () => {
+  const { view } = drawnAt(1000, fixture())
+  fireEvent.click(zoomPress(view, "in"))
+  fireEvent.click(zoomPress(view, "in"))
+  fireEvent.click(zoomPress(view, "in"))
+  const plus = zoomPress(view, "in")
+  plus.focus()
+  const before = [percentOf(view), plus.getAttribute("aria-label")]
+  fireEvent.keyDown(plus, { key: "Enter" })
+  fireEvent.click(plus)
+  const reached = [percentOf(view), document.activeElement === zoomPress(view, "in"), zoomPress(view, "in").title, zoomPress(view, "in").getAttribute("aria-disabled"), zoomPress(view, "in").disabled]
+  fireEvent.click(zoomPress(view, "in"))
+  zoomPress(view, "in").blur()
+  zoomPress(view, "in").focus()
+  expect([before, reached, percentOf(view), document.activeElement === zoomPress(view, "in")]).toEqual([
+    ["200 %", "Zoom in to 300 %"],
+    ["300 %", true, "Zoom in no further: 300 % is the largest size a press reaches", "true", false],
+    "300 %",
+    true,
   ])
 })
 
