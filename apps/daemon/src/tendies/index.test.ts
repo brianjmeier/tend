@@ -4848,10 +4848,12 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     })
   const forkUnder = async (b: Bench, starter: TendyId, parent: TendyId): Promise<Answer> => b.roster.startForked({ name: null, role: BUILDER, parent, brief: "build the first shelf", machine: "local", route: null }, starter)
 
-  const planning = async (b: Bench): Promise<{ readonly starter: TendyId; readonly held: ResumeToken }> => {
+  const planning = (b: Bench): Promise<{ readonly starter: TendyId; readonly held: ResumeToken }> => planningThen(b, [])
+
+  const planningThen = async (b: Bench, then: readonly Step[]): Promise<{ readonly starter: TendyId; readonly held: ResumeToken }> => {
     const starter = await unbriefedUnder(b, b.roster.root()!)
     const held = await named(b, starter)
-    b.program.play([{ kind: "say", text: "the plan has three shelves" }, { kind: "pause" }])
+    b.program.play([{ kind: "say", text: "the plan has three shelves" }, { kind: "pause" }, ...then])
     await b.roster.say({ tendy: starter, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [] }, [])
     await working(b.roster, starter)
     return { starter, held }
@@ -4983,6 +4985,28 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await until(() => texts(again).length === 2)
     expect([revived.kind, texts(again).map((text) => text.split("\n\n").at(-1))]).toEqual(["revived", [forkedWords(again, forked, starter), CONTINUE_WORDS]])
     await again.stop()
+  })
+
+  test("a fork asked in a turn the person then stops is taken from the starter's conversation as it stands", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter, held } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    const stopping = await b.roster.stop(starter, PERSON)
+    await until(() => texts(b).length === 2)
+    expect([stopping.kind, b.program.launches().at(-1)!.resume, texts(b).at(-1)]).toEqual(["stopped", { kind: "fork", token: held }, forkedWords(b, forked, starter)])
+    await b.stop()
+  })
+
+  test("a fork asked in a turn that ends in an error, its program gone, is taken from the starter's conversation as it stands", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter, held } = await planningThen(b, [{ kind: "exit", code: 1 }])
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await until(() => {
+      b.program.carryOn()
+      return texts(b).length === 2
+    })
+    expect([b.ran.live(starter), b.program.launches().at(-1)!.resume, texts(b).at(-1)]).toEqual([null, { kind: "fork", token: held }, forkedWords(b, forked, starter)])
+    await b.stop()
   })
 
   test("a fork ended while it waits is never launched", async () => {
