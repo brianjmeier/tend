@@ -8,6 +8,7 @@ import { FIXTURE_NOW, fixture, fixtureBodies, type FixtureBody } from "../../../
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { GardenApp, HOME_OPENING } from "../../../../apps/app/src/garden-app"
+import { openingOf, type Opening } from "../../../../apps/app/src/shell/tabs"
 import { NO_ALERTS } from "../../../../apps/app/src/asks/alerts"
 import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
 import { seenKey } from "../../../../apps/app/src/descriptions/seen-key"
@@ -26,14 +27,14 @@ export type Noted = (line: string) => void
 
 export type Checked = { readonly rule: string; readonly seen: string; readonly found: readonly string[] }
 
-type Named = { readonly name: string; readonly width: number; readonly height: number; readonly touch: boolean; readonly reach: GardenReach }
+type Named = { readonly name: string; readonly width: number; readonly height: number; readonly touch: boolean; readonly reach: GardenReach; readonly opens: "garden" | "list" }
 
 const THROUGH_A_RELAY = relayReach({ name: "Fern's phone", relay: "https://relay.invalid", words: phoneWordsFor("phone"), forget: async () => {} })
 
 const SIZES: readonly Named[] = [
-  { name: "a 1440 by 900 window", width: 1440, height: 900, touch: false, reach: WINDOW_REACH },
-  { name: "a 900 by 700 window", width: 900, height: 700, touch: false, reach: WINDOW_REACH },
-  { name: "a 380 by 820 phone", width: 380, height: 820, touch: true, reach: THROUGH_A_RELAY },
+  { name: "a 1440 by 900 window", width: 1440, height: 900, touch: false, reach: WINDOW_REACH, opens: "garden" },
+  { name: "a 900 by 700 window", width: 900, height: 700, touch: false, reach: WINDOW_REACH, opens: "garden" },
+  { name: "a 380 by 820 phone", width: 380, height: 820, touch: true, reach: THROUGH_A_RELAY, opens: "list" },
 ]
 
 const FACES: readonly Face[] = ["light", "dark"]
@@ -159,6 +160,8 @@ const screenOf = (named: Named): ScreenWindow => ({
   reveal: () => {},
 })
 
+const openingInto = (into: Into): Opening => (into.kind === "garden" ? openingOf([{ kind: "tendy", tendy: into.tendy }], { kind: "tendy", tendy: into.tendy }) : HOME_OPENING)
+
 const drawnOn = (scene: Scene, named: Named, face: Face) => {
   document.documentElement.dataset.appearance = face
   const holder = document.createElement("div")
@@ -184,7 +187,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face) => {
       client,
       clock: manualClock(FIXTURE_NOW),
       every: () => () => {},
-      opening: HOME_OPENING,
+      opening: openingInto(scene.into),
       viewer: { timeZone: "UTC", locale: "en-US" },
       outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) },
       leaves: { random: () => 0, still: () => true },
@@ -380,7 +383,7 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   const holder = drawn.holder
   const found: Finding[] = []
   const garden = scene.into.kind === "garden"
-  const line = scene.into.kind === "garden" ? `[role="treeitem"][data-garden="${scene.into.tendy}"]` : null
+  const line = scene.into.kind === "garden" && named.opens === "list" ? `[role="treeitem"][data-garden="${scene.into.tendy}"]` : null
   const home = await until(() => holder.querySelector("[data-tendy-press]") !== null && (line === null || holder.querySelector(line) !== null), performance.now() + WAIT_MS)
   if (line !== null) holder.querySelector<HTMLElement>(line)?.click()
   const ready = home && (await until(() => holder.querySelector("[data-tendy-press]") !== null && (!garden || holder.querySelector("[data-board-column] [data-ask]") !== null), performance.now() + WAIT_MS))
