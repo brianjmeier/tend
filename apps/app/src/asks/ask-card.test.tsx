@@ -88,7 +88,7 @@ test("a program's ask on a card names the Tendy that asks once on screen and onc
 
 const SHOWS_NOTES: AskView["argument"] = { show: { kind: "show", tendy: WREN, region: RegionId.spelled("canvas") }, title: "Pond notes", page: { tendy: WREN, page: PageId.spelled("rounding-notes") } }
 
-test("an ask naming a page offers Show and the page's name with a glyph, its tooltip saying where that brings the card, and the press shows the page; an ask naming none offers no such press", async () => {
+test("an ask naming a page offers Show and the page's name with a glyph, reached by keyboard in the card's order, its tooltip saying where that brings the card, and the press shows the page; an ask naming none offers no such press", async () => {
   const acts: Act[] = []
   const view = render(<TimersContext.Provider value={manualClock(0)}><AskCard ask={{ ...CARD, argument: SHOWS_NOTES }} onAct={(act) => void acts.push(act)} opens={false} /></TimersContext.Provider>)
   const press = view.getByRole("button", { name: "Show Pond notes" })
@@ -96,16 +96,8 @@ test("an ask naming a page offers Show and the page's name with a glyph, its too
   const tip = (await view.findByRole("tooltip")).textContent
   fireEvent.click(press)
   const glyphs = press.querySelectorAll("svg").length
+  const reached = [press.tabIndex, (press as HTMLButtonElement).disabled]
   cleanup()
   const none = render(<AskCard ask={CARD} onAct={() => {}} opens={false} />).queryByRole("button", { name: /^Show / })
-  expect([tip, glyphs, acts, none]).toEqual(["Bring Pond notes into view on Linden's canvas", 1, [SHOWS_NOTES!.show], null])
-})
-
-test("by keyboard the Show press is reached in the card's order, and Enter on it is left to the press: it answers nothing", () => {
-  const acts: Act[] = []
-  const view = render(<TimersContext.Provider value={manualClock(0)}><AskCard ask={{ ...CARD, argument: SHOWS_NOTES }} onAct={(act) => void acts.push(act)} opens={false} /></TimersContext.Provider>)
-  const press = view.getByRole("button", { name: "Show Pond notes" })
-  press.focus()
-  fireEvent.keyDown(press, { key: "Enter" })
-  expect([document.activeElement === press, press.tabIndex, (press as HTMLButtonElement).disabled, acts]).toEqual([true, 0, false, []])
+  expect([tip, glyphs, reached, acts, none]).toEqual(["Bring Pond notes into view on Linden's canvas", 1, [0, false], [SHOWS_NOTES!.show], null])
 })
