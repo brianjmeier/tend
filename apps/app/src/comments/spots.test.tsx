@@ -448,3 +448,14 @@ test("while a spot is asked for, the line asks for the spot once and names no ke
   const tip = (await shown.view.findByRole("tooltip")).textContent
   expect([within(barOf(shown)).getByRole("status").textContent, press.textContent, press.querySelector("[data-glyph]")?.getAttribute("data-glyph"), tip]).toEqual(["Press the spot on the drawing you want to comment on.", "Comment on the page as a whole", "comment", "Comment on the page as a whole (Esc)"])
 })
+
+test("Esc while a spot is asked for opens the comment on the page as a whole floating in the bar's place, and nothing in the card above its drawing moves", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  fireEvent.click(shown.card)
+  const before = aboveTheDrawing(shown)
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
+  const composing = [aboveTheDrawing(shown) === before, within(barOf(shown)).queryByText("On the page as a whole") !== null, document.activeElement === within(barOf(shown)).queryByRole("textbox", { name: "Comment" })]
+  fireEvent.keyDown(within(barOf(shown)).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
+  expect([composing, within(barOf(shown)).queryByRole("textbox", { name: "Comment" }), within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview (M)" }) !== null]).toEqual([[true, true, true], null, true])
+})
