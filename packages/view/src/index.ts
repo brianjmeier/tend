@@ -121,7 +121,9 @@ export const faceOf = (state: WorkState): Face => {
 
 export const restingPose = (bubble: string | null): Pose => (bubble === null ? "quiet" : "presenting")
 
-export type Palette = RolePalette
+export type Palette = RolePalette | "unlisted"
+
+export const paletteOf = (role: RoleInfo | undefined): Palette => (role === undefined ? "unlisted" : role.palette)
 
 export const offeredFirstOf = (roles: readonly RoleInfo[]): RoleId | null => {
   const saying = roles.filter((role) => role.pickable && role.offeredFirst)

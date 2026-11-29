@@ -9,6 +9,7 @@ const CHIP: Readonly<Record<Palette, { readonly chip: string; readonly scarf: st
   "role-5": { chip: "bg-role-5-wash text-role-5-text", scarf: "bg-role-5-mark" },
   "role-6": { chip: "bg-role-6-wash text-role-6-text", scarf: "bg-role-6-scarf" },
   home: { chip: "bg-home-wash text-home-text", scarf: "bg-home-mark" },
+  unlisted: { chip: "border border-line bg-card text-muted", scarf: "bg-faint" },
 }
 
 export function RoleChip({ role, palette }: { readonly role: string; readonly palette: Palette }) {

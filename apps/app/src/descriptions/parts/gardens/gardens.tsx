@@ -27,6 +27,7 @@ const MARK: Readonly<Record<Palette, string>> = {
   "role-5": "text-role-5-mark",
   "role-6": "text-role-6-scarf",
   home: "text-home-mark",
+  unlisted: "text-faint",
 }
 
 type Seen = { readonly live: Live; readonly path: ReadonlySet<TendyId>; readonly tree: GardenTree }

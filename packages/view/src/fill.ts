@@ -56,6 +56,7 @@ import {
   type Pose,
   HOME_NAME,
   homeOf,
+  paletteOf,
   type AskView,
   type AsksView,
   type DeletionView,
@@ -170,10 +171,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     if (by !== null) waits.set(by, waits.get(by) ?? []).get(by)!.push(waitsWords(waitingWords(data, call), call.machine))
   }
   const roleName = (id: RoleId): string => roleOf(id)?.name ?? id
-  const paletteFor = (id: RoleId): Palette => {
-    const role = roleOf(id)
-    return role === undefined ? "home" : role.palette
-  }
+  const paletteFor = (id: RoleId): Palette => paletteOf(roleOf(id))
   const placeOf = (tendy: Tendy): string => {
     if (tendy.parent === null || tendy.parent === homeId) return HOME_NAME
     return byId.get(tendy.parent)?.name ?? tendy.parent
@@ -229,10 +227,7 @@ const lineIn = (home: TendyId | null, garden: Named): GardenLine =>
     ? { id: garden.id, name: HOME_NAME, glyph: "home", palette: garden.palette, subject: { kind: "home" } }
     : { id: garden.id, name: garden.name, glyph: "sprout", palette: garden.palette, subject: { kind: "tendy", tendy: garden.id } }
 
-const paletteIn = (data: Data, tendy: Tendy): Palette => {
-  const role = data.roles.find((one) => one.id === tendy.role)
-  return role === undefined ? "home" : role.palette
-}
+const paletteIn = (data: Data, tendy: Tendy): Palette => paletteOf(data.roles.find((one) => one.id === tendy.role))
 
 export const gardenLineOf = (data: Data, garden: Tendy): GardenLine => lineIn(homeOf(data)?.id ?? null, { id: garden.id, name: garden.name, palette: paletteIn(data, garden) })
 

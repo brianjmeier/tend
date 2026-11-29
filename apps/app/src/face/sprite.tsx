@@ -5,14 +5,17 @@ export type SpriteSize = "small" | "holder" | "mini" | "mark" | "asker" | "garde
 
 const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.375, holder: 0.46875, mini: 0.5, mark: 0.625, asker: 0.6875, garden: 0.875, seated: 1.03125, big: 1.5 }
 
-const SHEETS: Readonly<Record<Palette, string>> = {
-  "role-1": new URL("./assets/tendy-sage.png", import.meta.url).href,
-  "role-2": new URL("./assets/tendy-lavender.png", import.meta.url).href,
-  "role-3": new URL("./assets/tendy-ochre.png", import.meta.url).href,
-  "role-4": new URL("./assets/tendy-rose.png", import.meta.url).href,
-  "role-5": new URL("./assets/tendy-teal.png", import.meta.url).href,
-  "role-6": new URL("./assets/tendy-indigo.png", import.meta.url).href,
-  home: new URL("./assets/tendy-blue.png", import.meta.url).href,
+const WORN = "block bg-no-repeat"
+
+const SHEETS: Readonly<Record<Palette, { readonly sheet: string; readonly look: string }>> = {
+  "role-1": { sheet: new URL("./assets/tendy-sage.png", import.meta.url).href, look: WORN },
+  "role-2": { sheet: new URL("./assets/tendy-lavender.png", import.meta.url).href, look: WORN },
+  "role-3": { sheet: new URL("./assets/tendy-ochre.png", import.meta.url).href, look: WORN },
+  "role-4": { sheet: new URL("./assets/tendy-rose.png", import.meta.url).href, look: WORN },
+  "role-5": { sheet: new URL("./assets/tendy-teal.png", import.meta.url).href, look: WORN },
+  "role-6": { sheet: new URL("./assets/tendy-indigo.png", import.meta.url).href, look: WORN },
+  home: { sheet: new URL("./assets/tendy-blue.png", import.meta.url).href, look: WORN },
+  unlisted: { sheet: new URL("./assets/tendy-sage.png", import.meta.url).href, look: `${WORN} grayscale opacity-40` },
 }
 
 const placeOf = (cell: number): string => `${-(cell % SHEET.columns) * SHEET.cellWidth}px ${-Math.floor(cell / SHEET.columns) * SHEET.cellHeight}px`
@@ -61,13 +64,13 @@ export function Sprite({ palette, size, pose, ahead }: { readonly palette: Palet
     >
       <span
         data-plays={plays ? pose : undefined}
-        className="block bg-no-repeat"
+        className={SHEETS[palette].look}
         style={{
           width: SHEET.cellWidth,
           height: SHEET.cellHeight,
           transform: `scale(${scale})`,
           transformOrigin: "0 0",
-          backgroundImage: `url("${SHEETS[palette]}")`,
+          backgroundImage: `url("${SHEETS[palette].sheet}")`,
           backgroundSize: `${SHEET.columns * SHEET.cellWidth}px ${SHEET.rows * SHEET.cellHeight}px`,
           backgroundPosition: placeOf(POSES[pose].cells[POSES[pose].still]!),
           animationDelay: plays ? `${-ahead}ms` : undefined,
