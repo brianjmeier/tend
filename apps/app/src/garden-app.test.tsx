@@ -3753,6 +3753,27 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     ])
   })
 
+  test("a Fixer's garden is a canvas with its Tendy in the corner: with no pull-request list yet nothing names a region, and with one its list stands on the canvas as a card", async () => {
+    const LANDABLE = { id: "landable", title: "Pull requests", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pr.landable", params: {} } } as const
+    const fixerWith = (listed: boolean): Data => {
+      const base = fixture()
+      return { ...base, tendies: base.tendies.map((one) => (one.id === DUSK_OTTER && listed ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, LANDABLE] }), readings: [{ source: LANDABLE.source, read: { kind: "read" as const, value: { from: "Pull requests", items: [] } } }] } : one)) }
+    }
+    const seen: unknown[] = []
+    for (const listed of [false, true]) {
+      const { scroll } = mountedIn(DUSK_OTTER, { stream: [fixerWith(listed)], script: NO_TRANSCRIPT })
+      await wide(scroll)
+      await waitFor(() => expect(main().querySelector("[data-tendy-press]")).not.toBeNull())
+      const canvas = main().querySelector<HTMLElement>("[data-conversation]")
+      seen.push([listed, canvas?.querySelector("[data-tendy-press]") !== null, /no region by that name/.test(main().textContent ?? ""), /\blandable\b/.test(main().textContent ?? ""), canvas?.querySelector('[data-card="landable"]')?.textContent?.includes("Pull requests") ?? null])
+      cleanup()
+    }
+    expect(seen).toEqual([
+      [false, true, false, false, null],
+      [true, true, false, false, true],
+    ])
+  })
+
   test("a canvas that holds a card does not say nothing is drawn on it, an ask's card or another drawing's alike, wide and narrow", async () => {
     const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
     const unpaged = (data: Data, kept: (one: Data["drawn"][number]) => boolean): Data => ({ ...data, drawn: data.drawn.filter(kept) })

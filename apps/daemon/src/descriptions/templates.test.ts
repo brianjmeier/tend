@@ -25,15 +25,15 @@ const tendyOf = (tend: Tend): TendyId => {
 }
 
 describe("a garden whose Tendy has written no description is handed its role's template", () => {
-  test("Home shows Home's, a Gardener in it a lead's, each worker role the garden's and a Fixer the pull request's, each with no problems", async () => {
+  test("Home shows Home's, a Gardener in it a lead's, each worker role, a Fixer among them, the garden's, each with no problems", async () => {
     const b = await templatesDaemon(TOOLKITS, ROLES)
     const shown = async (role: string) => b.described(tendyOf(await b.wear(role)))
     const handed = [await shown("gardener"), await shown("builder"), await shown("reader"), await shown("reviewer"), await shown("safety-reviewer"), await shown("fixer")]
     const home = await b.described(b.home)
     const texts = [home, ...handed].map((one) => (one.kind === "described" ? one.text : null))
-    expect(texts).toEqual([board.templates.home!, board.templates.lead!, board.templates.garden!, board.templates.garden!, board.templates.garden!, board.templates.garden!, pr.templates["pull-request"]!])
+    expect(texts).toEqual([board.templates.home!, board.templates.lead!, board.templates.garden!, board.templates.garden!, board.templates.garden!, board.templates.garden!, board.templates.garden!])
     texts.forEach((text) => expect(problemsIn(text ?? "")).toEqual([]))
-    expect(new Set(texts).size).toBe(4)
+    expect(new Set(texts).size).toBe(3)
   })
   test("the board each role starts from, kept in a garden, chooses the template its Tendies there show", async () => {
     const b = await templatesDaemon(TOOLKITS, ROLES)
