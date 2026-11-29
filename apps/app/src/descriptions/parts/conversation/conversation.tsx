@@ -253,11 +253,11 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const outlinedKey = JSON.stringify([...new Set([...unseen, lit, focused])].filter((region) => region !== null).sort())
   const outlined = useMemo(() => new Set<string>(JSON.parse(outlinedKey)), [outlinedKey])
   const changed = measured.cards.filter((card) => unseen.has(card.region))
-  const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
+  const covering = covers(pane)
+  const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
   const open = clearOf(openPartOf(pane, measured.covered), measured.foot)
-  now.current = { camera, extent, pane, open, held: measured.cards.map((card) => card.box) }
-  const covering = covers(pane)
+  now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.cards.map((card) => card.box) }
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
     light: setLit,
