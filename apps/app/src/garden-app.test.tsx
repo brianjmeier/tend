@@ -3611,6 +3611,12 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect([within(laid).queryAllByRole("separator").length, within(boardColumn()!).getAllByText(BARE).length, within(opened).queryByText(BARE)]).toEqual([0, 1, null])
   })
 
+  test("an empty board and a Builder's empty canvas say the same words, once", async () => {
+    const builder = mountedIn(REED, { stream: [described(fixture(), [[REED, GARDEN_TEMPLATE]])].map((data) => ({ ...data, drawn: data.drawn.filter((one) => one.by !== REED) })), script: NO_TRANSCRIPT })
+    await wide(builder.scroll)
+    await waitFor(() => expect(within(boardColumn()!).getAllByText(BARE).length).toBe(1))
+  })
+
   test("a board with something on it does not say it is empty, and a Builder's garden says only that nothing is drawn on its canvas yet", async () => {
     const { scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
     await wide(scroll)
