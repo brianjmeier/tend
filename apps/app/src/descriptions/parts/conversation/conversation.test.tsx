@@ -80,6 +80,16 @@ test("the canvas takes all the room left under it, to the pane's foot, and follo
   expect([tall, canvasOf(view).style.height]).toEqual(["700px", "420px"])
 })
 
+test("the board column is 720 px wide whatever it holds, so an ask alone on the canvas is drawn at the width it has beside other cards", () => {
+  const widths = [TALK, 'root = Stack("stack", [Conversation("Talk", [Asks("inside")])])'].map((text) => {
+    const { view } = drawnOf(1000, fixture(), text)
+    const width = view.container.querySelector<HTMLElement>("[data-board-column]")!.style.width
+    cleanup()
+    return width
+  })
+  expect(widths).toEqual(["720px", "720px"])
+})
+
 test("a description with no Conversation, as Home's, draws no canvas", () => {
   const { view } = drawnOf(1000, fixture(), 'root = Stack("stack", [Title("The plan")])')
   expect([view.container.querySelector("[data-conversation]"), view.getByText("The plan") !== null]).toEqual([null, true])
