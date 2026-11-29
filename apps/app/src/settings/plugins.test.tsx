@@ -296,6 +296,32 @@ describe("updating and removing a plugin from this machine's settings", () => {
     expect(document.activeElement).toBe(within(rowOf(folder, "Reviewers")).getByRole("button", { name: "Remove" }))
   })
 
+  test("after a press is answered or refused, focus goes back to the press that opened the sheet, and to Look at it once a removed plugin's row is gone", async () => {
+    const refusal = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "The files are not the ones you were shown" } }
+    const focusAfter = async (sheet: PluginSheet, answer: unknown, opener: string): Promise<string | null> => {
+      const client = daemonWith({ look: () => ({ kind: "done", done: { sheet } }), press: () => answer, yours: WITH_REVIEWERS })
+      const folder = await opened(client)
+      await waitFor(() => rowOf(folder, "Reviewers"))
+      if (opener === "Look at it") await lookedAt(folder, SOURCE)
+      else await act(async () => void fireEvent.click(within(rowOf(folder, "Reviewers")).getByRole("button", { name: opener })))
+      const open = await waitFor(() => within(folder).getByRole("region"))
+      await act(async () => void fireEvent.click(within(open).getAllByRole("button")[0] as HTMLElement))
+      await waitFor(() => expect(within(folder).queryAllByRole("region").length).toBe(0))
+      const focused = document.activeElement
+      const where = focused === within(folder).getByRole("button", { name: "Look at it" }) ? "Look at it" : `${focused?.closest("[data-plugin]")?.getAttribute("data-plugin") ?? "the page"} ${focused?.tagName === "BUTTON" ? focused.textContent : ""}`
+      cleanup()
+      return where
+    }
+    expect([
+      await focusAfter(SHEET, { kind: "done", done: { installed: { name: "Lamps", version: "1.0.0", files: SHEET.files } } }, "Look at it"),
+      await focusAfter(SHEET, refusal, "Look at it"),
+      await focusAfter(UPDATE, { kind: "done", done: { updated: { name: "Reviewers", version: "0.2.0" } } }, "Update"),
+      await focusAfter(UPDATE, refusal, "Update"),
+      await focusAfter(REMOVE, { kind: "done", done: { removed: { name: "Reviewers", files: REMOVE.files } } }, "Remove"),
+      await focusAfter(REMOVE, refusal, "Remove"),
+    ]).toEqual(["Look at it", "Look at it", "Reviewers Update", "Reviewers Update", "Look at it", "Reviewers Remove"])
+  })
+
   test("a plugin whose name holds a quote and a bracket closes its sheet on Escape with focus back on its Update", async () => {
     const odd = 'Lamp "Pro" [two]'
     const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: { ...UPDATE, name: odd } } }), press: () => ({ kind: "done", done: {} }), yours: { ...LOADED, plugins: [{ ...PLACED, name: odd }] } })
