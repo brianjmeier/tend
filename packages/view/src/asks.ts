@@ -35,13 +35,13 @@ const sendsOnPick = (ask: Ask): boolean => {
 
 export const askerWords = (name: string): string => `${name} asks`
 
-const titleOf = (ask: Ask, tendy: Tendy): string => (ask.askedBy === "program" ? askerWords(tendy.name) : (ask.questions[0]?.question ?? ask.context))
+const titleOf = (ask: Ask): string => ask.questions[0]?.question ?? ask.context
 
 const toldOf = (ask: Ask): string => (ask.askedBy === "program" && ask.questions.length > 0 ? "" : ask.context)
 
-const whyOf = (ask: Ask, tendy: Tendy): string | null => {
+const whyOf = (ask: Ask): string | null => {
   const told = toldOf(ask)
-  return told === titleOf(ask, tendy) || told.trim() === "" ? null : told
+  return told === titleOf(ask) || told.trim() === "" ? null : told
 }
 
 const firstLine = (words: string): string => words.split("\n")[0] ?? ""
@@ -79,9 +79,9 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   holdsUp: ask.holdsUp,
   changed: changedOf(ask, now),
   overdue: ask.overdue ? `Past its time by ${ageOf(ask.answerBy, now)}, and still waiting` : null,
-  title: titleOf(ask, tendy),
+  title: titleOf(ask),
   line: askLineOf(ask),
-  why: whyOf(ask, tendy),
+  why: whyOf(ask),
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
   dismiss: ask.askedBy === "program" ? { kind: "dismiss", ask: ask.id } : null,

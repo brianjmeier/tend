@@ -76,7 +76,7 @@ test("a worker's template draws each of its own questions as a kit Decision, and
   expect(secret.getByText("https://keys.example.test/new")).toBeTruthy()
   fireEvent.change(secret.getByLabelText(/hidden as you type/), { target: { value: "sk-1" } })
   fireEvent.click(secret.getByRole("button", { name: "Answer" }))
-  fireEvent.click(opened("Linden asks").getByRole("button", { name: "Dismiss" }))
+  fireEvent.click(opened("Let the tool run?").getByRole("button", { name: "Dismiss" }))
   expect(seen.acts).toEqual([
     answering("ask-one", [{ kind: "picked", labels: ["Per plan"] }]),
     answering("ask-several", [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }]),
