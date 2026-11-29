@@ -452,7 +452,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const made = new Map<TendyId, readonly string[]>()
   const missed = new Map<TendyId, readonly Missed[]>()
   const ownAsks = new Set<AskId>()
-  const pageless = (tendy: TendyId, argument: Ask["argument"]): Answer | null => (argument.kind === "page" && !kept.pages.some((one) => one.by.kind === "tendy" && one.by.tendy === tendy && one.region === argument.region) ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region)) : null)
+  const pageless = (tendy: TendyId, argument: Ask["argument"]): Answer | null => (argument.kind === "page" && (pagesShown.get(`${tendy}\u0000${argument.region}`) ?? null) === null ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region)) : null)
   const openKeyed = (tendy: TendyId, key: string): Ask | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id) && ownAsks.has(one.id))
   const raiseAs = (tendy: TendyId, trouble: Trouble): Answer => {
     const id = `ask-${mint()}` as AskId

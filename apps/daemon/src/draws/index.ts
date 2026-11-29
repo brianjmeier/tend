@@ -32,6 +32,7 @@ export type Draws = {
   read(tendy: TendyId, page: PageId): PageHeld
   press(tendy: TendyId, sent: Sent, inputOf: InputOf): PressHeld
   told(tendy: TendyId, region: RegionId): PageTold
+  holdsPage(tendy: TendyId, region: RegionId): boolean
   regionName(tendy: TendyId, page: PageId): string
   regions(tendy: TendyId): readonly Titled[]
 }
@@ -244,6 +245,10 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       if (kept === undefined || kept.body.kind !== "scripted" || !kept.body.tells) return { kind: "refused", answer: refused("denied", `page ${shown} in ${region} was not drawn to send ${placed.name} words, so nothing was sent`) }
       return { kind: "page", page: shown }
     },
+    holdsPage: (tendy, region) =>
+      sent()
+        .filter((one) => one.tendy === tendy)
+        .some(({ part }) => part.draws.some((one) => one.region === region && part.pages.some((kept) => pointsAt(one.view, tendy, kept.page)))),
     regionName: (tendy, page) => {
       const doc = writer.doc()
       const shown = boardOf(doc, tendy)
