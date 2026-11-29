@@ -167,6 +167,50 @@ test("two pins that meet at 50 % step apart there, and come back to their spots 
   ])
 })
 
+const placeAt = (shown: Mounted, offsetX: number, offsetY: number, words: string) => {
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }), { detail: 1 })
+  pressAt(shown, offsetX, offsetY)
+  typed(boxOf(shown)!, words)
+}
+
+const numbered = (shown: Mounted) => [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")].map((pin) => [pin.textContent, pin.getAttribute("data-spot-pin")]).sort()
+
+test("a pin keeps the number of the order it was placed in: one sent before two more were placed leaves them 2 and 3, and comes back as 1", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  fireEvent.click(shown.card)
+  placeAt(shown, 150, 450, "First.")
+  fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(shown.view.container.querySelector("[data-draft]")).toBeNull())
+  placeAt(shown, 300, 90, "Second.")
+  placeAt(shown, 450, 720, "Third.")
+  const placed = numbered(shown)
+  shown.rerender(withThreads([{ ...threadAt("th-first", 25, 50, "2026-11-11T11:28:00.000Z"), body: "First." }]))
+  expect([placed, numbered(shown)]).toEqual([
+    [["2", "50% 10%"], ["3", "75% 80%"]],
+    [["1", "25% 50%"], ["2", "50% 10%"], ["3", "75% 80%"]],
+  ])
+})
+
+test("a dropped pin's number is not given again, and the box, its draft and the pin's tooltip name the pin", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  fireEvent.click(shown.card)
+  placeAt(shown, 150, 450, "First.")
+  placeAt(shown, 300, 90, "Second.")
+  placeAt(shown, 450, 720, "Third.")
+  const second = shown.view.container.querySelector<HTMLElement>('[data-spot-pin="50% 10%"]')!
+  const said = [second.getAttribute("aria-label"), within(boxOf(shown)!).queryByText("Comment 3") !== null]
+  fireEvent.click(second)
+  const named = within(boxOf(shown)!).queryAllByText("Comment 2").length
+  fireEvent.click(within(boxOf(shown)!).getByRole("button", { name: "Delete" }))
+  placeAt(shown, 540, 360, "Fourth.")
+  expect([said, named, numbered(shown), within(boxOf(shown)!).queryByText("Comment 4") !== null]).toEqual([
+    ["Comment 2, at the spot 50% across and 10% down", true],
+    1,
+    [["1", "25% 50%"], ["3", "75% 80%"], ["4", "90% 40%"]],
+    true,
+  ])
+})
+
 test("a thread made before the drawing it is on was drawn again says so, and stays where it is", async () => {
   const shown = await mounted(withThreads([threadAt("th-old", 25, 50, "2026-11-11T11:20:00.000Z"), threadAt("th-new", 75, 10, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
   const pins = pinsOf(shown)
