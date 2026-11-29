@@ -273,17 +273,18 @@ function RoutePress({ route, open, onPress, fits, said }: { readonly route: Rout
 function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
   const going = carryOn.kind !== "offered"
   return (
-    <button
-      type="button"
-      aria-label="Continue"
-      title={CONTINUE_TITLE}
-      disabled={going}
-      data-continue-press=""
-      className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 bg-ink text-paper disabled:cursor-default disabled:opacity-40", FOCUS_RING)}
-      onClick={carryOn.kind === "offered" ? carryOn.onContinue : undefined}
-    >
-      <Icon name="play" size={13} />
-    </button>
+    <Tip text={CONTINUE_TITLE}>
+      <button
+        type="button"
+        aria-label={CONTINUE_TITLE}
+        disabled={going}
+        data-continue-press=""
+        className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 bg-ink text-paper disabled:cursor-default disabled:opacity-40", FOCUS_RING)}
+        onClick={carryOn.kind === "offered" ? carryOn.onContinue : undefined}
+      >
+        <Icon name="play" size={13} />
+      </button>
+    </Tip>
   )
 }
 

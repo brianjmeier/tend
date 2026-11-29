@@ -1429,11 +1429,11 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
   const STOPPED: TendyHosting = { ...HOSTING, interrupted: true }
   const CONTINUED = { kind: "done", done: { continued: REED } } as const
   const quiet = (): Data => ({ ...fixture(), waiting: [] })
-  const press = (): HTMLButtonElement => body().getByRole("button", { name: "Continue" }) as HTMLButtonElement
+  const press = (): HTMLButtonElement => body().getByRole("button", { name: "Continue interrupted turn" }) as HTMLButtonElement
 
   test("the send press reads Continue with its title while the box is empty, and pressing it calls tendies.continue once even when pressed again while it goes", async () => {
     const { client } = talking({ ...hostingScript(STOPPED), "tendies.continue": () => answered(CONTINUED) }, REED, quiet(), [])
-    await waitFor(() => expect(press().getAttribute("title")).toBe("Continue interrupted turn"))
+    await waitFor(() => expect(press().getAttribute("aria-label")).toBe("Continue interrupted turn"))
     const release = client.holds()
     fireEvent.click(press())
     await waitFor(() => expect(press().disabled).toBe(true))
@@ -1454,25 +1454,25 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
     talking(hostingScript(STOPPED), REED, quiet(), [])
     await waitFor(() => press())
     await typed("the honey first")
-    expect([body().queryByRole("button", { name: "Continue" }), body().getByRole("button", { name: "Send (↵)" }) !== null]).toEqual([null, true])
+    expect([body().queryByRole("button", { name: "Continue interrupted turn" }), body().getByRole("button", { name: "Send (↵)" }) !== null]).toEqual([null, true])
   })
 
   test("is not offered when nothing was interrupted, while the Tendy works, while an ask of it is open, or while a message to it waits", async () => {
     talking(hostingScript(HOSTING), REED, quiet(), [])
     await box()
-    const nothing = body().queryByRole("button", { name: "Continue" })
+    const nothing = body().queryByRole("button", { name: "Continue interrupted turn" })
     cleanup()
     talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "working", verb: "working" }), [])
     await box()
-    const working = body().queryByRole("button", { name: "Continue" })
+    const working = body().queryByRole("button", { name: "Continue interrupted turn" })
     cleanup()
     talking(hostingScript(STOPPED), REED, { ...asking([GO_ON]), waiting: [] }, [])
     await box()
-    const asked = body().queryByRole("button", { name: "Continue" })
+    const asked = body().queryByRole("button", { name: "Continue interrupted turn" })
     cleanup()
     talking(hostingScript(STOPPED), REED, fixture(), [])
     await box()
-    expect([nothing, working, asked, body().queryByRole("button", { name: "Continue" })]).toEqual([null, null, null, null])
+    expect([nothing, working, asked, body().queryByRole("button", { name: "Continue interrupted turn" })]).toEqual([null, null, null, null])
   })
 
   test("a refusal is told as a notice", async () => {
