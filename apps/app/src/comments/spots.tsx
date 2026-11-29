@@ -10,7 +10,7 @@ import { Tip } from "../kit/tip"
 import { useCardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
-import { focusKept } from "./context"
+import { BoxedContext, focusKept } from "./context"
 import { nearestPin, placeBeside, spreadPins } from "./pins"
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>
@@ -73,7 +73,7 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   }, [own, drawing, opener])
   const drawn = (
     <div ref={setOwn} data-spot-box="" className="flex max-h-full min-h-0 w-80 max-w-[min(100%,calc(100vw-32px))] flex-col overflow-y-auto rounded-card border border-line bg-paper px-2 shadow-card">
-      {children}
+      <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
     </div>
   )
   if (seat === null) {

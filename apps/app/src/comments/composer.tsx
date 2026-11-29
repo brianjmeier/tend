@@ -5,7 +5,7 @@ import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { sendsAbout, type Draft } from "./book"
-import { focusKept, useCommenting } from "./context"
+import { focusKept, useCommenting, useFramed } from "./context"
 import { useNamedCard } from "./naming"
 
 const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
@@ -23,6 +23,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
   readonly onClose: () => void
 }) {
   const { drafting } = useCommenting()
+  const frame = useFramed("rounded-card border border-line-strong bg-card px-3 py-2")
   const [words, setWords] = useState(editing === null ? (drafting.book.unsent.get(unsent.key)?.words ?? "") : editing.body)
   const keep = (typed: string): void => {
     if (editing === null) drafting.keepUnsent(unsent.key, { tendy: unsent.tendy, about: unsent.about, words: typed })
@@ -37,7 +38,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
     onClose()
   }
   return (
-    <div data-composer={spot} className="flex flex-col gap-2 rounded-card border border-line-strong bg-card px-3 py-2">
+    <div data-composer={spot} className={`flex flex-col gap-2 ${frame}`}>
       <p className="m-0 text-meta text-muted">{heading}</p>
       <textarea
         ref={focusKept}
@@ -74,8 +75,9 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
 export function DraftShown({ draft, named, onEdit }: { readonly draft: Draft; readonly named: string | null; readonly onEdit: () => void }) {
   const { drafting, whoOf, naming } = useCommenting()
   const namedCard = useNamedCard()
+  const frame = useFramed("rounded-card border border-line bg-paper px-3 py-2")
   return (
-    <div data-draft={draft.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper px-3 py-2">
+    <div data-draft={draft.id} className={`flex flex-col gap-1 ${frame}`}>
       <div className="flex flex-wrap items-center gap-2 text-meta">
         {named === null ? null : <span className="font-medium text-ink">{named}</span>}
         <span className="font-medium text-amber">Not sent</span>

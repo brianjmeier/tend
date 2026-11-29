@@ -7,7 +7,7 @@ import { Loader } from "../kit/loader"
 import { pressClass, Press } from "../kit/primitives"
 import { usePresses } from "../descriptions/presses"
 import { instantWords } from "../transcript/turn-time"
-import { useCommenting, type Commenting } from "./context"
+import { useCommenting, useFramed, type Commenting } from "./context"
 
 type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean }
 
@@ -100,12 +100,13 @@ export function ThreadShown({ thread, named, changed }: { readonly thread: Threa
   const [reply, setReply] = useState("")
   const replying = useAttempt(thread.id, () => setReply(""))
   const resolving = useAttempt(thread.id, () => {})
+  const frame = useFramed("rounded-card border border-line bg-card px-3 py-2")
   const sendReply = (): void => {
     if (reply.trim() === "") return
     replying.run({ kind: "reply", body: reply })
   }
   return (
-    <article data-thread={thread.id} aria-label={named ?? onLine(thread)} className="flex flex-col gap-2 rounded-card border border-line bg-card px-3 py-2">
+    <article data-thread={thread.id} aria-label={named ?? onLine(thread)} className={`flex flex-col gap-2 ${frame}`}>
       <p className="m-0 text-meta text-muted">{named ?? onLine(thread)}</p>
       {changed === null ? null : <p className="m-0 text-meta text-amber">{changed}</p>}
       <Said who="you" at={thread.at} body={thread.body} />

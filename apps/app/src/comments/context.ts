@@ -28,4 +28,8 @@ export const useCommenting = (): Commenting => {
   return commenting
 }
 
+export const BoxedContext = createContext(false)
+
+export const useFramed = (frame: string): string => (useContext(BoxedContext) ? "py-1" : frame)
+
 export const focusKept = (element: HTMLElement | null | undefined): void => element?.focus({ preventScroll: true })
