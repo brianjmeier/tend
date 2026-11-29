@@ -1,5 +1,5 @@
 ID: AFTER-21
-Status: todo
+Status: in-review
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/eye3-REPORT.md`, "Other things that looked wrong"; `apps/app/src/settings/accounts.tsx`.
 
 ## Comments
+2026-11-28: allowed spaces between words in `LadderName` (`packages/protocol/src/ids.ts`), added `mapNameKey`/`duplicateMap` in `packages/protocol/src/fallback-maps.ts`, and enforced spacing-clash refusals in `apps/daemon/src/models/ladders.ts` and `apps/app/src/settings/fallbacks.tsx`. Updated the `"work map"` invalid-name expectation in `apps/app/src/settings/fallbacks.test.tsx` to `"work/map"`.
