@@ -23,14 +23,16 @@ export const spreadPins = <Pin extends Place>(pins: readonly Pin[], step: number
 
 const within = (start: number, length: number, room: number): number => clamp(start, MARGIN_PX, Math.max(MARGIN_PX, room - length - MARGIN_PX))
 
+const fits = (start: number, length: number, room: number): boolean => start >= MARGIN_PX && start + length <= room - MARGIN_PX
+
 export const placeBeside = (anchor: Place, pin: number, size: Room, room: Room): Place => {
   const top = within(anchor.top - pin, size.height, room.height)
-  const right = anchor.left + pin + GAP_PX
-  if (right + size.width <= room.width - MARGIN_PX) return { left: right, top }
-  const left = anchor.left - GAP_PX - size.width
-  if (left >= MARGIN_PX) return { left, top }
   const across = within(anchor.left, size.width, room.width)
-  const below = anchor.top + GAP_PX
-  if (below + size.height <= room.height - MARGIN_PX) return { left: across, top: below }
-  return { left: across, top: anchor.top - pin - GAP_PX - size.height }
+  const sides: readonly Place[] = [
+    { left: anchor.left + pin + GAP_PX, top },
+    { left: anchor.left - GAP_PX - size.width, top },
+    { left: across, top: anchor.top + GAP_PX },
+    { left: across, top: anchor.top - pin - GAP_PX - size.height },
+  ]
+  return sides.find((side) => fits(side.left, size.width, room.width) && fits(side.top, size.height, room.height)) ?? { left: across, top }
 }

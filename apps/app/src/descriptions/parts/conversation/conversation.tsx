@@ -327,6 +327,8 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     },
     besideOf: (drawing, at, pin, box) => {
       if (covering || world.current === null) return null
+      const card = drawing.closest<HTMLElement>("[data-card]") ?? drawing
+      if (whollyOut(onScreen(scroll.box(card, world.current), camera), open)) return null
       const shown = onScreen(scroll.box(drawing, world.current), camera)
       const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, pin * camera.scale, box, open)
       return { left: open.x + placed.left, top: open.y + placed.top }

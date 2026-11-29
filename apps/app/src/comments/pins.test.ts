@@ -47,6 +47,6 @@ describe("the comment's box beside its pin", () => {
     const size = { width: 304, height: 200 }
     const room = { width: 1000, height: 600 }
     expect(placeBeside({ left: 1030, top: 300 }, 24, size, room)).toEqual({ left: 1000 - 304 - 8, top: 312 })
-    expect(placeBeside({ left: -40, top: 300 }, 24, size, room)).toEqual({ left: 8, top: 300 - 24 })
+    expect(placeBeside({ left: -40, top: 300 }, 24, size, room)).toEqual({ left: 8, top: 312 })
   })
 })

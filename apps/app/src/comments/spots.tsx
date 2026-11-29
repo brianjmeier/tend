@@ -125,7 +125,11 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
               aria-expanded={marks.open === key}
               className={cx(PIN, FOCUS_RING)}
               style={{ ...grow, left: `${pin.left}px`, top: `${pin.top}px` }}
-              onClick={() => marks.onPin(key)}
+              onClick={() => {
+                const card = drawing.closest<HTMLElement>("[data-card]")
+                if (card !== null) seat?.bring(card)
+                marks.onPin(key)
+              }}
             >
               {index + 1}
             </button>

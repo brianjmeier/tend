@@ -82,7 +82,6 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx:
   const card = view.container.querySelector<HTMLElement>('[data-card="canvas"]')!
   return {
     view,
-    scroll,
     card,
     rerender: (data: Data) => act(() => given.set(data)),
     sent: () => client.calls.filter((call) => call.name === "comments.send").map((call) => call.input),
@@ -228,15 +227,16 @@ test("the comment's box stands beside its pin inside the open part, and with the
 
 test("pressing a pin brings its card into the open part, and its box goes while its card is wholly out of the open part and comes back with it", async () => {
   const boxes: Record<string, Box> = { drawing: { x: 0, y: 0, width: 600, height: 400 }, card: { x: 1200, y: 0, width: 600, height: 400 } }
-  const shown = await mounted(withThreads([threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]), boxes, MOUSE_PIN)
+  const threads = [threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]
+  const shown = await mounted(withThreads(threads), boxes, MOUSE_PIN)
   const before = cameraOn(shown).x
   fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!)
   const brought = [cameraOn(shown).x < before, boxOf(shown) !== null]
   boxes.card = { x: 9000, y: 0, width: 600, height: 400 }
-  act(() => shown.scroll.resize())
+  shown.rerender(withThreads(threads))
   const out = boxOf(shown) !== null
   boxes.card = { x: 1200, y: 0, width: 600, height: 400 }
-  act(() => shown.scroll.resize())
+  shown.rerender(withThreads(threads))
   expect([brought, out, boxOf(shown) !== null]).toEqual([[true, true], false, true])
 })
 
