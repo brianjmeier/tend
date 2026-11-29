@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { useState } from "react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { PageId, TendyId, ThreadId, type Thread } from "../../../../packages/protocol/src/index"
-import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { PageId, TendyId, ThreadId, withProposal, type Thread } from "../../../../packages/protocol/src/index"
+import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { useDrafting } from "./book"
@@ -99,6 +99,7 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx:
     card,
     rerender: (data: Data) => act(() => given.set(data)),
     sent: () => client.calls.filter((call) => call.name === "comments.send").map((call) => call.input),
+    acts: recorded.seen,
   }
 }
 
@@ -531,3 +532,30 @@ for (const [corner, screen] of [["top-left", { x: 20, y: 70 }], ["top-right", { 
     expect([Math.round(cameraOn(shown).scale * 100), overlapArea(placed, pin) < pin.width * pin.height, insideOf(placed, pane), maxHeight]).toEqual([207, true, true, "244px"])
   })
 }
+
+const proposedOn = (data: Data): Data => ({
+  ...data,
+  tendies: data.tendies.map((one) => {
+    if (one.id !== REED) return one
+    const changed = withProposal(one.board, { kind: "remove", region: "canvas" }, { id: "p-reed-1", by: { kind: "tendy", tendy: REED }, at: "2026-11-11T11:10:00Z" }, CATALOGUE)
+    if (changed.kind === "refused") throw new Error(changed.reasons.join("\n"))
+    return { ...one, board: changed.board }
+  }),
+})
+
+test("with the comment on a proposed drawing as a whole open after Esc, its bar still holds Comment, Copy, Keep and Drop, and Keep and Drop still send keep and drop", async () => {
+  const shown = await mounted(proposedOn(withThreads([])), {}, MOUSE_PIN)
+  commentOn(shown)
+  fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
+  const bar = within(barOf(shown))
+  const open = [bar.queryByRole("textbox", { name: "Comment" }) !== null, bar.queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy|Keep|Drop)/.test(name))]
+  await act(async () => void fireEvent.click(bar.getByRole("button", { name: 'Keep what Thistle proposed: removes "Invoice preview"' })))
+  fireEvent.click(bar.getByRole("button", { name: 'Drop what Thistle proposed: removes "Invoice preview"' }))
+  expect([open, shown.acts]).toEqual([
+    [true, ["Comment on Invoice preview (M)", "Copy the words of Invoice preview", 'Keep what Thistle proposed: removes "Invoice preview"', 'Drop what Thistle proposed: removes "Invoice preview"']],
+    [
+      { kind: "keep", tendy: REED, proposal: "p-reed-1" },
+      { kind: "drop", tendy: REED, proposal: "p-reed-1" },
+    ],
+  ])
+})
