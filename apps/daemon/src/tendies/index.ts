@@ -72,7 +72,7 @@ import {
   type LimitShown,
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
-import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
+import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
@@ -1352,7 +1352,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (entry.conversation === null && setAside.get(entry.id)?.kind === "said") setAside.delete(entry.id)
     await conversations.startedOver(entry.id)
     await models.startedAnew(entry.id)
-    return done("startedOver", entry.id)
+    return doneAll({ startedOver: entry.id, setAside: setAside.get(entry.id)?.kind === "kept" })
   }
 
   const startOver = async (tendy: TendyId, by: Hand): Promise<Answer> => {

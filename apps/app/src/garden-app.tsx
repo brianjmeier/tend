@@ -217,6 +217,11 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
+const setAsideBy = (called: Answer | Refused | Waits): boolean => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" && outcome.answer.kind === "done" && outcome.answer.done["setAside"] === true
+}
+
 function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
@@ -450,7 +455,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return client.call("tendies.startOver", { tendy }).then((called) => {
       const why = noticeOf(called)
       if (why !== null) return setRefusal(why)
-      offer({ words: `${name} started over in a new conversation.`, tone: "info" }, { kind: "bringBack", tendy })
+      const notice: Notice = { words: `${name} started over in a new conversation.`, tone: "info" }
+      if (!setAsideBy(called)) return setNotice(notice)
+      offer(notice, { kind: "bringBack", tendy })
     })
   }
 
