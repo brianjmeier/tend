@@ -43,7 +43,7 @@ function Said({ words, tone }: { readonly words: string; readonly tone: "said" |
   )
 }
 
-export function SayTo({ tendy, name, waitsSaid }: { readonly tendy: TendyId; readonly name: string; readonly waitsSaid: "here" | "by the needs" }) {
+export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name: string }) {
   const presses = usePresses()
   const [saying, setSaying] = useSaying(tendy)
   const minted = (): SayId => SayId.spelled(presses.ids.mint())
@@ -54,7 +54,7 @@ export function SayTo({ tendy, name, waitsSaid }: { readonly tendy: TendyId; rea
     const answer = await presses.ask({ kind: "sayTo", tendy, words: line, id })
     if (answer.kind === "refused") return setSaying({ kind: "open", words, id, refused: answer.why, sending: false })
     if (answer.kind === "sent") return setSaying({ kind: "shut", said: `Sent to ${name}.` })
-    setSaying({ kind: "shut", said: waitsSaid === "here" ? `Your line to ${name} waits for ${answer.waitsFor}.` : null })
+    setSaying({ kind: "shut", said: null })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (saying.kind !== "open" || saying.sending) return

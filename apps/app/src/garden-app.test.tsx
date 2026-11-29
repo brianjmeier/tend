@@ -2702,6 +2702,23 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     })
   }
 
+  test("after a refused rename by key, leaving the field for another press keeps focus there once the new name is kept, never back on the name", async () => {
+    mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    const name = await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
+    await act(async () => void fireEvent.click(name, { detail: 0 }))
+    typed(head(), "Thistle")
+    await keyed(head(), "Enter")
+    await waitFor(() => expect(within(head()).getByRole("alert").textContent).toBe(TAKEN))
+    typed(head(), "Rowan")
+    const elsewhere = sideLine(FERN_GARDEN)
+    await act(async () => {
+      elsewhere.focus()
+      fireEvent.blur(field(head())!)
+    })
+    await waitFor(() => expect(field(head())).toBeNull())
+    expect(document.activeElement).toBe(elsewhere)
+  })
+
   test("a single click on a sidebar row still steps into its garden at once, and Home's place name opens no field", async () => {
     mounted({ script: RENAMES })
     await waitFor(() => sideLine(MOSS))
@@ -2809,15 +2826,16 @@ describe("a press on a garden's board reaches the daemon through the page", () =
     const own = { ...data, repositories: data.repositories.map((one) => (one.garden === MOSS ? { ...one, from: { kind: "chosen", at: MOSS } as const } : one)) }
     const { client } = mountedIn(MOSS, { stream: [own], script: { ...NO_TRANSCRIPT, "settings.write": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "the shelf is gone" } }) } })
     const line = await waitFor(() => document.querySelector("[data-repository-line]") as HTMLElement)
-    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Use what is above" })))
+    fireEvent.click(within(line).getByRole("button", { name: /^Repository: shelf/ }))
+    await act(async () => fireEvent.click(within(body().getByRole("dialog")).getByRole("button", { name: "Use Home's repository: shelf" })))
     await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: MOSS, id: "repository", path: [], value: null }]))
     await waitFor(() => expect(within(document.querySelector("[data-repository-line]") as HTMLElement).getByRole("alert").textContent).toBe("the shelf is gone"))
   })
 
-  test("the repository line's Change browses the garden's own machine as folders.list", async () => {
+  test("the repository chip at the head's end browses the garden's own machine as folders.list", async () => {
     const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "folders.list": () => answered({ at: "/Users/you", folders: ["code"], known: [] }) } })
-    const line = await waitFor(() => document.querySelector("[data-repository-line]") as HTMLElement)
-    fireEvent.click(within(line).getByRole("button", { name: /^Change/ }))
+    const line = await waitFor(() => document.querySelector("[data-head-cluster] [data-repository-line]") as HTMLElement)
+    fireEvent.click(within(line).getByRole("button", { name: /^Repository: shelf/ }))
     await waitFor(() => body().getByRole("option", { name: "code" }))
     expect(callsTo(client, "folders.list")[0]).toEqual({ on: { kind: "garden", garden: MOSS }, at: "/Users/you/code/shelf" })
   })
@@ -3106,7 +3124,10 @@ describe("the Databases region", () => {
     return { ...base, tendies: base.tendies.map(holding(MOSS, { from: "Databases", items: [wrenRow] })).map(holding(FERN, { from: "Databases", kind: "not here" })), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
   }
   const databases = () => {
-    if (document.querySelector('[role="dialog"][aria-label="Details"]') === null) fireEvent.click(within(main()).getByRole("button", { name: /^Details/ }))
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Details"]')
+    const item = body().queryByRole("menuitem", { name: /^Details/ })
+    if (sheet === null && item === null) openMenu(within(main()).getByRole("button", { name: /^More for / }))
+    if (sheet === null && item !== null) fireEvent.click(item)
     return within(body().getByRole("dialog", { name: "Details" })).getByRole("region", { name: "Databases" })
   }
 
@@ -3291,13 +3312,33 @@ describe("a garden opens on its board with the talk beside it", () => {
     await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
   })
 
-  test("with the conversation beside the board, the line the Tendy last said is not repeated under the head", async () => {
-    const { scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: NO_TRANSCRIPT })
-    await waitFor(() => expect(within(main()).getByRole("heading", { level: 1, name: "Moss" })).toBeDefined())
+  test("a Gardener's garden shows no Say… press of its own (its Tendies' cards keep theirs), and Choose a repository, Open terminal and Details sit in one cluster at the end of its strip", async () => {
+    const { scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
     await wide(scroll)
     await waitFor(() => expect(talkColumn()).not.toBeNull())
-    const outside = [...main().querySelectorAll("p")].filter((line) => !talkColumn()!.contains(line))
-    expect(outside.some((line) => line.textContent === "Slice 3 is up; the rounding cap waits on you.")).toBe(false)
+    const cluster = main().querySelector<HTMLElement>("[data-garden-strip] [data-head-cluster]")!
+    const more = within(cluster).getByRole("button", { name: /^More for Moss/ })
+    await act(async () => {
+      openMenu(more)
+      await frame()
+    })
+    expect({
+      say: [main().querySelector(`[data-say="${MOSS}"]`), within(main().querySelector<HTMLElement>("[data-garden-strip]")!).queryByRole("button", { name: /^Say…/ })],
+      chip: cluster.querySelector("[data-repository-line]") !== null,
+      terminal: within(cluster).queryByRole("button", { name: "Open terminal" }) !== null,
+      outside: [...main().querySelectorAll("button")].filter((press) => !cluster.contains(press) && /^(Open terminal|Details|Change the repository|Choose a repository)/.test(press.textContent!.trim())).length,
+      details: body().queryByRole("menuitem", { name: /^Details/ }) !== null,
+    }).toEqual({ say: [null, null], chip: true, terminal: true, outside: 0, details: true })
+  })
+
+  test("the line the Tendy last said shows nowhere in its garden outside its transcript, with the conversation behind the foot or beside the board", async () => {
+    const said = "Slice 3 is up; the rounding cap waits on you."
+    const { scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: NO_TRANSCRIPT })
+    await waitFor(() => expect(document.querySelector("[data-shell-foot] [data-standing]")).not.toBeNull())
+    const behind = document.body.textContent!.includes(said)
+    await wide(scroll)
+    await waitFor(() => expect(talkColumn()?.querySelector("[data-standing]")).not.toBeNull())
+    expect([fixture().tendies.find((one) => one.id === MOSS)!.line, behind, document.body.textContent!.includes(said)]).toEqual([said, false, false])
   })
 
   test("with the conversation beside the board, a question its Tendy asks is drawn once, where the garden's asks are, and not again in the column", async () => {
@@ -3442,13 +3483,20 @@ describe("a garden opens on its board with the talk beside it", () => {
     }
   }
 
-  test("Held here, the calls Safety refused and Databases are not in a garden's body, and the Details press at the head opens them", async () => {
+  test("Held here, the calls Safety refused and Databases are not in a garden's body, and Details in More at the head's end opens them", async () => {
     mountedIn(MOSS, { stream: [detailed()], script: NO_TRANSCRIPT })
-    const details = await waitFor(() => within(main()).getByRole("button", { name: /^Details/ }))
+    const more = await waitFor(() => within(main()).getByRole("button", { name: /^More for Moss/ }))
     const named = (name: string) => within(main()).queryByRole("region", { name })
-    expect([named("Held here"), named("Databases"), named("Safety"), main().querySelector("header")!.contains(details)]).toEqual([null, null, null, true])
+    expect([named("Held here"), named("Databases"), named("Safety"), main().querySelector("header")!.contains(more)]).toEqual([null, null, null, true])
     expect(within(main()).getByRole("button", { name: /^Open terminal/ })).toBeDefined()
-    fireEvent.click(details)
+    await act(async () => {
+      openMenu(more)
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(body().getByRole("menuitem", { name: /^Details/ }))
+      await frame()
+    })
     const opened = body().getByRole("dialog", { name: "Details" })
     expect([within(opened).queryByRole("region", { name: "Held here" }) !== null, within(opened).getByRole("region", { name: "Databases" }).textContent?.includes("Linden"), within(opened).getByRole("region", { name: "Safety" }).textContent?.includes("make deploy-docs")]).toEqual([true, true, true])
     fireEvent.click(within(opened).getByRole("button", { name: /^Close/ }))

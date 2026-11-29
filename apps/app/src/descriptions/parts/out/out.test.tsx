@@ -9,6 +9,7 @@ import { PHONE_CALLS } from "../../../../../../packages/protocol/src/phone"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
 import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 import { frameFor } from "../../../shipped/frame"
+import { printedFor } from "../../../shell/keys"
 
 const GARDEN_STRIP = 'root = Stack("stack", [Head([])])'
 
@@ -18,6 +19,12 @@ test("Out steps from the garden in view to the garden around it", () => {
   const { view, seen } = drawnLiveAt('root = Stack("row", [Out("Out")])', fixture(), TendyId.spelled("t-quiet-heron"))
   fireEvent.click(view.getByRole("button", { name: "Out" }))
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") } }])
+})
+
+test("Out drawn alone looks as the strip at a garden's head draws it: the ‹ glyph alone, named Out, with its key in its hover title", () => {
+  const { view } = drawnLiveAt('root = Stack("row", [Out("Out")])', fixture(), TendyId.spelled("t-quiet-heron"))
+  const out = view.getByRole("button", { name: "Out" })
+  expect([out.textContent, [...out.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), out.getAttribute("title")]).toEqual(["", ["chevron_l"], `Out (${printedFor("out")})`])
 })
 
 test("at Home there is nowhere out to go, so Out is not drawn at all, for the eye or a screen reader", () => {
@@ -35,5 +42,5 @@ test("the strip at a garden's head holds Out inside a garden and not at Home, an
   const moss = TendyId.spelled("t-moss")
   const phone = offeredBy((name) => PHONE_CALLS.has(name))
   const mac = offeredBy(EVERY_CALL)
-  expect([outsIn(GARDEN_STRIP, null, "div"), outsIn(GARDEN_STRIP, moss, "div"), outsIn(frameFor(mac, true), moss, "[data-shell-top]"), outsIn(frameFor(phone, true), moss, "[data-shell-top]")]).toEqual([[], ["OutEsc"], [], []])
+  expect([outsIn(GARDEN_STRIP, null, "div"), outsIn(GARDEN_STRIP, moss, "div"), outsIn(frameFor(mac, true), moss, "[data-shell-top]"), outsIn(frameFor(phone, true), moss, "[data-shell-top]")]).toEqual([[], ["Out"], [], []])
 })

@@ -1,10 +1,10 @@
 import { useState } from "react"
 
-import type { RepositoryLine as Line } from "../../../../../packages/view/src/repository"
+import { repositoryName, type RepositoryLine as Line } from "../../../../../packages/view/src/repository"
 import { waitsWords } from "../../../../../packages/view/src/waiting"
 import type { Presses, RepositoryAnswer } from "../acts"
-import { cx } from "../../kit/icons"
-import { Press } from "../../kit/primitives"
+import { cx, Icon } from "../../kit/icons"
+import { pressClass } from "../../kit/primitives"
 import { NOTICE_LOOK, noticeRole, type Notice } from "../../kit/refusal"
 import { FolderPicker } from "../../kit/folder-picker"
 
@@ -15,23 +15,33 @@ const noticeOf = (answer: RepositoryAnswer): Notice | null => {
   return { words: answer.why, tone: "error" }
 }
 
-export function RepositoryPresses({ line, words, presses }: { readonly line: Line; readonly words: string; readonly presses: Presses }) {
+const NONE = "No repository"
+
+const saidOf = (line: Line, name: string): string => {
+  if (line.value === "") return `${NONE}. Choose one.`
+  const at = name === line.value ? "" : ` at ${line.value}`
+  const from = line.from === null ? "" : `, ${line.from}`
+  return `Repository: ${name}${at}${from}. Choose another.`
+}
+
+export function RepositoryPresses({ line, presses }: { readonly line: Line; readonly presses: Presses }) {
   const [picking, setPicking] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const write = async (value: string | null): Promise<void> => {
     setNotice(null)
     setNotice(noticeOf(await presses.ask({ kind: "setRepository", garden: line.garden, value })))
   }
+  const name = line.value === "" ? NONE : repositoryName(line.value)
+  const said = saidOf(line, name)
+  const back = line.back
   return (
     <>
-      {line.back === null ? null : (
-        <Press kind="ghost" icon="undo" onClick={() => void write(null)}>
-          {line.back}
-        </Press>
-      )}
-      <Press kind="quiet" icon="folder" onClick={() => setPicking(true)}>
-        {words}
-      </Press>
+      <button type="button" aria-label={said} title={said} className={cx(pressClass("quiet"), "min-w-0 max-w-full")} onClick={() => setPicking(true)}>
+        <Icon name="folder" size={14} />
+        <span data-repository-name="" className="min-w-[6ch] max-w-[24ch] truncate">
+          {name}
+        </span>
+      </button>
       {notice === null ? null : (
         <p role={noticeRole(notice.tone)} data-tone={notice.tone} className={cx("m-0 basis-full break-words text-meta", NOTICE_LOOK[notice.tone])}>
           {notice.words}
@@ -43,6 +53,17 @@ export function RepositoryPresses({ line, words, presses }: { readonly line: Lin
           value={line.value}
           takes="repository"
           place={{ kind: "on", where: line.where, browse: (at) => presses.ask({ kind: "browseFolders", garden: line.garden, at }) }}
+          back={
+            back === null
+              ? null
+              : {
+                  words: back,
+                  onPress: () => {
+                    setPicking(false)
+                    void write(null)
+                  },
+                }
+          }
           onTake={(path) => {
             setPicking(false)
             if (path !== line.value || line.back === null) void write(path)

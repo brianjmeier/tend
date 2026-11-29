@@ -17,7 +17,7 @@ const JUNIPER = TendyId.spelled("t-juniper")
 const ME = "/Users/you"
 const TREE: { readonly [at: string]: readonly string[] } = { [ME]: ["code"], [`${ME}/code`]: ["shelf", "tend"], [`${ME}/code/shelf`]: [], [`${ME}/code/tend`]: [] }
 
-const STRIPS = 'root = Stack("stack", [Strips()])'
+const HEAD = 'root = Stack("stack", [Head([])])'
 
 type Writes = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "waits"; readonly machine: string } | { readonly kind: "fails" }
 
@@ -47,7 +47,7 @@ const drawn = (here: TendyId, writes: readonly Writes[], lists: readonly (() => 
     return writeFrame(answers.shift() ?? DONE, choice)
   }
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "folders.list": folders, "settings.write": write } })
-  const view = drawnWith(STRIPS, portsFor({ data: fixture(), now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(client.call).presses, () => {}))
+  const view = drawnWith(HEAD, portsFor({ data: fixture(), now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(client.call).presses, () => {}))
   return { view, written, asked }
 }
 
@@ -55,18 +55,20 @@ const lineOn = (): HTMLElement => document.querySelector("[data-repository-line]
 
 const values = (written: readonly SettingChoice[]): readonly (readonly [string, string, Json | null])[] => written.map((one) => [one.tendy, one.id, one.value])
 
+const CHIP = /^Repository: shelf/
+
 const typed = async (view: ReturnType<typeof drawn>["view"], words: string, chosen: string) => {
-  fireEvent.click(within(lineOn()).getByRole("button", { name: "Change the repository" }))
+  fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
   const picker = await waitFor(() => view.getByRole("dialog"))
   fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: words } })
   await act(async () => fireEvent.click(within(picker).getByRole("button", { name: `Choose ${chosen}` })))
   return picker
 }
 
-describe("Strips' repository presses", () => {
+describe("The head's repository chip", () => {
   test("Change opens the repository picker on the garden's machine, at the folder it holds, and the folder taken is written for that garden", async () => {
     const { view, written, asked } = drawn(FERN, [DONE], [])
-    fireEvent.click(within(lineOn()).getByRole("button", { name: "Change the repository" }))
+    fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
     const picker = await waitFor(() => view.getByRole("dialog", { name: "The repository Fern's Tendies work in" }))
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: `${ME}/code/` } })
     await waitFor(() => within(picker).getByRole("option", { name: "tend" }))
@@ -103,10 +105,14 @@ describe("Strips' repository presses", () => {
   })
 
   test("a write whose call fails before the daemon answers says what failed on the line, and the next write goes through", async () => {
-    const { written } = drawn(JUNIPER, [{ kind: "fails" }, DONE], [])
-    fireEvent.click(within(lineOn()).getByRole("button", { name: "Use the default" }))
+    const { view, written } = drawn(JUNIPER, [{ kind: "fails" }, DONE], [])
+    const useNone = async () => {
+      fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
+      await act(async () => fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "Use no repository" })))
+    }
+    await useNone()
     await waitFor(() => expect(within(lineOn()).getByRole("alert").textContent).toBe("The repository was not set: the call failed before the daemon answered: the socket closed"))
-    await act(async () => fireEvent.click(within(lineOn()).getByRole("button", { name: "Use the default" })))
+    await useNone()
     expect([values(written), within(lineOn()).queryByRole("alert")]).toEqual([[[JUNIPER, "repository", null], [JUNIPER, "repository", null]], null])
   })
 
@@ -115,7 +121,7 @@ describe("Strips' repository presses", () => {
       throw new Error("the socket closed")
     }
     const { view } = drawn(FERN, [], [fails])
-    fireEvent.click(within(lineOn()).getByRole("button", { name: "Change the repository" }))
+    fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
     const picker = await waitFor(() => view.getByRole("dialog"))
     await waitFor(() => expect(within(picker).getByRole("alert").textContent).toBe(`The folders in ${ME}/code/shelf could not be listed: the call failed before the daemon answered: the socket closed`))
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: `${ME}/code/` } })

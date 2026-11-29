@@ -86,7 +86,7 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
           onHealth={() => {}}
           onKit={() => {}}
           updates={null}
-          overlay={null}
+          overlay={null} repositoryBack={() => "Use the way back"}
         />
       </TimersContext.Provider>,
     ),

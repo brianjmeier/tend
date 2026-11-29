@@ -182,7 +182,7 @@ describe("the board filled for Home", () => {
 
   test("its Tendy is named Home on the board and counts every Tendy", () => {
     const header = withRegions(boardOf(data, HOME)!, [regionAt("tendy", 3, "tendy-header", "garden.tendy")])
-    expect(viewOf(filled(onBoard(data, JUNIPER, header), HOME), "tendy", "tendy")).toEqual({ tendy: JUNIPER, name: "Home", palette: "home", role: null, facts: ["8 Tendies"], heard: null, said: "" })
+    expect(viewOf(filled(onBoard(data, JUNIPER, header), HOME), "tendy", "tendy")).toEqual({ tendy: JUNIPER, name: "Home", palette: "home", role: null, facts: ["8 Tendies"], heard: null })
   })
 
   test("what runs here counts only the Tendies growing in this garden, by the roles they wear, and leaves out roles none of them wear", () => {
@@ -230,7 +230,7 @@ describe("the board filled for a Tendy", () => {
     expect(viewOf(filled(data, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "Slice 3 is up; the rounding cap waits on you.", state: "working", place: "Home" })
   })
 
-  test("a row of a Tendy that said where it stands shows that line with its age in place of its last words, everywhere it is listed; an ask and a hold still come first", () => {
+  test("a row of a Tendy that said where it stands shows that line with its age in place of its last words, everywhere it is listed, an ask and a hold still first; its own garden's header and details carry no last line", () => {
     const standing = (at: string): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS || tendy.id === TIDAL_WREN ? { ...tendy, standing: { kind: "set", line: "Slice 4 is in review.", at } } as const : tendy)) })
     const three = standing("2026-11-11T11:27:00.000Z")
     const shown = "Slice 4 is in review. · 3m ago"
@@ -238,11 +238,13 @@ describe("the board filled for a Tendy", () => {
     expect([
       viewOf(filled(three, HOME), "gardens", "tendies").tendies[0]!.line,
       gardenTreeOf(three, FIXTURE_NOW)!.gardens[0]!.line,
-      viewOf(filled(onBoard(three, MOSS, header), opened(MOSS)), "tendy", "tendy").said,
-      gardenFactsOf(opened(MOSS), three, FIXTURE_NOW).details.said,
       startedRows(three, MOSS, FIXTURE_NOW)[0]!.line,
       viewOf(filled(standing("2026-11-11T11:29:30.000Z"), HOME), "gardens", "tendies").tendies[0]!.line,
-    ]).toEqual([shown, shown, shown, shown, "Cap per endpoint, or per plan?", "Slice 4 is in review. · just now"])
+    ]).toEqual([shown, shown, "Cap per endpoint, or per plan?", "Slice 4 is in review. · just now"])
+    expect([Object.keys(viewOf(filled(onBoard(three, MOSS, header), opened(MOSS)), "tendy", "tendy")).sort(), Object.keys(gardenFactsOf(opened(MOSS), three, FIXTURE_NOW).details).sort()]).toEqual([
+      ["facts", "heard", "name", "palette", "role", "tendy"],
+      ["standing", "state", "tendy"],
+    ])
     const held = { ...three, tendies: three.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "held", until: { kind: "checking" } } as const } : tendy)) }
     expect(viewOf(filled(held, HOME), "gardens", "tendies").tendies[0]!.line).toBe("waiting for an agent")
   })
@@ -273,7 +275,6 @@ describe("the board filled for a Tendy", () => {
       role: "Builder",
       facts: ["working", "in Home", "5 Tendies"],
       heard: null,
-      said: "Slice 3 is up; the rounding cap waits on you.",
     })
     expect(gardenFactsOf(opened(REED), data, FIXTURE_NOW).header.facts).toEqual(["idle", "in Moss"])
   })

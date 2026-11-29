@@ -21,13 +21,13 @@ import { DESK_SCREENS, MAC } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeVisibility } from "../../test-support/visibility"
-import { GARDEN } from "./garden"
+import { GARDEN, GARDEN_WITHOUT_ASKS } from "./garden"
 
 afterEach(cleanup)
 
 const MOSS = TendyId.spelled("t-moss")
 const EMBER = TendyId.spelled("t-ember")
-const MOSS_STRIPS = ["Open settings", "Change the repository"]
+const MOSS_STRIPS = ["Open settings", "shelf"]
 
 const undescribed = (data: Data, gone: (tendy: TendyId) => boolean): Data => ({ ...data, descriptions: data.descriptions.filter((one) => !gone(one.tendy)) })
 
@@ -68,7 +68,7 @@ const drawn = (panel: HTMLElement, ask: string) => {
   const shown = within(panel)
   return {
     head: shown.queryByRole("heading", { level: 1 })?.textContent ?? null,
-    strips: [...panel.querySelectorAll("[data-strips] button")].map((press) => press.textContent),
+    strips: [...panel.querySelectorAll("[data-strips] button, [data-head-cluster] [data-repository-line] button")].map((press) => press.textContent),
     ask: panel.querySelector(`[data-asks] [data-ask="${ask}"]`) !== null,
     talk: shown.queryByRole("complementary", { name: "Talk" }) !== null,
     regions: panel.querySelector("[data-regions-part]") !== null,
@@ -88,7 +88,7 @@ test("a Tendy on a linked machine whose listing carries no descriptions is drawn
   const linked = undescribed(askedBy(fixture(), EMBER, "ask-ember"), (tendy) => fixture().tendies.find((one) => one.id === tendy)?.machine === "devbox")
   mountedIn(EMBER, linked)
   const panel = await panelOf("Poppy")
-  await waitFor(() => expect(drawn(panel, "ask-ember")).toEqual({ head: "Poppy", strips: ["Change the repository"], ask: true, talk: true, regions: true }))
+  await waitFor(() => expect(drawn(panel, "ask-ember")).toEqual({ head: "Poppy", strips: ["shelf"], ask: true, talk: true, regions: true }))
 })
 
 test("split in two, each pane draws the Tendy with no description from the one Tend ships", async () => {
@@ -103,6 +103,15 @@ test("split in two, each pane draws the Tendy with no description from the one T
   expect(panes.map((panel) => drawn(panel, "ask-moss"))).toEqual([0, 1].map(() => ({ head: "Moss", strips: MOSS_STRIPS, ask: true, talk: true, regions: true })))
 })
 
-test("the one Tend ships names the asks, the proposals and the regions, so nothing is drawn after it", () => {
-  expect([standardAfter(GARDEN, true), standardAfter(GARDEN, false)]).toEqual([null, null])
+test("the one Tend ships names the asks, the regions and, where the board holds asks, the proposals, so nothing is drawn after it", () => {
+  expect([standardAfter(GARDEN, true), standardAfter(GARDEN_WITHOUT_ASKS, false)]).toEqual([null, null])
+})
+
+test("a Tendy with no description whose board holds no asks region draws no line saying a region is missing", async () => {
+  const data = mossUndescribed()
+  const bare: Data = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, board: { ...tendy.board, template: { ...tendy.board.template, regions: tendy.board.template.regions.filter((region) => region.id !== "asks") } } } : tendy)) }
+  mountedIn(MOSS, bare)
+  const panel = await panelOf("Moss")
+  await waitFor(() => expect(within(panel).getByRole("heading", { level: 1 }).textContent).toBe("Moss"))
+  expect([within(panel).queryByText(/no region by that name/)?.textContent ?? null, within(panel).queryByRole("complementary", { name: "Talk" }) !== null]).toEqual([null, true])
 })

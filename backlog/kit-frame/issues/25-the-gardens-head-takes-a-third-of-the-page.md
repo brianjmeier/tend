@@ -1,5 +1,5 @@
 ID: FRAME-25
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Spec: [The app drawn from the kit](../spec.md)
@@ -22,3 +22,6 @@ Spec: [The app drawn from the kit](../spec.md)
 
 ## Comments
 2026-11-28: Brian locked in option B ("F25 B"). Status set to ready-for-agent.
+2026-11-28: Built on brian/night-framehead: one strip under the tabs (‹ alone, the path as quiet words, the name a press Tab reaches, bare machine, 28 px presses); the conversation opens on the standing, its age, then the state words; the last-said line is gone outside the transcript. Status set to in-review.
+2026-11-28: Second fix round: the name in the strip renames on Space and by a screen reader, focus stays where the person went after a refused rename, and Out and Path drawn alone take the strip's quiet look. Status stays in-review.
+2026-11-28: on main as one commit, after two review rounds and two looks by eye; it reaches the Mac and the devbox with the first install of the night.

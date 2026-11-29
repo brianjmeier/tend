@@ -1,16 +1,11 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
-import { Surface } from "../../description"
-import { GARDEN_IN_VIEW } from "../../live"
-import { WINDOW_REACH } from "../../../kit/offered"
-import { portsFor } from "../../../../test-support/descriptions/ports"
-import { Timed } from "../../../../test-support/descriptions/seen"
-import { drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { fixture } from "../../../../../../packages/view/src/fake"
+import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -52,37 +47,9 @@ test("Strips says nothing of automations in a garden that only inherits them", (
   expect([view.queryByText(/^Automations/), view.queryByRole("button", { name: "Open settings" })]).toEqual([null, null])
 })
 
-test("Strips offers to change the garden's repository as presses, no card: the folder itself is the Head's", () => {
-  const view = render(
-    <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, recordedPresses(() => Promise.resolve({ kind: "done" } as never)).presses, () => {}) }} />,
-    { wrapper: Timed },
-  )
-  expect(view.container.querySelector("[data-repository-line]")?.getAttribute("data-repository-line")).toBe("t-fern")
-  expect(view.getByRole("button", { name: "Change the repository" })).toBeTruthy()
-  expect(view.queryByText("/Users/you/code/shelf")).toBeNull()
-  expect(view.container.querySelector("[data-repository-line]")!.className.split(" ").filter((name) => ["border", "rounded-pane", "bg-card"].includes(name))).toEqual([])
-})
-
-test("with no repository chosen Strips offers Choose a repository, and with one Change the repository, each with its glyph", () => {
-  const data = fixture()
-  const none = { ...data, repositories: data.repositories.map((one) => (one.garden === FERN ? { ...one, repository: "" } : one)) }
-  const empty = drawnLiveAt('root = Stack("stack", [Strips()])', none, FERN).view
-  const choose = empty.getByRole("button", { name: "Choose a repository" })
-  cleanup()
-  const kept = drawnLiveAt('root = Stack("stack", [Strips()])', data, FERN).view
-  const change = kept.getByRole("button", { name: "Change the repository" })
-  expect([choose.querySelector("svg") !== null, change.querySelector("svg") !== null]).toEqual([true, true])
-})
-
-test("at Home, where the repository is chosen, Strips offers Change and Use the default, and Use the default writes it back", async () => {
-  const written: unknown[] = []
-  const view = render(
-    <Surface text={'root = Stack("stack", [Strips()])'} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW }, recordedPresses((name: string, input: unknown) => (written.push([name, input]), Promise.resolve({ kind: "done" } as never))).presses, () => {}) }} />,
-    { wrapper: Timed },
-  )
-  expect([view.getByRole("button", { name: "Change the repository" }) !== null, view.getByRole("button", { name: "Use the default" }) !== null]).toEqual([true, true])
-  fireEvent.click(view.getByRole("button", { name: "Use the default" }))
-  expect(written).toEqual([["settings.write", { tendy: "t-juniper", id: "repository", path: [], value: null }]])
+test("Strips no longer offers the repository: its chip ends the head's strip", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), FERN)
+  expect([view.container.querySelector("[data-repository-line]"), view.queryByRole("button", { name: /repository/ }), view.queryByRole("button", { name: "shelf" })]).toEqual([null, null, null])
 })
 
 test("Strips sits as one wrapping row of quiet words and presses, never a full-width band, and nothing warm", () => {
@@ -90,10 +57,4 @@ test("Strips sits as one wrapping row of quiet words and presses, never a full-w
   const strips = view.container.querySelector("[data-strips]")!.className.split(" ")
   const layout = view.container.querySelector("[data-layout]")!.className
   expect([strips.includes("flex-wrap"), strips.includes("-mx-2"), layout.includes("amber"), layout.includes("rounded-pane")]).toEqual([true, false, false, false])
-})
-
-test("Strips' Use the default sends the garden's repository, emptied, as an act", async () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Strips()])', fixture(), TendyId.spelled("t-juniper"))
-  await act(async () => fireEvent.click(view.getByRole("button", { name: "Use the default" })))
-  expect(seen.acts.map((one) => (one.kind === "setRepository" ? [one.garden, one.value] : one.kind))).toEqual([["t-juniper", null]])
 })

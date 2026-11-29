@@ -167,11 +167,10 @@ export const HOME_DESCRIPTION = [
 ].join("\n")
 
 export const GARDEN_DESCRIPTION = [
-  'root = Stack("stack", [head, state, talk])',
+  'root = Stack("stack", [head, talk])',
   "head = Head([strips, details])",
   "strips = Strips()",
   'details = More("Details", "list", [held, databases])',
-  'state = Details("State")',
   'asks = Asks("inside")',
   'waiting = Proposals("asks")',
   'talk = Conversation("Talk", [asks, waiting, page, regions])',
@@ -182,11 +181,10 @@ export const GARDEN_DESCRIPTION = [
 ].join("\n")
 
 export const LEAD_DESCRIPTION = [
-  'root = Stack("stack", [head, state, talk])',
+  'root = Stack("stack", [head, talk])',
   "head = Head([strips, details])",
   "strips = Strips()",
   'details = More("Details", "list", [held, databases, safety])',
-  'state = Details("State")',
   'asks = Asks("own")',
   'waiting = Proposals("asks")',
   'talk = Conversation("Talk", [asks, waiting, work, regions])',
@@ -198,10 +196,9 @@ export const LEAD_DESCRIPTION = [
 ].join("\n")
 
 export const PULL_REQUEST_DESCRIPTION = [
-  'root = Stack("stack", [head, state, asks, page, waiting, pulls, databases, regions])',
+  'root = Stack("stack", [head, asks, page, waiting, pulls, databases, regions])',
   "head = Head([strips])",
   "strips = Strips()",
-  'state = Details("State")',
   'asks = Asks("inside")',
   'page = Page("canvas")',
   'waiting = Proposals("asks")',

@@ -12,12 +12,12 @@ afterEach(cleanup)
 
 const at = (id: string) => TendyId.spelled(id)
 
-test("a Path steps through the gardens around the one in view, from Home in, each pressed to go there, and leaves out the garden in view", () => {
+test("a Path steps through the gardens around the one in view, from Home in, each its name followed by ›, pressed to go there, and leaves out the garden in view", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Path("Where you are")])', fixture(), at("t-quiet-heron"))
   const path = within(view.getByRole("navigation", { name: "Where you are" }))
-  expect(path.getAllByRole("button").map((step) => [step.textContent, step.querySelector("svg")!.dataset.glyph])).toEqual([
-    ["Home", "home"],
-    ["Moss", "sprout"],
+  expect(path.getAllByRole("button").map((step) => [step.textContent, [...step.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph)])).toEqual([
+    ["Home", ["chevron_r"]],
+    ["Moss", ["chevron_r"]],
   ])
   fireEvent.click(path.getByRole("button", { name: "Moss" }))
   fireEvent.click(path.getByRole("button", { name: "Home" }))
@@ -25,25 +25,16 @@ test("a Path steps through the gardens around the one in view, from Home in, eac
   expect(seen.acts).toEqual([moss, { kind: "open", subject: { kind: "home" } }])
 })
 
-test("a Path marks each step's glyph in its Tendy's role colour, the colour its sidebar row is marked with", () => {
-  const data = fixture()
-  const { view } = drawnLiveAt('root = Stack("stack", [Path("Where you are"), Gardens("Gardens")])', data, at("t-quiet-heron"))
-  const steps = within(view.getByRole("navigation", { name: "Where you are" })).getAllByRole("button")
-  const colour = (element: Element | null): string | null => element?.className.match(/text-(role-\d-(?:mark|scarf)|home-mark)/)?.[1] ?? null
-  const stepColour = (step: HTMLElement): string | null => colour(step.closest("[class*='[&_svg]:text-']"))
-  const rowColour = (id: string): string | null => colour(view.container.querySelector(`[data-garden="${id}"] [class*="text-"]:has(svg)`))
-  const home = data.tendies.find((one) => one.parent === null)!.id
-  expect(steps.map(stepColour)).toEqual([rowColour(home), rowColour("t-moss")])
-  expect(new Set(steps.map(stepColour)).size).toBe(2)
-})
-
 test("at Home nothing is around, so a Path is not drawn at all, for the eye or a screen reader", () => {
   const { view } = drawnLive('root = Stack("stack", [Path("Where you are")])', fixture())
   expect([view.queryByRole("navigation", { name: "Where you are", hidden: true }), view.container.textContent]).toEqual([null, ""])
 })
 
-test("a Path draws a chevron only between two names, never after the last", () => {
+test("a Path is quiet words, as the strip at a garden's head draws it: no border on a step and no › of its own between them", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Path("Where you are")])', fixture(), at("t-quiet-heron"))
   const path = view.getByRole("navigation", { name: "Where you are" })
-  expect(Array.from(path.children).map((child) => child.querySelector("button")?.textContent ?? "›")).toEqual(["Home", "›", "Moss"])
+  expect(Array.from(path.children).map((child) => [child.tagName, child.className.split(" ").includes("border-0")])).toEqual([
+    ["BUTTON", true],
+    ["BUTTON", true],
+  ])
 })

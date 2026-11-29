@@ -20,5 +20,5 @@ const texts = (shipped: Readonly<Record<string, unknown>>): readonly string[] =>
 
 test("every description Tend ships is one the kit draws whole", () => {
   const every = SHIPPED.flatMap(texts)
-  expect([every.length, every.filter((text) => shippedProblemsIn(text).length > 0)]).toEqual([7, []])
+  expect([every.length, every.filter((text) => shippedProblemsIn(text).length > 0)]).toEqual([8, []])
 })

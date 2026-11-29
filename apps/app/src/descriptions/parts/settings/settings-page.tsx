@@ -6,6 +6,7 @@ import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/
 import type { Picks } from "../../../kit/route-picker"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
 import type { SecretWords } from "../../../../../../packages/view/src/machines"
+import { backWords } from "../../../../../../packages/view/src/repository"
 import { outcomeOf, picksOf, recentsOf } from "../../../outcome"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { LastHeard } from "../../../kit/heard"
@@ -195,7 +196,7 @@ function OwnSettings({ title, phone }: { readonly title: string; readonly phone:
   return (
     <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
       <div className="flex w-full flex-col gap-4">
-        <PageHead title={title} under={null} ends={null} />
+        <PageHead title={title} />
         <div data-settings-section="phone" className="flex min-w-0 flex-col gap-2">
           <GroupHeading id={heading}>{phone.words.title}</GroupHeading>
           <SettingsCard>
@@ -227,6 +228,7 @@ function EverySetting({
   viewer,
   updates,
   overlay,
+  repositoryBack,
 }: {
   readonly title: string
   readonly first: FirstSection
@@ -247,6 +249,7 @@ function EverySetting({
   readonly viewer: ViewerClock
   readonly updates: UpdatesPort | null
   readonly overlay: OverlaySwitch | null
+  readonly repositoryBack: (garden: TendyId) => string
 }) {
   const [tab, setTab] = useState<TabKind>(tabOf(first))
   const [picked, setPicked] = useState<TendyId>(gardenOf(first, home))
@@ -291,7 +294,7 @@ function EverySetting({
     return outcome.kind === "refused" && outcome.cause !== "unreachable" ? { kind: "refused", why: outcome.why } : { kind: "unheard" }
   }, [call])
   const reviewer = { served, keep: keepReviewer, startsOn }
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, repositoryBack: from.kind === "chosen" ? repositoryBack(from.at) : backWords(from), nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),
@@ -373,7 +376,7 @@ function EverySetting({
   return (
     <div data-settings="" className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings">
       <div data-settings-measure="" className="flex w-full flex-col gap-4" style={{ maxWidth: SETTINGS_MEASURE_PX }}>
-        <PageHead title={title} under={null} ends={null} />
+        <PageHead title={title} />
         <TabsFace
           name="Settings"
           panes={tabs.map((kind) => ({ name: TAB_WORDS[kind], drawn: <div data-settings-section={kind} className="flex min-w-0 flex-col gap-4">{drawnOf(kind)}</div> }))}

@@ -102,7 +102,7 @@ const footFor = (data: Data, besideShown: boolean) => {
   return render(<Surface text={FOOT} ports={ports} />)
 }
 
-test("with the conversation not on screen, the foot says where its Tendy stands and how long ago", () => {
+test("with the conversation not on screen, the foot says where its Tendy stands and how long ago, and nothing else", () => {
   const view = footFor(standingMoss(), false)
   expect(view.container.querySelector("[data-standing]")!.textContent).toBe("Walking the beds before the frost · 3m ago")
 })
@@ -122,7 +122,7 @@ test("a Tendy gone silent says how long in the foot, and not how long it has gro
   expect(view.container.querySelector("[data-standing]")!.textContent).toBe("Silent 18 min · 1 Tendy")
 })
 
-test("a Tendy waiting on the person with nothing but its age left to say draws no standing in the foot", () => {
+test("a Tendy waiting on the person says so in the foot, never an empty line", () => {
   const { view } = drawnLiveAt(FOOT, fixture(), at("t-tidal-wren"))
-  expect(view.container.querySelector("[data-standing]")).toBeNull()
+  expect(view.container.querySelector("[data-standing]")?.textContent ?? null).toMatch(/^Needs you · /)
 })

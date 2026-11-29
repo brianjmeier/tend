@@ -3,6 +3,7 @@ import type { RoleId } from "../../../../../../packages/protocol/src/index"
 import { homeOf, type Choice, type Tendy } from "../../../../../../packages/view/src/index"
 import { homeSettingsWords, machineWords, secretWords } from "../../../../../../packages/view/src/machines"
 import { daemonFactsOf } from "../../../settings/daemon-row"
+import { repositoryBackOf } from "../../../../../../packages/view/src/repository"
 import { gardensOf } from "../../../settings/gardens"
 import { SettingsPage } from "./settings-page"
 import { Reading, type Live } from "../../live"
@@ -43,6 +44,7 @@ function Open({ title, port, home, live }: { readonly title: string; readonly po
       onKit={() => void presses.send({ kind: "open", subject: { kind: "kit" } })}
       updates={port.updates}
       overlay={port.overlay}
+      repositoryBack={(garden) => repositoryBackOf(data, garden)}
     />
   )
 }

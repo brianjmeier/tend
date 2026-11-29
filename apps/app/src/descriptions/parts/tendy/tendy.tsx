@@ -145,8 +145,9 @@ function Seated({ here, live, talk, start, holds, children }: { readonly here: H
 }
 
 function FootStanding({ live, tendy }: { readonly live: Live; readonly tendy: Planted["id"] }) {
-  const words = standingIn(live, tendy)
-  if (words === "") return null
+  const stands = standingIn(live, tendy)
+  if (stands === null) return null
+  const words = stands.standing === "" ? stands.state : stands.standing
   return (
     <span data-standing="" className="order-last min-w-0 basis-full text-meta text-muted [overflow-wrap:anywhere]">
       {words}

@@ -218,7 +218,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     started: startedOf(tendy.id).map(rowOf),
     helpers: helpersOf(tendy.id).map(rowOf),
   })
-  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, saidOf, lineOf, rowOf, pickable }
+  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, roleName, paletteFor, placeOf, machineOf, heardOf, lineOf, rowOf, pickable }
 }
 
 export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly palette: Palette; readonly subject: Subject }
@@ -281,7 +281,7 @@ export type GardenFacts = { readonly header: TendyHeaderView; readonly details: 
 
 export const gardenFactsOf = (subject: Subject, data: Data, now: number): GardenFacts => {
   const owner = tendyOf(data, subject)
-  const { homeId, byId, childrenOf, insideOf, roleName, paletteFor, placeOf, machineOf, heardOf, saidOf, lineOf } = lookupsOf(data, now, owner)
+  const { homeId, byId, childrenOf, insideOf, roleName, paletteFor, placeOf, machineOf, heardOf } = lookupsOf(data, now, owner)
   const isHome = owner.id === homeId
   const here = childrenOf(owner.id)
   const running: RunningView = {
@@ -303,7 +303,6 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
     role: isHome ? null : roleName(owner.role),
     facts,
     heard,
-    said: lineOf(owner),
   }
   const holds = holdsViewOf(
     { garden: header.name, machineOf: (tendy) => machineWords(data, tendy.machine), nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleName: (tendy) => roleName(tendy.role), paletteOf: (tendy) => paletteFor(tendy.role), now },
@@ -312,9 +311,8 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   )
 
   const words = stateWordsOf(owner, now)
-  const said = [owner.state.kind === "waitingOnYou" ? "" : words.word, ...words.age, inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords)
-  const state = said.every((one) => words.age.includes(one)) ? "" : said.join(" · ")
-  return { header, details: { tendy: owner.id, state, said: saidOf(owner), standing: standingOf(owner.standing, now) }, running, holds }
+  const state = [words.word, ...words.age, inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords).join(" · ")
+  return { header, details: { tendy: owner.id, state, standing: standingOf(owner.standing, now) }, running, holds }
 }
 
 export const fillBoard: FillBoard = (subject, board, data, now) => {

@@ -101,24 +101,6 @@ test("a Tendy on another machine is said to through the same call, and a line th
   expect(poppy.getAllByText(/waits for the link to devbox/).map((one) => one.textContent)).toEqual(["Words to Poppy waits for the link to devbox"])
 })
 
-test("the board's own Tendy, whose head shows no needs, says in the head that its line waits for the link", async () => {
-  const { view } = drawnSaying('root = Stack("stack", [Shell([Head([])])])', POPPY, () => waiting("call-9", "devbox"), WAITING_TO_POPPY)
-  fireEvent.click(view.getByRole("button", { name: "Say…" }))
-  await act(async () => typed(view.getByRole("textbox", { name: "Say to Poppy" }), "pause the deploy"))
-  await waitFor(() => expect(view.queryByRole("textbox")).toBeNull())
-  expect(view.getAllByText(/waits for the link to devbox/).map((one) => one.textContent)).toEqual(["Your line to Poppy waits for the link to devbox."])
-})
-
-test("the board's own Tendy offers Say… in the board's head, which sends to it and opens no conversation", async () => {
-  const { view, says } = drawnSaying('root = Stack("stack", [Shell([Head([]), Bar("foot", [Tendy("on", "on", [])])])])', MOSS, () => DONE, fixture())
-  expect(view.container.querySelector("[data-shell-foot] [data-say]")).toBeNull()
-  fireEvent.click(view.getByRole("button", { name: "Say…" }))
-  await act(async () => typed(view.getByRole("textbox", { name: "Say to Moss" }), "stop"))
-  await waitFor(() => expect(says()).toEqual([{ tendy: MOSS, words: "stop", id: "id-2", goes: "now", files: [] }]))
-  expect(view.queryByRole("dialog")).toBeNull()
-  expect(await view.findByText("Sent to Moss.")).toBeTruthy()
-})
-
 test("a description's own field and press named Say… go to its Tendy as a press, never as a line the person typed", async () => {
   const { view, told, says } = drawnSaying('root = Stack("stack", [TextField("Say…", "", @Do("Say this to Moss."))])', MOSS, () => DONE, fixture())
   expect(view.queryByRole("textbox", { name: /^Say to / })).toBeNull()

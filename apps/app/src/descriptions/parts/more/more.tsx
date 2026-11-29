@@ -5,10 +5,12 @@ import { Listed } from "../../../../../../packages/kit/src/parts/listed/listed"
 import { More } from "../../../../../../packages/kit/src/parts/more/more"
 import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press"
 import { useOffered } from "../../../kit/offered"
-import { useLive, waitsBehind } from "../../live"
+import type { Part } from "../../../../../../packages/kit/src/index"
+import type { Offered } from "../../../../../../packages/view/src/offered"
+import { useLive, waitsBehind, type Live } from "../../live"
 import { COUNT_VOICE } from "../../region-kinds/regions"
 import { Hides } from "../overlay/covering"
-import { drawn, Nothing, type Acting } from "../drawing"
+import { drawn, Nothing, type Acting, type Kept } from "../drawing"
 import { PressButton } from "../press/press"
 import { Sheeted } from "../sheet/sheet"
 
@@ -16,18 +18,40 @@ const OWN_HIDING = { hidden: false, hide: () => {} }
 
 type Pressing = (open: () => void) => ReactNode
 
+export function MoreSheet({ word, onClose, held }: { readonly word: string; readonly onClose: () => void; readonly held: ReactNode }) {
+  const close: Acting = { word: "Close", sentence: `Close ${word} and go back to the garden.`, act: onClose }
+  return (
+    <Hides.Provider value={OWN_HIDING}>
+      <Sheeted name={word} close={close} held={held} />
+    </Hides.Provider>
+  )
+}
+
 function Opening({ word, press, held }: { readonly word: string; readonly press: Pressing; readonly held: (putAway: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
-  const close: Acting = { word: "Close", sentence: `Close ${word} and go back to the garden.`, act: () => setOpen(false) }
+  const shut = () => setOpen(false)
   return (
     <>
       {press(() => setOpen(true))}
-      {open ? (
-        <Hides.Provider value={OWN_HIDING}>
-          <Sheeted name={word} close={close} held={held(close.act)} />
-        </Hides.Provider>
-      ) : null}
+      {open ? <MoreSheet word={word} onClose={shut} held={held(shut)} /> : null}
     </>
+  )
+}
+
+export const waitsHeldBy = (live: Live, offered: Offered, children: readonly unknown[], kept: <P extends Part>(children: readonly unknown[], child: P) => readonly Kept<P>[]): number =>
+  waitsBehind(
+    live,
+    offered,
+    kept(children, Holds).length > 0,
+    kept(children, Listed).map((listed) => listed.props.region),
+  )
+
+export function WaitsCount({ waits }: { readonly waits: number }) {
+  if (waits === 0) return null
+  return (
+    <span data-waits="" className={COUNT_VOICE.loud}>
+      {waits}
+    </span>
   )
 }
 
@@ -36,19 +60,10 @@ export function Opens({ word, glyph, held }: { readonly word: string; readonly g
 }
 
 export const DrawnMore = drawn(More, ({ props, held, kept }) => {
-  const waits = waitsBehind(
-    useLive(),
-    useOffered(),
-    kept(props.children, Holds).length > 0,
-    kept(props.children, Listed).map((listed) => listed.props.region),
-  )
+  const waits = waitsHeldBy(useLive(), useOffered(), props.children, kept)
   const press: Pressing = (open) => (
     <PressButton look="ghost" glyph={props.glyph} word={props.word} aria-label={waits === 0 ? undefined : `${props.word}, ${waits} waiting on you`} onPress={open}>
-      {waits === 0 ? null : (
-        <span data-waits="" className={COUNT_VOICE.loud}>
-          {waits}
-        </span>
-      )}
+      <WaitsCount waits={waits} />
     </PressButton>
   )
   return <Opening word={props.word} press={press} held={() => held(props.children) ?? <Nothing />} />

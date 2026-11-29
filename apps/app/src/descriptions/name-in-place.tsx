@@ -3,7 +3,8 @@ import { createContext, useContext, useEffect, useRef, useState, type KeyboardEv
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts } from "../../../../packages/view/src/index"
 import { useOffered } from "../kit/offered"
-import { TYPED } from "../kit/primitives"
+import { FOCUS_RING, TYPED } from "../kit/primitives"
+import { cx } from "../kit/icons"
 
 const LEAVING_KEEPS = true
 
@@ -34,7 +35,7 @@ const noWordPicked = (event: MouseEvent) => {
   if (event.detail > 1) event.preventDefault()
 }
 
-function NameField({ tendy, name, renaming, act }: { readonly tendy: TendyId; readonly name: string; readonly renaming: Renaming; readonly act: Acts }) {
+function NameField({ tendy, name, renaming, act, onKeyed }: { readonly tendy: TendyId; readonly name: string; readonly renaming: Renaming; readonly act: Acts; readonly onKeyed: (keyed: boolean) => void }) {
   const [value, setValue] = useState(name)
   const box = useRef<HTMLInputElement | null>(null)
   useEffect(() => {
@@ -44,6 +45,7 @@ function NameField({ tendy, name, renaming, act }: { readonly tendy: TendyId; re
   const named = (kept: string) => void act({ kind: "name", tendy, name: kept })
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     stopped(event)
+    if (event.key === "Enter" || event.key === "Escape") onKeyed(true)
     if (event.key === "Enter") named(value.trim())
     if (event.key === "Escape") named(name)
   }
@@ -61,7 +63,10 @@ function NameField({ tendy, name, renaming, act }: { readonly tendy: TendyId; re
         onKeyDown={onKeyDown}
         onClick={stopped}
         onDoubleClick={stopped}
-        onBlur={() => named(LEAVING_KEEPS ? value.trim() : name)}
+        onBlur={() => {
+          onKeyed(false)
+          named(LEAVING_KEEPS ? value.trim() : name)
+        }}
       />
       {refusal === null ? null : (
         <span role="alert" className="text-meta font-normal text-red [overflow-wrap:anywhere]">
@@ -76,7 +81,7 @@ export function NameInPlace({ tendy, name, spot, act, children }: { readonly ten
   const offers = useOffered()
   const renaming = useRenamingAt(tendy, spot)
   if (!offers.tendTendies) return <span>{children}</span>
-  if (renaming !== null) return <NameField tendy={tendy} name={name} renaming={renaming} act={act} />
+  if (renaming !== null) return <NameField tendy={tendy} name={name} renaming={renaming} act={act} onKeyed={() => {}} />
   return (
     <span
       data-name-in-place={spot}
@@ -88,5 +93,43 @@ export function NameInPlace({ tendy, name, spot, act, children }: { readonly ten
     >
       {children}
     </span>
+  )
+}
+
+const NAME_PRESS = cx("cursor-text rounded-press border-0 bg-transparent p-0 text-left font-[inherit] leading-7 text-[length:inherit] text-inherit touch:min-h-11 [overflow-wrap:anywhere]", FOCUS_RING)
+
+export function NamePress({ tendy, name, spot, act, children }: { readonly tendy: TendyId; readonly name: string; readonly spot: string; readonly act: Acts; readonly children: ReactNode }) {
+  const offers = useOffered()
+  const renaming = useRenamingAt(tendy, spot)
+  const press = useRef<HTMLButtonElement | null>(null)
+  const keyed = useRef(false)
+  useEffect(() => {
+    if (renaming !== null || !keyed.current) return
+    keyed.current = false
+    press.current?.focus()
+  }, [renaming])
+  if (!offers.tendTendies) return <span>{children}</span>
+  if (renaming !== null) return <NameField tendy={tendy} name={name} renaming={renaming} act={act} onKeyed={(was) => void (keyed.current = was)} />
+  const rename = () => void act({ kind: "rename", tendy, spot })
+  return (
+    <button
+      ref={press}
+      type="button"
+      aria-label={`Rename ${name}`}
+      data-name-in-place={spot}
+      className={NAME_PRESS}
+      onMouseDown={noWordPicked}
+      onDoubleClick={(event) => {
+        stopped(event)
+        rename()
+      }}
+      onClick={(event) => {
+        if (event.detail !== 0) return
+        stopped(event)
+        rename()
+      }}
+    >
+      {children}
+    </button>
   )
 }

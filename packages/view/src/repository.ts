@@ -13,15 +13,25 @@ export type RepositoryLine = {
   readonly where: string
 }
 
-export type RepositoryWords = { readonly shown: string; readonly press: string }
-
-export const repositoryWordsOf = (line: RepositoryLine): RepositoryWords => (line.value === "" ? { shown: "No repository chosen", press: "Choose a repository" } : { shown: line.value, press: "Change the repository" })
+const NONE_ABOVE: From = { kind: "default" }
 
 const isAbove = (from: From, garden: TendyId): from is Extract<From, { readonly kind: "chosen" }> => from.kind === "chosen" && from.at !== garden
 
 const isHere = (from: From, garden: TendyId): boolean => from.kind === "chosen" && from.at === garden
 
 export const repositoryOfGarden = (data: Data, garden: TendyId): GardenRepository | null => data.repositories.find((one) => one.garden === garden) ?? null
+
+const backFrom = (data: Data, garden: TendyId, above: From): string => {
+  if (above.kind === "unheard") return `Use ${nameIn(data, above.at)}'s repository, once ${nameIn(data, above.at)}'s machine is heard from`
+  if (above.kind === "chosen") {
+    const value = repositoryOfGarden(data, above.at)?.repository ?? ""
+    return value === "" ? `Use ${nameIn(data, above.at)}'s choice: no repository` : `Use ${nameIn(data, above.at)}'s repository: ${repositoryName(value)}`
+  }
+  const parent = data.tendies.find((one) => one.id === garden)?.parent ?? null
+  return parent === null ? "Use no repository" : `Use ${nameIn(data, parent)}'s choice: no repository`
+}
+
+export const repositoryBackOf = (data: Data, garden: TendyId): string => backFrom(data, garden, repositoryOfGarden(data, garden)?.above ?? NONE_ABOVE)
 
 export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | null => {
   const kept = repositoryOfGarden(data, garden)
@@ -31,7 +41,7 @@ export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | 
     garden,
     value: kept.repository,
     from: isAbove(kept.from, garden) && kept.repository !== "" ? `from ${nameIn(data, kept.from.at)}` : null,
-    back: isHere(kept.from, garden) ? backWords(kept.above) : null,
+    back: isHere(kept.from, garden) ? backFrom(data, garden, kept.above) : null,
     title: `The repository ${name}'s Tendies work in`,
     where: `${name}'s machine`,
   }

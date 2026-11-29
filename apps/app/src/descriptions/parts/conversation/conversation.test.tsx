@@ -52,16 +52,32 @@ test("its conversation takes the room left under it, and follows that room when 
   expect([tall, column.style.height]).toEqual(["660px", "420px"])
 })
 
-test("the conversation beside opens on a line with its Tendy's small picture, where it stands and how long ago", () => {
+const wordsOf = (line: HTMLElement) => [...line.querySelectorAll<HTMLElement>("[data-stands], [data-state-words]")].map((one) => [one.hasAttribute("data-stands") ? "stands" : "state", one.textContent, one.className.split(" ").includes("text-faint")])
+
+test("the conversation beside opens on a line with its Tendy's small picture, where it stands and how long ago, then the state words it shows today in the quieter tone", () => {
   const { view } = drawnAt(900, MOSS_STANDS())
   const column = view.container.querySelector<HTMLElement>("[data-talk-column]")!
   const first = column.firstElementChild as HTMLElement
-  expect([first.hasAttribute("data-standing"), first.textContent, first.querySelector("[data-sprite]") !== null]).toEqual([true, "Walking the beds before the frost · 3m ago", true])
+  expect([first.hasAttribute("data-standing"), first.querySelector("[data-sprite]") !== null, wordsOf(first)]).toEqual([
+    true,
+    true,
+    [
+      ["stands", "Walking the beds before the frost · 3m ago", false],
+      ["state", expect.stringMatching(/^Working · .+ · 5 Tendies$/), true],
+    ],
+  ])
 })
 
-test("with no standing the conversation's first line says its Tendy's state words", () => {
+test("with no standing the conversation's first line says its Tendy's state words alone", () => {
   const { view } = drawnAt(900, fixture())
-  expect(view.container.querySelector("[data-talk-column] [data-standing]")!.textContent).toMatch(/^Working · .+ · 5 Tendies$/)
+  expect(wordsOf(view.container.querySelector<HTMLElement>("[data-talk-column] [data-standing]")!)).toEqual([["state", expect.stringMatching(/^Working · .+ · 5 Tendies$/), false]])
+})
+
+test("a Tendy waiting on the person says so in its conversation's first line, never an empty line", () => {
+  const waiting = fixture().tendies.find((one) => one.state.kind === "waitingOnYou")!.state
+  const data: Data = { ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === MOSS_GARDEN ? { ...tendy, state: waiting } : tendy)) }
+  const { view } = drawnAt(900, data)
+  expect(view.container.querySelector("[data-talk-column] [data-standing]")?.textContent ?? null).toMatch(/^Needs you · /)
 })
 
 test("narrower than 720px the conversation is not on screen, so it draws no standing", () => {

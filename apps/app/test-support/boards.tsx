@@ -150,7 +150,7 @@ const regionsOf = (scene: Scene, of: TendyId, template: Template, header: Source
   ordered(template.regions).map((region) => ({ region, view: viewOf(scene, of, region, header), trouble: null, proposals: [] }))
 
 export const homeBoard = (scene: Scene, template: Template): Board => {
-  const regions = regionsOf(scene, HOME, template, { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], heard: null, said: "" } })
+  const regions = regionsOf(scene, HOME, template, { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], heard: null } })
   return {
     of: HOME,
     id: template.id,
@@ -163,7 +163,7 @@ export const homeBoard = (scene: Scene, template: Template): Board => {
 export const gardenBoard = (scene: Scene, of: TendyId, template: Template): Board => {
   const seed = SEEDS.find((each) => each.id === of)!
   const facts = ["idle", `in ${seed.place}`, ...(of === BILLING ? ["4 Tendies"] : [])]
-  const regions = regionsOf(scene, of, template, { shape: "tendy", view: { tendy: of, name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, heard: null, said: seed.line } })
+  const regions = regionsOf(scene, of, template, { shape: "tendy", view: { tendy: of, name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, heard: null } })
   return {
     of,
     id: template.id,

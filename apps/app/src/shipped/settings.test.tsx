@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, type Script } from "../../../../packages/client/src/fake"
-import { ProgramName, SettingId, TendyId, type Control, type Json, type ListedSetting, type ProgramAccounts } from "../../../../packages/protocol/src/index"
+import { ProgramName, REPOSITORY, SettingId, TendyId, type Control, type Json, type ListedSetting, type ProgramAccounts } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { HOME_RUNS } from "../../test-support/home-runs"
@@ -142,6 +142,17 @@ describe("Settings opened from the frame", () => {
     await page().findByRole("tabpanel", { name: "Settings" })
     expect([shownTab(), picked()]).toEqual(["Home and gardens", "Moss"])
     await waitFor(() => expect(callsTo("tendies.settings")).toContainEqual({ tendy: MOSS }))
+  })
+
+  test("a garden's repository chosen there offers the way back in the words its chip's picker uses, naming Home's repository", async () => {
+    const own = "/Users/you/code/moss-beds"
+    const data = { ...fixture(), repositories: fixture().repositories.map((one) => (one.garden === MOSS ? { ...one, repository: own, from: { kind: "chosen" as const, at: MOSS } } : one)) }
+    const repository: ListedSetting = { setting: { id: REPOSITORY, path: [], label: "Repository", value: own, control: { kind: "repository" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: MOSS }, above: { kind: "chosen", at: JUNIPER }, default: "", items: null }
+    pageOn(data, { ...SETTINGS, "tendies.settings": () => answered([repository]) })
+    await jumpedTo("Moss")
+    await press(await waitFor(() => within(page().getByRole("tabpanel")).getByRole("button", { name: "Open settings" })))
+    const back = await waitFor(() => within(row(REPOSITORY)).getByRole("button", { name: /^Use / }))
+    expect(back.textContent!.trim()).toBe("Use Home's repository: shelf")
   })
 })
 

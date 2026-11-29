@@ -45,12 +45,22 @@ function Standing({ tendy }: { readonly tendy: TendyId }) {
   const live = useLive()
   const planted = tendyIn(live.data, tendy)
   const who = whoIn(live.data, tendy)
-  const words = standingIn(live, tendy)
-  if (planted === null || who === null || words === "") return null
+  const stands = standingIn(live, tendy)
+  if (planted === null || who === null || stands === null) return null
+  const standing = stands.standing !== ""
   return (
     <div data-standing="" className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2 text-meta text-muted">
       <Sprite palette={who.palette} size="small" pose={faceOf(planted.state).pose} ahead={null} />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{words}</span>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        {standing ? (
+          <span data-stands="" className="min-w-0 [overflow-wrap:anywhere]">
+            {stands.standing}
+          </span>
+        ) : null}
+        <span data-state-words="" className={cx("min-w-0 [overflow-wrap:anywhere]", standing && "text-faint")}>
+          {stands.state}
+        </span>
+      </span>
     </div>
   )
 }

@@ -77,14 +77,13 @@ describe("the kit page", () => {
     expect(view.getByRole("status").textContent).toContain('"open t-moss"')
   })
 
-  test("opening a repository's folder picker reads folders and leaves the line a person reads as it was, and using the default says what that press does", async () => {
+  test("opening a repository's folder picker reads folders and leaves the line a person reads as it was, and using no repository says what that press does", async () => {
     const view = render(<KitPage />)
-    const strips = within(view.getByRole("region", { name: "Strips" }))
-    fireEvent.click(strips.getAllByRole("button", { name: "Change the repository" })[0]!)
+    fireEvent.click(view.getByRole("region", { name: "Strips" }).querySelector<HTMLElement>('[data-head-cluster] [data-repository-line] button[title^="Repository: "]')!)
     await waitFor(() => expect(view.getAllByRole("dialog").length).toBeGreaterThan(0))
     await act(async () => {})
     expect(view.getByRole("status").textContent).toBe("Nothing pressed yet.")
-    fireEvent.click(strips.getAllByRole("button", { name: "Use the default" })[0]!)
+    fireEvent.click(within(view.getAllByRole("dialog").at(-1)!).getByRole("button", { name: "Use no repository" }))
     await waitFor(() => expect(view.getByRole("status").textContent).toBe('The last press did "use the default repository for t-juniper".'))
   })
 
@@ -101,4 +100,12 @@ describe("the kit page", () => {
     fireEvent.click(within(view.getByRole("dialog", { name: "Runs on" })).getByRole("option", { name: "strong" }))
     expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person set "Runs on" to "strong" in your garden: Run this Tendy on what the person chose from now on.')
   })
+})
+
+test("the kit page's Details sample draws nothing between the words around it, so no empty box sits there", () => {
+  const view = render(<KitPage />)
+  const details = view.getByRole("region", { name: "Details" })
+  const above = within(details).getAllByText("Above")
+  const below = within(details).getAllByText("Below")
+  expect(above.map((one) => one.nextElementSibling)).toEqual(below)
 })

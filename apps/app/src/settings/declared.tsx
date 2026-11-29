@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react"
 
-import { replacedWords, type Control, type From, type Json, type ListControl, type ListedSetting, type ListItem, type RoleId, type Setting, type TendyId } from "../../../../packages/protocol/src/index"
+import { REPOSITORY, replacedWords, type Control, type From, type Json, type ListControl, type ListedSetting, type ListItem, type RoleId, type Setting, type TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import { typedOf } from "../../../../packages/view/src/item-fields"
 import { backWords } from "../../../../packages/view/src/repository"
@@ -44,6 +44,7 @@ export const enteredOnWords = (machine: string): string => `Entered on ${machine
 export type Place = {
   readonly here: From
   readonly name: string
+  readonly repositoryBack: string
   readonly nameOf: (at: TendyId) => string
   readonly secrets: SecretWords
   readonly secretsOn: SecretsOn
@@ -155,7 +156,7 @@ function SettingRow({ listed, state, place, below }: { readonly listed: ListedSe
     <div data-setting={setting.id}>
       <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
         <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
-        <SourceMarkOrNone from={fromWords(now.from, place)} back={isHere(now.from, place.here) ? { word: backWords(listed.above), glyph: "undo", onPress: () => state.write(setting, { kind: "default" }) } : null} />
+        <SourceMarkOrNone from={fromWords(now.from, place)} back={isHere(now.from, place.here) ? { word: setting.id === REPOSITORY ? place.repositoryBack : backWords(listed.above), glyph: "undo", onPress: () => state.write(setting, { kind: "default" }) } : null} />
         <Field setting={setting} now={now} state={state} place={place} />
       </div>
       {below}

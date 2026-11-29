@@ -94,7 +94,7 @@ What is left of the frame.
 | [FRAME-23 — The board and the conversation read as two apps side by side](kit-frame/issues/23-the-board-and-the-talk-read-as-one-surface.md) | task | ready-for-agent |
 | [FRAME-24 — What a Tendy draws does not feel in place](kit-frame/issues/24-a-drawing-sits-in-place.md) | task | ready-for-agent |
 | [FRAME-25 — The garden's head takes a third of the page](kit-frame/issues/25-the-gardens-head-takes-a-third-of-the-page.md) | task | in-review |
-| [FRAME-26 — The garden's presses are spread over five places, and Say… repeats the composer](kit-frame/issues/26-the-gardens-presses-in-one-place.md) | task | ready-for-agent |
+| [FRAME-26 — The garden's presses are spread over five places, and Say… repeats the composer](kit-frame/issues/26-the-gardens-presses-in-one-place.md) | task | in-review |
 | [FRAME-27 — Comment sits in a strip above the board, far from what it comments on](kit-frame/issues/27-comment-on-a-drawing-sits-in-its-region.md) | task | ready-for-agent |
 | [FRAME-28 — The foot is too big, and its presses may belong inside the board](kit-frame/issues/28-the-foot-is-too-big.md) | task | ready-for-agent |
 | [FRAME-29 — On a narrow pane, the pane's presses take a row of their own under the tabs](kit-frame/issues/29-a-narrow-panes-presses-move-into-more.md) | task | ready-for-agent |

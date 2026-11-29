@@ -89,7 +89,7 @@ const opened = async (client: ReturnType<typeof page>["client"], first: FirstSec
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}
-          updates={null} overlay={null}
+          updates={null} overlay={null} repositoryBack={() => "Use the way back"}
         />
       </TimersContext.Provider>,
     ),

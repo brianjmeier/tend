@@ -23,7 +23,7 @@ import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
 import { ARCHIVE } from "./shipped/archive"
-import { GARDEN, HEAD_ALONE } from "./shipped/garden"
+import { GARDEN, GARDEN_WITHOUT_ASKS, HEAD_ALONE } from "./shipped/garden"
 import { SETTINGS } from "./shipped/settings"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
@@ -342,9 +342,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const [tendy] = shownTendy(tab, home.id)
     if (tendy === undefined) return null
     const board = boardFor(tab)
-    const text = data.descriptions.find((one) => one.tendy === tendy)?.text ?? (board === null ? null : GARDEN)
+    const holdsAsks = board?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false
+    const shipped = holdsAsks ? GARDEN : GARDEN_WITHOUT_ASKS
+    const text = data.descriptions.find((one) => one.tendy === tendy)?.text ?? (board === null ? null : shipped)
     if (text === null) return null
-    const after = standardAfter(text, board?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false)
+    const after = standardAfter(text, holdsAsks)
     const live: Moment = { data, now, here: tendy, inView: GARDEN_IN_VIEW }
     const covered = coveredBy(text)
     const inside: FrameHeld = { kind: "inside", acts: frameActs }

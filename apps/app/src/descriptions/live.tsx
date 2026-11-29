@@ -3,7 +3,7 @@ import { createContext, useContext, type ReactNode } from "react"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenFactsOf, gardenLineOf, gardenPathOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
-import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
+import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Send } from "./acts"
@@ -145,11 +145,9 @@ export const stepInto = (live: Live, line: GardenLine) => live.act({ kind: "open
 
 export const subjectOf = (data: Data, tendy: Tendy): Subject => gardenLineOf(data, tendy).subject
 
-export const standingIn = (live: Moment, id: TendyId): string => {
+export const standingIn = (live: Moment, id: TendyId): DetailsView | null => {
   const tendy = tendyIn(live.data, id)
-  if (tendy === null) return ""
-  const { details } = gardenFactsOf(subjectOf(live.data, tendy), live.data, live.now)
-  return details.standing === "" ? details.state : details.standing
+  return tendy === null ? null : gardenFactsOf(subjectOf(live.data, tendy), live.data, live.now).details
 }
 
 const wholeBoardIn = (live: Live): Board | null => {

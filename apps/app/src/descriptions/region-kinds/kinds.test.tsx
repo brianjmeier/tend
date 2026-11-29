@@ -515,22 +515,10 @@ describe("the region kinds a garden's regions are drawn by", () => {
 
   test("a long name in a header a board draws carries the whole name in its title", () => {
     const long = "Rewrite the billing service so every endpoint caps its retries per plan and per endpoint alike"
-    drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: long, palette: "home", role: null, facts: [], heard: null, said: "" } }))
+    drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: long, palette: "home", role: null, facts: [], heard: null } }))
 
     expect(within(region("tendy")).getByRole("heading", { name: long }).getAttribute("title")).toBe(long)
     expect(within(region("tendy")).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open terminal"])
-  })
-
-  test("on a narrow screen a header whose line is a long standing with its age grows to hold it whole, never a fixed height that spills", () => {
-    const standing = "The billing retries cap per plan and per endpoint; slice 4 waits on reviews now. · 3m ago"
-    setScreenWidth(390)
-    try {
-      drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: "Linden", palette: "role-2", role: "Fixer", facts: ["Working", "in Moss"], heard: null, said: standing } }))
-      const row = within(region("tendy")).getByRole("heading", { name: "Linden" }).parentElement!
-      expect([row.classList.contains("min-h-[38px]"), row.classList.contains("h-[38px]"), within(row).getByText(standing).getAttribute("title")]).toEqual([true, false, standing])
-    } finally {
-      setScreenWidth(1440)
-    }
   })
 
 })
@@ -559,7 +547,7 @@ describe("a Tendy on a machine whose link is down", () => {
   })
 
   test("its header says it in words with a glyph", () => {
-    drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], heard: LAST, said: "" } }))
+    drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], heard: LAST } }))
     expect(heardIn(region("tendy"))).toEqual([LAST, true])
   })
 

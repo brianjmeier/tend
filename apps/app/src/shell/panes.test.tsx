@@ -193,6 +193,22 @@ describe("every key of the table, answered in the app", () => {
     expect((within(document.querySelector<HTMLElement>("[data-garden-strip]")!).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("Moss")
   })
 
+  test("Tab reaches the name in the strip; pressing it from the keyboard renames, and after Escape or Enter focus is back on the name", async () => {
+    mounted(withTabs(MOSS_TAB))
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    const strip = () => within(document.querySelector<HTMLElement>("[data-garden-strip]")!)
+    const name = () => strip().getByRole("button", { name: "Rename Moss" })
+    const keyPress = () => act(async () => void fireEvent.click(name(), { detail: 0 }))
+    name().focus()
+    await keyPress()
+    await key(strip().getByRole("textbox", { name: "Tendy name" }), "Escape")
+    await waitFor(() => expect(document.activeElement).toBe(name()))
+    await keyPress()
+    await key(strip().getByRole("textbox", { name: "Tendy name" }), "Enter")
+    await waitFor(() => expect(document.activeElement).toBe(name()))
+  })
+
   test("Home is never archived, even from a tab that names its Tendy", async () => {
     const homeTab: Subject = { kind: "tendy", tendy: JUNIPER }
     const { client } = mounted(workspaceText(opened(workspaceOf([HOME], HOME), homeTab)))

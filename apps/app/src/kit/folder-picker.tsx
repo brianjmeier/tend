@@ -4,7 +4,7 @@ import type { Call, Client, Refused, Waits } from "../../../../packages/client/s
 import { folderPathOf, type FolderListing, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "./icons"
-import { IconButton, Kbd, Press } from "./primitives"
+import { IconButton, Kbd, LABELLED_PRESS, Press } from "./primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { asked, FAILED } from "../asked"
 import { outcomeOf } from "../outcome"
@@ -68,9 +68,11 @@ function GroupHeading({ group }: { readonly group: FolderGroup }) {
   )
 }
 
-type PickerProps = { readonly title: string; readonly value: Json; readonly takes: FolderTakes; readonly place: Extract<FolderPlace, { kind: "on" }>; readonly onTake: (path: string) => void; readonly onClose: () => void }
+type PickerBack = { readonly words: string; readonly onPress: () => void }
 
-export function FolderPicker({ title, value, takes, place, onTake, onClose }: PickerProps) {
+type PickerProps = { readonly title: string; readonly value: Json; readonly takes: FolderTakes; readonly place: Extract<FolderPlace, { kind: "on" }>; readonly back: PickerBack | null; readonly onTake: (path: string) => void; readonly onClose: () => void }
+
+export function FolderPicker({ title, value, takes, place, back, onTake, onClose }: PickerProps) {
   const [shownAt, setShownAt] = useState<string | null>(() => startOf(value))
   const [typed, setTyped] = useState("")
   const [cursor, setCursor] = useState<string | null>(null)
@@ -145,6 +147,14 @@ export function FolderPicker({ title, value, takes, place, onTake, onClose }: Pi
             }}
           />
         </div>
+        {back === null ? null : (
+          <div className="flex flex-none border-b border-line p-[6px]">
+            <button type="button" className={LABELLED_PRESS} onClick={back.onPress}>
+              <Icon name="undo" size={14} />
+              {back.words}
+            </button>
+          </div>
+        )}
         <div role="listbox" aria-label={title} className="min-h-0 flex-1 overflow-y-auto p-[6px] outline-none">
           {view.groups.map((group) => (
             <div key={group.label} role="group" aria-label={group.label}>
@@ -205,6 +215,7 @@ export function FolderField({ label, value, takes, place, onChoose }: { readonly
           value={value}
           takes={takes}
           place={place}
+          back={null}
           onTake={(taken) => {
             setOpen(false)
             if (taken !== path) onChoose(taken)

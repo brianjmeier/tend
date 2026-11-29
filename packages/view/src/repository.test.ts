@@ -21,12 +21,17 @@ const kept = (garden: TendyId, repository: string, from: From, above: From): Gar
 const withRepositories = (...repositories: readonly GardenRepository[]): Data => ({ ...fixture(), repositories })
 
 describe("the repository line on a garden's board", () => {
-  test("chosen here it holds the repository and the way back to what is above, or to none at Home", () => {
+  test("chosen here it holds the repository and the way back named with what it gives: the repository above, or at Home, which has nothing above it, no repository", () => {
     const data = withRepositories(kept(JUNIPER, "/Users/you/code/tend", at(JUNIPER), NONE), kept(MOSS, "git@github.com:you/shelf.git", at(MOSS), at(JUNIPER)))
     expect([repositoryLineOf(data, JUNIPER), repositoryLineOf(data, MOSS)]).toEqual([
-      { garden: JUNIPER, value: "/Users/you/code/tend", from: null, back: "Use the default", title: "The repository Home's Tendies work in", where: "Home's machine" },
-      { garden: MOSS, value: "git@github.com:you/shelf.git", from: null, back: "Use what is above", title: "The repository Moss's Tendies work in", where: "Moss's machine" },
+      { garden: JUNIPER, value: "/Users/you/code/tend", from: null, back: "Use no repository", title: "The repository Home's Tendies work in", where: "Home's machine" },
+      { garden: MOSS, value: "git@github.com:you/shelf.git", from: null, back: "Use Home's repository: tend", title: "The repository Moss's Tendies work in", where: "Moss's machine" },
     ])
+  })
+
+  test("under a garden where nothing above chose one, the way back names the garden above and says it gives no repository", () => {
+    const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(MOSS), NONE), kept(REED, "/Users/you/code/shelf", at(REED), NONE))
+    expect([repositoryLineOf(data, MOSS)?.back, repositoryLineOf(data, REED)?.back]).toEqual(["Use Home's choice: no repository", "Use Moss's choice: no repository"])
   })
 
   test("from a garden above it names that garden, Home by its name, with no way back to offer", () => {
@@ -42,13 +47,13 @@ describe("the repository line on a garden's board", () => {
     expect([repositoryLineOf(data, MOSS), repositoryLineOf(data, GONE)]).toEqual([{ garden: MOSS, value: "", from: null, back: null, title: "The repository Moss's Tendies work in", where: "Moss's machine" }, null])
   })
 
-  test("for a garden hosted on another machine it reads the same: Home's choice named as from Home, its own with the way back, and its folders asked of that garden", () => {
+  test("for a garden hosted on another machine it reads the same: Home's choice named as from Home, and its own with the way back, which waits to say what it gives until Home's machine is heard from", () => {
     const inherited = withRepositories(kept(EMBER, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)))
-    const own = withRepositories(kept(EMBER, "git@github.com:you/shelf.git", at(EMBER), at(JUNIPER)))
+    const own = withRepositories(kept(EMBER, "git@github.com:you/shelf.git", at(EMBER), { kind: "unheard", at: JUNIPER }))
     expect(fixture().tendies.find((one) => one.id === EMBER)?.machine).toBe("devbox")
     expect([repositoryLineOf(inherited, EMBER), repositoryLineOf(own, EMBER)]).toEqual([
       { garden: EMBER, value: "/Users/you/code/tend", from: "from Home", back: null, title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
-      { garden: EMBER, value: "git@github.com:you/shelf.git", from: null, back: "Use what is above", title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
+      { garden: EMBER, value: "git@github.com:you/shelf.git", from: null, back: "Use Home's repository, once Home's machine is heard from", title: "The repository Poppy's Tendies work in", where: "Poppy's machine" },
     ])
   })
 

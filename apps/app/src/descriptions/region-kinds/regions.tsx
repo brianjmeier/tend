@@ -96,7 +96,6 @@ const terminalOf = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "t
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const act = usePresses().send
   const offers = useOffered()
-  const line = view.said
   return (
     <div className="flex min-h-[38px] min-w-0 items-center gap-3">
       <Sprite palette={view.palette} size="small" pose="quiet" ahead={null} />
@@ -106,10 +105,7 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       {view.role === null ? <span className="text-meta text-muted">Tendy</span> : <RoleChip role={view.role} palette={view.palette} />}
       {view.facts.length === 0 ? null : <span className="flex-none whitespace-nowrap text-meta text-muted">{view.facts.join(" · ")}</span>}
       <LastHeard words={view.heard} className="" />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-ui text-ink" title={line}>
-        {line}
-      </span>
-      {offers.openTerminals ? <IconButton name="terminal" label="Open terminal" size={14} box={28} className="flex-none" onClick={() => void act(terminalOf(view.tendy))} /> : null}
+      {offers.openTerminals ? <IconButton name="terminal" label="Open terminal" size={14} box={28} className="ml-auto" onClick={() => void act(terminalOf(view.tendy))} /> : null}
     </div>
   )
 }

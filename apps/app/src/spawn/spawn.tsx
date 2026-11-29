@@ -205,6 +205,7 @@ export function SpawnTendyDialog({
               value={given}
               takes="repository"
               place={folders}
+              back={null}
               onTake={(path) => {
                 setChoosing(false)
                 setGiven(path)
