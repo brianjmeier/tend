@@ -179,6 +179,7 @@ What follows the install.
 | [AFTER-72 — Every kit field shows where the focus is](after-first-install/issues/72-every-kit-field-shows-where-the-focus-is.md) | bug | ready-for-agent |
 | [AFTER-73 — Four small things left on a comment at a spot](after-first-install/issues/73-four-small-things-left-on-a-comment-at-a-spot.md) | bug | ready-for-agent |
 | [AFTER-74 — A role only a linked machine has finds where it works](after-first-install/issues/74-a-role-only-a-linked-machine-has-finds-where-it-works.md) | bug | ready-for-agent |
+| [AFTER-75 — What the fourth look by eye left](after-first-install/issues/75-what-the-fourth-look-by-eye-left.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

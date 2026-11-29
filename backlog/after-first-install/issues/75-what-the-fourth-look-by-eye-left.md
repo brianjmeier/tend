@@ -1,0 +1,31 @@
+ID: AFTER-75
+Status: ready-for-agent
+Type: bug
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# What the fourth look by eye left
+
+**Why**: The fourth look at the canvas line found seventeen new things. Six were fixed before the install (FD-R170). These are the rest: none stops work, each is a place a person stumbles.
+
+**What**:
+1. On the phone the comment's box does not cover its card's words or the pin just placed (with AFTER-73).
+2. An open thread's Reply field comes next in Tab order after its pin, not after every other pin and the bar.
+3. Tab never lands on the page's body: after "Say something to …" it goes on to the sidebar.
+4. At the bubble's whole step a turn's row still names what was drawn.
+5. A tooltip that opens because Esc moved the focus does not cost the next Esc; on touch a tooltip does not stay up after the tap.
+6. With the bubble open an arrow does not stand on a card's words.
+7. The role menu closes when a role is chosen.
+8. On the phone a reload opens the garden that was open, as the desktop does.
+9. A message queued behind a turn whose program ended reads as waiting, not as sent.
+10. The refused rename's field keeps its width beside the refusal.
+11. Going up from a child garden costs one Esc when the garden above had its bubble open: today the step up opens that bubble and the next Esc only folds it.
+12. The other window takes the theme at once: today about two seconds.
+
+**How it is proved**: A page test per item; a rule in the layout bed (AFTER-61) for 1 and 6.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/canvas-line-LOOK4-REPORT.md`, new findings 4, 6, 7, 9, 10, 11, 13 to 17 and the table's 16, with shots in `scratch-canvasline/shots7/`.
+
+## Comments
+2026-11-29: filed from the fourth look by eye.
