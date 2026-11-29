@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { ModelId, SettingId, SkillName, TendyId, idKind, passes } from "./ids"
+import { LadderName, ModelId, SettingId, SkillName, TendyId, idKind, passes } from "./ids"
 
 describe("an id", () => {
   test("passes one grammar: 1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit", () => {
@@ -60,4 +60,8 @@ describe("an id", () => {
     expect(ToolId.parse("p r")).toEqual({ kind: "refused", refusal: { kind: "ToolId", text: "p r", grammar: "the id grammar" } })
   })
 
+  test("a fallback map's name may hold spaces between words", () => {
+    expect(LadderName.parse("Meadow accounts")).toEqual({ kind: "id", id: LadderName.spelled("Meadow accounts") })
+    expect([" Meadow", "Meadow ", "Meadow .accounts", "work/map", "-work"].map((text) => LadderName.parse(text).kind)).toEqual(["refused", "refused", "refused", "refused", "refused"])
+  })
 })

@@ -74,6 +74,18 @@ describe("the fallback maps kept", () => {
     expect(whyOf([...PAIR, { ...PAIR[0], name: "other" }])).toBe("the Accounts maps pair and other both apply to the role fixer: a role takes one")
   })
 
+  test("a map may hold spaces in its name, and two maps of one kind differing only by spacing are refused", () => {
+    const spaced = { ...MAP, name: "Meadow accounts" }
+    expect(laddersRefusal([spaced])).toBeNull()
+    expect(named([spaced])).toEqual(["accounts Meadow accounts"])
+    expect(whyOf([spaced, { ...spaced, name: "Meadow  accounts", applies: { kind: "roles", roles: ["fixer"] } }])).toBe(
+      "two Accounts maps are named Meadow accounts and Meadow  accounts, which differ only by spacing: give each its own name",
+    )
+    expect(whyOf([spaced, { ...spaced, name: "Meadowaccounts", applies: { kind: "roles", roles: ["fixer"] } }])).toBe(
+      "two Accounts maps are named Meadow accounts and Meadowaccounts, which differ only by spacing: give each its own name",
+    )
+  })
+
   test("are read by routing whole, and one that does not read is passed over", () => {
     expect(laddersIn([MAP, { ...MAP, name: "broken", lines: [{ from: "a", on: "usage", to: "z" }] }, ONE_MAP, WHOLE]).map((one) => `${one.kind} ${one.name}`) as unknown).toEqual(["accounts branching", "accounts main", "models main"])
   })

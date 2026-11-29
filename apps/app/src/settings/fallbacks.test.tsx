@@ -492,8 +492,8 @@ describe("what the editor offers", () => {
       await act(async () => void fireEvent.keyDown(name, { key: "Enter" }))
       return within(mapRow("accounts", "spare")).getByRole("alert").textContent!
     }
-    expect([await named("work map"), await named("daily"), writes]).toEqual([
-      "\"work map\" cannot name a map: use 1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit",
+    expect([await named("work/map"), await named("daily"), writes]).toEqual([
+      "\"work/map\" cannot name a map: use 1 to 128 letters, digits, '.', '_', ':', '-' or spaces between words, each word starting with a letter or digit",
       "Another Accounts map is named daily: give each its own name",
       [],
     ])
@@ -555,6 +555,29 @@ describe("a new map", () => {
     await press(form.getByRole("button", { name: "claude · account south" }))
     await press(form.getByRole("button", { name: "Save" }))
     expect(last(writes)).toEqual([CAREFUL, { kind: "accounts", name: "solo", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("oak"), model("elm")], true, 184, 0)], lines: [] }])
+  })
+
+  test("an Accounts map may hold spaces in its name, shows as typed, and refuses a second map differing only by spaces", async () => {
+    const { view, writes } = await hosted(CAREFUL)
+    await press(within(view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
+    const first = within(view.getByRole("group", { name: "New Accounts map" }))
+    fireEvent.change(first.getByRole("textbox", { name: "Name" }), { target: { value: "Meadow accounts" } })
+    await press(first.getByRole("button", { name: "claude · account south" }))
+    await press(first.getByRole("button", { name: "Save" }))
+    expect(last(writes)).toEqual([CAREFUL, { kind: "accounts", name: "Meadow accounts", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("oak"), model("elm")], true, 184, 0)], lines: [] }])
+    expect((within(mapRow("accounts", "Meadow accounts")).getByRole("textbox", { name: "Fallback map name" }) as HTMLInputElement).value).toBe("Meadow accounts")
+
+    const before = writes.length
+    await press(within(view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
+    const second = within(view.getByRole("group", { name: "New Accounts map" }))
+    fireEvent.change(second.getByRole("textbox", { name: "Name" }), { target: { value: "Meadow  accounts" } })
+    await press(second.getByRole("button", { name: "claude · account south" }))
+    await press(second.getByRole("button", { name: "Save" }))
+    expect(second.getByRole("alert").textContent).toBe("Another Accounts map is named Meadow accounts, which differs only by spacing: give each its own name")
+
+    fireEvent.change(second.getByRole("textbox", { name: "Name" }), { target: { value: "Meadowaccounts" } })
+    await press(second.getByRole("button", { name: "Save" }))
+    expect([second.getByRole("alert").textContent, writes.length]).toEqual(["Another Accounts map is named Meadow accounts, which differs only by spacing: give each its own name", before])
   })
 
   test("of accounts offers each account as a choice not yet pressed, and while Save cannot be pressed says beside it what is missing", async () => {
