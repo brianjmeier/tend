@@ -7,6 +7,7 @@
 <style>
   @font-face { font-family: "Caveat"; font-weight: 400 700; src: url("../../../apps/app/public/fonts/caveat-latin.woff2") format("woff2"); }
   @font-face { font-family: "Geist"; font-weight: 400 600; src: url("../../../apps/app/public/fonts/geist-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Shantell Sans"; font-weight: 500 700; src: url("fonts/shantell-sans-latin.woff2") format("woff2"); }
   :root {
     --paper: #e9eee3; --paper-deep: #dfe6d6; --surface: #fbfcf8; --card: #fbfcf8; --ink: #16221b; --muted: #4a5950; --faint: #58665d;
     --turn: #f1f4ea; --line: #d2dbc9; --line-strong: #b4c2a9; --accent: #35591d; --accent-wash: #e0ebd3; --accent-text: #35591d;
@@ -181,16 +182,31 @@
   .sprite { position: absolute; background-repeat: no-repeat; z-index: 50; transition: left .9s cubic-bezier(.45,.05,.3,1), top .9s cubic-bezier(.45,.05,.3,1), width .9s ease, height .9s ease, background-size .9s ease, opacity .6s; pointer-events: none; }
   .sprite.fly { transition-duration: 1.1s; }
   .sprite.fade { opacity: 0; }
+  .sprite.breath { animation: breath 2000ms ease-in-out infinite alternate; transform-origin: 50% 100%; }
+  .sprite.hop { animation: hop 233ms cubic-bezier(.3,.6,.4,1); }
+  @keyframes breath { from { transform: scaleY(1); } to { transform: scaleY(1.022) scaleX(.994); } }
+  @keyframes hop { 0% { transform: translateY(0); } 45% { transform: translateY(-7%); } 100% { transform: translateY(0); } }
+  .zs { position: absolute; left: 78%; top: 20%; font-family: var(--hand); font-weight: 600; color: var(--home); transition: opacity .2s; }
+  .zs.off { opacity: 0; }
+  .zs i { position: absolute; font-style: normal; opacity: 0; animation: z 3000ms linear infinite; }
+  .zs i:nth-child(2) { animation-delay: 1000ms; } .zs i:nth-child(3) { animation-delay: 2000ms; }
+  @keyframes z { 0% { opacity: 0; transform: translate(0, 0) scale(.8); } 15% { opacity: .85; } 100% { opacity: 0; transform: translate(1.6em, -2.4em) scale(1.5); } }
+  @media (prefers-reduced-motion: reduce) { .sprite.breath, .sprite.hop { animation: none; } .zs i { animation: none; opacity: .8; } .zs i:nth-child(2) { transform: translate(.7em, -.9em) scale(1.25); } .zs i:nth-child(3) { transform: translate(1.5em, -2em) scale(1.5); } }
   #spot { position: absolute; border-radius: 12px; z-index: 45; pointer-events: none; transition: left .9s cubic-bezier(.45,.05,.3,1), top .9s cubic-bezier(.45,.05,.3,1), width .9s cubic-bezier(.45,.05,.3,1), height .9s cubic-bezier(.45,.05,.3,1), opacity .35s ease; box-shadow: 0 0 0 3px rgb(53 89 29 / 35%), 0 0 0 100vmax rgb(22 34 27 / 10%); opacity: 0; }
   #spot.on { opacity: 1; }
-  .bubble { position: absolute; z-index: 60; width: 384px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 10px; box-shadow: 0 12px 36px rgb(22 34 27 / 16%); transition: opacity .35s ease; }
+  .bubble { position: absolute; z-index: 60; width: max-content; min-width: 290px; max-width: 384px; box-sizing: border-box; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 10px; box-shadow: 0 12px 36px rgb(22 34 27 / 16%); transition: opacity .35s ease; }
   .bubble.hush { opacity: 0; pointer-events: none; }
-  .bubble .line { font-size: 15px; line-height: 1.5; min-height: 2.6em; }
+  .bubble[class*="tail-"]::after { content: ""; position: absolute; width: 12px; height: 12px; background: #fff; border: 0 solid var(--line); transform: rotate(45deg); }
+  .bubble.tail-left::after { left: -7px; top: calc(var(--tail) - 6px); border-left-width: 1px; border-bottom-width: 1px; }
+  .bubble.tail-right::after { right: -7px; top: calc(var(--tail) - 6px); border-top-width: 1px; border-right-width: 1px; }
+  .bubble.tail-top::after { top: -7px; left: calc(var(--tail) - 6px); border-top-width: 1px; border-left-width: 1px; }
+  .bubble.tail-bottom::after { bottom: -7px; left: calc(var(--tail) - 6px); border-bottom-width: 1px; border-right-width: 1px; }
+  .bubble .line { font-size: 15px; line-height: 1.5; }
   .bubble .line .w { opacity: 0; animation: word .35s ease forwards; }
   @keyframes word { to { opacity: 1; } }
   .bubble .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
   .bubble .count { font-size: 11px; color: var(--faint); margin-right: auto; }
-  .t { font-family: var(--hand); font-size: 1.32em; font-weight: 600; color: var(--accent-text); line-height: 1; letter-spacing: .01em; }
+  .t { font-family: "Shantell Sans", var(--sans); font-weight: 650; font-size: 1.02em; color: var(--accent-text); }
   .t.home { color: var(--home); }
   .ring { position: absolute; z-index: 44; pointer-events: none; border-radius: 999px; border: 2px solid var(--board-accent); opacity: 0; transition: opacity .4s; }
 
@@ -227,8 +243,8 @@
   .recap { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 26px; }
   .recap h5 { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
   .rc { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; }
-  .rc svg { width: 16px; height: 16px; margin-top: 4px; color: var(--accent); flex: none; }
-  .rc .t { font-size: 21px; }
+  .rc svg { width: 16px; height: 16px; margin-top: 1px; color: var(--accent); flex: none; }
+  .rc .t { font-size: 15px; }
   .rc p { margin: 1px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
   .rcfoot { display: flex; width: fit-content; gap: 10px; align-items: center; margin-top: 18px; padding: 4px 8px 4px 0; font-size: 14.5px; }
   .rcfoot a { color: var(--accent-text); }
@@ -297,7 +313,7 @@
     <li>"A machine I link": linking a devbox is its own flow today (Settings › Machines). Does the tour open it in place, or finish on This Mac and offer the link at the end?</li>
     <li>Open source: the recap links github.com/brianjmeier/tend under the MIT licence (your call, 28 Nov); LICENSE added at the root the same day.</li>
     <li>On a phone: the same script with the sidebar as a sheet, or a short version (Hello, Home, Tend, done)?</li>
-    <li>Terms are in the hand of the wordmark (Caveat), in green, the first time Tendy says them. Is that the app style you meant, or should it be the bold plain style the gardens use in the sidebar?</li>
+    <li>Terms are in Shantell Sans, bold, green, Home in blue (your pick, 28 Nov: Caveat was hard to read, plain Geist too flat; side by side in keyword-styles.html). Caveat stays for the Tend wordmark and Tendy's z's.</li>
   </ul>
   <h3>Storytelling it follows</h3>
   <ul>
@@ -309,7 +325,8 @@
 </aside>
 
 <script>
-const ASSETS = "../../../apps/app/src/face/assets/tendy-";
+const SHARP = ["berry", "blue", "canonical", "lavender", "ochre", "rose", "sage", "teal"];
+const sheetOf = (colour) => SHARP.includes(colour) ? `../../tendy-companion/animation-sprites/bundle/tendy-${colour}.png` : `../../../apps/app/src/face/assets/tendy-${colour}.png`;
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const pose = (cells, first, last, once) => ({ cells, dur: cells.map((_, i) => i === 0 ? first : i === cells.length - 1 ? last : 33), once });
 const POSES = {
@@ -324,7 +341,7 @@ class Sprite {
   constructor(colour, scale, cls = "") {
     this.el = document.createElement("div");
     this.el.className = "sprite " + cls;
-    this.el.style.backgroundImage = `url(${ASSETS}${colour}.png)`;
+    this.el.style.backgroundImage = `url(${sheetOf(colour)})`;
     this.timer = 0; this.scale(scale); this.pose("quiet");
     document.getElementById("layer").appendChild(this.el);
   }
@@ -346,6 +363,12 @@ class Sprite {
       if (i >= p.cells.length) { if (p.once) return; i = 0; }
       this.timer = setTimeout(tick, d);
     };
+    tick();
+  }
+  run(name, frames, onCell) {
+    this.p = name; clearTimeout(this.timer);
+    let i = 0;
+    const tick = () => { const [c, ms] = frames[i]; this.cell(c); onCell?.(c); i += 1; if (i < frames.length) this.timer = setTimeout(tick, ms); };
     tick();
   }
   at(x, y) { this.el.style.left = x + "px"; this.el.style.top = y + "px"; }
@@ -396,11 +419,11 @@ const RECAP = [
   ["Working together", [
     ["tend", "Tend", "Takes you to whoever waits on you, one at a time, oldest first."],
     ["comment", "Comments", "Point at a drawing and say what you think. The Tendy reads the spot and the words."],
-    ["check", "Layouts", "Any Tendy can propose a change to a board. Lock layout keeps it, Discard throws it away; nothing sticks until you press one."],
+    ["check", "Layouts", "A board is how you see a Garden. Any Tendy can propose a change to one. Lock layout keeps it, Discard throws it away."],
     ["next", "Over other apps", "I can sit on top of everything with ⌥ Space and tell you when a Garden needs you."],
   ]],
   ["Reaching out", [
-    ["ear", "Toolkits and listeners", "A toolkit is the tools a role brings; its listeners hear the world, like a review on GitHub."],
+    ["ear", "Toolkits and listeners", "A toolkit is the tools a role brings. Its listeners hear the world, like a review on GitHub."],
     ["bolt", "Automations", "Say who wakes up when a listener hears something."],
     ["plus", "Plugins", "Toolkits anyone can add from a git address: Linear, Slack, your own."],
   ]],
@@ -431,7 +454,7 @@ const gardens = () => {
   return list;
 };
 
-const miniStyle = (colour) => `background-image:url(${ASSETS}${colour}.png);background-size:${480 * 0.4}px ${1216 * 0.4}px;background-position:0 0`;
+const miniStyle = (colour) => `background-image:url(${sheetOf(colour)});background-size:${480 * 0.4}px ${1216 * 0.4}px;background-position:0 0`;
 
 const put = (el, html) => { if (el._html === html) return false; el._html = html; el.innerHTML = html; return true; };
 const STILL = "#boardIn > *, .turn, .jumpdlg, .toast, .overcard";
@@ -495,8 +518,8 @@ const BOARDS = {
   none: () => "",
   setup: () => region("rSetup", "Setting up Home", "Tendy", 0, 0, 520, `<div class="choices" data-part="choice">
     <div><div class="q">Where does Home run?</div><div class="opts">${opt("machine", "This Mac", "term", "This Mac")}${opt("machine", "dev-brian", "repo", "A machine I link", "a devbox, a server")}</div></div>
-    <div><div class="q">Who does Tendy think with?</div><div class="opts">${opt("program", "Claude Code", "sprout", "Claude Code")}${opt("program", "Pi", "sprout", "Pi")}</div></div>
-    <div><div class="q">Who checks what Tendies run? (Safety)</div><div class="opts">${opt("safety", "reviewer", "check", "A reviewer Tendy")}${opt("safety", "off", "x", "Not now", "Safety off, and Tendy says so")}</div></div>
+    <div><div class="q">Who do I think with?</div><div class="opts">${opt("program", "Claude Code", "sprout", "Claude Code")}${opt("program", "Pi", "sprout", "Pi")}</div></div>
+    <div><div class="q">Safety: who checks what I run?</div><div class="opts">${opt("safety", "reviewer", "check", "A second Tendy checks")}${opt("safety", "off", "x", "Nobody for now", "Safety is off, and I keep saying so")}</div></div>
   </div>`),
   gardens: () => gardensRegion("empty"),
   garden2: () => gardensRegion("plotmate"),
@@ -512,7 +535,7 @@ const BOARDS = {
   commented: () => BOARDS.question(),
   toolkits: () => region("rKits", "How " + builderName() + " heard", "Tendy", 0, 0, 690, `<div class="flow">
       <div class="node kit" id="nKit"><b>${g("ear")} GitHub toolkit</b>its listener hears reviews</div><span class="arrow"></span>
-      <div class="node auto" id="nAuto"><b>${g("bolt")} Automation</b>a review arrives → wake the Builder</div><span class="arrow"></span>
+      <div class="node auto" id="nAuto"><b>${g("bolt")} Automation</b>a review arrives → wake Sprig</div><span class="arrow"></span>
       <div class="node"><b>${builderName()}</b>reads the comments</div><span class="arrow"></span>
       <div class="node"><b>${g("pr")} #1</b>a fix is pushed</div></div>
     <div style="margin-top:14px;display:flex;gap:10px;align-items:center;color:var(--muted)" id="nPlugins">${g("plus")} <b style="color:var(--ink)">Plugins</b> add a toolkit from a git address: Linear, Slack, your own.</div>`),
@@ -588,7 +611,7 @@ function renderFloats() {
   float("jumpdlg", "jumpdlg", S.jump === null ? null : `<div class="q">${g("search")}<span>${S.jump}</span><span class="caret"></span></div><div class="res">${S.jump.length >= 2 ? `
     <div class="row on">${g("sprout")}Reviewer<small>Plotmate · Waiting for a pull request</small></div>
     <div class="row">${g("pr")}#1 Match Gardeners with Gardens<small>Plotmate · review asked</small></div>` : `<div class="row" style="color:var(--faint)">Gardens, Tendies, pull requests…</div>`}</div>`);
-  float("toast", "toast", S.toast ? `${g("pr")}<span>${S.toast}</span><button class="press">Open</button>` : null);
+  float("toast", "toast", S.toast ? `${g("pr")}<span>${S.toast}</span><button class="press">Open the review</button>` : null);
   const card = float("overcard", "overcard", S.overcard ? `<div class="switch${S.overlay ? " on" : ""}" id="overlaySwitch"><span class="knob"></span>Tendy over other apps <kbd>⌥ Space</kbd></div>` : null);
   card?.querySelector("#overlaySwitch").addEventListener("click", () => { S.overlay = !S.overlay; picks.overlay = S.overlay; render(); });
 }
@@ -604,7 +627,7 @@ const tendy = new Sprite("blue", 2.2);
 const bubble = document.createElement("div");
 bubble.className = "bubble";
 bubble.innerHTML = `<div class="line" id="line"></div>
-  <div class="steprow"><div class="steps" id="chapters"></div><label class="switch autorun" id="autorun" title="Play by itself"><span class="knob"></span>Auto</label><button class="press ghost" id="notesbtn" title="Notes for Brian">${g("note")}</button></div>
+  <div class="steprow"><div class="steps" id="chapters"></div><label class="switch autorun on" id="autorun" title="Play by itself"><span class="knob"></span>Auto</label><label class="switch autorun on" id="soundsw" title="Tendy's voice"><span class="knob"></span>Sound</label><button class="press ghost" id="notesbtn" title="Notes for Brian">${g("note")}</button></div>
   <div class="row"><button class="press ghost" id="skip" title="Esc">${g("skip")}Skip the tour</button><span class="count" id="count"></span><button class="press ghost" id="back">${g("back")}Back</button><button class="press lead" id="next">Next ${g("next")}</button></div>`;
 stage.appendChild(bubble);
 let extras = [];
@@ -637,27 +660,55 @@ function placeTendy(spot) {
 }
 
 function placeBubble(p, focusSel) {
-  if (!p) return;
-  const W = stage.clientWidth, H = stage.clientHeight, bw = bubble.offsetWidth || 384, bh = bubble.offsetHeight || 150, m = 10;
+  if (!p) return {};
+  const W = stage.clientWidth, H = stage.clientHeight, bw = bubble.offsetWidth || 384, bh = bubble.offsetHeight || 150, m = 10, g = 6;
   const f0 = focusSel ? rectOf(focusSel) : null;
-  const f = f0 && f0.w * f0.h < W * H * 0.5 ? f0 : null;
-  const t = { x: p.x, y: p.y, w: tendy.w, h: tendy.h };
-  const strict = [t, ...(f ? [{ x: f.x - 8, y: f.y - 8, w: f.w + 16, h: f.h + 16 }] : []), ...[...document.querySelectorAll(".pinnote, .selbar, .overcard, .jumpdlg, .toast")].map((e) => rectOf(e))];
+  const f = f0 && f0.w * f0.h < W * H * 0.5 ? { x: f0.x - 8, y: f0.y - 8, w: f0.w + 16, h: f0.h + 16 } : null;
+  const floats = [...document.querySelectorAll(".pinnote, .selbar, .overcard, .jumpdlg, .toast")].map((e) => rectOf(e));
   const spare = STEPS[at].over ? document.querySelector(STEPS[at].over) : null;
   const soft = [...document.querySelectorAll("#boardIn .region, .talk.on, .side.on, .foot.on, .head.on, .tabs.on")].filter((e) => e !== spare).map((e) => rectOf(e)).filter((r) => r.w > 0 && r.h > 0);
-  const ty = p.y > H / 2 ? p.y + tendy.h - bh : p.y + tendy.h * 0.15 - m;
-  const near = [[p.x + tendy.w + 8, ty], [p.x - bw - 8, ty], [p.x + tendy.w + 8, p.y + tendy.h + 8], [p.x - bw - 8, p.y - bh - 8], [p.x - bw / 2, p.y + tendy.h + 8], [p.x - bw / 2, p.y - bh - 8]];
-  const grid = [];
-  for (let y = m; y + bh <= H - m; y += 24) for (let x = m; x + bw <= W - m; x += 24) grid.push([x, y]);
-  const cx = p.x + tendy.w / 2, cy = p.y + tendy.h / 2;
-  grid.sort((a, b) => Math.hypot(a[0] + bw / 2 - cx, a[1] + bh / 2 - cy) - Math.hypot(b[0] + bw / 2 - cx, b[1] + bh / 2 - cy));
-  const hits = ([x, y], r) => x < r.x + r.w && x + bw > r.x && y < r.y + r.h && y + bh > r.y;
-  const inside = ([x, y]) => x >= m && y >= m && x + bw <= W - m && y + bh <= H - m;
-  const clear = (rects) => (c) => inside(c) && !rects.some((r) => hits(c, r));
-  const all = clear([...strict, ...soft]), must = clear(strict);
-  const close = (c) => Math.hypot(c[0] + bw / 2 - cx, c[1] + bh / 2 - cy) < 520;
-  const [x, y] = near.find(all) ?? grid.find((c) => all(c) && close(c)) ?? near.find(must) ?? grid.find(must) ?? [m, m];
-  bubble.style.left = x + "px"; bubble.style.top = y + "px";
+  const bodyAt = (q) => ({ x: q.x + tendy.w * 0.14, y: q.y + tendy.h * 0.08, w: tendy.w * 0.72, h: tendy.h * 0.9 });
+  const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const fits = (r) => r.x >= m && r.y >= m && r.x + r.w <= W - m && r.y + r.h <= H - m;
+  const hugging = (b) => {
+    const c = [];
+    for (let k = 0; k <= 1.001; k += 0.125) {
+      const yy = b.y + b.h * 0.4 - (bh - 32) * k, xx = b.x + b.w / 2 - 28 - (bw - 56) * k;
+      c.push({ x: b.x + b.w + g, y: yy, tail: "left" }, { x: b.x - bw - g, y: yy, tail: "right" }, { x: xx, y: b.y - bh - g, tail: "bottom" }, { x: xx, y: b.y + b.h + g, tail: "top" });
+    }
+    return c.map((c) => ({ ...c, w: bw, h: bh })).filter(fits);
+  };
+  const cost = (r, body) => {
+    const hard = [body, ...(f ? [f] : []), ...floats].reduce((n, h) => n + area(r, h), 0);
+    return (hard > 0 ? 1e9 + hard : 0) + soft.reduce((n, s) => n + area(r, s), 0);
+  };
+  const best = (list, body) => list.map((r) => ({ ...r, c: cost(r, body) })).sort((a, b) => a.c - b.c)[0];
+  let body = bodyAt(p), pick = best(hugging(body), body), moveTo = null;
+  if (!pick || pick.c >= 1e9) {
+    const spots = [];
+    for (let y = m; y + bh <= H - m; y += 24) for (let x = m; x + bw <= W - m; x += 24) spots.push({ x, y, w: bw, h: bh });
+    const clearOf = (r) => ![...(f ? [f] : []), ...floats].some((h) => area(r, h) > 0);
+    const near = (r) => Math.hypot(r.x + bw / 2 - (body.x + body.w / 2), r.y + bh / 2 - (body.y + body.h / 2));
+    const room = spots.filter(clearOf).sort((a, b) => (soft.reduce((n, s) => n + area(a, s), 0) - soft.reduce((n, s) => n + area(b, s), 0)) || near(a) - near(b));
+    const quiet = room.filter((r) => !soft.some((s) => area(r, s) > 0)).sort((a, b) => near(a) - near(b));
+    for (const r of [...quiet.slice(0, 40), ...room.slice(0, 40)]) {
+      const sides = [
+        { x: r.x - g - tendy.w * 0.86, y: r.y + 16 - tendy.h * 0.4, tail: "left" }, { x: r.x + bw + g - tendy.w * 0.14, y: r.y + 16 - tendy.h * 0.4, tail: "right" },
+        { x: r.x + bw / 2 - tendy.w / 2, y: r.y + bh + g - tendy.h * 0.08, tail: "bottom" }, { x: r.x + bw / 2 - tendy.w / 2, y: r.y - g - tendy.h * 0.98, tail: "top" },
+      ].map((q) => ({ ...q, b: bodyAt(q) })).filter((q) => fits({ x: q.x, y: q.y, w: tendy.w, h: tendy.h }) && !(f && area(q.b, f) > 0) && !floats.some((h) => area(q.b, h) > 0));
+      if (sides.length) {
+        const q = sides.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+        pick = { ...r, tail: q.tail }; moveTo = { x: q.x, y: q.y }; body = q.b; break;
+      }
+    }
+  }
+  if (!pick) pick = { x: m, y: m, tail: "" };
+  bubble.style.left = pick.x + "px"; bubble.style.top = pick.y + "px";
+  bubble.classList.remove("tail-left", "tail-right", "tail-top", "tail-bottom");
+  if (pick.tail) bubble.classList.add("tail-" + pick.tail);
+  const along = pick.tail === "left" || pick.tail === "right" ? body.y + body.h * 0.4 - pick.y : body.x + body.w / 2 - pick.x;
+  bubble.style.setProperty("--tail", Math.max(18, Math.min((pick.tail === "left" || pick.tail === "right" ? bh : bw) - 22, along)) + "px");
+  return { tendy: moveTo };
 }
 
 function placeSpot(sel) {
@@ -672,7 +723,7 @@ function settleTendy() {
   tendy.scale(step.big ? 2.2 : 1.3);
   return placeTendy(step.tendy);
 }
-function settle() { const p = settleTendy(); if (!bubble.classList.contains("hush")) { placeSpot(STEPS[at].focus); placeBubble(p, STEPS[at].focus); } }
+function settle() { const p = settleTendy(); if (!bubble.classList.contains("hush")) { placeSpot(STEPS[at].focus); const plan = placeBubble(p, STEPS[at].focus); if (plan.tendy) tendy.at(plan.tendy.x, plan.tendy.y); } }
 
 const LAYOUT = ["side", "tabs", "foot", "head", "talk", "white", "page", "board", "overcard", "jump", "toast"];
 async function rest(sel) {
@@ -699,15 +750,83 @@ async function speak(i) {
   p = settleTendy();
   say(val(step.line));
   placeSpot(step.focus);
-  placeBubble(p, step.focus);
+  const plan = placeBubble(p, step.focus);
+  if (plan.tendy) { tendy.at(plan.tendy.x, plan.tendy.y); tendy.pose("attentive"); await wait(950); }
   bubble.classList.remove("hush");
   tendy.pose(step.pose ?? (i === 0 ? "presenting" : "attentive"));
 }
+
+let nudge = null, woke = false;
+const FRAME = 1000 / 30, fr = (n) => Math.round(n * FRAME), each = (a, b, n) => (a < b ? range(a, b) : range(b, a).reverse()).map((c) => [c, fr(n)]);
+function wakeUp() {
+  const t = tendy, el = t.el;
+  if (woke) { t.p = null; t.pose("presenting"); return Promise.resolve(); }
+  t.run("asleep", [[13, 0]]);
+  el.style.transition = "none"; settleTendy(); void el.offsetWidth; el.style.transition = "";
+  el.classList.add("breath");
+  const zs = document.createElement("span"); zs.className = "zs"; zs.style.fontSize = Math.round(t.h * 0.16) + "px"; zs.innerHTML = "<i>z</i><i>z</i><i>z</i>"; el.appendChild(zs);
+  return new Promise((done, no) => {
+    const id = setTimeout(() => rise(false), REDUCED ? 1200 : 3000);
+    nudge = () => { clearTimeout(id); rise(true); };
+    cancels.push(() => { clearTimeout(id); nudge = null; el.classList.remove("breath", "hop"); zs.remove(); no("stop"); });
+    function rise(pressed) {
+      nudge = null; woke = true; yawn(); el.classList.remove("breath"); zs.classList.add("off"); setTimeout(() => zs.remove(), 300);
+      if (REDUCED) { t.run("presenting", [[146, 0]]); done(); return; }
+      const stir = pressed ? [] : [[14, fr(2)], [15, fr(12)], [14, fr(18)]];
+      const wake = [[15, fr(6)], [14, fr(3)], [15, fr(4)], ...each(16, 27, 1), [0, fr(12)]];
+      const hi = [[112, fr(13)], ...each(113, 145, 1), [146, fr(6)], ...each(145, 132, 1), [131, fr(2)], ...each(132, 145, 1), [146, 0]];
+      let said = false;
+      t.run("presenting", [...stir, ...wake, ...hi], (c) => {
+        if (c === 112) { el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop"); pop(); }
+        if (c === 130 && !said) { said = true; done(); }
+      });
+    }
+  });
+}
+
+/* ---------- sound: Tendy's babble, a yawn and a pop ---------- */
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
+const hz = (semi, base = 261.63) => base * 2 ** (semi / 12);
+const audio = { on: true, ctx: null, out: null };
+function ear() {
+  if (audio.ctx || !audio.on) return audio.ctx;
+  const ctx = new AudioContext(), out = ctx.createGain(), echo = ctx.createDelay(1), back = ctx.createGain(), wet = ctx.createGain();
+  out.gain.value = 0.9; echo.delayTime.value = 0.32; back.gain.value = 0.32; wet.gain.value = 0.25;
+  out.connect(ctx.destination); echo.connect(back); back.connect(echo); echo.connect(wet); wet.connect(out);
+  Object.assign(audio, { ctx, out, echo });
+  return ctx;
+}
+function tone({ f, f2, at = 0, len = 0.09, type = "triangle", vol = 0.08, cut = 2400, wet = false }) {
+  const ctx = audio.ctx; if (!ctx || !audio.on) return;
+  const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + len);
+  lp.type = "lowpass"; lp.frequency.value = cut;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(lp); lp.connect(g); g.connect(audio.out); if (wet) g.connect(audio.echo);
+  o.start(t); o.stop(t + len + 0.05);
+}
+function babble(words) {
+  if (REDUCED) return;
+  words.forEach((w, k) => {
+    const key = w.startsWith("<span class=\"t"), semi = SCALE[(w.length * 3 + k * 5) % 5] + (key ? -3 : 0);
+    const f = hz(semi + 19), len = key ? 0.13 : 0.07;
+    tone({ f, f2: f * (k % 3 === 2 ? 1.12 : 0.94), at: k * 0.045, len, vol: key ? 0.07 : 0.05, cut: 1800 });
+  });
+}
+const yawn = () => { tone({ f: 330, f2: 520, len: 0.45, type: "sine", vol: 0.06, cut: 1200 }); tone({ f: 520, f2: 290, at: 0.42, len: 0.5, type: "sine", vol: 0.05, cut: 1000 }); };
+const pop = () => tone({ f: 420, f2: 900, len: 0.08, type: "sine", vol: 0.08 });
+function setSound(on) {
+  audio.on = on;
+  if (!audio.ctx) { if (on) ear(); return; }
+  if (on) audio.ctx.resume(); else audio.ctx.suspend();
+}
+["pointerdown", "keydown"].forEach((ev) => addEventListener(ev, () => ear(), { capture: true }));
 
 function say(text) {
   const line = document.getElementById("line");
   let n = 0;
   line.innerHTML = term(text).split(/(<span class="t[^"]*">[^<]*<\/span>|\s+)/).filter(Boolean).map((w) => /^\s+$/.test(w) ? w : `<span class="w" style="animation-delay:${REDUCED ? 0 : (n++) * 45}ms">${w}</span>`).join("");
+  babble(term(text).split(/(<span class="t[^"]*">[^<]*<\/span>|\s+)/).filter((w) => w && !/^\s+$/.test(w)));
 }
 
 /* ---------- the script ---------- */
@@ -736,14 +855,14 @@ const moveTendy = (spot, poseName = "attentive") => { tendy.pose(poseName); plac
 const CHAPTERS = ["Hello", "Home", "Gardens", "Plotmate", "The list", "Tend", "Tabs and Jump", "Toolkits", "Where I'll be", "Your turn"];
 
 const STEPS = [
-  { ch: 0, big: true, pose: "presenting", tendy: { at: "center" }, line: "Hey! I'm [[Tendy]]!" },
+  { ch: 0, big: true, pose: "presenting", tendy: { at: "center" }, speakAfter: true, beat: wakeUp, line: "Hey! I'm [[Tendy]]!" },
   { ch: 0, big: true, tendy: { at: "center" }, line: "This is [[Tend]], where I tend you, your work… and my [[Gardens]]! I love [[Gardens]]!" },
   { ch: 1, set: { white: false, head: true, board: "none", page: "home", tabs: [] }, tendy: { xy: (W, H) => [W * 0.32, H * 0.45] }, focus: "#board", gap: 0,
-    line: "I love them so much I call this one [[Home]]. I've been living here since… I can't recall!" },
+    line: "This one's mine. I call it [[Home]]. I've lived here since… I can't recall!" },
   { ch: 1, set: { board: "setup" }, tendy: { at: "#rSetup", side: "right" }, focus: "#rSetup", gate: () => picks.machine && picks.program && picks.safety, gap: 1,
-    line: () => skipping ? "Leaving already? Fine. Just tell me where [[Home]] runs, and who I think with." : "Whatever! Where do you want [[Home]] to run?" },
+    line: () => skipping ? "Leaving already? Fine. Just tell me where [[Home]] runs, and who I think with." : "Whatever! Let's plant it. Three quick picks and [[Home]] is yours." },
   { ch: 1, set: () => ({ board: "gardens", machine: picks.machine, setupDone: true }), tendy: { at: "#head", side: "below" }, focus: "#head",
-    line: () => `Oh, cosy [[Home]] on ${picks.machine === "This Mac" ? "this Mac" : "your devbox"}! Love ${picks.program}, good choice! ${picks.safety === "off" ? "No Safety, ok, I like that trust!" : "A reviewer for Safety? Very responsible, I like it!"}` },
+    line: () => `Oh, cosy [[Home]] on ${picks.machine === "This Mac" ? "this Mac" : "your devbox"}! Love ${picks.program}, good choice! ${picks.safety === "off" ? "No Safety, ok, I like that trust!" : "Someone checking my work? Fine. I've got nothing to hide!"}` },
   { ch: 2, set: { board: "gardens" }, tendy: { at: "#rGardens", side: "right" }, focus: "#board", gap: 2,
     line: "Ok, as I was saying, I love [[Gardens]] so much I keep a [[Garden]] of [[Gardens]]! They all grow right here, inside [[Home]]." },
   { ch: 2, set: { foot: ["start"] }, tendy: { at: "#pStart", side: "above" }, focus: "#pStart",
@@ -761,17 +880,17 @@ const STEPS = [
     line: "Ta-da. My clone is the [[Gardener]] of a brand new [[Garden]]." },
   { ch: 3, after: { page: "plotmate", board: "sketch", fresh: "rSketch", talk: true, turns: PLOTMATE_TURNS.slice(0, 2) }, tendy: { at: "#rSketch", side: "right" }, focus: "#rSketch", gap: 3, speakAfter: true,
     beat: async () => { await zoom("#plotmate", "#board"); S = { ...S, page: "plotmate", board: "sketch", fresh: "rSketch", talk: true, turns: PLOTMATE_TURNS.slice(0, 2) }; render(); },
-    line: "This is a [[Garden]] for a dating app for [[Gardeners]]! It matches [[Gardeners]] with [[Gardens]]. I named it Plotmate." },
+    line: "It's growing a dating app for gardeners! It matches them with [[Gardens]]. I named it Plotmate." },
   { ch: 3, set: { turns: PLOTMATE_TURNS.slice(0, 2) }, after: { turns: PLOTMATE_TURNS, board: "plan", fresh: "rPlan" }, tendy: { at: "#talk", side: "left" }, focus: "#talk",
     beat: async () => {
       for (const t of PLOTMATE_TURNS.slice(2)) { await wait(900); S.turns = [...S.turns, t]; renderTalk(); renderSide(); }
       await wait(500); S = { ...S, board: "plan", fresh: "rPlan" }; renderBoard();
     },
-    line: "The [[Gardener]] plans, then starts [[Tendies]] to build it. Each one has a role: its tools and its rules." },
+    line: "My [[Gardener]] makes the plan, then starts more [[Tendies]] to build it. Each has a [[role]]: a Builder builds, a Reviewer nitpicks." },
   { ch: 3, set: { turns: [...PLOTMATE_TURNS, PR_TURN], board: "pr", fresh: "rPr" }, tendy: { at: "#rPr", side: "below" }, focus: "#rPr",
     line: "And there's a pull request already. Told you I'm good." },
   { ch: 4, set: { side: true, fresh: null }, tendy: { xy: (W, H) => [W * 0.45, H * 0.5] }, gap: 4,
-    line: "Sometimes it gets messy, and a big part of Gardening is keeping everything organised." },
+    line: "[[Gardens]] get messy fast. Lucky for you, I'm very tidy." },
   { ch: 4, tendy: { at: "#sgPlotmate", side: "right" }, focus: "#sideGardens",
     line: "So I keep a list of my [[Gardens]] here: every [[Garden]], and every [[Tendy]] in it." },
   { ch: 4, tendy: { at: "#sgPlotmate", side: "right" }, focus: "#sgPlotmate",
@@ -779,7 +898,7 @@ const STEPS = [
   { ch: 5, set: { foot: ["tend", "start", "stop"], badge: 1, builderWaits: true }, tendy: { at: "#builderRow", side: "right" }, focus: "#builderRow", gap: 5,
     line: "Even with all that, sometimes I don't know what to do next… so I [[Tend]]." },
   { ch: 5, tendy: { at: "#pTend", side: "above" }, focus: "#pTend",
-    line: "[[Tend]] takes me to whoever waits on me, one at a time, oldest first. Watch." },
+    line: "[[Tend]] takes me to whoever is waiting on me. Longest wait first. Watch." },
   { ch: 5, set: {}, after: { page: "builder", board: "question", fresh: "rMatch", turns: [ASK], tabs: [], badge: 0 }, speakAfter: true, tendy: { at: "#rMatch", side: "right" }, focus: "#rMatch", pose: "attentive",
     beat: async () => {
       await moveTendy({ at: "#pTend", side: "above" }); await press("#pTend");
@@ -795,7 +914,7 @@ const STEPS = [
       for (let k = 1; k <= plain.length; k += 2) { S.draft = plain.slice(0, k) + '<span class="caret"></span>'; renderTalk(); await wait(28); }
       S.draft = DRAFT; renderTalk(); await wait(300);
     },
-    line: "I point at the thing and say what I think, right on the drawing. You see the whole message before it goes." },
+    line: "I point right at it and say what I think. Sun first, obviously." },
   { ch: 5, set: { selbar: false, pinned: true, draft: DRAFT, composerFocus: true }, after: { draft: "", composerFocus: false, turns: [ASK, SENT, THANKS], builderWaits: false, buildersDoing: "Updating the match card" }, tendy: { at: "#talk", side: "left" }, focus: "#turns", speakAfter: true,
     beat: async () => {
       await wait(500); await press("#composer");
@@ -811,16 +930,16 @@ const STEPS = [
     line: "Every [[Garden]] and [[Tendy]] I open stays up here as a tab, so I can hop back." },
   { ch: 6, set: { jump: "" }, after: { jump: "rev" }, tendy: { at: "#jumpdlg", side: "below" }, focus: "#jumpdlg", gap: 8,
     beat: async () => { await wait(600); for (const c of ["r", "re", "rev"]) { S.jump = c; renderFloats(); await wait(260); } },
-    line: "And when I can't find something, I [[Jump]]: ⌘K and a few letters of any [[Garden]], [[Tendy]] or pull request." },
+    line: "And when I lose something, I [[Jump]]. ⌘K, a few letters, found." },
   { ch: 7, set: { jump: null, toast: "Sprig's pull request #1 got a review · 2 comments" }, tendy: { at: "#toast", side: "below" }, focus: "#toast",
     line: "[[Sprig]] finished and got a review on its pull request!" },
   { ch: 7, set: { toast: null, turns: [ASK, SENT, THANKS], buildersDoing: "Pushing a fix to #1" }, after: { turns: [ASK, SENT, THANKS, ...FIXING] }, tendy: { at: "#talk", side: "left" }, focus: "#talk", pose: "working",
     beat: async () => { for (const t of FIXING) { await wait(900); S.turns = [...S.turns, t]; renderTalk(); } },
     line: "Let's see how it's doing… oh, already pushing a fix!" },
   { ch: 7, set: { board: "toolkits", fresh: "rKits" }, tendy: { at: "#rKits", side: "below" }, focus: "#nKit", gap: 9,
-    line: "Nobody told [[Sprig]]. A role's tools come in [[toolkits]], and the GitHub [[toolkit]] brings a [[listener]]. It heard the review." },
+    line: "Nobody told [[Sprig]]! Its tools come in [[toolkits]], and the GitHub one has a [[listener]]. It heard the review." },
   { ch: 7, tendy: { at: "#rKits", side: "below" }, focus: "#nAuto",
-    line: "An [[automation]] says who wakes up when a [[listener]] hears something. Here: a review arrives, the Builder wakes." },
+    line: "Then an [[automation]] picks who wakes up. A review arrives, [[Sprig]] wakes. I sleep right through it." },
   { ch: 7, tendy: { at: "#rKits", side: "below" }, focus: "#nPlugins",
     line: "And [[plugins]] are toolkits anyone can add, so my [[Tendies]] can reach your other tools." },
   { ch: 8, set: { fresh: null, page: "home", board: "garden2", tab: "Home", talk: false, turns: [] }, tendy: { xy: (W, H, t) => [W - t.w - 24, H - t.h - 70] }, gap: 10,
@@ -832,22 +951,22 @@ const STEPS = [
     }, speakAfter: true,
     line: "Here's where I'll be for you: all over this window, keeping an eye on my [[Gardens]]." },
   { ch: 8, set: { overcard: true }, tendy: { at: "#overcard", side: "above" }, focus: "#overcard",
-    line: "If you want to take me out there, switch this on. I'll sit over your other apps and keep you in the loop of my [[Gardens]], even when you're not looking." },
+    line: "Want me out there too? I'll sit over your other apps and tell you when a [[Garden]] needs you." },
   { ch: 9, set: { overcard: false }, tendy: { xy: (W, H) => [W * 0.42, H * 0.42] }, pose: "presenting",
     line: "One more thing. You're not at my Gardening level yet, and this is a very exclusive app…" },
   { ch: 9, after: { plotmate: false, wilt: false, tabs: ["Home"], tab: "Home", board: "end", builder: null }, tendy: { at: "#rGardens", side: "right" }, focus: "#rGardens", gap: 11,
     beat: async () => { await wait(500); S.wilt = true; render(); await wait(1300); S = { ...S, plotmate: false, wilt: false, tabs: ["Home"], tab: "Home", board: "end", builder: null }; render(); },
     line: "…so Plotmate goes back in the ground. Bye, [[Sprig]]." },
   { ch: 9, set: { board: "recap", fresh: "rRecap" }, tendy: { at: "#changes", side: "right" }, focus: "#rRecap", gap: 12,
-    line: "Here's everything we met, for whenever you forget. I won't judge. Much. I've only proposed it: any [[Tendy]] can propose a change to a board, and nothing sticks until you say so." },
+    line: "Here's everything we met, for when you forget. I won't judge. Much." },
   { ch: 9, set: { fresh: null }, tendy: { at: "#changes", side: "right" }, focus: "#changes", gate: () => picks.recap === "locked" || picks.recap === "dropped",
-    line: "Your turn! Lock layout to keep it, or Discard it, if you've got a great memory." },
+    line: "I've only proposed it, though. Nothing sticks until you say so. Lock layout keeps it. Discard, if you've got a great memory." },
   { ch: 9, tendy: { at: "#rcAsk", side: "right" }, focus: "#rcAsk", over: "#rGardens", pose: "presenting",
-    line: () => `${picks.recap === "dropped" ? "Bold. Fine, it's gone." : "Locked in, it's yours now."} And I know all about [[Tend]], so just ask me: how something works, or to build you a [[toolkit]], a [[listener]], anything.` },
+    line: () => `${picks.recap === "dropped" ? "Bold. Fine, it's gone." : "Locked in, it's yours now."} Stuck later? Ask me. I know everything about [[Tend]], and I can build you a [[toolkit]] too.` },
   { ch: 9, tendy: { at: "#rcOpen", side: "right" }, focus: "#rcOpen", over: "#rGardens",
     line: "Oh, and [[Tend]] is open source! Peek inside, change it, grow your own plugins." },
   { ch: 9, set: { talk: true, turns: [], composerFocus: true, foot: ["tend", "start", "stop"], badge: 0 }, tendy: { at: "#talk", side: "left" }, focus: "#composer", final: true,
-    line: () => skipping ? "Here's [[Home]]. I've proposed a card with everything I would have shown you: Lock layout if you want it. Or just tell me what you want to grow." : "To start your own, tell me what you want to grow, or press Start a Tendy. I'll take it from there." },
+    line: () => skipping ? "Here's [[Home]]. Everything you skipped is on this card. Lock layout keeps it. Then tell me what you want to grow." : "Your turn! Tell me what you want to grow. I'll take it from there." },
 ];
 
 const GAPS = [
@@ -881,7 +1000,7 @@ async function zoom(fromSel, toSel) {
 /* ---------- moving through it ---------- */
 
 let at = 0;
-let autorun = false;
+let autorun = true;
 const readingMs = (text) => {
   const words = text.replace(/\[\[|\]\]/g, "").split(/\s+/).filter(Boolean).length;
   const terms = (text.match(/\[\[/g) ?? []).length;
@@ -901,12 +1020,12 @@ function refreshNext() {
   const n = document.getElementById("next");
   n.disabled = !!step.gate && !step.gate();
   n.style.opacity = n.disabled ? .45 : 1;
-  n.innerHTML = step.final ? `Start tending ${g("check")}` : step.gate && step.ch === 1 ? `Plant Home ${g("sprout")}` : `Next ${g("next")}`;
+  n.innerHTML = step.final ? `Start Gardening ${g("check")}` : step.gate && step.ch === 1 ? `Plant Home ${g("sprout")}` : `Next ${g("next")}`;
   document.getElementById("back").style.visibility = at === 0 || skipping ? "hidden" : "visible";
 }
 
 async function go(i) {
-  cancels.forEach((c) => c()); cancels = [];
+  cancels.forEach((c) => c()); cancels = []; nudge = null;
   extras.forEach((e) => e.remove()); extras = [];
   at = i;
   const step = STEPS[i];
@@ -933,6 +1052,7 @@ async function go(i) {
 }
 
 function next() {
+  if (nudge) { nudge(); return; }
   const step = STEPS[at];
   if (step.gate && !step.gate()) return;
   if (step.final) { finish(); return; }
@@ -948,12 +1068,13 @@ function skip() {
 }
 function finish() {
   document.body.insertAdjacentHTML("beforeend", `<div class="end" id="end"><div><b>That's the tour.</b><p>In the app this is where it ends: Home, Tendy in the corner, the composer waiting for the first thing to grow. Home runs on ${picks.machine ?? "—"}, Tendy thinks with ${picks.program ?? "—"}, Safety is ${picks.safety === "off" ? "off" : "a reviewer Tendy"}, and Tendy over other apps is ${picks.overlay ? "on" : "off"}.</p><button class="press lead" id="again">${g("back")}Play it again</button></div></div>`);
-  document.getElementById("again").addEventListener("click", () => { document.getElementById("end").remove(); skipping = false; Object.assign(picks, { machine: null, program: null, safety: null, overlay: false, recap: null }); go(0); });
+  document.getElementById("again").addEventListener("click", () => { document.getElementById("end").remove(); skipping = false; woke = false; Object.assign(picks, { machine: null, program: null, safety: null, overlay: false, recap: null }); go(0); });
 }
 
 document.getElementById("next").addEventListener("click", next);
 document.getElementById("back").addEventListener("click", back);
 document.getElementById("skip").addEventListener("click", skip);
+document.getElementById("soundsw").addEventListener("click", (e) => { e.preventDefault(); const on = !audio.on; e.currentTarget.classList.toggle("on", on); setSound(on); });
 document.getElementById("autorun").addEventListener("click", (e) => {
   autorun = !autorun; e.currentTarget.classList.toggle("on", autorun);
   if (autorun && !bubble.classList.contains("hush")) go(at);
@@ -961,6 +1082,7 @@ document.getElementById("autorun").addEventListener("click", (e) => {
 document.getElementById("notesbtn").addEventListener("click", () => document.getElementById("notes").classList.toggle("on"));
 document.getElementById("notesclose").addEventListener("click", () => document.getElementById("notes").classList.remove("on"));
 document.getElementById("partsSwitch").addEventListener("click", (e) => { e.currentTarget.classList.toggle("on"); document.body.classList.toggle("show-parts"); });
+document.getElementById("stage").addEventListener("click", () => nudge?.());
 addEventListener("keydown", (e) => {
   if (document.getElementById("end")) return;
   if (e.key === "Escape") skip();

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tendy wakes up · storyboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @font-face { font-family: "Caveat"; font-weight: 400 700; src: url("../../../../apps/app/public/fonts/caveat-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Geist"; font-weight: 400 600; src: url("../../../../apps/app/public/fonts/geist-latin.woff2") format("woff2"); }
+  :root { --ink: #16221b; --muted: #4a5950; --faint: #58665d; --line: #d2dbc9; --paper: #e9eee3; --accent: #35591d; --accent-wash: #e0ebd3; --home: #4280b2;
+    --sheet: url("../../../tendy-companion/animation-sprites/bundle/tendy-blue.png");
+    font-family: "Geist", -apple-system, system-ui, sans-serif; color: var(--ink); font-size: 13.5px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); padding: 28px 32px 60px; }
+  h1 { font-size: 20px; margin: 0 0 18px; font-weight: 600; }
+  h2 { font-size: 13px; margin: 34px 0 10px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+  button { font: inherit; color: inherit; }
+  svg.g { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .press { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+  .press.lead { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  .seg button { border: 0; background: none; padding: 5px 10px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); font-weight: 600; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-bottom: 12px; }
+  .bar label { display: inline-flex; gap: 7px; align-items: center; color: var(--muted); }
+
+  .stage { background: #fff; border: 1px solid var(--line); border-radius: 14px; height: 300px; display: grid; grid-template-columns: 1fr 220px; cursor: pointer; overflow: hidden; }
+  .room { position: relative; display: grid; place-items: center; }
+  .room + .room { border-left: 1px solid var(--line); }
+  .room .px { position: absolute; left: 12px; top: 10px; font-size: 11px; color: var(--faint); }
+  .who { position: relative; }
+  .sprite { background-image: var(--sheet); background-repeat: no-repeat; transform-origin: 50% 90.6%; }
+  .sprite.breath { animation: breath 2000ms ease-in-out infinite alternate; }
+  .sprite.hop { animation: hop 233ms cubic-bezier(.3,.6,.4,1); }
+  @keyframes breath { from { transform: scaleY(1); } to { transform: scaleY(1.022) scaleX(.994); } }
+  @keyframes hop { 0% { transform: translateY(0); } 45% { transform: translateY(-7%); } 100% { transform: translateY(0); } }
+  .zs { position: absolute; left: 78%; top: 20%; font-family: "Caveat", cursive; font-weight: 600; color: var(--home); pointer-events: none; transition: opacity .2s; }
+  .zs.off { opacity: 0; }
+  .zs i { position: absolute; font-style: normal; opacity: 0; animation: z 3000ms linear infinite; }
+  .zs i:nth-child(2) { animation-delay: 1000ms; } .zs i:nth-child(3) { animation-delay: 2000ms; }
+  .zs.one i:nth-child(n+2) { display: none; }
+  .zs.still i { animation: none; opacity: .8; } .zs.still i:nth-child(2) { transform: translate(.7em, -.9em) scale(1.25); } .zs.still i:nth-child(3) { transform: translate(1.5em, -2em) scale(1.5); }
+  @keyframes z { 0% { opacity: 0; transform: translate(0, 0) scale(.7); } 20% { opacity: .9; } 80% { opacity: .7; } 100% { opacity: 0; transform: translate(1.5em, -2.4em) scale(1.5); } }
+  .bubble { position: absolute; left: calc(100% + 14px); top: 18%; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; font-size: 15px; white-space: nowrap; box-shadow: 0 12px 36px rgb(22 34 27 / 16%); opacity: 0; transition: opacity .35s; }
+  .bubble.on { opacity: 1; }
+  .bubble b { font-family: "Caveat", cursive; font-size: 1.32em; color: var(--home); line-height: 1; }
+  .beats { display: flex; gap: 6px; margin-top: 10px; }
+  .beats span { padding: 2px 10px; border-radius: 99px; background: #fff; border: 1px solid var(--line); color: var(--faint); font-size: 12px; }
+  .beats span.on { background: var(--accent-wash); border-color: var(--accent-wash); color: var(--accent); font-weight: 600; }
+
+  .strip { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
+  .cell { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 4px 4px 6px; text-align: center; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .cell b { display: block; color: var(--ink); font-weight: 600; }
+  .cell.gap { background: var(--accent-wash); border-color: var(--accent-wash); color: var(--accent); align-self: stretch; display: grid; place-content: center; padding: 6px 12px; max-width: 132px; font-size: 12px; font-weight: 600; }
+  .sharp { display: flex; gap: 12px; flex-wrap: wrap; }
+  .sharp figure { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; text-align: center; }
+  .sharp figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .sharp .pair { display: flex; gap: 18px; align-items: flex-end; justify-content: center; }
+  @media (prefers-reduced-motion: reduce) { .sprite.breath, .sprite.hop, .zs i { animation: none; } }
+</style>
+</head>
+<body>
+<h1>Tendy wakes up, from cells the sheet already has</h1>
+
+<div class="bar">
+  <button class="press lead" id="play"><svg class="g" viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>Play from asleep</button>
+  <label>Breath <span class="seg" data-opt="breath"><button data-v="drawn">Drawn by the app</button><button data-v="cells">Cells 12·13·14</button><button data-v="none">None</button></span></label>
+  <label>Getting up <span class="seg" data-opt="rise"><button data-v="hop">Hop</button><button data-v="cut">Plain cut</button></span></label>
+  <label>Hi <span class="seg" data-opt="hi"><button data-v="wag">Arm up, then a wag</button><button data-v="once">Arm up once</button></span></label>
+  <label>Motion <span class="seg" data-opt="motion"><button data-v="full">Full</button><button data-v="reduced">Reduced</button></span></label>
+</div>
+
+<div class="stage" id="stage" title="Press to wake Tendy now">
+  <div class="room"><span class="px">141 px, the tour</span>
+    <div class="who"><div class="sprite" data-h="141"></div><div class="zs" style="font-size:22px"><i>z</i><i>z</i><i>z</i></div><div class="bubble" id="bubble">Hey! I'm <b>Tendy</b>!</div></div></div>
+  <div class="room"><span class="px">40 px, a mark</span>
+    <div class="who"><div class="sprite" data-h="40"></div><div class="zs one" style="font-size:12px"><i>z</i><i>z</i><i>z</i></div></div></div>
+</div>
+<div class="beats" id="beats"><span data-b="asleep">Asleep</span><span data-b="stir">Stirs</span><span data-b="wake">Wakes</span><span data-b="up">Gets up</span><span data-b="hi">Says hi</span></div>
+
+<h2>The cells, in order, with how long each is held (ms)</h2>
+<div class="strip" id="film"></div>
+
+<h2>The same cell at 141, 56 and 40 px, from three sheets (look on a Retina screen)</h2>
+<div class="sharp" id="sharp"></div>
+
+<script>
+const SHEET = "../../../tendy-companion/animation-sprites/bundle/tendy-blue.png";
+const TODAY = "../../../../apps/app/src/face/assets/tendy-blue.png";
+const CW = 240, CH = 256, COLS = 8, ROWS = 19, F = 1000 / 30;
+const fr = (n) => Math.round(n * F);
+const range = (a, b) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => a + (b > a ? i : -i));
+const run = (cells, ms) => cells.map((c) => [c, ms]);
+
+const opt = { breath: "drawn", rise: "hop", hi: "wag", motion: "full" };
+
+const beats = () => {
+  const asleep = opt.breath === "cells"
+    ? [[13, fr(9)], [12, fr(36)], [13, fr(9)], [14, fr(36)]]
+    : [[13, fr(90)]];
+  const hi = [[112, fr(13)], ...run(range(113, 145), fr(1)), [146, fr(opt.hi === "wag" ? 6 : 22)],
+    ...(opt.hi === "wag" ? [...run(range(145, 132), fr(1)), [131, fr(2)], ...run(range(132, 145), fr(1)), [146, fr(22)]] : [])];
+  return opt.motion === "reduced"
+    ? [{ b: "asleep", frames: [[13, 1200]] }, { b: "hi", frames: [[146, 1]] }]
+    : [
+      { b: "asleep", frames: asleep },
+      { b: "stir", frames: [[14, fr(2)], [15, fr(12)], [14, fr(18)]] },
+      { b: "wake", frames: [[15, fr(6)], [14, fr(3)], [15, fr(4)], ...run(range(16, 27), fr(1)), [0, fr(12)]] },
+      { b: "up", frames: [] },
+      { b: "hi", frames: hi },
+    ];
+};
+
+const sprites = [...document.querySelectorAll(".sprite")].map((el) => {
+  const s = +el.dataset.h / CH;
+  Object.assign(el.style, { width: CW * s + "px", height: CH * s + "px", backgroundSize: `${CW * COLS * s}px ${CH * ROWS * s}px` });
+  return { el, s, zs: el.parentElement.querySelector(".zs") };
+});
+const show = (c) => sprites.forEach(({ el, s }) => { el.style.backgroundPosition = `${-(c % COLS) * CW * s}px ${-Math.floor(c / COLS) * CH * s}px`; });
+const bubble = document.getElementById("bubble");
+const lit = (b) => document.querySelectorAll("#beats span").forEach((x) => x.classList.toggle("on", x.dataset.b === b));
+
+let timer = 0, token = 0, nudge = null;
+const sleep = (ms, wakeable) => new Promise((done) => { timer = setTimeout(done, ms); nudge = wakeable ? () => { clearTimeout(timer); done("woken"); } : null; });
+
+async function play() {
+  clearTimeout(timer); const mine = ++token; const reduced = opt.motion === "reduced";
+  bubble.classList.remove("on");
+  sprites.forEach(({ el, zs }) => { el.classList.remove("hop"); el.classList.toggle("breath", opt.breath === "drawn" && !reduced); zs.classList.remove("off"); zs.classList.toggle("still", reduced); });
+  let woken = false;
+  for (const { b, frames } of beats()) {
+    if (woken && b === "stir") continue;
+    lit(b);
+    if (b !== "asleep") sprites.forEach(({ el, zs }) => { el.classList.remove("breath"); zs.classList.add("off"); });
+    if (b === "up" && opt.rise === "hop") sprites.forEach(({ el }) => { void el.offsetWidth; el.classList.add("hop"); });
+    for (const [c, ms] of frames) {
+      show(c);
+      if (b === "hi" && (c === 130 || reduced)) bubble.classList.add("on");
+      const got = await sleep(ms, b === "asleep");
+      if (mine !== token) return;
+      if (got === "woken") { woken = true; break; }
+    }
+  }
+}
+document.getElementById("stage").addEventListener("click", () => nudge?.());
+document.getElementById("play").addEventListener("click", play);
+document.querySelectorAll(".seg").forEach((seg) => {
+  const paint = () => seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === opt[seg.dataset.opt])));
+  seg.addEventListener("click", (e) => { const v = e.target.dataset?.v; if (!v) return; opt[seg.dataset.opt] = v; paint(); film(); play(); });
+  paint();
+});
+
+function film() {
+  const names = { asleep: "Asleep · loops", stir: "Stirs · once", wake: "Wakes · once", up: "Gets up", hi: "Says hi · once, holds" };
+  const s = 0.4, thin = (frames) => frames.filter(([, ms], i) => ms > 40 || i % 4 === 0 || i === frames.length - 1);
+  document.getElementById("film").innerHTML = beats().map(({ b, frames }) => `<div class="cell gap">${names[b]}${b === "up" ? "<br>no cell: seated 0 cuts to standing 112" : ""}</div>` + thin(frames).map(([c, ms]) =>
+    `<div class="cell"><div style="width:${CW * s}px;height:${CH * s}px;background:url(${SHEET}) ${-(c % COLS) * CW * s}px ${-Math.floor(c / COLS) * CH * s}px / ${CW * COLS * s}px ${CH * ROWS * s}px no-repeat"></div><b>${c}</b>${ms}</div>`).join("")).join("");
+}
+
+function sharp() {
+  const img = new Image(), old = new Image(); let left = 2;
+  const done = () => { if (--left) return;
+    const dpr = Math.max(2, devicePixelRatio);
+    const draw = (src, sw, sh, via, h) => {
+      const w = Math.round(h * CW / CH), mid = document.createElement("canvas"); mid.width = via; mid.height = via * CH / CW;
+      const m = mid.getContext("2d"); m.imageSmoothingQuality = "high"; m.drawImage(src, 0, 0, sw, sh, 0, 0, mid.width, mid.height);
+      const out = document.createElement("canvas"); out.width = w * dpr; out.height = h * dpr; out.style.width = w + "px"; out.style.height = h + "px";
+      const o = out.getContext("2d"); o.imageSmoothingQuality = "high"; o.drawImage(mid, 0, 0, out.width, out.height); return out;
+    };
+    const rows = [["60×64 cells, today", old, 60, 64, 60], ["120×128 cells", img, 240, 256, 120], ["240×256 cells, the bundle", img, 240, 256, 240]];
+    const host = document.getElementById("sharp");
+    rows.forEach(([name, src, sw, sh, via]) => { const f = document.createElement("figure"), p = document.createElement("div"); p.className = "pair";
+      [141, 56, 40].forEach((h) => p.appendChild(draw(src, sw, sh, via, h))); f.appendChild(p);
+      f.insertAdjacentHTML("beforeend", `<figcaption>${name}</figcaption>`); host.appendChild(f); });
+  };
+  img.onload = done; old.onload = done; img.src = SHEET; old.src = TODAY;
+}
+
+film(); sharp(); play();
+</script>
+</body>
+</html>

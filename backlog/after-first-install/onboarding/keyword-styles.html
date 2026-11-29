@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tendy's keywords · styles side by side</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shantell+Sans:wght@500;650&family=Kalam:wght@700&family=Fredoka:wght@600&family=Patrick+Hand&display=swap">
+<style>
+  @font-face { font-family: "Caveat"; font-weight: 400 700; src: url("../../../apps/app/public/fonts/caveat-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Geist"; font-weight: 400 600; src: url("../../../apps/app/public/fonts/geist-latin.woff2") format("woff2"); }
+  :root { --paper: #e9eee3; --surface: #fbfcf8; --ink: #16221b; --muted: #4a5950; --line: #d2dbc9; --accent-text: #35591d; --accent-wash: #e0ebd3; --home: #4280b2; --home-wash: #e8f1fb; }
+  body { margin: 0; padding: 28px 32px 48px; background: var(--paper); font-family: "Geist", -apple-system, system-ui, sans-serif; color: var(--ink); }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 18px; }
+  .opt { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 18px; }
+  .opt h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+  .opt h2 span { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .bubble { font-size: 15px; line-height: 1.55; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 6px 18px rgb(22 34 27 / 8%); }
+  .bubble + .bubble { margin-top: 10px; }
+  .rc { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+  .rc p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+  .t { color: var(--accent-text); }
+  .t.home { color: var(--home); }
+  .rc .t { font-size: 15px; }
+
+  .caveat .t { font-family: "Caveat"; font-weight: 600; font-size: 1.32em; line-height: 1; }
+  .caveat .rc .t { font-size: 21px; }
+  .geist .t { font-weight: 650; }
+  .marker .t { font-weight: 600; padding: 0 .14em; margin: 0 -.06em; border-radius: .3em .5em .35em .55em; background: linear-gradient(100deg, transparent .1em, var(--accent-wash) .2em, var(--accent-wash) calc(100% - .2em), transparent calc(100% - .1em)) 0 62% / 100% 62% no-repeat; }
+  .marker .t.home { background-image: linear-gradient(100deg, transparent .1em, var(--home-wash) .2em, var(--home-wash) calc(100% - .2em), transparent calc(100% - .1em)); }
+  .shantell .t { font-family: "Shantell Sans"; font-weight: 650; font-size: 1.02em; }
+  .kalam .t { font-family: "Kalam"; font-weight: 700; font-size: 1.12em; line-height: 1.1; }
+  .fredoka .t { font-family: "Fredoka"; font-weight: 600; font-size: 1.06em; }
+  .patrick .t { font-family: "Patrick Hand"; font-size: 1.22em; line-height: 1.05; }
+</style>
+</head>
+<body>
+<h1>Tendy's keywords, from handwriting to plain</h1>
+<div class="grid" id="grid"></div>
+<script>
+const OPTIONS = [
+  ["caveat", "A · Caveat", "today, the wordmark's hand"],
+  ["patrick", "B · Patrick Hand", "handwriting, printed letters"],
+  ["kalam", "C · Kalam", "handwriting, bolder and rounder"],
+  ["shantell", "D · Shantell Sans", "informal, drawn for reading"],
+  ["fredoka", "E · Fredoka", "rounded, like Tendy's shape"],
+  ["marker", "F · Geist on a marker stroke", "the app's face, a hand-drawn wash behind"],
+  ["geist", "G · Geist bold", "plain, what the tour shows now"],
+];
+const t = (w, home) => `<span class="t${home ? " home" : ""}">${w}</span>`;
+document.getElementById("grid").innerHTML = OPTIONS.map(([cls, name, sub]) => `
+  <section class="opt ${cls}">
+    <h2>${name}<span>${sub}</span></h2>
+    <div class="bubble">This is ${t("Tend")}, where I tend you, your work… and my ${t("Gardens")}! I love ${t("Gardens")}!</div>
+    <div class="bubble">A ${t("toolkit")} is the tools a role brings; its ${t("listeners")} hear the world. They all grow inside ${t("Home", true)}.</div>
+    <div class="rc">
+      <div>${t("Home", true)}<p>The Garden I live in, and the whole of this window.</p></div>
+      <div>${t("Start a Tendy")}<p>Clones me into a new Garden, or adds a helper.</p></div>
+    </div>
+  </section>`).join("");
+</script>
+</body>
+</html>
