@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useOffered } from "../kit/offered"
 import { onWords, type At, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
 import type { PageBar } from "../pages/shown"
-import { cx } from "../kit/icons"
-import { FOCUS_RING } from "../kit/primitives"
+import { cx, Icon } from "../kit/icons"
+import { FOCUS_RING, pressClass } from "../kit/primitives"
+import { Tip } from "../kit/tip"
 import { printedFor } from "../shell/keys"
 import { MARKDOWN_LOOK, MarkdownBlockShown } from "../transcript/markdown"
 import { useCard, useCommentClaim } from "../descriptions/card"
@@ -34,7 +35,9 @@ const escapeKey = (): string => {
   return printed
 }
 
-const AIMING_KEYED = ` Press ${escapeKey()} to comment on the page as a whole.`
+const WHOLE_WORDS = "Comment on the page as a whole"
+
+const WHOLE_TIP = `${WHOLE_WORDS} (${escapeKey()})`
 
 type Composing = { readonly spot: string; readonly on: On; readonly editing: Draft | null }
 
@@ -305,10 +308,17 @@ export function CommentablePage({
   const lead = (
     <>
       {aiming ? (
-        <p role="status" className="m-0 text-meta text-muted">
-          {AIMING}
-          <span className="touch:hidden">{AIMING_KEYED}</span>
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="m-0 text-meta text-muted">
+            {AIMING}
+          </p>
+          <Tip text={WHOLE_TIP}>
+            <button type="button" className={pressClass("quiet")} onClick={marks.onWhole}>
+              <Icon name="comment" size={14} />
+              {WHOLE_WORDS}
+            </button>
+          </Tip>
+        </div>
       ) : null}
       {comments && seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />

@@ -141,7 +141,7 @@ const appFramed = async () => {
   commentPress?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, view: window }))
   await settle(300)
   const spotBox = spotFrame.getBoundingClientRect()
-  const aimed = pressAt(spotBox.left + 60, spotBox.top + 60)
+  const aimed = pressAt(spotBox.left + 60, spotBox.top + 40)
   await settle(WORDS_SETTLE_MS)
   const pin = spotDrawn.card.querySelector("[data-spot-pin]")
   const pinBox = pin?.getBoundingClientRect()
