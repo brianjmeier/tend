@@ -2268,7 +2268,7 @@ describe("the design's keys", () => {
     await waitFor(() => within(frameOf()).getByRole("button", { name: "Say something to Juniper (S)" }))
     await pressed("s")
     expect(body().getByRole("dialog", { name: "Talking to Juniper" })).toBeDefined()
-    fireEvent.click(within(frameOf()).getByRole("button", { name: "Fold Juniper's bubble (Esc)" }))
+    fireEvent.click(within(frameOf()).getAllByRole("button", { name: "Fold Juniper's bubble (Esc)" })[0]!)
     expect(body().queryByRole("dialog", { name: "Talking to Juniper" })).toBeNull()
     await pressed("c", gardenOf())
     expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
@@ -2490,7 +2490,7 @@ describe("the design's keys", () => {
     fireEvent.click(await bubbled.findByRole("button", { name: "Stop Moss (Esc)" }))
     await waitFor(() => expect(callsTo(inBubble.client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
     await bubbled.findByRole("button", { name: "Stopping Moss…" })
-    fireEvent.click(within(frameOf()).getByRole("button", { name: /^Fold Moss's bubble/ }))
+    fireEvent.click(within(frameOf()).getAllByRole("button", { name: /^Fold Moss's bubble/ })[0]!)
     await pressed("Escape", gardenOf())
     expect([afterEsc, callsTo(inBubble.client, "tendies.stop").length]).toEqual([1, 1])
   })
@@ -2523,7 +2523,7 @@ describe("the design's keys", () => {
     await waitFor(() => expect(selected()).toBe("Linden"))
     const bubble = talk()
     const stop = within(bubble).getByRole("button", { name: /^Stop Linden/ })
-    const fold = within(frameOf()).getByRole("button", { name: /^Fold Linden's bubble/ })
+    const fold = frameOf().querySelector<HTMLElement>("[data-tendy-press]")!
     const said = [stop.getAttribute("aria-label"), fold.getAttribute("aria-label")]
     const box = await within(bubble).findByRole("textbox", { name: "Message" })
     await pressed("Escape", box)
@@ -3506,7 +3506,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     await waitFor(() => within(main()).getByRole("button", { name: "Say something to Thistle (S)" }))
     const there = bubble()
     fireEvent.click(within(sideTree()).getByRole("treeitem", { name: "Moss" }))
-    await waitFor(() => within(main()).getByRole("button", { name: "Fold Moss's bubble" }))
+    await waitFor(() => within(main()).getAllByRole("button", { name: "Fold Moss's bubble" }))
     expect([there, bubble()?.getAttribute("aria-label")]).toEqual([null, "Talking to Moss"])
   })
 

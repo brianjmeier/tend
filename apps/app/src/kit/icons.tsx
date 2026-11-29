@@ -8,6 +8,7 @@ import {
   Archive,
   ArrowRightToLine,
   ArrowDown,
+  ArrowDownRight,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -138,6 +139,7 @@ const ICONS = {
   fit: Scan,
   grow: Maximize2,
   shrink: Minimize2,
+  fold: ArrowDownRight,
 } as const
 
 export type IconName = keyof typeof ICONS

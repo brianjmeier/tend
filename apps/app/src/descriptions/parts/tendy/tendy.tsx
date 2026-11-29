@@ -30,7 +30,7 @@ type Dragging = { readonly grip: Grip; readonly x: number; readonly y: number; r
 
 const GRIPS: Readonly<Record<Grip, string>> = {
   corner: "absolute top-0 left-0 z-[1] size-3 cursor-nwse-resize touch-none",
-  top: "absolute inset-x-3 top-0 h-1.5 cursor-ns-resize touch-none",
+  top: "absolute inset-x-3 top-0 h-2.5 cursor-ns-resize touch-none",
   side: "absolute inset-y-3 left-0 w-1.5 cursor-ew-resize touch-none",
 }
 
@@ -175,10 +175,13 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
             <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2">
               <Standing tendy={tendy} />
               <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} look="quiet" disabled={false} onPress={() => keep(step.to)} />
+              <GlyphPress glyph="fold" words={foldWords} look="quiet" disabled={false} onPress={fold} />
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, shownIn(kept, pane))}</div>
             {(onPhone(pane) ? PHONE_GRIPS : WIDE_GRIPS).map((grip) => (
-              <span key={grip} data-grip={grip} aria-hidden="true" className={GRIPS[grip]} {...gripped(grip)} />
+              <span key={grip} data-grip={grip} aria-hidden="true" className={GRIPS[grip]} {...gripped(grip)}>
+                {grip === "top" ? <span data-grab-bar="" aria-hidden="true" className="absolute top-1 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-line-strong" /> : null}
+              </span>
             ))}
           </div>
         ) : null}
