@@ -1,7 +1,8 @@
-import { useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { CommentAbout, TendyId } from "../../../../packages/protocol/src/index"
 import { useOffered } from "../kit/offered"
+import { useCard } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import type { Draft } from "./book"
 import { useCommenting } from "./context"
@@ -14,17 +15,48 @@ export function CardComments({ tendy, about, name, writing, onClose }: { readonl
   const { drafting, threads } = useCommenting()
   const comments = useOffered().commentPages
   const seat = useCanvasSeat()
+  const card = useCard()
   const [editing, setEditing] = useState<Draft | null>(null)
-  if (!comments || about.kind === "page") return null
-  const mine = threads.filter((thread) => thread.tendy === tendy && sameAbout(thread.about, about))
-  const open = mine.filter((thread) => thread.resolved === null)
-  const drafts = drafting.book.drafts.filter((draft) => draft.tendy === tendy && sameAbout(draft.about, about))
-  const composing = writing || editing !== null
-  if (mine.length + drafts.length === 0 && !composing) return null
+  const composing = comments && about.kind !== "page" && (writing || editing !== null)
   const unsentKey = JSON.stringify([tendy, about])
   const close = (): void => {
     setEditing(null)
     onClose()
+  }
+  const composer = useRef<ReactNode>(null)
+  composer.current = composing ? (
+    <Composer
+      key={editing?.id ?? unsentKey}
+      heading={`On ${name}`}
+      spot={unsentKey}
+      editing={editing}
+      unsent={drafting.book.unsent.get(unsentKey) ?? ""}
+      onKeep={(words) => drafting.keepUnsent(unsentKey, words)}
+      onCommit={(words) => {
+        if (editing === null) {
+          drafting.add(tendy, about, words)
+          drafting.keepUnsent(unsentKey, "")
+        }
+        if (editing !== null) drafting.reword(editing.id, words)
+        close()
+      }}
+      onClose={close}
+    />
+  ) : null
+  const standIn = card.standIn
+  useEffect(() => {
+    if (!composing) return
+    standIn({ drawn: composer.current, bar: "with" })
+    return () => standIn(null)
+  }, [composing, editing, standIn])
+  if (!comments || about.kind === "page") return null
+  const mine = threads.filter((thread) => thread.tendy === tendy && sameAbout(thread.about, about))
+  const open = mine.filter((thread) => thread.resolved === null)
+  const drafts = drafting.book.drafts.filter((draft) => draft.tendy === tendy && sameAbout(draft.about, about))
+  if (mine.length + drafts.length === 0) return null
+  const edit = (draft: Draft): void => {
+    if (!card.selected) card.pick(null)
+    setEditing(draft)
   }
   return (
     <div data-card-comments="" className="flex min-w-0 flex-col gap-2">
@@ -32,27 +64,8 @@ export function CardComments({ tendy, about, name, writing, onClose }: { readonl
         <ThreadShown key={thread.id} thread={thread} named={null} changed={null} />
       ))}
       {drafts.map((draft) => (
-        <DraftShown key={draft.id} draft={draft} named={null} onEdit={() => setEditing(draft)} />
+        <DraftShown key={draft.id} draft={draft} named={null} onEdit={() => edit(draft)} />
       ))}
-      {composing ? (
-        <Composer
-          key={editing?.id ?? unsentKey}
-          heading={`On ${name}`}
-          spot={unsentKey}
-          editing={editing}
-          unsent={drafting.book.unsent.get(unsentKey) ?? ""}
-          onKeep={(words) => drafting.keepUnsent(unsentKey, words)}
-          onCommit={(words) => {
-            if (editing === null) {
-              drafting.add(tendy, about, words)
-              drafting.keepUnsent(unsentKey, "")
-            }
-            if (editing !== null) drafting.reword(editing.id, words)
-            close()
-          }}
-          onClose={close}
-        />
-      ) : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
       {seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => sameAbout(one, about)) ? <SendLine tendy={tendy} /> : null}
     </div>

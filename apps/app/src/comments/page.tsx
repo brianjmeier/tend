@@ -293,7 +293,10 @@ export function CommentablePage({
     threads: open,
     drafts,
     composing,
-    edit: (draft, spot) => compose({ spot, on: onOf(draft), editing: draft }),
+    edit: (draft, spot) => {
+      if (!card.selected) card.pick(null)
+      compose({ spot, on: onOf(draft), editing: draft })
+    },
     named,
     composer: (now) => (
       <Composer
@@ -350,7 +353,7 @@ export function CommentablePage({
   whole.current = marks.onWhole
   const composerOf = useRef(spots.composer)
   composerOf.current = spots.composer
-  const floating = body.kind !== "markdown" && composing !== null && composing.spot === WHOLE ? composing : null
+  const floating = composing !== null && composing.spot === WHOLE ? composing : null
   useEffect(() => {
     const instead = (): StandIn | null => {
       if (aiming) return { drawn: <Asking onWhole={() => whole.current()} />, bar: "instead" }
@@ -381,7 +384,7 @@ export function CommentablePage({
         <MarksContext.Provider value={comments ? marks : null}>{frame}</MarksContext.Provider>
       ) : (
         <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" onKeyDown={onArrows}>
-          <Spot spot={WHOLE} spots={spots} />
+          <Spot spot={WHOLE} spots={{ ...spots, composing: null }} />
           <div className={MARKDOWN_LOOK}>
             {blocks.map((block, index) => {
               const pin = pinned.indexOf(block.selector)

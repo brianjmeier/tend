@@ -157,9 +157,9 @@ test("M comments on the selected card, and an M typed into its comment box is on
   const card = cardNamed(view, "Working here")
   fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
   fireEvent.keyDown(card, { key: "m" })
-  const box = within(card).getByRole("textbox", { name: "Comment" })
+  const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.keyDown(box, { key: "m" })
-  expect([within(card).getAllByRole("textbox", { name: "Comment" }).length, within(card).getByText("On Working here") !== null]).toEqual([1, true])
+  expect([within(barOf(view)!).getAllByRole("textbox", { name: "Comment" }).length, within(barOf(view)!).getByText("On Working here") !== null]).toEqual([1, true])
 })
 
 test("a comment on Working here shows the sentence Moss reads, and one Send sends it as a comment on that card", () => {
@@ -167,7 +167,7 @@ test("a comment on Working here shows the sentence Moss reads, and one Send send
   const card = cardNamed(view, "Working here")
   fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
   fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Working here (M)" }))
-  const box = within(card).getByRole("textbox", { name: "Comment" })
+  const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Is fern still needed?" } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   const draft = card.querySelector<HTMLElement>("[data-draft]")!
@@ -182,7 +182,7 @@ test("a region's card comments on the region, and the draft names it by its titl
   const card = cardNamed(view, "plan")
   fireEvent.click(card)
   fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Plan (M)" }))
-  const box = within(card).getByRole("textbox", { name: "Comment" })
+  const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Drop the second one." } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   expect(card.querySelector("[data-draft] p")!.textContent).toBe("On Plan: Drop the second one.")
@@ -240,7 +240,7 @@ test("off the canvas, comments on two of Moss's cards make one Send line for the
     const card = cardNamed(view, name)
     fireEvent.click(card)
     fireEvent.keyDown(card, { key: "m" })
-    const box = within(card).getByRole("textbox", { name: "Comment" })
+    const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
     fireEvent.change(box, { target: { value: words } })
     fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   }
@@ -254,7 +254,7 @@ test("the Send line is one more thing the open part is clear of: a card brought 
   const card = cardNamed(view, "Working here")
   fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
   fireEvent.keyDown(card, { key: "m" })
-  const box = within(card).getByRole("textbox", { name: "Comment" })
+  const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Is fern still needed?" } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   act(() => cardNamed(view, "plan").focus())
@@ -307,7 +307,7 @@ test("a press selects a card cut by the pane's edge where it lies, and opening a
   fireEvent.click(card)
   const pressed = cameraOf(view)
   fireEvent.keyDown(card, { key: "m" })
-  expect([pressed, cameraOf(view), within(card).getAllByRole("textbox", { name: "Comment" }).length]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 44 + 400, y: 24, scale: 1 }, 1])
+  expect([pressed, cameraOf(view), within(barOf(view)!).getAllByRole("textbox", { name: "Comment" }).length]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 44 + 400, y: 24, scale: 1 }, 1])
 })
 
 test("a card brought in by Tab that stands flush against the open part's edge lands with the same margin as one an arrow brings in", () => {

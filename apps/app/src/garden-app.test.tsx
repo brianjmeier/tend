@@ -2719,9 +2719,9 @@ describe("the design's keys", () => {
     mounted({})
     const card = await selectedInMoss()
     await pressed("m", card)
-    const box = within(card).getByRole("textbox", { name: "Comment" })
+    const box = within(document.querySelector<HTMLElement>("[data-card-bar]")!).getByRole("textbox", { name: "Comment" })
     await pressed("Escape", box)
-    const after = [card.querySelector("textarea") !== null, card.hasAttribute("data-selected")]
+    const after = [document.querySelector("[data-card-bar] textarea, [data-card] textarea") !== null, card.hasAttribute("data-selected")]
     await pressed("Escape", document.activeElement ?? document.body)
     expect([after, card.hasAttribute("data-selected")]).toEqual([[false, true], false])
   })

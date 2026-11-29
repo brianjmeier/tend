@@ -41,8 +41,9 @@ test("a Page draws the page the Tendy in view drew into that region, by its Tend
   const card = region.closest<HTMLElement>("[data-card]")!
   fireEvent.click(card)
   fireEvent.click(within(card).getByRole("button", { name: /^Comment on / }))
-  expect(within(region).getByText("On the page as a whole")).toBeTruthy()
-  const box = within(region).getByRole("textbox", { name: "Comment" })
+  const bar = view.container.querySelector<HTMLElement>("[data-card-bar]")!
+  expect(within(bar).getByText("On the page as a whole")).toBeTruthy()
+  const box = within(bar).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Good handoff." } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   fireEvent.click(within(region.querySelector("[data-send-line]") as HTMLElement).getByRole("button", { name: "Send" }))
@@ -113,7 +114,7 @@ test("under a Head the page's Comment sits in its own card's bar once the card i
   fireEvent.click(card)
   expect([before, within(strip).queryByRole("button", { name: /Comment/ }), within(card).getByRole("toolbar").contains(within(card).getByRole("button", { name: /^Comment on / }))]).toEqual([0, null, true])
   fireEvent.click(within(card).getByRole("button", { name: /^Comment on / }))
-  expect(within(region).getByText("On the page as a whole")).toBeTruthy()
+  expect(within(view.container.querySelector<HTMLElement>("[data-card-bar]")!).getByText("On the page as a whole")).toBeTruthy()
   const canvas = view.container.querySelector("[data-canvas]")!.className.split(" ")
   expect(canvas.filter((name) => /^p[xy]?-/.test(name))).toEqual([])
 })

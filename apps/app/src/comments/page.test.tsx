@@ -159,8 +159,8 @@ describe("selecting the page", () => {
     fireEvent.keyDown(cardOf(region()), { key: "n" })
     const afterN = composer(region())
     fireEvent.keyDown(cardOf(region()), { key: "m" })
-    const onPage = within(region()).getByText("On the page as a whole") !== null
-    fireEvent.keyDown(composer(region())!, { key: "Escape" })
+    const onPage = within(cardBarOf(region())).getByText("On the page as a whole") !== null
+    fireEvent.keyDown(composer(cardBarOf(region()))!, { key: "Escape" })
     fireEvent.keyDown(cardOf(region()), { key: "Escape" })
     expect([before, shown, afterN, onPage, cardOf(region()).hasAttribute("data-selected"), within(cardOf(region())).queryAllByRole("button", { name: /^Comment on/ }).length]).toEqual([[0, null], ["Comment on Handoff (M)", "", true], null, true, false, 0])
   })
@@ -409,8 +409,8 @@ describe("Send", () => {
     drafted(region, "h1:nth-of-type(1)", "one")
     drafted(region, "p:nth-of-type(2)", "two")
     onWhole(region)
-    type(composer(region)!, "three")
-    commit(composer(region)!)
+    type(composer(cardBarOf(region))!, "three")
+    commit(composer(cardBarOf(region))!)
   }
 
   test("puts every draft in one comments.send to the page's Tendy under a key from the ids handed in", async () => {
