@@ -7,6 +7,7 @@ import { useTimers } from "../../../kit/timers"
 import type { Stored } from "../../../stored/stored"
 import type { Box } from "../../../transcript/scroll"
 import type { Seen, Visibility } from "../../../transcript/visibility"
+import { seenKey } from "../../seen-key"
 import type { Camera } from "./camera"
 
 export type Edge = "up" | "right" | "down" | "left"
@@ -28,8 +29,6 @@ const EDGES: readonly Edge[] = ["up", "right", "down", "left"]
 const WHERE: Readonly<Record<Edge, string>> = { up: "above", right: "to the right", down: "below", left: "to the left" }
 
 export const NO_BOX: Box = { x: 0, y: 0, width: 0, height: 0 }
-
-export const seenKey = (tendy: TendyId): string => `tend.canvas.seen.${tendy}`
 
 const markOf = (at: string | null, revision: number | null): string => (revision === null ? (at ?? "") : `${at ?? ""}#${revision}`)
 

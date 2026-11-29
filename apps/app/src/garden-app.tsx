@@ -41,6 +41,7 @@ import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
 import { sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
+import { seenKey } from "./descriptions/seen-key"
 import { intoBox, NOTHING_HELD, Talk, together, type Asked, type Boxes, type Held } from "./conversation/conversation"
 import { stopsOf, useStop } from "./conversation/stop"
 import { EndedOr, EndedTalk } from "./conversation/ended"
@@ -429,6 +430,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return answer.then((called) => {
       const told = toldOf(called, words)
       if (told !== null) return setNotice(told)
+      void stored.write(seenKey(tendy), null)
       offer({ words: `${name} is archived.`, tone: "info" }, { kind: "restore", tendy, name })
     })
   }
