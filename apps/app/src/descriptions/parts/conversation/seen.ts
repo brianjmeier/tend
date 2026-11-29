@@ -135,13 +135,16 @@ const writtenOf = (heard: Heard, marks: ReadonlyMap<string, string>, regions: re
 export const useSeenMarks = (stored: Stored, tendy: TendyId, marks: ReadonlyMap<string, string>) => {
   const key = seenKey(tendy)
   const [heard, setHeard] = useState<Heard>({ kind: "unanswered" })
-  const now = useRef({ heard, marks })
-  now.current = { heard, marks }
+  const latest = useRef<Heard>(heard)
+  const now = useRef(marks)
+  now.current = marks
   const recorded = useRef(false)
   useEffect(
     () =>
       stored.follow(key, (read) => {
-        if (read.kind === "read") setHeard({ kind: "answered", seen: keptOf(read.value) })
+        if (read.kind !== "read") return
+        latest.current = { kind: "answered", seen: keptOf(read.value) }
+        setHeard(latest.current)
       }),
     [stored, key],
   )
@@ -150,7 +153,11 @@ export const useSeenMarks = (stored: Stored, tendy: TendyId, marks: ReadonlyMap<
     recorded.current = true
     void stored.write(key, writtenOf(heard, marks, [...marks.keys()]))
   }, [heard, marks, stored, key])
-  const see = (regions: readonly string[]): void => void stored.write(key, writtenOf(now.current.heard, now.current.marks, regions))
+  const see = (regions: readonly string[]): void => {
+    const written = writtenOf(latest.current, now.current, regions)
+    latest.current = { kind: "answered", seen: written }
+    void stored.write(key, written)
+  }
   return { unseen: unseenOf(heard, marks), see }
 }
 
@@ -170,16 +177,14 @@ export const useSeenAfter = (looked: readonly (readonly [string, string])[], see
   useEffect(() => {
     const now = new Set(keys)
     const held = running.current
-    ;[...held].filter(([key]) => !now.has(key)).forEach(([key, timer]) => {
-      timers.clearTimeout(timer)
-      held.delete(key)
-    })
-    keys
-      .filter((key) => !held.has(key))
-      .forEach((key) => {
-        const [region] = JSON.parse(key) as [string, string]
-        held.set(key, timers.setTimeout(() => told.current([region]), SEEN_AFTER_MS))
-      })
+    const gone = [...held].filter(([key]) => !now.has(key))
+    gone.forEach(([key]) => held.delete(key))
+    const left = new Set(held.values())
+    new Set(gone.map(([, timer]) => timer).filter((timer) => !left.has(timer))).forEach((timer) => timers.clearTimeout(timer))
+    const fresh = keys.filter((key) => !held.has(key))
+    if (fresh.length === 0) return
+    const timer: unknown = timers.setTimeout(() => told.current([...held].filter(([, one]) => one === timer).map(([key]) => (JSON.parse(key) as [string, string])[0])), SEEN_AFTER_MS)
+    fresh.forEach((key) => held.set(key, timer))
   }, [watched, timers])
   useEffect(() => {
     const held = running.current

@@ -284,7 +284,7 @@ test("two changed drawings that come into view in the same second are both recor
   const before = outlinedIn(view)
   after(clock, 1000)
   after(clock, 1000)
-  expect([before, outlinedIn(view), await keptIn(port), writes.length]).toEqual([["plan", "canvas"], [], { plan: PLAN_AT, canvas: NOTES_MARK }, 1])
+  expect([before, outlinedIn(view), await keptIn(port), writes.length]).toEqual([["canvas", "plan"], [], { plan: PLAN_AT, canvas: NOTES_MARK }, 1])
 })
 
 test("ten changed drawings that come into view in the same second are all recorded as seen in one write", async () => {
