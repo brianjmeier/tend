@@ -225,15 +225,35 @@ describe("the kept models of each listed program", () => {
     expect(b.made().kept(HOME, ProgramName.spelled("claude-code"))).toBeNull()
   })
 
-  test("list each program of a garden on this machine with the models it last listed, and none for one that has not answered yet", async () => {
-    const b = await bench([[HOME, [claude("claude-code"), piEntry("pi"), claude("far-code", { machine: FAR })]]])
+  test("listings name each program of a garden on this machine that is on and whose last answer was a list, with that list", async () => {
+    const b = await bench([[HOME, [piEntry("pi"), claude("far-code", { machine: FAR })]]])
     b.made().start()
-    await answered(b, 0, SIGNED_OUT)
-    await answered(b, 1, LISTED)
-    expect(b.made().listings(HOME)).toEqual([
-      { program: ProgramName.spelled("claude-code"), models: null },
-      { program: ProgramName.spelled("pi"), models: LARGE },
-    ])
+    await answered(b, 0, LISTED)
+    expect(b.made().listings(HOME)).toEqual([{ program: ProgramName.spelled("pi"), models: LARGE }])
+  })
+
+  test("listings leave out a program turned off, though its last list is kept", async () => {
+    const b = await bench([[HOME, [piEntry("pi")]]])
+    b.made().start()
+    await answered(b, 0, LISTED)
+    b.lists.set(HOME, [{ ...piEntry("pi"), on: false }])
+    b.made().heard()
+    expect([b.made().kept(HOME, ProgramName.spelled("pi"))?.listed?.models, b.made().listings(HOME)]).toEqual([LARGE, []])
+  })
+
+  test("listings leave out a program whose last answer failed, though its list before is kept", async () => {
+    const b = await bench([[HOME, [claude("claude-code")]]])
+    b.made().start()
+    await answered(b, 0, LISTED)
+    b.fake.clock.advance(HOUR)
+    await answered(b, 1, SIGNED_OUT)
+    expect([b.made().kept(HOME, ProgramName.spelled("claude-code"))?.listed?.models, b.made().listings(HOME)]).toEqual([LARGE, []])
+  })
+
+  test("listings leave out a program that has not answered yet", async () => {
+    const b = await bench([[HOME, [claude("claude-code")]]])
+    b.made().start()
+    expect(b.made().listings(HOME)).toEqual([])
   })
 
   test("after a restart the kept answer is there at once, before the first ask of that run answers", async () => {
