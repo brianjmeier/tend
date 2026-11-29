@@ -348,7 +348,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     try {
       const result = await settled
       if (caller.who.kind === "tendy" && getTendy(lookup.now(), caller.who.tendy) !== null) {
-        await recentCalls.record(caller.who.tendy, { call: name, at: startedAt, outcome: callOutcomeFrom(result.answer, result.failed) })
+        recentCalls.record(caller.who.tendy, { call: name, at: startedAt, outcome: callOutcomeFrom(result.answer, result.failed) })
       }
       return result.answer
     } finally {
@@ -750,6 +750,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     stop: async () => {
       life.abort(new Error("the daemon is stopping"))
       await Promise.allSettled([...[...live.values()].map((one) => one.settled), ...endings])
+      await recentCalls.end()
     },
   }
 }

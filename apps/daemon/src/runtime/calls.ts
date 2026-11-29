@@ -78,13 +78,15 @@ const trimmedToBounds = (entries: readonly KeptTendyCalls[]): KeptTendyCalls[] =
 
 export type RecentCalls = {
   of(tendy: TendyId): readonly RecentCall[]
-  record(tendy: TendyId, entry: RecentCall): Promise<void>
+  record(tendy: TendyId, entry: RecentCall): void
   end(): Promise<void>
 }
 
 const callsOf = (kept: readonly KeptTendyCalls[], tendy: TendyId): readonly RecentCall[] => kept.filter((one) => one.tendy === tendy).flatMap((one) => one.calls)
 
-export const openRecentCalls = (writer: Writer, _timers: Timers, report: Report): RecentCalls => {
+type Due = { readonly kind: "written" } | { readonly kind: "due"; readonly timer: unknown }
+
+export const openRecentCalls = (writer: Writer, timers: Timers, report: Report): RecentCalls => {
   const keptOf = (part: Json | null): KeptTendyCalls[] => {
     if (part === null) return []
     const read = decodeWith(keptTendyCallsCodec, part)
@@ -93,20 +95,29 @@ export const openRecentCalls = (writer: Writer, _timers: Timers, report: Report)
     return []
   }
   let kept = keptOf(writer.doc().part(RECENT_CALLS))
+  let due: Due = { kind: "written" }
+
+  const write = (): Promise<void> => {
+    due = { kind: "written" }
+    return writer
+      .commit(() => new Map<PartKey, Json | null>([[RECENT_CALLS, kept.length === 0 ? null : (kept as unknown as Json)]]))
+      .then(
+        () => undefined,
+        (error: unknown) => report("the last calls of the Tendies were not kept in this daemon's state, so a restart does not list them", error),
+      )
+  }
 
   return {
     of: (tendy) => callsOf(kept, tendy),
     record: (tendy, entry) => {
-      const prior = callsOf(kept, tendy)
       const others = kept.filter((one) => one.tendy !== tendy)
-      kept = trimmedToBounds([...others, { tendy, calls: [...prior, boundedCall(entry)].slice(-CALLS_PER_TENDY) }])
-      return writer
-        .commit(() => new Map<PartKey, Json | null>([[RECENT_CALLS, kept.length === 0 ? null : (kept as unknown as Json)]]))
-        .then(
-          () => undefined,
-          (error: unknown) => report(`a call outcome for ${tendy} was not kept in this daemon's state, so a restart does not list it`, error),
-        )
+      kept = trimmedToBounds([...others, { tendy, calls: [...callsOf(kept, tendy), boundedCall(entry)] }])
+      if (due.kind === "written") due = { kind: "due", timer: timers.setTimeout(() => void write(), CALLS_WRITTEN_EVERY_MS) }
     },
-    end: async () => {},
+    end: async () => {
+      if (due.kind === "written") return
+      timers.clearTimeout(due.timer)
+      await write()
+    },
   }
 }
