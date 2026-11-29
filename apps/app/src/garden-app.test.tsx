@@ -2535,6 +2535,49 @@ describe("the design's keys", () => {
     await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
   })
 
+  const selectedInMoss = async () => {
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    const card = await waitFor(() => gardenOf().querySelector<HTMLElement>("[data-card]")!)
+    fireEvent.click(card)
+    return card
+  }
+
+  test("Esc in the bubble's / menu closes the menu and leaves the card selected; an Esc on the card then clears it", async () => {
+    mounted({})
+    const card = await selectedInMoss()
+    const box = (await within(talk()).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "/" } })
+    const menu = () => document.querySelector('[role="listbox"][aria-label="Commands"]') !== null
+    const opened = menu()
+    await pressed("Escape", box)
+    const after = [menu(), card.hasAttribute("data-selected")]
+    await pressed("Escape", card)
+    expect([opened, after, card.hasAttribute("data-selected")]).toEqual([true, [false, true], false])
+  })
+
+  test("Esc in a Tendy's rename field cancels the rename and leaves the card selected; the next Esc clears it", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.rename": () => answered({ kind: "done", done: { renamed: true } }) } })
+    const card = await selectedInMoss()
+    await menuOf(gardenLine(MOSS), "Rename")
+    const box = within(gardenLine(MOSS)).getByRole("textbox", { name: "Tendy name" })
+    fireEvent.change(box, { target: { value: "Moss two" } })
+    await pressed("Escape", box)
+    const after = [gardenLine(MOSS).querySelector("input") !== null, callsTo(client, "tendies.rename"), card.hasAttribute("data-selected")]
+    await pressed("Escape", document.activeElement ?? document.body)
+    expect([after, card.hasAttribute("data-selected")]).toEqual([[false, [], true], false])
+  })
+
+  test("Esc in a card's comment box closes the box and leaves the card selected; the next Esc clears it", async () => {
+    mounted({})
+    const card = await selectedInMoss()
+    await pressed("m", card)
+    const box = within(card).getByRole("textbox", { name: "Comment" })
+    await pressed("Escape", box)
+    const after = [card.querySelector("textarea") !== null, card.hasAttribute("data-selected")]
+    await pressed("Escape", document.activeElement ?? document.body)
+    expect([after, card.hasAttribute("data-selected")]).toEqual([[false, true], false])
+  })
+
   test("a selected card that goes takes its selection with it: after Drop on Moss's proposed Pantry the next Esc stops Moss's run", async () => {
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const proposing = (data: Data, proposals: readonly (typeof proposal)[]): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, board: { ...tendy.board, proposals } } : tendy)) })
