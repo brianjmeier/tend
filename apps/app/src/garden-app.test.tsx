@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -332,6 +332,44 @@ describe("the Archive tab", () => {
 
     await act(async () => client.show(fixture()))
     expect(callsTo(client, "tendies.archived")).toEqual([{}, {}, {}])
+  })
+
+  test("archiving from the sidebar while another garden is in view says so with its Restore, as archiving from its own tab does, and Archive then lists both", async () => {
+    const FERN = TendyId.spelled("t-fern")
+    const shelf: ArchivedLine[] = []
+    const shown = { data: fixture() }
+    const ending = (tendy: TendyId): Data => {
+      const record = shown.data.tendies.find((one) => one.id === tendy)!
+      shelf.unshift({ id: tendy, name: record.name, role: record.role, parent: record.parent, startedAt: record.startedAt, endedAt: "2026-11-11T11:40:00.000Z", endedBy: { kind: "person" }, why: null, kept: true, machine: "local", deletion: null, leaves: { kind: "nothing" } })
+      const left = shown.data.tendies.filter((one) => one.id !== tendy && one.parent !== tendy)
+      shown.data = { ...shown.data, tendies: left, descriptions: shown.data.descriptions.filter((one) => left.some((each) => each.id === one.tendy)) }
+      return shown.data
+    }
+    const { client } = mountedIn(FERN, { script: { ...NO_TRANSCRIPT, "tendies.end": () => answered({ kind: "done", done: { ended: true } }), "tendies.archived": () => answered(shelf) } })
+    await waitFor(() => gardenLine(MOSS))
+    expect(selected()).toBe("Fern")
+
+    const answerMoss = client.holds()
+    await menuOf(gardenLine(MOSS), "Archive")
+    await act(async () => client.show(ending(MOSS)))
+    await act(async () => answerMoss())
+    await waitFor(() => expect(strip()?.textContent).toContain("Moss is archived."))
+    expect(within(strip()!).getByRole("button", { name: "Restore" })).toBeDefined()
+    expect(selected()).toBe("Fern")
+
+    const answerFern = client.holds()
+    await act(async () => void fireEvent.keyDown(document.body, { key: "e", metaKey: true }))
+    await act(async () => client.show(ending(FERN)))
+    await act(async () => answerFern())
+    await waitFor(() => expect(strip()?.textContent).toContain("Fern is archived."))
+    expect(within(strip()!).getByRole("button", { name: "Restore" })).toBeDefined()
+
+    const jump = () => body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
+    await act(async () => void fireEvent.change(jump(), { target: { value: "> archive" } }))
+    await act(async () => void fireEvent.keyDown(jump(), { key: "Enter" }))
+    const archive = await body().findByRole("tabpanel", { name: "Archive" })
+    await waitFor(() => expect([...archive.querySelectorAll("[data-archive-row]")].map((row) => row.getAttribute("data-archive-row"))).toEqual(["t-fern", "t-moss"]))
   })
 
   test("Restore on a row opens the restored Tendy's tab", async () => {
