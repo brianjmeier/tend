@@ -1,4 +1,5 @@
 import {
+  roleNameOf,
   type ArchivedLine,
   type RowAsks,
   type At,
@@ -124,7 +125,12 @@ export const restingPose = (bubble: string | null): Pose => (bubble === null ? "
 
 export type Palette = RolePalette | "unlisted"
 
-export const paletteOf = (role: RoleInfo | undefined): Palette => (role === undefined ? "unlisted" : role.palette)
+export type RoleShown = { readonly name: string; readonly palette: Palette }
+
+export const roleWordsIn = (roles: readonly RoleInfo[], id: RoleId): RoleShown => {
+  const role = roles.find((one) => one.id === id)
+  return role === undefined ? { name: `${roleNameOf(id)}, not loaded`, palette: "unlisted" } : { name: role.name, palette: role.palette }
+}
 
 export const offeredFirstOf = (roles: readonly RoleInfo[]): RoleId | null => {
   const saying = offeredFirstIn(roles)

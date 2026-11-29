@@ -1,6 +1,6 @@
 import type { ArchivedLine, Hand, TendyId } from "../../protocol/src/index"
 import { ageOf } from "./age"
-import type { Data } from "./index"
+import { roleWordsIn, type Data } from "./index"
 import { compareMatches, exactIdentity, searchScorer } from "./search-match"
 
 export const NOT_KEPT = "Archived before Tend kept what a restore needs"
@@ -63,7 +63,7 @@ export const endedWords = (line: ArchivedLine, data: Seen, now: number): string 
 export const archiveView = (lines: readonly ArchivedLine[], data: Seen, now: number, query: string): ArchiveView => {
   const nameOf = namesIn(lines, data)
   const here = hereOf(data)
-  const roleOf = (line: ArchivedLine): string => data.roles.find((role) => role.id === line.role)?.name ?? line.role
+  const roleOf = (line: ArchivedLine): string => roleWordsIn(data.roles, line.role).name
   const rows = lines.map((line): Row => {
     const role = roleOf(line)
     const machine = line.machine === here ? [] : [line.machine]

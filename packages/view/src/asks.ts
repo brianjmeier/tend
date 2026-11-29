@@ -1,5 +1,5 @@
-import type { Ask, AskReply, Question, RoleId, TendyId } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, paletteOf, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type Palette, type Tendy } from "./index"
+import type { Ask, AskReply, Question, TendyId } from "../../protocol/src/index"
+import { HOME_NAME, homeOf, roleWordsIn, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type Tendy } from "./index"
 import { ageOf } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
 
@@ -7,17 +7,16 @@ const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 export const letterOf = (index: number): string => LETTERS[index] ?? String(index + 1)
 
-const roleName = (data: Data, id: RoleId): string => data.roles.find((role) => role.id === id)?.name ?? id
-
-const paletteFor = (data: Data, id: RoleId): Palette => paletteOf(data.roles.find((one) => one.id === id))
-
 const placeOf = (data: Data, tendy: Tendy): string => {
   const home = homeOf(data)
   if (tendy.parent === null || tendy.parent === home?.id) return HOME_NAME
   return data.tendies.find((one) => one.id === tendy.parent)?.name ?? tendy.parent
 }
 
-export const askWhoOf = (data: Data, tendy: Tendy): AskWho => ({ id: tendy.id, name: tendy.name, role: roleName(data, tendy.role), palette: paletteFor(data, tendy.role), garden: placeOf(data, tendy) })
+export const askWhoOf = (data: Data, tendy: Tendy): AskWho => {
+  const role = roleWordsIn(data.roles, tendy.role)
+  return { id: tendy.id, name: tendy.name, role: role.name, palette: role.palette, garden: placeOf(data, tendy) }
+}
 
 const optionView = (option: Question["options"][number], index: number): AskOptionView => ({ key: letterOf(index), label: option.label, consequence: option.consequence, lean: option.lean })
 

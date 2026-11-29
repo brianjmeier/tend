@@ -1,6 +1,6 @@
 import type { ArchivedLine, RoleId, Subject, TendyId } from "../../protocol/src/index"
 import { tendiesWords } from "./fill"
-import { HOME_NAME, type Data, type Tendy } from "./index"
+import { HOME_NAME, roleWordsIn, type Data, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"
 import { compareMatches, exactIdentity, labelParts, searchScorer, type LabelPart, type SearchMatch } from "./search-match"
 import type { Offer, Offered } from "./offered"
@@ -86,7 +86,7 @@ const JUMPS_ONLY = "A Tendy's name"
 const groupsOf = (query: string, { data, home, onScreen, archived, offered, arrange }: PaletteWorld): Groups => {
   const isNamed = exactIdentity(query)
   const byId = new Map(data.tendies.map((tendy) => [tendy.id, tendy]))
-  const roleName = (role: RoleId): string => data.roles.find((each) => each.id === role)?.name ?? role
+  const roleName = (role: RoleId): string => roleWordsIn(data.roles, role).name
   const placeOf = (tendy: Tendy): string => (tendy.parent === null || tendy.parent === home.id ? HOME_NAME : (byId.get(tendy.parent)?.name ?? tendy.parent))
   const shown = onScreen === home.id ? undefined : byId.get(onScreen)
   const here = shown === undefined ? { id: home.id, name: HOME_NAME } : { id: shown.id, name: shown.name }

@@ -1,4 +1,4 @@
-import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, offeredFirstIn, parseTemplate, pluginsLockOf, PLUGINS_LOCK, writtenForWords, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
+import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, offeredFirstIn, parseTemplate, roleNameOf, pluginsLockOf, PLUGINS_LOCK, writtenForWords, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -222,8 +222,6 @@ const namesFrom = (found: ReadonlyMap<string, Found<Toolkit>>, code: string): re
 
 const valuesOf = <T>(found: ReadonlyMap<string, Found<T>>): Map<string, T> => new Map([...found].map(([id, one]) => [id, one.value]))
 
-const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slice(1).replaceAll("-", " ")}`
-
 const byId = (a: Role, b: Role): number => a.id.localeCompare(b.id)
 
 const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<string, Toolkit>, yours: ReadonlySet<string>): readonly RoleInfo[] => {
@@ -231,7 +229,7 @@ const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<strin
   const ordered = [...all.filter((role) => !yours.has(role.id)).sort(byId), ...all.filter((role) => yours.has(role.id)).sort(byId)]
   const code = { role: (id: RoleId) => roles.get(id) ?? null, toolkit: (id: ToolkitId) => toolkits.get(id) ?? null }
   const wearable = (role: RoleId): boolean => startersOf(toolkits.values(), role).length === 0 && openPicksOf(code, roles.get(role)!).length === 0
-  return ordered.map((role): RoleInfo => ({ id: role.id, name: nameOf(role.id), palette: role.palette, offeredFirst: role.offeredFirst, pickable: wearable(role.id), worksIn: shownWorksIn(role.worksIn) }))
+  return ordered.map((role): RoleInfo => ({ id: role.id, name: roleNameOf(role.id), palette: role.palette, offeredFirst: role.offeredFirst, pickable: wearable(role.id), worksIn: shownWorksIn(role.worksIn) }))
 }
 
 const offeredFirstNotes = (infos: readonly RoleInfo[], found: ReadonlyMap<string, Found<Role>>, code: string): readonly string[] => {
