@@ -116,6 +116,11 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     fold()
   }
   const draggedBy = (held: Dragging, event: ReactPointerEvent<HTMLElement>): Kept => draggedTo(held.from, pane, { x: event.clientX - held.x, y: event.clientY - held.y }, held.grip)
+  const letGo = (): void => {
+    const held = dragging.current
+    dragging.current = null
+    if (held !== null) keep(held.from)
+  }
   const gripped = (grip: Grip) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
       if (event.button !== 0) return
@@ -124,18 +129,17 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     },
     onPointerMove: (event: ReactPointerEvent<HTMLElement>): void => {
       const held = dragging.current
-      if (held !== null) show(draggedBy(held, event))
+      if (held === null) return
+      if (event.buttons === 0) return letGo()
+      show(draggedBy(held, event))
     },
     onPointerUp: (event: ReactPointerEvent<HTMLElement>): void => {
       const held = dragging.current
       dragging.current = null
       if (held !== null) keep(draggedBy(held, event))
     },
-    onPointerCancel: (): void => {
-      if (dragging.current === null) return
-      dragging.current = null
-      keep(latest.current)
-    },
+    onPointerCancel: letGo,
+    onLostPointerCapture: letGo,
   })
   const step = stepOf(kept, pane)
   const size = pixelsOf(kept, pane)
