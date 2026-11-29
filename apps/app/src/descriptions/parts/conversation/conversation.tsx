@@ -293,6 +293,7 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
   const shown = useShown(visibility)
   const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED_YET)
   const lastCards = useRef<readonly Card[]>([])
+  const latest = useRef<Measured>(NOTHING_MEASURED_YET)
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
@@ -315,6 +316,7 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
     const head = [...element.querySelectorAll<HTMLElement>("[data-canvas-send]")].map((one) => scroll.box(one, element))
     const next: Measured = { cards, asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head }
+    latest.current = next
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
   const [lit, setLit] = useState<string | null>(null)
@@ -347,7 +349,7 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
   }
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
   useLayoutEffect(() => {
-    if (wished === null || !measured.cards.some((card) => card.region === wished)) return
+    if (wished === null || !measured.cards.some((card) => card.region === wished) || !sameMeasured(measured, latest.current)) return
     if (covering) return uncover(pane)
     shows.drop()
     goTo(wished, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
