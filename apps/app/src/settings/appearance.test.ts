@@ -78,6 +78,37 @@ describe("the appearance the daemon keeps for this machine (from packages/render
     expect([appearance.chosen(), edge.painted()]).toEqual(["dark", ["light", "dark"]])
   })
 
+  test("Dark then Light pressed quickly, with the daemon answering the later write first, ends with the window showing what the daemon keeps", async () => {
+    const edge = holding("system")
+    const held: (() => void)[] = []
+    const waiting: ((answer: () => void) => void)[] = []
+    const asked = (): Promise<() => void> => {
+      const newest = held.pop()
+      if (newest !== undefined) return Promise.resolve(newest)
+      return new Promise((answer) => void waiting.push(answer))
+    }
+    const lands = (chosen: Appearance): Promise<string | null> =>
+      new Promise<void>((answer) => {
+        const waiter = waiting.shift()
+        if (waiter === undefined) held.push(answer)
+        else waiter(answer)
+      }).then(async () => {
+        const refusal = await edge.write(chosen)
+        appearance.heard(saying([{ machine: "local", appearance: edge.stored() ?? "system" }]))
+        return refusal
+      })
+    const appearance = await keptAppearance({ ...edge, write: lands })
+    const pressed = Promise.all([appearance.choose("dark"), appearance.choose("light")]).then(() => null)
+    const answerNewestFirst = async (): Promise<void> => {
+      const next = await Promise.race([asked(), pressed])
+      if (next === null) return
+      next()
+      await answerNewestFirst()
+    }
+    await answerNewestFirst()
+    expect([appearance.chosen(), edge.stored()]).toEqual(["light", "light"])
+  })
+
   test("the face shown is the one painted, and those watching hear the machine turn while System is chosen, but not while a face is chosen", async () => {
     const edge = holding("system")
     const appearance = await keptAppearance(edge)
