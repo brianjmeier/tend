@@ -148,7 +148,17 @@ function ZoomPress({ way, camera, onCamera, pane }: { readonly way: ZoomWay; rea
   const step = zoomStepOf(camera, way)
   const words = zoomWords(way, step)
   return (
-    <button type="button" aria-label={words} title={words} disabled={step.kind === "end"} className={iconButtonClass(false, "")} style={{ width: 24, height: 24 }} onClick={() => onCamera(scaledAbout(camera, step.percent / 100, centreOf(pane)))}>
+    <button
+      type="button"
+      aria-label={words}
+      title={words}
+      aria-disabled={step.kind === "end"}
+      className={iconButtonClass(false, "aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent")}
+      style={{ width: 24, height: 24 }}
+      onClick={() => {
+        if (step.kind === "to") onCamera(scaledAbout(camera, step.percent / 100, centreOf(pane)))
+      }}
+    >
       <Icon name={ZOOM_GLYPH[way]} size={14} />
     </button>
   )
