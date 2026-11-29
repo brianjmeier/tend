@@ -254,3 +254,12 @@ for (const [zoom, pinPx] of [[0.5, MOUSE_PIN], [1, MOUSE_PIN], [2, MOUSE_PIN], [
     expect([Math.round(camera.scale * 100), Math.round(across), covers, Math.round(boxLeft - (pinLeft + across)), Math.round(boxTop - (pinBottom - across))]).toEqual([zoom * 100, pinPx * Math.max(1, zoom), false, 12, 0])
   })
 }
+
+test("a pin's box closes when Esc takes the selection off its card", async () => {
+  const shown = await mounted(withThreads([threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
+  fireEvent.click(shown.card)
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!)
+  const opened = boxOf(shown) !== null
+  fireEvent.keyDown(shown.card, { key: "Escape" })
+  expect([opened, shown.card.hasAttribute("data-selected"), boxOf(shown) !== null]).toEqual([true, false, false])
+})
