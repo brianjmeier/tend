@@ -604,6 +604,23 @@ describe("the garden shell on the daemon's data", () => {
     expect([offered.includes("Loop worker"), offered.includes("Note taker")]).toEqual([false, true])
   })
 
+  test("Start a Tendy offers Tend's own roles first, then the roles of your folder, the Gardener last, and starts a role of your folder when it is chosen", async () => {
+    const data = fixture()
+    const alder = { id: RoleId.spelled("alder-keeper"), name: "Alder keeper", slot: 5, pickable: true, worksIn: "folder" } as const
+    const listed = [...data.roles.filter((role) => role.id !== "gardener"), alder, ...data.roles.filter((role) => role.id === "gardener")]
+    const { client } = mounted({ stream: [{ ...data, roles: listed }], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    fireEvent.click(startPress())
+    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
+    const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
+    await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Alder keeper" })))
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Prune the hedges" } })
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
+    expect([offered, callsTo(client, "tendies.start").map((start) => (start as { readonly role: string }).role)]).toEqual([["Builder", "Fixer", "Plan", "Reviewer", "Alder keeper", "Gardener"], ["alder-keeper"]])
+  })
+
   test("the frame's Start a Tendy starts one in the garden on screen, and a refused start stays in the dialog with the daemon's words", async () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(404, "unknown", "no procedure tendies.start") } })
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
