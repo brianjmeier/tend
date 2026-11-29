@@ -13,7 +13,7 @@ const offers = Object.keys(OFFERS) as Offer[]
 test("each offer names every call it makes, so one dropped from a list is seen", () => {
   expect(OFFERS).toEqual({
     startTendies: ["tendies.start", "tendies.picks", "models.recents", "models.recent"],
-    tendTendies: ["tendies.rename", "tendies.end", "tendies.forget", "tendies.takeRole", "tendies.adopt", "tendies.startOver", "tendies.keepName", "tendies.dropName", "tendies.dropDeletion"],
+    tendTendies: ["tendies.rename", "tendies.end", "tendies.forget", "tendies.takeRole", "tendies.adopt", "tendies.startOver", "tendies.bringBack", "tendies.keepName", "tendies.dropName", "tendies.dropDeletion"],
     pickPrograms: ["tendies.picks", "models.recents", "models.recent", "tendies.pin", "tendies.unpin"],
     readHosting: ["tendies.hosting"],
     stopTurns: ["tendies.stop"],

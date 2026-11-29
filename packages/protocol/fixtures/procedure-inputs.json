@@ -249,6 +249,9 @@
   "tendies.startOver": {
     "tendy": "t-builder-1"
   },
+  "tendies.bringBack": {
+    "tendy": "t-builder-1"
+  },
   "tendies.goBack": {
     "tendy": "t-builder-1",
     "row": 4

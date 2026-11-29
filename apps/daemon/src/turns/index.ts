@@ -85,6 +85,8 @@ export type Offers = { readonly can: ProgramCan; readonly commands: readonly Pro
 
 export type GoneBack = { readonly kind: "wentBack"; readonly words: string } | { readonly kind: "refused"; readonly refusal: Refusal }
 
+export type BroughtBack = { readonly kind: "broughtBack" } | { readonly kind: "said" } | { readonly kind: "refused"; readonly refusal: Refusal }
+
 export const BACK_UNSETTLED = "Wait for the conversation to settle before going back to an earlier message."
 
 export const BACK_WORDS_WAIT = "Words wait to go into this conversation: take yours back, or let them go, before going back to an earlier message."
@@ -120,6 +122,7 @@ export type Conversations = {
   note(tendy: TendyId, words: string): Promise<void>
   startedOver(tendy: TendyId): Promise<void>
   goBack(tendy: TendyId, row: number, ended: () => Promise<Refusal | null>): Promise<GoneBack>
+  broughtBack(tendy: TendyId, kept: () => Promise<Refusal | null>): Promise<BroughtBack>
   notify(tendy: TendyId, notice: string): Promise<void>
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>
   draft(tendy: TendyId): Promise<string>
@@ -215,6 +218,8 @@ const pointOf = async (kept: Transcript, n: number): Promise<GoneBack> => {
 }
 
 const markerOf = (before: number): TurnRow => ({ kind: "wentBack", before })
+
+const overAtEnd = (rows: readonly Row[]): number | null => rows[rows.reduce((last, one, at) => (one.row.kind === "startedOver" ? last : at), -1) + 1]?.n ?? null
 
 type Live = {
   readonly stops: number
@@ -1205,6 +1210,22 @@ export const conversations = (
       hub.reset(tendy)
       await keepDraft(tendy, gone.words)
       return gone
+    },
+    broughtBack: (tendy, kept) => {
+      const owner = ownerOf(tendy)
+      const done = owner.chain.then(async (): Promise<BroughtBack> => {
+        const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
+        const over = overAtEnd(await owner.transcript.standing())
+        if (over === null || (read.kind === "read" && read.held.words.length > 0)) return { kind: "said" }
+        const refusal = await kept()
+        if (refusal !== null) return { kind: "refused", refusal }
+        const made = await owner.transcript.append([markerOf(over)])
+        appended(tendy, made, nothingClosed(made))
+        hub.reset(tendy)
+        return { kind: "broughtBack" }
+      })
+      owner.chain = done.catch(() => undefined)
+      return done
     },
     draft: (tendy) => ownerOf(tendy).drafts.then(() => readDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`)),
     keepDraft,

@@ -378,6 +378,7 @@ export const PROCEDURES = {
   "tendies.dropName": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.adopt": procedure(adopting, answer, itsTendy, "kept"),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.bringBack": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.goBack": procedure(goingBack, answer, itsTendy, unkept),
   "tendies.pin": procedure(pinning, answer, itsTendy, "kept"),
   "tendies.unpin": procedure(tendyOf, answer, itsTendy, "kept"),

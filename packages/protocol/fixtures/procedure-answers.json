@@ -489,6 +489,12 @@
       "startedOver": "t-builder-1"
     }
   },
+  "tendies.bringBack": {
+    "kind": "done",
+    "done": {
+      "broughtBack": "t-builder-1"
+    }
+  },
   "tendies.goBack": {
     "kind": "done",
     "done": {

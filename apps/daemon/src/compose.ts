@@ -725,6 +725,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.unpin", "app", (input, as) => roster.unpin(input.tendy, handOf(as))),
     procedure("tendies.rename", "app", (input, as) => roster.rename(input, handOf(as))),
     procedure("tendies.startOver", "app", (input, as) => roster.startOver(input.tendy, handOf(as))),
+    procedure("tendies.bringBack", "app", (input, as) => roster.bringBack(input.tendy, handOf(as))),
     procedure("tendies.goBack", "app", (input, as) => roster.goBack(input.tendy, input.row, handOf(as))),
     procedure("tendies.takeRole", "app", (input, as) => roster.takeRole(input, handOf(as), { kind: "caller" })),
     procedure("tendies.adopt", "app", (input, as) => roster.adopt(input, handOf(as))),
