@@ -154,6 +154,7 @@ export const keptStill = (before: readonly Card[], after: readonly Card[], camer
 
 const shortestShift = (start: number, length: number, from: number, room: number): number => {
   const margin = Math.max(OUTLINE_PX, Math.min(BROUGHT_MARGIN_PX, (room - length) / 2))
+  if (length > room - 2 * margin) return from + margin - start
   const lowest = Math.min(from + margin, from + room - margin - length)
   const highest = Math.max(from + margin, from + room - margin - length)
   return Math.min(Math.max(start, lowest), highest) - start
