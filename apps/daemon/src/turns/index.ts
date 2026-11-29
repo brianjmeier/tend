@@ -52,7 +52,7 @@ export type Delivered =
   | { readonly kind: "held"; readonly why: HeldWhy }
   | { readonly kind: "refused"; readonly refusal: Refusal }
 
-export type Stopped = { readonly stopping: boolean; readonly withdrawn: readonly Returned[] }
+export type Stopped = { readonly withdrawn: readonly Returned[] }
 
 export type Withdrawn = { readonly kind: "taken"; readonly words: string; readonly files: readonly KeptFile[] } | { readonly kind: "refused"; readonly refusal: Refusal }
 
@@ -135,6 +135,8 @@ export type Conversations = {
 }
 
 export type Launcher = (tendy: TendyId, to: Route, handover: Handover) => Promise<string | null>
+
+export type Ender = (tendy: TendyId, waiting: readonly Delivery[]) => Promise<void>
 
 export const STOP_GRACE_MS = 5_000
 
@@ -233,6 +235,8 @@ type Live = {
   grace: unknown
 }
 
+type Draining = { grace: unknown }
+
 type Owner = {
   chain: Promise<unknown>
   current: Owned | null
@@ -281,6 +285,7 @@ type Parts = {
   readonly appended: (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]) => void
   readonly grew: (tendy: TendyId, changes: readonly LiveChange[]) => void
   readonly launch: Launcher
+  readonly end: Ender
   readonly report: Report
 }
 
@@ -317,7 +322,7 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
 
-const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, report }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -326,6 +331,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   let notice: Notice = NO_NOTICE
   let kept = ""
   let turn: Live | null = null
+  let draining: Draining | null = null
   let stops = 0
   let stoppedBy: Hand | null = null
   let delivering = 0
@@ -479,7 +485,38 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const restIfStoppedAndOver = async (): Promise<void> => {
-    if (turn?.aborted === true && items.programIdle()) await restTurn()
+    if (turn?.aborted === true && (turn.interrupted || items.programIdle())) await restTurn()
+  }
+
+  const endRun = (): void => {
+    void end(tendy, [...queue]).catch((error: unknown) => report(`ending the run of ${tendy}'s program, which went on after the person stopped it`, error))
+  }
+
+  const outlasted = (was: Draining): void => {
+    if (rested || draining !== was || was.grace === null) return
+    was.grace = null
+    endRun()
+  }
+
+  const drain = (): void => {
+    if (draining !== null || items.programIdle()) return
+    const was: Draining = { grace: null }
+    was.grace = clock.setTimeout(() => {
+      void job(async () => outlasted(was)).catch(noted)
+    }, STOP_GRACE_MS)
+    draining = was
+  }
+
+  const drained = async (event: ProgramEvent): Promise<void> => {
+    const was = draining
+    if (was === null) return
+    if (event.kind === "resumable") tell(tendy, { kind: "resumable", token: event.token })
+    if (event.kind === "exited") gone = true
+    if (event.kind !== "exited" && (event.kind !== "turn-ended" || was.grace === null)) return
+    draining = null
+    if (was.grace !== null) clock.clearTimeout(was.grace)
+    if (was.grace !== null && gone) endRun()
+    await dispatch()
   }
 
   const graced = (live: Live): void => {
@@ -498,7 +535,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     void running.stop().catch(noted)
     live.aborted = true
     live.interrupted = stoppedBy?.kind === "person"
-    graced(live)
+    if (live.interrupted) drain()
+    else graced(live)
   }
 
   const onSilence = (): void => {
@@ -609,6 +647,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     listen()
     await write([...tendSaid.map((words) => ({ kind: "mail", from: TEND, words, about: ABOUT_NOTHING }) as const), said(delivery)])
     if (since < stops && !live.aborted) interrupt(live)
+    await restIfStoppedAndOver()
     return STARTED
   }
 
@@ -645,7 +684,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const dispatch = async (): Promise<void> => {
-    if (rested || compacting || turn !== null) return
+    if (rested || compacting || turn !== null || draining !== null) return
     if (retiring !== null && (switching === null || !switching.begun)) {
       retired([...queue])
       return
@@ -683,6 +722,10 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       queue.push(delivery)
       return held("stopped")
     }
+    if (draining !== null) {
+      queue.push(delivery)
+      return held("stopping")
+    }
     if (turn === null && (queue.length > 0 || holding.forking(tendy))) {
       queue.push(delivery)
       await dispatch()
@@ -709,6 +752,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
 
   const read = async (event: ProgramEvent): Promise<void> => {
     if (rested) return
+    if (draining !== null) return drained(event)
     const over = event.kind === "context-reset" || event.kind === "compaction-failed" || (compacting && (event.kind === "turn-ended" || event.kind === "exited"))
     if (event.kind === "turn-started") started()
     if (event.kind === "exited") gone = true
@@ -770,11 +814,12 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       live.unanswered = null
       live.aborted = true
       live.interrupted = person
-      graced(live)
     }
+    if (live !== null && person) drain()
+    if (live !== null && !person) graced(live)
     tell(tendy, { kind: "stopped", by })
     showQueue()
-    return { stopping: live !== null || delivering > 0, withdrawn: [...unanswered, ...taken] }
+    return { withdrawn: [...unanswered, ...taken] }
   }
 
   const steerRefusal = (live: Live | null): string | null => {
@@ -790,7 +835,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (rested) return { kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` }
     if (gone) return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
     if (!can.compact) return { kind: { kind: "invalid" }, why: CANNOT_COMPACT }
-    if (turn !== null || compacting || switching !== null || delivering > 0) return { kind: { kind: "invalid" }, why: UNSETTLED_COMPACT }
+    if (turn !== null || draining !== null || compacting || switching !== null || delivering > 0) return { kind: { kind: "invalid" }, why: UNSETTLED_COMPACT }
     return null
   }
 
@@ -862,6 +907,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   life.addEventListener("abort", () => {
     quiet()
     if (turn !== null) ungrace(turn)
+    if (draining !== null && draining.grace !== null) clock.clearTimeout(draining.grace)
   }, { once: true })
 
   const conversation: Conversation = {
@@ -895,8 +941,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
         })
       }
       const answer = stopNow(by)
-      void job(restIfStoppedAndOver).catch(noted)
-      return Promise.resolve(answer)
+      return job(restIfStoppedAndOver).then(() => answer)
     },
     resume: () =>
       job(async () => {
@@ -906,7 +951,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     carryOn: (words) =>
       job(async () => {
         if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
-        if (turn !== null || closing || compacting || switching !== null || delivering > 0) return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
+        if (turn !== null || draining !== null || closing || compacting || switching !== null || delivering > 0) return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
         const answer = await begin({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }, stops)
         if (answer.kind === "refused") return answer
         stopped = false
@@ -951,7 +996,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       const begun = await job(async (): Promise<Written | null> => {
         if (rested || gone) return { kind: "unasked", why: "the conversation's program has ended" }
         if (stopped) return { kind: "unasked", why: "the conversation was stopped" }
-        if (turn !== null || closing || compacting || switching !== null || delivering > 0 || queue.length > 0) return { kind: "unasked", why: UNSETTLED_CONTINUE }
+        if (turn !== null || draining !== null || closing || compacting || switching !== null || delivering > 0 || queue.length > 0) return { kind: "unasked", why: UNSETTLED_CONTINUE }
         const answer = await begin({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }, stops)
         if (answer.kind === "refused") return { kind: "unasked", why: answer.refusal.why }
         writing = { words: [], done: asked.resolve }
@@ -972,7 +1017,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       if (stalled) return { kind: "stalled", silentFor: clock.now() - heard }
       return { kind: "working", verb: "working" }
     },
-    settled: () => !rested && !gone && turn === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0,
+    settled: () => !rested && !gone && turn === null && draining === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0,
     page: (at) => owner.transcript.page(at),
     personLines: () => owner.transcript.personLines(),
     unanswered: (id) => queue.some((one) => one.id === id) || inTurn.has(id) || afterTurn.has(id),
@@ -1003,7 +1048,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       }),
     restToGoBack: (row) =>
       job(async () => {
-        if (turn !== null || closing || compacting || switching !== null || retiring !== null) return backRefused(BACK_UNSETTLED)
+        if (turn !== null || draining !== null || closing || compacting || switching !== null || retiring !== null) return backRefused(BACK_UNSETTLED)
         if (queue.length > 0) return backRefused(BACK_WORDS_WAIT)
         const point = await pointOf(owner.transcript, row)
         if (point.kind === "refused") return point
@@ -1069,6 +1114,7 @@ export const conversations = (
   life: AbortSignal,
   touched: () => void,
   launch: Launcher,
+  end: Ender,
   report: Report,
 ): Conversations => {
   const listeners = new Set<Listener>()
@@ -1176,7 +1222,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, report })
+      const made = owned({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, end, report })
       owner.current = made
       return made.conversation
     },

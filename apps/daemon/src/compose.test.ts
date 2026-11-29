@@ -1769,7 +1769,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const refused = [await rpc(daemon, "tendies.stop", daemon.app, { tendy: peer }), await rpc(daemon, "tendies.resume", daemon.app, { tendy: "t-nobody" })].map((one) => kindOfBody(one.body))
     await daemon.stop()
     expect([stopped.body, idle, rows.at(-1), kindOfBody(mailed.body), held]).toEqual([
-      { kind: "stopped", stopping: true, withdrawn: [] },
+      { kind: "stopped", withdrawn: [] },
       "idle",
       { kind: "note", words: "Stopped.", detail: null },
       "queued",
@@ -1784,7 +1784,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const tendy = await startBuilder(daemon)
     const answers = [await rpc(daemon, "tendies.stop", daemon.app, { tendy }), await rpc(daemon, "tendies.stop", daemon.app, { tendy: await homeOf(daemon) })].map((one) => one.body)
     await daemon.stop()
-    expect(answers).toEqual([{ kind: "stopped", stopping: false, withdrawn: [] }, { kind: "stopped", stopping: false, withdrawn: [] }])
+    expect(answers).toEqual([{ kind: "stopped", withdrawn: [] }, { kind: "stopped", withdrawn: [] }])
   })
 })
 

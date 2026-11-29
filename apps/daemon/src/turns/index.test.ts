@@ -10,7 +10,7 @@ import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
 import { readHeld, writeHeld } from "./held"
-import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, NO_LONGER_QUEUED, STALL_SILENCE_MS, noLongerAsked, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
+import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, NO_LONGER_QUEUED, STALL_SILENCE_MS, noLongerAsked, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
@@ -76,6 +76,7 @@ type Bench = {
   readonly kept: Conversations
   readonly told: TurnEvent[]
   readonly reported: string[]
+  readonly endings: (readonly Delivery[])[]
   touches(): number
   open(program: FakeProgram): Promise<Counted & { readonly conversation: Conversation }>
   again(): Conversations
@@ -99,7 +100,11 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   const report = (what: string, error: unknown): void => {
     reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, report)
+  const endings: (readonly Delivery[])[] = []
+  const end: Ender = async (_tendy, waiting) => {
+    endings.push(waiting)
+  }
+  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report)
   const told: TurnEvent[] = []
   void (async () => {
     for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
@@ -111,6 +116,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
     kept,
     told,
     reported,
+    endings,
     touches: () => touches,
     open: async (program) => {
       const counted = await launched(program)
@@ -118,7 +124,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       await settle()
       return { ...counted, conversation }
     },
-    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, report),
+    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report),
     rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
     freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
@@ -259,7 +265,7 @@ describe("deliveries go in the way the program can take them", () => {
 })
 
 describe("a stalled turn", () => {
-  test("takes whoever's words reach it, words already waiting first, and a turn being stopped holds them", async () => {
+  test("takes whoever's words reach it, words already waiting first, and a turn the person stopped holds them for the person", async () => {
     const b = bench(NONE, null)
     b.holdCalls()
     const first = await b.open(b.program)
@@ -280,7 +286,7 @@ describe("a stalled turn", () => {
     expect(modes(steering)).toEqual([["prompt", "waiting one"], ["steer", "waiting two"]])
     expect(await conversation.deliver(mail("over to you"))).toEqual({ kind: "steered" })
     await conversation.stop(PERSON)
-    expect(await conversation.deliver(mail("too late"))).toEqual({ kind: "held", why: "stopping" })
+    expect(await conversation.deliver(mail("too late"))).toEqual({ kind: "held", why: "stopped" })
     expect(steering.deliveries().length).toBe(3)
   })
 })
@@ -297,7 +303,7 @@ describe("stop", () => {
     await conversation.deliver(mail("kept"))
     const answer = conversation.stop(PERSON)
     expect(stops()).toBe(1)
-    expect(await answer).toEqual({ stopping: true, withdrawn: [{ words: "taken back", files: [] }] })
+    expect(await answer).toEqual({ withdrawn: [{ words: "taken back", files: [] }] })
     b.freeCalls()
     await settle()
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -337,7 +343,7 @@ describe("stop", () => {
     b.program.play([{ kind: "say", text: "never said" }])
     const delivered = conversation.deliver(person("start"))
     const stopped = conversation.stop(PERSON)
-    expect(await stopped).toEqual({ stopping: true, withdrawn: [] })
+    expect(await stopped).toEqual({ withdrawn: [] })
     expect(await delivered).toEqual({ kind: "started" })
     await settle()
     expect(stops()).toBe(2)
@@ -352,7 +358,7 @@ describe("stop", () => {
     await conversation.deliver(person("start"))
     await settle()
     const before = conversation.state().kind
-    expect(await conversation.stop(PERSON)).toEqual({ stopping: true, withdrawn: [] })
+    expect(await conversation.stop(PERSON)).toEqual({ withdrawn: [] })
     await settle()
     expect([before, conversation.state(), (await b.rows()).at(-1)]).toEqual(["working", { kind: "idle" }, { kind: "note", words: "Stopped.", detail: null }])
   })
@@ -364,59 +370,89 @@ describe("stop", () => {
     b.program.play([{ kind: "agent", name: "helper" }, { kind: "call", tool: "shelf_peek" }])
     await conversation.deliver(person("start"))
     await settle()
-    expect(await conversation.stop(PERSON)).toEqual({ stopping: true, withdrawn: [] })
+    expect(await conversation.stop(PERSON)).toEqual({ withdrawn: [] })
     b.freeCalls()
     await settle()
     expect([conversation.state(), (await b.rows()).at(-1)]).toEqual([{ kind: "idle" }, { kind: "note", words: "Stopped.", detail: null }])
   })
 
-  for (const by of [TEND, PERSON]) {
-    test(`words sent into a turn held open only by a helper begin a turn of the program again: a stop by ${by.kind} that its program missed waits for the grace, stops it again and writes Stopped once`, async () => {
-      const b = bench(NONE, null)
-      const counted = await launched(b.program)
-      let reading = true
-      let missed = false
-      let stops = 0
-      const freed: (() => void)[] = []
-      const running: Running = {
-        ...counted.running,
-        stop: () => {
-          stops += 1
-          if (!missed) return counted.running.stop()
-          missed = false
-          return Promise.resolve({ kind: "nothing-running" })
-        },
-        events: async function* () {
-          for await (const event of counted.running.events()) {
-            while (!reading) await new Promise<void>((free) => { freed.push(free) })
-            yield event
-          }
-        },
-      }
-      const conversation = b.kept.open(BUILDER, running, b.program.can(), FOUR_IMAGES)
-      await settle()
-      b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
-      await conversation.deliver(person("start"))
-      await settle()
-      b.holdCalls()
-      b.program.play([{ kind: "say", text: "more of it" }, { kind: "call", tool: "shelf_peek" }])
-      reading = false
-      await conversation.deliver(mail("more"))
-      missed = true
-      await conversation.stop(by)
-      await settle()
-      reading = true
-      for (const free of freed.splice(0)) free()
-      for (let turns = 0; turns < 5; turns += 1) await settle()
-      const before = [conversation.state().kind, stops]
-      b.w.clock.advance(STOP_GRACE_MS)
-      for (let turns = 0; turns < 5; turns += 1) await settle()
-      const rows = await b.rows()
-      expect([before, conversation.state(), stops, rows.filter((row) => row.kind === "note").length, rows.at(-1)]).toEqual([["working", 1], { kind: "idle" }, 2, 1, { kind: "note", words: "Stopped.", detail: null }])
-    })
-  }
+  test("words sent into a turn held open only by a helper begin a turn of the program again: the person's Stop that its program missed ends the turn at once with Stopped once, and Tend ends the program at the grace", async () => {
+    const b = bench(NONE, null)
+    const counted = await launched(b.program)
+    let missed = false
+    let stops = 0
+    const running: Running = {
+      ...counted.running,
+      stop: () => {
+        stops += 1
+        if (!missed) return counted.running.stop()
+        missed = false
+        return Promise.resolve({ kind: "nothing-running" })
+      },
+    }
+    const conversation = b.kept.open(BUILDER, running, b.program.can(), FOUR_IMAGES)
+    await settle()
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    b.holdCalls()
+    b.program.play([{ kind: "say", text: "more of it" }, { kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(mail("more"))
+    await settle()
+    missed = true
+    await conversation.stop(PERSON)
+    const atThePress = [conversation.state().kind, stops, b.endings.length]
+    b.w.clock.advance(STOP_GRACE_MS)
+    for (let turns = 0; turns < 5; turns += 1) await settle()
+    const rows = await b.rows()
+    expect([atThePress, conversation.state(), stops, b.endings.length, rows.filter((row) => row.kind === "note").length, rows.at(-1)]).toEqual([["idle", 1, 0], { kind: "idle" }, 1, 1, 1, { kind: "note", words: "Stopped.", detail: null }])
+  })
 
-  test("a failed interrupt acknowledgement keeps the stop, is resent after the grace, and the turn is put to rest", async () => {
+  test("words sent into a turn held open only by a helper begin a turn of the program again: a stop by Tend that its program missed waits for the grace, stops it again and writes Stopped once", async () => {
+    const b = bench(NONE, null)
+    const counted = await launched(b.program)
+    let reading = true
+    let missed = false
+    let stops = 0
+    const freed: (() => void)[] = []
+    const running: Running = {
+      ...counted.running,
+      stop: () => {
+        stops += 1
+        if (!missed) return counted.running.stop()
+        missed = false
+        return Promise.resolve({ kind: "nothing-running" })
+      },
+      events: async function* () {
+        for await (const event of counted.running.events()) {
+          while (!reading) await new Promise<void>((free) => { freed.push(free) })
+          yield event
+        }
+      },
+    }
+    const conversation = b.kept.open(BUILDER, running, b.program.can(), FOUR_IMAGES)
+    await settle()
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    b.holdCalls()
+    b.program.play([{ kind: "say", text: "more of it" }, { kind: "call", tool: "shelf_peek" }])
+    reading = false
+    await conversation.deliver(mail("more"))
+    missed = true
+    await conversation.stop(TEND)
+    await settle()
+    reading = true
+    for (const free of freed.splice(0)) free()
+    for (let turns = 0; turns < 5; turns += 1) await settle()
+    const before = [conversation.state().kind, stops]
+    b.w.clock.advance(STOP_GRACE_MS)
+    for (let turns = 0; turns < 5; turns += 1) await settle()
+    const rows = await b.rows()
+    expect([before, conversation.state(), stops, rows.filter((row) => row.kind === "note").length, rows.at(-1)]).toEqual([["working", 1], { kind: "idle" }, 2, 1, { kind: "note", words: "Stopped.", detail: null }])
+  })
+
+  test("a failed interrupt acknowledgement still ends the turn for the person at once, and the program is ended at the grace, with nothing waiting", async () => {
     const b = bench(NONE, null)
     const { conversation, stops } = await b.open(b.program)
     b.holdCalls()
@@ -424,12 +460,11 @@ describe("stop", () => {
     await conversation.deliver(person("start"))
     await settle()
     b.program.refuseStop("busy elsewhere")
-    expect(await conversation.stop(PERSON)).toEqual({ stopping: true, withdrawn: [] })
-    await settle()
-    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    expect(await conversation.stop(PERSON)).toEqual({ withdrawn: [] })
+    expect([conversation.state(), b.endings.length]).toEqual([{ kind: "idle" }, 0])
     b.w.clock.advance(STOP_GRACE_MS)
     await settle()
-    expect(stops()).toBe(2)
+    expect([stops(), b.endings]).toEqual([1, [[]]])
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
       { kind: "person", words: "start", id: null, files: [], how: { kind: "typed" } },
@@ -468,8 +503,8 @@ describe("rest and restart", () => {
     await settle()
     await conversation.stop(PERSON)
     await conversation.notify("the brief moved")
-    expect(await conversation.deliver(mail("two"))).toEqual({ kind: "held", why: "stopping" })
-    expect(await conversation.deliver(mail("three"))).toEqual({ kind: "held", why: "stopping" })
+    expect(await conversation.deliver(mail("two"))).toEqual({ kind: "held", why: "stopped" })
+    expect(await conversation.deliver(mail("three"))).toEqual({ kind: "held", why: "stopped" })
     expect(await conversation.rest(PERSON)).toEqual([mail("two"), mail("three")])
     expect(await conversation.deliver(mail("four"))).toMatchObject({ kind: "refused", refusal: { kind: { kind: "gone" } } })
     expect(b.kept.of(BUILDER)).toBeNull()
@@ -665,7 +700,7 @@ describe("turn events", () => {
   test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
     const w = fakeWorld(FAKE_START)
     const life = new AbortController()
-    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, () => {}, async () => "no launcher in this test", () => {})
+    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, () => {}, async () => "no launcher in this test", async () => {}, () => {})
     const told: string[] = []
     const watching = new AbortController()
     const heard = (async () => {

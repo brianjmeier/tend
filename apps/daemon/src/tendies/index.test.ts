@@ -245,7 +245,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   }
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tendy) => (opened.kind === "opened" ? opened.tendies.ready(tendy) : Promise.resolve(null)), { forking: (tendy) => opened.kind === "opened" && opened.tendies.forking(tendy), waitsFor: (tendy, why) => (opened.kind === "opened" ? opened.tendies.waitsFor(tendy, why) : why) }, (tool) => tool, life.signal, touched, async () => "no move in this test", (what, error) => { throw new Error(`${what}: ${String(error)}`) })
+  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tendy) => (opened.kind === "opened" ? opened.tendies.ready(tendy) : Promise.resolve(null)), { forking: (tendy) => opened.kind === "opened" && opened.tendies.forking(tendy), waitsFor: (tendy, why) => (opened.kind === "opened" ? opened.tendies.waitsFor(tendy, why) : why) }, (tool) => tool, life.signal, touched, async () => "no move in this test", (tendy, waiting) => (opened.kind === "opened" ? opened.tendies.endRun(tendy, waiting) : Promise.resolve()), (what, error) => { throw new Error(`${what}: ${String(error)}`) })
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: setup.machine, words: (one) => one }, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => { kept.open(tendy, running, able, limits) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder), answer: (tendy) => (opened.kind === "opened" ? programToolsFor(setup.registry, opened.tendies.roster(), tendy) : "none") })
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials, listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
   const forgotten: TendyId[] = []
@@ -1652,7 +1652,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     const rows = await b.rows(tendy)
     const delivered = b.program.deliveries().map((one) => one.text)
     await b.stop()
-    expect(stopped).toEqual({ kind: "stopped", stopping: true, withdrawn: [{ words: "and this", files: [] }] })
+    expect(stopped).toEqual({ kind: "stopped", withdrawn: [{ words: "and this", files: [] }] })
     expect([rows.at(-1), delivered]).toEqual([{ kind: "note", words: "Stopped.", detail: null }, ["first"]])
   })
 
@@ -1740,8 +1740,8 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     const answers = [await b.roster.stop(tendy, PERSON), await b.roster.stop(b.roster.root()!, PERSON), await b.roster.stop(gone, PERSON), await b.roster.stop(TendyId.spelled("t-nobody"), PERSON)]
     await b.stop()
     expect(answers.map((one) => (one.kind === "refused" ? one.refusal.kind.kind : one))).toEqual([
-      { kind: "stopped", stopping: false, withdrawn: [] },
-      { kind: "stopped", stopping: false, withdrawn: [] },
+      { kind: "stopped", withdrawn: [] },
+      { kind: "stopped", withdrawn: [] },
       "gone",
       "unknown",
     ])
@@ -3874,7 +3874,7 @@ describe("a turn cut off by a restart", () => {
     expect([before, during, after]).toEqual([{ kind: "resting", since: new Date(FAKE_START).toISOString() }, { kind: "running", since: new Date(FAKE_START + 5_000).toISOString() }, { kind: "resting", since: new Date(FAKE_START + 5_000).toISOString() }])
   })
 
-  test("a stop by a hand clears it at once, while the stopped turn is still winding down, so a restart then does not carry it on", async () => {
+  test("a stop by a hand clears it at once, while its program still winds the stopped run down under a head that reads idle, so a restart then does not carry it on", async () => {
     const fake = fakeWorld(FAKE_START)
     const { b, tendy } = await midTurnOf(fake, OPEN, STILL_RUNNING)
     b.program.refuseStop("the program is mid-call")
@@ -3885,7 +3885,7 @@ describe("a turn cut off by a restart", () => {
     const again = await bench(fake)
     const later = [again.roster.cut(), await again.roster.revive(tendy)]
     await again.stop()
-    expect(seen).toEqual([{ kind: "resting", since: new Date(FAKE_START).toISOString() }, "working"])
+    expect(seen).toEqual([{ kind: "resting", since: new Date(FAKE_START).toISOString() }, "idle"])
     expect(later).toEqual([[], { kind: "untouched" }])
   })
 
@@ -5360,7 +5360,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     startedTendy(await forkUnder(b, starter, starter))
     await sayNow(b, starter, "say the plan again")
     const stopped = await b.roster.stop(starter, PERSON)
-    expect([stopped, modes(b)]).toEqual([{ kind: "stopped", stopping: true, withdrawn: [{ words: "say the plan again", files: [] }] }, [["prompt", "plan the shelves"]]])
+    expect([stopped, modes(b)]).toEqual([{ kind: "stopped", withdrawn: [{ words: "say the plan again", files: [] }] }, [["prompt", "plan the shelves"]]])
     await b.stop()
   })
 

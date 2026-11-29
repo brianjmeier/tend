@@ -173,6 +173,7 @@ export type Tendies = {
   boardPlace(tendy: TendyId): BoardPlace
   template(tendy: TendyId): string | null
   stop(tendy: TendyId, by: Hand): Promise<Stopping>
+  endRun(tendy: TendyId, waiting: readonly Delivery[]): Promise<void>
   withdraw(saying: SayOf): Promise<TakenBack>
   steer(saying: SayOf): Promise<Answer>
   compact(tendy: TendyId, by: Hand): Promise<Answer>
@@ -1642,7 +1643,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return conversation === null ? noRun(entry) : work(entry, conversation)
   }
 
-  const stop = (tendy: TendyId, by: Hand): Promise<Stopping> => withRun<Stopping>(tendy, () => ({ kind: "stopped", stopping: false, withdrawn: [] }), async (_entry, conversation) => ({ kind: "stopped", ...(await conversation.stop(by)) }))
+  const stop = (tendy: TendyId, by: Hand): Promise<Stopping> => withRun<Stopping>(tendy, () => ({ kind: "stopped", withdrawn: [] }), async (_entry, conversation) => ({ kind: "stopped", ...(await conversation.stop(by)) }))
 
   const withdraw = (saying: SayOf): Promise<TakenBack> => withRun<TakenBack>(saying.tendy, (entry) => refusedWith("gone", `${entry.name} has no run, so nothing of yours waits queued for it`), (_entry, conversation) => conversation.withdraw(saying.id))
 
@@ -1972,6 +1973,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     boardPlace,
     template,
     stop,
+    endRun: (tendy, waiting) => leave(tendy, Promise.resolve(waiting), TEND),
     withdraw,
     steer,
     compact,

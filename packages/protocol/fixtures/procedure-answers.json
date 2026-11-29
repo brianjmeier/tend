@@ -528,7 +528,6 @@
   },
   "tendies.stop": {
     "kind": "stopped",
-    "stopping": true,
     "withdrawn": [
       {
         "words": "and the honey",

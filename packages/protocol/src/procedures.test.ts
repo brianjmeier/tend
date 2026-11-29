@@ -251,12 +251,12 @@ describe("the procedures the acceptance run drives", () => {
     expect(["tendies.supervise" in PROCEDURES, decodes(decodeWith(PROCEDURES["tendies.hosting"].answer, { ...facts, supervised: true }))]).toEqual([false, false])
   })
 
-  test("the person stops a Tendy by the Tendy alone, and hears whether a turn is stopping and the words taken back, or why it was refused", () => {
+  test("the person stops a Tendy by the Tendy alone, and hears the words taken back, or why it was refused", () => {
     const stop = PROCEDURES["tendies.stop"]
     expect(decodes(decodeWith(stop.input, { tendy: "t-1" }))).toBe(true)
-    expect(decodes(decodeWith(stop.answer, { kind: "stopped", stopping: true, withdrawn: [{ words: "and the honey", files: [] }] }))).toBe(true)
+    expect(decodes(decodeWith(stop.answer, { kind: "stopped", withdrawn: [{ words: "and the honey", files: [] }] }))).toBe(true)
     expect(decodes(decodeWith(stop.answer, { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 1 has ended" } }))).toBe(true)
-    expect(decodes(decodeWith(stop.answer, { kind: "stopped", stopping: true }))).toBe(false)
+    expect(decodes(decodeWith(stop.answer, { kind: "stopped" }))).toBe(false)
   })
 
   test("the person lets a stopped Tendy go on by the Tendy alone, and it answers as every call does", () => {

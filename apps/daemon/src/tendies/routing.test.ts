@@ -61,7 +61,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
-  }, () => {})
+  }, async () => {}, () => {})
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: localMachine(), words: (one) => one }, entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can, limits) => { talks.open(tendy, running, can, limits) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: () => "all" })
   const reported: string[] = []
   const routed = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), touched: () => {}, report: (what, error) => reported.push(`${what}: ${String(error)}`) })

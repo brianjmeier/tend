@@ -375,7 +375,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), waitsFor: (tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
-  }, report)
+  }, (tendy, waiting) => roster.endRun(tendy, waiting), report)
   const updating = updates({ tendies: () => roster.atWork(), linked: () => applied.running(), placing: () => machines.links().find((one) => one.start.kind === "asking" || one.start.kind === "placing" || one.start.kind === "starting")?.machine ?? null }, world.clock, world.ids)
   const fencedTalks = fenced(talks, updating.fence)
   const programAsks = talks.events.subscribe(life.signal)

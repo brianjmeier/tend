@@ -17,7 +17,7 @@ import { TimersContext } from "../kit/tip"
 import { NOWHERE, type Place } from "../shell/tabs"
 import { LOST_WORDS, NOTHING_HELD, Talk, type Boxes, type Held, ANSWER_TAKES_WORDS } from "./conversation"
 import { LOST_AFTER_MS } from "./live"
-import { STOP_GRACE_MS, stopsOf } from "./stop"
+import { stopsOf } from "./stop"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
@@ -943,30 +943,9 @@ describe("the conversation region", () => {
     expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull()
   })
 
-  test("the red square stops the turn: Stopping…, then Still stopping… after the grace time, until the Tendy rests", async () => {
-    const { client, clock, show } = talking(
-      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) },
-      MOSS,
-      fixture(), []
-    )
-    await box()
-    fireEvent.click(body().getByRole("button", { name: /^Stop .+ \(Esc\)$/ }))
-    expect(await body().findByRole("button", { name: "Stopping Moss…" })).toBeDefined()
-    expect(client.calls.filter((call) => call.name === "tendies.stop").map((call) => call.input)).toEqual([{ tendy: MOSS }])
-    await waitFor(() => expect(clock.pending()).toContain(STOP_GRACE_MS))
-    act(() => clock.advance(STOP_GRACE_MS - 1))
-    expect(body().getByRole("button", { name: "Stopping Moss…" })).toBeDefined()
-    act(() => clock.advance(1))
-    expect(body().getByRole("button", { name: "Still stopping Moss…" })).toBeDefined()
-    expect(body().getByText("Still stopping…", { selector: "p" })).toBeDefined()
-    show(resting(fixture(), MOSS, { kind: "idle" }))
-    await waitFor(() => expect(body().queryByText(/stopping…/i)).toBeNull())
-    expect(body().getByRole("button", { name: "Send (↵)" })).toBeDefined()
-  })
-
-  test("the red square stops the turn at the press: no step says stopping, no grace time is waited on, and the Tendy reads at rest once the daemon says so", async () => {
-    const { client, clock, show } = talking(
-      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) },
+  test("the red square stops the turn at the press: no step says stopping, and the Tendy reads at rest once the daemon says so", async () => {
+    const { client, show } = talking(
+      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) },
       MOSS,
       fixture(), []
     )
@@ -975,17 +954,17 @@ describe("the conversation region", () => {
     const atThePress = body().queryByText(/stopping/i) !== null
     await waitFor(() => expect(callsOf(client.calls, "tendies.stop")).toBe(1))
     await act(async () => {})
-    const afterAnswer = [body().queryByText(/stopping/i) !== null, body().queryByRole("button", { name: /stopping/i }) !== null, clock.pending().includes(STOP_GRACE_MS)]
+    const afterAnswer = [body().queryByText(/stopping/i) !== null, body().queryByRole("button", { name: /stopping/i }) !== null]
     show(resting(fixture(), MOSS, { kind: "idle" }))
     await waitFor(() => expect(body().queryByRole("button", { name: /^Stop Moss/ })).toBeNull())
-    expect([atThePress, afterAnswer, body().getByRole("button", { name: "Send (↵)" }) !== null]).toEqual([false, [false, false, false], true])
+    expect([atThePress, afterAnswer, body().getByRole("button", { name: "Send (↵)" }) !== null]).toEqual([false, [false, false], true])
   })
 
   test("Escape in the conversation stops and takes back everything queued: into the box when it is empty, or into the Taken back line over what was typed since", async () => {
     const { client } = talking(
       {
         ...hostingScript(HOSTING),
-        "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [{ words: "put jam on the shelf", files: [] }, { words: "and also this", files: [] }] }),
+        "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "put jam on the shelf", files: [] }, { words: "and also this", files: [] }] }),
       },
       MOSS,
       fixture(),
@@ -1003,24 +982,24 @@ describe("the conversation region", () => {
     expect(field.value).toBe("put jam on the shelf\n\nand also this\n\none more thing")
     expect(callsOf(client.calls, "tendies.stop")).toBe(1)
     cleanup()
-    talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [{ words: "and also this", files: [] }] }) }, MOSS, fixture(), [])
+    talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and also this", files: [] }] }) }, MOSS, fixture(), [])
     fireEvent.keyDown(await box(), { key: "Escape" })
     await waitFor(async () => expect((await box()).value).toBe("and also this"))
     expect(document.querySelector("[data-taken-back]")).toBeNull()
   })
 
   test("Escape while a stop is under way is left to what Esc does when nothing runs, so the bubble around the conversation can fold, and asks for no second stop", async () => {
-    const { client } = talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) }, MOSS, fixture(), [])
+    const { client } = talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) }, MOSS, fixture(), [])
     const field = await box()
     const first = fireEvent.keyDown(field, { key: "Escape" })
-    expect(await body().findByRole("button", { name: "Stopping Moss…" })).toBeDefined()
+    expect((await body().findByRole("button", { name: "Stop Moss" })).getAttribute("aria-disabled")).toBe("true")
     const second = fireEvent.keyDown(field, { key: "Escape" })
     expect([first, second, callsOf(client.calls, "tendies.stop")]).toEqual([false, true, 1])
   })
 
   test("Escape on a stalled Tendy with a message queued is left to the bubble and withdraws nothing; its Stop takes the queue back", async () => {
     const { client } = talking(
-      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: false, withdrawn: [{ words: "and also this", files: [] }] }) },
+      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and also this", files: [] }] }) },
       MOSS,
       resting(fixture(), MOSS, { kind: "stalled", silentFor: 18 * 60_000 }),
       [],

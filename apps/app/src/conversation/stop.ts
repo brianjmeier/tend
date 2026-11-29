@@ -5,22 +5,17 @@ import type { Returned, TendyId } from "../../../../packages/protocol/src/index"
 import { turnOpen } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Stop } from "../composer/composer"
-import { useTimers } from "../kit/timers"
 import { outcomeOf } from "../outcome"
-
-export const STOP_GRACE_MS = 5_000
 
 export const waitsOnThePerson = (data: Data, tendy: TendyId): boolean => data.tendies.find((one) => one.id === tendy)?.state.kind === "waitingOnYou"
 
-type Pressing = "none" | "asking" | "waiting" | "late"
+type Pressing = "none" | "asked"
 
 export const escStops = (stopTurns: boolean, data: Data, tendy: TendyId, pressing: Pressing): boolean => stopTurns && turnOpen(data, tendy) && !waitsOnThePerson(data, tendy) && pressing === "none"
 
 const STOP_OF: Readonly<Record<Pressing, Stop>> = {
   none: { kind: "none" },
-  asking: { kind: "stopping" },
-  waiting: { kind: "stopping" },
-  late: { kind: "stillStopping" },
+  asked: { kind: "asked" },
 }
 
 export type Stopper = { readonly stop: Stop; readonly press: () => void }
@@ -47,24 +42,17 @@ export const stopsOf = (): Stops => {
 }
 
 export const useStop = (stops: Stops, client: Client, tendy: TendyId, working: boolean, onWithdrawn: (withdrawn: readonly Returned[]) => void, onRefused: (why: string) => void): Stopper => {
-  const timers = useTimers()
   const pressing = useSyncExternalStore(stops.watch, () => stops.now(tendy))
   const stillWorking = useRef(working)
   stillWorking.current = working
 
   useEffect(() => {
-    if (!working && stops.now(tendy) !== "asking") stops.set(tendy, "none")
+    if (!working) stops.set(tendy, "none")
   }, [working, stops, tendy])
-
-  useEffect(() => {
-    if (pressing !== "waiting") return
-    const late = timers.setTimeout(() => stops.set(tendy, "late"), STOP_GRACE_MS)
-    return () => timers.clearTimeout(late)
-  }, [pressing, timers, stops, tendy])
 
   const press = () => {
     if (stops.now(tendy) !== "none") return
-    stops.set(tendy, "asking")
+    stops.set(tendy, "asked")
     void client.call("tendies.stop", { tendy }).then((called) => {
       const outcome = outcomeOf(called)
       if (outcome.kind !== "answer") {
@@ -77,7 +65,7 @@ export const useStop = (stops: Stops, client: Client, tendy: TendyId, working: b
         return onRefused(answer.refusal.why)
       }
       if (answer.withdrawn.length > 0) onWithdrawn(answer.withdrawn)
-      stops.set(tendy, answer.stopping && stillWorking.current ? "waiting" : "none")
+      if (!stillWorking.current) stops.set(tendy, "none")
     })
   }
 

@@ -128,7 +128,7 @@ const bench = async (start: Start): Promise<Bench> => {
       return { kind: "read", answer: done("mailed", input.to) }
     }),
     reading("tendies.say", "app", async () => ({ kind: "read", answer: done("said", "here") })),
-    reading("tendies.stop", "app", async () => ({ kind: "read", answer: { kind: "stopped" as const, stopping: true, withdrawn: [] } })),
+    reading("tendies.stop", "app", async () => ({ kind: "read", answer: { kind: "stopped" as const, withdrawn: [] } })),
   ]
   const options = (): RouteOptions => ({
     machine: home,

@@ -130,8 +130,8 @@ export const tendyHosting = struct<TendyHosting>({
   interrupted: flag,
 })
 
-export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly Returned[] } | { readonly kind: "refused"; readonly refusal: Refusal }
-export const stopping = union<Stopping>({ stopped: { stopping: flag, withdrawn: list(returned) }, refused: { refusal } })
+export type Stopping = { readonly kind: "stopped"; readonly withdrawn: readonly Returned[] } | { readonly kind: "refused"; readonly refusal: Refusal }
+export const stopping = union<Stopping>({ stopped: { withdrawn: list(returned) }, refused: { refusal } })
 
 export type CaptureAsk = { readonly ask: string }
 export const captureAsk = struct<CaptureAsk>({ ask: text })

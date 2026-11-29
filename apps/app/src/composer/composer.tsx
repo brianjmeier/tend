@@ -38,11 +38,7 @@ export const FORKS_CLOSED: Forks = { kind: "closed" }
 
 export const FORK_LIST = "Fork from a message"
 
-export type Stop = { readonly kind: "none" } | { readonly kind: "stopping" } | { readonly kind: "stillStopping" }
-
-export const STOP_WORD: Readonly<Record<Exclude<Stop["kind"], "none">, string>> = { stopping: "Stopping…", stillStopping: "Still stopping…" }
-
-const STOPPING_WORDS: Readonly<Record<Exclude<Stop["kind"], "none">, (name: string) => string>> = { stopping: (name) => `Stopping ${name}…`, stillStopping: (name) => `Still stopping ${name}…` }
+export type Stop = { readonly kind: "none" } | { readonly kind: "asked" }
 
 export type CarryOn = { readonly kind: "none" } | { readonly kind: "offered"; readonly onContinue: () => void } | { readonly kind: "going" }
 
@@ -259,7 +255,7 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
 }
 
 export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden, platform }: ComposerProps) {
-  const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, garden.escStops ? printedFor("out", "none") : null) : STOPPING_WORDS[stop.kind](garden.name)
+  const stopWords = withKey(`Stop ${garden.name}`, garden.escStops ? printedFor("out", "none") : null)
   const continues = carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
@@ -343,11 +339,6 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
   return (
     <div className="relative mt-auto pb-[6px] pt-2" data-composer="">
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
-      {stop.kind === "none" ? null : (
-        <p role="status" className="m-0 px-3 text-meta text-muted">
-          {STOP_WORD[stop.kind]}
-        </p>
-      )}
       <div className={cx("border-t border-line", BOX_FOCUS_RING)}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} />}

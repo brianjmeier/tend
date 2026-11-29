@@ -103,7 +103,7 @@ describe("the tracer: the person stops a Builder's turn on a real daemon and let
   })
 
   test("while its turn runs, tendies.stop answers that it is stopping and hands back the words no answer had begun on", () => {
-    expect([seen.working.kind, seen.stopped]).toEqual(["working", { kind: "stopped", stopping: true, withdrawn: [{ words: "wait in silence until stopped", files: [] }] }])
+    expect([seen.working.kind, seen.stopped]).toEqual(["working", { kind: "stopped", withdrawn: [{ words: "wait in silence until stopped", files: [] }] }])
   })
 
   test("the Builder returns to idle and its transcript ends with the Stopped note", () => {

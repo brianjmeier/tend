@@ -294,14 +294,14 @@ const NOTES: KeptFile = { id: "f-9" as KeptFile["id"], name: "notes.txt", mimeTy
 
 describe("files back on Stop and Take back", () => {
   test("Stop puts the taken words and files into an empty box", async () => {
-    talk(MOSS, { "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [{ words: "and these", files: [NOTES] }] }) })
+    talk(MOSS, { "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and these", files: [NOTES] }] }) })
     fireEvent.keyDown(await box(), { key: "Escape" })
     await waitFor(async () => expect((await box()).value).toBe("and these"))
     expect(boxChips()).toEqual(["notes.txt · 2kb"])
   })
 
   test("over words already typed the files wait behind Restore with the words, and Restore puts both in the box", async () => {
-    talk(MOSS, { "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [{ words: "and these", files: [NOTES] }] }) })
+    talk(MOSS, { "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and these", files: [NOTES] }] }) })
     const field = await box()
     fireEvent.change(field, { target: { value: "typed since" } })
     fireEvent.keyDown(field, { key: "Escape" })
