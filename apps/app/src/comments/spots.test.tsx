@@ -154,7 +154,7 @@ test("a thread made before the drawing it is on was drawn again says so, and sta
   ])
 })
 
-test("Esc, or a press off the drawing, leaves the comment on the page as a whole", async () => {
+test("Esc leaves the comment on the page as a whole, and a press on the card off the drawing ends the asking and opens no comment", async () => {
   const shown = await mounted(withThreads([]), {})
   commentOn(shown)
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
@@ -162,7 +162,24 @@ test("Esc, or a press off the drawing, leaves the comment on the page as a whole
   fireEvent.keyDown(within(shown.card).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
   fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }))
   fireEvent.click(within(shown.card).getByRole("heading", { name: "invoice-preview" }))
-  expect([escaped, layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null, pinsOf(shown)]).toEqual([[null, true, true], null, true, []])
+  expect([escaped, layerOf(shown), within(shown.card).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), pinsOf(shown)]).toEqual([[null, true, true], null, false, true, []])
+})
+
+const tendyPressOf = (shown: Mounted) => shown.view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!
+
+test("a press outside the card while a spot is asked for does what it pressed and ends the asking, and opens no comment by itself", async () => {
+  const shown = await mounted(withThreads([]), {})
+  commentOn(shown)
+  fireEvent.click(tendyPressOf(shown))
+  expect([layerOf(shown), tendyPressOf(shown).getAttribute("aria-expanded"), within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([null, "true", false])
+})
+
+test("Enter on a press elsewhere while a spot is asked for does what it pressed and ends the asking, and opens no comment by itself", async () => {
+  const shown = await mounted(withThreads([]), {})
+  commentOn(shown)
+  tendyPressOf(shown).focus()
+  fireEvent.click(tendyPressOf(shown), { detail: 0 })
+  expect([layerOf(shown), tendyPressOf(shown).getAttribute("aria-expanded"), within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([null, "true", false])
 })
 
 test("Comment by keyboard never asks for a spot", async () => {
