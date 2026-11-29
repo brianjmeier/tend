@@ -573,6 +573,42 @@ const measureGardenEdges = async (): Promise<readonly string[]> => {
   return found
 }
 
+const brightness = (color: string): number => {
+  const [r, g, b] = (color.match(/[\d.]+/g) ?? []).map(Number)
+  return ((r ?? 0) + (g ?? 0) + (b ?? 0)) / 3
+}
+
+const OWN_COLOURS = "<body style=\"color: rgb(17, 34, 51); background: rgb(250, 240, 220)\"><p>Painted by the page</p></body>"
+
+const measureWordsScheme = async (): Promise<readonly string[]> => {
+  const was = document.documentElement.dataset.appearance
+  const found: string[] = []
+  for (const face of ["light", "dark"] as const) {
+    document.documentElement.dataset.appearance = face
+    for (const [html, own] of [["<p>The beds want water.</p>", false], [OWN_COLOURS, true]] as const) {
+      const drawn = await drawPage({ kind: "html", html }, own ? "own-colours" : "plain")
+      await settled(ROUNDS, () => drawn.frame?.contentDocument?.body?.textContent?.trim() !== "" && drawn.frame?.contentDocument?.body !== undefined)
+      const inner = drawn.frame?.contentDocument
+      const where = `a words page ${own ? "that sets its own colours" : "with no colours of its own"} in the ${face} app`
+      if (inner === null || inner === undefined || inner.body === null) found.push(`${where}: its document was not readable`)
+      if (inner !== null && inner !== undefined && inner.body !== null) {
+        const text = brightness(getComputedStyle(inner.body).color)
+        const ground = getComputedStyle(inner.body).backgroundColor
+        const scheme = getComputedStyle(inner.documentElement).colorScheme
+        const owner = getComputedStyle(drawn.frame!).colorScheme
+        if (own && (getComputedStyle(inner.body).color !== "rgb(17, 34, 51)" || ground !== "rgb(250, 240, 220)")) found.push(`${where}: its colours became ${getComputedStyle(inner.body).color} on ${ground}`)
+        if (!own && face === "dark" && (text < 160 || !scheme.includes("dark"))) found.push(`${where}: its words are ${getComputedStyle(inner.body).color} in a ${scheme} document framed by a ${owner} frame, so the page is a white slab with dark words`)
+        if (!own && face === "light" && text > 100) found.push(`${where}: its words are ${getComputedStyle(inner.body).color}, unreadable on the light card`)
+        if (!own && ground !== "rgba(0, 0, 0, 0)") found.push(`${where}: its body paints ${ground} over the card's ground`)
+      }
+      drawn.remove()
+    }
+  }
+  if (was === undefined) delete document.documentElement.dataset.appearance
+  if (was !== undefined) document.documentElement.dataset.appearance = was
+  return found
+}
+
 const measureCardsAligned = async (): Promise<readonly string[]> => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: fixed; left: 0; top: 0; width: 1000px; z-index: 10; display: flex; flex-direction: column; gap: 12px"
@@ -590,4 +626,4 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges }) })
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges }) })

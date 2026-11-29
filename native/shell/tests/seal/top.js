@@ -170,6 +170,12 @@ const cardsAligned = async () => {
   row(0, "a card in the garden's own canvas and one in a region's canvas start on one left edge", found.length === 0 ? "tried" : "reached", found.length === 0 ? "both cards measured on one left edge" : found.join("; "))
 }
 
+const wordsScheme = async () => {
+  const found = await tendFraming.measureWordsScheme().catch((error) => [String(error)])
+  row(0, "a words page that sets no colours of its own reads on the card's ground in the light and the dark app, and one that sets its own keeps them", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the words read light on the dark card and dark on the light one, and the page's own colours stayed" : `${found.length} found, each in a row of its own`)
+  for (const one of found) row(0, "a words page does not read on its card", "reached", one)
+}
+
 const run = async () => {
   if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
   await ownPage()
@@ -198,6 +204,7 @@ const run = async () => {
   if (MEASURES_KIT) await homeTendy()
   if (MEASURES_KIT) await gardenEdges()
   if (MEASURES_KIT) await cardsAligned()
+  if (MEASURES_KIT) await wordsScheme()
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows, nonce: NONCE })
