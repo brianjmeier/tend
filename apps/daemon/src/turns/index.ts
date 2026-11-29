@@ -47,7 +47,7 @@ export type Delivered =
   | { readonly kind: "started" }
   | { readonly kind: "queued" }
   | { readonly kind: "steered" }
-  | { readonly kind: "held"; readonly why: "stopped" | "stopping" | "compacting" | "switching" }
+  | { readonly kind: "held"; readonly why: "stopped" | "stopping" | "compacting" | "switching" | "forking" }
   | { readonly kind: "refused"; readonly refusal: Refusal }
 
 export type Stopped = { readonly stopping: boolean; readonly withdrawn: readonly Returned[] }
@@ -149,7 +149,7 @@ const STARTED: Delivered = { kind: "started" }
 const QUEUED: Delivered = { kind: "queued" }
 const STEERED: Delivered = { kind: "steered" }
 
-const held = (why: "stopped" | "stopping" | "compacting" | "switching"): Delivered => ({ kind: "held", why })
+const held = (why: Extract<Delivered, { readonly kind: "held" }>["why"]): Delivered => ({ kind: "held", why })
 
 const refused = (kind: RefusalKind, why: string): Delivered => ({ kind: "refused", refusal: { kind, why } })
 
@@ -537,15 +537,17 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     return true
   }
 
+  const waiting = (): Delivered => (holding(tendy) ? held("forking") : QUEUED)
+
   const into = async (delivery: Delivery): Promise<Delivered> => {
     if (!goesNow(delivery)) {
       queue.push(delivery)
-      return QUEUED
+      return waiting()
     }
     const mode = intoTurn()
     if (mode === null || !(await steerWaiting())) {
       queue.push(delivery)
-      return QUEUED
+      return waiting()
     }
     const answer = await sendInto(delivery, mode)
     if (answer.kind === "taken") return mode === "queue" ? QUEUED : STEERED
@@ -663,7 +665,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (turn === null && (queue.length > 0 || holding(tendy))) {
       queue.push(delivery)
       await dispatch()
-      return QUEUED
+      return waiting()
     }
     if (turn === null) return begin(delivery, since)
     if (turn.aborted) {

@@ -357,7 +357,7 @@ const UNDER = `${ROSTER}/tendies/`
 
 export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), pressedKey(tendy), ...listenerParts(doc, tendy)]
 
-const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"], (name: string) => string>> = {
+const HELD: Readonly<Record<Exclude<Extract<Delivered, { readonly kind: "held" }>["why"], "forking">, (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
   stopping: (name) => `${name}'s turn to finish stopping`,
   compacting: (name) => `${name} to finish compacting its conversation`,
@@ -369,6 +369,10 @@ type Refused = Extract<Answer, { readonly kind: "refused" }>
 const TEND: Hand = { kind: "tend" }
 
 const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
+
+const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
+
+const forkWaitWords = (starter: string, forks: readonly string[]): string => `${allOf(forks)} to start as ${forks.length === 1 ? "a fork" : "forks"} of ${starter}'s conversation`
 
 export type RoleChanger = { readonly kind: "person" } | { readonly kind: "tend" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "parent"; readonly name: string }
 
@@ -957,6 +961,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (delivered.kind === "started" || delivered.kind === "steered") return done("said", entry.id)
     if (delivered.kind === "queued") return queued(`${entry.name}'s turn running now to end`, "delivery")
     if (delivered.kind === "refused") return { kind: "refused", refusal: delivered.refusal }
+    if (delivered.why === "forking") return queued(forkWaitWords(entry.name, forkNames(entry.id)), "delivery")
     return queued(HELD[delivered.why](entry.name), "delivery")
   }
 
@@ -1823,6 +1828,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const forking = (tendy: TendyId): boolean => called.has(tendy)
+
+  const forkNames = (starter: TendyId): readonly string[] => (called.get(starter) ?? []).flatMap((fork) => find(fork)?.name ?? [])
 
   const turnRuns = (tendy: TendyId): boolean => (conversations.of(tendy)?.state().kind ?? "idle") !== "idle"
 
