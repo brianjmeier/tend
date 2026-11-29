@@ -26,7 +26,7 @@ import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selection"
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
-import { MARGIN_PX, placeBeside } from "../../../comments/pins"
+import { freeBeside, MARGIN_PX, placeBeside } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
@@ -381,13 +381,25 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
     besideOf: (drawing, at, pin, box, bar) => {
       if (covering || world.current === null) return null
       const card = drawing.closest<HTMLElement>("[data-card]") ?? drawing
-      if (whollyOut(onScreen(scroll.box(card, world.current), camera), open)) return null
       const shown = onScreen(scroll.box(drawing, world.current), camera)
+      const seenPin = pin * camera.scale
+      const anchor = { left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }
+      if (whollyOut({ x: open.x + anchor.left, y: open.y + anchor.top - seenPin, width: seenPin, height: seenPin }, open)) return null
       const barred = bar === null ? null : barAt(card, bar)
       const kept = barred === null ? [] : [{ ...barred, x: barred.x - open.x, y: barred.y - open.y }]
       const tallest = Math.max(0, open.height - 2 * MARGIN_PX)
-      const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, pin * camera.scale, { width: box.width, height: Math.min(box.height, tallest) }, open, kept)
-      return { left: open.x + placed.left, top: open.y + placed.top, maxWidth: Math.max(0, open.width - 2 * MARGIN_PX), maxHeight: tallest }
+      const maxWidth = Math.max(0, open.width - 2 * MARGIN_PX)
+      const sized = { width: box.width, height: Math.min(box.height, tallest) }
+      const free = freeBeside(anchor, seenPin, sized, open, kept)
+      if (free !== null || barred === null) {
+        const placed = free ?? placeBeside(anchor, seenPin, sized, open, kept)
+        return { left: open.x + placed.left, top: open.y + placed.top, maxWidth, maxHeight: tallest }
+      }
+      const below = Math.max(0, barred.y + barred.height - open.y)
+      const under = { width: open.width, height: Math.max(0, open.height - below) }
+      const lower = Math.max(0, under.height - 2 * MARGIN_PX)
+      const placed = placeBeside({ left: anchor.left, top: anchor.top - below }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, under, [])
+      return { left: open.x + placed.left, top: open.y + below + placed.top, maxWidth, maxHeight: lower }
     },
     bring: (card) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))
