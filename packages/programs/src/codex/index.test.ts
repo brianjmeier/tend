@@ -426,7 +426,7 @@ describe("Codex's own questions become Tend asks (from codex-transport.test.ts)"
   test("one question is raised with its header as the title and answered on its id with the label picked", async () => {
     const bench = await launched()
     await bench.talk.say(userInput(11, [FRUIT]))
-    expect(await raisedOn(bench)).toEqual({ id: askedId("11"), title: "Fruit", questions: [{ words: "Which fruit do you prefer?", options: [{ label: "Apples", description: "Crisp", recommended: false }, { label: "Bananas", description: "Soft", recommended: false }], several: false, ownWords: "none" }], deadlineMs: null })
+    expect(await raisedOn(bench)).toEqual({ id: askedId("11"), title: "Fruit", questions: [{ words: "Fruit: Which fruit do you prefer?", options: [{ label: "Apples", description: "Crisp", recommended: false }, { label: "Bananas", description: "Soft", recommended: false }], several: false, ownWords: "none" }], deadlineMs: null })
     expect(await bench.running.answer(askedId("11"), { kind: "replies", replies: [{ kind: "picked", labels: ["Bananas"] }] })).toEqual({ kind: "taken" })
     expect(await replyTo(bench, 11)).toEqual({ answers: { fruit: { answers: ["Bananas"] } } })
   })
@@ -459,7 +459,7 @@ describe("Codex's own questions become Tend asks (from codex-transport.test.ts)"
     const bench = await launched()
     await bench.talk.say(userInput(14, [FRUIT]))
     await raisedOn(bench)
-    expect(await bench.running.answer(askedId("14"), { kind: "replies", replies: [{ kind: "picked", labels: ["Pears"] }] })).toEqual({ kind: "refused", why: '"Pears" is not an option of "Which fruit do you prefer?": pick Apples, Bananas' })
+    expect(await bench.running.answer(askedId("14"), { kind: "replies", replies: [{ kind: "picked", labels: ["Pears"] }] })).toEqual({ kind: "refused", why: '"Pears" is not an option of "Fruit: Which fruit do you prefer?": pick Apples, Bananas' })
     expect(await bench.running.answer(askedId("14"), { kind: "replies", replies: [{ kind: "picked", labels: ["Apples"] }] })).toEqual({ kind: "taken" })
     expect(await bench.running.answer(askedId("14"), { kind: "dismissed" })).toEqual({ kind: "not-waiting", why: "Codex no longer waits on the question 14" })
     expect(await bench.running.answer(askedId("99"), { kind: "dismissed" })).toEqual({ kind: "not-waiting", why: "Codex no longer waits on the question 99" })
@@ -510,7 +510,7 @@ describe("Codex's own questions become Tend asks (from codex-transport.test.ts)"
     }
     await bench.talk.say({ id: 20, method: "mcpServer/elicitation/request", params: { threadId: "thr_1", turnId: "turn_1", serverName: "tracker", _meta: null, mode: "form", message: "File the bug where?", requestedSchema } })
     const ask = await raisedOn(bench)
-    expect([ask.title, ask.questions.map((one) => [one.words, one.options.map((option) => option.label), one.ownWords])]).toEqual(["tracker asks", [["Project", ["Web app", "API"], "none"], ["One line.", [], "shown"], ["Priority", [], "shown"]]])
+    expect([ask.title, ask.questions.map((one) => [one.words, one.options.map((option) => option.label), one.ownWords])]).toEqual(["tracker asks", [["tracker asks: Project", ["Web app", "API"], "none"], ["One line.", [], "shown"], ["Priority", [], "shown"]]])
     const wrong = { kind: "replies", replies: [{ kind: "picked", labels: ["API"] }, { kind: "words", words: "Crash" }, { kind: "words", words: "high" }] } as const
     expect(await bench.running.answer(askedId("20"), wrong)).toEqual({ kind: "refused", why: 'The field "priority" takes a whole number, not "high".' })
     const right = { kind: "replies", replies: [{ kind: "picked", labels: ["API"] }, { kind: "words", words: "Crash on save" }, { kind: "words", words: "2" }] } as const
@@ -526,7 +526,7 @@ describe("Codex's own questions become Tend asks (from codex-transport.test.ts)"
     const bench = await launched()
     await bench.talk.say({ id: 22, method: "mcpServer/elicitation/request", params: { threadId: "thr_1", serverName: "tracker", mode: "url", message: "Sign in to the tracker.", url: "https://tracker.example/auth?c=1", elicitationId: "el_1" } })
     const ask = await raisedOn(bench)
-    expect(ask.questions.map((one) => [one.words, one.options.map((option) => option.label)])).toEqual([["Sign in to the tracker.\n\nhttps://tracker.example/auth?c=1", ["I've completed it", "Decline"]]])
+    expect(ask.questions.map((one) => [one.words, one.options.map((option) => option.label)])).toEqual([["tracker asks: Sign in to the tracker.\n\nhttps://tracker.example/auth?c=1", ["I've completed it", "Decline"]]])
     expect(await bench.running.answer(askedId("22"), { kind: "replies", replies: [{ kind: "picked", labels: ["Decline"] }] })).toEqual({ kind: "taken" })
     expect(await replyTo(bench, 22)).toEqual({ action: "decline", content: null, _meta: null })
   })

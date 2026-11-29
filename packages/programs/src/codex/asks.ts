@@ -1,7 +1,7 @@
 import { wordsOf } from "../asking"
 import { elicitationAsked, elicitationResult, type Remembered } from "../elicitation"
 import { fieldsOf, isFields, type Fields } from "../fields"
-import { ASK_QUESTIONS_AT_MOST, askedId, nothingToPick, type AskAnswer, type Asked, type AskedQuestion } from "../index"
+import { ASK_QUESTIONS_AT_MOST, askedId, headedBy, nothingToPick, type AskAnswer, type Asked, type AskedQuestion } from "../index"
 
 export type Reply = { readonly kind: "reply"; readonly result: Fields } | { readonly kind: "refuse"; readonly why: string } | { readonly kind: "refused"; readonly why: string }
 
@@ -58,7 +58,7 @@ export const questionsAsked = (rpc: unknown, params: Fields): Raised => {
     const title = `Codex asked something Tend cannot show: ${read.why} Dismiss it here; Codex hears that you declined.`
     return { asked: nothingToPick(id, title), spelling: { kind: "unreadable", rpc, why: read.why } }
   }
-  return { asked: { id, title: read.header ?? "Codex asks", questions: read.questions, deadlineMs: null }, spelling: { kind: "questions", rpc, ids: read.ids } }
+  return { asked: { id, title: read.header ?? "Codex asks", questions: read.header === null ? read.questions : headedBy(read.header, read.questions), deadlineMs: null }, spelling: { kind: "questions", rpc, ids: read.ids } }
 }
 
 export const elicitationOf = (rpc: unknown, params: Fields): Raised => {

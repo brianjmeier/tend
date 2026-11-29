@@ -2,7 +2,7 @@ import type { Held, Spoken } from "../asking"
 import { wordsOf } from "../asking"
 import { elicitationAsked, elicitationResult, type Remembered } from "../elicitation"
 import { fieldsOf, isFields, parsed, type Fields } from "../fields"
-import { ASK_QUESTIONS_AT_MOST, askedId, nothingToPick, type AskAnswer, type Asked, type AskedId, type AskedQuestion } from "../index"
+import { ASK_QUESTIONS_AT_MOST, askedId, headedBy, nothingToPick, type AskAnswer, type Asked, type AskedId, type AskedQuestion } from "../index"
 
 export const ASK_USER_QUESTION = "AskUserQuestion"
 
@@ -61,12 +61,10 @@ const questionsOf = (input: Fields): Read => {
   return { kind: "read", questions, words: questions.map((one) => one.words), header }
 }
 
-const summaryOf = (tool: string, input: unknown): string => {
+const summaryOf = (input: unknown): string => {
   const fields = fieldsOf(input)
-  const command = textOf(fields.command)
-  if (command !== null) return command
-  const named = textOf(fields.file_path) ?? textOf(fields.path) ?? textOf(fields.pattern) ?? textOf(fields.query) ?? textOf(fields.url)
-  if (named !== null) return `${tool} ${named}`
+  const named = textOf(fields.command) ?? textOf(fields.file_path) ?? textOf(fields.path) ?? textOf(fields.pattern) ?? textOf(fields.query) ?? textOf(fields.url)
+  if (named !== null) return named
   const text = JSON.stringify(input ?? null)
   return text.length > 200 ? `${text.slice(0, 199)}…` : text
 }
@@ -79,15 +77,16 @@ const toolAsked = (id: AskedId, request: string, fields: Fields): Control => {
       const title = `Claude Code asked something Tend cannot show: ${read.why} Dismiss it here; Claude Code hears that you declined.`
       return { kind: "asked", asked: nothingToPick(id, title), spelling: { kind: "unreadable", request, why: read.why } }
     }
-    const asked: Asked = { id, title: read.header ?? "Claude Code asks", questions: read.questions, deadlineMs: null }
+    const asked: Asked = { id, title: read.header ?? "Claude Code asks", questions: read.header === null ? read.questions : headedBy(read.header, read.questions), deadlineMs: null }
     return { kind: "asked", asked, spelling: { kind: "questions", request, input: fieldsOf(fields.input), words: read.words } }
   }
-  const summary = summaryOf(tool, fields.input)
+  const summary = summaryOf(fields.input)
   const description = textOf(fields.description)
   const words = description === null ? summary : `${summary}\n\n${description}`
   const shown = textOf(fields.display_name) ?? tool
+  const title = shown === tool ? tool : `${shown} (${tool})`
   const question: AskedQuestion = { words, options: [{ label: ALLOW, description: "", recommended: false }, { label: DENY, description: "", recommended: false }], several: false, ownWords: "none" }
-  return { kind: "asked", asked: { id, title: shown === tool ? tool : `${shown} (${tool})`, questions: [question], deadlineMs: null }, spelling: { kind: "tool", request } }
+  return { kind: "asked", asked: { id, title, questions: headedBy(title, [question]), deadlineMs: null }, spelling: { kind: "tool", request } }
 }
 
 const elicited = (id: AskedId, request: string, fields: Fields): Control => {

@@ -1,6 +1,6 @@
 import type { Spoken } from "../asking"
 import { fieldsOf, isFields, parsed, type Fields } from "../fields"
-import { askedId, type AskAnswer, type Asked, type AskedQuestion } from "../index"
+import { askedId, headedBy, type AskAnswer, type Asked, type AskedQuestion } from "../index"
 
 export const FREEFORM = "✏️ Type custom response..."
 
@@ -47,9 +47,10 @@ export const dialogOf = (line: string): Dialog | null => {
   const id = textOf(event.id)
   if (id === null) return null
   const title = textOf(event.title)
-  const words = textOf(event.message) ?? title ?? ""
-  const { question, freeform } = questionOf(event.method, event, words)
-  return { asked: { id: askedId(id), title: title ?? "Pi asks", questions: [question], deadlineMs: deadlineOf(event.timeout) }, method: event.method, freeform }
+  const message = textOf(event.message)
+  const { question, freeform } = questionOf(event.method, event, message ?? title ?? "")
+  const questions = title === null || message === null ? [question] : headedBy(title, [question])
+  return { asked: { id: askedId(id), title: title ?? "Pi asks", questions, deadlineMs: deadlineOf(event.timeout) }, method: event.method, freeform }
 }
 
 const response = (id: string, fields: Fields): string => JSON.stringify({ type: "extension_ui_response", id, ...fields })

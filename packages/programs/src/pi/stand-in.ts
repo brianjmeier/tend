@@ -175,7 +175,7 @@ const main = async (): Promise<void> => {
     calls += 1
     const call = `call_stand_in_${calls}`
     say({ type: "tool_execution_start", toolCallId: call, toolName: "ask_user", args: { question: "Go on?" } })
-    const picked = await dialog({ method: "select", title: "Pi asks", message: "Go on?", options: ["Yes", "No", FREEFORM], default: "Yes" })
+    const picked = await dialog({ method: "select", title: "Go on?", options: ["Yes", "No", FREEFORM], default: "Yes" })
     const words = picked.value === FREEFORM ? await dialog({ method: "input", title: "Your answer", placeholder: "Type it here" }) : picked
     const said = words.cancelled === true ? "The person dismissed the question." : `The person answered: ${String(words.value)}`
     say({ type: "tool_execution_end", toolCallId: call, toolName: "ask_user", result: { content: [{ type: "text", text: said }] }, isError: false })

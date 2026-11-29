@@ -231,6 +231,10 @@ export const ASK_QUESTIONS_AT_MOST = 32
 
 export const nothingToPick = (id: AskedId, title: string): Asked => ({ id, title, questions: [], deadlineMs: null })
 
+const ledBy = (head: string, words: string): string => (/[.?!:]$/.test(head) ? `${head} ${words}` : `${head}: ${words}`)
+
+export const headedBy = (head: string, questions: readonly AskedQuestion[]): readonly AskedQuestion[] => questions.map((one, at) => (at === 0 ? { ...one, words: ledBy(head, one.words) } : one))
+
 export type ProgramEvent =
   | { readonly kind: "launched"; readonly launched: Launched }
   | { readonly kind: "resumable"; readonly token: ResumeToken }

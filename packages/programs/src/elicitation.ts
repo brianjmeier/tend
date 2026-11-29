@@ -1,5 +1,5 @@
 import { fieldsOf, isFields, type Fields } from "./fields"
-import { ASK_QUESTIONS_AT_MOST, type AskAnswer, type Asked, type AskedId, type AskedOption, type AskedQuestion, type Reply } from "./index"
+import { ASK_QUESTIONS_AT_MOST, headedBy, type AskAnswer, type Asked, type AskedId, type AskedOption, type AskedQuestion, type Reply } from "./index"
 
 type FieldType = "string" | "number" | "integer" | "boolean" | "enum" | "enums"
 
@@ -79,7 +79,7 @@ const headOf = (elicitation: Elicitation): string => elicitation.title ?? `${eli
 export const elicitationAsked = (elicitation: Elicitation): Elicited => {
   const { id, message } = elicitation
   const head = headOf(elicitation)
-  const one = (words: string, options: readonly AskedOption[], remembered: Remembered): Elicited => ({ asked: { id, title: head, questions: [asked(words, options, false, "none")], deadlineMs: null }, remembered })
+  const one = (words: string, options: readonly AskedOption[], remembered: Remembered): Elicited => ({ asked: { id, title: head, questions: headedBy(head, [asked(words, options, false, "none")]), deadlineMs: null }, remembered })
   if (!elicitation.form && elicitation.mode === "url" && elicitation.url !== null && elicitation.url !== "") {
     return one(`${message}\n\n${elicitation.url}`, [option(COMPLETED, "Tell the server the page is done."), option(DECLINE, "")], { kind: "url" })
   }
@@ -87,7 +87,7 @@ export const elicitationAsked = (elicitation: Elicitation): Elicited => {
   if (fields !== null && fields.length === 0) return one(message, [option(ACCEPT, ""), option(DECLINE, "")], { kind: "form", fields: [] })
   if (fields !== null) {
     const questions = fields.map((one, at) => (at === 0 && fields.length === 1 && one.question.words !== message ? { ...one.question, words: `${message}\n\n${one.question.words}` } : one.question))
-    return { asked: { id, title: head, questions, deadlineMs: null }, remembered: { kind: "form", fields: fields.map((one) => one.field) } }
+    return { asked: { id, title: head, questions: headedBy(head, questions), deadlineMs: null }, remembered: { kind: "form", fields: fields.map((one) => one.field) } }
   }
   const shown = elicitation.form ? "form" : `"${elicitation.mode}" mode`
   return { asked: { id, title: `${head}: ${message} Tend cannot show this request's ${shown}; dismiss it here and answer it in the program itself.`, questions: [], deadlineMs: null }, remembered: { kind: "unreadable" } }
