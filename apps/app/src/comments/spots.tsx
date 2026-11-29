@@ -9,7 +9,7 @@ import { Tip } from "../kit/tip"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll } from "../transcript/scroll"
 import { focusKept } from "./context"
-import { clamp, PIN_STEP_TOUCH_PX, placeBeside, spreadPins } from "./pins"
+import { clamp, placeBeside, spreadPins } from "./pins"
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>
 
@@ -49,7 +49,7 @@ const useSizeOf = (element: HTMLElement | null, read: (element: HTMLElement) => 
   return size
 }
 
-function SpotBox({ at, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
+function SpotBox({ at, pin, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
   const scroll = useScroll()
   const seat = useCanvasSeat()
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
@@ -60,14 +60,14 @@ function SpotBox({ at, drawing, room, children }: { readonly at: { readonly left
     </div>
   )
   if (seat === null) {
-    const placed = placeBeside(at, size, room)
+    const placed = placeBeside(at, pin, size, room)
     return (
       <div className="absolute z-[2]" style={{ left: `${placed.left}px`, top: `${placed.top}px` }}>
         {drawn}
       </div>
     )
   }
-  const style = seat.layer === null ? null : seat.besideOf(drawing, at, size)
+  const style = seat.layer === null ? null : seat.besideOf(drawing, at, pin, size)
   if (style === null || seat.layer === null) return null
   return createPortal(
     <div className="pointer-events-auto absolute" style={style}>
@@ -117,12 +117,14 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
   const scroll = useScroll()
   const seat = useCanvasSeat()
   const size = useSizeOf(drawing, scroll.place)
+  const [first, setFirst] = useState<HTMLButtonElement | null>(null)
+  const drawn = useSizeOf(first, scroll.size).width
   const shrink = Math.min(1, seat === null ? 1 : seat.scale)
   const grow = { "--pin-grow": String(1 / shrink) } as CSSProperties
   const ordered = [...marks.pins].sort((one, other) => one.y - other.y || one.x - other.x)
   const pins = spreadPins(
     ordered.map((on) => ({ on, left: (on.x / 100) * size.width, top: (on.y / 100) * size.height })),
-    PIN_STEP_TOUCH_PX / shrink,
+    drawn,
   )
   const open = pins.find((pin) => spotKeyOf(pin.on) === marks.open)
   return (
@@ -133,6 +135,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
         return (
           <Tip key={key} text={words}>
             <button
+              ref={index === 0 ? setFirst : undefined}
               type="button"
               data-spot-pin={key}
               aria-label={words}
@@ -148,7 +151,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
       })}
       {marks.aiming ? <ClearLayer marks={marks} /> : null}
       {open === undefined ? null : (
-        <SpotBox at={open} drawing={drawing} room={size}>
+        <SpotBox at={open} pin={drawn} drawing={drawing} room={size}>
           {marks.box}
         </SpotBox>
       )}

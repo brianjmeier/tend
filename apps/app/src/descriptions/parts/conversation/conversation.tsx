@@ -318,10 +318,10 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       const right = between(shown.x + shown.width, open.x + bar.width, open.x + open.width)
       return { left: right - bar.width, top: between(shown.y - bar.height - BAR_GAP_PX, open.y, open.y + open.height - bar.height) }
     },
-    besideOf: (drawing, at, box) => {
+    besideOf: (drawing, at, pin, box) => {
       if (covering || world.current === null) return null
       const shown = onScreen(scroll.box(drawing, world.current), camera)
-      const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, box, open)
+      const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, pin * camera.scale, box, open)
       return { left: open.x + placed.left, top: open.y + placed.top }
     },
     bring: (card) => {
