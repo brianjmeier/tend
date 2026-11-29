@@ -153,6 +153,12 @@ const canvasStill = async () => {
   row(0, "focus moving to a press below a garden canvas's edge leaves the canvas where it was: it never scrolls by itself", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the canvas's scroll offsets stayed at zero" : found.join("; "))
 }
 
+const homeTendy = async () => {
+  const found = await tendFraming.measureHomeTendy().catch((error) => [String(error)])
+  row(0, "in a 1440 by 900 and a 380 by 820 window Home's Tendy stands in the bottom-right corner of Home's pane, a press where it is drawn reaches it, and its bubble at every step lies inside the pane with its head and composer whole, each step changing its size", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the Tendy and every step of its bubble measured inside Home's pane" : `${found.length} found, each in a row of its own`)
+  for (const one of found) row(0, "something of Home's Tendy is out of its pane", "reached", one)
+}
+
 const run = async () => {
   if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
   await ownPage()
@@ -178,6 +184,7 @@ const run = async () => {
   if (MEASURES_KIT) await kitWhole()
   if (MEASURES_KIT) await panesWhole()
   if (MEASURES_KIT) await canvasStill()
+  if (MEASURES_KIT) await homeTendy()
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows, nonce: NONCE })

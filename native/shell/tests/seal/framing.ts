@@ -47,6 +47,9 @@ import { VisibilityContext } from "../../../../apps/app/src/transcript/visibilit
 import { GardenShell } from "../../../../apps/app/src/shell/shell"
 import { openingOf, useTabs } from "../../../../apps/app/src/shell/tabs"
 import { fakeStored } from "../../../../apps/app/src/stored/fake"
+import { TendyAlone } from "../../../../apps/app/src/tendy-alone"
+import { IN_THE_GARDEN } from "../../../../apps/app/src/descriptions/place"
+import type { Shown } from "../../../../apps/app/src/descriptions/seats"
 
 const timers = browserClock
 
@@ -251,7 +254,7 @@ const NOTED = Array.from({ length: 6 }, (_, n) => ({ file: `shelf/row-${n}.ts`, 
 
 const WIDGETED: readonly ProgramWidget[] = Array.from({ length: 3 }, (_, n) => ({ key: `w-${n}`, placement: "above", lines: Array.from({ length: 6 }, (_, line) => `Shelf ${n}, line ${line}: dusted and labelled.`) }))
 
-const talking = (key: string, above: Crowd) => {
+const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
   const given = fixture()
   const tendy = given.tendies[0]!
   const data = above === "nothing" ? given : { ...given, asks: [0, 1, 2].map((n) => ({ ...given.asks[0]!, id: AskId.spelled(`ask-seal-${n}`), from: tendy.id })) }
@@ -259,7 +262,7 @@ const talking = (key: string, above: Crowd) => {
   const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
   const hosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], interrupted: false }
   const client = fakeClient({ live: [stand], reachable: true, script: { "tendies.hosting": () => answered(hosting) }, stream: [] })
-  const talk = createElement(Talk, { key, asked: "shown", transcript: "shown", client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
+  const talk = createElement(Talk, { key, asked: "shown", transcript, client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
   return createElement(
     WordsContext.Provider,
     { value: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null } },
@@ -277,7 +280,7 @@ const talksWhole = async (): Promise<readonly string[]> => {
       createElement(
         "div",
         { key: `${window} ${above}`, "data-talk-box": `the bubble in a ${window} px tall window with ${above} above the composer`, "data-crowd": above, style: { display: "flex", flexDirection: "column", width: "640px", maxHeight: `${Math.min(window * 0.7, PANEL_TALLEST)}px` } },
-        createElement("div", { style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } }, talking(`${window} ${above}`, above)),
+        createElement("div", { style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } }, talking(`${window} ${above}`, above, "shown")),
       ),
     ),
   )
@@ -424,4 +427,75 @@ const drawPage = async (body: FramedBody, page: string) => {
   }
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill }) })
+const HOME_OPENING = openingOf([], { kind: "home" })
+
+const HOME_PANES = [{ width: 1440, height: 900 }, { width: 380, height: 820 }] as const
+
+const STEPS_SEEN = 6
+
+function HomeShell() {
+  const held = useTabs(HOME_OPENING, () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
+  const ports: Ports = { ...portsIn(IN_THE_GARDEN, () => {}), seats: { ...KIT_SEATS, beside: { talk: (tendy: TendyId, shown: Shown) => createElement("div", { "data-seal-talk": tendy, style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0 } }, talking(`home ${shown.transcript}`, "nothing", shown.transcript)), drawn: () => () => {} } } }
+  return createElement(GardenShell, {
+    layout: "panes",
+    held,
+    drawnOf: (tab) => (tab.kind === "home" ? [createElement(TendyAlone, { key: "tendy", ports }), createElement("div", { key: "tall", style: { height: "3000px" } }, "Growing here")] : null),
+    presses: PRESSES,
+    ended: (_tendy, gone) => gone,
+    onWindow: () => {},
+    onNotice: () => {},
+  })
+}
+
+const roundedBox = (rect: DOMRect): string => `${Math.round(rect.left)},${Math.round(rect.top)} to ${Math.round(rect.right)},${Math.round(rect.bottom)}`
+
+const measureHomeTendy = async (): Promise<readonly string[]> => {
+  const found: string[] = []
+  for (const { width, height } of HOME_PANES) {
+    const where = `Home in a ${width} by ${height} window`
+    kept.delete(`tend.bubble.${KIT_HERE}`)
+    const holder = document.createElement("div")
+    holder.style.cssText = `position: fixed; left: 0; top: 0; width: ${width}px; height: ${height}px; display: flex; z-index: 20; background: white`
+    document.body.append(holder)
+    const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(HomeShell) }))
+    await settled(ROUNDS, () => holder.querySelector("[data-tendy-press]") !== null)
+    await nextTask()
+    const panel = holder.querySelector<HTMLElement>('[role="tabpanel"]')
+    const press = holder.querySelector<HTMLElement>("[data-tendy-press]")
+    if (panel === null || press === null) found.push(`${where}: no Tendy stood on Home's pane`)
+    if (panel !== null && press !== null) {
+      const edge = panel.getBoundingClientRect()
+      const tendy = press.getBoundingClientRect()
+      const centre = document.elementFromPoint(tendy.left + tendy.width / 2, tendy.top + tendy.height / 2)
+      if (!inside(tendy, edge)) found.push(`${where}: the Tendy lies at ${roundedBox(tendy)}, outside Home's pane at ${roundedBox(edge)}`)
+      if (edge.right - tendy.right > 40 || edge.bottom - tendy.bottom > 40) found.push(`${where}: the Tendy lies at ${roundedBox(tendy)}, not in the bottom-right corner of Home's pane at ${roundedBox(edge)}`)
+      if (centre === null || !press.contains(centre)) found.push(`${where}: a press where the Tendy is drawn lands on ${centre === null ? "nothing" : saidBy(centre as HTMLElement)}`)
+      flushSync(() => press.click())
+      await settled(ROUNDS, () => holder.querySelector("[data-bubble] [data-composer]") !== null)
+      const sizes: string[] = []
+      for (let step = 0; step < STEPS_SEEN; step += 1) {
+        await nextTask()
+        const bubble = holder.querySelector<HTMLElement>("[data-bubble]")
+        if (bubble === null) found.push(`${where}: the bubble did not open`)
+        if (bubble !== null) {
+          const shown = bubble.getBoundingClientRect()
+          sizes.push(`${Math.round(shown.width)}x${Math.round(shown.height)}`)
+          const head = bubble.firstElementChild!.getBoundingClientRect()
+          const composer = bubble.querySelector<HTMLElement>("[data-composer]")
+          if (!inside(shown, edge)) found.push(`${where}, step ${step}: the bubble lies at ${roundedBox(shown)}, outside Home's pane at ${roundedBox(edge)}`)
+          if (!inside(head, shown)) found.push(`${where}, step ${step}: the bubble's head lies at ${roundedBox(head)}, outside the bubble at ${roundedBox(shown)}`)
+          if (composer === null || !inside(composer.getBoundingClientRect(), shown)) found.push(`${where}, step ${step}: the composer is not whole inside the bubble at ${roundedBox(shown)}`)
+          const stepPress = [...bubble.querySelectorAll<HTMLElement>("button")].find((one) => /^Make it (bigger|smaller)$/.test(one.getAttribute("aria-label") ?? ""))
+          if (stepPress !== undefined) flushSync(() => stepPress.click())
+        }
+      }
+      const repeated = sizes.filter((size, at) => at > 0 && size === sizes[at - 1])
+      if (repeated.length > 0) found.push(`${where}: a step press left the bubble at the size it had, through ${sizes.join(", ")}`)
+    }
+    root.unmount()
+    holder.remove()
+  }
+  return found
+}
+
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy }) })
