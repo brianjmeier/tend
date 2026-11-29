@@ -1,6 +1,8 @@
 import { fireEvent } from "@testing-library/react"
 import { Window } from "happy-dom"
 
+import { FOCUS_RING } from "../src/kit/primitives"
+
 if (Reflect.get(globalThis, "document") === undefined) {
   const window = new Window({ url: "http://localhost" })
   Object.assign(globalThis, {
@@ -31,3 +33,5 @@ export const openMenu = (trigger: Element): void => {
 }
 
 export const frame = (): Promise<void> => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
+export const ringOf = (field: Element): readonly [readonly string[], boolean] => [FOCUS_RING.split(" ").filter((one) => !field.classList.contains(one)), field.classList.contains("outline-none")]

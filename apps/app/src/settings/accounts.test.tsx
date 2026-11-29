@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { ringOf } from "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -118,6 +118,13 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
       within(program("opencode")).getByText("opencode takes no accounts: it runs on the machine's own sign-in.").textContent,
     ].map((one) => (one === null ? null : typeof one === "string" ? one : one.textContent))).toEqual(["Add account", "Add key tag", null, "opencode takes no accounts: it runs on the machine's own sign-in."])
     expect(view.queryByRole("button", { name: "Remove The machine's own sign-in" })).toBeNull()
+  })
+
+  test("Add's name field draws the app's one focus ring and nothing takes it off", async () => {
+    const fake = kept()
+    await shown(fake.calls)
+    await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
+    expect(ringOf(within(program("work-pi")).getByRole("textbox", { name: "New work-pi key tag name" }))).toEqual([[], false])
   })
 
   test("Add opens a name field: Enter adds and closes it, Escape closes it and sends nothing", async () => {

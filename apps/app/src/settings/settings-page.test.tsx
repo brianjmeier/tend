@@ -1,4 +1,4 @@
-import { openMenu } from "../../test-support/dom"
+import { openMenu, ringOf } from "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
@@ -713,6 +713,12 @@ describe("the machines this one links to", () => {
     await waitFor(() => expect(linkedRow("studio")).not.toBeNull())
     expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { box: "devbox", studio: "studio" } }])
     expect(view.view.queryByRole("textbox")).toBeNull()
+  })
+
+  test("a host's name field draws the app's one focus ring and nothing takes it off", async () => {
+    const view = await keptLinked({ studio: "studio-old", box: "devbox" }, FAR)
+    await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "studio" }))
+    expect(ringOf(view.view.getByRole("textbox", { name: "Name for studio" }))).toEqual([[], false])
   })
 
   test("a host whose name names a machine already opens an empty field for a name, saying why; a taken name typed there says so in place and writes nothing; a free one is linked to that host", async () => {

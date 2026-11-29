@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { ringOf } from "../../test-support/dom"
 
 import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
@@ -107,6 +107,12 @@ describe("a setting is drawn by what its value is", () => {
       [0, []],
     ])
     expect((within(await shownRow(NOTE.id)).getByRole("textbox", { name: NOTE.label }) as HTMLInputElement).value).toBe("Landed by Tend")
+  })
+
+  test("a text setting's field draws the app's one focus ring and nothing takes it off", async () => {
+    const { client } = home([NOTE], NO_HOSTS)
+    await opened(client)
+    expect(ringOf(within(await shownRow(NOTE.id)).getByRole("textbox", { name: NOTE.label }))).toEqual([[], false])
   })
 
   test("a text setting declared as a name, an address or a path is written trimmed, and one of a person's own words as typed", async () => {

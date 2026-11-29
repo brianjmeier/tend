@@ -8,7 +8,7 @@ import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type P
 import { offeredFirstOf, type Choice, type Offered, type RoleOn } from "../../../../packages/view/src/index"
 import type { SpawnRepository } from "../../../../packages/view/src/repository"
 import type { FoldersOn } from "../kit/folder-picker"
-import { openMenu } from "../../test-support/dom"
+import { openMenu, ringOf } from "../../test-support/dom"
 import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
 import { Icon, type IconName } from "../kit/icons"
 import type { Picks } from "../kit/route-picker"
@@ -109,6 +109,11 @@ describe("the Start a Tendy dialog", () => {
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
 
     expect(started).toEqual([{ role: RoleId.spelled("fixer"), name: null, brief: "Add the products test" }])
+  })
+
+  test("its Name and What it is for fields each draw the app's one focus ring and nothing takes it off", () => {
+    const { dialog } = dialogWith(roles("Builder"), { kind: "started" })
+    expect([nameBox(dialog()), within(dialog()).getByRole("textbox", { name: "What it is for" })].map(ringOf)).toEqual([[[], false], [[], false]])
   })
 
   test("a one-line Name field above what it is for says Tend picks a name when it is left empty, and sends the name typed, or null when it is left blank", async () => {

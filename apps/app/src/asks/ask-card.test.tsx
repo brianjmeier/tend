@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { ringOf } from "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
@@ -61,6 +61,11 @@ test("a card whose question changed starts its picks over and keeps the words be
   expect(view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed")).toBe("true")
   view.rerender(<AskCard ask={{ ...several, version: 4 }} onAct={() => {}} opens={false} />)
   expect([view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed"), (view.getByRole("textbox") as HTMLInputElement).value]).toEqual(["false", "per endpoint, but only for writes"])
+})
+
+test("a card's field for a person's own words draws the app's one focus ring and nothing takes it off", () => {
+  const view = render(<AskCard ask={{ ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })) }} onAct={() => {}} opens={false} />)
+  expect(ringOf(view.getByRole("textbox"))).toEqual([[], false])
 })
 
 test("an ask's title of one long unbroken run may break anywhere, so it wraps inside its card", () => {

@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { ringOf } from "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
@@ -92,6 +92,12 @@ describe("the phone under a machine in settings", () => {
     const was = flip.getAttribute("aria-checked")
     await press(flip)
     expect([was, sent, view.getByText("Waiting for a phone.").textContent]).toEqual(["false", ['write phone.on "on"'], "Waiting for a phone."])
+  })
+
+  test("the relay's address field draws the app's one focus ring and nothing takes it off", async () => {
+    const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD)
+    const view = await shownWith(calls)
+    expect(ringOf(view.getByLabelText("The relay's address"))).toEqual([[], false])
   })
 
   test("a relay's address typed and saved is written to the machine", async () => {

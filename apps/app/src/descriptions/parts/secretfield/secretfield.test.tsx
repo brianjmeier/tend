@@ -1,4 +1,4 @@
-import "../../../../test-support/dom"
+import { ringOf } from "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
@@ -60,4 +60,10 @@ test("a secret typed for one field is never saved under another: when the place 
   fireEvent.change(view.getByLabelText("Slack webhook value"), { target: { value: "hook-not-real" } })
   fireEvent.click(view.getByRole("button", { name: "Save" }))
   expect([heard, whole.some((one) => one.includes("ghp-not-a-real-token"))]).toEqual([[["Post here.", { kind: "set secret" }]], false])
+})
+
+test("a SecretField's hidden field draws the app's one focus ring and nothing takes it off", () => {
+  const view = drawnPressing('root = Stack("stack", [SecretField("Key for Codex", true, @Do("codex-key"))])', () => {})
+  fireEvent.click(view.getByRole("button", { name: "Replace" }))
+  expect(ringOf(view.getByLabelText("Key for Codex value"))).toEqual([[], false])
 })
