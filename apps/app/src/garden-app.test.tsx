@@ -1117,16 +1117,26 @@ describe("the garden shell on the daemon's data", () => {
     expect([said?.includes("no procedure boards.drop"), strip()]).toEqual([true, null])
   })
 
-  test("a start over the daemon does says so in the strip with one press that brings the earlier conversation back, and a refusal of it shows in the strip", async () => {
+  test("a start over the daemon does says so in the strip with one press that brings the earlier conversation back, and the press closes the strip once it is brought back", async () => {
     const done = () => answered({ kind: "done", done: { startedOver: MOSS, setAside: true } })
-    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.startOver": done } })
+    const back = () => answered({ kind: "done", done: { broughtBack: MOSS } })
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.startOver": done, "tendies.bringBack": back } })
     await waitFor(() => gardenLine(MOSS))
     await menuOf(gardenLine(MOSS), "Start over")
     expect(callsTo(client, "tendies.startOver")).toEqual([{ tendy: MOSS }])
     await waitFor(() => expect(strip()?.textContent).toBe("Moss started over in a new conversation.Bring back the earlier conversation"))
     await act(async () => fireEvent.click(within(strip()!).getByRole("button", { name: "Bring back the earlier conversation" })))
     expect(callsTo(client, "tendies.bringBack")).toEqual([{ tendy: MOSS }])
-    await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.bringBack"))
+    await waitFor(() => expect(strip()).toBeNull())
+  })
+
+  test("a start over on a linked machine's older daemon, whose answer says nothing of setting aside, says so in the strip and never asks that daemon to bring anything back", async () => {
+    const done = () => answered({ kind: "done", done: { startedOver: MOSS } })
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.startOver": done } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Start over")
+    await waitFor(() => expect(strip()?.textContent).toBe("Moss started over in a new conversation."))
+    expect([within(strip()!).queryAllByRole("button").length, callsTo(client, "tendies.bringBack")]).toEqual([0, []])
   })
 
   test("a start over that set nothing aside says so in the strip and offers no press to bring anything back", async () => {
