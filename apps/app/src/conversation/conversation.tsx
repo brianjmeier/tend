@@ -693,7 +693,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     refused,
   )
   const stoppable = turnLive || queued.length > 0
-  const escStops = stoppable && !waitsOnThePerson(data, tendy.id)
+  const escStops = stoppable && !waitsOnThePerson(data, tendy.id) && stopper.stop.kind === "none"
 
   const folded = useFolded()
   const [goingOn, setGoingOn] = useState(false)
