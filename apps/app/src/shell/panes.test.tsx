@@ -780,7 +780,7 @@ describe("narrow pane presses in More", () => {
     }
 
     cleanup()
-    const narrowTwo = laidOut(stripGeometry(640, 140, 370))
+    const narrowTwo = laidOut(stripGeometry(540, 140, 370))
     try {
       const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
       if (twoPanes.kind !== "split") throw new Error("expected split")

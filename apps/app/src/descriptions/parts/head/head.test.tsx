@@ -13,6 +13,8 @@ import { frame, openMenu } from "../../../../test-support/dom"
 import { portsFor, windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
 import { WINDOW_REACH } from "../../../kit/offered"
+import { printedFor } from "../../../shell/keys"
+import { PaneMoreContext } from "../../../shell/pane-more"
 import { drawnLive, drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -314,4 +316,39 @@ test("the cluster is the strip's last thing: Home's automations words and the co
   const before = (one: Element) => one.compareDocumentPosition(cluster) === Node.DOCUMENT_POSITION_FOLLOWING
   const last = [...strip.querySelectorAll("*")].filter((one) => !cluster.contains(one)).every((one) => one.contains(cluster) || before(one))
   expect([before(automations), before(corner), cluster.contains(corner), cluster.contains(automations), last]).toEqual([true, true, false, false, true])
+})
+
+test("when a narrow pane lends its presses to More, they join More with a separator and act when chosen", async () => {
+  const ran: string[] = []
+  let claimed = 0
+  const { presses } = recordedPresses(UNSCRIPTED)
+  const view = render(
+    <PaneMoreContext.Provider
+      value={{
+        items: [
+          { kind: "verb", label: "Split right", icon: "split_right", keys: printedFor("split"), enabled: true, onSelect: () => ran.push("split") },
+          { kind: "glyph", label: "Open in its own window", icon: "window", onSelect: () => ran.push("window") },
+          { kind: "glyph", label: "Close pane", icon: "x", onSelect: () => ran.push("close") },
+        ],
+        claim: () => {
+          claimed += 1
+          return () => {
+            claimed -= 1
+          }
+        },
+      }}
+    >
+      <Surface text={GARDEN_HEAD} ports={portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, presses, () => {})} />
+    </PaneMoreContext.Provider>,
+  )
+  expect(claimed).toBe(1)
+  await opened(moreIn(view.container))
+  expect(document.body.querySelector('[role="separator"]')).not.toBeNull()
+  for (const label of [/^Split right/, /^Open in its own window/, /^Close pane/]) {
+    expect(within(document.body).getByRole("menuitem", { name: label }).querySelector("svg")).not.toBeNull()
+  }
+  await chosen(/^Split right/)
+  expect(ran).toEqual(["split"])
+  view.unmount()
+  expect(claimed).toBe(0)
 })

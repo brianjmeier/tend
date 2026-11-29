@@ -1,12 +1,13 @@
-import { useState, type ReactNode } from "react"
+import { useLayoutEffect, useState, type ReactNode } from "react"
 
 import { placedIn } from "../../../../../../packages/kit/src/index"
 import { More } from "../../../../../../packages/kit/src/parts/more/more"
 import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press"
 import type { Tendy as Planted } from "../../../../../../packages/view/src/index"
-import { MenuPress, type MenuItem } from "../../../kit/menu"
+import { menuGroups, MenuPress, type MenuItem } from "../../../kit/menu"
 import { IconButton, iconButtonClass } from "../../../kit/primitives"
 import { printedFor } from "../../../shell/keys"
+import { usePaneMore } from "../../../shell/pane-more"
 import { usePresses } from "../../presses"
 import { RepositoryPresses } from "../../region-kinds/repository-line"
 import { MoreSheet, waitsHeldBy, WaitsCount } from "../more/more"
@@ -55,15 +56,19 @@ type Opened = { readonly word: string; readonly glyph: Glyph; readonly waits: nu
 
 function MoreFor({ live, tendy, name, home, opens }: { readonly live: Live; readonly tendy: Planted["id"]; readonly name: string; readonly home: boolean; readonly opens: readonly Opened[] }) {
   const offers = useOffered()
+  const pane = usePaneMore()
+  const claim = pane?.claim ?? null
+  useLayoutEffect(() => claim?.(), [claim])
   const [open, setOpen] = useState<Opened | null>(null)
   const waits = opens.reduce((sum, one) => sum + one.waits, 0)
   const tends = offers.tendTendies
-  const items: readonly MenuItem[] = [
+  const gardenItems: readonly MenuItem[] = [
     ...opens.map((one): MenuItem => ({ kind: "counted", label: one.word, icon: one.glyph, count: <WaitsCount waits={one.waits} />, onSelect: () => setOpen(one) })),
     ...(tends ? [{ kind: "verb", label: RENAME, icon: "pencil", keys: printedFor("rename"), enabled: true, onSelect: () => void live.act({ kind: "rename", tendy, spot: HEAD_SPOT }) } as const] : []),
     ...(tends ? [{ kind: "glyph", label: START_OVER, icon: "retry", onSelect: () => void live.act({ kind: "restart", tendy }) } as const] : []),
     ...(tends && !home ? [{ kind: "glyph", label: ARCHIVE, icon: "archive", onSelect: () => void live.act({ kind: "archive", tendy }) } as const] : []),
   ]
+  const items = menuGroups(gardenItems, pane === null ? [] : pane.items)
   if (items.length === 0) return null
   const label = waits === 0 ? `More for ${name}` : `More for ${name}, ${waits} waiting on you`
   return (

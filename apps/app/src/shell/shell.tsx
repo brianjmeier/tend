@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { useOffered } from "../kit/offered"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Presses, Send as Acts } from "../descriptions/acts"
 import type { Layout } from "../screen/screen"
 import { cx, Icon, type IconName } from "../kit/icons"
-import type { MenuEntry } from "../kit/menu"
+import { MenuButton, type MenuEntry, type MenuItem } from "../kit/menu"
 import { EmptyState, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { dropWords, washRectOf } from "./drag-target"
 import { printedFor } from "./keys"
+import { PaneMoreContext, type PaneMore } from "./pane-more"
 import {
   activated,
   allClosed,
@@ -148,15 +149,68 @@ const tabMenu = (workspace: Workspace, leaf: Leaf, tab: Subject, change: HeldTab
 
 const ownWindowFor = (tab: Subject): boolean => tab.kind === "home" || tab.kind === "tendy"
 
+const STRIP_CHROME_WIDTH = 36
+
 function Pane(props: PaneProps) {
   const { leaf, many, focused, held, onWindow, onNotice, drag } = props
   const { tabs } = held
   const change = held.change
-  const splitRight = () => {
+  const hasStrip = many || leaf.tabs.length > 1
+  const ownWindow = ownWindowFor(leaf.active)
+  const key = `${ownWindow}:${many}`
+  const tabLabelsKey = leaf.tabs.map((tab) => tabs.labelOf(tab)).join("\0")
+  const stripRef = useRef<HTMLDivElement | null>(null)
+  const pressesRef = useRef<HTMLSpanElement | null>(null)
+  const pressesWidths = useRef<Map<string, number>>(new Map())
+  const [narrow, setNarrow] = useState(false)
+  const [claimed, setClaimed] = useState(0)
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    if (!hasStrip || strip === null) {
+      setNarrow((was) => (was ? false : was))
+      return
+    }
+    const measure = (): void => {
+      const stripWidth = strip.getBoundingClientRect().width
+      if (stripWidth <= 0) {
+        setNarrow((was) => (was ? false : was))
+        return
+      }
+      const tabEls = [...strip.querySelectorAll<HTMLElement>('[role="tablist"] [data-tab-id]')]
+      const tabsWidth = tabEls.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + Math.max(0, tabEls.length - 1) * 2
+      const pressesEl = pressesRef.current
+      if (pressesEl !== null) {
+        pressesWidths.current.set(key, pressesEl.getBoundingClientRect().width)
+      } else if (!pressesWidths.current.has(key)) {
+        setNarrow(false)
+        return
+      }
+      const pressesWidth = pressesWidths.current.get(key) ?? 0
+      const next = tabsWidth + pressesWidth > 0 && tabsWidth + pressesWidth + STRIP_CHROME_WIDTH > stripWidth
+      setNarrow((was) => (was === next ? was : next))
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(measure)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [hasStrip, narrow, key, tabLabelsKey])
+  const splitRight = useCallback(() => {
     const splitting = splitWith(tabs.workspace, leaf.id, "right", { tab: leaf.active, from: null }, roomOf(leaf.id))
     if (splitting.kind === "narrow") return onNotice(NARROW_WORDS)
     change(() => splitting.workspace)
-  }
+  }, [tabs.workspace, leaf.id, leaf.active, onNotice, change])
+  const paneItems = useMemo((): readonly MenuItem[] => {
+    const items: MenuItem[] = [{ kind: "verb", label: "Split right", icon: "split_right", keys: printedFor("split"), enabled: true, onSelect: splitRight }]
+    if (ownWindow) items.push({ kind: "glyph", label: "Open in its own window", icon: "window", onSelect: () => onWindow(leaf.active, leaf.id) })
+    if (many) items.push({ kind: "glyph", label: "Close pane", icon: "x", onSelect: () => change((held) => paneClosed(held, leaf.id)) })
+    return items
+  }, [splitRight, ownWindow, many, onWindow, leaf.active, leaf.id, change])
+  const claim = useCallback(() => {
+    setClaimed((count) => count + 1)
+    return () => setClaimed((count) => count - 1)
+  }, [])
+  const paneMore = useMemo<PaneMore | null>(() => (hasStrip && narrow ? { items: paneItems, claim } : null), [hasStrip, narrow, paneItems, claim])
   const begin = (event: ReactPointerEvent<HTMLElement>) => {
     const tabElement = (event.target as Element).closest<HTMLElement>("[data-tab-id]")
     if (tabElement === null || (event.target as Element).closest("button") !== null) return
@@ -173,8 +227,13 @@ function Pane(props: PaneProps) {
         if (!focused) change((held) => focusedOn(held, leaf.id))
       }}
     >
-      {many || leaf.tabs.length > 1 ? (
-        <div data-pane-strip="" className="flex min-h-10 flex-none flex-wrap items-end justify-between gap-x-2 bg-paper px-[14px] shadow-[inset_0_-1px_0_var(--color-line)]" onPointerDown={begin}>
+      {hasStrip ? (
+        <div
+          ref={stripRef}
+          data-pane-strip=""
+          className={cx("flex min-h-10 flex-none items-end justify-between gap-x-2 bg-paper px-[14px] shadow-[inset_0_-1px_0_var(--color-line)]", narrow ? "flex-nowrap" : "flex-wrap")}
+          onPointerDown={begin}
+        >
           <div role="tablist" aria-label="Gardens and Tendies" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
             {leaf.tabs.map((tab) => (
               <PaneTab
@@ -189,24 +248,33 @@ function Pane(props: PaneProps) {
               />
             ))}
           </div>
-          <span className="mb-[6px] ml-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-1">
-            <Press kind="ghost" icon="split_right" onClick={splitRight}>
-              Split right
-            </Press>
-            {ownWindowFor(leaf.active) ? (
-              <Press kind="ghost" icon="window" onClick={() => onWindow(leaf.active, leaf.id)}>
-                Open in its own window
+          {narrow ? null : (
+            <span ref={pressesRef} className="mb-[6px] ml-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-1">
+              <Press kind="ghost" icon="split_right" onClick={splitRight}>
+                Split right
               </Press>
-            ) : null}
-            {many ? (
-              <Press kind="ghost" icon="x" onClick={() => change((held) => paneClosed(held, leaf.id))}>
-                Close pane
-              </Press>
-            ) : null}
-          </span>
+              {ownWindow ? (
+                <Press kind="ghost" icon="window" onClick={() => onWindow(leaf.active, leaf.id)}>
+                  Open in its own window
+                </Press>
+              ) : null}
+              {many ? (
+                <Press kind="ghost" icon="x" onClick={() => change((held) => paneClosed(held, leaf.id))}>
+                  Close pane
+                </Press>
+              ) : null}
+            </span>
+          )}
+          {narrow && claimed === 0 ? (
+            <span data-pane-more="" className="mb-[6px] flex flex-none items-center">
+              <MenuButton items={paneItems} label="More for this pane" size={14} box={24} width={240} disabled={false} />
+            </span>
+          ) : null}
         </div>
       ) : null}
-      <Panel {...props} shownTab={leaf.active} />
+      <PaneMoreContext.Provider value={paneMore}>
+        <Panel {...props} shownTab={leaf.active} />
+      </PaneMoreContext.Provider>
     </section>
   )
 }
