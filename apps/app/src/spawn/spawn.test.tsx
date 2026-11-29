@@ -4,8 +4,8 @@ import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked, type RecentModel } from "../../../../packages/protocol/src/index"
-import type { Choice } from "../../../../packages/view/src/index"
+import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked, type RecentModel, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { offeredFirstOf, type Choice } from "../../../../packages/view/src/index"
 import type { SpawnRepository } from "../../../../packages/view/src/repository"
 import type { FoldersOn } from "../kit/folder-picker"
 import { openMenu } from "../../test-support/dom"
@@ -184,6 +184,12 @@ describe("the Start a Tendy dialog", () => {
     await act(async () => fireEvent.click(within(document.body).getByRole("menuitem", { name: "Reviewer" })))
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect([chosenFirst, waited, started.map((each) => each.role)]).toEqual(["Fixer", true, [RoleId.spelled("reviewer")]])
+  })
+
+  test("when two roles of the listing both say they are offered first, the sheet chooses neither and asks for a role", () => {
+    const listed = (id: string, offeredFirst: boolean): RoleInfo => ({ id: RoleId.spelled(id), name: id, palette: "role-1", offeredFirst, pickable: true, worksIn: "folder" })
+    const { dialog } = dialogOn(roles("Builder", "Planner"), offeredFirstOf([listed("builder", true), listed("planner", true)]), { kind: "started" }, ONE_MACHINE, "local", SERVING, IN_FOLDERS)
+    expect(within(dialog()).getByRole("button", { name: "Choose a role" })).toBeDefined()
   })
 
   test("the role offered first is chosen by its id wherever it sits in the offer, and stays chosen when the offer changes around it", async () => {

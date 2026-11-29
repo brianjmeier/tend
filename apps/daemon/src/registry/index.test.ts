@@ -486,10 +486,24 @@ describe("the registry over several folders", () => {
     const loaded = await loadRegistry(files, load, ["/code", "/mine"], [{ ...shelf, id: ToolkitId.spelled("proxy") }])
     if (loaded.kind === "refused") throw new Error(loaded.why)
     expect([loaded.from("/code"), loaded.from("/mine"), loaded.from("/elsewhere")]).toEqual([
-      { names: { roles: [GARDENER], toolkits: ["Board", "Shelf"] }, toolkits: ["board", "shelf"] },
-      { names: { roles: ["keeper"], toolkits: ["Clock", "Lamp"] }, toolkits: ["clock", "lamp"] },
-      { names: { roles: [], toolkits: [] }, toolkits: [] },
+      { names: { roles: [GARDENER], toolkits: ["Board", "Shelf"] }, toolkits: ["board", "shelf"], notes: [] },
+      { names: { roles: ["keeper"], toolkits: ["Clock", "Lamp"] }, toolkits: ["clock", "lamp"], notes: [] },
+      { names: { roles: [], toolkits: [] }, toolkits: [], notes: [] },
     ] as never)
+  })
+
+  test("two roles that both say Start a Tendy offers them first are each named in a note on your folder that holds one of them, saying only one role can be offered first; one role saying it is no note", async () => {
+    const first = (id: string) => ({ ...bare(id, []), offeredFirst: true })
+    const notesOf = async (mine: Readonly<Record<string, unknown>>) => {
+      const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: first("keeper") }, ...mine })
+      const loaded = await loadRegistry(files, load, ["/code", "/mine"], [])
+      if (loaded.kind === "refused") throw new Error(loaded.why)
+      return [loaded.from("/code"), loaded.from("/mine")].map((came) => (came as unknown as { readonly notes: readonly string[] }).notes)
+    }
+    expect([await notesOf({ "/mine/roles/planner.ts": { default: first("planner") } }), await notesOf({ "/mine/roles/planner.ts": { default: bare("planner", []) } })]).toEqual([
+      [[], ["Keeper and Planner both say Start a Tendy offers them first, and only one role can be offered first: Start a Tendy asks you to choose a role until one of them stops saying so"]],
+      [[], []],
+    ])
   })
 
   test("a toolkit of yours named exactly as a shipped one is told apart by its id", async () => {
