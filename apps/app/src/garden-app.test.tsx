@@ -3258,12 +3258,12 @@ describe("a garden opens on its board with the talk beside it", () => {
     return described({ ...base, waiting: [], tendies: base.tendies.map((one) => (one.id === REED ? { ...one, proposedName: null, board: lockedBoard({ ...one.board.template, regions: one.board.template.regions.filter((region) => region.id !== "canvas") }) } : one)) }, [[REED, LEAD_TEMPLATE]])
   }
 
-  test("at a wide width a rule parts the board from the conversation, and a board with nothing on it says so once", async () => {
+  test("at a wide width no rule parts the board from the conversation, and a board with nothing on it says so once", async () => {
     const { scroll } = mountedIn(REED, { stream: [bare()], script: NO_TRANSCRIPT })
     await wide(scroll)
     await waitFor(() => expect(talkColumn()).not.toBeNull())
     const laid = main().querySelector<HTMLElement>("[data-conversation]")!
-    expect([within(laid).getAllByRole("separator").length, within(boardColumn()!).getAllByText(BARE).length, within(talkColumn()!).queryByText(BARE)]).toEqual([1, 1, null])
+    expect([within(laid).queryAllByRole("separator").length, within(boardColumn()!).getAllByText(BARE).length, within(talkColumn()!).queryByText(BARE)]).toEqual([0, 1, null])
   })
 
   test("a board with something on it does not say it is empty, and a Builder's garden says only that nothing is drawn on its canvas yet", async () => {

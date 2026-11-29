@@ -39,6 +39,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
         visibility: browserVisibility,
         pages,
         startNotes: starts,
+        stashes: (key) => ({ read: () => window.localStorage.getItem(key), write: (text) => window.localStorage.setItem(key, text) }),
       })}
     >
       {children}

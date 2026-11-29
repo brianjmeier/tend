@@ -5,7 +5,7 @@ import { SIGNED } from "./conversation.signature"
 
 export const Conversation = part({
   name: "Conversation",
-  description: "The board of the garden in view with the conversation with its Tendy beside it, read live: what it holds two thirds wide, and one third wide the conversation: its first line is the Tendy's small picture and where its Tendy stands with how long ago, then its state words in a quieter tone (the state words alone when it has said nothing of where it stands), then what was said and the field to say more, with attach, the program and model and send. Where the garden is narrower than 720px it draws only what it holds, and the talk opens from the foot.",
+  description: "The garden in view as one canvas, read live: what it holds sits in its order on a dotted ground that a drag, a wheel or two fingers pan and that ctrl-wheel, a pinch or the corner's zoom out, back to 100 %, zoom in and Fit zoom. Where the garden is 720px or wider the conversation with its Tendy floats over the canvas's right side: its first line is the Tendy's small picture and where its Tendy stands with how long ago, then its state words in a quieter tone (the state words alone when it has said nothing of where it stands), then what was said and the field to say more, with attach, the program and model and send. Narrower, only the canvas is drawn, and the talk opens from the foot.",
   props: z.object({ name: words, children: holdsAny }),
   controls: {},
   signed: SIGNED,

@@ -13,6 +13,7 @@ import { ScrollContext, type Scroll } from "../transcript/scroll"
 import { VisibilityContext, type Visibility } from "../transcript/visibility"
 import { StartNotesContext, type StartNotes } from "./starts"
 import type { ViewerClock } from "../transcript/turn-time"
+import type { Stashes } from "../composer/stash"
 
 export type WindowPorts = {
   readonly granted: GardenReach
@@ -25,6 +26,7 @@ export type WindowPorts = {
   readonly pages: PageBook
   readonly startNotes: StartNotes
   readonly viewer: ViewerClock
+  readonly stashes: Stashes
 }
 
 export type Aims = { readonly kind: "kept"; readonly aim: Aim | null; readonly keep: Dispatch<SetStateAction<Aim | null>> } | { readonly kind: "none" }
@@ -42,6 +44,7 @@ export type WindowFacts = {
   readonly pages: PageBook
   readonly startNotes: StartNotes
   readonly viewer: ViewerClock
+  readonly stashes: Stashes
 }
 
 const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
@@ -60,6 +63,7 @@ export const windowOf = (facts: WindowFacts): WindowPorts => ({
   pages: facts.pages,
   startNotes: facts.startNotes,
   viewer: facts.viewer,
+  stashes: facts.stashes,
 })
 
 const Windowed = createContext<WindowPorts | null>(null)

@@ -47,6 +47,7 @@ export const browserScroll: Scroll = {
     const box = element.getBoundingClientRect()
     return { width: box.width, height: box.height }
   },
+  place: (element) => ({ width: element.offsetWidth, height: element.offsetHeight }),
   under: (element, changed) => {
     const scroller = scrollerOf(element)
     const told = (): void => {

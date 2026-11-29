@@ -66,6 +66,7 @@ const WINDOW = windowOf({
   visibility: browserVisibility,
   pages: pageBook(noDaemon),
   startNotes: startNotes((key) => ({ read: () => kept.get(key) ?? null, write: (text) => (kept.set(key, text), { kind: "written" }), clear: () => void kept.delete(key) })),
+  stashes: (key) => ({ read: () => kept.get(key) ?? null, write: (text) => void kept.set(key, text) }),
 })
 
 const FOLDERS: FoldersOn = {
@@ -386,4 +387,28 @@ const measurePanes = async () => {
   return { panes, cut: panes === 2 ? [...wide, ...narrow] : [`pressing Split right left ${panes} panes, not two`] }
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, drawKit, measureKit, measurePanes }) })
+const FAR_PRESS = "Water the far bed"
+
+const FAR_DOWN = `root = Stack("stack", [Conversation("Talk", [${Array.from({ length: 60 }, (_, n) => `Title("Bed ${n}")`).join(", ")}, Press("${FAR_PRESS}", "play", @Do("water"))])])`
+
+const measureCanvasStill = async (): Promise<readonly string[]> => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: absolute; left: 0; top: 0; width: 900px"
+  document.body.append(holder)
+  const root = drawnInto(holder, createElement(Surface, { text: FAR_DOWN, ports: portsIn(IN_THE_WINDOW, () => {}) }))
+  await nextTask()
+  const ground = holder.querySelector<HTMLElement>("[data-conversation]")
+  const press = [...holder.querySelectorAll<HTMLElement>("button")].find((one) => one.textContent?.includes(FAR_PRESS))
+  const found = ((): readonly string[] => {
+    if (ground === null || press === undefined) return ["the canvas with a press far below its edge was not drawn"]
+    if (press.getBoundingClientRect().top < ground.getBoundingClientRect().bottom) return ["the press meant to sit below the canvas's edge is in view, so moving focus to it proves nothing"]
+    press.focus()
+    press.scrollIntoView({ block: "nearest", inline: "nearest" })
+    return ground.scrollTop === 0 && ground.scrollLeft === 0 ? [] : [`focus on a press below the canvas's edge scrolled the canvas by itself to ${ground.scrollLeft},${ground.scrollTop}`]
+  })()
+  root.unmount()
+  holder.remove()
+  return found
+}
+
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, drawKit, measureKit, measurePanes, measureCanvasStill }) })

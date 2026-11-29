@@ -130,6 +130,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
     visibility,
     pages,
     startNotes: starts,
+    stashes,
   })
 
   useEffect(() => tray.holds(holds), [tray, holds])

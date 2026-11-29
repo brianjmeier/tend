@@ -42,6 +42,7 @@ import {
   Plus,
   RotateCw,
   Rows2,
+  Scan,
   Search,
   Send,
   Server,
@@ -128,6 +129,7 @@ const ICONS = {
   health: Activity,
   terminal: Terminal,
   keyboard: Keyboard,
+  fit: Scan,
 } as const
 
 export type IconName = keyof typeof ICONS

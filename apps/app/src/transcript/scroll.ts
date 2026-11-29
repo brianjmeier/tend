@@ -14,6 +14,7 @@ export type Scroll = {
   readonly bottom: (log: HTMLElement) => void
   readonly resized: (log: HTMLElement, changed: () => void) => () => void
   readonly size: (element: HTMLElement) => Size
+  readonly place: (element: HTMLElement) => Size
   readonly under: (element: HTMLElement, changed: (room: number | null) => void) => () => void
 }
 

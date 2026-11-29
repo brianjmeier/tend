@@ -148,6 +148,11 @@ const panesWhole = async () => {
   for (const one of found) row(0, "something in a pane's strip is cut", "reached", one)
 }
 
+const canvasStill = async () => {
+  const found = await tendFraming.measureCanvasStill().catch((error) => [String(error)])
+  row(0, "focus moving to a press below a garden canvas's edge leaves the canvas where it was: it never scrolls by itself", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the canvas's scroll offsets stayed at zero" : found.join("; "))
+}
+
 const run = async () => {
   if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
   await ownPage()
@@ -171,6 +176,7 @@ const run = async () => {
   await kitDrawn()
   if (MEASURES_KIT) await kitWhole()
   if (MEASURES_KIT) await panesWhole()
+  if (MEASURES_KIT) await canvasStill()
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows, nonce: NONCE })

@@ -14,8 +14,10 @@ export type FakeScroll = Scroll & {
   foot: number
   shown: readonly number[]
   wide: number
+  tall: number
   room: number | null
   sizeOf: (element: HTMLElement) => Size | null
+  extent: Size
 }
 
 export const fakeScroll = (): FakeScroll => {
@@ -30,9 +32,12 @@ export const fakeScroll = (): FakeScroll => {
     foot: 0,
     shown: [],
     wide: 640,
+    tall: 0,
     room: null,
     sizeOf: () => null,
-    size: (element) => fake.sizeOf(element) ?? { width: fake.wide, height: 0 },
+    extent: { width: 0, height: 0 },
+    size: (element) => fake.sizeOf(element) ?? { width: fake.wide, height: fake.tall },
+    place: () => fake.extent,
     anchor: () => fake.at,
     hold: (_log, anchor) => {
       fake.held.push(anchor)

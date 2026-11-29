@@ -687,6 +687,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     visibility,
     pages,
     startNotes: starts,
+    stashes,
   })
 
   return (

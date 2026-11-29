@@ -53,6 +53,7 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     visibility: fakeVisibility(),
     pages,
     startNotes: memoryNotes().notes,
+    stashes: () => ({ read: () => null, write: () => {} }),
   }
 }
 
