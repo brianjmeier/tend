@@ -1716,6 +1716,22 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     expect([delivered, b.program.launches().map((plan) => plan.resume), rows.filter((row) => row.kind === "person" && row.words === "go on").length, rows.at(-1)]).toEqual([1, [null, { kind: "continue", token }], 1, { kind: "agent", words: "back again", ended: { kind: "whole" } }])
   })
 
+  test("a program that ends its run on the Stop within the grace is not ended by Tend, and its next turn runs in the same process", async () => {
+    const { b, tendy } = await running()
+    await b.roster.stop(tendy, PERSON)
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    for (let turns = 0; turns < 20; turns += 1) await settle()
+    b.fake.clock.advance(STOP_GRACE_MS)
+    for (let turns = 0; turns < 20; turns += 1) await settle()
+    const alive = b.ran.live(tendy) !== null
+    b.program.play([{ kind: "say", text: "same process" }])
+    await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
+    await until(async () => (await shown(b, tendy)).at(-1)?.kind === "agent")
+    const rows = await shown(b, tendy)
+    await b.stop()
+    expect([alive, b.program.launches().length, rows.at(-1)]).toEqual([true, 1, { kind: "agent", words: "same process", ended: { kind: "whole" } }])
+  })
+
   test("an idle Tendy and one with no conversation have nothing stopping and nothing taken back; an ended or unknown one is refused", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
