@@ -50,6 +50,8 @@ const threadAt = (id: string, x: number, y: number, at: string): Thread => ({
 
 const withThreads = (threads: readonly Thread[]): Data => ({ ...drawnAt(fixture(), DRAWN_AT), threads })
 
+const scaleIn = (element: HTMLElement): number => Number(element.closest<HTMLElement>("[data-board-column]")?.style.transform.match(/scale\(([\d.e-]+)\)/)?.[1] ?? 1)
+
 const MOUSE_PIN = 24
 
 const TOUCH_PIN = 44
@@ -61,11 +63,13 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx:
   scroll.tall = 600
   scroll.extent = { width: 600, height: 900 }
   scroll.boxOf = (element) => boxes[["drawing", "bubble", "card"].find((mark) => element.hasAttribute(`data-${mark}`)) ?? ""] ?? NOTHING
+  const pinLaid = (element: HTMLElement) => pinPx * Number(element.style.getPropertyValue("--pin-grow"))
   scroll.sizeOf = (element) => {
     if (!element.hasAttribute("data-spot-pin")) return Object.entries(SIZES).find(([mark]) => element.hasAttribute(mark))?.[1] ?? null
-    const drawn = pinPx * Number(element.style.getPropertyValue("--pin-grow"))
-    return { width: drawn, height: drawn }
+    const shown = pinLaid(element) * scaleIn(element)
+    return { width: shown, height: shown }
   }
+  scroll.placeOf = (element) => (element.hasAttribute("data-spot-pin") ? { width: pinLaid(element), height: pinLaid(element) } : null)
   const recorded = recordedPresses(client.call)
   const ids = seqIds()
   const given: { set: (data: Data) => void } = { set: () => {} }
@@ -82,6 +86,7 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx:
   const card = view.container.querySelector<HTMLElement>('[data-card="canvas"]')!
   return {
     view,
+    scroll,
     card,
     rerender: (data: Data) => act(() => given.set(data)),
     sent: () => client.calls.filter((call) => call.name === "comments.send").map((call) => call.input),
@@ -146,6 +151,21 @@ for (const [how, pinPx] of [["a mouse", MOUSE_PIN], ["touch", TOUCH_PIN]] as con
     ])
   })
 }
+
+test("two pins that meet at 50 % step apart there, and come back to their spots at 100 %, spread for the size they are drawn at now", async () => {
+  const shown = await mounted(withThreads([threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 29, 50, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
+  const at100 = pinsOf(shown)
+  zoomedTo(shown, 0.5)
+  act(() => shown.scroll.resize())
+  const at50 = pinsOf(shown)
+  zoomedTo(shown, 1)
+  act(() => shown.scroll.resize())
+  expect([at100, at50, pinsOf(shown)]).toEqual([
+    [["1", "150px", "450px"], ["2", "174px", "450px"]],
+    [["1", "150px", "450px"], ["2", "198px", "450px"]],
+    [["1", "150px", "450px"], ["2", "174px", "450px"]],
+  ])
+})
 
 test("a thread made before the drawing it is on was drawn again says so, and stays where it is", async () => {
   const shown = await mounted(withThreads([threadAt("th-old", 25, 50, "2026-11-11T11:20:00.000Z"), threadAt("th-new", 75, 10, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)

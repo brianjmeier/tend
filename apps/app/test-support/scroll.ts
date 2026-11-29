@@ -18,6 +18,7 @@ export type FakeScroll = Scroll & {
   tall: number
   room: number | null
   sizeOf: (element: HTMLElement) => Size | null
+  placeOf: (element: HTMLElement) => Size | null
   extent: Size
   boxOf: (element: HTMLElement) => Box
 }
@@ -38,9 +39,10 @@ export const fakeScroll = (): FakeScroll => {
     tall: 0,
     room: null,
     sizeOf: () => null,
+    placeOf: () => null,
     extent: { width: 0, height: 0 },
     size: (element) => fake.sizeOf(element) ?? { width: fake.wide, height: fake.tall },
-    place: () => fake.extent,
+    place: (element) => fake.placeOf(element) ?? fake.extent,
     boxOf: () => ({ x: 0, y: 0, width: 0, height: 0 }),
     box: (element) => fake.boxOf(element),
     anchor: () => fake.at,
