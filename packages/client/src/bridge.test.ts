@@ -81,9 +81,9 @@ describe("the client over the shell's bridge", () => {
   test("a line naming a part the page does not know ends the stream as a page older than its daemon, and any other refusal does not", async () => {
     const ended = (line: string): Promise<unknown> => bridgeClient(ending({ kind: "closed" }, [line])).data(new AbortController().signal, () => {}).catch((error: unknown) => error)
     const { descriptions: _left, ...without } = fixture()
-    const older = await ended(wireLines([{ ...fixture(), appearances: [] } as never])[0]!)
+    const older = await ended(wireLines([{ ...fixture(), almanacs: [] } as never])[0]!)
     const broken = await ended(wireLines([without as never])[0]!)
-    expect([older instanceof OlderPage, (older as Error).message, broken instanceof OlderPage, broken instanceof Error]).toEqual([true, "a line of the data stream does not apply: the whole line names a part, appearances, that the document does not have", false, true])
+    expect([older instanceof OlderPage, (older as Error).message, broken instanceof OlderPage, broken instanceof Error]).toEqual([true, "a line of the data stream does not apply: the whole line names a part, almanacs, that the document does not have", false, true])
   })
 
   test("a line of changes asks the shell for the Tendy and where it left off", async () => {

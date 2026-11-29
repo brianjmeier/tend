@@ -3886,7 +3886,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
 })
 
 describe("a window whose page is older than its daemon", () => {
-  const newer = () => ({ ...fixture(), appearances: [{ theme: "dusk" }] })
+  const newer = () => ({ ...fixture(), almanacs: [{ theme: "dusk" }] })
   const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.1.1", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
   const answering = (first: Builds) => {
     const told = { builds: first }
@@ -3907,13 +3907,13 @@ describe("a window whose page is older than its daemon", () => {
     await waited(shown.clock, 2_000)
     await waited(shown.clock, 2_000)
     expect((await body().findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
-    expect([document.body.textContent?.includes("appearances"), body().queryByRole("button", { name: "Reload" }), lostLine()]).toEqual([false, null, null])
+    expect([document.body.textContent?.includes("almanacs"), body().queryByRole("button", { name: "Reload" }), lostLine()]).toEqual([false, null, null])
   })
 
   test("with the builds the same, reads the refusal as it always has and goes on trying", async () => {
     const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
     const { client, clock } = mountedWith({ stream: [newer()] }, HOME_OPENING, { runs: [] }, daemon.port)
-    expect((await body().findByRole("alert")).textContent).toBe("a line of the data stream does not apply: the whole line names a part, appearances, that the document does not have")
+    expect((await body().findByRole("alert")).textContent).toBe("a line of the data stream does not apply: the whole line names a part, almanacs, that the document does not have")
     await waited(clock, 1_000)
     expect([body().getByRole("heading", { name: "The daemon is not reachable" }) !== null, body().getByRole("button", { name: "Try now" }) !== null, body().queryByRole("button", { name: "Reload" }), client.dials()]).toEqual([true, true, null, 2])
   })
