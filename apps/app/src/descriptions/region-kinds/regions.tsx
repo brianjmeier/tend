@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useHolds } from "../canvas-holds"
 
 import type { COMPONENTS, ComponentName, TendyId, View } from "../../../../../packages/protocol/src/index"
 import type {
@@ -912,6 +913,8 @@ function Canvas({ title, view }: { readonly title: string | null; readonly view:
 }
 
 export function CanvasShown({ title, view }: { readonly title: string | null; readonly view: CanvasView }) {
+  const holds = useHolds()
+  if (view.drawn === null && holds === "a card") return null
   if (view.drawn === null) return <p className="m-0 text-meta text-muted">{NO_CANVAS}</p>
   return (
     <div className="relative flex min-w-0 flex-col" data-canvas={view.tendy}>

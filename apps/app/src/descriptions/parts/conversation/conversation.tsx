@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
@@ -148,6 +149,7 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
   const [{ pane, extent, kept }, setViewed] = useState<Viewed>(() => ({ pane: NOTHING_MEASURED, extent: NOTHING_MEASURED, kept: readCamera(place), moved: false }))
   useKeeping(place, kept)
   const [room, setRoom] = useState<number | null>(null)
+  const [holds, setHolds] = useState<Holds>("no card")
   const camera = kept === null ? firstCamera(extent, pane) : cameraOf(kept, extent, pane)
   const now = useRef({ camera, extent, pane })
   now.current = { camera, extent, pane }
@@ -170,6 +172,15 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
     const stops = [scroll.resized(element, read), scroll.resized(content, read), around === null ? () => {} : scroll.resized(around, read), scroll.under(element, setRoom)]
     return () => stops.forEach((stop) => stop())
   }, [scroll])
+  useLayoutEffect(() => {
+    const content = world.current
+    if (content === null) return
+    const read = (): void => setHolds(content.querySelector(CARDS) === null ? "no card" : "a card")
+    read()
+    const watching = new MutationObserver(read)
+    watching.observe(content, { childList: true, subtree: true })
+    return () => watching.disconnect()
+  }, [])
   useLayoutEffect(() => {
     const element = ground.current
     if (element === null) return
@@ -279,7 +290,9 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
       onClickCapture={clicked}
     >
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3">
-        <Bare held={held} />
+        <HoldsContext.Provider value={holds}>
+          <Bare held={held} />
+        </HoldsContext.Provider>
         <Outlines cards={laid.cards.filter((card) => unseen.has(card.region) || card.region === lit)} />
       </div>
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
