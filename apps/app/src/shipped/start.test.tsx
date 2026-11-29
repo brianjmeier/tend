@@ -5,15 +5,15 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered } from "../../../../packages/client/src/fake"
 import { fixture } from "../../../../packages/view/src/fake"
-import { frameShown, glyphed, pageOn } from "../../test-support/page"
+import { bubbleOpened, glyphed, pageOn } from "../../test-support/page"
 
 afterEach(cleanup)
 
 const page = () => within(document.body)
-const startPress = async (): Promise<HTMLElement> => within(await frameShown()).getByRole("button", { name: /^Start a Tendy/ })
+const startPress = async (): Promise<HTMLElement> => within(await bubbleOpened()).getByRole("button", { name: "Start a Tendy (C)" })
 const dialog = (): HTMLElement => page().getByRole("dialog", { name: "Start a Tendy in Home" })
 
-test("Start a Tendy opened from the frame's foot reads what the role may run on, says what each line holds, and Start sends one tendies.start with every field, while Cancel sends nothing", async () => {
+test("Start a Tendy opened from the bubble's row reads what the role may run on, says what each line holds, and Start sends one tendies.start with every field, while Cancel sends nothing", async () => {
   const { callsTo } = pageOn(fixture(), { "tendies.start": () => answered({ kind: "done", done: { started: "t-moss" } }) })
   await act(async () => void fireEvent.click(await startPress()))
   const start = await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })

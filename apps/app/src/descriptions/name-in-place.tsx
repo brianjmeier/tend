@@ -10,8 +10,6 @@ const LEAVING_KEEPS = true
 
 export const HEAD_SPOT = "head"
 
-export const FOOT_SPOT = "foot"
-
 export const sideSpot = (tendy: TendyId): string => `side:${tendy}`
 
 export const lineSpot = (tendy: TendyId): string => `line:${tendy}`

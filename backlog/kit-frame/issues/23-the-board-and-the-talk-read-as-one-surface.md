@@ -1,5 +1,5 @@
 ID: FRAME-23
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Spec: [The app drawn from the kit](../spec.md)
@@ -26,3 +26,4 @@ Spec: [The app drawn from the kit](../spec.md)
 2026-11-28, evening (FD-R125): the fold is kept in the daemon through a general store (AFTER-41), so it follows him across devices. The camera stays per device: "you save relative coordinates between 0-1 that then get scaled to the window size. Absolute coordinates don't even work if I resize the window on teh mac or move it across monitors. All those cases should be considered.."
 2026-11-28, night (FD-R135): the conversation that "floats over the right edge and folds into the foot" is now the Tendy's bubble of FRAME-28: the Tendy stands in the canvas's bottom-right corner, its bubble is the conversation with the one composer, and it takes sizes he drags or steps through. The foot goes. Build the two together.
 2026-11-28, night: S1 and S2 built on brian/night-canvas: a garden's body is one dotted canvas that pans and zooms (drag, wheel, ctrl-wheel, pinch, and a corner with zoom out, back to 100 %, zoom in and Fit), the talk floats over its right side from 720 px, and each device keeps the camera per garden as shares of the content. Status stays ready-for-agent: the Tendy's bubble (FRAME-28) is next on this branch.
+2026-11-28, night: the floating conversation is replaced by FRAME-28's bubble, on brian/night-canvas. The canvas is handed the corner through `over`, and opening, folding and resizing the bubble never move it, with a test for each. A wheel over the transcript scrolls the transcript. Status set to in-review.

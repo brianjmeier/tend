@@ -18,17 +18,14 @@ afterEach(cleanup)
 
 const hintOf = (press: HTMLElement): string | null => press.querySelector("kbd")?.textContent ?? null
 
-test("each of the frame's presses shows its key as the keys' one table prints it, and Out in a garden's strip says it in its title: the talk field, Start a Tendy, The kit, Tend, Jump and Out", () => {
+test("each of the frame's presses shows its key as the keys' one table prints it, and Out in a garden's strip says it in its title: The kit, Jump and Out", () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"))
   const press = (name: RegExp) => within(view.container).getByRole("button", { name })
-  const frameHints = [hintOf(press(/^Say something to Moss/)), hintOf(press(/^Start a Tendy/)), hintOf(press(/^The kit/)), hintOf(press(/^Tend$/)), hintOf(within(view.getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ }))]
+  const frameHints = [hintOf(press(/^The kit/)), hintOf(within(view.getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ }))]
   cleanup()
   const line = drawnLiveAt(GARDEN_STRIP, fixture(), TendyId.spelled("t-moss")).view
   expect([...frameHints, within(line.container).getByRole("button", { name: "Out" }).getAttribute("title")]).toEqual([
-    printedFor("talk"),
-    printedFor("start"),
     printedFor("kit"),
-    printedFor("next"),
     printedFor("palette"),
     `Out (${printedFor("out")})`,
   ])

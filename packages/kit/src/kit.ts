@@ -4,7 +4,6 @@ import { Bar } from "./parts/bar/bar"
 import { Gardens } from "./parts/gardens/gardens"
 import { Head } from "./parts/head/head"
 import { Jump } from "./parts/jump/jump"
-import { Next } from "./parts/next/next"
 import { Theme } from "./parts/theme/theme"
 import { Open } from "./parts/open/open"
 import { Outlet } from "./parts/outlet/outlet"
@@ -95,7 +94,7 @@ import { Reports } from "./parts/reports/reports"
 import { Archived } from "./parts/archived/archived"
 import { Settings } from "./parts/settings/settings"
 
-const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Next, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, ProgramMark, RouteField, Markdown, Records, Item, Plots, Tendies, Page, Listed, Region, Proposals, Strips, Asks, Out, Details, Holds, Running, Regions, Conversation, More] as const
+const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, ProgramMark, RouteField, Markdown, Records, Item, Plots, Tendies, Page, Listed, Region, Proposals, Strips, Asks, Out, Details, Holds, Running, Regions, Conversation, More] as const
 
 const OWN_PARTS = [Reports, Archived, Settings] as const
 

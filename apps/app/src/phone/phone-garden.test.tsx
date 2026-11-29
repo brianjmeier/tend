@@ -101,7 +101,7 @@ describe("the garden through the phone's door", () => {
     expect([within(head).queryByRole("button", { name: "Rename" }) === null, body().queryByRole("textbox", { name: "Tendy name" }) === null]).toEqual([true, true])
   })
 
-  test("a toast sits in the frame just above its foot bar, inside the phone's safe edges", async () => {
+  test("a toast sits in the frame over the bottom of the body, inside the phone's safe edges", async () => {
     const SHIP = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
     mountedAs({ ...ON_A_PHONE, data: { ...fixture(), descriptions: [{ tendy: MOSS, text: SHIP, kit: KIT_VERSION }] }, script: { ...PHONE_SCRIPT, "gardens.press": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "That press is not here any more." } }) } })
     await settled()
@@ -111,7 +111,7 @@ describe("the garden through the phone's door", () => {
     await settled()
     const strip = document.querySelector<HTMLElement>("[data-board-refusal]")!
     const place = strip.closest<HTMLElement>("[data-shell-toast]")
-    expect([place?.parentElement?.nextElementSibling?.hasAttribute("data-shell-foot"), strip.closest("[data-app]")?.className.includes("pb-[var(--safe-bottom)]")]).toEqual([true, true])
+    expect([place?.previousElementSibling?.hasAttribute("data-shell-body"), document.querySelector("[data-shell-foot]"), strip.closest("[data-app]")?.className.includes("pb-[var(--safe-bottom)]")]).toEqual([true, null, true])
   })
 
   test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, Use the default, Open settings, Split right, Open in its own window, Stop or the theme, while the talk field, Settings and the kit stay", async () => {
@@ -137,15 +137,15 @@ describe("the garden through the phone's door", () => {
     const ask = fixture().asks[0]!
     fireEvent.click(gardenLine(WREN)!)
     await settled()
-    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Say something to Linden" }))
-    const card = await waitFor(() => document.querySelector(`[data-conversation-asks] [data-ask="${ask.id}"]`) as HTMLElement)
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Linden (S)" }))
+    const card = await waitFor(() => document.querySelector(`[data-shell-body] [data-ask="${ask.id}"]`) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
       await frame()
     })
 
     const talk = await opened(MOSS, "Moss")
-    expect([within(talk).queryByRole("button", { name: "Attach" }), talk.querySelector("[data-route-press]"), within(talk).queryByRole("button", { name: /^Stop/ }), within(talk).getByRole("button", { name: "Send" }).tagName]).toEqual([null, null, null, "BUTTON"])
+    expect([within(talk).queryByRole("button", { name: "Attach a file" }), talk.querySelector("[data-route-press]"), within(talk).queryByRole("button", { name: /^Stop/ }), within(talk).getByRole("button", { name: "Send (↵)" }).tagName]).toEqual([null, null, null, "BUTTON"])
     const box = within(talk).getByRole("textbox", { name: "Message" })
     fireEvent.change(box, { target: { value: "carry on with the limits" } })
     await act(async () => {
@@ -282,7 +282,7 @@ const presses = (): readonly string[] => [...document.querySelectorAll("button")
 const opened = async (tendy: TendyId, name: string): Promise<HTMLElement> => {
   fireEvent.click(gardenLine(tendy)!)
   await settled()
-  fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: `Say something to ${name}` }))
+  fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: `Say something to ${name} (S)` }))
   const talk = await waitFor(() => body().getByRole("region", { name: `Conversation with ${name}` }))
   await settled()
   return talk
@@ -338,13 +338,13 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([[...new Set(outsideOf(client))], document.querySelector("[data-page-part], [data-page-fetching], [data-page-refused]") === null, said.includes("Try again"), said.includes("no region by that name")]).toEqual([[], true, false, false])
   })
 
-  test("a Builder's foot on the phone offers one press, Tend, in its row with its glyph, and no Actions press", async () => {
+  test("a Builder's bubble on the phone offers Tend and Send in its row, each a glyph, and no Start a Tendy", async () => {
     mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")
     await settled()
-    const presses = [...document.querySelectorAll<HTMLElement>("[data-shell-foot] button:not([data-talk-field])")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.textContent}`)
-    expect(presses).toEqual(["inbox TendT"])
+    const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] textarea + div button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
+    expect(presses).toEqual(["inbox Tend: go to what waits on you (T)", "send Send (↵)"])
   })
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
@@ -394,7 +394,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
 
   test("a machine out of reach is said on the list and over its Tendy, without a press to reconnect it", async () => {
     const client = mountedAs({ data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
-    fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Say something to Poppy" })))
+    fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Poppy (S)" })))
     const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Poppy" }))
     await settled()
     const listed = document.querySelector("[data-out-of-reach=devbox]")?.textContent ?? ""

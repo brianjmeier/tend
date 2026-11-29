@@ -1,14 +1,30 @@
 import { createContext, useContext, type ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
+import type { Stored } from "../stored/stored"
 
 export type Seat = (tendy: TendyId) => ReactNode
 
-export type Beside = { readonly talk: Seat | null; readonly shown: (tendy: TendyId) => boolean; readonly drawn: (tendy: TendyId, focus: () => void) => () => void }
+export type Talking = { readonly open: () => void; readonly fold: (() => void) | null }
 
-export const NOTHING_BESIDE: Beside = { talk: null, shown: () => false, drawn: () => () => {} }
+export type Asked = "shown" | "left to the garden"
 
-export type Seats = { readonly talk: Seat | null; readonly beside: Beside; readonly stop: Seat | null; readonly outlet: () => ReactNode; readonly theme: () => ReactNode; readonly toast: () => ReactNode }
+export type Beside = { readonly talk: ((tendy: TendyId, asked: Asked) => ReactNode) | null; readonly drawn: (tendy: TendyId, talking: Talking) => () => void; readonly stored: Stored }
+
+const NOT_KEPT = "Nothing is kept for this view outside the window it is drawn in."
+
+export const UNSTORED: Stored = {
+  read: async () => ({ kind: "refused", why: NOT_KEPT }),
+  write: async () => NOT_KEPT,
+  follow: (_key, heard) => {
+    heard({ kind: "refused", why: NOT_KEPT })
+    return () => {}
+  },
+}
+
+export const NOTHING_BESIDE: Beside = { talk: null, drawn: () => () => {}, stored: UNSTORED }
+
+export type Seats = { readonly beside: Beside; readonly outlet: () => ReactNode; readonly theme: () => ReactNode; readonly toast: () => ReactNode }
 
 const Seated = createContext<Seats | null>(null)
 

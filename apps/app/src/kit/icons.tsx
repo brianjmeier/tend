@@ -1,5 +1,7 @@
 import {
   Activity,
+  Maximize2,
+  Minimize2,
   Moon,
   Sun,
   AppWindow,
@@ -130,6 +132,8 @@ const ICONS = {
   terminal: Terminal,
   keyboard: Keyboard,
   fit: Scan,
+  grow: Maximize2,
+  shrink: Minimize2,
 } as const
 
 export type IconName = keyof typeof ICONS

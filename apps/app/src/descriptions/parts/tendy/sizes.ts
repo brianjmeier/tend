@@ -1,0 +1,88 @@
+import type { Size } from "../../../kit/measure"
+import type { Json, TendyId } from "../../../../../../packages/protocol/src/index"
+
+export type Kept = { readonly open: boolean; readonly width: number; readonly height: number }
+
+export type Grip = "corner" | "top" | "side"
+
+export type Step = { readonly to: Kept; readonly words: string; readonly grows: boolean }
+
+export const INSET_PX = 16
+
+export const TENDY_PX = 48
+
+export const GAP_PX = 8
+
+const COMPOSER_PX = 400
+
+const LEAST_WIDE_PX = 280
+
+const PHONE_ROOM_BELOW = 520
+
+const EVEN = 0.001
+
+export const CLOSED: Kept = { open: false, width: 1 / 3, height: 1 }
+
+const BIGGER = "Make it bigger"
+
+const SMALLER = "Make it smaller"
+
+export const bubbleKey = (tendy: TendyId): string => `tend.bubble.${tendy}`
+
+const clamp = (value: number): number => Math.min(1, Math.max(0, value))
+
+export const roomOf = (pane: Size): Size => ({ width: Math.max(0, pane.width - 2 * INSET_PX), height: Math.max(0, pane.height - 2 * INSET_PX - TENDY_PX - GAP_PX) })
+
+export const onPhone = (pane: Size): boolean => roomOf(pane).width < PHONE_ROOM_BELOW
+
+type Share = { readonly width: number; readonly height: number }
+
+const stepsIn = (pane: Size): readonly Share[] => {
+  if (onPhone(pane)) return [{ width: 1, height: 0 }, { width: 1, height: 0.5 }, { width: 1, height: 1 }]
+  const room = roomOf(pane)
+  const composer = clamp(COMPOSER_PX / room.width)
+  const reading = clamp(Math.max(COMPOSER_PX, room.width / 3) / room.width)
+  return [
+    { width: composer, height: 0 },
+    { width: composer, height: 0.4 },
+    { width: reading, height: 1 },
+    { width: Math.max(reading, 2 / 3), height: 1 },
+    { width: 1, height: 1 },
+  ]
+}
+
+const holds = (step: Share, kept: Share): boolean => step.width >= kept.width - EVEN && step.height >= kept.height - EVEN
+
+const same = (step: Share, kept: Share): boolean => Math.abs(step.width - kept.width) < EVEN && Math.abs(step.height - kept.height) < EVEN
+
+export const stepOf = (kept: Kept, pane: Size): Step => {
+  const all = stepsIn(pane)
+  const at = onPhone(pane) ? { ...kept, width: 1 } : kept
+  const next = all.find((step) => holds(step, at) && !same(step, at))
+  if (next === undefined) return { to: { ...kept, ...all[0]! }, words: SMALLER, grows: false }
+  return { to: { ...kept, ...next }, words: BIGGER, grows: true }
+}
+
+export const pixelsOf = (kept: Kept, pane: Size): Size => {
+  const room = roomOf(pane)
+  const width = onPhone(pane) ? room.width : Math.min(room.width, Math.max(LEAST_WIDE_PX, kept.width * room.width))
+  return { width: Math.round(width), height: Math.round(kept.height * room.height) }
+}
+
+const shareOf = (pixels: number, room: number): number => (room === 0 ? 0 : clamp(pixels / room))
+
+export const draggedTo = (kept: Kept, pane: Size, by: { readonly x: number; readonly y: number }, grip: Grip): Kept => {
+  const room = roomOf(pane)
+  const width = grip === "top" ? kept.width : shareOf(kept.width * room.width - by.x, room.width)
+  const height = grip === "side" ? kept.height : shareOf(kept.height * room.height - by.y, room.height)
+  return { open: kept.open, width, height }
+}
+
+const isShare = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1
+
+export const keptBubbleOf = (value: Json | null): Kept => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return CLOSED
+  const { open, width, height } = value as Record<string, unknown>
+  if (typeof open !== "boolean" || !isShare(width) || !isShare(height)) return CLOSED
+  return { open, width, height }
+}

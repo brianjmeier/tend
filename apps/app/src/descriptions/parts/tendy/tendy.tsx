@@ -1,178 +1,208 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { createPortal } from "react-dom"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
-import { faceOf, type AskWho, type Tendy as Planted } from "../../../../../../packages/view/src/index"
+import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import { faceOf } from "../../../../../../packages/view/src/index"
+import { GlyphPress, withKey } from "../../../composer/glyph-press"
 import { Sprite } from "../../../face/sprite"
-import { cx, Icon } from "../../../kit/icons"
-import { KeyHint } from "../../../shell/key-hint"
-import { closesOnEscape, NOTHING_MORE } from "../../../kit/use-overlay-focus"
-import { footOf, Reading, standingIn, tendyIn, useLive, whoIn, type Live } from "../../live"
-import { useSeats, type Seat } from "../../seats"
-import { useFrame } from "../../frame-state"
+import { cx } from "../../../kit/icons"
+import type { Size } from "../../../kit/measure"
+import { FOCUS_RING } from "../../../kit/primitives"
+import { Tip } from "../../../kit/tip"
+import type { Stored } from "../../../stored/stored"
+import { useScroll } from "../../../transcript/scroll"
+import { standingIn, tendyIn, useLive, waitsOnYou, whoIn } from "../../live"
+import { useSeats } from "../../seats"
 import { drawn } from "../drawing"
-import { Opens } from "../more/more"
-import { PressButton } from "../press/press"
-import { FOOT_SPOT, NameInPlace } from "../../name-in-place"
-import { useShellOver } from "../shell/shell"
+import { bubbleKey, CLOSED, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, pixelsOf, stepOf, type Grip, type Kept } from "./sizes"
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
-const START = "Start a Tendy"
+type Dragging = { readonly grip: Grip; readonly x: number; readonly y: number; readonly from: Kept }
 
-const PUT_AWAY = "Put away"
-
-const ACTIONS = "Actions"
-
-type Here = { readonly tendy: Planted; readonly who: AskWho }
-
-const hereIn = (live: Live, foot: Planted["id"]): Here | null => {
-  const tendy = tendyIn(live.data, foot)
-  const who = tendy === null ? null : whoIn(live.data, tendy.id)
-  return tendy === null || who === null ? null : { tendy, who }
+const GRIPS: Readonly<Record<Grip, string>> = {
+  corner: "absolute top-0 left-0 z-[1] size-3 cursor-nwse-resize touch-none",
+  top: "absolute inset-x-3 top-0 h-1.5 cursor-ns-resize touch-none",
+  side: "absolute inset-y-3 left-0 w-1.5 cursor-ew-resize touch-none",
 }
 
-function Talk({ here, talk, onAway }: { readonly here: Here; readonly talk: Seat; readonly onAway: () => void }) {
-  const over = useShellOver()
-  const name = useId()
-  const panel = useRef<HTMLDivElement | null>(null)
-  useEffect(() => (panel.current?.querySelector<HTMLElement>("textarea, input") ?? panel.current)?.focus(), [])
-  const awayOnEscape = closesOnEscape(onAway, NOTHING_MORE)
-  const drawnPanel = (
-    <div
-      ref={panel}
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={name}
-      tabIndex={-1}
-      onKeyDown={(event) => {
-        if (!event.defaultPrevented) awayOnEscape(event)
-      }}
-      className={cx("flex min-h-0 max-w-[760px] flex-col gap-2 rounded-palette bg-card p-3 text-ink shadow-pop outline-none ring-1 ring-overlay-edge", over === null ? "max-h-[min(70vh,640px)] w-full" : "absolute right-2 bottom-2 left-2 max-h-[min(calc(var(--screen-height,100vh)*0.7),640px,calc(100%-16px))]")}
-    >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h2 id={name} className="m-0 text-row-title font-semibold text-ink">
-          Talking to {here.tendy.name}
-        </h2>
-        <span data-talk-away="" className="contents">
-          <PressButton look="ghost" glyph="x" word={PUT_AWAY} onPress={onAway}>
-            <KeyHint command="out" />
-          </PressButton>
-        </span>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(here.tendy.id)}</div>
-    </div>
-  )
-  return over === null
-    ? drawnPanel
-    : createPortal(
-        <>
-          <div data-talk-dim="" className="absolute inset-0 bg-scrim" onClick={onAway} />
-          {drawnPanel}
-        </>,
-        over,
-      )
+const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"]
+
+const PHONE_GRIPS: readonly Grip[] = ["top"]
+
+const capture = (element: HTMLElement, pointer: number): void => {
+  if (typeof element.setPointerCapture === "function") element.setPointerCapture(pointer)
 }
 
-function Seated({ here, live, talk, start, holds, children }: { readonly here: Here; readonly live: Live; readonly talk: boolean; readonly start: boolean; readonly holds: number; readonly children: ReactNode }) {
-  const seats = useSeats()
-  const { talking, talk: setTalking } = useFrame()
-  const field = useRef<HTMLButtonElement | null>(null)
-  const was = useRef(talking)
-  useEffect(() => {
-    const returning = was.current && !talking
-    was.current = talking
-    if (returning) field.current?.focus()
-  }, [talking])
-  const away = () => setTalking(false)
-  const talks = seats.talk !== null && !seats.beside.shown(here.tendy.id)
-  const [sheet, setSheet] = useState<HTMLElement | null>(null)
-  const gathered = holds + (start ? 1 : 0) + (seats.stop === null ? 0 : 1) > 1
-  const acts = (
-    <>
-      {children}
-      {start ? <StartPress parent={here.tendy.id} live={live} /> : null}
-      {seats.stop === null ? null : (
-        <span data-bar-stop="" className="contents">
-          {seats.stop(here.tendy.id)}
-        </span>
-      )}
-    </>
+export type Bubble = { readonly kept: Kept; readonly show: (kept: Kept) => void; readonly keep: (kept: Kept) => void }
+
+export const useBubble = (stored: Stored, tendy: TendyId): Bubble => {
+  const [kept, setKept] = useState<Kept>(CLOSED)
+  useEffect(
+    () =>
+      stored.follow(bubbleKey(tendy), (read) => {
+        if (read.kind === "read") setKept(keptBubbleOf(read.value))
+      }),
+    [stored, tendy],
   )
-  return (
-    <div className="relative flex w-full min-w-0 flex-wrap items-center gap-3">
-      {talking && talks && seats.talk !== null ? <Talk here={here} talk={seats.talk} onAway={away} /> : null}
-      <Sprite palette={here.who.palette} size="seated" pose={faceOf(here.tendy.state).pose} ahead={null} />
-      <div className="flex min-w-0 flex-col @max-[720px]/shell:flex-1 @max-[720px]/shell:basis-32 @max-[560px]/shell:hidden">
-        <b className="text-row-title font-semibold text-ink [overflow-wrap:anywhere]">
-          <NameInPlace tendy={here.tendy.id} name={here.tendy.name} spot={FOOT_SPOT} act={live.act}>
-            {here.tendy.name}
-          </NameInPlace>
-        </b>
-        <span className="text-meta text-muted">{here.who.role}</span>
-      </div>
-      {talks ? <FootStanding live={live} tendy={here.tendy.id} /> : null}
-      {talk && !talking && talks ? (
-        <button
-          ref={field}
-          type="button"
-          data-talk-field=""
-          aria-expanded={talking}
-          onClick={() => setTalking(true)}
-          className="flex min-h-9 min-w-[min(220px,100%)] max-w-[560px] flex-[1_1_220px] cursor-text @max-[720px]/shell:order-last @max-[720px]/shell:max-w-none @max-[720px]/shell:basis-full @max-[560px]/shell:order-none @max-[560px]/shell:min-w-[min(140px,100%)] @max-[560px]/shell:basis-0 items-center gap-2 rounded-press border border-input-line bg-card px-3 text-left text-ui text-muted hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          <Icon name="comment" size={14} />
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">Say something to {here.tendy.name}</span>
-          <KeyHint command="talk" />
-        </button>
-      ) : null}
-      <span className={cx("ml-auto flex flex-wrap items-center justify-end gap-1.5", gathered && "@max-[560px]/shell:hidden")}>{sheet === null ? acts : null}</span>
-      {gathered ? (
-        <span data-foot-more="" className="hidden flex-none @max-[560px]/shell:flex">
-          <Opens
-            word={ACTIONS}
-            glyph="play"
-            held={(putAway) => (
-              <div ref={setSheet} className="flex flex-wrap items-center gap-1.5" onClick={putAway}>
-                {acts}
-              </div>
-            )}
-          />
-        </span>
-      ) : null}
-    </div>
+  const keep = useCallback(
+    (next: Kept): void => {
+      setKept(next)
+      void stored.write(bubbleKey(tendy), next)
+    },
+    [stored, tendy],
   )
+  return { kept, show: setKept, keep }
 }
 
-function FootStanding({ live, tendy }: { readonly live: Live; readonly tendy: Planted["id"] }) {
-  const stands = standingIn(live, tendy)
+function Standing({ tendy }: { readonly tendy: TendyId }) {
+  const stands = standingIn(useLive(), tendy)
   if (stands === null) return null
-  const words = stands.standing === "" ? stands.state : stands.standing
+  const standing = stands.standing !== ""
   return (
-    <span data-standing="" className="order-last min-w-0 basis-full text-meta text-muted [overflow-wrap:anywhere]">
-      {words}
-    </span>
+    <div data-standing="" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-meta text-muted">
+      {standing ? (
+        <span data-stands="" className="min-w-0 [overflow-wrap:anywhere]">
+          {stands.standing}
+        </span>
+      ) : null}
+      <span data-state-words="" className={cx("min-w-0 [overflow-wrap:anywhere]", standing && "text-faint")}>
+        {stands.state}
+      </span>
+    </div>
   )
 }
 
-function StartPress({ parent, live }: { readonly parent: Planted["id"]; readonly live: Live }) {
+export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly tendy: TendyId; readonly pane: Size; readonly bubble: Bubble }) {
+  const live = useLive()
+  const { beside } = useSeats()
+  const { talk, drawn: drawnBeside } = beside
+  const latest = useRef(kept)
+  latest.current = kept
+  const press = useRef<HTMLButtonElement | null>(null)
+  const drawnBubble = useRef<HTMLDivElement | null>(null)
+  const wantsField = useRef(false)
+  const dragging = useRef<Dragging | null>(null)
+  const open = kept.open
+  const talks = talk !== null
+  useLayoutEffect(() => {
+    if (!talks) return
+    const opening = (): void => {
+      wantsField.current = true
+      keep({ ...latest.current, open: true })
+    }
+    const folding = (): void => {
+      keep({ ...latest.current, open: false })
+      press.current?.focus()
+    }
+    return drawnBeside(tendy, { open: opening, fold: open ? folding : null })
+  }, [drawnBeside, tendy, open, talks, keep])
+  useEffect(() => {
+    if (!open || !wantsField.current) return
+    wantsField.current = false
+    drawnBubble.current?.querySelector<HTMLElement>("textarea")?.focus()
+  }, [open])
+  const planted = tendyIn(live.data, tendy)
+  const who = whoIn(live.data, tendy)
+  if (talk === null || planted === null || who === null) return null
+  const fold = (): void => {
+    keep({ ...kept, open: false })
+    press.current?.focus()
+  }
+  const toggle = (): void => {
+    if (kept.open) return fold()
+    wantsField.current = true
+    keep({ ...kept, open: true })
+  }
+  const escaped = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== "Escape" || event.defaultPrevented) return
+    event.preventDefault()
+    fold()
+  }
+  const draggedBy = (held: Dragging, event: ReactPointerEvent<HTMLElement>): Kept => draggedTo(held.from, pane, { x: event.clientX - held.x, y: event.clientY - held.y }, held.grip)
+  const gripped = (grip: Grip) => ({
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
+      if (event.button !== 0) return
+      capture(event.currentTarget, event.pointerId)
+      dragging.current = { grip, x: event.clientX, y: event.clientY, from: latest.current }
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>): void => {
+      const held = dragging.current
+      if (held !== null) show(draggedBy(held, event))
+    },
+    onPointerUp: (event: ReactPointerEvent<HTMLElement>): void => {
+      const held = dragging.current
+      dragging.current = null
+      if (held !== null) keep(draggedBy(held, event))
+    },
+    onPointerCancel: (): void => {
+      if (dragging.current === null) return
+      dragging.current = null
+      keep(latest.current)
+    },
+  })
+  const step = stepOf(kept, pane)
+  const size = pixelsOf(kept, pane)
+  const words = kept.open ? withKey(`Fold ${planted.name}'s bubble`, "out") : withKey(`Say something to ${planted.name}`, "talk")
   return (
-    <PressButton look="primary" glyph="sprout" word={START} onPress={() => void live.act({ kind: "spawn", parent })}>
-      <KeyHint command="start" />
-    </PressButton>
+    <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">
+      <div className="absolute flex flex-col items-end justify-end" style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>
+        {kept.open ? (
+          <div
+            ref={drawnBubble}
+            data-bubble=""
+            role="dialog"
+            aria-modal="false"
+            aria-label={`Talking to ${planted.name}`}
+            style={{ width: size.width, height: size.height }}
+            className="pointer-events-auto relative flex max-h-full min-h-min min-w-0 flex-col gap-2 overflow-hidden rounded-card border border-line-strong bg-paper px-3 pt-2.5 pb-1 shadow-pop select-text"
+            onKeyDown={escaped}
+          >
+            <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2">
+              <Standing tendy={tendy} />
+              <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} look="quiet" disabled={false} onPress={() => keep(step.to)} />
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, onPhone(pane) ? "shown" : "left to the garden")}</div>
+            {(onPhone(pane) ? PHONE_GRIPS : WIDE_GRIPS).map((grip) => (
+              <span key={grip} data-grip={grip} aria-hidden="true" className={GRIPS[grip]} {...gripped(grip)} />
+            ))}
+          </div>
+        ) : null}
+        <Tip text={words}>
+          <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex-none cursor-pointer rounded-full border-0 bg-transparent p-0", FOCUS_RING)} onClick={toggle}>
+            <Sprite palette={who.palette} size="seated" pose={faceOf(planted.state).pose} ahead={null} />
+            {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0 right-0 size-2.5 rounded-full bg-waits ring-2 ring-paper" /> : null}
+          </button>
+        </Tip>
+      </div>
+    </div>
   )
 }
 
-export const DrawnTendy = drawn(Tendy, ({ props, held }) => {
-  const foot = footOf(useLive())
-  if (foot === null) return null
+function Measured({ tendy }: { readonly tendy: TendyId }) {
+  const scroll = useScroll()
+  const bubble = useBubble(useSeats().beside.stored, tendy)
+  const open = bubble.kept.open
+  const layer = useRef<HTMLDivElement | null>(null)
+  const [pane, setPane] = useState<Size>(NOTHING_MEASURED)
+  useLayoutEffect(() => {
+    const element = layer.current
+    if (element === null || !open) return
+    const read = (): void => {
+      const size = scroll.size(element)
+      setPane((was) => (was.width === size.width && was.height === size.height ? was : size))
+    }
+    read()
+    return scroll.resized(element, read)
+  }, [scroll, open])
   return (
-    <Reading find={(live) => hereIn(live, foot)} missing={NOT_HERE}>
-      {(here, live) => (
-        <Seated key={here.tendy.id} here={here} live={live} talk={props.talk === "on"} start={props.start === "on"} holds={props.children.length}>
-          {held(props.children)}
-        </Seated>
-      )}
-    </Reading>
+    <div ref={layer} className="pointer-events-none absolute inset-0">
+      <Corner tendy={tendy} pane={pane} bubble={bubble} />
+    </div>
   )
+}
+
+export const DrawnTendy = drawn(Tendy, () => {
+  const { here } = useLive()
+  return <Measured key={here} tendy={here} />
 })

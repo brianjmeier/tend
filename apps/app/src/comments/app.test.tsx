@@ -176,7 +176,7 @@ describe("a comment letter's place opens the page at its thread", () => {
     const held = threadsAfter(fixture(), [shown, elsewhere])
     mountedWith([lettered([shown, elsewhere]), lettered([shown, elsewhere])], { ...held, pages: [...held.pages, { tendy: OTTER, page: NOTES, format: "markdown", revision: 1 }] })
     await openOtter()
-    fireEvent.click(within(document.body).getByRole("button", { name: "Say something to Willow" }))
+    fireEvent.click(within(document.body).getByRole("button", { name: "Say something to Willow (S)" }))
     fireEvent.click(await waitFor(() => within(document.body).getByRole("button", { name: /2 comments on/ })))
     expect(canvas().querySelector('[data-thread="th-shown"]')).toBeNull()
     const places = [...document.querySelectorAll<HTMLElement>("[data-letter-comments] [data-comment-place]")]

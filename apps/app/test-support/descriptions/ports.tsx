@@ -25,9 +25,7 @@ import { WINDOW_REACH } from "../../src/kit/offered"
 
 export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
 
-export const stopShownFor = (tendy: TendyId): ReactNode => <p data-stop-seat={tendy}>Stop {tendy}</p>
-
-export const SEEN_SEATS: Seats = { talk: talkShownFor, beside: NOTHING_BESIDE, stop: stopShownFor, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, toast: () => null }
+export const SEEN_SEATS: Seats = { beside: { ...NOTHING_BESIDE, talk: talkShownFor }, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, toast: () => null }
 
 export const UNSCRIPTED: Call = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
 

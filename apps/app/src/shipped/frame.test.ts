@@ -13,8 +13,8 @@ test("Tend's own frame is a description the kit draws whole, whatever the client
   expect([problemsIn(frameFor(ON_THE_MAC, true)), problemsIn(frameFor(THROUGH_THE_RELAY, true))]).toEqual([[], []])
 })
 
-test("the frame offers Start a Tendy only to a client that may start one", () => {
-  expect([frameFor(ON_THE_MAC, true).includes('Tendy("on", "on", ['), frameFor(THROUGH_THE_RELAY, true).includes('Tendy("on", "off", [')]).toEqual([true, true])
+test("the frame has no foot: its Shell holds the sidebar and the outlet, and no Tendy", () => {
+  expect([frameFor(ON_THE_MAC, true).includes("frame = Shell([side, Outlet()])"), frameFor(ON_THE_MAC, true).includes("Tendy("), frameFor(THROUGH_THE_RELAY, true).includes("Tendy(")]).toEqual([true, false, false])
 })
 
 test("the frame offers the theme only to a client that keeps one", () => {

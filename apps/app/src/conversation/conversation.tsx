@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
-import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
+import { boxAnswerOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import type { Acts, BoxAnswer, Data, Tendy } from "../../../../packages/view/src/index"
 import { stampOf, type Ids } from "../../../../packages/world/src/index"
@@ -34,6 +34,7 @@ import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, typ
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import { useBoxCommands, type Boxes } from "./use-box-commands"
+import type { ComposerCommand } from "../composer/keys"
 import { useSent } from "./use-sent"
 import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
 import type { Place } from "../shell/tabs"
@@ -678,14 +679,15 @@ export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, le
 
   const working = tendy.state.kind === "working"
   const compacting = tendy.state.kind === "working" && tendy.state.verb === COMPACTING
+  const turnLive = turnOpen(data, tendy.id)
   const stopper = useStop(
     client,
     tendy.id,
-    working,
+    turnLive,
     (withdrawn) => onHeld((was) => intoBox(was, together(withdrawn))),
     refused,
   )
-  const stoppable = working || queued.length > 0
+  const stoppable = turnLive || queued.length > 0
 
   const folded = useFolded()
   const [goingOn, setGoingOn] = useState(false)
@@ -700,11 +702,16 @@ export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, le
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
   const offered = offers.continueTurns && interruptedTurn && tendy.state.kind === "idle" && asks.length === 0 && boxAnswer === null && nothingOnTheWay
 
-  useBoxCommands(boxes, tendy.id, (command) => {
+  const boxed = (command: ComposerCommand) => {
     if (command.kind === "send") return send("now")
     if (command.kind === "follow-up" || command.kind === "queue") return send(working ? "after" : "now")
-    if (command.kind === "abort") return stoppable && offers.stopTurns ? stopper.press() : undefined
+    if (command.kind === "abort") return stopper.press()
     onBox(command)
+  }
+  useBoxCommands(boxes, tendy.id, (command) => {
+    if (command.kind === "abort" && (!stoppable || !offers.stopTurns)) return false
+    boxed(command)
+    return true
   })
   const { isDraggingFiles, dropHandlers } = useFileDrop(offers.attachFiles ? attach : () => {})
   const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
@@ -751,7 +758,7 @@ export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, le
               </div>
             )}
             {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
-            {stoppable ? (
+            {working || queued.length > 0 ? (
               <div className="pt-2 @container">
                 <TailLoader word={compacting ? COMPACTING : "working"} still={compacting} leaves={leaves} />
               </div>
@@ -825,13 +832,14 @@ export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, le
               stash={stash}
               onRestore={restore}
               onDiscard={(index) => setStash(stashDiscard(stash, index))}
-              onStop={offers.stopTurns ? stopper.press : null}
+              onStop={offers.stopTurns && stoppable ? stopper.press : null}
               files={held.files}
               onAttach={offers.attachFiles ? () => void files.pick().then(attach) : null}
               onFiles={offers.attachFiles ? attach : null}
               onRemove={remove}
               printLine={printedOf(hosting, now, viewer.timeZone, tendy.state)}
               forks={forks}
+              garden={{ name: tendy.name, tend: () => void onAct({ kind: "next", tendy: tendy.id }), start: offers.startTendies ? () => void onAct({ kind: "spawn", parent: tendy.id }) : null }}
             />
             <Widgets widgets={widgetsOf(hosting)} placement="below" folded={folded} />
           </div>

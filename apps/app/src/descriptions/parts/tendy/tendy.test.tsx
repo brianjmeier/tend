@@ -1,128 +1,240 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
-import { Surface } from "../../../descriptions/description"
-import { GARDEN_IN_VIEW } from "../../../descriptions/live"
-import { NOTHING_BESIDE, type Seats } from "../../../descriptions/seats"
-import { portsFor, SEEN_SEATS, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
-import { drawnLive, drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { GARDEN_IN_VIEW } from "../../live"
+import { UNSTORED, type Talking } from "../../seats"
+import { windowOf } from "../../window"
+import { drawnWith, portsFor, SEEN_SEATS, talkShownFor, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { MOSS_GARDEN, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { fakeScroll } from "../../../../test-support/scroll"
+import type { Json } from "../../../../../../packages/protocol/src/index"
+import type { Stored, StoredRead } from "../../../stored/stored"
 
 afterEach(cleanup)
 
-const at = (id: string) => TendyId.spelled(id)
+const ALONE = 'root = Stack("stack", [Tendy()])'
 
-test("a Tendy shows the garden in view's Tendy and starts one in its garden", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendy("on", "on", [])])', fixture(), at("t-moss"))
-  expect(view.getByText("Moss")).toBeTruthy()
-  expect(view.getByText("Builder")).toBeTruthy()
-  expect(view.container.querySelector('[data-stop-seat="t-moss"]')).not.toBeNull()
-  expect(view.getByRole("button", { name: "Start a Tendy" }).querySelector("svg")!.dataset.glyph).toBe("sprout")
-  fireEvent.click(view.getByRole("button", { name: "Start a Tendy" }))
-  expect(seen.acts).toEqual([{ kind: "spawn", parent: at("t-moss") }])
-})
-
-test("pressing the talk field opens the talk with that Tendy over a dimmed garden, and Put away or Esc closes it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on", [])])])])', fixture(), at("t-moss"))
-  expect(view.queryByRole("dialog")).toBeNull()
-  fireEvent.click(view.getByRole("button", { name: "Say something to Moss" }))
-  const talk = view.getByRole("dialog", { name: "Talking to Moss" })
-  expect(talk.querySelector('[data-talk-seat="t-moss"]')).not.toBeNull()
-  expect(view.container.querySelector("[data-talk-dim]")).not.toBeNull()
-  fireEvent.click(within(talk).getByRole("button", { name: "Put away" }))
-  expect(view.queryByRole("dialog")).toBeNull()
-  fireEvent.click(view.getByRole("button", { name: "Say something to Moss" }))
-  fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" })
-  expect(view.queryByRole("dialog")).toBeNull()
-  fireEvent.click(view.getByRole("button", { name: "Say something to Moss" }))
-  fireEvent.click(view.container.querySelector("[data-talk-dim]")!)
-  expect(view.queryByRole("dialog")).toBeNull()
-})
-
-test("while talk is open the bar holds no second field, Start a Tendy and Stop stay, and putting talk away puts the field back with the focus in it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on", [])])])])', fixture(), at("t-moss"))
-  fireEvent.click(view.getByRole("button", { name: "Say something to Moss" }))
-  expect([view.queryByRole("button", { name: "Say something to Moss" }), view.getByRole("button", { name: "Start a Tendy" }) !== null, view.container.querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([null, true, true])
-  fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "Put away" }))
-  expect(document.activeElement).toBe(view.getByRole("button", { name: "Say something to Moss" }))
-})
-
-test("with talk off a Tendy has no talk field", () => {
-  const { view } = drawnLive('root = Stack("stack", [Tendy("off", "on", [])])', fixture())
-  expect(view.queryByRole("button", { name: /^Say something/ })).toBeNull()
-  expect(view.getByRole("button", { name: "Start a Tendy" })).toBeTruthy()
-})
-
-test("where the Shell is narrow the bar's Tendy stacks: its face and name with Start a Tendy and Stop beside them where they fit, then the talk field on a row of its own", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Tendy("on", "on", [])])', fixture(), at("t-moss"))
-  const field = view.getByRole("button", { name: "Say something to Moss" })
-  const presses = view.getByRole("button", { name: "Start a Tendy" }).parentElement!
-  expect([field.className.includes("@max-[720px]/shell:order-last"), field.className.includes("@max-[720px]/shell:basis-full"), presses.className.includes("ml-auto")]).toEqual([true, true, true])
-})
-
-test("inside a Shell the talk panel sits over the garden's body, as wide as the body allows up to its measure, and no taller than a share of the screen's room or the body itself, so it rises with the keyboard and is never cut by it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on", [])])])])', fixture(), at("t-moss"))
-  fireEvent.click(view.getByRole("button", { name: "Say something to Moss" }))
-  const panel = view.getByRole("dialog", { name: "Talking to Moss" }).className.split(" ")
-  const talk = view.getByRole("dialog", { name: "Talking to Moss" })
-  expect(talk.parentElement!.hasAttribute("data-shell-over")).toBe(true)
-  expect([panel.includes("left-2"), panel.includes("right-2"), panel.some((one) => one.includes("var(--screen-height") && one.includes("100%-16px"))]).toEqual([true, true, true])
-})
-
-test("a Tendy with start off offers no Start a Tendy, and keeps its talk field and Stop", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Tendy("on", "off", [])])', fixture(), at("t-moss"))
-  expect([view.queryByRole("button", { name: /^Start a Tendy/ }), view.getByRole("button", { name: "Say something to Moss" }) !== null, view.container.querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([null, true, true])
-})
-
-test("where the Shell is phone narrow the foot keeps the face and the talk field on one row, and Actions opens a sheet named Actions with what acts on the garden, which a press in it puts away", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Shell([Text("The garden"), Bar("foot", [Tendy("on", "on", [Next("Tend")])])])])', fixture(), at("t-moss"))
-  const more = view.getByRole("button", { name: "Actions" })
-  expect(more.querySelector("svg")!.dataset.glyph).toBe("play")
-  fireEvent.click(more)
-  const sheet = within(view.getByRole("dialog", { name: "Actions" }))
-  expect([sheet.queryByRole("button", { name: /^Tend/ }) !== null, sheet.queryByRole("button", { name: /^Start a Tendy/ }) !== null, view.getByRole("dialog", { name: "Actions" }).querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([true, true, true])
-  fireEvent.click(sheet.getByRole("button", { name: /^Start a Tendy/ }))
-  expect([seen.acts, view.queryByRole("dialog", { name: "Actions" })]).toEqual([[{ kind: "spawn", parent: at("t-moss") }], null])
-})
-
-const MOSS = at("t-moss")
-
-const FOOT = 'root = Stack("stack", [Tendy("on", "on", [])])'
-
-const standingMoss = (): Data => ({ ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, standing: { kind: "set", line: "Walking the beds before the frost", at: "2026-11-11T11:27:00.000Z" } } : tendy)) })
-
-const footFor = (data: Data, besideShown: boolean) => {
-  const { presses } = recordedPresses(UNSCRIPTED)
-  const seats: Seats = { ...SEEN_SEATS, beside: { ...NOTHING_BESIDE, shown: (tendy) => besideShown && tendy === MOSS } }
-  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here: MOSS, inView: GARDEN_IN_VIEW }, presses, () => {}), seats }
-  return render(<Surface text={FOOT} ports={ports} />)
+const NOTHING_WAITS = (): Data => {
+  const data = fixture()
+  return { ...data, asks: [], waiting: [], deletions: [], tendies: data.tendies.map((one) => ({ ...one, proposedName: null })) }
 }
 
-test("with the conversation not on screen, the foot says where its Tendy stands and how long ago, and nothing else", () => {
-  const view = footFor(standingMoss(), false)
-  expect(view.container.querySelector("[data-standing]")!.textContent).toBe("Walking the beds before the frost · 3m ago")
+const drawnAt = (width: number, tall: number, data: Data, stored: Stored = UNSTORED) => {
+  const scroll = fakeScroll()
+  scroll.wide = width
+  scroll.tall = tall
+  const talks = new Map<TendyId, Talking>()
+  const beside = {
+    stored,
+    talk: talkShownFor,
+    drawn: (tendy: TendyId, talking: Talking) => {
+      talks.set(tendy, talking)
+      return () => {
+        if (talks.get(tendy) === talking) talks.delete(tendy)
+      }
+    },
+  }
+  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }), seats: { ...SEEN_SEATS, beside } }
+  const view = drawnWith(ALONE, ports)
+  return { view, scroll, talks }
+}
+
+type View = ReturnType<typeof drawnAt>["view"]
+
+const tendyOf = (view: View) => view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!
+
+const bubbleOf = (view: View) => view.container.querySelector<HTMLElement>("[data-bubble]")
+
+const sizeOf = (view: View) => [bubbleOf(view)!.style.width, bubbleOf(view)!.style.height]
+
+const step = (view: View) => fireEvent.click(view.getByRole("button", { name: /^Make it (bigger|smaller)$/ }))
+
+test("folded, only the garden's Tendy stands in the corner: its picture, as a press that says the whole action and its key", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  const tendy = tendyOf(view)
+  expect([tendy.getAttribute("aria-label"), tendy.getAttribute("aria-expanded"), tendy.querySelector("[data-sprite]") !== null, bubbleOf(view), view.container.querySelector("[data-waits-dot]")]).toEqual(["Say something to Moss (S)", "false", true, null, null])
 })
 
-test("a Tendy with no standing says its state words in the foot instead", () => {
-  const view = footFor(fixture(), false)
-  expect(view.container.querySelector("[data-standing]")!.textContent).toMatch(/^Working · .+ · 5 Tendies$/)
+test("the Tendy's words show as a tooltip when it takes the keyboard's focus", async () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.focus(tendyOf(view))
+  expect((await view.findByRole("tooltip")).textContent).toBe("Say something to Moss (S)")
 })
 
-test("with the conversation beside, the foot leaves the standing to the conversation", () => {
-  const view = footFor(standingMoss(), true)
-  expect([view.container.querySelector("[data-standing]"), view.queryByText(/Walking the beds/)]).toEqual([null, null])
+test("something in the garden waiting on the person puts the one dot on its Tendy", () => {
+  const { view } = drawnAt(1000, 600, fixture())
+  expect(tendyOf(view).querySelector("[data-waits-dot]")?.className).toContain("bg-waits")
 })
 
-test("a Tendy gone silent says how long in the foot, and not how long it has grown", () => {
-  const { view } = drawnLiveAt(FOOT, fixture(), at("t-fern"))
-  expect(view.container.querySelector("[data-standing]")!.textContent).toBe("Silent 18 min · 1 Tendy")
+test("pressing the Tendy opens its bubble: where it stands first, then the conversation; pressing it again folds it", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  const bubble = bubbleOf(view)!
+  expect([tendyOf(view).getAttribute("aria-label"), tendyOf(view).getAttribute("aria-expanded"), bubble.firstElementChild!.querySelector("[data-standing]") !== null, bubble.textContent!.includes("Talk with t-moss")]).toEqual(["Fold Moss's bubble (Esc)", "true", true, true])
+  fireEvent.click(tendyOf(view))
+  expect([bubbleOf(view), tendyOf(view).getAttribute("aria-label")]).toEqual([null, "Say something to Moss (S)"])
 })
 
-test("a Tendy waiting on the person says so in the foot, never an empty line", () => {
-  const { view } = drawnLiveAt(FOOT, fixture(), at("t-tidal-wren"))
-  expect(view.container.querySelector("[data-standing]")?.textContent ?? null).toMatch(/^Needs you · /)
+test("the bubble first opens at reading size, a third of its room and its whole height", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  expect(sizeOf(view)).toEqual(["323px", "512px"])
+})
+
+test("the step press goes through reading size, wide and tall and the whole pane, says Make it smaller there, and then brings back the composer alone and the last exchange", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  const seen: string[][] = []
+  const words: string[] = []
+  ;[1, 2, 3, 4, 5].forEach(() => {
+    words.push(view.getByRole("button", { name: /^Make it (bigger|smaller)$/ }).getAttribute("aria-label")!)
+    step(view)
+    seen.push(sizeOf(view))
+  })
+  expect([words, seen]).toEqual([
+    ["Make it bigger", "Make it bigger", "Make it bigger", "Make it smaller", "Make it bigger"],
+    [["400px", "512px"], ["645px", "512px"], ["968px", "512px"], ["400px", "0px"], ["400px", "205px"]],
+  ])
+})
+
+test("a drag on the free corner grows the bubble up and to the left by the pointer's travel, the top edge only its height and the left edge only its width", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  ;[1, 2, 3, 4].forEach(() => step(view))
+  const drag = (grip: string, by: number) => {
+    const handle = view.container.querySelector<HTMLElement>(`[data-grip="${grip}"]`)!
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500, clientY: 500 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 500 - by, clientY: 500 - by })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 500 - by, clientY: 500 - by })
+    return sizeOf(view)
+  }
+  expect([drag("corner", 100), drag("top", 50), drag("side", 50)]).toEqual([
+    ["500px", "100px"],
+    ["500px", "150px"],
+    ["550px", "150px"],
+  ])
+})
+
+test("on a phone the bubble takes the pane's width, opens on the whole screen, and steps to the composer alone and to half the screen, with one grip on its top edge", () => {
+  const { view } = drawnAt(388, 700, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  const opened = sizeOf(view)
+  step(view)
+  const alone = sizeOf(view)
+  step(view)
+  expect([opened, alone, sizeOf(view), [...view.container.querySelectorAll("[data-grip]")].map((grip) => grip.getAttribute("data-grip"))]).toEqual([["356px", "612px"], ["356px", "0px"], ["356px", "306px"], ["top"]])
+})
+
+test("the bubble's size follows the pane, kept as shares of it", async () => {
+  const { view, scroll } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  step(view)
+  scroll.wide = 1432
+  scroll.tall = 900
+  await act(async () => scroll.resize())
+  expect(sizeOf(view)).toEqual(["579px", "812px"])
+})
+
+test("Esc in the bubble folds it and gives the keyboard back to the Tendy", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  fireEvent.keyDown(bubbleOf(view)!, { key: "Escape" })
+  expect([bubbleOf(view), document.activeElement]).toEqual([null, tendyOf(view)])
+})
+
+test("the garden's keys reach the bubble: talk opens it, and a fold is offered only while it is open", () => {
+  const { view, talks } = drawnAt(1000, 600, NOTHING_WAITS())
+  const folded = talks.get(MOSS_GARDEN)!.fold
+  act(() => talks.get(MOSS_GARDEN)!.open())
+  const open = bubbleOf(view) !== null
+  const fold = talks.get(MOSS_GARDEN)!.fold
+  act(() => fold!())
+  expect([folded, open, bubbleOf(view)]).toEqual([null, true, null])
+})
+
+test("with no conversation handed in, as on a page that is not a garden, no Tendy stands in the corner", () => {
+  const scroll = fakeScroll()
+  const ports = { ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }
+  const view = drawnWith(ALONE, { ...ports, seats: { ...SEEN_SEATS, beside: { talk: null, drawn: () => () => {}, stored: UNSTORED } } })
+  expect(view.container.querySelector("[data-tendy-press]")).toBeNull()
+})
+
+const heldStore = (writing: string | null) => {
+  const heard: ((read: StoredRead) => void)[] = []
+  const written: (readonly [string, Json | null])[] = []
+  const stored: Stored = {
+    read: () => new Promise(() => {}),
+    write: async (key, value) => {
+      written.push([key, value])
+      return writing
+    },
+    follow: (key, told) => {
+      written.push([`follow ${key}`, null])
+      heard.push(told)
+      return () => {}
+    },
+  }
+  const answer = (read: StoredRead) => act(() => heard.forEach((told) => told(read)))
+  return { stored, written, answer }
+}
+
+const KEPT_OPEN = { open: true, width: 0.5, height: 0.25 }
+
+test("the bubble shows folded until the store answers for its garden, then as the person left it", () => {
+  const { stored, written, answer } = heldStore(null)
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
+  const before = [bubbleOf(view), tendyOf(view).getAttribute("aria-expanded"), written]
+  answer({ kind: "read", value: KEPT_OPEN })
+  expect([before, sizeOf(view)]).toEqual([[null, "false", [["follow tend.bubble.t-moss", null]]], ["484px", "128px"]])
+})
+
+test("opening, stepping and folding the bubble each keep its fold and its size, as shares, under its garden's key", () => {
+  const { stored, written, answer } = heldStore(null)
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
+  answer({ kind: "read", value: null })
+  fireEvent.click(tendyOf(view))
+  step(view)
+  fireEvent.click(tendyOf(view))
+  expect(written.slice(1)).toEqual([
+    ["tend.bubble.t-moss", { open: true, width: 1 / 3, height: 1 }],
+    ["tend.bubble.t-moss", { open: true, width: 400 / 968, height: 1 }],
+    ["tend.bubble.t-moss", { open: false, width: 400 / 968, height: 1 }],
+  ])
+})
+
+test("a drag shows the size as it goes and keeps it once, where the pointer lets go", () => {
+  const { stored, written, answer } = heldStore(null)
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
+  answer({ kind: "read", value: KEPT_OPEN })
+  const handle = view.container.querySelector<HTMLElement>('[data-grip="corner"]')!
+  fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500, clientY: 500 })
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 450, clientY: 450 })
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 400, clientY: 400 })
+  const shown = sizeOf(view)
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 400, clientY: 400 })
+  expect([shown, written.length]).toEqual([["584px", "228px"], 2])
+})
+
+test("what another window keeps for the garden's bubble is shown here as it is heard", () => {
+  const { stored, answer } = heldStore(null)
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
+  answer({ kind: "read", value: KEPT_OPEN })
+  const open = bubbleOf(view) !== null
+  answer({ kind: "read", value: { ...KEPT_OPEN, open: false } })
+  expect([open, bubbleOf(view)]).toEqual([true, null])
+})
+
+test("a store that refuses leaves the bubble working in this window and says nothing of it", async () => {
+  const { stored, answer } = heldStore("The store is not reachable.")
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
+  answer({ kind: "refused", why: "The store is not reachable." })
+  fireEvent.click(tendyOf(view))
+  step(view)
+  await act(async () => {})
+  expect([sizeOf(view), view.container.textContent!.includes("not reachable"), view.queryByRole("alert")]).toEqual([["400px", "512px"], false, null])
 })

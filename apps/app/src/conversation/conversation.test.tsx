@@ -520,7 +520,7 @@ describe("the conversation region", () => {
       [],
     )
     const field = await typed("hello")
-    fireEvent.click(body().getByRole("button", { name: "Send" }))
+    fireEvent.click(body().getByRole("button", { name: "Send (↵)" }))
     expect((await body().findByText("Not delivered")).closest("[data-not-delivered]")!.textContent).toBe("Not deliveredThistle has endedRetryDelete")
     expect(field.value).toBe("")
     expect(body().queryByRole("alert")).toBeNull()
@@ -697,8 +697,8 @@ describe("the conversation region", () => {
     const { notices } = talking({ ...hostingScript(HOSTING) }, MOSS, fixture(), [])
     await box()
     expect(body().getByRole("status", { name: "working" })).toBeDefined()
-    expect(body().getByRole("button", { name: "Stop" })).toBeDefined()
-    fireEvent.click(body().getByRole("button", { name: "Attach" }))
+    expect(body().getByRole("button", { name: /^Stop .+ \(Esc\)$/ })).toBeDefined()
+    fireEvent.click(body().getByRole("button", { name: "Attach a file" }))
     await act(async () => {})
     expect(notices).toEqual([])
   })
@@ -890,7 +890,7 @@ describe("the conversation region", () => {
       fixture(), []
     )
     await box()
-    fireEvent.click(body().getByRole("button", { name: "Stop" }))
+    fireEvent.click(body().getByRole("button", { name: /^Stop .+ \(Esc\)$/ }))
     expect(await body().findByRole("button", { name: "Stopping…" })).toBeDefined()
     expect(client.calls.filter((call) => call.name === "tendies.stop").map((call) => call.input)).toEqual([{ tendy: MOSS }])
     await waitFor(() => expect(clock.pending()).toContain(STOP_GRACE_MS))
@@ -901,7 +901,7 @@ describe("the conversation region", () => {
     expect(body().getByText("Still stopping…", { selector: "p" })).toBeDefined()
     show(resting(fixture(), MOSS, { kind: "idle" }))
     await waitFor(() => expect(body().queryByText(/stopping…/i)).toBeNull())
-    expect(body().getByRole("button", { name: "Send" })).toBeDefined()
+    expect(body().getByRole("button", { name: "Send (↵)" })).toBeDefined()
   })
 
   test("Escape in the conversation stops and takes back everything queued: into the box when it is empty, or into the Taken back line over what was typed since", async () => {
@@ -945,13 +945,13 @@ describe("the conversation region", () => {
       fixture(), []
     )
     await box()
-    fireEvent.click(body().getByRole("button", { name: "Stop" }))
+    fireEvent.click(body().getByRole("button", { name: /^Stop .+ \(Esc\)$/ }))
     await waitFor(() => expect(notices).toEqual([{ words: "Moss has ended", tone: "error" }]))
-    expect(body().getByRole("button", { name: "Stop" })).toBeDefined()
+    expect(body().getByRole("button", { name: /^Stop .+ \(Esc\)$/ })).toBeDefined()
     cleanup()
     const unreachable = talking({ ...hostingScript(HOSTING), "tendies.stop": () => failed(410, "gone", "Moss has ended") }, MOSS, fixture(), [])
     await box()
-    fireEvent.click(body().getByRole("button", { name: "Stop" }))
+    fireEvent.click(body().getByRole("button", { name: /^Stop .+ \(Esc\)$/ }))
     await waitFor(() => expect(unreachable.notices).toEqual([{ words: "Moss has ended", tone: "error" }]))
   })
 
@@ -1446,7 +1446,7 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
     talking(hostingScript(STOPPED), REED, quiet(), [])
     await waitFor(() => press())
     await typed("the honey first")
-    expect([body().queryByRole("button", { name: "Continue" }), body().getByRole("button", { name: "Send" }) !== null]).toEqual([null, true])
+    expect([body().queryByRole("button", { name: "Continue" }), body().getByRole("button", { name: "Send (↵)" }) !== null]).toEqual([null, true])
   })
 
   test("is not offered when nothing was interrupted, while the Tendy works, while an ask of it is open, or while a message to it waits", async () => {

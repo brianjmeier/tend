@@ -16,16 +16,15 @@ import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
 import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
-import { NOTHING_BESIDE, type Beside, type Seats } from "./descriptions/seats"
+import { NOTHING_BESIDE, type Beside, type Seats, type Talking } from "./descriptions/seats"
 import { NO_SETTINGS, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
-import { coveredBy, namesHead, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
+import { coveredBy, namesHead, namesTendy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
 import { ARCHIVE } from "./shipped/archive"
-import { GARDEN, GARDEN_WITHOUT_ASKS, HEAD_ALONE } from "./shipped/garden"
+import { GARDEN, GARDEN_WITHOUT_ASKS, HEAD_ALONE, TENDY_ALONE } from "./shipped/garden"
 import { SETTINGS } from "./shipped/settings"
-import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
 import { useDownloadsFeed, type Reveal } from "./files/downloads"
 import type { Aim, Commenting } from "./comments/context"
@@ -42,7 +41,8 @@ import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
 import { sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
-import { NOTHING_HELD, Talk, type Asked, type Boxes, type Held } from "./conversation/conversation"
+import { intoBox, NOTHING_HELD, Talk, together, type Asked, type Boxes, type Held } from "./conversation/conversation"
+import { useStop } from "./conversation/stop"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
@@ -54,7 +54,7 @@ import { TimersContext } from "./kit/timers"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
 import { JumpPalette, type Opens } from "./palette/palette"
-import { FOOT_SPOT, HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
+import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
 import { foldersOfGarden } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { homeNeedsSetUp } from "./use-set-up"
@@ -164,7 +164,7 @@ const SEATS_NOTHING = (): ReactNode => null
 
 const ASKS_REGION = "asks"
 
-const INERT_SEATS: Seats = { talk: null, beside: NOTHING_BESIDE, stop: null, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, toast: SEATS_NOTHING }
+const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, toast: SEATS_NOTHING }
 
 const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
 
@@ -193,8 +193,8 @@ const whoIn =
     return data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
   }
 
-const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, command: ComposerCommand) => void } => {
-  const held = useRef(new Map<TendyId, (command: ComposerCommand) => void>())
+const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, command: ComposerCommand) => boolean } => {
+  const held = useRef(new Map<TendyId, (command: ComposerCommand) => boolean>())
   const boxes = useMemo<Boxes>(
     () => ({
       hold: (tendy, run) => {
@@ -206,7 +206,7 @@ const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, com
     }),
     [],
   )
-  return { boxes, run: (tendy, command) => held.current.get(tendy)?.(command) }
+  return { boxes, run: (tendy, command) => held.current.get(tendy)?.(command) ?? false }
 }
 
 const ended = (called: Answer | Refused | Waits): boolean => {
@@ -214,7 +214,7 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
+function Shell({ stored, client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
   const reached = lost === null
@@ -253,26 +253,27 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const onScreen = board === null ? home.id : board.of
   const inView: InView = inViewOf(tabs.tabs.active, board !== null)
   const foot = footOf({ data, now, here: onScreen, inView })
-  const { talk: talkInFrame } = frameState
-  const [besides, setBesides] = useState<ReadonlyMap<TendyId, () => void>>(new Map())
-  const drawnBeside = useCallback((tendy: TendyId, focus: () => void): (() => void) => {
-    setBesides((was) => new Map(was).set(tendy, focus))
+  const footLive = foot !== null && offered.stopTurns && turnOpen(data, foot)
+  const footStop = useStop(client, foot ?? home.id, footLive, (withdrawn) => (foot === null ? undefined : holding(foot)((was) => intoBox(was, together(withdrawn)))), setRefusal)
+  const [besides, setBesides] = useState<ReadonlyMap<TendyId, Talking>>(new Map())
+  const drawnBeside = useCallback((tendy: TendyId, talking: Talking): (() => void) => {
+    setBesides((was) => new Map(was).set(tendy, talking))
     return () =>
       setBesides((was) => {
-        if (was.get(tendy) !== focus) return was
+        if (was.get(tendy) !== talking) return was
         const left = new Map(was)
         left.delete(tendy)
         return left
       })
   }, [])
-  const beside: Beside = { talk: (tendy) => conversation(tendy, "left to the garden"), shown: (tendy) => besides.has(tendy), drawn: drawnBeside }
-  useEffect(() => talkInFrame(false), [onScreen, talkInFrame])
-  const talkingBeside = foot === null || !frameState.talking ? undefined : besides.get(foot)
+  const beside: Beside = { talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside, stored }
+  const [talkWanted, setTalkWanted] = useState<TendyId | null>(null)
+  const wantedTalk = talkWanted === null ? undefined : besides.get(talkWanted)
   useLayoutEffect(() => {
-    if (talkingBeside === undefined) return
-    talkInFrame(false)
-    talkingBeside()
-  }, [talkingBeside, talkInFrame])
+    if (wantedTalk === undefined) return
+    setTalkWanted(null)
+    wantedTalk.open()
+  }, [wantedTalk])
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
 
@@ -298,9 +299,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const press = (tendy: TendyId, pressed: Pressed): void => void client.call("gardens.press", { tendy, ...pressed }).then(said)
 
   const seats: Seats = {
-    talk: foot === null ? null : (tendy) => conversation(tendy, "shown"),
-    beside,
-    stop: foot === null || !offered.stopTurns ? null : (tendy) => <BarStop client={client} tendy={tendy} working={turnOpen(data, tendy)} onHeld={holding(tendy)} onRefused={setRefusal} />,
+    beside: NOTHING_BESIDE,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
     toast: () => (
@@ -356,6 +355,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return (
       <>
         {namesHead(text) ? null : <Surface text={HEAD_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
+        {namesTendy(text) ? null : <Surface text={TENDY_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, talking, IN_THE_GARDEN, covered, inside, listing)} />}
         <Surface text={text} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
         {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
       </>
@@ -492,23 +492,23 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (order.kind === "next") return foot === null ? undefined : nextThatNeedsYou(target)
     if (order.kind === "out") return stepOut()
     const tendy = tendyHere(target)
-    if (order.kind === "composer") return tendy === null ? undefined : runInBox(tendy, order.command)
+    if (order.kind === "composer") return tendy === null ? undefined : void runInBox(tendy, order.command)
     if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
     if (order.kind === "rename") return renameHere(target)
     if (tendy === null) return
     if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
   }
   const talkTo = (tendy: TendyId): void => {
-    const focus = besides.get(tendy)
-    if (focus === undefined) return frameState.talk(true)
-    focus()
+    const talking = besides.get(tendy)
+    if (talking !== undefined) return talking.open()
+    setTalkWanted(tendy)
+    gardenOpened(tendy)
   }
   const renameHere = (target: EventTarget | null): void => {
     const row = rowTendyOf(target)
     const spot = target instanceof Element ? (target.closest("[data-name-spot]")?.getAttribute("data-name-spot") ?? null) : null
     if (row !== null && spot !== null) return void onAct({ kind: "rename", tendy: row, spot })
-    const headShown = document.querySelector(`[data-shell-body] [data-name-in-place="${HEAD_SPOT}"]`) !== null
-    if (board !== null) void onAct({ kind: "rename", tendy: board.of, spot: headShown ? HEAD_SPOT : FOOT_SPOT })
+    if (board !== null) void onAct({ kind: "rename", tendy: board.of, spot: HEAD_SPOT })
   }
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
   const nextThatNeedsYou = (target: EventTarget | null): void => {
@@ -518,8 +518,10 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     setNexting({ kind: "open", waiting })
   }
   const stepOut = (): void => {
-    if (frameActs.stop !== null) return frameActs.stop()
-    if (frameState.talking) return frameState.talk(false)
+    if (foot !== null && runInBox(foot, { kind: "abort" })) return
+    if (footLive) return footStop.press()
+    const fold = foot === null ? null : (besides.get(foot)?.fold ?? null)
+    if (fold !== null) return fold()
     const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null
     if (around !== null) gardenOpened(around)
   }

@@ -38,6 +38,10 @@ export const standardAfter = (text: string, holdsAsks: boolean): string | null =
 
 export const namesHead = (text: string): boolean => partsIn(text).some((one) => one.part === "Head")
 
+const TENDY_DRAWN: ReadonlySet<string> = new Set(["Tendy", "Conversation"])
+
+export const namesTendy = (text: string): boolean => partsIn(text).some((one) => TENDY_DRAWN.has(one.part))
+
 export const NOTHING_COVERED: Covered = { drawn: new Set(), named: new Set(), kinds: new Set(DRAWN_BY_THE_FRAME) }
 
 const Covering = createContext<Covered | null>(null)

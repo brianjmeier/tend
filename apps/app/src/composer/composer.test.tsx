@@ -2,9 +2,11 @@ import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
 import type { Slot } from "./attachments"
 import { TEND_COMMANDS, type CommandRow } from "./commands"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
@@ -13,6 +15,8 @@ import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 
 afterEach(cleanup)
+
+const Timed = ({ children }: { readonly children: ReactNode }) => <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
 
 const NO_ROUTE: RouteShown = { kind: "none" }
 
@@ -29,6 +33,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
   const removed: string[] = []
   const stops: string[] = []
   const routes: string[] = []
+  const gardened: string[] = []
   const Held = () => {
     const [draft, setDraft] = useState("")
     return (
@@ -51,18 +56,19 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         stash={[]}
         onRestore={() => {}}
         onDiscard={() => {}}
-        onStop={() => stops.push("stop")}
+        onStop={working ? () => stops.push("stop") : null}
         files={files}
         onAttach={() => attaches.push("attach")}
         onFiles={(chosen) => given.push(...chosen.map((file) => file.name))}
         onRemove={(key) => removed.push(key)}
         printLine={printLine}
         forks={FORKS_CLOSED}
+        garden={{ name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start") }}
       />
     )
   }
-  const view = render(<Held />)
-  return { view, sent, attaches, given, removed, stops, routes, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
+  const view = render(<Held />, { wrapper: Timed })
+  return { view, sent, attaches, given, removed, stops, routes, gardened, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
 }
 
 describe("the composer box", () => {
@@ -73,7 +79,7 @@ describe("the composer box", () => {
     fireEvent.keyDown(field, { key: "Enter", shiftKey: true })
     expect(sent).toEqual([])
     fireEvent.keyDown(field, { key: "Enter" })
-    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    fireEvent.click(view.getByRole("button", { name: "Send (↵)" }))
     expect(sent).toEqual(["put jam on the shelf", "put jam on the shelf"])
   })
 
@@ -84,21 +90,28 @@ describe("the composer box", () => {
     expect(sent).toEqual([])
   })
 
-  test("the bottom bar keeps attach, what it runs on and the round send in their places, each with a glyph", () => {
+  test("one row of glyphs under the field: attach, what it runs on, then Tend, Start a Tendy and Send, the one filled press, each named by its whole action and its key", () => {
     const { view } = composing(false)
-    const bar = view.container.querySelector("[data-composer] textarea + div")!
-    expect([...bar.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Attach", "Runs on: Choose a program", "Send"])
-    expect([...bar.querySelectorAll("button")].every((button) => button.querySelector("svg") !== null)).toBe(true)
-    const send = view.getByRole("button", { name: "Send" })
-    expect(send.className).toContain("size-[26px]")
-    expect(send.className).toContain("bg-ink")
+    const row = view.container.querySelector("[data-composer] textarea + div")!
+    const presses = [...row.querySelectorAll("button")]
+    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Runs on: Choose a program", "Tend: go to what waits on you (T)", "Start a Tendy (C)", "Send (↵)"])
+    expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
+    expect(presses.filter((button) => button.getAttribute("data-route-press") === null).map((button) => button.textContent)).toEqual(["", "", "", ""])
+    expect(presses.filter((button) => button.className.includes("bg-ink")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send (↵)"])
+    expect(presses.some((button) => button.hasAttribute("title") && button.getAttribute("data-route-press") === null)).toBe(false)
   })
 
-  test("the paperclip asks for the picker; the route press asks for the route picker", () => {
-    const { view, attaches, routes } = composing(false)
-    fireEvent.click(view.getByRole("button", { name: "Attach" }))
-    fireEvent.click(view.getByRole("button", { name: "Runs on: Choose a program" }))
-    expect([attaches, routes]).toEqual([["attach"], ["route"]])
+  test("a glyph press says its whole action and key in a tooltip on keyboard focus, the same words as its name", async () => {
+    const { view } = composing(false)
+    fireEvent.focus(view.getByRole("button", { name: "Start a Tendy (C)" }))
+    expect((await view.findByRole("tooltip")).textContent).toBe("Start a Tendy (C)")
+  })
+
+  test("Tend goes to what waits on you and Start a Tendy starts one, from the row", () => {
+    const { view, gardened } = composing(false)
+    fireEvent.click(view.getByRole("button", { name: "Tend: go to what waits on you (T)" }))
+    fireEvent.click(view.getByRole("button", { name: "Start a Tendy (C)" }))
+    expect(gardened).toEqual(["tend", "start"])
   })
 
   test("the route press names the program, the short model and the effort; with no route it asks for a program, and a route with no model names the program's own choice", () => {
@@ -144,21 +157,25 @@ describe("the composer box", () => {
     expect([press.classList.contains("h-6"), press.classList.contains("min-h-6"), press.classList.contains("touch:min-h-11")]).toEqual([false, true, true])
   })
 
-  test("while the Tendy works and the box is empty, the send press is a red Stop; words make it Send again", () => {
+  test("while the Tendy works a Stop press stands before Send, named with the Tendy and Esc, and Send still sends words into the run", () => {
     const { view, sent, stops, field } = composing(true)
-    const stop = view.getByRole("button", { name: "Stop" })
-    expect(stop.className).toContain("bg-red")
-    expect(view.queryByRole("button", { name: "Send" })).toBeNull()
-    fireEvent.click(stop)
+    const row = view.container.querySelector("[data-composer] textarea + div")!
+    expect([...row.querySelectorAll("button")].slice(-2).map((button) => button.getAttribute("aria-label"))).toEqual(["Stop Moss (Esc)", "Send (↵)"])
+    fireEvent.click(view.getByRole("button", { name: "Stop Moss (Esc)" }))
     expect(stops).toEqual(["stop"])
     fireEvent.change(field, { target: { value: "and also this" } })
-    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    fireEvent.click(view.getByRole("button", { name: "Send (↵)" }))
     expect(sent).toEqual(["and also this"])
   })
 
-  test("while a Stop is on its way the press and the line above the box say Stopping…, then Still stopping…", () => {
+  test("with no live run there is no stop to hand in, and so no Stop press", () => {
+    const { view } = composing(false)
+    expect(view.queryByRole("button", { name: "Stop Moss (Esc)" })).toBeNull()
+  })
+
+  test("while a Stop is on its way the Stop press and the line above the box say Stopping…, then Still stopping…, and it cannot be pressed again", () => {
     const { view } = composing(true, NO_ROUTE, { kind: "stopping" })
-    expect(view.getByRole("button", { name: "Stopping…" }).className).toContain("bg-red")
+    expect((view.getByRole("button", { name: "Stopping…" }) as HTMLButtonElement).disabled).toBe(true)
     expect(view.getByRole("status").textContent).toBe("Stopping…")
     cleanup()
     const late = composing(true, NO_ROUTE, { kind: "stillStopping" })
@@ -189,9 +206,9 @@ describe("files in the box", () => {
     expect([given, words]).toEqual([["shot.png"], true])
   })
 
-  test("with files in the box and no words the round press sends rather than stops", () => {
+  test("with files in the box and no words the filled press sends", () => {
     const { view } = composing(true, NO_ROUTE, NOT_STOPPING, [kept("f-1.md", "plan.md", 2048)])
-    expect(view.getByRole("button", { name: "Send" })).toBeTruthy()
+    expect(view.getByRole("button", { name: "Send (↵)" })).toBeTruthy()
   })
 
   test("a draft too long to send as words says it will be sent as an attachment while it is typed, and stops saying so once short again", () => {
@@ -282,10 +299,11 @@ const menuing = (working: boolean) => {
         onRemove={() => {}}
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
+        garden={{ name: "Moss", tend: () => {}, start: null }}
       />
     )
   }
-  const view = render(<Held />)
+  const view = render(<Held />, { wrapper: Timed })
   const field = view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
   const typeAt = (value: string, caret: number): void => {
     fireEvent.change(field, { target: { value, selectionStart: caret, selectionEnd: caret } })
@@ -451,10 +469,11 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           onRemove={() => {}}
           printLine={NO_PRINT_LINE}
           forks={forks}
+          garden={{ name: "Moss", tend: () => {}, start: null }}
         />
       )
     }
-    const view = render(<Held />)
+    const view = render(<Held />, { wrapper: Timed })
     const field = view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
     const options = () => [...(view.queryByRole("listbox", { name: "Fork from a message" })?.querySelectorAll<HTMLElement>("[role=option]") ?? [])]
     const selected = () => options().find((one) => one.getAttribute("aria-selected") === "true")?.textContent ?? null

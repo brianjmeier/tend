@@ -27,7 +27,7 @@ const drawnOf = (width: number, data: Data, text: string) => {
   scroll.extent = { width: 600, height: 900 }
   const drawnBeside: TendyId[] = []
   const said: string[] = []
-  const beside = { talk: talkShownFor, shown: () => false, drawn: (tendy: TendyId) => (drawnBeside.push(tendy), () => {}) }
+  const beside = { ...SEEN_SEATS.beside, drawn: (tendy: TendyId) => (drawnBeside.push(tendy), () => {}) }
   const ports = { ...portsFor({ data, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, ({ what }) => void said.push(what)), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }), seats: { ...SEEN_SEATS, beside } }
   return { view: drawnWith(text, ports), scroll, drawnBeside, said }
 }
@@ -51,25 +51,23 @@ const cameraOf = (view: View) => {
 
 const percentOf = (view: View) => view.getByRole("button", { name: "Back to 100 %" }).textContent
 
-test("a description holding a Conversation draws one canvas: what it holds in its order on the dotted ground with no rule beside it, and at 720px and wider the conversation floats over its right side", () => {
+const tendyOf = (view: View) => view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!
+
+const opened = (view: View) => {
+  fireEvent.click(tendyOf(view))
+  return view.container.querySelector<HTMLElement>("[data-bubble]")!
+}
+
+test("a description holding a Conversation draws one canvas: what it holds in its order on the dotted ground with no rule beside it, and its garden's Tendy folded in its bottom-right corner", () => {
   const { view, drawnBeside } = drawnAt(1000, fixture())
   const canvas = canvasOf(view)
-  const column = canvas.querySelector<HTMLElement>("[data-talk-column]")!
-  expect([
-    canvas.querySelector("[data-board-column]")!.textContent,
-    view.container.querySelector("[role='separator']"),
-    within(column).getByText(`Talk with ${MOSS_GARDEN}`) !== null,
-    column.getAttribute("aria-label"),
-    drawnBeside,
-  ]).toEqual(["The planThe beds", null, true, "Talk", [MOSS_GARDEN]])
+  expect([canvas.querySelector("[data-board-column]")!.textContent, view.container.querySelector("[role='separator']"), canvas.contains(tendyOf(view)), tendyOf(view).getAttribute("aria-label"), view.container.querySelector("[data-bubble]"), view.container.querySelector("[data-talk-seat]"), drawnBeside]).toEqual(["The planThe beds", null, true, "Say something to Moss (S)", null, null, [MOSS_GARDEN]])
 })
 
-test("narrower than 720px the canvas holds only what it holds, and the conversation floats over it again when its room grows", async () => {
-  const { view, scroll, drawnBeside } = drawnAt(719, fixture())
-  expect([view.container.querySelector("[data-talk-column]"), canvasOf(view).querySelector("[data-board-column]")!.textContent, drawnBeside]).toEqual([null, "The planThe beds", []])
-  scroll.wide = 900
-  await act(async () => scroll.resize())
-  expect([view.container.querySelector("[data-talk-column]") !== null, drawnBeside]).toEqual([true, [MOSS_GARDEN]])
+test("at any width the Tendy stands in the canvas's corner, and its bubble holds the conversation", () => {
+  const { view } = drawnAt(380, fixture())
+  const bubble = opened(view)
+  expect([canvasOf(view).contains(bubble), within(bubble).getByText(`Talk with ${MOSS_GARDEN}`) !== null]).toEqual([true, true])
 })
 
 test("the canvas takes the room left under it, and follows that room when only the height changes", async () => {
@@ -188,13 +186,11 @@ test("the zoom corner steps in and out, its percentage goes back to 100 %, and F
 
 const wordsOf = (line: HTMLElement) => [...line.querySelectorAll<HTMLElement>("[data-stands], [data-state-words]")].map((one) => [one.hasAttribute("data-stands") ? "stands" : "state", one.textContent, one.className.split(" ").includes("text-faint")])
 
-test("the conversation over the canvas opens on a line with its Tendy's small picture, where it stands and how long ago, then the state words it shows today in the quieter tone", () => {
+test("the bubble opens on a line saying where its Tendy stands and how long ago, then the state words it shows today in the quieter tone, with no second picture of the Tendy standing under it", () => {
   const { view } = drawnAt(900, MOSS_STANDS())
-  const column = view.container.querySelector<HTMLElement>("[data-talk-column]")!
-  const first = column.firstElementChild as HTMLElement
-  expect([first.hasAttribute("data-standing"), first.querySelector("[data-sprite]") !== null, wordsOf(first)]).toEqual([
-    true,
-    true,
+  const first = opened(view).firstElementChild!.querySelector<HTMLElement>("[data-standing]")!
+  expect([first.querySelector("[data-sprite]") !== null, wordsOf(first)]).toEqual([
+    false,
     [
       ["stands", "Walking the beds before the frost · 3m ago", false],
       ["state", expect.stringMatching(/^Working · .+ · 5 Tendies$/), true],
@@ -202,20 +198,20 @@ test("the conversation over the canvas opens on a line with its Tendy's small pi
   ])
 })
 
-test("with no standing the conversation's first line says its Tendy's state words alone", () => {
+test("with no standing the bubble's first line says its Tendy's state words alone", () => {
   const { view } = drawnAt(900, fixture())
-  expect(wordsOf(view.container.querySelector<HTMLElement>("[data-talk-column] [data-standing]")!)).toEqual([["state", expect.stringMatching(/^Working · .+ · 5 Tendies$/), false]])
+  expect(wordsOf(opened(view).querySelector<HTMLElement>("[data-standing]")!)).toEqual([["state", expect.stringMatching(/^Working · .+ · 5 Tendies$/), false]])
 })
 
-test("a Tendy waiting on the person says so in its conversation's first line, never an empty line", () => {
+test("a Tendy waiting on the person says so in its bubble's first line, never an empty line", () => {
   const waiting = fixture().tendies.find((one) => one.state.kind === "waitingOnYou")!.state
   const data: Data = { ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === MOSS_GARDEN ? { ...tendy, state: waiting } : tendy)) }
   const { view } = drawnAt(900, data)
-  expect(view.container.querySelector("[data-talk-column] [data-standing]")?.textContent ?? null).toMatch(/^Needs you · /)
+  expect(opened(view).querySelector("[data-standing]")?.textContent ?? null).toMatch(/^Needs you · /)
 })
 
-test("narrower than 720px the conversation is not on screen, so it draws no standing", () => {
-  const { view } = drawnAt(719, MOSS_STANDS())
+test("folded, the bubble draws no standing", () => {
+  const { view } = drawnAt(900, MOSS_STANDS())
   expect(view.container.querySelector("[data-standing]")).toBeNull()
 })
 
@@ -234,7 +230,7 @@ const drawnKept = (here: TendyId, pane: { readonly width: number; readonly heigh
   scroll.tall = pane.height
   scroll.extent = { width: 600, height: 900 }
   const clock = manualClock(0)
-  const beside = { talk: talkShownFor, shown: () => false, drawn: () => () => {} }
+  const beside = { ...SEEN_SEATS.beside, drawn: () => () => {} }
   const ports = { ...portsFor({ data: fixture(), now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, stashes }), seats: { ...SEEN_SEATS, beside } }
   return { view: drawnWith(TALK, ports), scroll, clock }
 }
@@ -319,31 +315,52 @@ test("restored on a screen of another size or pixel density, where the pane meas
   expect(sharesOf(moved, { width: 800, height: 500 }, EXTENT)).toEqual(there)
 })
 
-test("the conversation coming over the canvas at 720px leaves the camera as it was: the canvas's open part is its whole pane", async () => {
-  const first = drawnKept(MOSS_GARDEN, { width: 719, height: 600 }, keptIn({}).stashes)
-  const alone = cameraOf(first.view)
-  first.scroll.wide = 720
-  await act(async () => first.scroll.resize())
-  expect([first.view.container.querySelector("[data-talk-column]") !== null, alone, cameraOf(first.view)]).toEqual([true, { x: 24, y: 24, scale: 1 }, { x: 24, y: 24, scale: 1 }])
-  cleanup()
+const steadyCanvas = () => {
   const { stashes, writes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1.5 }) })
-  const { view, scroll } = drawnKept(MOSS_GARDEN, { width: 719, height: 600 }, stashes)
-  const before = sharesOf(view, { width: 719, height: 600 }, EXTENT)
-  scroll.wide = 720
-  await act(async () => scroll.resize())
-  expect([view.container.querySelector("[data-talk-column]") !== null, before, sharesOf(view, { width: 720, height: 600 }, EXTENT), writes]).toEqual([true, { across: 0.5, down: 0.25, shown: 0.667 }, { across: 0.5, down: 0.25, shown: 0.667 }, []])
+  const { view, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
+  const settled = () => {
+    act(() => clock.advance(1_000))
+    return [exactCameraOf(view), writes.length]
+  }
+  return { view, before: [exactCameraOf(view), 0], settled }
+}
+
+test("opening the bubble leaves the canvas where it was and writes no camera", () => {
+  const { view, before, settled } = steadyCanvas()
+  opened(view)
+  expect(settled()).toEqual(before)
 })
 
-test("a drag and a wheel that start on the conversation floating over the canvas do not move it", () => {
+test("folding the bubble leaves the canvas where it was and writes no camera", () => {
+  const { view, before, settled } = steadyCanvas()
+  opened(view)
+  fireEvent.click(tendyOf(view))
+  expect([view.container.querySelector("[data-bubble]"), settled()]).toEqual([null, before])
+})
+
+test("resizing the bubble, by its step press or by dragging its corner, leaves the canvas where it was and writes no camera", () => {
+  const { view, before, settled } = steadyCanvas()
+  const bubble = opened(view)
+  fireEvent.click(within(bubble).getByRole("button", { name: "Make it bigger" }))
+  const stepped = settled()
+  const grip = bubble.querySelector<HTMLElement>('[data-grip="corner"]')!
+  fireEvent.pointerDown(grip, { pointerId: 1, button: 0, clientX: 500, clientY: 500 })
+  fireEvent.pointerMove(grip, { pointerId: 1, clientX: 400, clientY: 400 })
+  fireEvent.pointerUp(grip, { pointerId: 1, clientX: 400, clientY: 400 })
+  expect([stepped, settled()]).toEqual([before, before])
+})
+
+test("a drag and a wheel that start on the bubble's conversation do not move the canvas", () => {
   const { view } = drawnAt(1000, fixture())
+  opened(view)
   const talk = view.container.querySelector<HTMLElement>("[data-talk-seat]")!
   const before = cameraOf(view)
   fireEvent.pointerDown(talk, { pointerId: 1, button: 0, clientX: 800, clientY: 100, pointerType: "mouse" })
   fireEvent.pointerMove(talk, { pointerId: 1, clientX: 700, clientY: 200, pointerType: "mouse" })
   fireEvent.pointerUp(talk, { pointerId: 1, clientX: 700, clientY: 200, pointerType: "mouse" })
-  fireEvent.wheel(talk, { deltaX: 30, deltaY: 60, deltaMode: 0 })
+  const wheeled = fireEvent.wheel(talk, { deltaX: 30, deltaY: 60, deltaMode: 0 })
   fireEvent.wheel(talk, { deltaX: 0, deltaY: -100, deltaMode: 0, ctrlKey: true, clientX: 800, clientY: 100 })
-  expect(cameraOf(view)).toEqual(before)
+  expect([cameraOf(view), wheeled]).toEqual([before, true])
 })
 
 test("when a card arrives after the person has moved the canvas, what they were looking at stays put, and the new shares are kept", async () => {
@@ -368,7 +385,7 @@ test("a camera restored on a column still arriving keeps its place as the column
   scroll.tall = 600
   scroll.extent = { width: 600, height: 300 }
   const clock = manualClock(0)
-  const beside = { talk: talkShownFor, shown: () => false, drawn: () => () => {} }
+  const beside = { ...SEEN_SEATS.beside, drawn: () => () => {} }
   const ports = { ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, stashes }), seats: { ...SEEN_SEATS, beside } }
   const view = drawnWith(TALK, ports)
   scroll.extent = { width: 600, height: 1000 }

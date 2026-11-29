@@ -97,6 +97,20 @@ const page = () => within(document.body)
 
 export const frameShown = (): Promise<HTMLElement> => waitFor(() => document.querySelector<HTMLElement>("[data-shell]")!)
 
+export const bubbleOpened = async (within: ParentNode = document): Promise<HTMLElement> => {
+  const press = await waitFor(() => {
+    const found = within.querySelector<HTMLElement>("[data-tendy-press]")
+    if (found === null) throw new Error("No Tendy stands in the corner yet.")
+    return found
+  })
+  if (press.getAttribute("aria-expanded") === "false") await act(async () => void fireEvent.click(press))
+  return waitFor(() => {
+    const bubble = within.querySelector<HTMLElement>("[data-bubble]")
+    if (bubble === null) throw new Error("The bubble did not open.")
+    return bubble
+  })
+}
+
 export const jumpedTo = async (query: string): Promise<void> => {
   const shell = await frameShown()
   await act(async () => void fireEvent.click(within(within(shell).getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ })))

@@ -1,5 +1,5 @@
 ID: FRAME-28
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Spec: [The app drawn from the kit](../spec.md)
@@ -33,3 +33,4 @@ Spec: [The app drawn from the kit](../spec.md)
 2026-11-28: Brian picked on the page: "One bubble", "Bottom-right", "Free drag, plus the step press", "Only the Tendy". Status set to ready-for-agent. It is built with FRAME-23, whose floating conversation it replaces.
 2026-11-28: Brian, on the bubble's composer: "we should clean up this the two lines of bottoms are weird. We should lean more on icons and remove words" (FD-R136). Redrawn on the page as one row of glyphs: attach, the program and model, then Tend, Start a Tendy, Stop and Send, each with a title that says the whole action and its key; Send is the one filled press.
 2026-11-28: Brian, on the row of glyphs: "that works! Make sure to icnlude tooltips on the icons and the tooltips should include the keybind. Careful with keybinds and typing conflicts!" (FD-R137). The second "Ruled" paragraph above is what the builder follows; the page's titles carry the keys.
+2026-11-28, night: built on brian/night-canvas. The foot and the floating talk panel are gone. The garden's Tendy stands in the canvas's bottom-right corner, Home's too, with the one dot when something waits on him. Its bubble is the standing line, the transcript and the composer, whose row is one row of glyphs with tooltips that carry the keys. The steps, grips and phone sizes are the page's. The fold and size are kept per garden as shares under `tend.bubble.<tendy>` through a `Stored` port; this branch has no AFTER-41 store yet, so the root hands it one kept in the window until that lands. Status set to in-review. Report: `night-bubble-REPORT.md`.

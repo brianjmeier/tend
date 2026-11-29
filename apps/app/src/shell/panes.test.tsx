@@ -242,7 +242,7 @@ describe("every key of the table, answered in the app", () => {
     expect(body().queryByRole("textbox", { name: "Tendy name" })).toBeNull()
     await press(box, cmd("\\"))
     expect(panes()).toHaveLength(2)
-    await act(async () => void fireEvent.click(body().getAllByRole("button", { name: /^Start a Tendy/ })[0]!))
+    await key(document.body, "c")
     const dialog = await body().findByRole("dialog", { name: /^Start a Tendy in/ })
     await press(dialog, cmd("w"))
     await press(dialog, cmd("\\"))

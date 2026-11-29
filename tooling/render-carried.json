@@ -1,6 +1,5 @@
 {
   "drawings": [
-    "apps/app/src/conversation/bar-stop.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
     "apps/app/src/descriptions/place.tsx -> apps/app/src/descriptions/parts/menu/listed.tsx",
     "apps/app/src/descriptions/place.tsx -> apps/app/src/descriptions/parts/overlay/covering.tsx",
     "apps/app/src/frame/next-dialog.tsx -> apps/app/src/descriptions/parts/press/press.tsx",

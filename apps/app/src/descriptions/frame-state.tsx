@@ -3,14 +3,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 export type Side = "by width" | "turned"
 
 export type FrameActs = {
-  stop: (() => void) | null
   readonly opens: WeakMap<Element, () => void>
   readonly ties: WeakMap<Element, () => void>
 }
 
 export type FrameState = {
-  readonly talking: boolean
-  readonly talk: (on: boolean) => void
   readonly side: Side
   readonly turnSide: () => void
   readonly restSide: () => void
@@ -20,7 +17,7 @@ const Held = createContext<FrameState | null>(null)
 
 const HeldActs = createContext<FrameActs | null>(null)
 
-export const useFrameActs = (): FrameActs => useRef<FrameActs>({ stop: null, opens: new WeakMap(), ties: new WeakMap() }).current
+export const useFrameActs = (): FrameActs => useRef<FrameActs>({ opens: new WeakMap(), ties: new WeakMap() }).current
 
 export function FrameActsIn({ acts, children }: { readonly acts: FrameActs; readonly children: ReactNode }) {
   return <HeldActs.Provider value={acts}>{children}</HeldActs.Provider>
@@ -33,9 +30,8 @@ const useHeldActs = (): FrameActs => {
 }
 
 export const useFrameState = (): FrameState => {
-  const [talking, talk] = useState(false)
   const [side, setSide] = useState<Side>("by width")
-  return useMemo(() => ({ talking, talk, side, turnSide: () => setSide((was) => (was === "by width" ? "turned" : "by width")), restSide: () => setSide("by width") }), [talking, side])
+  return useMemo(() => ({ side, turnSide: () => setSide((was) => (was === "by width" ? "turned" : "by width")), restSide: () => setSide("by width") }), [side])
 }
 
 export function FrameStateIn({ state, children }: { readonly state: FrameState; readonly children: ReactNode }) {
@@ -67,17 +63,6 @@ export const useActAt = (which: "opens" | "ties", act: () => void): ((element: H
   return useCallback((element: HTMLElement | null) => {
     if (element !== null) acts[which].set(element, () => latest.current())
   }, [acts, which])
-}
-
-export const useStopAct = (act: (() => void) | null): void => {
-  const acts = useHeldActs()
-  useEffect(() => {
-    if (act === null) return
-    acts.stop = act
-    return () => {
-      if (acts.stop === act) acts.stop = null
-    }
-  }, [acts, act])
 }
 
 export function OpensWith({ act, children }: { readonly act: () => void; readonly children: ReactNode }) {

@@ -191,20 +191,6 @@ const tipWhole = async (): Promise<string | null> => {
   return onScreen && whole ? null : `the tooltip of a ${LONG.length}-character sentence sat at ${Math.round(rect.left)},${Math.round(rect.top)} to ${Math.round(rect.right)},${Math.round(rect.bottom)} in a ${innerWidth}x${innerHeight} window${whole ? "" : ", and its words were cut"}`
 }
 
-const ONE_ROW_FROM = 360
-
-const footInOneRow = (box: HTMLElement, where: string): readonly string[] => {
-  const foot = box.querySelector<HTMLElement>("[data-shell-foot]")
-  const picture = foot?.querySelector<HTMLElement>("[data-sprite]") ?? null
-  const field = foot?.querySelector<HTMLElement>("[data-talk-field]") ?? null
-  if (foot === null || picture === null || field === null) return [`${where}: the foot draws no Tendy's picture beside a talk field`]
-  const face = picture.getBoundingClientRect()
-  const talk = field.getBoundingClientRect()
-  const presses = [...foot.querySelectorAll<HTMLElement>("button")].filter((one) => one !== field && one.getBoundingClientRect().width > 0)
-  const rows = face.top < talk.bottom && talk.top < face.bottom ? [] : [`${where}: the Tendy's picture and the talk field are on two rows`]
-  return presses.length === 1 ? rows : [...rows, `${where}: the foot shows ${presses.length} presses beside the talk field, where one opens the rest`]
-}
-
 const HOME_WIDTHS = [{ window: 1440, body: 1186 }, { window: 380, body: 380 }] as const
 
 const spilled = (box: HTMLElement, where: string): readonly string[] =>
@@ -224,7 +210,7 @@ const spilled = (box: HTMLElement, where: string): readonly string[] =>
 const LONGEST_ROUTE: Route = { program: "claude-code", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "claude-code" }
 
 const composing = (route: Route) =>
-  createElement(Composer, { placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, onRoute: () => {}, picker: null, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED })
+  createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, onRoute: () => {}, picker: null, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED, garden: { name: "Moss", tend: () => {}, start: () => {} } }))
 
 const WIDE_ROUTE: Route = { program: "pi-stand-in-on-the-far-machine", model: "litellm/openai/gpt-6-luna-preview", effort: "high", kind: "pi" }
 
@@ -284,7 +270,7 @@ const talksWhole = async (): Promise<readonly string[]> => {
     TALKS.map(({ window, above }) =>
       createElement(
         "div",
-        { key: `${window} ${above}`, "data-talk-box": `the talk panel in a ${window} px tall window with ${above} above the composer`, "data-crowd": above, style: { display: "flex", flexDirection: "column", width: "640px", maxHeight: `${Math.min(window * 0.7, PANEL_TALLEST)}px` } },
+        { key: `${window} ${above}`, "data-talk-box": `the bubble in a ${window} px tall window with ${above} above the composer`, "data-crowd": above, style: { display: "flex", flexDirection: "column", width: "640px", maxHeight: `${Math.min(window * 0.7, PANEL_TALLEST)}px` } },
         createElement("div", { style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } }, talking(`${window} ${above}`, above)),
       ),
     ),
@@ -296,11 +282,11 @@ const talksWhole = async (): Promise<readonly string[]> => {
         const edge = box.getBoundingClientRect()
         const composer = box.querySelector<HTMLElement>("[data-composer]")!.getBoundingClientRect()
         const log = box.querySelector<HTMLElement>('[role="log"]')!.getBoundingClientRect()
-        const whole = composer.top >= edge.top - 0.5 && composer.bottom <= edge.bottom + 0.5 ? [] : [`${box.dataset.talkBox}: the composer runs from ${Math.round(composer.top - edge.top)} to ${Math.round(composer.bottom - edge.top)} px in a panel ${Math.round(edge.height)} px tall`]
+        const whole = composer.top >= edge.top - 0.5 && composer.bottom <= edge.bottom + 0.5 ? [] : [`${box.dataset.talkBox}: the composer runs from ${Math.round(composer.top - edge.top)} to ${Math.round(composer.bottom - edge.top)} px in a bubble ${Math.round(edge.height)} px tall`]
         const above = composer.top - log.bottom
-        return above <= edge.height / 2 + 0.5 ? whole : [...whole, `${box.dataset.talkBox}: what sits above the composer takes ${Math.round(above)} px of a panel ${Math.round(edge.height)} px tall, and the conversation ${Math.round(log.height)} px`]
+        return above <= edge.height / 2 + 0.5 ? whole : [...whole, `${box.dataset.talkBox}: what sits above the composer takes ${Math.round(above)} px of a bubble ${Math.round(edge.height)} px tall, and the conversation ${Math.round(log.height)} px`]
       })
-    : ["the talk panels never drew their conversation"]
+    : ["the bubbles never drew their conversation"]
   holder.remove()
   return found
 }
@@ -310,7 +296,6 @@ const measureKit = async () => {
   holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
   document.body.append(holder)
   const boxes = [...KIT.flatMap((part) => SQUEEZES.map((width) => ({ where: `${part.name} at ${width} px`, width, height: "auto", text: part.sample.text }))), ...PHONES.map((width) => ({ where: `the frame at ${width} px`, width, height: "820px", text: frameFor(WINDOW_REACH.offered, true) }))]
-  const footed = new Set(PHONES.filter((width) => width >= ONE_ROW_FROM).map((width) => `the frame at ${width} px`))
   const boxed = portsIn(IN_THE_BOX, () => {})
   const home: Ports = { ...boxed, writer: "garden" }
   drawnInto(holder, [
@@ -322,7 +307,7 @@ const measureKit = async () => {
   await document.fonts.ready
   await nextTask()
   const drawn = [...holder.querySelectorAll<HTMLElement>("[data-box]")]
-  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? ""), ...(box.dataset.box === WIDE_COMPOSER ? wrappedWithRoom(box) : []), ...(footed.has(box.dataset.box ?? "") ? footInOneRow(box, box.dataset.box ?? "") : [])])
+  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? ""), ...(box.dataset.box === WIDE_COMPOSER ? wrappedWithRoom(box) : [])])
   const controls = drawn.reduce((count, box) => count + box.querySelectorAll(CONTROLS).length, 0)
   const problems = holder.querySelectorAll("[data-problems]").length
   holder.remove()

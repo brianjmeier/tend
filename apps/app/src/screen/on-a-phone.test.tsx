@@ -39,6 +39,13 @@ const SCRIPT: Script = {
   "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }),
 }
 
+const phoneWide = () => {
+  const scroll = fakeScroll()
+  scroll.wide = 390
+  scroll.tall = 760
+  return scroll
+}
+
 const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
   const client = fakeClient({ live: [], reachable: true, stream: [data], script: SCRIPT })
   const clock = manualClock(FIXTURE_NOW)
@@ -56,7 +63,7 @@ const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()} visibility={fakeVisibility()}
+      scroll={phoneWide()} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
@@ -78,13 +85,13 @@ const growingLine = (id: TendyId): HTMLElement | null => {
   return growing === null ? null : within(growing).queryByRole("button", { name: new RegExp(`^${fixture().tendies.find((one) => one.id === id)!.name}`) })
 }
 const talkedTo = async (name: string) => {
-  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: `Say something to ${name}` })))
+  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: `Say something to ${name} (S)` })))
 }
 const askedIn = async (id: TendyId, name: string, ask: string): Promise<HTMLElement> => {
   fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>(`[data-shell-side] [data-garden="${id}"]`)!))
   await act(async () => frame())
   await talkedTo(name)
-  return await waitFor(() => document.querySelector(`[data-conversation-asks] [data-ask="${ask}"]`) as HTMLElement)
+  return await waitFor(() => document.querySelector(`[data-bubble] [data-conversation-asks] [data-ask="${ask}"]`) as HTMLElement)
 }
 
 describe("the page on a phone", () => {
@@ -104,7 +111,7 @@ describe("the page on a phone", () => {
 
     fireEvent.click(growingLine(MOSS)!)
     await act(async () => frame())
-    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Say something to Moss" }))
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Moss (S)" }))
     const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
     expect(within(talk).getByRole("log")).toBeDefined()
     expect(within(talk).getByRole("textbox", { name: "Message" })).toBeDefined()
@@ -140,7 +147,7 @@ describe("the page on a phone", () => {
     await waitFor(() => expect(growingLine(MOSS)).not.toBeNull())
     fireEvent.click(growingLine(MOSS)!)
     await act(async () => frame())
-    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: "Say something to Moss" }))
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Moss (S)" }))
     await waitFor(() => body().getByRole("region", { name: "Conversation with Moss" }))
 
     client.reaches(false)

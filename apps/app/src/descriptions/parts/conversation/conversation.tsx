@@ -10,23 +10,16 @@ import { writeKept } from "../../../composer/stash"
 import { useScroll } from "../../../transcript/scroll"
 import { useWindowPorts } from "../../window"
 import type { Place } from "../../../shell/tabs"
-import { standingIn, tendyIn, useLive, whoIn } from "../../live"
-import { faceOf } from "../../../../../../packages/view/src/index"
-import { Sprite } from "../../../face/sprite"
-import { useSeats, type Seat } from "../../seats"
+import { useLive } from "../../live"
+import { useSeats } from "../../seats"
+import { Corner, useBubble } from "../tendy/tendy"
 import { drawn, Nothing } from "../drawing"
 import { EmptyPlace } from "../empty/empty"
 import { cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
-export const BESIDE_NARROWEST = 720
-
 const LEAST_TALL = 420
 
 const UNDER = 40
-
-const PANEL_WIDE = 310
-
-const PANEL_INSET = 16
 
 const DOT_PX = 18
 
@@ -76,7 +69,7 @@ function Bare({ held }: { readonly held: ReactNode }) {
   )
 }
 
-function Corner({ camera, onCamera, pane, extent }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size }) {
+function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size }) {
   const stepped = (power: number): void => onCamera(wheelCamera(camera, { deltaX: 0, deltaY: -100 * power, zoom: true, at: centreOf(pane) }))
   return (
     <div className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
@@ -224,54 +217,18 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3">
         <Bare held={held} />
       </div>
-      <Corner camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
+      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
       {over(pane)}
     </div>
   )
 }
 
-function Standing({ tendy }: { readonly tendy: TendyId }) {
-  const live = useLive()
-  const planted = tendyIn(live.data, tendy)
-  const who = whoIn(live.data, tendy)
-  const stands = standingIn(live, tendy)
-  if (planted === null || who === null || stands === null) return null
-  const standing = stands.standing !== ""
-  return (
-    <div data-standing="" className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2 text-meta text-muted">
-      <Sprite palette={who.palette} size="small" pose={faceOf(planted.state).pose} ahead={null} />
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        {standing ? (
-          <span data-stands="" className="min-w-0 [overflow-wrap:anywhere]">
-            {stands.standing}
-          </span>
-        ) : null}
-        <span data-state-words="" className={cx("min-w-0 [overflow-wrap:anywhere]", standing && "text-faint")}>
-          {stands.state}
-        </span>
-      </span>
-    </div>
-  )
-}
-
-function Floating({ name, tendy, talk }: { readonly name: string; readonly tendy: TendyId; readonly talk: Seat }) {
-  const { drawn: drawnBeside } = useSeats().beside
-  const column = useRef<HTMLElement | null>(null)
-  useLayoutEffect(() => drawnBeside(tendy, () => column.current?.querySelector<HTMLElement>("textarea")?.focus()), [drawnBeside, tendy])
-  return (
-    <aside ref={column} aria-label={name} data-talk-column={tendy} style={{ width: PANEL_WIDE, top: PANEL_INSET, right: PANEL_INSET, bottom: PANEL_INSET }} className="absolute z-[2] flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-card border border-line-strong bg-paper px-3 py-2.5 shadow-pop select-text">
-      <Standing tendy={tendy} />
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy)}</div>
-    </aside>
-  )
-}
-
-function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: TendyId; readonly held: ReactNode }) {
-  const { talk } = useSeats().beside
-  return <Canvas key={tendy} tendy={tendy} held={held} over={(pane) => (talk !== null && pane.width >= BESIDE_NARROWEST ? <Floating name={name} tendy={tendy} talk={talk} /> : null)} />
+function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
+  const bubble = useBubble(useSeats().beside.stored, tendy)
+  return <Canvas tendy={tendy} held={held} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
 }
 
 export const DrawnConversation = drawn(Conversation, ({ props, held }) => {
   const live = useLive()
-  return <Laid name={props.name} tendy={live.here} held={held(props.children) ?? <Nothing />} />
+  return <Laid key={live.here} tendy={live.here} held={held(props.children) ?? <Nothing />} />
 })

@@ -26,16 +26,11 @@ type Band = { readonly at: string; readonly bars: ReactNode }
 
 type Body = { readonly flush: boolean; readonly drawn: ReactNode }
 
-const ShellOver = createContext<HTMLElement | null>(null)
-
 const ShellUnfold = createContext<HTMLElement | null>(null)
-
-export const useShellOver = (): HTMLElement | null => useContext(ShellOver)
 
 export const useShellUnfold = (): HTMLElement | null => useContext(ShellUnfold)
 
 function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNode; readonly top: Band; readonly body: Body; readonly foot: ReactNode | null; readonly over: ReactNode; readonly toast: ReactNode }) {
-  const [dim, setDim] = useState<HTMLElement | null>(null)
   const [unfold, setUnfold] = useState<HTMLElement | null>(null)
   const { side: shown, restSide } = useFrame()
   const scroll = useScroll()
@@ -65,18 +60,15 @@ function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNo
             <div className="relative mt-1.5 mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink @max-[720px]/shell:ml-1.5">
             <div className="relative flex min-h-0 flex-1 flex-col">
               <main data-shell-body="" className={cx("min-h-0 flex-1 overflow-y-auto", !body.flush && "px-6 py-5 @max-[560px]/shell:px-4", body.flush && "flex flex-col")}>{body.drawn}</main>
-              <div ref={setDim} data-shell-over="" className="pointer-events-none absolute inset-0 z-[3] [&>*]:pointer-events-auto" />
               <div data-shell-toast="" className="pointer-events-none absolute inset-x-0 bottom-3 z-[4] flex flex-col items-center gap-2">
                 {toast}
               </div>
             </div>
-            <ShellOver.Provider value={dim}>
-              {foot === null ? null : (
-                <div data-shell-foot="" className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5 @max-[560px]/shell:px-3">
-                  {foot}
-                </div>
-              )}
-            </ShellOver.Provider>
+            {foot === null ? null : (
+              <div data-shell-foot="" className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5 @max-[560px]/shell:px-3">
+                {foot}
+              </div>
+            )}
           </div>
         </div>
         {over}
@@ -90,14 +82,15 @@ export const DrawnShell = drawn(Shell, ({ props, held, kept }) => {
   const footed = footOf(useLive()) !== null
   const bars = kept(props.children, Bar)
   const sides = kept(props.children, Sidebar)
-  const at = (place: "top" | "foot"): ReactNode => bars.filter((bar) => bar.props.at === place).map((bar) => bar.drawn)
+  const at = (place: "top" | "foot"): readonly ReactNode[] => bars.filter((bar) => bar.props.at === place).map((bar) => bar.drawn)
+  const feet = at("foot")
   const inBody = props.children.filter((child) => !PLACED.has(partOf(child)) && !COVERING.has(partOf(child)))
   return (
     <Framed
       side={sides.map((side) => side.drawn)}
       top={{ at: sides.length === 0 ? "flex" : BAND_BESIDE_SIDE[shown], bars: at("top") }}
       body={{ flush: inBody.length > 0 && inBody.every((child) => partOf(child) === Outlet.name), drawn: held(inBody) ?? <Nothing /> }}
-      foot={footed ? at("foot") : null}
+      foot={footed && feet.length > 0 ? feet : null}
       over={held(props.children.filter((child) => COVERING.has(partOf(child))))}
       toast={useSeats().toast()}
     />

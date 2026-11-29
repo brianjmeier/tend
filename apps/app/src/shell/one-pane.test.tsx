@@ -53,7 +53,7 @@ const growingLine = (name: string): HTMLElement | null => {
 
 const talkedTo = async (name: string) => {
   await act(async () => frame())
-  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("button", { name: `Say something to ${name}` })))
+  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: `Say something to ${name} (S)` })))
   await act(async () => frame())
 }
 

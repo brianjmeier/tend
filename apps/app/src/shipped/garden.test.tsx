@@ -72,7 +72,7 @@ const drawn = (panel: HTMLElement, ask: string) => {
     head: shown.queryByRole("heading", { level: 1 })?.textContent ?? null,
     strips: [...panel.querySelectorAll("[data-strips] button, [data-head-cluster] [data-repository-line] button")].map((press) => press.textContent),
     ask: panel.querySelector(`[data-asks] [data-ask="${ask}"]`) !== null,
-    talk: shown.queryByRole("complementary", { name: "Talk" }) !== null,
+    talk: panel.querySelector("[data-conversation] [data-tendy-press]") !== null,
     regions: panel.querySelector("[data-regions-part]") !== null,
   }
 }
@@ -115,5 +115,5 @@ test("a Tendy with no description whose board holds no asks region draws no line
   mountedIn(MOSS, bare)
   const panel = await panelOf("Moss")
   await waitFor(() => expect(within(panel).getByRole("heading", { level: 1 }).textContent).toBe("Moss"))
-  expect([within(panel).queryByText(/no region by that name/)?.textContent ?? null, within(panel).queryByRole("complementary", { name: "Talk" }) !== null]).toEqual([null, true])
+  expect([within(panel).queryByText(/no region by that name/)?.textContent ?? null, panel.querySelector("[data-conversation] [data-tendy-press]") !== null]).toEqual([null, true])
 })

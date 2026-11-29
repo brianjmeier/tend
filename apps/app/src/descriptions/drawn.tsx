@@ -57,7 +57,6 @@ import { DrawnPath } from "./parts/path/path"
 import { DrawnHead } from "./parts/head/head"
 import { DrawnTendy } from "./parts/tendy/tendy"
 import { DrawnJump } from "./parts/jump/jump"
-import { DrawnNext } from "./parts/next/next"
 import { DrawnOut } from "./parts/out/out"
 import { DrawnDetails } from "./parts/details/details"
 import { DrawnHolds } from "./parts/holds/holds"
@@ -151,7 +150,6 @@ const DRAWINGS = {
   Head: DrawnHead,
   Tendy: DrawnTendy,
   Jump: DrawnJump,
-  Next: DrawnNext,
   Theme: DrawnTheme,
   Open: DrawnOpen,
   Outlet: DrawnOutlet,
