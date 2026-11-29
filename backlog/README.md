@@ -162,6 +162,7 @@ What follows the install.
 | [AFTER-55 — Archive lists what was archived, and archiving says so every time](after-first-install/issues/55-archive-lists-what-was-archived-and-says-so-every-time.md) | bug | ready-for-agent |
 | [AFTER-56 — A card in the garden's own canvas is headed by a name, not by the page's id](after-first-install/issues/56-a-card-in-the-gardens-own-canvas-is-headed-by-a-name.md) | task | ready-for-agent |
 | [AFTER-57 — A listener whose next look is overdue looks at once, without a negative timer](after-first-install/issues/57-a-listener-whose-next-look-is-overdue-looks-at-once.md) | bug | ready-for-agent |
+| [AFTER-58 — A message held for a fork says so on the page, and offers no steer](after-first-install/issues/58-a-message-held-for-a-fork-says-so-on-the-page.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
