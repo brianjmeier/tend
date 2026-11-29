@@ -23,7 +23,7 @@ import { KIT_HERE, KIT_SEATS } from "../../../../apps/app/src/kit-page/kit-page"
 import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box"
 import type { FoldersOn } from "../../../../apps/app/src/kit/folder-picker"
 import { WINDOW_REACH } from "../../../../apps/app/src/kit/offered"
-import { pageBook } from "../../../../apps/app/src/pages/book"
+import { pageBook, WHOLE_PAGES } from "../../../../apps/app/src/pages/book"
 import { scriptedFraming, windowNonce, wordsFraming } from "../../../../apps/app/src/descriptions/region-kinds/framing"
 import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
@@ -75,7 +75,7 @@ const WINDOW = windowOf({
   downloads: null,
   scroll: browserScroll,
   visibility: browserVisibility,
-  pages: pageBook(noDaemon),
+  pages: pageBook(noDaemon, WHOLE_PAGES),
   startNotes: startNotes((key) => ({ read: () => kept.get(key) ?? null, write: (text) => (kept.set(key, text), { kind: "written" }), clear: () => void kept.delete(key) })),
   stashes: (key) => ({ read: () => kept.get(key) ?? null, write: (text) => void kept.set(key, text) }),
   stored: fakeStored(),
@@ -413,7 +413,7 @@ const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
   document.body.append(holder)
   const tendy = PAGED_ON.board.tendy
   const opened: string[] = []
-  const window = { ...WINDOW, face, words: { ...WINDOW.words, open: (href: string) => void opened.push(href) }, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body }) }, stream: [] }).call) }
+  const window = { ...WINDOW, face, words: { ...WINDOW.words, open: (href: string) => void opened.push(href) }, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body }) }, stream: [] }).call, WHOLE_PAGES) }
   const drawing = { kind: "page", tendy, page: PageId.spelled(page), format: body.kind, revision: 1, on: PAGED_ON } as const
   const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: createElement(CanvasShown, { title: null, view: { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing }, emptyLine: "" } }) }) }))
   await settled(ROUNDS, () => holder.querySelector("iframe") !== null)
@@ -593,7 +593,7 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   holder.style.cssText = "position: fixed; left: 0; top: 0; width: 1000px; z-index: 10; display: flex; flex-direction: column; gap: 12px"
   document.body.append(holder)
   const tendy = PAGED_ON.board.tendy
-  const window = { ...WINDOW, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body: { kind: "html", html: "<p>The beds</p>" } }) }, stream: [] }).call) }
+  const window = { ...WINDOW, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body: { kind: "html", html: "<p>The beds</p>" } }) }, stream: [] }).call, WHOLE_PAGES) }
   const view = { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing: { kind: "page", tendy, page: PageId.spelled("beds"), format: "html", revision: 1, on: PAGED_ON } }, emptyLine: "" } as const
   const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: [createElement("div", { key: "own", "data-own": "" }, createElement(CanvasShown, { title: "The garden's own", view })), createElement("div", { key: "region", "data-in-region": "" }, RENDERS.canvas({ title: "A region", view }))] }) }))
   await settled(ROUNDS, () => holder.querySelectorAll("[data-drawing-card]").length === 2)

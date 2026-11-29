@@ -11,7 +11,7 @@ import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Drafting } from "../../src/comments/book"
 import type { Listing } from "../../src/descriptions/listing"
 import { windowOf, type WindowFacts, type WindowPorts } from "../../src/descriptions/window"
-import { pageBook } from "../../src/pages/book"
+import { pageBook, WHOLE_PAGES } from "../../src/pages/book"
 import { fakeScroll } from "../scroll"
 import { fakeVisibility } from "../visibility"
 import { memoryNotes } from "../starts"
@@ -39,7 +39,7 @@ const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new 
 export const NO_FOLDS: Listing = { current: null, folds: new Map(), fold: () => {} }
 
 export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFacts => {
-  const pages = pageBook(call)
+  const pages = pageBook(call, WHOLE_PAGES)
   pages.keep(named)
   return {
     granted: WINDOW_REACH,

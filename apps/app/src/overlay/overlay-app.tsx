@@ -127,7 +127,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), [])
   const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes])
   const drafting = useDrafting(client.call, ids, data, draftsAt)
-  const pages = usePageBook(client.call, data === null ? NO_PAGES : data.pages)
+  const pages = usePageBook(client.call, WINDOW_REACH.pages, data === null ? NO_PAGES : data.pages)
   const windowPorts = windowOf({
     granted: WINDOW_REACH,
     timers: clock,

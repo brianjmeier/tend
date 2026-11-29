@@ -6,6 +6,7 @@ import type { PageAsked } from "../../../packages/protocol/src/index"
 import type { FixtureBody } from "../../../packages/view/src/fake"
 import type { DrawnPage } from "../../../packages/view/src/index"
 import { PagesContext, usePageBook } from "../src/pages/context"
+import { WHOLE_PAGES } from "../src/pages/book"
 
 export const answersBodies =
   (bodies: readonly FixtureBody[]) =>
@@ -17,5 +18,5 @@ export const answersBodies =
 export const namedBy = (bodies: readonly FixtureBody[]): readonly DrawnPage[] => bodies.map(({ tendy, page, revision, body }) => ({ tendy, page, format: body.kind, revision }))
 
 export function PagesGiven({ call, named, children }: { readonly call: Call; readonly named: readonly DrawnPage[]; readonly children: ReactNode }) {
-  return <PagesContext.Provider value={usePageBook(call, named)}>{children}</PagesContext.Provider>
+  return <PagesContext.Provider value={usePageBook(call, WHOLE_PAGES, named)}>{children}</PagesContext.Provider>
 }

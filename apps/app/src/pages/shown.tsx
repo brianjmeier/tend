@@ -25,15 +25,18 @@ function RefusedLine({ why, retry }: { readonly why: string; readonly retry: () 
 
 export function PageFetched({
   drawing,
+  name,
   bar,
   children,
 }: {
   readonly drawing: PageDrawing
+  readonly name: string
   readonly bar: PageBar
   readonly children: (body: PageBody, above: ReactNode) => ReactNode
 }) {
   const { shown, retry } = usePageWords(drawing.tendy, drawing.page, drawing.revision)
   if (shown.kind === "shown") return children(shown.body, shown.refused === null ? null : <RefusedLine why={shown.refused} retry={retry} />)
+  if (shown.kind === "notCrossed") return <div data-page-not-crossed={drawing.page}>{bar(null, <p className="m-0 text-ui text-muted">{shown.said(name)}</p>)}</div>
   return (
     <div data-page-fetching={drawing.page} className="flex min-h-0 flex-1 flex-col">
       {bar(

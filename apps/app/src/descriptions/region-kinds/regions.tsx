@@ -839,7 +839,7 @@ function Holds({ title, view }: { readonly title: string | null; readonly view: 
 function PageShown({ maker, drawing, name, bar }: { readonly maker: string | null; readonly drawing: PageDrawing; readonly name: string; readonly bar: PageBar }) {
   const title = maker === null ? name : `${name}, by ${maker}`
   return (
-    <PageFetched drawing={drawing} bar={bar}>
+    <PageFetched drawing={drawing} name={name} bar={bar}>
       {(body, above) => (
         <CommentablePage
           tendy={drawing.tendy}

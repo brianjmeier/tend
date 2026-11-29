@@ -3,12 +3,12 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import type { Call } from "../../../../packages/client/src/index"
 import type { PageId, TendyId } from "../../../../packages/protocol/src/index"
 import type { DrawnPage } from "../../../../packages/view/src/index"
-import { pageBook, type PageBook, type PageShown } from "./book"
+import { pageBook, type PageBook, type PageReader, type PageShown } from "./book"
 
 export const PagesContext = createContext<PageBook | null>(null)
 
-export const usePageBook = (call: Call, named: readonly DrawnPage[]): PageBook => {
-  const [book] = useState(() => pageBook(call))
+export const usePageBook = (call: Call, read: PageReader, named: readonly DrawnPage[]): PageBook => {
+  const [book] = useState(() => pageBook(call, read))
   useEffect(() => book.keep(named), [book, named])
   return book
 }

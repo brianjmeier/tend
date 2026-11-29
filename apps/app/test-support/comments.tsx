@@ -15,6 +15,7 @@ import { PagesGiven } from "./pages"
 import { PressesIn } from "../src/descriptions/presses"
 import { pressPort, windowFactsOn } from "./descriptions/ports"
 import { usePageBook } from "../src/pages/context"
+import { WHOLE_PAGES } from "../src/pages/book"
 import { windowOf, type WindowPorts } from "../src/descriptions/window"
 import { NOWHERE } from "../src/shell/tabs"
 
@@ -46,6 +47,6 @@ export function CommentsGiven({ call, ids, threads, waiting, named, now, childre
 export function WindowOf({ call, ids, threads, waiting, named, now, children }: Omit<Commented, "children"> & { readonly children: (window: WindowPorts) => ReactNode }) {
   const drafting = useDrafting(call, ids, { ...fixture(), waiting }, NOWHERE)
   const [aim, setAim] = useState<Aim | null>(null)
-  const pages = usePageBook(call, named)
+  const pages = usePageBook(call, WHOLE_PAGES, named)
   return children(windowOf({ ...windowFactsOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, naming: namingIn(fixture()), now }, viewer: VIEWER, aims: { kind: "kept", aim, keep: setAim } }))
 }

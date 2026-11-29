@@ -831,7 +831,7 @@ export function GardenApp(props: GardenAppProps) {
   const [holds, setHolds] = useState<Holds>(new Map())
   const draftsAt = useMemo(() => props.stashes(draftsKey("window")), [props.stashes])
   const drafting = useDrafting(props.client.call, props.ids, data, draftsAt)
-  const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
+  const pages = usePageBook(props.client.call, props.reach.pages, data === null ? NO_PAGES : data.pages)
   const [setUp, setSetUp] = useState<SetUpShown>("unseen")
   const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
   useEffect(() => {

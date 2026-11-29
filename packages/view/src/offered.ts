@@ -56,6 +56,7 @@ export const OFFERS = {
   dropWaiting: ["waiting.drop"],
   arrangeBoards: ["boards.drop", "boards.discard", "boards.lock", "boards.keep"],
   readPages: ["boards.page"],
+  readWordsPages: ["boards.phonePage"],
   pressBoards: ["boards.fields", "boards.press"],
   commentPages: ["comments.send", "comments.reply", "comments.resolve"],
 } as const satisfies Readonly<Record<string, readonly ProcedureName[]>>
@@ -160,7 +161,7 @@ const pieceOffered = (piece: Piece): readonly Piece[] => {
 const piecesOffered = (pieces: readonly Piece[]): readonly Piece[] => pieces.flatMap(pieceOffered)
 
 const drawingOffered = (drawing: Drawing, offered: Offered): Drawing | null => {
-  if (drawing.kind !== "view") return offered.readPages ? drawing : null
+  if (drawing.kind !== "view") return offered.readPages || offered.readWordsPages ? drawing : null
   if (offered.pressBoards) return drawing
   const pieces = piecesOffered(drawing.pieces)
   return pieces.length === 0 ? null : { ...drawing, pieces }

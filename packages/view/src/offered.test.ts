@@ -64,6 +64,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
     dropWaiting: ["waiting.drop"],
     arrangeBoards: ["boards.drop", "boards.discard", "boards.lock", "boards.keep"],
     readPages: ["boards.page"],
+    readWordsPages: ["boards.phonePage"],
     pressBoards: ["boards.fields", "boards.press"],
     commentPages: ["comments.send", "comments.reply", "comments.resolve"],
   })
@@ -73,9 +74,9 @@ test("a client that may make every call is offered everything", () => {
   expect(offers.filter((offer) => !offeredBy(EVERY_CALL)[offer])).toEqual([])
 })
 
-test("through the phone's door nothing beyond reading, sending and answering asks is offered", () => {
+test("through the phone's door nothing beyond reading, sending, answering asks and reading pages of words is offered", () => {
   const offered = offeredBy((name) => PHONE_CALLS.has(name))
-  expect(offers.filter((offer) => offered[offer])).toEqual([])
+  expect(offers.filter((offer) => offered[offer])).toEqual(["readWordsPages"])
 })
 
 test("an offer is made only when every call it needs may be made", () => {

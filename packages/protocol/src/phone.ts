@@ -34,6 +34,7 @@ export const notPairedHere = (why: string): boolean => why === PHONE_UNPAIRED ||
 export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "tendies.list",
   "tendies.state",
+  "boards.phonePage",
   "tendies.transcript",
   "tendies.whole",
   "tendies.draft",

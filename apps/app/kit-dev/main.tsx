@@ -14,6 +14,7 @@ import { startNotes, storageKeeps } from "../src/descriptions/starts"
 import { windowOf, WindowGiven } from "../src/descriptions/window"
 import { WINDOW_REACH } from "../src/kit/offered"
 import { usePageBook } from "../src/pages/context"
+import { WHOLE_PAGES } from "../src/pages/book"
 import { fakeStored } from "../src/stored/fake"
 import { stopsOf } from "../src/conversation/stop"
 
@@ -29,7 +30,7 @@ const stops = stopsOf()
 
 function KitWindow({ children }: { readonly children: ReactNode }) {
   const drafting = useDrafting(call, { mint: () => crypto.randomUUID() }, null, NOWHERE)
-  const pages = usePageBook(call, [])
+  const pages = usePageBook(call, WHOLE_PAGES, [])
   return (
     <WindowGiven
       window={windowOf({
