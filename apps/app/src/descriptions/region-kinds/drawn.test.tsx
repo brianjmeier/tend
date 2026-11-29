@@ -80,9 +80,9 @@ describe("a canvas", () => {
     expect((await canvas(null)).textContent).toBe("Nothing is drawn on this board yet.")
   })
 
-  test("with a markdown page shows its heading, list and code as elements, under a head naming the page and who drew it, with no Comment press until its card is selected", async () => {
+  test("with a markdown page shows its list and code as elements, under a head that is its first heading and who drew it, with no Comment press until its card is selected", async () => {
     const shownOn = await canvas(by(markdownPage))
-    expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
+    expect(shownOn.querySelector("[data-page] h4")).toBeNull()
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once.", "Credits too."])
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
     expect(shownOn.querySelector("header")!.textContent).toBe("Rounding handed to review · Willow drew this · just now")
@@ -113,7 +113,7 @@ describe("a canvas", () => {
   })
 
   test("with a markdown page gives its first three heading levels three voices, the largest first, and levels four to six the third", async () => {
-    expect(voicesOf(await canvas(by(headingsPage)))).toEqual(["text-meta", "text-wordmark", "text-page-heading", "text-touch", "text-touch", "text-touch", "text-touch"])
+    expect(voicesOf(await region(by(headingsPage)))).toEqual(["text-meta", "text-wordmark", "text-page-heading", "text-touch", "text-touch", "text-touch", "text-touch"])
   })
 
   test("with an html page shows it in a frame that runs nothing and reaches nothing, at the widest a drawing may be until it is measured", async () => {

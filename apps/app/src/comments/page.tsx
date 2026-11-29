@@ -10,7 +10,7 @@ import { printedFor } from "../shell/keys"
 import { MARKDOWN_LOOK, MarkdownBlockShown } from "../transcript/markdown"
 import { useCard, useCommentClaim } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
-import { blocksOf, placeOn, quoteOf, type PageBlock } from "./blocks"
+import { blocksOf, headOf, placeOn, quoteOf, type PageBlock } from "./blocks"
 import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { focusKept, useCommenting } from "./context"
@@ -190,6 +190,7 @@ export function CommentablePage({
   tendy,
   page,
   body,
+  name,
   bar,
   above,
   frame,
@@ -197,6 +198,7 @@ export function CommentablePage({
   readonly tendy: TendyId
   readonly page: PageId
   readonly body: PageBody
+  readonly name: string
   readonly bar: PageBar
   readonly above: ReactNode
   readonly frame: ReactNode
@@ -212,6 +214,8 @@ export function CommentablePage({
   const [beside, setBeside] = useState<string | null>(null)
   const region = useRef<HTMLDivElement>(null)
   const blocks = useMemo(() => (body.kind === "markdown" ? blocksOf(body.markdown) : []), [body])
+  const head = headOf(blocks)
+  const heads = head !== null && head.words.trim() === name ? head : null
   const mine = threads.filter((thread) => comments && thread.tendy === tendy && thread.about.kind === "page" && thread.about.page === page)
   const drawnAt = naming(tendy).drawnAt(page)
   const olderThan = (at: At): boolean => drawnAt !== null && Date.parse(at) < Date.parse(drawnAt)
@@ -368,7 +372,7 @@ export function CommentablePage({
           <div className={MARKDOWN_LOOK}>
             {blocks.map((block, index) => {
               const pin = pinned.indexOf(block.selector)
-              return (
+              return block === heads ? null : (
                 <BlockShown
                   key={`${index}-${block.selector}`}
                   block={block}

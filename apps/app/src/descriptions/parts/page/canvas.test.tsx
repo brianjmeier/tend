@@ -46,9 +46,9 @@ const unheld = (): Data => {
 }
 
 describe("Page of a garden's canvas", () => {
-  test("with a markdown page shows its heading, list and code as elements in a card whose head names the page and who drew it, with no Comment press until the card is selected, and lets no html through", async () => {
+  test("with a markdown page shows its list and code as elements in a card whose head is its first heading and who drew it, with no Comment press until the card is selected, and lets no html through", async () => {
     const shownOn = await canvasOf(OTTER, fixture(), fixtureBodies())
-    expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
+    expect(shownOn.querySelector("[data-page] h4")).toBeNull()
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once, at the end.", "Credits use the same rule.", "A <script> in a line name is shown as text."])
     expect(shownOn.querySelector("script")).toBeNull()
     expect(shownOn.querySelector("[data-drawing-card] header")!.textContent).toBe("Rounding handed to review · Willow drew this · 1h ago")

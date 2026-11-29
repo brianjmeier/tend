@@ -109,7 +109,6 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     act(() => pageCard().focus({ preventScroll: true }))
     const targets = () => [...canvas().querySelectorAll<HTMLElement>("[data-comment-target]")]
     targets()[0]!.focus({ preventScroll: true })
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
     fireEvent.keyDown(document.activeElement!, { key: "Enter" })
     fireEvent.keyDown(document.activeElement!, { key: "m" })
     keyed("Who asked?", "Comment")

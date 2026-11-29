@@ -3,13 +3,13 @@ import { useContext, useEffect, useMemo, useReducer } from "react"
 import { roleNameOf, type PageBody } from "../../../../packages/protocol/src/index"
 import type { Drawing } from "../../../../packages/view/src/index"
 import { htmlTitleOf } from "./region-kinds/framing"
-import { parseMarkdownBlocks } from "../transcript/markdown-blocks"
+import { blocksOf, headOf } from "../comments/blocks"
 import type { PageShown } from "../pages/book"
 import { PagesContext } from "../pages/context"
 
 export type DrawingNamer = (title: string | null, drawing: Drawing) => string
 
-const headingOf = (markdown: string): string => parseMarkdownBlocks(markdown).flatMap((block) => (block.kind === "heading" ? [block.text] : []))[0] ?? ""
+const headingOf = (markdown: string): string => headOf(blocksOf(markdown))?.words ?? ""
 
 const ownTitleOf = (body: PageBody): string => (body.kind === "markdown" ? headingOf(body.markdown).trim() : htmlTitleOf(body.html))
 

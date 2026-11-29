@@ -33,7 +33,7 @@ const drawnPage = (text: string, here: TendyId, data: Data) => {
 
 test("a Page draws the page the Tendy in view drew into that region, by its Tendy, and the person comments on it and sends the comment to that Tendy", async () => {
   const { view, client } = drawnPage('root = Stack("stack", [Page("canvas")])', OTTER, fixture())
-  await waitFor(() => expect(view.getByRole("heading", { name: "Rounding handed to review", level: 4 })).toBeTruthy())
+  await waitFor(() => expect(view.getByRole("heading", { name: "Rounding handed to review", level: 3 })).toBeTruthy())
   const region = view.container.querySelector("[data-commentable]") as HTMLElement
   const card = region.closest<HTMLElement>("[data-card]")!
   fireEvent.click(card)
@@ -77,7 +77,7 @@ test("an empty canvas drawn through Regions is the same one quiet line a Page dr
 
 test("under a Head the page's Comment sits in its own card's bar once the card is selected, never in the strip, still opens a comment on the page as a whole, and the page is not inset past the head's left edge", async () => {
   const { view } = drawnPage('root = Stack("stack", [Head([]), Page("canvas")])', OTTER, fixture())
-  await waitFor(() => expect(view.getByRole("heading", { name: "Rounding handed to review", level: 4 })).toBeTruthy())
+  await waitFor(() => expect(view.getByRole("heading", { name: "Rounding handed to review", level: 3 })).toBeTruthy())
   const strip = view.container.querySelector("[data-garden-strip]") as HTMLElement
   const region = view.container.querySelector("[data-commentable]") as HTMLElement
   const card = region.closest<HTMLElement>("[data-card]")!

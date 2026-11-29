@@ -57,6 +57,8 @@ export const blocksOf = (markdown: string): readonly PageBlock[] => {
   })
 }
 
+export const headOf = (blocks: readonly PageBlock[]): PageBlock | null => blocks.find((one) => one.block.kind === "heading") ?? null
+
 export const quoteOf = (blockWords: string, selected: string): string => {
   const chosen = single(selected)
   return (chosen === "" ? single(blockWords) : chosen).slice(0, QUOTE_CHARS)
