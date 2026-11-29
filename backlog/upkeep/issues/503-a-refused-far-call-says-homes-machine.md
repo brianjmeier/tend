@@ -1,7 +1,7 @@
 # UPK-503 — A refused far call says Home's machine, not `local` or `tools.run`
 
 ID: UPK-503
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -37,3 +37,4 @@ the new words; it pins today's words until this ticket changes them.
 `start.ts`, `stop.ts`.
 
 ## Comments
+- 2026-11-28: fixed. `machineFaultWords` now takes `homeOn` and formats the machine with `machineWordsOf(homeOn, id)` while omitting the internal procedure name across all four fault reasons (`signedOut`, `unreachable`, `refused`, `deadline`). `forwarded.ts` passes `homeOn` computed in `route.ts`, and `start.ts`/`stop.ts` pass `null` (they only target linked machines). Proved by `answer.test.ts` and the two-machine `tend.onMachine` test in `compose.test.ts`.
