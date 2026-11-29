@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, GIVE_CALL, RegionId, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, RegionId, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -4283,5 +4283,47 @@ describe("a Tendy on a linked machine", () => {
     const browsed = callsTo(client, "folders.list").map((one) => (one as { readonly on: unknown }).on)
     const written = callsTo(client, "settings.write").map((one) => (one as { readonly value: unknown }).value)
     expect([first, here, cleared, then, browsed.at(-1), written, (callsTo(client, "tendies.start")[0] as { readonly machine: string }).machine]).toEqual(["meadow", true, [false, true], "burrow", { kind: "machine", machine: "devbox" }, ["/home/you/burrow"], "devbox"])
+  })
+})
+
+describe("an ask that names a page", () => {
+  const CAP = AskId.spelled("ask-cap")
+  const CANVAS = RegionId.spelled("canvas")
+  const namingNotes = (data: Data): Data => ({
+    ...data,
+    asks: data.asks.map((one) => (one.id === CAP ? { ...one, argument: { kind: "page", region: CANVAS } } : one)),
+    drawn: [...data.drawn, { by: WREN, region: CANVAS, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }],
+  })
+  const helping = (parent: TendyId) => (data: Data): Data => describedAs({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, parent, helping: ToolkitId.spelled("safety-rules") } : one)) }, parent, OWN_ASKS)
+  const shown = () => {
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    return [focused?.getAttribute("data-card") ?? null, focused?.closest(".outline-accent") !== null && focused !== null]
+  }
+  const showPress = async () => waitFor(() => body().getAllByRole("button", { name: "Show Rounding notes" })[0]!)
+
+  test("pressed on its card on Home, which a helper of Home's asks, Show opens the asker's garden in the pane in view with that page's card brought in and marked", async () => {
+    mounted({ stream: [helping(JUNIPER)(namingNotes(fixture()))] })
+    await clicked(await showPress())
+    await waitFor(() => expect([selected(), ...shown()]).toEqual(["Linden", "canvas", true]))
+  })
+
+  test("pressed on its card in another garden the asker helps, Show opens the asker's garden with that card brought in and marked", async () => {
+    mountedIn(MOSS, { stream: [helping(MOSS)(namingNotes(fixture()))] })
+    await clicked(await showPress())
+    await waitFor(() => expect([selected(), ...shown()]).toEqual(["Linden", "canvas", true]))
+  })
+
+  test("pressed in the asker's own garden, Show only brings the card in and marks it, the same tab staying in view", async () => {
+    mountedIn(WREN, { stream: [namingNotes(fixture())] })
+    const before = selected()
+    await clicked(await showPress())
+    await waitFor(() => expect([before, selected(), ...shown()]).toEqual(["Linden", "Linden", "canvas", true]))
+  })
+
+  test("an ask whose page is gone from its asker's board offers no Show press on its card", async () => {
+    const data = namingNotes(fixture())
+    mountedIn(WREN, { stream: [{ ...data, drawn: data.drawn.filter((one) => one.by !== WREN) }] })
+    await waitFor(() => expect(body().getAllByText("Cap per endpoint, or per plan?").length).toBeGreaterThan(0))
+    expect(body().queryByRole("button", { name: /^Show / })).toBeNull()
   })
 })

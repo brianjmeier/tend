@@ -202,7 +202,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "check"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
           {dismiss === null ? null : <PressButton look="plain" glyph="x" word="Dismiss" disabled={sending || held || pressed !== null} onPress={dismiss} />}
-          {argument === null || view.who.id === live.here ? null : <PressButton look="plain" glyph="file" word="The argument" onPress={() => void live.act(argument)} />}
+          {argument === null || view.who.id === live.here ? null : <PressButton look="plain" glyph="file" word="The argument" onPress={() => void live.act(argument.show)} />}
         </div>
       </section>
     </CardFace>

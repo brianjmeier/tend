@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, RegionId, RoleId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
+import { AskId, PageId, RegionId, RoleId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
 import { askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
@@ -152,10 +152,16 @@ describe("an ask from a Tendy whose role is not listed, refused or gone", () => 
 })
 
 describe("where an ask's argument is", () => {
-  test("an ask whose argument is a page of its asker's board offers to open the asker there; one with none offers nothing", () => {
+  test("an ask whose argument is a page on its asker's board offers to show that card, naming the region's title and the page; one naming none, one whose page is gone and one whose region holds no page offer nothing", () => {
     const own = { ...WORDS, askedBy: "tendy", key: "branch", holdsUp: "the release" } as const
-    const [paged] = viewsOf(holding([{ ...own, argument: { kind: "page", region: RegionId.spelled("canvas") } }]), WREN)
+    const canvas = RegionId.spelled("canvas")
+    const paged = { ...own, argument: { kind: "page", region: canvas } } as const
+    const notes = PageId.spelled("rounding-notes")
+    const drawnOn = (view: Data["drawn"][number]["view"]): Data => ({ ...holding([paged]), drawn: [...data.drawn, { by: WREN, region: canvas, view, made: { kind: "tendy", tendy: WREN }, at: null }] })
+    const [shown] = viewsOf(drawnOn({ kind: "page", tendy: WREN, page: notes }), WREN)
+    const [gone] = viewsOf(holding([paged]), WREN)
+    const [unpaged] = viewsOf(drawnOn({ kind: "stack", items: [] }), WREN)
     const [none] = viewsOf(holding([own]), WREN)
-    expect([paged?.argument, none?.argument]).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }, null])
+    expect([shown?.argument, gone?.argument, unpaged?.argument, none?.argument]).toEqual([{ show: { kind: "show", tendy: WREN, region: canvas }, title: null, page: { tendy: WREN, page: notes } }, null, null, null])
   })
 })

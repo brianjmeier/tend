@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { AskId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Ask, Question } from "../../../../../../packages/protocol/src/index"
 import type { Data } from "../../../../../../packages/view/src/index"
@@ -311,4 +311,31 @@ test("a program's ask waiting further in names the Tendy that asks once in its N
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', asking((ask) => ({ ...ask, askedBy: "program", context: "Quill asks" })), MOSS_GARDEN)
   const line = view.container.querySelector("[data-need]")!.textContent
   expect([line, named(line)]).toEqual(["Linden asks: Cap per endpoint, or per plan?", 1])
+})
+
+const CANVAS = RegionId.spelled("canvas")
+
+const showingNotes = (data: Data): Data => ({
+  ...asking((ask) => ({ ...ask, argument: { kind: "page", region: CANVAS } }), data),
+  drawn: [...data.drawn, { by: WREN, region: CANVAS, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }],
+})
+
+test("a Decision naming a page offers Show and the page's name, in its asker's garden and in the garden it helps, its tooltip saying where it brings the card, and the press shows that card", async () => {
+  const away = drawnLiveAt(DECIDES, wrenHelpsMoss(showingNotes(fixture())), MOSS_GARDEN)
+  const awayPress = away.view.getByRole("button", { name: "Show Rounding notes" })
+  await act(async () => void fireEvent.focus(awayPress))
+  const tip = (await away.view.findByRole("tooltip")).textContent
+  fireEvent.click(awayPress)
+  cleanup()
+  const here = drawnLive(DECIDES, showingNotes(fixture()))
+  fireEvent.click(here.view.getByRole("button", { name: "Show Rounding notes" }))
+  const shown: Act = { kind: "show", tendy: WREN, region: CANVAS }
+  expect([tip, away.seen.acts, here.seen.acts]).toEqual(["Bring Rounding notes into view on Linden's canvas", [shown], [shown]])
+})
+
+test("a Decision naming no page, or a page no longer on its asker's board, offers no Show press", () => {
+  const gone = drawnLive(DECIDES, asking((ask) => ({ ...ask, argument: { kind: "page", region: CANVAS } })))
+  const named = gone.view.queryByRole("button", { name: /^Show / })
+  cleanup()
+  expect([named, drawnLive(DECIDES, fixture()).view.queryByRole("button", { name: /^Show / })]).toEqual([null, null])
 })

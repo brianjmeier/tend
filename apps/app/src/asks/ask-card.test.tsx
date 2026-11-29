@@ -1,13 +1,15 @@
 import { ringOf } from "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
-import { AskId, TendyId } from "../../../../packages/protocol/src/index"
+import { AskId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
 import { askViewOf } from "../../../../packages/view/src/asks"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act, AskView } from "../../../../packages/view/src/index"
 import { AskCard } from "./ask-card"
+import { TimersContext } from "../kit/timers"
+import { manualClock } from "../../../../packages/world/src/fake"
 
 afterEach(cleanup)
 
@@ -82,4 +84,28 @@ test("a program's ask on a card names the Tendy that asks once on screen and onc
   const view = render(<AskCard ask={askViewOf(data, data.tendies.find((one) => one.id === WREN)!, ask, FIXTURE_NOW)} onAct={() => {}} opens={false} />)
   const card = view.container.querySelector("article")!
   expect([card.getAttribute("aria-label"), card.textContent!.split("Linden").length - 1, card.textContent!.includes("Quill")]).toEqual(["Linden asks: Cap per endpoint, or per plan?", 1, false])
+})
+
+const SHOWS_NOTES: AskView["argument"] = { show: { kind: "show", tendy: WREN, region: RegionId.spelled("canvas") }, title: "Pond notes", page: { tendy: WREN, page: PageId.spelled("rounding-notes") } }
+
+test("an ask naming a page offers Show and the page's name with a glyph, its tooltip saying where that brings the card, and the press shows the page; an ask naming none offers no such press", async () => {
+  const acts: Act[] = []
+  const view = render(<TimersContext.Provider value={manualClock(0)}><AskCard ask={{ ...CARD, argument: SHOWS_NOTES }} onAct={(act) => void acts.push(act)} opens={false} /></TimersContext.Provider>)
+  const press = view.getByRole("button", { name: "Show Pond notes" })
+  await act(async () => void fireEvent.focus(press))
+  const tip = (await view.findByRole("tooltip")).textContent
+  fireEvent.click(press)
+  const glyphs = press.querySelectorAll("svg").length
+  cleanup()
+  const none = render(<AskCard ask={CARD} onAct={() => {}} opens={false} />).queryByRole("button", { name: /^Show / })
+  expect([tip, glyphs, acts, none]).toEqual(["Bring Pond notes into view on Linden's canvas", 1, [SHOWS_NOTES!.show], null])
+})
+
+test("by keyboard the Show press is reached in the card's order, and Enter on it is left to the press: it answers nothing", () => {
+  const acts: Act[] = []
+  const view = render(<TimersContext.Provider value={manualClock(0)}><AskCard ask={{ ...CARD, argument: SHOWS_NOTES }} onAct={(act) => void acts.push(act)} opens={false} /></TimersContext.Provider>)
+  const press = view.getByRole("button", { name: "Show Pond notes" })
+  press.focus()
+  fireEvent.keyDown(press, { key: "Enter" })
+  expect([document.activeElement === press, press.tabIndex, (press as HTMLButtonElement).disabled, acts]).toEqual([true, 0, false, []])
 })

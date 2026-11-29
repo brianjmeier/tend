@@ -205,7 +205,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
             </button>
           )}
           {argument === null ? null : (
-            <button type="button" className={pressClass("quiet")} onClick={() => onAct(argument)}>
+            <button type="button" className={pressClass("quiet")} onClick={() => onAct(argument.show)}>
               <Icon name="file" size={14} />
               The argument
             </button>

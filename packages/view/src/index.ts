@@ -181,6 +181,8 @@ export type AskOptionView = { readonly key: string; readonly label: string; read
 
 export type AskQuestionView = { readonly key: string; readonly words: string; readonly options: readonly AskOptionView[]; readonly several: boolean; readonly ownWords: OwnWords }
 
+export type ShownPage = { readonly show: Extract<Act, { readonly kind: "show" }>; readonly title: string | null; readonly page: { readonly tendy: TendyId; readonly page: PageId } }
+
 export type AskView = {
   readonly key: string
   readonly ask: AskId
@@ -197,7 +199,7 @@ export type AskView = {
   readonly sendsOnPick: boolean
   readonly dismiss: Act | null
   readonly open: Act
-  readonly argument: Act | null
+  readonly argument: ShownPage | null
   readonly waitsFor: string | null
   readonly wentAheadOn: string | null
 }
