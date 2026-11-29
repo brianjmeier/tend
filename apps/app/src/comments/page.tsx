@@ -258,6 +258,12 @@ export function CommentablePage({
     setAiming(false)
     setBeside(null)
   }, [card.selected])
+  const offer = card.offerWords
+  useEffect(() => {
+    if (body.kind !== "markdown" || body.markdown.trim() === "") return
+    offer(body.markdown)
+    return () => offer(null)
+  }, [offer, body])
   const spotKey = (spot: string): string => `${tendy}\u0000${page}\u0000${spot}`
   const pinned = blocks.filter((block) => open.some((each) => each.spot === block.selector) || drafts.some((each) => each.spot === block.selector)).map((block) => block.selector)
 

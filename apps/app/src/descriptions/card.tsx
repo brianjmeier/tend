@@ -120,12 +120,17 @@ function Choices({ shape, card, onRefused }: { readonly shape: CardShape; readon
   ))
 }
 
+const notCopied = (name: string, why: unknown): string => {
+  const reason = why instanceof Error ? why.message : String(why)
+  return `The words of ${name} were not copied: ${reason.endsWith(".") ? reason : `${reason}.`}`
+}
+
 function CopyWords({ name, words }: { readonly name: string; readonly words: string }) {
   const { copy, notice } = useWords()
   const copied = (): void =>
     void copy(words).then(
       () => notice({ words: `Copied the words of ${name}`, tone: "info" }),
-      () => notice({ words: "The clipboard refused", tone: "error" }),
+      (why: unknown) => notice({ words: notCopied(name, why), tone: "error" }),
     )
   return <BarPress glyph="copy" going={false} off={false} words={`Copy the words of ${name}`} onPress={copied} />
 }
