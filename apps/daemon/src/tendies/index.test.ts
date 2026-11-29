@@ -5216,4 +5216,26 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     expect([beforeRead, texts(again)[0], said.length, texts(again).findIndex((text) => text.includes("say the plan again")) > 0]).toEqual([0, forkedWords(again, forked, starter), 1, true])
     await again.stop()
   })
+
+  const heldForFork = (b: Bench, forked: TendyId, starter: TendyId): Answer => ({ kind: "queued", condition: { waitsFor: `${nameIn(b, forked)} to start as a fork of ${nameIn(b, starter)}'s conversation`, on: { kind: "delivery" } } })
+
+  test("a message sent mid-turn after the fork call is answered as waiting for the fork, by its name", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    const said = await sayNow(b, starter, "say the plan again")
+    expect(said).toEqual(heldForFork(b, forked, starter))
+    await b.stop()
+  })
+
+  test("a message sent after the starter's turn ended, while its fork has not read the conversation, is answered as waiting for the fork, by its name", async () => {
+    const b = await bench(fakeWorld(FAKE_START), READS_LATE)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await turnEnds(b, starter)
+    await told(b, forked, starter)
+    const said = await sayNow(b, starter, "say the plan again")
+    expect(said).toEqual(heldForFork(b, forked, starter))
+    await b.stop()
+  })
 })
