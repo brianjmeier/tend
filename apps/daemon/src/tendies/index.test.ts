@@ -4907,6 +4907,48 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
+  const freshWords = (b: Bench, forked: TendyId, role: string, starter: TendyId, why: string): string =>
+    `You are ${nameIn(b, forked)}, a Tendy wearing the role ${role}, and you work in /under/work/${forked}. ${nameIn(b, starter)} started you as a fork of its conversation, but ${why}, so you start fresh and carry none of it. Your brief: build the first shelf`
+  const notesOf = async (b: Bench, tendy: TendyId): Promise<readonly Json[]> => (await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "note")
+  const OTHER = { program: ProgramName.spelled("other-program"), credential: { kind: "own" }, model: null, effort: null } as const
+  const fixingOn = (listed: readonly ProgramName[]): Setup => ({ ...FORKS, listed, ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [OTHER], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [FIXER] }] })
+
+  test("a starter whose program never named its conversation leaves its fork to start fresh, saying so in the roster's own words", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...FORKS, names: false })
+    const starter = await unbriefedUnder(b, b.roster.root()!)
+    b.program.play([{ kind: "say", text: "the plan has three shelves" }, { kind: "pause" }])
+    await b.roster.say({ tendy: starter, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [] }, [])
+    await working(b.roster, starter)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 2)
+    expect([b.program.launches().at(-1)!.resume, texts(b).at(-1)]).toEqual([null, freshWords(b, forked, "builder", starter, "its program never named that conversation")])
+    await b.stop()
+  })
+
+  test("a fork whose role moves to another program while it waits starts fresh on it, naming both programs and no id", async () => {
+    const b = await bench(fakeWorld(FAKE_START), fixingOn([OTHER.program]))
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    const taken = await b.roster.takeRole({ tendy: forked, role: FIXER }, PERSON, CALLER)
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 2)
+    expect([taken.kind, b.program.launches().at(-1)!.resume, texts(b).at(-1)]).toEqual(["done", null, "The person changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\n" + freshWords(b, forked, "fixer", starter, "that conversation is stand-in's and the role fixer now runs on other-program")])
+    await b.stop()
+  })
+
+  test("when the fresh start a fork falls back to fails too, the note keeps why the fork was not taken", async () => {
+    const b = await bench(fakeWorld(FAKE_START), fixingOn([]))
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await b.roster.takeRole({ tendy: forked, role: FIXER }, PERSON, CALLER)
+    await turnEnds(b, starter)
+    await until(() => b.ran.all().length === 1 && b.roster.state(forked).kind !== "waits")
+    await settle()
+    expect([b.program.launches().length, (await notesOf(b, forked)).map((one) => (one as { words: string }).words).find((words) => words.startsWith("Tend could not start"))]).toEqual([1, `Tend could not start ${nameIn(b, forked)} as a fork of ${nameIn(b, starter)} (that conversation is stand-in's and the role fixer now runs on other-program), and starting it fresh failed too: ?`])
+    await b.stop()
+  })
+
   test("a fork asked before a restart of the daemon is taken after it, from the starter's conversation as it stands", async () => {
     const fake = fakeWorld(FAKE_START)
     const b = await bench(fake, FORKS)
