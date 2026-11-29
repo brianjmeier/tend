@@ -28,7 +28,7 @@ export const useDrawingNamer = (): DrawingNamer => {
   return (title, drawing) => {
     const titled = title === null ? "" : title.trim()
     if (titled !== "") return titled
-    if (drawing.kind === "view") return drawing.on.region
+    if (drawing.kind === "view") return roleNameOf(drawing.on.region)
     const body = drawing.kind === "page" && book !== null ? bodyOf(book.shown(drawing.tendy, drawing.page)) : null
     const own = body === null ? "" : ownTitle(body)
     return own === "" ? roleNameOf(drawing.page) : own
