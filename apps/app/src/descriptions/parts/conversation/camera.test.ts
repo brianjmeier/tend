@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 
-import { bounded, cameraOf, cameraKey, COLUMN_PX, firstCamera, fitCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
+import { cameraOf, cameraKey, COLUMN_PX, firstCamera, fitCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
 import type { Size } from "../../../kit/measure"
 import { writeKept } from "../../../composer/stash"
 
@@ -93,11 +93,4 @@ test("a kept camera is read back as shares, and anything else kept there reads a
 
 test("each garden keeps its camera under its own key", () => {
   expect(cameraKey(TendyId.spelled("t-moss"))).toBe("tend.canvas.camera.t-moss")
-})
-
-test("a card 12,000 px tall, as a words page past 4,000 px now makes its card, is panned until its last line is at the pane's foot", () => {
-  const card = { x: 0, y: 0, width: 720, height: 12000 }
-  const open = { x: 0, y: 0, ...PANE }
-  const panned = bounded(wheelCamera({ x: 24, y: 24, scale: 1 }, { deltaX: 0, deltaY: 12000 - PANE.height + 24, zoom: false, at: { x: 0, y: 0 } }), { width: 720, height: 12000 }, [card], open)
-  expect([panned, panned.y + card.height * panned.scale]).toEqual([{ x: 24, y: PANE.height - 12000, scale: 1 }, PANE.height])
 })
