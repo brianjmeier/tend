@@ -25,7 +25,7 @@ export const drawnWith = (ui: ReactNode) => {
       </TimersContext.Provider>
     </OnTheMac>
   )
-  return { clock, view: render(ui, { wrapper }) }
+  return { clock, scroll, view: render(ui, { wrapper }) }
 }
 
 export const HOME = TendyId.spelled("juniper")

@@ -74,12 +74,13 @@ const mounted = async (body: PageBody, threads: readonly Thread[], script: Scrip
     </CommentsGiven>
   )
   let lastThreads = threads
-  const { view } = drawnWith(ui(threads))
+  const { view, scroll } = drawnWith(ui(threads))
   const region = () => view.container.querySelector("[data-commentable]") as HTMLElement
   await waitFor(() => expect(region()).not.toBeNull())
   return {
     client,
     region,
+    scroll,
     waits: (waiting: readonly WaitingCall[]) => {
       shownWaiting = waiting
       act(() => view.rerender(ui(lastThreads)))
@@ -383,6 +384,23 @@ describe("a comment on the page as a whole", () => {
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
     expect(sent("comments.send")).toEqual([{ letter: { kind: "comments", to: OTTER, comments: [{ about: { kind: "page", page: HANDOFF, on: { kind: "page" } }, body: "The total is right." }] }, key: "id-2" }])
   })
+})
+
+test("off the canvas, a pin by its card's top-right corner opens its comment's box where it never covers the card's bar", async () => {
+  const { region, scroll } = await mounted(html, [], DONE)
+  const bar = { x: 500, y: -8, width: 80, height: 32 }
+  scroll.extent = { width: 600, height: 400 }
+  scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? { width: 300, height: 200 } : null)
+  scroll.placeOf = (element) => (element.hasAttribute("data-pin-seen") ? { width: 24, height: 24 } : null)
+  scroll.boxOf = (element) => (element.hasAttribute("data-card-bar") ? bar : { x: 0, y: 0, width: 0, height: 0 })
+  fireEvent.click(cardOf(region()))
+  fireEvent.click(commentPress(region()), { detail: 1 })
+  act(() => scroll.resize())
+  fireEvent.click(cardOf(region()).querySelector("[data-spot-layer]")!, { offsetX: 560, offsetY: 40 })
+  const style = cardOf(region()).querySelector<HTMLElement>("[data-spot-box]")!.parentElement!.style
+  const box = { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), width: 300, height: 200 }
+  const crosses = box.x < bar.x + bar.width && bar.x < box.x + box.width && box.y < bar.y + bar.height && bar.y < box.y + box.height
+  expect([crosses, box.x >= 8, box.x + box.width <= 592]).toEqual([false, true, true])
 })
 
 describe("Send", () => {

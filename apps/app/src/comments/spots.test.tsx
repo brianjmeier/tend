@@ -474,3 +474,60 @@ test("an open thread's Reply field comes next after its pin in Tab order, its la
   }
   expect([tabbed(pins[0]!, false) === reply, tabbed(reply, true) === pins[0], tabbed(resolve, false) === pins[1], tabbed(pins[1]!, true) === resolve]).toEqual([true, true, true, true])
 })
+
+const pinSeenOn = (shown: Mounted): Box => {
+  const camera = cameraOn(shown)
+  const pin = shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!
+  const across = SEEN_PIN * Number(pin.style.getPropertyValue("--pin-grow")) * camera.scale
+  return { x: camera.x + Number.parseFloat(pin.style.left) * camera.scale, y: camera.y + Number.parseFloat(pin.style.top) * camera.scale - across, width: across, height: across }
+}
+
+const overlapArea = (one: Box, other: Box): number => Math.max(0, Math.min(one.x + one.width, other.x + other.width) - Math.max(one.x, other.x)) * Math.max(0, Math.min(one.y + one.height, other.y + other.height) - Math.max(one.y, other.y))
+
+const inPane = async (pane: { readonly width: number; readonly height: number }, zoom: number, box: { readonly width: number; readonly height: number }) => {
+  const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 600, height: 900 }, card: { x: 0, y: 0, width: 600, height: 900 } }, TOUCH_PIN)
+  const sized = shown.scroll.sizeOf
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? box : sized(element))
+  shown.scroll.wide = pane.width
+  shown.scroll.tall = pane.height
+  act(() => shown.scroll.resize())
+  zoomedTo(shown, zoom)
+  commentOn(shown)
+  return shown
+}
+
+const placedAt = (shown: Mounted, screen: { readonly x: number; readonly y: number }, box: { readonly width: number; readonly height: number }) => {
+  const camera = cameraOn(shown)
+  pressAt(shown, (screen.x - camera.x) / camera.scale, (screen.y - camera.y) / camera.scale)
+  const style = boxOf(shown)!.parentElement!.style
+  const tall = style.maxHeight === "" ? box.height : Math.min(box.height, Number.parseFloat(style.maxHeight))
+  return { placed: { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), width: box.width, height: tall }, pin: pinSeenOn(shown), maxHeight: style.maxHeight }
+}
+
+const insideOf = (box: Box, pane: { readonly width: number; readonly height: number }): boolean => box.x >= 8 && box.y >= 8 && box.x + box.width <= pane.width - 8 && box.y + box.height <= pane.height - 8
+
+test("on the phone with the keyboard up, a tall thread's box for a pin in the middle of the card covers its pin by less than the pin's own place would, and stays in the open part", async () => {
+  const pane = { width: 380, height: 400 }
+  const size = { width: 300, height: 240 }
+  const shown = await inPane(pane, 1, size)
+  const { placed, pin } = placedAt(shown, { x: 190, y: 170 }, size)
+  expect([overlapArea(placed, pin) < pin.width * pin.height, insideOf(placed, pane)]).toEqual([true, true])
+})
+
+test("on the phone with the keyboard up, a thread taller than the open part opens a box no taller than the open part, inside it", async () => {
+  const pane = { width: 380, height: 400 }
+  const size = { width: 300, height: 500 }
+  const shown = await inPane(pane, 1, size)
+  const { placed, maxHeight } = placedAt(shown, { x: 190, y: 170 }, size)
+  expect([maxHeight, insideOf(placed, pane)]).toEqual(["384px", true])
+})
+
+for (const [corner, screen] of [["top-left", { x: 20, y: 70 }], ["top-right", { x: 270, y: 70 }], ["bottom-left", { x: 20, y: 240 }], ["bottom-right", { x: 270, y: 240 }]] as const) {
+  test(`at 207 % in a small pane, a pin at its ${corner} corner opens a box that covers the pin by less than the pin's own place would, inside the pane and no taller than it`, async () => {
+    const pane = { width: 340, height: 260 }
+    const size = { width: 300, height: 200 }
+    const shown = await inPane(pane, 2.07, size)
+    const { placed, pin, maxHeight } = placedAt(shown, screen, size)
+    expect([Math.round(cameraOn(shown).scale * 100), overlapArea(placed, pin) < pin.width * pin.height, insideOf(placed, pane), maxHeight]).toEqual([207, true, true, "244px"])
+  })
+}
