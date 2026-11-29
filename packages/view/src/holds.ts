@@ -1,13 +1,12 @@
 import type { HeldFrom, HeldToolkit, ListenerFailed, ListenerOf, ListenerRan, TendyHolds, TendyId } from "../../protocol/src/index"
 import { ageOf, spanWords } from "./age"
-import type { HeldLine, HeldView, HoldingView, HoldsView, ListenerLine, Palette, Tendy } from "./index"
+import type { HeldLine, HeldView, HoldingView, HoldsView, ListenerLine, RoleShown, Tendy } from "./index"
 
 export type HoldsWords = {
   readonly garden: string
   readonly machineOf: (tendy: Tendy) => string
   readonly nameOf: (tendy: TendyId) => string | null
-  readonly roleName: (tendy: Tendy) => string
-  readonly paletteOf: (tendy: Tendy) => Palette
+  readonly roleOf: (tendy: Tendy) => RoleShown
   readonly now: number
 }
 
@@ -67,8 +66,8 @@ const stoppedOf = (words: HoldsWords, holds: TendyHolds, name: string): string |
 }
 
 const holdingOf = (words: HoldsWords, tendy: Tendy, name: string): HoldingView => {
-  const role = words.roleName(tendy)
-  const shown = { tendy: tendy.id, name, role, palette: words.paletteOf(tendy) }
+  const { name: role, palette } = words.roleOf(tendy)
+  const shown = { tendy: tendy.id, name, role, palette }
   if (tendy.holds === null) return { ...shown, held: { kind: "only", words: `${words.machineOf(tendy)} runs an older Tend, so what ${name} holds is not shown.` }, stopped: null, listeners: [] }
   const belongs: Belongs = { role, name, toolkits: tendy.holds.toolkits }
   return { ...shown, held: heldOf(words, role, tendy.holds.toolkits), stopped: stoppedOf(words, tendy.holds, name), listeners: tendy.holds.listeners.map((ran) => listenerOf(belongs, ran, words.now)) }
