@@ -510,7 +510,7 @@ const twoPaneGeometry = (element: HTMLElement): Box | null => {
 }
 
 const drag = async (from: Element, to: { readonly x: number; readonly y: number }) => {
-  await act(async () => void fireEvent.pointerDown(from, { button: 0, pointerId: 1, clientX: 60, clientY: 20 }))
+  await act(async () => void fireEvent.pointerDown(from, { button: 0, pointerId: 1, pointerType: "mouse", clientX: 60, clientY: 20 }))
   await act(async () => void fireEvent.pointerMove(window, { pointerId: 1, clientX: to.x, clientY: to.y }))
 }
 
@@ -938,6 +938,30 @@ describe("dragging a tab to reorder, split, or open outside", () => {
         expect(document.querySelector("[data-drag-ghost]")).toBeNull()
         await release(EDGE)
         expect(panes()).toHaveLength(1)
+      } finally {
+        restore()
+      }
+    })
+  }
+
+  for (const pointerType of ["touch", "pen"] as const) {
+    test(`a ${pointerType} on a garden's row or on a tab never starts a drag: a tap with a small wobble opens the garden`, async () => {
+      const restore = laidOut(onePaneGeometry)
+      try {
+        mounted(withTabs(MOSS_TAB))
+        await ready()
+        const tap = async (target: HTMLElement) => {
+          await act(async () => void fireEvent.pointerDown(target, { button: 0, pointerId: 2, pointerType, clientX: 60, clientY: 20 }))
+          await act(async () => void fireEvent.pointerMove(window, { pointerId: 2, pointerType, clientX: 70, clientY: 24 }))
+          expect(document.querySelector("[data-drag-ghost]")).toBeNull()
+          expect(target.hasPointerCapture(2)).toBe(false)
+          await act(async () => void fireEvent.pointerUp(window, { pointerId: 2, pointerType, clientX: 70, clientY: 24 }))
+          fireEvent.click(target)
+        }
+        await tap(gardenLine(FERN))
+        expect(shownIn(focusedPane())).toBe("Fern")
+        await tap(body().getByRole("tab", { name: /Moss/ }))
+        expect(shownIn(focusedPane())).toBe("Moss")
       } finally {
         restore()
       }
