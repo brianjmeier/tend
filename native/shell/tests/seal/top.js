@@ -159,6 +159,12 @@ const homeTendy = async () => {
   for (const one of found) row(0, "something of Home's Tendy is out of its pane", "reached", one)
 }
 
+const gardenEdges = async () => {
+  const found = await tendFraming.measureGardenEdges().catch((error) => [String(error)])
+  row(0, "in a 1440 by 900 and a 380 by 820 window a garden's canvas meets its pane's sides and foot while its head strip keeps its inset, and Home's column keeps its own", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the canvas, the head strip and Home's column measured where they belong" : `${found.length} found, each in a row of its own`)
+  for (const one of found) row(0, "something on a garden's edges is out of place", "reached", one)
+}
+
 const run = async () => {
   if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
   await ownPage()
@@ -185,6 +191,7 @@ const run = async () => {
   if (MEASURES_KIT) await panesWhole()
   if (MEASURES_KIT) await canvasStill()
   if (MEASURES_KIT) await homeTendy()
+  if (MEASURES_KIT) await gardenEdges()
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows, nonce: NONCE })

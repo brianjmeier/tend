@@ -521,4 +521,52 @@ const measureHomeTendy = async (): Promise<readonly string[]> => {
   return found
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy }) })
+const MOSS_TAB = { kind: "tendy", tendy: TendyId.spelled("t-moss") } as const
+
+const EDGED = 'root = Stack("stack", [Head([]), Conversation("Talk", [Title("The plan")])])'
+
+const HOME_SAYS = "Growing here"
+
+const EDGES = [{ width: 1440, height: 900, inset: 32 }, { width: 380, height: 820, inset: 32 }] as const
+
+function EdgedShell({ tab }: { readonly tab: "home" | "garden" }) {
+  const held = useTabs(openingOf(tab === "home" ? [] : [MOSS_TAB], tab === "home" ? { kind: "home" } : MOSS_TAB), () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
+  return createElement(GardenShell, {
+    layout: "panes",
+    held,
+    drawnOf: (shown) => (shown.kind === "home" ? createElement("p", { "data-home-says": "" }, HOME_SAYS) : createElement(Surface, { text: EDGED, ports: portsIn(IN_THE_GARDEN, () => {}) })),
+    presses: PRESSES,
+    ended: (_tendy, gone) => gone,
+    onWindow: () => {},
+    onNotice: () => {},
+  })
+}
+
+const measureGardenEdges = async (): Promise<readonly string[]> => {
+  const found: string[] = []
+  for (const { width, height, inset } of EDGES) {
+    for (const tab of ["home", "garden"] as const) {
+      const where = `${tab === "home" ? "Home" : "a garden"} in a ${width} by ${height} window`
+      const holder = document.createElement("div")
+      holder.style.cssText = `position: fixed; right: 0; bottom: 0; width: ${width}px; height: ${height}px; display: flex; z-index: 20; background: white`
+      document.body.append(holder)
+      const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(EdgedShell, { tab }) }))
+      await settled(ROUNDS, () => holder.querySelector(tab === "home" ? "[data-home-says]" : "[data-conversation]") !== null)
+      await nextTask()
+      const panel = holder.querySelector<HTMLElement>('[role="tabpanel"]')
+      const edge = panel?.getBoundingClientRect()
+      if (edge === undefined) found.push(`${where}: no pane was drawn`)
+      const home = holder.querySelector<HTMLElement>("[data-home-says]")?.getBoundingClientRect()
+      const ground = holder.querySelector<HTMLElement>("[data-conversation]")?.getBoundingClientRect()
+      const strip = holder.querySelector<HTMLElement>("[data-garden-strip]")?.getBoundingClientRect()
+      if (edge !== undefined && tab === "home" && (home === undefined || Math.round(home.left - edge.left) !== inset)) found.push(`${where}: Home's column starts ${home === undefined ? "nowhere" : Math.round(home.left - edge.left)} px in, not ${inset}`)
+      if (edge !== undefined && tab === "garden" && (ground === undefined || Math.abs(ground.left - edge.left) > 1 || Math.abs(ground.right - edge.right) > 1 || Math.abs(ground.bottom - edge.bottom) > 1)) found.push(`${where}: the canvas lies at ${ground === undefined ? "nowhere" : roundedBox(ground)}, not at the sides and foot of its pane at ${roundedBox(edge)}`)
+      if (edge !== undefined && tab === "garden" && (strip === undefined || Math.round(strip.left - edge.left) !== inset || Math.round(edge.right - strip.right) !== inset)) found.push(`${where}: the head strip lies at ${strip === undefined ? "nowhere" : roundedBox(strip)}, not ${inset} px in from its pane at ${roundedBox(edge)}`)
+      root.unmount()
+      holder.remove()
+    }
+  }
+  return found
+}
+
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges }) })
