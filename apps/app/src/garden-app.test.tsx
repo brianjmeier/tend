@@ -4217,4 +4217,17 @@ describe("a Tendy on a linked machine", () => {
     const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
     expect([offered.includes("Loam sifter"), offered.includes("Bramble weeder")]).toEqual([true, false])
   })
+
+  test("Start a Tendy in its garden with a role only that machine lists, which works in a repository, asks for a repository on that machine", async () => {
+    const DIGGER = { ...SIFTER, id: RoleId.spelled("root-digger"), name: "Root digger", worksIn: "worktree" } as const
+    const held = linked()
+    mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "devbox" ? { ...one, roles: [...one.roles, DIGGER] } : one)) }] })
+    await waitFor(() => expect(headChip()).not.toBeNull())
+    fireEvent.click(startPress())
+    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Alder" })
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
+    await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
+    expect(body().getByRole("dialog", { name: "The repository Alder's Tendies work in" }).textContent).toContain("devbox")
+  })
 })
