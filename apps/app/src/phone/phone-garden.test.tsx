@@ -336,7 +336,8 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("a garden drawn from its description, whose canvas holds a page of words, draws its words there through the phone's own read, with no refusal and no Try again", async () => {
-    const client = mountedOnPhone(pagedOnMoss(templated(fixture())))
+    const notes: PhonePage = { kind: "crossed", revision: 1, body: { kind: "markdown", markdown: "# Notes\n\nRound half to even on every invoice line." } }
+    const client = mountedAs({ ...ON_A_PHONE, data: pagedOnMoss(templated(fixture())), script: { ...PHONE_SCRIPT, "boards.phonePage": () => answered(notes) } })
     const card = await waitFor(() => document.querySelector<HTMLElement>('[data-shell-body] button[aria-label="Moss"]')!)
     fireEvent.click(card)
     await waitFor(() => expect(document.querySelector("[data-shell-body] h1")?.textContent).toBe("Moss"))
@@ -518,13 +519,13 @@ describe("the garden's opening", () => {
 const SEEDS = PageId.spelled("seeds")
 const SOWING = PageId.spelled("sowing")
 const SEEDS_HTML = "<title>Seed list</title><p>Sow the beans. <a href='https://example.test/beans'>Read about beans</a> <a href='file:///etc/hosts'>A file</a></p>"
-const TWO_PAGES = 'root = Stack("stack", [words, plan])\nwords = Page("canvas")\nplan = Page("plan")'
+const TWO_PAGES = 'root = Stack("stack", [words, sowing])\nwords = Page("canvas")\nsowing = Page("plan")'
 
 const pagedTwice = (data: Data): Data => ({
   ...data,
   descriptions: data.descriptions.filter((one) => one.tendy !== MOSS).concat({ tendy: MOSS, kit: KIT_VERSION, text: TWO_PAGES }),
   drawn: [
-    ...data.drawn,
+    ...data.drawn.filter((one) => one.by !== MOSS || one.region !== RegionId.spelled("plan")),
     { by: MOSS, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: MOSS, page: SEEDS }, made: { kind: "tendy", tendy: MOSS }, at: null },
     { by: MOSS, region: RegionId.spelled("plan"), view: { kind: "page", tendy: MOSS, page: SOWING }, made: { kind: "tendy", tendy: MOSS }, at: null },
   ],
@@ -538,8 +539,13 @@ const pagesScript = (seeds: PhonePage): Script => ({
 
 const SEEDS_CROSSED: PhonePage = { kind: "crossed", revision: 1, body: { kind: "html", html: SEEDS_HTML } }
 
-const onMoss = (open: (href: string) => void, scroll: () => FakeScroll, seeds: PhonePage) =>
-  mountedAs({ ...ON_A_PHONE, data: pagedTwice(fixture()), opening: openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), script: pagesScript(seeds), scroll, open })
+const onMoss = async (open: (href: string) => void, scroll: () => FakeScroll, seeds: PhonePage): Promise<FakeClient> => {
+  const client = mountedAs({ ...ON_A_PHONE, data: pagedTwice(fixture()), script: pagesScript(seeds), scroll, open })
+  await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+  await act(async () => void fireEvent.click(gardenLine(MOSS)!))
+  await settled()
+  return client
+}
 
 const shownBody = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-body]")!
 
@@ -550,11 +556,11 @@ const frameShown = (): Promise<HTMLIFrameElement> =>
     return frame!
   })
 
-const SOWING_SAID = "Sowing is drawn on the Mac only: it runs a script, and scripts do not run on this phone."
+const PLAN_SAID = "Plan is drawn on the Mac only: it runs a script, and scripts do not run on this phone."
 
 describe("a page a Tendy drew, on the phone", () => {
   test("a page of words draws in a frame that runs no script and loads nothing, and a scripted page's place says in one sentence it is drawn on the Mac only, naming it", async () => {
-    const client = onMoss(() => {}, fakeScroll, SEEDS_CROSSED)
+    const client = await onMoss(() => {}, fakeScroll, SEEDS_CROSSED)
     await waitFor(() => expect(shownBody().querySelector("iframe")).not.toBeNull())
     await settled()
     const frames = [...shownBody().querySelectorAll("iframe")]
@@ -563,14 +569,14 @@ describe("a page a Tendy drew, on the phone", () => {
       frames.length,
       frames[0]!.getAttribute("sandbox"),
       frames[0]!.getAttribute("srcdoc")!.startsWith(`<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}">`),
-      said.split(SOWING_SAID).length - 1,
+      said.split(PLAN_SAID).length - 1,
       [...new Set(client.calls.map((call) => call.name).filter((name) => name.startsWith("boards.")))],
     ]).toEqual([1, PAGE_CONTRACT.words.sandbox, true, 1, ["boards.phonePage"]])
   })
 
   test("a page of words takes neither the pointer nor the focus, and a link in it opens only through the phone's own opener and only over http(s)", async () => {
     const opened: string[] = []
-    onMoss((href) => void opened.push(href), fakeScroll, SEEDS_CROSSED)
+    await onMoss((href) => void opened.push(href), fakeScroll, SEEDS_CROSSED)
     const frame = await frameShown()
     await settled()
     const card = frame.closest<HTMLElement>("[data-card]")!
@@ -595,7 +601,7 @@ describe("a page a Tendy drew, on the phone", () => {
   test("a page of words taller than the ceiling is held at 40,000 px with the press for the rest, as on the computer", async () => {
     const scroll = fakeScroll()
     scroll.sizeOf = (element) => (element.tagName === "HTML" && element.ownerDocument !== document ? { width: 390, height: 100_000 } : null)
-    onMoss(() => {}, () => scroll, SEEDS_CROSSED)
+    await onMoss(() => {}, () => scroll, SEEDS_CROSSED)
     const frame = await frameShown()
     await settled()
     await act(async () => void fireEvent.load(frame))
@@ -604,8 +610,8 @@ describe("a page a Tendy drew, on the phone", () => {
   })
 
   test("a page of words too large for the line is not drawn in part: its place says in one sentence how large it is and how much the line carries", async () => {
-    onMoss(() => {}, fakeScroll, { kind: "notCrossed", revision: 1, why: { kind: "tooLarge", bytes: 9_000_000, most: 7_340_032 } })
-    await waitFor(() => expect(shownBody().textContent).toContain(SOWING_SAID))
+    await onMoss(() => {}, fakeScroll, { kind: "notCrossed", revision: 1, why: { kind: "tooLarge", bytes: 9_000_000, most: 7_340_032 } })
+    await waitFor(() => expect(shownBody().textContent).toContain(PLAN_SAID))
     await settled()
     const said = shownBody().textContent ?? ""
     expect([shownBody().querySelector("iframe"), said.includes("Seeds is drawn on the Mac only: its words are 9,000,000 bytes, and the line to this phone carries at most 7,340,032 bytes at once.")]).toEqual([null, true])
