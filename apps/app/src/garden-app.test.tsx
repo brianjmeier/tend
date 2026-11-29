@@ -2747,6 +2747,28 @@ describe("the design's keys", () => {
     expect([stayed, body().queryByRole("dialog", { name: "Talking to Moss" }), document.activeElement?.getAttribute("aria-label"), callsTo(client, "tendies.stop")]).toEqual([true, null, "Say something to Moss (S)", [{ tendy: MOSS }]])
   })
 
+  test("while Moss's run is live the fold press names no key and Esc stops; with the stop under way it names Esc and Esc folds the bubble", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss (S)" }))
+    const box = await within(body().getByRole("dialog", { name: "Talking to Moss" })).findByRole("textbox", { name: "Message" })
+    const tipOfFold = async () => {
+      const fold = frameOf().querySelector<HTMLElement>("[data-tendy-press]")!
+      await act(async () => void fireEvent.focus(fold))
+      const tip = body().queryByRole("tooltip")?.textContent
+      await act(async () => void fireEvent.blur(fold))
+      await waitFor(() => expect(body().queryByRole("tooltip")).toBeNull())
+      return [fold.getAttribute("aria-label"), tip]
+    }
+    const live = await tipOfFold()
+    await pressed("Escape", box)
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+    const stayed = body().queryByRole("dialog", { name: "Talking to Moss" }) !== null
+    const stopping = await tipOfFold()
+    await pressed("Escape", box)
+    expect([live, stayed, stopping, body().queryByRole("dialog", { name: "Talking to Moss" }), callsTo(client, "tendies.stop")]).toEqual([["Fold Moss's bubble", "Fold Moss's bubble"], true, ["Fold Moss's bubble (Esc)", "Fold Moss's bubble (Esc)"], null, [{ tendy: MOSS }]])
+  })
+
   test("stepping into a garden from the tree replaces Home in place, so no tab strip is drawn, and Out steps back to Home in the same place", async () => {
     mounted({ script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Fern" }))
