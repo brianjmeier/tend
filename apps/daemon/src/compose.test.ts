@@ -5631,7 +5631,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const plans = await until(async () => daemon.program.launches(), (launched) => launched.length >= 3)
     const rows = await rowsOf(daemon, tendy)
     await daemon.stop()
-    expect([over.body, noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: tendy } }, { kind: "startedOver" }])
+    expect([over.body, noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: tendy, setAside: true } }, { kind: "startedOver" }])
     expect([plans.length, plans[0]!.resume, plans[1]!.resume, plans[1]!.guidance.items.at(-1), plans[2]!.resume?.kind]).toEqual([3, null, null, "Your brief: build the shelf", "continue"])
     expect(rows.slice(0, noted.length)).toEqual([...noted])
   })
@@ -5660,6 +5660,26 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     expect(back.body).toEqual({ kind: "done", done: { broughtBack: tendy } })
     expect([rows.slice(0, before.length), rows.slice(before.length).map((row) => row.kind)]).toEqual([[...before], ["wentBack"]])
     expect([plans.length, plans[1]!.resume?.kind]).toEqual([2, "continue"])
+  })
+
+  test("a daemon made anew keeps nothing to bring back: its start over says nothing was set aside, and bringing back is refused in words true of a restart", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    const home = await homeOf(first)
+    const tendy = startedBy((await rpc(first, "tendies.start", first.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null })).body as Answer)!
+    first.program.play([{ kind: "say", text: "planting" }])
+    await rpc(first, "tendies.say", first.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
+    await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    await until(() => rpcAnswer(first, "tendies.state", first.app, { tendy }), (state) => state.kind === "idle")
+    const over = (await rpc(first, "tendies.startOver", first.app, { tendy })).body
+    await first.stop()
+    const again = await openedOn(under)
+    const restarted = (await rpc(again, "tendies.bringBack", again.app, { tendy })).body
+    const overAgain = (await rpc(again, "tendies.startOver", again.app, { tendy })).body
+    const name = (await rpcAnswer(again, "tendies.list", again.app, {})).find((one) => one.id === tendy)!.name
+    await again.stop()
+    const nothingKept = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${name} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend` } }
+    expect([over, restarted, overAgain]).toEqual([{ kind: "done", done: { startedOver: tendy, setAside: true } }, nothingKept, { kind: "done", done: { startedOver: tendy, setAside: false } }])
   })
 
   const pickedOver = async (picked: Route): Promise<{ readonly plans: ReturnType<FakeProgram["launches"]>; readonly back: Json }> => {

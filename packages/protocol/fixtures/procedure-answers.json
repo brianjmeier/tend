@@ -486,7 +486,8 @@
   "tendies.startOver": {
     "kind": "done",
     "done": {
-      "startedOver": "t-builder-1"
+      "startedOver": "t-builder-1",
+      "setAside": true
     }
   },
   "tendies.bringBack": {

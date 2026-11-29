@@ -1118,7 +1118,7 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("a start over the daemon does says so in the strip with one press that brings the earlier conversation back, and a refusal of it shows in the strip", async () => {
-    const done = () => answered({ kind: "done", done: { startedOver: MOSS } })
+    const done = () => answered({ kind: "done", done: { startedOver: MOSS, setAside: true } })
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.startOver": done } })
     await waitFor(() => gardenLine(MOSS))
     await menuOf(gardenLine(MOSS), "Start over")
@@ -1127,6 +1127,15 @@ describe("the garden shell on the daemon's data", () => {
     await act(async () => fireEvent.click(within(strip()!).getByRole("button", { name: "Bring back the earlier conversation" })))
     expect(callsTo(client, "tendies.bringBack")).toEqual([{ tendy: MOSS }])
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.bringBack"))
+  })
+
+  test("a start over that set nothing aside says so in the strip and offers no press to bring anything back", async () => {
+    const done = () => answered({ kind: "done", done: { startedOver: MOSS, setAside: false } })
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.startOver": done } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Start over")
+    await waitFor(() => expect(strip()?.textContent).toBe("Moss started over in a new conversation."))
+    expect(within(strip()!).queryAllByRole("button").map((one) => one.textContent)).toEqual([])
   })
 
   test("ages follow the clock handed in", async () => {
