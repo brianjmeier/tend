@@ -1549,6 +1549,7 @@ Home's Tendy in a small window above other apps, a hotkey from anywhere, and dic
 | [OVR-02 — Home's Tendy stands in its own window above other apps](tendy-overlay/issues/02-homes-tendy-in-its-own-window.md) | task | in-review |
 | [OVR-03 — A hotkey from anywhere opens Home's Tendy](tendy-overlay/issues/03-a-hotkey-from-anywhere.md) | task | in-review |
 | [OVR-04 — Tell Home by voice, through Handy](tendy-overlay/issues/04-tell-home-by-voice.md) | task | needs-triage |
+| [OVR-05 — Any Tendy can be brought out of the window, as many as he wants](tendy-overlay/issues/05-any-tendy-comes-out-of-the-window.md) | feature | needs-info |
 
 ## Voice mode
 
