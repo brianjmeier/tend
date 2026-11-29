@@ -9,6 +9,8 @@ export type Selection = { readonly selected: Selected | null; readonly select: (
 
 const SelectionContext = createContext<Selection | null>(null)
 
+const aiming = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-spot-layer]") !== null
+
 const outerOf = (selected: Selected): Selected | null => (selected.inner === null ? null : { card: selected.card, inner: null })
 
 export function SelectionIn({ children }: { readonly children: ReactNode }) {
@@ -18,7 +20,7 @@ export function SelectionIn({ children }: { readonly children: ReactNode }) {
   useEffect(() => {
     const escaped = (event: KeyboardEvent): void => {
       const now = held.current
-      if (event.key !== "Escape" || now === null || event.defaultPrevented || isEditable(event.target) || ownerOf(event.target) !== "page") return
+      if (event.key !== "Escape" || now === null || event.defaultPrevented || isEditable(event.target) || aiming(event.target) || ownerOf(event.target) !== "page") return
       event.preventDefault()
       event.stopPropagation()
       select(outerOf(now))
@@ -37,7 +39,9 @@ export const useSelection = (): Selection => {
 
 export type CanvasSeat = {
   readonly layer: HTMLElement | null
+  readonly scale: number
   readonly barOf: (card: HTMLElement, bar: Size) => CSSProperties | null
+  readonly besideOf: (drawing: HTMLElement, at: { readonly left: number; readonly top: number }, box: Size) => CSSProperties | null
   readonly bring: (card: HTMLElement) => void
 }
 

@@ -13,6 +13,7 @@ import { PressCard } from "../../kit/press-card"
 import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../starts"
 import { useFace } from "../../kit/face"
 import { useCardSelected } from "../card"
+import { Marked } from "../../comments/spots"
 import { useWords } from "../../transcript/markdown"
 import { WEB } from "../../transcript/markdown-inline"
 
@@ -189,7 +190,9 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
   return (
     <>
       {noted.kind === "unkept" ? <p role="alert" className="m-0 py-1 text-meta text-amber">{unkeptWords(noted.why)}</p> : null}
-      <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} style={box} />
+      <Marked>
+        <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} style={box} />
+      </Marked>
       {reaches ? (
         <AsksArea>
           <AskedLine declared={body.presses.length} asked={asked.length} />
@@ -243,7 +246,9 @@ function WordsFrame({ title, html }: { readonly title: string; readonly html: st
   }
   return (
     <>
-      <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
+      <Marked>
+        <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
+      </Marked>
       {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}
     </>
   )

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { useOffered } from "../kit/offered"
-import { onWords, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
+import { onWords, type At, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
 import type { PageBar } from "../pages/shown"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
@@ -12,6 +12,7 @@ import { blocksOf, placeOn, quoteOf, type PageBlock } from "./blocks"
 import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { focusKept, useCommenting } from "./context"
+import { MarksContext, spotKeyOf, type Marks, type SpotOn } from "./spots"
 import { ResolvedFold, ThreadShown } from "./thread"
 
 const WHOLE_PAGE_ON: On = { kind: "page" }
@@ -20,9 +21,15 @@ const WHOLE = "page"
 
 const LABEL_CHARS = 80
 
+const WORDS_CHANGED = "The words it was on have changed."
+
+const DRAWING_CHANGED = "The drawing changed after this comment."
+
+const AIMING = "Press the spot on the drawing you want to comment on, or press Esc to comment on the page as a whole."
+
 type Composing = { readonly spot: string; readonly on: On; readonly editing: Draft | null }
 
-type Placed<T> = { readonly item: T; readonly spot: string; readonly changed: boolean }
+type Placed<T> = { readonly item: T; readonly spot: string; readonly changed: string | null }
 
 type Picked = { readonly selector: string; readonly quote: string }
 
@@ -35,11 +42,23 @@ const selectedIn = (element: HTMLElement): string => {
 
 const onOf = (draft: Draft): On => (draft.about.kind === "page" ? draft.about.on : WHOLE_PAGE_ON)
 
-const placed = <T,>(items: readonly T[], onOfItem: (item: T) => On, blocks: readonly PageBlock[]): readonly Placed<T>[] =>
+const threadOn = (thread: Thread): On => (thread.about.kind === "page" ? thread.about.on : WHOLE_PAGE_ON)
+
+const spotOf = (on: On, blocks: readonly PageBlock[]): { readonly spot: string; readonly changed: string | null } => {
+  if (on.kind === "spot") return { spot: spotKeyOf(on), changed: null }
+  const spot = placeOn(on, blocks)
+  if (spot.kind === "block") return { spot: blocks[spot.index]!.selector, changed: null }
+  return { spot: WHOLE, changed: spot.changed ? WORDS_CHANGED : null }
+}
+
+const placed = <T,>(items: readonly T[], onOfItem: (item: T) => On, blocks: readonly PageBlock[], drawnAfter: (item: T) => boolean): readonly Placed<T>[] =>
   items.map((item) => {
-    const spot = placeOn(onOfItem(item), blocks)
-    return spot.kind === "block" ? { item, spot: blocks[spot.index]!.selector, changed: false } : { item, spot: WHOLE, changed: spot.changed }
+    const on = onOfItem(item)
+    const where = spotOf(on, blocks)
+    return { item, spot: where.spot, changed: on.kind === "spot" && drawnAfter(item) ? DRAWING_CHANGED : where.changed }
   })
+
+const spotsIn = (ons: readonly On[]): readonly SpotOn[] => [...new Map(ons.flatMap((on) => (on.kind === "spot" ? [[spotKeyOf(on), on] as const] : []))).values()]
 
 
 type Spots = {
@@ -151,25 +170,31 @@ export function CommentablePage({
   readonly above: ReactNode
   readonly frame: ReactNode
 }) {
-  const { drafting, threads, aim, spend } = useCommenting()
+  const { drafting, threads, aim, spend, naming } = useCommenting()
   const comments = useOffered().commentPages
   const card = useCard()
   const seat = useCanvasSeat()
   const [composing, setComposing] = useState<Composing | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const [picked, setPicked] = useState<Picked | null>(null)
+  const [aiming, setAiming] = useState(false)
+  const [beside, setBeside] = useState<string | null>(null)
   const region = useRef<HTMLDivElement>(null)
   const blocks = useMemo(() => (body.kind === "markdown" ? blocksOf(body.markdown) : []), [body])
   const mine = threads.filter((thread) => comments && thread.tendy === tendy && thread.about.kind === "page" && thread.about.page === page)
+  const drawnAt = naming(tendy).drawnAt(page)
+  const olderThan = (at: At): boolean => drawnAt !== null && Date.parse(at) < Date.parse(drawnAt)
   const open = placed(
     mine.filter((thread) => thread.resolved === null),
-    (thread) => (thread.about.kind === "page" ? thread.about.on : WHOLE_PAGE_ON),
+    threadOn,
     blocks,
+    (thread) => olderThan(thread.at),
   )
   const drafts = placed(
     drafting.book.drafts.filter((draft) => comments && draft.tendy === tendy && draft.about.kind === "page" && draft.about.page === page),
     onOf,
     blocks,
+    () => false,
   )
   const [seek, setSeek] = useState<ThreadId | null>(null)
   useEffect(() => {
@@ -186,7 +211,9 @@ export function CommentablePage({
     setSeek(null)
   }, [seek])
   useEffect(() => {
-    if (!card.selected) setComposing(null)
+    if (card.selected) return
+    setComposing(null)
+    setAiming(false)
   }, [card.selected])
   const spotKey = (spot: string): string => `${tendy}\u0000${page}\u0000${spot}`
   const pinned = blocks.filter((block) => open.some((each) => each.spot === block.selector) || drafts.some((each) => each.spot === block.selector)).map((block) => block.selector)
@@ -200,8 +227,13 @@ export function CommentablePage({
     setComposing(null)
     backTo(spot)
   }
-  useCommentClaim(card, (_how, inner) => {
+  useCommentClaim(card, (how, inner) => {
     if (!comments) return
+    if (body.kind !== "markdown" && how === "pointer") {
+      setBeside(null)
+      setAiming(true)
+      return
+    }
     const block = blocks.find((one) => one.selector === inner)
     if (block === undefined) return compose({ spot: WHOLE, on: WHOLE_PAGE_ON, editing: null })
     const quote = picked !== null && picked.selector === block.selector ? picked.quote : quoteOf(block.words, "")
@@ -245,8 +277,30 @@ export function CommentablePage({
     focusKept(to)
   }
 
+  const marks: Marks = {
+    aiming,
+    pins: spotsIn([...open.map((each) => threadOn(each.item)), ...drafts.map((each) => onOf(each.item)), ...(composing === null ? [] : [composing.on])]),
+    open: beside,
+    box: beside === null ? null : <Spot spot={beside} spots={spots} />,
+    onAim: (on) => {
+      setAiming(false)
+      setBeside(spotKeyOf(on))
+      compose({ spot: spotKeyOf(on), on, editing: null })
+    },
+    onLeave: () => {
+      setAiming(false)
+      compose({ spot: WHOLE, on: WHOLE_PAGE_ON, editing: null })
+    },
+    onPin: (key) => setBeside((was) => (was === key ? null : key)),
+  }
+
   const lead = (
     <>
+      {aiming ? (
+        <p role="status" className="m-0 text-meta text-muted">
+          {AIMING}
+        </p>
+      ) : null}
       {comments && seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
     </>
@@ -263,7 +317,7 @@ export function CommentablePage({
         </>,
       )}
       {body.kind !== "markdown" ? (
-        frame
+        <MarksContext.Provider value={comments ? marks : null}>{frame}</MarksContext.Provider>
       ) : (
         <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" onKeyDown={onArrows}>
           <Spot spot={WHOLE} spots={spots} />
