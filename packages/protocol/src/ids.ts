@@ -33,11 +33,11 @@ const passesSetting = (text: string): boolean => passesParts(text, [text], MARKS
 
 const passesSegment = (text: string): boolean => passes(text) && !/[A-Z:]/.test(text)
 
-const passesLadder = (text: string): boolean => passesParts(text, text.split(/ +/), MARKS, LONGEST)
+const passesLadder = (text: string): boolean => passesParts(text, text.split(" "), MARKS, LONGEST)
 
 export const GRAMMAR = "1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit"
 
-const LADDER_GRAMMAR = "1 to 128 letters, digits, '.', '_', ':', '-' or spaces between words, each word starting with a letter or digit"
+const LADDER_GRAMMAR = "1 to 128 letters, digits, '.', '_', ':', '-' or one space between words, each word starting with a letter or digit"
 
 export const ONE_WORD = "1 to 128 letters, digits, '_', ':' or '-', starting with a letter or digit, and no '.'"
 
