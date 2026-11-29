@@ -565,7 +565,7 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
   const bar = holder.querySelector<HTMLElement>("[data-card-bar]")
   bar?.querySelector<HTMLElement>('button[aria-label^="Comment on"]')?.click()
   await settledOn(holder)
-  const box = card.querySelector<HTMLInputElement | HTMLTextAreaElement>('[aria-label="Comment"]')
+  const box = holder.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-card-bar] [aria-label="Comment"]')
   if (box !== null) typedInto(box, "Water the bed by the pond first.")
   await settledOn(holder)
   const line = holder.querySelector<HTMLElement>("[data-canvas-send]")
