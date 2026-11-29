@@ -19,6 +19,8 @@ import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
 
 export const MAIL_CALL = "messages.mail"
 
+const ASK_CALL = "messages.ask"
+
 export type NameOf = (hand: Extract<Hand, { kind: "tendy" }>) => string
 
 export type KindOf = (program: string) => string | null
@@ -385,6 +387,8 @@ const OPEN: Kept = { kind: "open" }
 export function Writing({ open }: { readonly open: OpenItem }) {
   if (open.kind === "message") return open.words.trim() === "" ? null : <Markdown text={open.words} drawnIn="row" />
   if (open.kind === "thinking") return <Thinking words={open.words} cut={{ kind: "whole" }} kept={OPEN} />
+  const asked = askedOf(open.tool, open.input)
+  if (asked !== null) return <Asked question={asked} />
   return <ToolTrace tool={open.tool} input={open.input} output={open.output} state={{ kind: "running" }} cut={{ kind: "whole" }} edits={NO_EDITS} kept={OPEN} />
 }
 
@@ -544,6 +548,28 @@ function Drew({ region }: { readonly region: string }) {
   )
 }
 
+const ASKED = "Asked you"
+
+const askedOf = (tool: string, input: ToolInput): string | null => {
+  if (tool !== ASK_CALL || input.kind !== "said" || !isRecord(input.input) || !Array.isArray(input.input.questions)) return null
+  const [first] = input.input.questions
+  return first === undefined ? null : fieldOf(first, "question")
+}
+
+function Asked({ question }: { readonly question: string }) {
+  return (
+    <div className={DREW_ROW} data-turn="asked">
+      <span className="mt-[2px]">
+        <Icon name="comment" size={14} />
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {`${ASKED}: `}
+        <span className="text-prose font-medium text-ink">{question}</span>
+      </span>
+    </div>
+  )
+}
+
 export const WENT_BACK = "Went back to an earlier point in the conversation"
 
 export function Entry({ n, row, nameOf, kindOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf; readonly kindOf: KindOf; readonly edit: (() => void) | null }) {
@@ -561,6 +587,8 @@ export function Entry({ n, row, nameOf, kindOf, edit }: { readonly n: number; re
       if (receipt !== null) return <GivenFileCard receipt={receipt} />
       const drew = drewOn(row.tool, row.input, row.outcome)
       if (drew !== null) return <Drew region={drew} />
+      const asked = row.outcome.kind === "done" ? askedOf(row.tool, row.input) : null
+      if (asked !== null) return <Asked question={asked} />
       return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} edits={row.edits} kept={{ kind: "row", n, part: "output" }} />
     }
     case "mail":
