@@ -12,7 +12,7 @@ const noRegion = (region: string): Missing => ({ words: WORDS.region, id: region
 function Drawing({ shown }: { readonly shown: BoardRegion }) {
   const view = shown.view
   if (view === null) return <Unread missing={{ words: shown.trouble ?? WORDS.nothing, id: null }} />
-  if (view.shape === "canvas") return <CanvasShown title={shown.region.title} view={view.view} padded={false} />
+  if (view.shape === "canvas") return <CanvasShown title={shown.region.title} view={view.view} />
   if (view.shape === "drawing") return <RENDERS.drawn title={shown.region.title} view={view.view} />
   return <Unread missing={noRegion(shown.region.id)} />
 }

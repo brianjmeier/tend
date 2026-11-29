@@ -908,13 +908,13 @@ function Conversation() {
 const NO_CANVAS = "Nothing is drawn on this canvas yet."
 
 function Canvas({ title, view }: { readonly title: string | null; readonly view: CanvasView }) {
-  return <CanvasShown title={title} view={view} padded />
+  return <CanvasShown title={title} view={view} />
 }
 
-export function CanvasShown({ title, view, padded }: { readonly title: string | null; readonly view: CanvasView; readonly padded: boolean }) {
+export function CanvasShown({ title, view }: { readonly title: string | null; readonly view: CanvasView }) {
   if (view.drawn === null) return <p className="m-0 text-meta text-muted">{NO_CANVAS}</p>
   return (
-    <div className={cx("relative flex min-w-0 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
+    <div className="relative flex min-w-0 flex-col" data-canvas={view.tendy}>
       <DrawingCard title={title} view={view.drawn} />
     </div>
   )
