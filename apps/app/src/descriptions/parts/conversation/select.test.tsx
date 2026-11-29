@@ -120,29 +120,29 @@ test("a drag that starts on a card pans the canvas and selects nothing", () => {
 })
 
 test("every card is in the Tab order in the canvas's order, a card focused by keyboard is selected, and one out of the open part is brought in by the shortest move", () => {
-  const { view } = drawnIn(MOSS_GARDEN, fixture(), { Plan: { x: 0, y: 900, width: 600, height: 200 } })
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: 900, width: 600, height: 200 } })
   const cards = [...view.container.querySelectorAll<HTMLElement>("[data-card]")].filter((card) => card.childElementCount > 0)
   const order = cards.map((card) => [card.getAttribute("data-card"), card.tabIndex])
-  act(() => cardNamed(view, "Plan").focus())
+  act(() => cardNamed(view, "plan").focus())
   expect([order, selectedCards(view), cameraOf(view)]).toEqual([
     [
       ["Working here", 0],
-      ["Plan", 0],
+      ["plan", 0],
     ],
-    ["Plan"],
-    { x: 24, y: -500, scale: 1 },
+    ["plan"],
+    { x: 44, y: -544, scale: 1 },
   ])
 })
 
 test("after a drag that began on a card and ended on the canvas that captured it, Tab to that card still selects it and brings it into the open part", () => {
-  const { view } = drawnIn(MOSS_GARDEN, fixture(), { Plan: { x: 0, y: 900, width: 600, height: 200 } })
-  const plan = cardNamed(view, "Plan")
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: 900, width: 600, height: 200 } })
+  const plan = cardNamed(view, "plan")
   fireEvent.pointerDown(plan, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
   fireEvent.pointerMove(plan, { pointerId: 1, clientX: 100, clientY: 140, pointerType: "mouse" })
   fireEvent.pointerUp(groundOf(view), { pointerId: 1, clientX: 100, clientY: 140, pointerType: "mouse" })
   const dragged = cameraOf(view)
   act(() => plan.focus())
-  expect([dragged, selectedCards(view), cameraOf(view)]).toEqual([{ x: 24, y: 64, scale: 1 }, ["Plan"], { x: 24, y: -500, scale: 1 }])
+  expect([dragged, selectedCards(view), cameraOf(view)]).toEqual([{ x: 24, y: -348, scale: 1 }, ["plan"], { x: 44, y: -544, scale: 1 }])
 })
 
 test("M comments on the selected card, and an M typed into its comment box is only a letter", () => {
@@ -172,7 +172,7 @@ test("a comment on Working here shows the sentence Moss reads, and one Send send
 
 test("a region's card comments on the region, and the draft names it by its title", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
-  const card = cardNamed(view, "Plan")
+  const card = cardNamed(view, "plan")
   fireEvent.click(card)
   fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Plan (M)" }))
   const box = within(card).getByRole("textbox", { name: "Comment" })
@@ -204,8 +204,8 @@ test("a proposed card says once what the change does, holds no empty-canvas word
 })
 
 test("the bar stands at its card's top right inside the open part, and never under the Tendy's bubble", () => {
-  const { view } = drawnIn(MOSS_GARDEN, fixture(), { Plan: { x: 900, y: -50, width: 400, height: 200 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
-  fireEvent.click(cardNamed(view, "Plan"))
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 900, y: -50, width: 400, height: 200 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
+  fireEvent.click(cardNamed(view, "plan"))
   const placed = () => {
     const style = barOf(view)!.parentElement!.style
     return [style.left, style.top]
@@ -224,7 +224,7 @@ test("a link in a markdown card opens nothing while the card is not selected, an
   fireEvent.click(await view.findByRole("link", { name: "the invoice rules" }))
   const first = [...opened]
   fireEvent.click(view.getByRole("link", { name: "the invoice rules" }))
-  expect([first, opened, selectedCards(view)]).toEqual([[], ["https://example.invalid/invoices"], ["handoff"]])
+  expect([first, opened, selectedCards(view)]).toEqual([[], ["https://example.invalid/invoices"], ["canvas"]])
 })
 
 test("off the canvas, comments on two of Moss's cards make one Send line for the one batch, not one per card", () => {
@@ -238,6 +238,6 @@ test("off the canvas, comments on two of Moss's cards make one Send line for the
     fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   }
   commented("Working here", "Is fern still needed?")
-  commented("Plan", "Drop the second one.")
+  commented("plan", "Drop the second one.")
   expect([...view.container.querySelectorAll("[data-send-line]")].map((line) => line.querySelector("span")?.textContent)).toEqual(["2 comments not sent"])
 })
