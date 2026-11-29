@@ -348,14 +348,14 @@ test("on a phone the bubble draws the Tendy's asks only at the whole screen; at 
   expect([whole, alone, asked()]).toEqual(["shown", "left to the garden", "left to the garden"])
 })
 
-test("on a wide pane the bubble leaves the asks to the garden at every size", () => {
+test("on a wide pane the bubble draws the Tendy's asks only where it covers the whole canvas, and leaves them to the garden at every smaller size", () => {
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.click(tendyOf(view))
   const seen = [1, 2, 3, 4, 5].map(() => {
     step(view)
     return view.container.querySelector("[data-bubble] [data-asked]")!.getAttribute("data-asked")
   })
-  expect(new Set(seen)).toEqual(new Set(["left to the garden"]))
+  expect(seen).toEqual(["left to the garden", "shown", "left to the garden", "left to the garden", "left to the garden"])
 })
 
 test("a garden whose Tendy is not in the data, as on a linked machine not heard from, says The garden in view is not here. and draws no Tendy to talk to", () => {

@@ -802,6 +802,35 @@ describe("the garden shell on the daemon's data", () => {
     expect(await stored.read(`tend.canvas.seen.${MOSS}`)).toEqual({ kind: "read", value: null })
   })
 
+  test("a bubble that covers the whole canvas shows the ask and answers it there, at 1440 as at 380; at reading size the ask is on the canvas only, the bubble names no question and its first line says the Tendy waits", async () => {
+    const ask = fixture().asks[0]!
+    const answering = { ...NO_TRANSCRIPT, "asks.answer": (input: { readonly ask: string; readonly replies: unknown }) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) }
+    const wide = mountedIn(WREN, { stream: [fixture()], script: answering as Script })
+    wide.scroll.wide = 1440
+    wide.scroll.tall = 900
+    act(() => wide.scroll.resize())
+    await talkedTo(WREN)
+    const bubble = () => document.querySelector<HTMLElement>("[data-bubble]")!
+    const reading = [bubble().querySelector("[data-conversation-asks]"), within(bubble()).getByRole("textbox", { name: "Message" }).getAttribute("placeholder"), bubble().querySelector("[data-state-words]")?.textContent, document.querySelector(`[data-ask="${ask.id}"]`) !== null]
+    fireEvent.click(within(bubble()).getByRole("button", { name: "Make it bigger" }))
+    fireEvent.click(within(bubble()).getByRole("button", { name: "Make it bigger" }))
+    const card = await waitFor(() => bubble().querySelector<HTMLElement>(`[data-conversation-asks] [data-ask="${ask.id}"]`)!)
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      await frame()
+    })
+    const wideAnswered = callsTo(wide.client, "asks.answer").length
+    cleanup()
+    const narrow = narrowIn(WREN, { stream: [fixture()], script: answering as Script })
+    await talkedTo(WREN)
+    const phoneCard = await waitFor(() => bubble().querySelector<HTMLElement>(`[data-conversation-asks] [data-ask="${ask.id}"]`)!)
+    await act(async () => {
+      fireEvent.click(within(phoneCard).getByRole("button", { name: "B · Per plan" }))
+      await frame()
+    })
+    expect([reading, wideAnswered, callsTo(narrow.client, "asks.answer").length]).toEqual([[null, "Answer, or steer…", "Needs you · 3h", true], 1, 1])
+  })
+
   test("an open ask is a card in its Tendy's conversation, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {
     const ask = fixture().asks[0]!
     const { client } = narrowIn(WREN, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) },
