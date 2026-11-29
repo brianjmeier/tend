@@ -788,6 +788,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call), on), [], toolkitOf(call), on), call, tool, input)
     },
     start: async (tend, role, brief, place, once, handing) => startNow(tend, role, brief, place, once, handing),
+    fork: async (tend, role, brief, place) => {
+      const started = startNow(tend, role, brief, place, null, null)
+      if (started.kind === "done") kept.forks.push(started.done.started as TendyId)
+      return started
+    },
     hand: async (tend, toolkit, tendy, part) => (brokeOnce("hand") ? BROKE : handNow(tend, toolkit, tendy, part)),
     takeBack: async (tend, toolkit, tendy, part) => (brokeOnce("takeBack") ? BROKE : takeBackNow(tend, toolkit, tendy, part)),
     holds: (_tend, toolkit, tendy) => handedTo(tendy).filter((one) => one.toolkit === toolkit).map((one) => one.part),

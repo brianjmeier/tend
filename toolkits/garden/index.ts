@@ -58,6 +58,15 @@ export default defineToolkit({
         return typeof place === "string" ? tend.startOnce(input.key, input.role, input.brief, place) : place
       },
     },
+    fork: {
+      says: "Starts a Tendy as garden.start does, inside or beside, with the role and brief you give it, but as a fork of your own conversation: it is launched once your turn ends and begins with the whole of it, your last words included. Fork when the new Tendy needs what was said here so far; it costs that whole conversation again in the new Tendy's own, so start fresh when the brief says enough. The role must run on your program, since a conversation is one program's.",
+      input: { role: "string", brief: "string", place: "string" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const place = placedOf(input.place, input.brief)
+        return typeof place === "string" ? tend.startForked(input.role, input.brief, place) : place
+      },
+    },
     peers: {
       says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the last result it left (its id, outcome, words and when) or null.",
       input: {},

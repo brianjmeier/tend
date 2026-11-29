@@ -549,6 +549,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
     holding: held,
     start: async (by, parent, role, brief, helping, handed, pressed, claim) => (gating.started(parent) ?? roster.startWith({ name: null, role, parent, brief, machine, route: null }, by, helping, handed, pressed, claim)),
+    fork: async (starter, parent, role, brief) => gating.started(parent) ?? roster.startForked({ name: null, role, parent, brief, machine, route: null }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
     handedTo: (tendy) => roster.handedTo(tendy),

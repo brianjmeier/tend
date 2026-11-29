@@ -71,6 +71,7 @@ export type RuntimeOptions = {
   readonly report: Report
   readonly holding: Holding
   readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null) => Promise<Answer>
+  readonly fork: (starter: TendyId, parent: TendyId, role: RoleId, brief: string) => Promise<Answer>
   readonly hand: (tendy: TendyId, handed: Handed) => Promise<Answer>
   readonly takeBack: (tendy: TendyId, toolkit: ToolkitId, part: PartName) => Promise<Answer>
   readonly handedTo: (tendy: TendyId) => readonly Handed[]
@@ -477,6 +478,15 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (handing !== null) return startHanded(caller.who, role, brief, handing.toolkit, handing.parts, once)
       if (once === null) return start(caller.who, parent, role, brief, null, [], null, null)
       return startOnce([caller.who.tendy], caller.who, parent, role, brief, place, once, null, null, [])
+    },
+    fork: async (tend, role, brief, place) => {
+      const caller = tend.caller
+      if (caller.kind !== "tendy" || caller.who.kind !== "tendy") return notWired("a fork asked by anyone but a Tendy")
+      const refusing = briefed(role, brief, startsUnder(caller, place, null), handedAtStart(caller, null))
+      if (refusing !== null) return refusing
+      const given = givenRoleRefusal(registry(), roleNow(caller.who.tendy), role)
+      if (given !== null) return given
+      return options.fork(caller.who.tendy, place === "beside" ? caller.garden : caller.who.tendy, role, brief)
     },
     hand: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => handTo(by, toolkit, tendy, part)),
     takeBack: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => takeBackFrom(by, toolkit, tendy, part)),

@@ -53,6 +53,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     hand: async () => refused("unreachable", "no part is handed in this test"),
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
+    fork: async () => refused("unreachable", "no Tendy forks in this test"),
     start: async (by, parent, role, brief, _helping, _handed, _pressed, claim) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
       const started = TendyId.spelled(`t-new-${starts.length}`)

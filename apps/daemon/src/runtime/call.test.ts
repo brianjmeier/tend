@@ -328,6 +328,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     hand: async () => refused("unreachable", "no part is handed in this test"),
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
+    fork: async () => refused("unreachable", "no Tendy forks in this test"),
     start: async (by, parent, role, brief, helping, _handed, _pressed, claim) => {
       starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)
       const id = TendyId.spelled(`t-started-${starts.length}`)

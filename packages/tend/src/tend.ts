@@ -87,6 +87,7 @@ export type Tend = {
   onMachine(machine: string, call: string, input: Json): Promise<Answer>
   start(role: string, brief: string, place: Place): Promise<Answer>
   startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
+  startForked(role: string, brief: string, place: Place): Promise<Answer>
   startHanded(role: string, brief: string, parts: readonly string[]): Promise<Answer>
   startHandedOnce(key: string, role: string, brief: string, parts: readonly string[]): Promise<Answer>
   hand(tendy: TendyId, part: string): Promise<Answer>
@@ -140,6 +141,7 @@ export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
   onMachine(tend: Tend, machine: string, call: CallName, input: Json): Promise<Answer>
   start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Promise<Answer>
+  fork(tend: Tend, role: RoleId, brief: string, place: Place): Promise<Answer>
   hand(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
   takeBack(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
   holds(tend: Tend, toolkit: ToolkitId, tendy: TendyId): readonly PartName[]
@@ -207,6 +209,8 @@ const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds on
 const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
 
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
+
+const FORKED_BY_ITS_TENDY = "a fork carries the conversation of the Tendy that asks for it, so a Tendy forks only in its own call: the person, a supervisor, a toolkit's own hand and a listener start a Tendy fresh with garden.start"
 
 export const HANDS_A_PART = "a handed start once by key hands at least one part, and this one names none: name the parts it hands, or start once by key with startOnce"
 
@@ -345,6 +349,7 @@ export const openTend = (opening: Opening): Opened => {
       }),
     start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null, null))),
     startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key, null))),
+    startForked: (role, brief, place) => (caller.kind === "tendy" && madeBy.kind === "caller" ? spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, id, brief, place))) : Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY))),
     startHanded: (role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", null, { toolkit: own, parts: named })))),
     startHandedOnce: (key, role, brief, parts) => (parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", key, { toolkit: own, parts: named }))))),
     hand: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.hand(tend, own, tendy, named))),

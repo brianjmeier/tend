@@ -308,6 +308,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     report,
     holding: held,
     start: (by, parent, role, brief, helping, handed, pressed, claim) => roster.startWith({ name: null, role, parent, brief, machine, route: null }, by, helping, handed, pressed, claim),
+    fork: (starter, parent, role, brief) => roster.startForked({ name: null, role, parent, brief, machine, route: null }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
     handedTo: (tendy) => roster.handedTo(tendy),

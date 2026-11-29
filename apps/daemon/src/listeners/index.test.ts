@@ -199,6 +199,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
     start: async () => done("started", "t-none"),
+    fork: async () => done("started", "t-none"),
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on the listeners bench"),
     leaveResult: async () => refused("unreachable", "no result is left on the listeners bench"),
