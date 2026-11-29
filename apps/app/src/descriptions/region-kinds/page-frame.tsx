@@ -12,7 +12,7 @@ import { usePresses } from "../presses"
 import { PressCard } from "../../kit/press-card"
 import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../starts"
 import { useFace } from "../../kit/face"
-import { useCardSelected } from "../card"
+import { useCardSeat, useCardSelected } from "../card"
 import { Marked } from "../../comments/spots"
 import { useWords } from "../../transcript/markdown"
 import { WEB } from "../../transcript/markdown-inline"
@@ -263,6 +263,13 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
     measured()
     return scroll.resized(root, measured)
   }, [root, scroll, read])
+  const offer = useCardSeat()?.offerWords ?? null
+  useEffect(() => {
+    if (offer === null || root === null) return
+    const text = root.ownerDocument.body.innerText
+    offer(text.trim() === "" ? null : text)
+    return () => offer(null)
+  }, [offer, root])
   const load = (frame: HTMLIFrameElement): void => {
     const document = frame.contentDocument
     setLoaded(document === null ? null : { html, frame, root: document.documentElement })
