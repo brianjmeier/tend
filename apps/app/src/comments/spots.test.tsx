@@ -57,6 +57,8 @@ const MOUSE_PIN = 24
 
 const TOUCH_PIN = 44
 
+const SEEN_PIN = 24
+
 const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx: number) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
   const scroll = fakeScroll()
@@ -70,7 +72,12 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx:
     const shown = pinLaid(element) * scaleIn(element)
     return { width: shown, height: shown }
   }
-  scroll.placeOf = (element) => (element.hasAttribute("data-spot-pin") ? { width: pinLaid(element), height: pinLaid(element) } : null)
+  const seenLaid = (element: HTMLElement) => SEEN_PIN * Number(element.closest<HTMLElement>("[data-spot-pin]")?.style.getPropertyValue("--pin-grow") ?? 1)
+  scroll.placeOf = (element) => {
+    if (element.hasAttribute("data-spot-pin")) return { width: pinLaid(element), height: pinLaid(element) }
+    if (element.hasAttribute("data-pin-seen")) return { width: seenLaid(element), height: seenLaid(element) }
+    return null
+  }
   const recorded = recordedPresses(client.call)
   const ids = seqIds()
   const given: { set: (data: Data) => void } = { set: () => {} }
@@ -143,15 +150,36 @@ test("the draft, then the thread from the data, sit behind that same pin", async
 })
 
 for (const [how, pinPx] of [["a mouse", MOUSE_PIN], ["touch", TOUCH_PIN]] as const) {
-  test(`with ${how}, two pins that would meet step apart by the pin's own drawn size, numbered in the order they were made`, async () => {
+  test(`with ${how}, two pins that would meet step apart by the size of the pin that is seen, numbered in the order they were made`, async () => {
     const shown = await mounted(withThreads([threadAt("th-low", 50, 80, "2026-11-11T11:28:00.000Z"), threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 26, 50, "2026-11-11T11:28:00.000Z")]), {}, pinPx)
     expect(pinsOf(shown)).toEqual([
       ["1", "300px", "720px"],
       ["2", "150px", "450px"],
-      ["3", `${150 + pinPx}px`, "450px"],
+      ["3", `${150 + SEEN_PIN}px`, "450px"],
     ])
   })
 }
+
+test("on touch, a pin tapped beside three that stand close together stands where it was tapped, not pushed aside by their finger room", async () => {
+  const shown = await mounted(withThreads([threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 29, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-c", 33, 50, "2026-11-11T11:28:00.000Z")]), {}, TOUCH_PIN)
+  commentOn(shown)
+  pressAt(shown, 222, 450)
+  expect(pinsOf(shown)).toEqual([
+    ["1", "150px", "450px"],
+    ["2", "174px", "450px"],
+    ["3", "198px", "450px"],
+    ["4", "222px", "450px"],
+  ])
+})
+
+test("on touch, a press where two pins' finger room overlaps opens the pin whose middle is nearer", async () => {
+  const shown = await mounted(withThreads([threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 29, 50, "2026-11-11T11:28:00.000Z")]), {}, TOUCH_PIN)
+  const [first, second] = [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")]
+  fireEvent.click(first!, { detail: 1, offsetX: 40, offsetY: 22 })
+  const nearSecond = boxOf(shown)?.querySelector("[data-thread]")?.getAttribute("data-thread")
+  fireEvent.click(second!, { detail: 1, offsetX: 4, offsetY: 22 })
+  expect([nearSecond, boxOf(shown)?.querySelector("[data-thread]")?.getAttribute("data-thread")]).toEqual(["th-b", "th-a"])
+})
 
 test("two pins that meet at 50 % step apart there, and come back to their spots at 100 %, spread for the size they are drawn at now", async () => {
   const shown = await mounted(withThreads([threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 29, 50, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
