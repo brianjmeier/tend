@@ -196,6 +196,38 @@ test("a scale under 50 % does not count", async () => {
   expect([small, stillSmall, [cameraOf(view).scale, outlinedIn(view)]]).toEqual([[0.25, ["plan"]], [0.33, ["plan"]], [0.5, []]])
 })
 
+const WIDE_PHONE: Sized = { wide: 380, tall: 820, extent: { width: 693, height: 900 } }
+
+const WIDE_CARDS: Boxes = { plan: { x: 0, y: 0, width: 693, height: 200 }, canvas: { x: 0, y: 700, width: 693, height: 200 }, bubble: NOTHING }
+
+test("on a phone a garden with a card wider than the screen opens under half size, and its changed card is seen a second after without a zoom", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view, clock } = drawnSeenBy(stored, withNotes(1), WIDE_CARDS, fakeVisibility(), WIDE_PHONE)
+  const opened = [cameraOf(view).scale, outlinedIn(view)]
+  after(clock, 1000)
+  expect([opened, outlinedIn(view), await keptIn(stored)]).toEqual([[0.479, ["plan"]], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
+})
+
+test("on a phone zoomed out below the zoom its garden opened at, a changed card is not seen", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view, clock } = drawnSeenBy(stored, withNotes(1), WIDE_CARDS, fakeVisibility(), WIDE_PHONE)
+  fireEvent.click(view.getByRole("button", { name: /^Zoom out/ }))
+  after(clock, 2000)
+  expect([cameraOf(view).scale, outlinedIn(view)]).toEqual([0.33, ["plan"]])
+})
+
+test("on a desktop that opens at full size half size still counts and a third does not", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view, clock } = drawnSeenBy(stored, withNotes(1), BELOW, fakeVisibility(), { wide: 1440, tall: 900, extent: { width: 600, height: 900 } })
+  const zoomOut = view.getByRole("button", { name: /^Zoom out/ })
+  ;[1, 2, 3, 4].forEach(() => fireEvent.click(zoomOut))
+  after(clock, 2000)
+  const third = [cameraOf(view).scale, outlinedIn(view)]
+  fireEvent.click(view.getByRole("button", { name: /^Zoom in/ }))
+  after(clock, 1000)
+  expect([third, [cameraOf(view).scale, outlinedIn(view)]]).toEqual([[0.33, ["plan"]], [0.5, []]])
+})
+
 test("a card under the open bubble is not seen, and is seen a second after the bubble folds", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
   const { view, clock } = drawnOn(stored, withNotes(1), { ...BELOW, bubble: { x: 0, y: 0, width: 984, height: 520 } })
