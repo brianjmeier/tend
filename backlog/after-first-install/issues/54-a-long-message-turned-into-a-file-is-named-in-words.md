@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the first look by eye at the canvas line on a scratch daemon.
+2026-11-29: not built on brian/night-reads, stopped: the page cannot offer a press that reads the file. The person row (packages/protocol/src/transcript.ts, kind "person") carries each file only as FileFacts {name, mimeType, sizeBytes}, with no id, and files.read reads only files a Tendy gave, by GiveId. It needs, sent by the daemon's transcript for the person row, which of its files carries the long message (a field such as longMessage: { file: FileId, firstLine: string } on the person row, since the words hold the first line only inside a 600-character preview) and a procedure the page may call to read a file the person sent by that id.
