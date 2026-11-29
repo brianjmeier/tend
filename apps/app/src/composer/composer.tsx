@@ -298,7 +298,10 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
   const caret = useRef<Caret | null>(null)
   const [at, setAt] = useState(draft.length)
   const [selected, setSelected] = useState(0)
-  const [dismissed, setDismissed] = useState<string | null>(null)
+  const [dismissed, setDismissed] = useState<string | null>(() => {
+    const query = slashQueryOf(draft)
+    return query === null ? null : `/${query}`
+  })
   useLayoutEffect(() => {
     setSelected(0)
     const wanted = caret.current
