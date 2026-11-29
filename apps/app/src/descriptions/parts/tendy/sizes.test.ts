@@ -70,7 +70,7 @@ test("the bubble is never narrower than its composer needs, nor wider than the r
 })
 
 test("a drag on the free corner grows the bubble by the pointer's travel, up and to the left, kept as shares and held inside the room", () => {
-  const from = { open: true, width: 0.5, height: 0.25 }
+  const from = { from: { open: true, width: 0.5, height: 0.25 }, least: 0 }
   expect([rounded(draggedTo(from, WIDE, { x: -100, y: -168 }, "corner")), draggedTo(from, WIDE, { x: -5000, y: -5000 }, "corner"), rounded(draggedTo(from, WIDE, { x: -100, y: -168 }, "top")), rounded(draggedTo(from, WIDE, { x: -100, y: -168 }, "side"))]).toEqual([
     { open: true, width: 0.587, height: 0.5 },
     { open: true, width: 1, height: 1 },

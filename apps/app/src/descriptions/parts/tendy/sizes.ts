@@ -84,11 +84,19 @@ export const pixelsOf = (kept: Kept, pane: Size): Size => {
 
 const shareOf = (pixels: number, room: number): number => (room === 0 ? 0 : clamp(pixels / room))
 
-export const draggedTo = (kept: Kept, pane: Size, by: { readonly x: number; readonly y: number }, grip: Grip): Kept => {
+export type Gripped = { readonly from: Kept; readonly least: number }
+
+export const grippedAt = (kept: Kept, pane: Size, shown: number, transcript: number): Gripped => {
+  const room = roomOf(pane).height
+  return { from: kept.height < EVEN ? { ...kept, height: shareOf(shown, room) } : kept, least: shareOf(shown - transcript, room) }
+}
+
+export const draggedTo = ({ from, least }: Gripped, pane: Size, by: { readonly x: number; readonly y: number }, grip: Grip): Kept => {
   const room = roomOf(pane)
-  const width = grip === "top" ? kept.width : shareOf(kept.width * room.width - by.x, room.width)
-  const height = grip === "side" ? kept.height : shareOf(kept.height * room.height - by.y, room.height)
-  return { open: kept.open, width, height }
+  const width = grip === "top" ? from.width : shareOf(from.width * room.width - by.x, room.width)
+  const height = shareOf(from.height * room.height - by.y, room.height)
+  if (grip === "side") return { open: from.open, width, height: from.height }
+  return { open: from.open, width, height: height > least ? height : 0 }
 }
 
 const isShare = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1

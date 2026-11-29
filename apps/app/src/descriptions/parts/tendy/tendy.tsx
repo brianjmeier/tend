@@ -20,13 +20,13 @@ import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { useKeeping } from "../keeping"
-import { bubbleKey, bubbleStyleOf, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, shownIn, stepOf, type Grip, type Kept } from "./sizes"
+import { bubbleKey, bubbleStyleOf, draggedTo, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, onPhone, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
-type Dragging = { readonly grip: Grip; readonly x: number; readonly y: number; readonly from: Kept }
+type Dragging = { readonly grip: Grip; readonly x: number; readonly y: number; readonly was: Kept; readonly gripped: Gripped }
 
 const GRIPS: Readonly<Record<Grip, string>> = {
   corner: "absolute top-0 left-0 z-[1] size-3 cursor-nwse-resize touch-none",
@@ -75,6 +75,7 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
   const live = useLive()
   const { beside } = useSeats()
   const { granted } = useWindowPorts()
+  const scroll = useScroll()
   const { talk, drawn: drawnBeside } = beside
   const latest = useRef(kept)
   latest.current = kept
@@ -127,17 +128,23 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     event.preventDefault()
     fold()
   }
-  const draggedBy = (held: Dragging, event: ReactPointerEvent<HTMLElement>): Kept => draggedTo(held.from, pane, { x: event.clientX - held.x, y: event.clientY - held.y }, held.grip)
+  const draggedBy = (held: Dragging, event: ReactPointerEvent<HTMLElement>): Kept => draggedTo(held.gripped, pane, { x: event.clientX - held.x, y: event.clientY - held.y }, held.grip)
   const letGo = (): void => {
     const held = dragging.current
     dragging.current = null
-    if (held !== null) keep(held.from)
+    if (held !== null) keep(held.was)
+  }
+  const grippedOf = (from: Kept): Gripped => {
+    const shown = drawnBubble.current
+    if (shown === null) return { from, least: 0 }
+    const transcript = shown.querySelector<HTMLElement>("[role=log]")
+    return grippedAt(from, pane, scroll.size(shown).height, transcript === null ? 0 : scroll.size(transcript).height)
   }
   const gripped = (grip: Grip) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
       if (event.button !== 0) return
       capture(event.currentTarget, event.pointerId)
-      dragging.current = { grip, x: event.clientX, y: event.clientY, from: latest.current }
+      dragging.current = { grip, x: event.clientX, y: event.clientY, was: latest.current, gripped: grippedOf(latest.current) }
     },
     onPointerMove: (event: ReactPointerEvent<HTMLElement>): void => {
       const held = dragging.current

@@ -152,8 +152,21 @@ test("from reading size the step press goes to wide and tall and the whole pane,
   ])
 })
 
+const HEAD_AND_COMPOSER = 150
+
+const measuredBubble = (scroll: ReturnType<typeof drawnAt>["scroll"]): void => {
+  const shownHeight = (element: HTMLElement): number => (element.style.height === "" ? HEAD_AND_COMPOSER : Number.parseFloat(element.style.height))
+  scroll.sizeOf = (element) => {
+    const bubble = element.closest<HTMLElement>("[data-bubble]")
+    if (bubble === null) return null
+    if (element === bubble) return { width: Number.parseFloat(bubble.style.width), height: shownHeight(bubble) }
+    return element.getAttribute("role") === "log" ? { width: Number.parseFloat(bubble.style.width), height: shownHeight(bubble) - HEAD_AND_COMPOSER } : null
+  }
+}
+
 test("a drag on the free corner grows the bubble up and to the left by the pointer's travel, the top edge only its height and the left edge only its width", () => {
-  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  const { view, scroll } = drawnAt(1000, 600, NOTHING_WAITS())
+  measuredBubble(scroll)
   fireEvent.click(tendyOf(view))
   ;[1, 2, 3].forEach(() => step(view))
   const drag = (grip: string, by: number) => {
@@ -164,22 +177,15 @@ test("a drag on the free corner grows the bubble up and to the left by the point
     return sizeOf(view)
   }
   expect([drag("corner", 100), drag("top", 50), drag("side", 50)]).toEqual([
-    ["500px", "100px"],
-    ["500px", "150px"],
-    ["550px", "150px"],
+    ["500px", "250px"],
+    ["500px", "300px"],
+    ["550px", "300px"],
   ])
 })
 
 test("a grip drag from the composer alone grows from the height it shows, by mouse and by touch, and no drag makes the bubble smaller than its head and composer", () => {
   const { view, scroll } = drawnAt(1000, 600, NOTHING_WAITS())
-  const HEAD_AND_COMPOSER = 150
-  const shownHeight = (element: HTMLElement): number => (element.style.height === "" ? HEAD_AND_COMPOSER : Number.parseFloat(element.style.height))
-  scroll.sizeOf = (element) => {
-    const bubble = element.closest<HTMLElement>("[data-bubble]")
-    if (bubble === null) return null
-    if (element === bubble) return { width: 400, height: shownHeight(bubble) }
-    return element.getAttribute("role") === "log" ? { width: 400, height: shownHeight(bubble) - HEAD_AND_COMPOSER } : null
-  }
+  measuredBubble(scroll)
   fireEvent.click(tendyOf(view))
   ;[1, 2, 3].forEach(() => step(view))
   const alone = sizeOf(view)
@@ -200,10 +206,10 @@ test("a grip drag from the composer alone grows from the height it shows, by mou
   expect([alone, grown, shrunk, stepsToAlone.at(-1), aloneAgain, drag(-40, "touch"), drag(100, "touch")]).toEqual([
     ["400px", ""],
     ["400px", "250px"],
-    ["400px", "150px"],
+    ["400px", ""],
     "",
     ["400px", ""],
-    ["400px", "150px"],
+    ["400px", ""],
     ["400px", "250px"],
   ])
 })
