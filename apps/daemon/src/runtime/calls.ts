@@ -2,6 +2,7 @@ import { at, decodeWith, list, struct, TendyId as TendyIdCodec, text, union, typ
 import type { CallOutcome, RecentCall } from "../../../../packages/tend/src/ports"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
+import type { Timers } from "../../../../packages/world/src/index"
 import { partKey } from "./stores"
 
 export const RECENT_CALLS = partKey(["runtime", "calls"])
@@ -13,6 +14,8 @@ export const CALL_NAME_MAX_BYTES = 128
 export const OUTCOME_WORDS_MAX_BYTES = 512
 
 export const CALLS_KEPT_MAX_BYTES = 64 * 1024
+
+export const CALLS_WRITTEN_EVERY_MS = 5_000
 
 type KeptTendyCalls = { readonly tendy: TendyId; readonly calls: readonly RecentCall[] }
 
@@ -76,11 +79,12 @@ const trimmedToBounds = (entries: readonly KeptTendyCalls[]): KeptTendyCalls[] =
 export type RecentCalls = {
   of(tendy: TendyId): readonly RecentCall[]
   record(tendy: TendyId, entry: RecentCall): Promise<void>
+  end(): Promise<void>
 }
 
 const callsOf = (kept: readonly KeptTendyCalls[], tendy: TendyId): readonly RecentCall[] => kept.filter((one) => one.tendy === tendy).flatMap((one) => one.calls)
 
-export const openRecentCalls = (writer: Writer, report: Report): RecentCalls => {
+export const openRecentCalls = (writer: Writer, _timers: Timers, report: Report): RecentCalls => {
   const keptOf = (part: Json | null): KeptTendyCalls[] => {
     if (part === null) return []
     const read = decodeWith(keptTendyCallsCodec, part)
@@ -103,5 +107,6 @@ export const openRecentCalls = (writer: Writer, report: Report): RecentCalls => 
           (error: unknown) => report(`a call outcome for ${tendy} was not kept in this daemon's state, so a restart does not list it`, error),
         )
     },
+    end: async () => {},
   }
 }
