@@ -1,5 +1,5 @@
 ID: AFTER-43
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: filed from the second look at the head strip. Small; not part of FRAME-25 or FRAME-26.
+2026-11-28: added `archivedEverywhere` in `apps/app/src/shell/layout.ts` and `tabs.archived` in `apps/app/src/shell/tabs.ts` (wired in `apps/app/src/garden-app.tsx`) so archiving an active garden tab opens its parent garden (or Home) in the closed tab while keeping `closedEverywhere` / `closedIn` unchanged for closing by hand; proved in `apps/app/src/shell/layout.test.ts` and `apps/app/src/shell/panes.test.tsx`.
