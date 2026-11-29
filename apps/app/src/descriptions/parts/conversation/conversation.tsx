@@ -275,7 +275,9 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
       onPointerMove={moved}
       onPointerUp={released}
       onPointerCancel={released}
-      onLostPointerCapture={released}
+      onLostPointerCapture={(event) => {
+        if (event.target === event.currentTarget) released(event)
+      }}
       onClickCapture={clicked}
     >
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3">

@@ -151,7 +151,9 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
       if (held !== null) keep(draggedBy(held, event))
     },
     onPointerCancel: letGo,
-    onLostPointerCapture: letGo,
+    onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>): void => {
+      if (event.target === event.currentTarget) letGo()
+    },
   })
   const step = stepOf(kept, pane)
   const foldWords = escStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, printedFor("out"))
