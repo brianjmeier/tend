@@ -14,7 +14,7 @@ export type Edge = "up" | "right" | "down" | "left"
 
 export type Card = { readonly region: string; readonly box: Box }
 
-export type Pointer = { readonly edge: Edge; readonly count: number; readonly nearest: Box }
+export type Pointer = { readonly edge: Edge; readonly count: number; readonly nearest: Card }
 
 type Kept = Readonly<Record<string, string>>
 
@@ -104,17 +104,29 @@ export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, co
   const out = cards.flatMap((card) => {
     const shown = onScreen(card.box, camera)
     const beyond = halfShown(shown, pane, covered) ? null : beyondOf(shown, open)
-    return beyond === null ? [] : [{ ...beyond, box: card.box }]
+    return beyond === null ? [] : [{ ...beyond, card }]
   })
   return EDGES.flatMap((edge) => {
     const there = out.filter((one) => one.edge === edge)
     if (there.length === 0) return []
     const nearest = there.reduce((best, one) => (one.by < best.by ? one : best))
-    return [{ edge, count: there.length, nearest: nearest.box }]
+    return [{ edge, count: there.length, nearest: nearest.card }]
   })
 }
 
 export const compassWords = (pointer: Pointer): string => (pointer.count === 1 ? `A changed drawing ${WHERE[pointer.edge]}: go to it` : `${pointer.count} changed drawings ${WHERE[pointer.edge]}: go to the nearest`)
+
+export const askWords = (pointer: Pointer, asker: string): string => (pointer.count === 1 ? `${asker} asks: go to the question` : `${pointer.count} questions ${WHERE[pointer.edge]} wait on you: go to the nearest`)
+
+export const keptStill = (before: readonly Card[], after: readonly Card[], camera: Camera, pane: Size): Camera => {
+  const moved = after.flatMap((card) => {
+    const was = before.find((one) => one.region === card.region)
+    return was === undefined ? [] : [{ was: was.box, now: card.box }]
+  })
+  const anchor = moved.find((one) => areaOf(overlapOf(onScreen(one.was, camera), paneBoxOf(pane))) > 0) ?? moved[0]
+  if (anchor === undefined) return camera
+  return { ...camera, x: camera.x - (anchor.now.x - anchor.was.x) * camera.scale, y: camera.y - (anchor.now.y - anchor.was.y) * camera.scale }
+}
 
 const shortestShift = (start: number, length: number, from: number, room: number): number => {
   const margin = Math.max(OUTLINE_PX, Math.min(BROUGHT_MARGIN_PX, (room - length) / 2))
