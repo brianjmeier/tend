@@ -280,11 +280,14 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   const { homeId, byId, childrenOf, insideOf, placeOf, machineOf, heardOf } = lookupsOf(data, now, owner)
   const isHome = owner.id === homeId
   const here = childrenOf(owner.id)
+  const placeIn = (tendy: Tendy): number => {
+    const roles = rolesOn(data, tendy.machine)
+    const at = roles.findIndex((role) => role.id === tendy.role)
+    return at === -1 ? roles.length : at
+  }
+  const wearing = [...here].sort((one, other) => placeIn(one) - placeIn(other)).map((tendy) => roleWordsIn(data, tendy).name)
   const running: RunningView = {
-    items: data.roles.flatMap((role) => {
-      const wearing = here.filter((tendy) => tendy.role === role.id).length
-      return wearing === 0 ? [] : [{ name: role.name, line: tendiesWords(wearing), tone: "plain" as const }]
-    }),
+    items: [...new Set(wearing)].map((name) => ({ name, line: tendiesWords(wearing.filter((one) => one === name).length), tone: "plain" as const })),
   }
   const inside = insideOf(owner.id).filter((tendy) => tendy.helping === null).length
   const machine = machineOf(owner)
