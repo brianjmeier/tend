@@ -13,6 +13,7 @@ import { drawnWith, portsFor, pressPort, UNSCRIPTED } from "../../../../test-sup
 import { drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 import { voicesOf } from "../../../../test-support/voices"
 import { relayReach } from "../../../kit/offered"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { GARDEN_IN_VIEW } from "../../live"
 
 afterEach(cleanup)
@@ -155,6 +156,18 @@ describe("Region of a drawing, a press drawn in it", () => {
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent).toEqual([{ board: { kind: "tendy", tendy: MOSS }, region: "plan", at: 1, label: "Merge", tool: "pr.merge", input: { pr: 42, method: "rebase", note: "after review" } }])
     await waitFor(() => expect(container.querySelector("[data-press='1'] [data-ran]")!.className).not.toContain("invisible"))
+  })
+
+  test("a press's open fields each draw the app's one focus ring and nothing takes it off", async () => {
+    const script: Script = { "boards.fields": () => answered([{ name: "method", required: true, says: null, takes: { kind: "choice", of: ["squash", "rebase"] } }, { name: "note", required: false, says: null, takes: { kind: "text" } }, { name: "shape", required: false, says: null, takes: { kind: "json" } }]) }
+    const { container } = pressedWith(press("Merge", "pr.merge", { pr: 42 }, ["method", "note", "shape"]), script)
+    await waitFor(() => expect(container.querySelector("select")).not.toBeNull())
+    const ringOf = (field: Element) => [field.tagName, FOCUS_RING.split(" ").filter((one) => !field.classList.contains(one)), field.classList.contains("outline-none")]
+    expect([...container.querySelectorAll("[data-press] select, [data-press] input, [data-press] textarea")].map(ringOf)).toEqual([
+      ["SELECT", [], false],
+      ["INPUT", [], false],
+      ["TEXTAREA", [], false],
+    ])
   })
 
   test("a press that waits says what it waits for and that it has not run, as no refusal and no ran", async () => {
