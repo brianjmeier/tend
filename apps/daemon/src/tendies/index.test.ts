@@ -19,6 +19,8 @@ import { openWriter, type Writer } from "../state/index"
 import { CLOSES, OPENS } from "../turns/hand-off"
 import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, type Conversations } from "../turns/index"
 import { followed } from "../turns/live"
+import { gardenFactsOf, gardenTreeOf } from "../../../../packages/view/src/fill"
+import type { TendyRowView } from "../../../../packages/view/src/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
 import { refusesNothing } from "../../../../packages/tend/src/declare"
 import { type Role } from "../../../../packages/tend/src/role"
@@ -5305,6 +5307,21 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await told(b, forked, starter)
     const said = await sayNow(b, starter, "say the plan again")
     expect(said).toEqual(heldForFork(b, forked, starter))
+    await b.stop()
+  })
+
+  test("while its starter's turn is held open, the fork's own view and its row in the sidebar say it waits for that turn to end", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, FORKS)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    const data = b.roster.data()
+    const rows = (all: readonly TendyRowView[]): readonly TendyRowView[] => all.flatMap((row) => [row, ...rows(row.started)])
+    const row = rows(gardenTreeOf(data, fake.world.clock.now())?.gardens ?? []).find((each) => each.id === forked)
+    const facts = gardenFactsOf({ kind: "tendy", tendy: forked }, data, fake.world.clock.now())
+    const waits = `waits for ${nameIn(b, starter)}'s turn to end`
+    expect([b.roster.state(starter).kind, row?.line, facts.header.facts[0], facts.details.state.split(" · ")[0]]).toEqual(["working", waits, waits, `W${waits.slice(1)}`])
+    await turnEnds(b, starter)
     await b.stop()
   })
 
