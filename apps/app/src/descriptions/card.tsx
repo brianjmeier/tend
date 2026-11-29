@@ -57,7 +57,7 @@ export const COMMENT_KEY = commentKey()
 
 const PRESSES = "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]"
 
-const SELECTED = "outline-2 outline-offset-2 outline-ink"
+const SELECTED = "outline-2 outline-offset-2 data-selected:outline-ink"
 
 const NOTHING: Size = { width: 0, height: 0 }
 
@@ -206,7 +206,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         data-card={shape.name}
         data-selected={mine ? "" : undefined}
         tabIndex={0}
-        className={cx(shape.look, "relative outline-none", FOCUS_RING, mine && SELECTED)}
+        className={cx(shape.look, "relative", FOCUS_RING, mine && SELECTED)}
         {...shape.marks}
         onFocus={(event) => {
           if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return
