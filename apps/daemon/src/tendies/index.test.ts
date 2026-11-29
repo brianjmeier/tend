@@ -5034,6 +5034,88 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
+  const READS_LATE: Setup = { ...OPEN, can: { ...NONE, fork: true }, forksRead: "when-released" }
+  const sayNow = (b: Bench, starter: TendyId, words: string): Promise<Answer> => b.roster.say({ tendy: starter, words, id: sayOf(words), goes: "now", files: [] }, [])
+  const modes = (b: Bench): readonly (readonly [string, string])[] => b.program.deliveries().map((one) => [one.mode, one.text] as const)
+  const told = (b: Bench, forked: TendyId, starter: TendyId): Promise<void> => until(() => texts(b).includes(forkedWords(b, forked, starter)))
+
+  test("on a program that takes a message mid-turn, one sent after the fork call is held and starts the starter's next turn only once the fork is launched and told", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    const said = await sayNow(b, starter, "say the plan again")
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 3)
+    expect([said.kind, modes(b)]).toEqual(["queued", [["prompt", "plan the shelves"], ["prompt", forkedWords(b, forked, starter)], ["prompt", "say the plan again"]]])
+    await b.stop()
+  })
+
+  test("on a program that reads the conversation it forks only after it is told, a message sent mid-turn after the fork call waits until the fork has read it", async () => {
+    const b = await bench(fakeWorld(FAKE_START), READS_LATE)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    const said = await sayNow(b, starter, "say the plan again")
+    await turnEnds(b, starter)
+    await told(b, forked, starter)
+    await until(() => texts(b).length === 3)
+    const beforeRead = texts(b).length
+    b.forkRead()
+    await until(() => texts(b).length === 3)
+    expect([said.kind, beforeRead, texts(b)]).toEqual(["queued", 2, ["plan the shelves", forkedWords(b, forked, starter), "say the plan again"]])
+    await b.stop()
+  })
+
+  test("a message sent after the starter's turn ended, while its fork has not yet read the conversation, is queued until it has", async () => {
+    const b = await bench(fakeWorld(FAKE_START), READS_LATE)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await turnEnds(b, starter)
+    await told(b, forked, starter)
+    const said = await sayNow(b, starter, "say the plan again")
+    await until(() => texts(b).length === 3)
+    const beforeRead = texts(b).length
+    b.forkRead()
+    await until(() => texts(b).length === 3)
+    expect([said.kind, beforeRead, texts(b).at(-1)]).toEqual(["queued", 2, "say the plan again"])
+    await b.stop()
+  })
+
+  test("a held message goes on once 30 seconds have passed on the clock, though the fork never read the conversation", async () => {
+    const b = await bench(fakeWorld(FAKE_START), READS_LATE)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await sayNow(b, starter, "say the plan again")
+    await turnEnds(b, starter)
+    await told(b, forked, starter)
+    b.fake.clock.advance(29_999)
+    await until(() => texts(b).length === 3)
+    const atTheBound = texts(b).length
+    b.fake.clock.advance(1)
+    await until(() => texts(b).length === 3)
+    expect([atTheBound, texts(b).at(-1)]).toEqual([2, "say the plan again"])
+    await b.stop()
+  })
+
+  test("two messages held behind a fork reach the starter in the order they were sent, after the fork's first words", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await sayNow(b, starter, "first, the top shelf")
+    await sayNow(b, starter, "then, the bottom shelf")
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 4)
+    expect(texts(b)).toEqual(["plan the shelves", forkedWords(b, forked, starter), "first, the top shelf", "then, the bottom shelf"])
+    await b.stop()
+  })
+
+  test("a Tendy with no fork waiting on it still takes a message mid-turn at once", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    const said = await sayNow(b, starter, "say the plan again")
+    expect([said.kind, modes(b)]).toEqual(["done", [["prompt", "plan the shelves"], ["steer", "say the plan again"]]])
+    await b.stop()
+  })
+
   test("a fork ended while it waits is never launched", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)
     const { starter } = await planning(b)
