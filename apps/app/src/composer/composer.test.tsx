@@ -1,12 +1,14 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import { useState, type ReactNode } from "react"
 
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 import type { Slot } from "./attachments"
 import { TEND_COMMANDS, type CommandRow } from "./commands"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
@@ -16,7 +18,11 @@ import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 
 afterEach(cleanup)
 
-const Timed = ({ children }: { readonly children: ReactNode }) => <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
+const Timed = ({ children }: { readonly children: ReactNode }) => (
+  <ScrollContext.Provider value={fakeScroll()}>
+    <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
+  </ScrollContext.Provider>
+)
 
 const NO_ROUTE: RouteShown = { kind: "none" }
 
@@ -90,6 +96,27 @@ describe("the composer box", () => {
     expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Runs on: pi-stand-in · plain", false])
   })
 
+  test("when the row has no room for what it runs on, the chip shows the program's mark alone, and its words come back once the row has room for them", () => {
+    const scroll = fakeScroll()
+    const room = { spare: 0 }
+    scroll.sizeOf = (element) => (element.hasAttribute("data-route-words") ? { width: 120, height: 18 } : { width: room.spare, height: 18 })
+    const view = render(
+      <ScrollContext.Provider value={scroll}>
+        <TimersContext.Provider value={manualClock(0)}>
+          <Composer placeholder="Message…" draft="" onDraft={() => {}} working={false} route={chosen({ program: "pi-stand-in", model: "plain", effort: null, kind: "pi" })} onRoute={() => {}} picker={null} routeRefusal={null} stop={NOT_STOPPING} carryOn={NO_CARRY_ON} commands={{ tend: [], program: [], foot: null }} tendies={[]} own="t-own" onSend={() => {}} onBox={() => false} stash={[]} onRestore={() => {}} onDiscard={() => {}} onStop={null} files={[]} onAttach={() => {}} onFiles={() => {}} onRemove={() => {}} printLine={NO_PRINT_LINE} forks={FORKS_CLOSED} garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }} />
+        </TimersContext.Provider>
+      </ScrollContext.Provider>,
+    )
+    const press = () => view.getByRole("button", { name: "Runs on: pi-stand-in · plain" })
+    const narrow = [press().textContent, press().querySelector("svg") !== null]
+    room.spare = 125
+    act(() => scroll.resize())
+    const still = press().textContent
+    room.spare = 126
+    act(() => scroll.resize())
+    expect([narrow, still, press().textContent]).toEqual([["", true], "", "pi-stand-in · plain"])
+  })
+
   test("a composing ⏎ is left to the IME", () => {
     const { sent, field } = composing(false)
     fireEvent.change(field, { target: { value: "にほん" } })
@@ -124,7 +151,7 @@ describe("the composer box", () => {
   test("the route press names the program, the short model and the effort; with no route it asks for a program, and a route with no model names the program's own choice", () => {
     const { view } = composing(false, chosen({ program: "work-pi", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Runs on: work-pi · Claude Opus 5 · high" })
-    expect([press.textContent, press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual(["work-pi · Claude Opus 5 · high", "work-pi · Claude Opus 5 · high", true])
+    expect([press.textContent, press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual(["work-pi · Claude Opus 5 · high", null, true])
     cleanup()
     const bare = composing(false)
     expect(bare.view.getByRole("button", { name: "Runs on: Choose a program" }).textContent).toBe("Choose a program")
@@ -136,12 +163,12 @@ describe("the composer box", () => {
   test("a program not read again keeps its press and says why in a line under it; one never read says why there too; neither says it again in a hover title", () => {
     const stale = composing(false, { kind: "stale", route: { program: "work-pi", model: null, effort: null, kind: "pi" }, why: "nothing answers at the daemon's address" })
     const press = stale.view.getByRole("button", { name: "Runs on: work-pi · the program's own choice" })
-    expect(press.getAttribute("title")).toBe("work-pi · the program's own choice")
+    expect(press.getAttribute("title")).toBeNull()
     expect(stale.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address.")
     cleanup()
     const unread = composing(false, { kind: "unread", why: "Thistle has ended." })
     const bare = unread.view.getByRole("button", { name: "Runs on: Unknown program" })
-    expect([bare.textContent, bare.getAttribute("title")]).toEqual(["Unknown program", "Unknown program"])
+    expect([bare.textContent, bare.getAttribute("title")]).toEqual(["Unknown program", null])
     expect(unread.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
     cleanup()
     const fresh = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
@@ -156,11 +183,11 @@ describe("the composer box", () => {
     expect(markBeside(unknown.view.getByRole("button", { name: /^Runs on: gone/ }))).toBe(PLAIN)
   })
 
-  test("what it runs on is never cut: the words wrap and the press grows with them, on touch to a finger's height", () => {
+  test("what it runs on is never cut: its words stay on one line, and the press is a finger's height on touch", () => {
     const { view } = composing(false, chosen({ program: "stand-in", model: null, effort: null, kind: "claude-code" }))
     const press = view.getByRole("button", { name: "Runs on: stand-in · the program's own choice" })
     const words = [...press.querySelectorAll("span")].find((one) => one.textContent === "stand-in · the program's own choice") as HTMLElement
-    expect([words.classList.contains("whitespace-normal"), words.classList.contains("truncate")]).toEqual([true, false])
+    expect([words.classList.contains("whitespace-nowrap"), words.classList.contains("truncate")]).toEqual([true, false])
     expect([press.classList.contains("h-6"), press.classList.contains("min-h-6"), press.classList.contains("touch:min-h-11")]).toEqual([false, true, true])
   })
 

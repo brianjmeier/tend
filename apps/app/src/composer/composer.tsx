@@ -3,7 +3,9 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Reac
 import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, type Goes } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
-import { ChosenRoute } from "../kit/route-picker"
+import { ProgramMark } from "../kit/program-mark"
+import { Tip } from "../kit/tip"
+import { useScroll } from "../transcript/scroll"
 import { PaletteRow } from "../kit/palette"
 import { FOCUS_RING } from "../kit/primitives"
 import { GlyphPress, withKey } from "./glyph-press"
@@ -218,22 +220,53 @@ function RouteUnread({ route }: { readonly route: RouteShown }) {
   )
 }
 
-function RoutePress({ route, open, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly onPress: () => void }) {
+const ROOM_PX = 6
+
+type Fit = { readonly fits: boolean; readonly words: number }
+
+const useWordsFit = (spare: { readonly current: HTMLElement | null }, said: { readonly current: HTMLElement | null }, words: string): boolean => {
+  const scroll = useScroll()
+  const [fit, setFit] = useState<Fit>({ fits: true, words: 0 })
+  useLayoutEffect(() => {
+    const room = spare.current
+    if (room === null) return
+    const read = (): void => {
+      const shown = said.current
+      const left = scroll.size(room).width
+      setFit((was) => {
+        const wide = shown === null ? was.words : scroll.size(shown).width
+        const fits = shown === null ? left >= wide + ROOM_PX : left >= 1
+        return fits === was.fits && wide === was.words ? was : { fits, words: wide }
+      })
+    }
+    read()
+    return scroll.resized(room, read)
+  }, [scroll, spare, said, words, fit.fits])
+  return fit.fits
+}
+
+function RoutePress({ route, open, onPress, fits, said }: { readonly route: RouteShown; readonly open: boolean; readonly onPress: () => void; readonly fits: boolean; readonly said: { current: HTMLSpanElement | null } }) {
   const { words, kind } = pressedOf(route)
   return (
-    <button
-      type="button"
-      aria-label={`Runs on: ${words}`}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      title={words}
-      data-route-press=""
-      className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
-      onClick={onPress}
-    >
-      <ChosenRoute kind={kind} words={words} />
-      <Icon name="chevron_d" size={10} />
-    </button>
+    <Tip text={`Runs on: ${words}`}>
+      <button
+        type="button"
+        aria-label={`Runs on: ${words}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-route-press=""
+        className={cx("flex min-h-6 min-w-0 flex-none cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
+        onClick={onPress}
+      >
+        <ProgramMark kind={kind} size={14} />
+        {fits ? (
+          <span ref={said} data-route-words="" className="whitespace-nowrap text-left">
+            {words}
+          </span>
+        ) : null}
+        <Icon name="chevron_d" size={10} />
+      </button>
+    </Tip>
   )
 }
 
@@ -258,6 +291,9 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
   const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, garden.escStops ? printedFor("out") : null) : STOPPING_WORDS[stop.kind](garden.name)
   const continues = carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
   const field = useRef<HTMLTextAreaElement>(null)
+  const spare = useRef<HTMLSpanElement | null>(null)
+  const said = useRef<HTMLSpanElement | null>(null)
+  const fits = useWordsFit(spare, said, pressedOf(route).words)
   const caret = useRef<Caret | null>(null)
   const [at, setAt] = useState(draft.length)
   const [selected, setSelected] = useState(0)
@@ -365,8 +401,8 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} look="quiet" disabled={false} onPress={onAttach} />}
-          {onRoute === null ? null : <RoutePress route={route} open={picker !== null} onPress={onRoute} />}
-          <span className="flex-1" />
+          {onRoute === null ? null : <RoutePress route={route} open={picker !== null} onPress={onRoute} fits={fits} said={said} />}
+          <span ref={spare} className="flex-1" />
           <GlyphPress glyph="inbox" words={withKey(TEND, printedFor("next"))} look="quiet" disabled={false} onPress={garden.tend} />
           {garden.start === null ? null : <GlyphPress glyph="sprout" words={withKey(START, printedFor("start"))} look="quiet" disabled={false} onPress={garden.start} />}
           {onStop !== null ? <GlyphPress glyph="square" words={stopWords} look="quiet" disabled={stop.kind !== "none"} onPress={onStop} /> : null}

@@ -744,7 +744,7 @@ describe("the conversation region", () => {
   test("a hosting that was never read says under the press that the program could not be read, and why, and says nothing else", async () => {
     const { notices } = talking({ "tendies.hosting": () => failed(410, "gone", "Thistle has ended") }, REED, fixture(), [])
     const press = await body().findByRole("button", { name: "Runs on: Unknown program" })
-    expect([press.textContent, press.getAttribute("title")]).toEqual(["Unknown program", "Unknown program"])
+    expect([press.textContent, press.getAttribute("title")]).toEqual(["Unknown program", null])
     expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
     expect(body().queryByRole("alert")).toBeNull()
     expect(notices).toEqual([])
@@ -761,11 +761,11 @@ describe("the conversation region", () => {
     const reading: { current: "answers" | "unreachable" } = { current: "answers" }
     const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi-stand-in"), model: null, effort: null } }) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [])
     const press = await body().findByRole("button", { name: "Runs on: pi-stand-in · the program's own choice" })
-    expect(press.getAttribute("title")).toBe("pi-stand-in · the program's own choice")
+    expect(press.getAttribute("title")).toBeNull()
     reading.current = "unreachable"
     show(fixture())
     await waitFor(() => expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address."))
-    expect([press.textContent, press.getAttribute("title")]).toEqual(["pi-stand-in · the program's own choice", "pi-stand-in · the program's own choice"])
+    expect([press.textContent, press.getAttribute("title")]).toEqual(["pi-stand-in · the program's own choice", null])
   })
 
   test("two reads that answer out of order leave the press on the newer one", async () => {
