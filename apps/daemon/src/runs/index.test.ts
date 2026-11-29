@@ -442,6 +442,23 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
+  test("a forked launch of a conversation on its own program forks it and owes no hand-off; one holding another program's conversation, or none, is refused and launches nothing", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, fork: true }, fake.world)
+    const { runtime, kept, owed } = composed(fake.world, program, true)
+    const away = await kept.launch({ tendy: OTHER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: { token: resumeToken("on-pi"), program: ProgramName.spelled("home-pi") }, history: "forked" })
+    const none = await kept.launch({ tendy: OTHER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null, history: "forked" })
+    const forked = await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: HELD_ON_STAND_IN("the-starters"), history: "forked" })
+    if (forked.kind !== "launched") throw new Error(forked.why)
+    expect([away, none, program.launches().map((plan) => plan.resume), owed]).toEqual([
+      { kind: "refused", why: "a conversation is one program's: home-pi keeps the one t-other would fork, and t-other runs on stand-in" },
+      { kind: "refused", why: "t-other has no conversation to fork" },
+      [{ kind: "fork", token: resumeToken("the-starters") }],
+      [],
+    ])
+    await runtime.dispose()
+  })
+
   test("a launch holding no conversation owes a hand-off only for a Tendy that has a history: a new Tendy owes none, a relaunch one saying its program had not named it", async () => {
     const fake = fakeWorld(FAKE_START)
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)

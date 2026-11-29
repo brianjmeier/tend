@@ -38,7 +38,7 @@ export type Launching = {
   readonly history: History
 }
 
-export type History = "new" | "kept" | "wentBack"
+export type History = "new" | "kept" | "wentBack" | "forked"
 
 export type RunRecord = Run & { readonly built: Launching; readonly leftFrom: Route | null }
 
