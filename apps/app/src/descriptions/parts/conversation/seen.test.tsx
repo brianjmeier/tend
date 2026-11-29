@@ -1,0 +1,258 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent } from "@testing-library/react"
+
+import { PageId, RegionId, type Json } from "../../../../../../packages/protocol/src/index"
+import { manualClock } from "../../../../../../packages/world/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
+import { GARDEN_IN_VIEW } from "../../live"
+import { windowOf } from "../../window"
+import { fakeStored } from "../../../stored/fake"
+import type { Stored } from "../../../stored/stored"
+import type { Box } from "../../../transcript/scroll"
+import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
+import { fakeScroll } from "../../../../test-support/scroll"
+import { fakeVisibility } from "../../../../test-support/visibility"
+
+afterEach(cleanup)
+
+const BOARD = 'root = Stack("stack", [Conversation("Talk", [Regions()])])'
+
+const KEY = `tend.canvas.seen.${MOSS_GARDEN}`
+
+const PLAN_AT = "2026-11-11T11:18:00.000Z"
+
+const NOTES_AT = "2026-11-11T11:20:00.000Z"
+
+const NOTES_MARK = `${NOTES_AT}#1`
+
+const STALE = "2026-11-10T09:00:00.000Z"
+
+const withNotes = (revision: number): Data => {
+  const data = fixture()
+  return {
+    ...data,
+    drawn: [...data.drawn, { by: MOSS_GARDEN, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: MOSS_GARDEN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: MOSS_GARDEN }, at: NOTES_AT }],
+    pages: data.pages.map((page) => (page.tendy === MOSS_GARDEN && page.page === "rounding-notes" ? { ...page, revision } : page)),
+  }
+}
+
+const planAt = (data: Data, at: string): Data => ({ ...data, drawn: data.drawn.map((one) => (one.by === MOSS_GARDEN && one.region === "plan" ? { ...one, at } : one)) })
+
+const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
+
+type Boxes = { plan: Box; canvas: Box; bubble: Box }
+
+const BELOW: Boxes = { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 }, bubble: NOTHING }
+
+const recording = (stored: Stored) => {
+  const writes: (readonly [string, Json | null])[] = []
+  const refusing = { now: null as string | null }
+  const port: Stored = {
+    ...stored,
+    write: async (key, value) => {
+      writes.push([key, value])
+      if (refusing.now !== null) return refusing.now
+      return stored.write(key, value)
+    },
+  }
+  return { port, writes, refusing }
+}
+
+const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => {
+  const scroll = fakeScroll()
+  scroll.wide = 1000
+  scroll.tall = 600
+  scroll.extent = { width: 600, height: 900 }
+  scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-bubble")) return boxes.bubble
+    const region = element.getAttribute("data-region-part")
+    return region === "plan" || region === "canvas" ? boxes[region] : NOTHING
+  }
+  const clock = manualClock(0)
+  const visibility = fakeVisibility()
+  const portsOf = (shown: Data) => ({
+    ...portsFor({ data: shown, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),
+    window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, visibility, stored }),
+    seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } },
+  })
+  const view = drawnWith(BOARD, portsOf(data))
+  return { view, clock, visibility, redraw: (shown: Data) => view.redraw(BOARD, portsOf(shown)) }
+}
+
+type View = ReturnType<typeof drawnOn>["view"]
+
+const outlinedIn = (view: View): readonly string[] => [...view.container.querySelectorAll("[data-outlined]")].map((one) => one.getAttribute("data-outlined")!)
+
+const arrowsIn = (view: View): readonly (readonly [string, string, string])[] =>
+  [...view.container.querySelectorAll<HTMLButtonElement>("[data-compass]")].map((one) => [one.getAttribute("data-compass")!, one.getAttribute("aria-label")!, one.textContent ?? ""])
+
+const cameraOf = (view: View) => {
+  const world = view.container.querySelector<HTMLElement>("[data-board-column]")!
+  const [x, y, scale] = (world.style.transform.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number)
+  return { x: Math.round(x! * 1000) / 1000, y: Math.round(y! * 1000) / 1000, scale: Math.round(scale! * 1000) / 1000 }
+}
+
+const keptIn = async (stored: Stored): Promise<Json | null> => {
+  const read = await stored.read(KEY)
+  return read.kind === "read" ? read.value : null
+}
+
+const seeded = async (value: Json) => {
+  const stored = fakeStored()
+  await stored.write(KEY, value)
+  return stored
+}
+
+const after = (clock: ReturnType<typeof manualClock>, ms: number): void => act(() => clock.advance(ms))
+
+test("a garden opened with nothing kept records every drawing it shows as seen, and outlines nothing", async () => {
+  const stored = fakeStored()
+  const { view } = drawnOn(stored, withNotes(1), BELOW)
+  expect([outlinedIn(view), arrowsIn(view), await keptIn(stored)]).toEqual([[], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
+})
+
+test("until the store has answered nothing is outlined and nothing is recorded", () => {
+  const { port, writes } = recording({ read: async () => ({ kind: "read", value: null }), write: async () => null, follow: () => () => {} })
+  const { view, clock } = drawnOn(port, withNotes(1), BELOW)
+  after(clock, 2000)
+  expect([outlinedIn(view), arrowsIn(view), writes]).toEqual([[], [], []])
+})
+
+test("a drawing changed since it was seen is outlined in the accent 2 px out, and loses it after 1,000 ms in view, not 999", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view, clock } = drawnOn(stored, withNotes(1), BELOW)
+  const outline = view.container.querySelector("[data-outlined]")!
+  const drawnAs = ["outline-2", "outline-accent", "outline-offset-2"].every((name) => outline.classList.contains(name))
+  after(clock, 999)
+  const early = outlinedIn(view)
+  after(clock, 1)
+  expect([drawnAs, early, outlinedIn(view), await keptIn(stored)]).toEqual([true, ["plan"], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
+})
+
+test("a hidden window does not count, and once shown again the second starts over", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view, clock, visibility } = drawnOn(stored, withNotes(1), BELOW)
+  after(clock, 600)
+  act(() => visibility.hide())
+  after(clock, 2000)
+  const hidden = outlinedIn(view)
+  act(() => visibility.show())
+  after(clock, 600)
+  const restarted = outlinedIn(view)
+  after(clock, 400)
+  expect([hidden, restarted, outlinedIn(view)]).toEqual([["plan"], ["plan"], []])
+})
+
+test("a scale under 50 % does not count", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view, clock } = drawnOn(stored, withNotes(1), BELOW)
+  const zoomOut = view.getByRole("button", { name: "Zoom out" })
+  ;[1, 2, 3, 4, 5].forEach(() => fireEvent.click(zoomOut))
+  after(clock, 2000)
+  const small = [cameraOf(view).scale, outlinedIn(view)]
+  fireEvent.click(view.getByRole("button", { name: "Zoom in" }))
+  after(clock, 2000)
+  const stillSmall = [cameraOf(view).scale, outlinedIn(view)]
+  fireEvent.click(view.getByRole("button", { name: "Zoom in" }))
+  after(clock, 1000)
+  expect([small, stillSmall, [cameraOf(view).scale, outlinedIn(view)]]).toEqual([[0.402, ["plan"]], [0.482, ["plan"]], [0.579, []]])
+})
+
+test("a card under the open bubble is not seen, and is seen a second after the bubble folds", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view, clock } = drawnOn(stored, withNotes(1), { ...BELOW, bubble: { x: 0, y: 0, width: 984, height: 520 } })
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  after(clock, 2000)
+  const covered = outlinedIn(view)
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  after(clock, 1000)
+  expect([covered, outlinedIn(view)]).toEqual([["plan"], []])
+})
+
+test("a card less than half in view is not seen, and an arrow on the edge it lies beyond points at it", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view, clock } = drawnOn(stored, withNotes(1), BELOW)
+  fireEvent.wheel(view.container.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 150, deltaMode: 0 })
+  after(clock, 2000)
+  expect([outlinedIn(view), arrowsIn(view)]).toEqual([["plan"], [["up", "A changed drawing above: go to it", ""]]])
+})
+
+test("a drawing that arrives while the garden is open is outlined where it is, and the canvas does not move", async () => {
+  const stored = fakeStored()
+  const { view, clock, redraw } = drawnOn(stored, withNotes(1), BELOW)
+  const before = cameraOf(view)
+  act(() => redraw(planAt(withNotes(1), "2026-11-11T11:30:00.000Z")))
+  const arrived = [outlinedIn(view), cameraOf(view)]
+  after(clock, 1000)
+  expect([arrived, outlinedIn(view), await keptIn(stored)]).toEqual([[["plan"], before], [], { plan: "2026-11-11T11:30:00.000Z", canvas: NOTES_MARK }])
+})
+
+test("a redraw of the same drawing is no change, and a page's new revision is", () => {
+  const stored = fakeStored()
+  const { view, redraw } = drawnOn(stored, withNotes(1), BELOW)
+  act(() => redraw(withNotes(1)))
+  const same = outlinedIn(view)
+  act(() => redraw(withNotes(2)))
+  expect([same, outlinedIn(view), arrowsIn(view)]).toEqual([[], ["canvas"], [["down", "A changed drawing below: go to it", ""]]])
+})
+
+test("pressing an arrow moves the canvas, without zooming, so the nearest such card is in view, where it is then seen", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
+  const { view, clock } = drawnOn(stored, withNotes(1), BELOW)
+  fireEvent.click(view.getByRole("button", { name: "A changed drawing below: go to it" }))
+  const moved = cameraOf(view)
+  after(clock, 1000)
+  expect([moved, outlinedIn(view), arrowsIn(view)]).toEqual([{ x: 200, y: -500, scale: 1 }, [], []])
+})
+
+test("one arrow per edge carries the count when more than one card lies beyond it, and takes the nearest first", async () => {
+  const stored = await seeded({ plan: STALE, canvas: STALE })
+  const right: Boxes = { plan: { x: 1100, y: 0, width: 300, height: 200 }, canvas: { x: 1900, y: 0, width: 300, height: 200 }, bubble: NOTHING }
+  const { view } = drawnOn(stored, withNotes(1), right)
+  const both = arrowsIn(view)
+  fireEvent.click(view.getByRole("button", { name: "2 changed drawings to the right: go to the nearest" }))
+  expect([both, cameraOf(view), arrowsIn(view)]).toEqual([[["right", "2 changed drawings to the right: go to the nearest", "2"]], { x: -750, y: 200, scale: 1 }, [["right", "A changed drawing to the right: go to it", ""]]])
+})
+
+test("a card beyond a corner takes the edge it lies farther beyond", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view } = drawnOn(stored, withNotes(1), { ...BELOW, plan: { x: 1100, y: 1500, width: 300, height: 200 } })
+  expect(arrowsIn(view)).toEqual([["down", "A changed drawing below: go to it", ""]])
+})
+
+test("a card under the open bubble is pointed at from the open part's edge beside the bubble, and its press brings it to the open part", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view } = drawnOn(stored, withNotes(1), { ...BELOW, plan: { x: 650, y: 0, width: 200, height: 200 }, bubble: { x: 600, y: 16, width: 384, height: 504 } })
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  const pointed = arrowsIn(view)
+  fireEvent.click(view.getByRole("button", { name: "A changed drawing to the right: go to it" }))
+  expect([pointed, cameraOf(view)]).toEqual([[["right", "A changed drawing to the right: go to it", ""]], { x: -450, y: 200, scale: 1 }])
+})
+
+test("another window's seen is heard, and the outline goes without a reload", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view } = drawnOn(stored, withNotes(1), BELOW)
+  const before = outlinedIn(view)
+  await act(async () => void (await stored.write(KEY, { plan: PLAN_AT, canvas: NOTES_MARK })))
+  expect([before, outlinedIn(view)]).toEqual([["plan"], []])
+})
+
+test("a write adds to the latest map heard, so another window's seen stays, and a region no longer on the board is dropped", async () => {
+  const stored = await seeded({ plan: STALE, canvas: STALE, gone: STALE })
+  const { view, clock } = drawnOn(stored, withNotes(1), BELOW)
+  await act(async () => void (await stored.write(KEY, { plan: STALE, canvas: NOTES_MARK, gone: STALE })))
+  after(clock, 1000)
+  expect([outlinedIn(view), await keptIn(stored)]).toEqual([[], { plan: PLAN_AT, canvas: NOTES_MARK }])
+})
+
+test("a write the store refuses leaves the outline and says nothing", async () => {
+  const { port, writes, refusing } = recording(await seeded({ plan: STALE, canvas: NOTES_MARK }))
+  refusing.now = "This person keeps 256 facts already, so nothing more is kept."
+  const { view, clock } = drawnOn(port, withNotes(1), BELOW)
+  after(clock, 3000)
+  expect([outlinedIn(view), writes.length, view.queryByText(/256 facts/)]).toEqual([["plan"], 1, null])
+})
