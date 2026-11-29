@@ -32,12 +32,13 @@ const within = (start: number, length: number, room: number): number => clamp(st
 
 const fits = (start: number, length: number, room: number): boolean => start >= MARGIN_PX && start + length <= room - MARGIN_PX
 
-const crosses = (place: Place, size: Room, box: Box): boolean => place.left < box.x + box.width && box.x < place.left + size.width && place.top < box.y + box.height && box.y < place.top + size.height
+const coverOf = (place: Place, size: Room, box: Box): number => Math.max(0, Math.min(place.left + size.width, box.x + box.width) - Math.max(place.left, box.x)) * Math.max(0, Math.min(place.top + size.height, box.y + box.height) - Math.max(place.top, box.y))
 
 export const placeBeside = (anchor: Place, pin: number, size: Room, room: Room, kept: readonly Box[]): Place => {
   const top = within(anchor.top - pin, size.height, room.height)
   const across = within(anchor.left, size.width, room.width)
-  const clear: readonly Box[] = [{ x: anchor.left, y: anchor.top - pin, width: pin, height: pin }, ...kept]
+  const pinned: Box = { x: anchor.left, y: anchor.top - pin, width: pin, height: pin }
+  const clear: readonly Box[] = [pinned, ...kept]
   const beside: readonly Place[] = [
     { left: anchor.left + pin + GAP_PX, top },
     { left: anchor.left - GAP_PX - size.width, top },
@@ -47,5 +48,6 @@ export const placeBeside = (anchor: Place, pin: number, size: Room, room: Room, 
     { left: across, top: anchor.top - pin - GAP_PX - size.height },
   ]
   const tried = [...beside.filter((side) => fits(side.left, size.width, room.width)), ...over.filter((side) => fits(side.top, size.height, room.height))]
-  return tried.find((side) => !clear.some((box) => crosses(side, size, box))) ?? { left: across, top }
+  const held = [...beside, ...over].map((side) => ({ left: within(side.left, size.width, room.width), top: within(side.top, size.height, room.height) }))
+  return tried.find((side) => clear.every((box) => coverOf(side, size, box) === 0)) ?? held.reduce((least, side) => (coverOf(side, size, pinned) < coverOf(least, size, pinned) ? side : least))
 }

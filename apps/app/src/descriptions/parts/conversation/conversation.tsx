@@ -366,8 +366,9 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       const shown = onScreen(scroll.box(drawing, world.current), camera)
       const barred = bar === null ? null : barAt(card, bar)
       const kept = barred === null ? [] : [{ ...barred, x: barred.x - open.x, y: barred.y - open.y }]
-      const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, pin * camera.scale, box, open, kept)
-      return { left: open.x + placed.left, top: open.y + placed.top, maxWidth: Math.max(0, open.width - 2 * MARGIN_PX) }
+      const tallest = Math.max(0, open.height - 2 * MARGIN_PX)
+      const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, pin * camera.scale, { width: box.width, height: Math.min(box.height, tallest) }, open, kept)
+      return { left: open.x + placed.left, top: open.y + placed.top, maxWidth: Math.max(0, open.width - 2 * MARGIN_PX), maxHeight: tallest }
     },
     bring: (card) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))

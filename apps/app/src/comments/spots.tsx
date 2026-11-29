@@ -72,12 +72,13 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
     return () => window.removeEventListener("keydown", tabbed)
   }, [own, drawing, opener])
   const drawn = (
-    <div ref={setOwn} data-spot-box="" className="flex w-80 max-w-[min(100%,calc(100vw-32px))] flex-col rounded-card border border-line bg-paper px-2 shadow-card">
+    <div ref={setOwn} data-spot-box="" className="flex max-h-full min-h-0 w-80 max-w-[min(100%,calc(100vw-32px))] flex-col overflow-y-auto rounded-card border border-line bg-paper px-2 shadow-card">
       {children}
     </div>
   )
   if (seat === null) {
-    const placed = placeBeside(at, pin, size, room, [])
+    const bar = drawing.closest<HTMLElement>("[data-card]")?.querySelector<HTMLElement>("[data-card-bar]") ?? null
+    const placed = placeBeside(at, pin, size, room, bar === null ? [] : [scroll.box(bar, drawing)])
     return (
       <div className="absolute z-[2]" style={{ left: `${placed.left}px`, top: `${placed.top}px` }}>
         {drawn}
@@ -87,7 +88,7 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   const style = seat.layer === null ? null : seat.besideOf(drawing, at, pin, size, card === null ? null : card.bar)
   if (style === null || seat.layer === null) return null
   return createPortal(
-    <div className="pointer-events-auto absolute" style={style}>
+    <div className="pointer-events-auto absolute flex flex-col" style={style}>
       {drawn}
     </div>,
     seat.layer,
