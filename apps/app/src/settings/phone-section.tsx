@@ -74,7 +74,7 @@ const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>): { readonly
   return { reading, reread }
 }
 
-const INPUT = cx("h-6 touch:min-h-11 min-w-[min(220px,100%)] flex-1 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none placeholder:text-faint", FOCUS_RING)
+const INPUT = cx("h-6 touch:min-h-11 min-w-0 touch:min-w-[min(220px,100%)] flex-1 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none placeholder:text-faint", FOCUS_RING)
 
 function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; readonly copy: Copy }) {
   return (
