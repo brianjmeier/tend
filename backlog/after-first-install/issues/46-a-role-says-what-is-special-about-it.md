@@ -1,5 +1,5 @@
 ID: AFTER-46
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-28: filed from Brian's answer on AFTER-22. Built after AFTER-22 is on main.
 2026-11-28: AFTER-22 is built: the Gardener sits by id among Tend's own roles, the one test finds it by id, and Start a Tendy no longer preselects the first role. What still reads a position or a magic number, from that build's report: `paletteOf` in `packages/view/src/index.ts` and its callers in `asks.ts` and `fill.ts` (slot 0 means Home's colours); `roleInfos` in `apps/daemon/src/registry/index.ts` makes every other slot from the role's place among all roles sorted by id, so a folder role whose id sorts early shifts a shipped role's colour; `RoleInfo.slot` on the wire and the fixtures that number slots by hand; `toolkitsPicked`, whose order follows the roles' order; and Start a Tendy's default, which is the constant `BUILDER` in `packages/protocol/src/tendies.ts` where the role should say it of itself.
+2026-11-29: built on brian/night-rolefacts. Every role says `palette` ("home", or "role-1" to "role-6") and `offeredFirst` where it is defined; the listing carries both and no longer a `slot`. Shipped roles keep their colours (pinned by a registry test, also beside a folder whose roles sort before, between and after them); Start a Tendy preselects the one pickable role offered first, else "Choose a role"; `paletteOf` and `BUILDER` are gone. A listing from an older build is read with the colours it drew and no role offered first; an older build refuses this one, as it did any new field. A folder role written before is refused in words naming the field to add. `toolkitsPicked` keeps its order, which nobody reads as a meaning.
