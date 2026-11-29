@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent } from "react"
 
 import { askerWords, NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
-import type { Act, AskQuestionView, AskView } from "../../../../packages/view/src/index"
+import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "./answering"
 import { AskStanding } from "./standing"
 import { Sprite } from "../face/sprite"
@@ -9,6 +9,8 @@ import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, pressClass } from "../kit/primitives"
 import { RoleChip } from "../kit/role-chip"
+import { Tip } from "../kit/tip"
+import { useShowWords } from "./shown-page"
 
 const FACT = "font-mono text-fact text-muted"
 
@@ -98,6 +100,18 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
         />
       )}
     </div>
+  )
+}
+
+function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonly asker: string; readonly onAct: (act: Act) => Promise<void> | void }) {
+  const { word, sentence } = useShowWords(shown, asker)
+  return (
+    <Tip text={sentence}>
+      <button type="button" className={pressClass("quiet")} onClick={() => onAct(shown.show)}>
+        <Icon name="file" size={14} />
+        {word}
+      </button>
+    </Tip>
   )
 }
 
@@ -204,12 +218,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
               Dismiss
             </button>
           )}
-          {argument === null ? null : (
-            <button type="button" className={pressClass("quiet")} onClick={() => onAct(argument.show)}>
-              <Icon name="file" size={14} />
-              The argument
-            </button>
-          )}
+          {argument === null ? null : <ShowPress shown={argument} asker={who.name} onAct={onAct} />}
           {opens ? (
             <button type="button" aria-label={`Open ${who.name}`} className={cx(pressClass("ghost"), "ml-auto")} onClick={() => onAct(ask.open)}>
               <Icon name="external" size={14} />

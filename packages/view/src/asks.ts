@@ -1,5 +1,5 @@
-import type { Ask, AskReply, Question, TendyId } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, roleWordsIn, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type Tendy } from "./index"
+import { shownRegions, type Ask, type AskReply, type Question, type TendyId } from "../../protocol/src/index"
+import { HOME_NAME, homeOf, roleWordsIn, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type ShownPage, type Tendy } from "./index"
 import { ageOf } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
 
@@ -70,6 +70,15 @@ const changedOf = (ask: Ask, now: number): string | null => {
   return last === undefined ? null : `Changed ${ageOf(last.at, now)} ago: ${last.why}`
 }
 
+const shownPageOf = (data: Data, tendy: Tendy, ask: Ask): ShownPage | null => {
+  if (ask.argument.kind === "none") return null
+  const { region } = ask.argument
+  const shown = shownRegions(tendy.board).find((one) => one.id === region)
+  const drawn = data.drawn.find((one) => one.by === tendy.id && one.region === region)
+  if (shown === undefined || drawn === undefined || drawn.view.kind !== "page") return null
+  return { show: { kind: "show", tendy: tendy.id, region }, title: shown.title, page: { tendy: drawn.view.tendy, page: drawn.view.page } }
+}
+
 export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskView => ({
   key: ask.id,
   ask: ask.id,
@@ -86,7 +95,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   sendsOnPick: sendsOnPick(ask),
   dismiss: ask.askedBy === "program" ? { kind: "dismiss", ask: ask.id } : null,
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
-  argument: null,
+  argument: shownPageOf(data, tendy, ask),
   waitsFor: waitsFor(data, ask),
   wentAheadOn: ask.wait.kind === "assumption" ? ask.wait.assumption : null,
 })

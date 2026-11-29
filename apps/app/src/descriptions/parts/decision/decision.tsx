@@ -3,9 +3,10 @@ import { useId, useState, type KeyboardEvent } from "react"
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
 import { NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
-import type { Act, AskQuestionView, AskView } from "../../../../../../packages/view/src/index"
+import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../../asks/answering"
 import { AskStanding } from "../../../asks/standing"
+import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
 import { FIELD } from "../../../kit/field"
 import { Loader } from "../../../kit/loader"
@@ -134,6 +135,11 @@ const unreadyOf = (view: AskView): string => (written(view) ? WORDS.unwritten : 
 
 const answeredOf = (view: AskView, replies: readonly AskReply[]): Answered => ({ question: view.title, words: answeredWords(view, replies), to: view.who.name })
 
+function ShowPress({ shown, asker, live }: { readonly shown: ShownPage; readonly asker: string; readonly live: Live }) {
+  const words = useShowWords(shown, asker)
+  return <PressButton look="plain" glyph="file" tells={{ ...words, act: () => void live.act(shown.show) }} />
+}
+
 function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly live: Live; readonly onAnswered: (answered: Answered) => void }) {
   const { view } = asked
   const heading = useId()
@@ -202,7 +208,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "check"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
           {dismiss === null ? null : <PressButton look="plain" glyph="x" word="Dismiss" disabled={sending || held || pressed !== null} onPress={dismiss} />}
-          {argument === null || view.who.id === live.here ? null : <PressButton look="plain" glyph="file" word="The argument" onPress={() => void live.act(argument.show)} />}
+          {argument === null ? null : <ShowPress shown={argument} asker={view.who.name} live={live} />}
         </div>
       </section>
     </CardFace>
