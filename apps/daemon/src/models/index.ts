@@ -33,6 +33,7 @@ import {
   modelTarget,
   Effort,
   type ModelChoice,
+  type ModelId,
   type ModelTarget,
   type Picked,
   type PickedCredential,
@@ -46,7 +47,7 @@ import {
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { World } from "../../../../packages/world/src/index"
-import { modelNameIn } from "../catalogs/index"
+import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
@@ -69,6 +70,7 @@ export type ModelsOptions = {
   readonly toolsRefusal: (garden: TendyId, role: RoleId, program: ProgramName) => string | null
   readonly fenceOf: (role: RoleId) => Fence
   readonly credentials: () => readonly CredentialSetup[]
+  readonly listings: (garden: TendyId) => readonly Listing[]
   readonly words: ModelWords
 }
 
@@ -224,7 +226,7 @@ const fenceStep = (step: string, ticked: number, fencedOnly: number): string => 
 }
 
 export const models = (options: ModelsOptions): Models => {
-  const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, credentials, words } = options
+  const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, credentials, listings, words } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
   const refusals = new Map<TendyId, { readonly account: Account; readonly refusal: ModelRefusal }>()
 
@@ -285,16 +287,17 @@ export const models = (options: ModelsOptions): Models => {
     return { accounts, models: pinnedModels ?? serving.models ?? noModels(accounts.name) }
   }
 
-  const targetWords = (target: ModelTarget): string => (target.kind === "default" ? "the program's default" : (modelNameIn(doc(), target.model) ?? target.model))
-
-  const unstartedWhy = (pair: Pair, fence: Fence, role: RoleId): string => {
+  const unstartedWhy = (garden: TendyId, pair: Pair, fence: Fence, role: RoleId): string => {
+    const offers = listings(garden).flatMap((listing) => listing.models ?? [])
+    const nameOf = (model: ModelId): string | null => offers.find((offer) => offer.id === model)?.name ?? null
+    const targetWords = (target: ModelTarget): string => (target.kind === "default" ? "the program's default" : (nameOf(target.model) ?? target.model))
     const map = pair.accounts.name
     const served = orderOf(walkOf(pair, ANYTHING, () => true), null)
     const servesNone = pair.accounts.cards.filter((card) => !served.some((route) => sameAccount(accountOf(route), card)))
     if (servesNone.length === 0) return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`
     const fenced = pair.accounts.cards.filter((card) => !servesNone.includes(card) || pair.models.cards.every((asked) => fenceRefuses(fence, { program: card.program, credential: card.credential, model: modelOfTarget(asked.target), effort: null }) !== null))
     const names = pair.models.cards.map((card) => targetWords(card.target)).filter((name, at, all) => all.indexOf(name) === at)
-    const unlisted = pair.models.cards.filter((card) => card.target.kind === "model" && modelNameIn(doc(), card.target.model) === null).map((card) => targetWords(card.target)).filter((name, at, all) => all.indexOf(name) === at)
+    const unlisted = pair.models.cards.filter((card) => card.target.kind === "model" && nameOf(card.target.model) === null).map((card) => targetWords(card.target)).filter((name, at, all) => all.indexOf(name) === at)
     const asked = `${names.length === 1 ? `${names.join("")}, the model` : `any of ${allOf(names)}, the models`} the Models map ${pair.models.name} asks for${unlistedWords(unlisted, names.length)}`
     const listing = names.length === 1 ? names.join("") : "one of them"
     const ticked = servesNone.filter((card) => !fenced.includes(card))
@@ -312,7 +315,7 @@ export const models = (options: ModelsOptions): Models => {
     const map = pair.accounts.name
     if (pair.accounts.cards.length === 0) return { kind: "empty", map, why: `The Accounts map ${map} has no card yet: add an account to it under Fallbacks.` }
     const fenced = orderOf(walkOf(pair, fence, () => true), null)
-    if (fenced.length === 0) return { kind: "held", map, why: unstartedWhy(pair, fence, role) }
+    if (fenced.length === 0) return { kind: "held", map, why: unstartedWhy(garden, pair, fence, role) }
     const here = fenced.filter((rung) => usable(garden, rung.program).kind !== "elsewhere")
     const first = here[0]
     if (first === undefined) return { kind: "none", map, why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.` }

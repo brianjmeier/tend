@@ -339,6 +339,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
   const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
+  const keptCatalogs = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
+  catalogued = keptCatalogs
   const laddersFor = (garden: TendyId): readonly FallbackItem[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
   const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => ["runs", "refused"].includes(choices.startsOn(standing(garden), SAFETY_REVIEWER).kind) })
   const standing = (tendy: TendyId): TendyId => {
@@ -354,7 +356,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords }, program)
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry)) : null
   }
-  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`) }, ...modelSettings })
+  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`) }, ...modelSettings })
   const reviewerProgram = (garden: TendyId): string | null => {
     const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
     return starts.kind === "runs" ? starts.program : null
@@ -459,7 +461,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   } })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
-  catalogued = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
   const lookingFor = (tendy: TendyId): Looking => {
     const entry = getTendy(showing.roster(), tendy)
     const garden = entry === null ? tendy : standsIn(entry)
@@ -1056,7 +1057,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
   started = true
-  catalogued.start()
+  keptCatalogs.start()
   changes.touch()
   return { kind: "running", socket, credential, swapped: updating.committed() }
 }

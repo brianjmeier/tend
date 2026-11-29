@@ -1,11 +1,11 @@
-import { decodedOr, keptModels, type At, type Json, type KeptModels, type ModelId, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodedOr, keptModels, type At, type Json, type KeptModels, type ModelOffer, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import type { ModelsAnswer } from "../../../../packages/programs/src/index"
 import { nowAt, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { hashOf } from "../state/disk"
-import type { Doc, PartKey, Writer } from "../state/index"
+import type { PartKey, Writer } from "../state/index"
 
 export const ANSWERED_AGAIN_MS = 60 * 60_000
 
@@ -23,8 +23,11 @@ export type CatalogsOptions = {
   readonly report: Report
 }
 
+export type Listing = { readonly program: ProgramName; readonly models: readonly ModelOffer[] | null }
+
 export type Catalogs = {
   kept(garden: TendyId, program: ProgramName): KeptModels | null
+  listings(garden: TendyId): readonly Listing[]
   heard(): void
   start(): void
   stop(): Promise<void>
@@ -36,10 +39,6 @@ const keyOf = (entry: ProgramEntry): string =>
   hashOf(new TextEncoder().encode(JSON.stringify([entry.kind, entry.machine, entry.executable])))
 
 const partOf = (key: string): PartKey => partKey([SCOPE, key])
-
-export const modelNameIn = (doc: Doc, model: ModelId): string | null =>
-  doc.keys().filter((part) => part.startsWith(`${SCOPE}/`)).flatMap((part) => decodedOr(keptModels, doc.part(part), null)?.listed?.models ?? []).find((offer) => offer.id === model)?.name ?? null
-
 
 const keptAfter = (before: KeptModels | null, answer: ModelsAnswer, stamp: At): KeptModels => {
   if (answer.kind === "listed") return { listed: { models: answer.models, at: stamp }, failed: null }
@@ -133,6 +132,7 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
       const entry = options.entries(garden).find((one) => one.name === program) ?? null
       return entry === null ? null : read(keyOf(entry))
     },
+    listings: (garden) => options.entries(garden).filter((entry) => entry.machine === options.machine).map((entry) => ({ program: entry.name, models: read(keyOf(entry))?.listed?.models ?? null })),
     heard: () => {
       if (started && !life.signal.aborted) refresh()
     },

@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { Effort, ModelId, ProgramName, RoleId, TendyId, type Hand, type PinnedOn } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
-import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { localMachine } from "../../../../packages/world/src/index"
-import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { UNSAID } from "../../../../packages/programs/src/models"
-import { catalogs } from "../catalogs/index"
+import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import { openWriter, type Writer } from "../state/index"
 import { ANYTHING, CardId, JITTER_MS, LadderName, itemsOf, models, NO_PROGRAM_CHOSEN, parseReset, REST, type Added, type CredentialSetup, type FallbackItem, type Fence, type Ladder, type Models, type Usable } from "./index"
@@ -29,7 +27,7 @@ const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]
 const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   credentials.map((credential) => ({ account: { program: credential.kind === "home" ? CLAUDE : PI, credential }, resets: [] }))
 
-type Setup = { ladders: readonly (Ladder | FallbackItem)[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string> }
+type Setup = { ladders: readonly (Ladder | FallbackItem)[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string>; listings: readonly Listing[] }
 
 const GARDEN = TendyId.spelled("t-home")
 
@@ -44,7 +42,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials, words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
+    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials, listings: () => setup.listings, words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
   let current = make()
   return {
     fake,
@@ -59,7 +57,7 @@ const bench = async (setup: Setup) => {
   }
 }
 
-const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map() })
+const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map(), listings: [] })
 
 const routeOf = (spawn: ReturnType<Models["resolveSpawn"]>): Route => {
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
@@ -136,6 +134,7 @@ describe("spawn resolution", () => {
       toolsRefusal: () => null,
       fenceOf: () => ANYTHING,
       credentials: () => setupOf(home("one"), tag("two")),
+      listings: () => [],
       words: { here: () => "birchwood", role: (role) => `the role ${role}` },
     })
     expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER, null)), routeOf(choices.resolveSpawn(other, BUILDER, null)), asked]).toEqual([first, second, [GARDEN, other]])
@@ -294,33 +293,25 @@ describe("an Accounts map and a Models map", () => {
 describe("a start no card can take names its real cause", () => {
   const id = (name: string): CardId => CardId.spelled(name)
   const luna = { kind: "model", model: ModelId.spelled("acme/luna") } as const
-  const piEntry: ProgramEntry = { kind: "pi", name: PI, machine: localMachine(), executable: "/bin/pi", on: true }
-  const catalogued = async (writer: Writer, fake: FakeWorld): Promise<void> => {
-    const listing = catalogs({ writer, clock: fake.clock, machine: localMachine(), gardens: () => [GARDEN], entries: () => [piEntry], ask: async () => ({ kind: "listed", models: [{ id: ModelId.spelled("acme/luna"), name: "Luna Large", efforts: [], defaultEffort: null, preferred: true, ...UNSAID }] }), report: (what, error) => { throw new Error(`${what}: ${String(error)}`) } })
-    listing.start()
-    for (let turns = 0; (listing.kept(GARDEN, PI)?.listed ?? null) === null; turns += 1) {
-      if (turns > 10_000) throw new Error("the catalog never kept its models")
-      await Promise.resolve()
-    }
-    await listing.stop()
-  }
+  const lunaLarge = { id: ModelId.spelled("acme/luna"), name: "Luna Large", efforts: [], defaultEffort: null, preferred: true, ...UNSAID }
+  const piLists: readonly Listing[] = [{ program: PI, models: [lunaLarge] }]
   const accounts = (cards: readonly { readonly id: CardId; readonly program: ProgramName; readonly credential: Credential; readonly serves: readonly ({ readonly kind: "default" } | typeof luna)[] }[]): FallbackItem => ({ kind: "accounts", name: LadderName.spelled("main"), applies: { kind: "roles", roles: [BUILDER] }, start: cards[0]?.id ?? null, cards: cards.map((card, at) => ({ ...card, restore: true, at: { x: 0, y: 160 * at } })), lines: [] })
   const asksLuna: FallbackItem = { kind: "models", name: LadderName.spelled("main"), applies: { kind: "everything" }, start: id("luna"), cards: [{ id: id("luna"), target: luna, effort: null, at: { x: 0, y: 0 } }], lines: [] }
   const startWith = async (setup: Setup): Promise<string | false> => {
-    const { models, writer, fake } = await bench(setup)
-    await catalogued(writer(), fake)
+    const { models } = await bench(setup)
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
     return spawn.kind === "refused" && spawn.refusal.why
   }
 
   test("a fence that allows everything, one card serving only the program's default, and a Models map asking for another model: the words say no card serves that model, by its name, and where to tick it", async () => {
-    const why = await startWith({ ...standard(), ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }]), asksLuna] })
+    const why = await startWith({ ...standard(), listings: piLists, ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }]), asksLuna] })
     expect(why).toBe('No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. If the program of the card pi · key tag two lists Luna Large, tick it under "Models served…" on that card; otherwise add a card of a program that lists it, or change the Models map, under Fallbacks.')
   })
 
   test("one card that does not serve the model and one the fence refuses: the words say both, each naming its card", async () => {
     const why = await startWith({
       ...standard(),
+      listings: piLists,
       ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }, { id: id("cc"), program: CLAUDE, credential: home("one"), serves: [{ kind: "default" }, luna] }]), asksLuna],
       fences: new Map([[BUILDER, { programs: [PI], kinds: [], denyProviders: [] }]]),
     })
@@ -328,7 +319,7 @@ describe("a start no card can take names its real cause", () => {
   })
 
   test("a card the fence refuses that also serves no asked-for model: the words name the fence too, and say it must change as well", async () => {
-    const why = await startWith({ ...standard(), ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }]), asksLuna], fences: new Map([[BUILDER, { programs: [CLAUDE], kinds: [], denyProviders: [] }]]) })
+    const why = await startWith({ ...standard(), listings: piLists, ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }]), asksLuna], fences: new Map([[BUILDER, { programs: [CLAUDE], kinds: [], denyProviders: [] }]]) })
     expect(why).toBe('Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role\'s fence refuses the card pi · key tag two. If the program of the card pi · key tag two lists Luna Large, tick it under "Models served…" on that card; otherwise add a card of a program that lists it, or change the Models map, under Fallbacks, and change the fence too.')
   })
 
@@ -339,7 +330,7 @@ describe("a start no card can take names its real cause", () => {
   })
 
   test("one card on a program that may not list the asked-for model: the words never send the person to a tick that is not there", async () => {
-    const why = await startWith({ ...standard(), ladders: [accounts([{ id: id("cc"), program: CLAUDE, credential: home("one"), serves: [{ kind: "default" }] }]), asksLuna] })
+    const why = await startWith({ ...standard(), listings: piLists, ladders: [accounts([{ id: id("cc"), program: CLAUDE, credential: home("one"), serves: [{ kind: "default" }] }]), asksLuna] })
     expect(why).toBe('No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. If the program of the card claude-code · account one lists Luna Large, tick it under "Models served…" on that card; otherwise add a card of a program that lists it, or change the Models map, under Fallbacks.')
   })
 })

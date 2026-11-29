@@ -22,7 +22,8 @@ const claude = (name: string, overrides: Partial<ProgramEntry> = {}): ProgramEnt
 
 const piEntry = (name: string): ProgramEntry => ({ kind: "pi", name: ProgramName.spelled(name), machine: HERE, executable: "/bin/pi", on: true })
 
-const LISTED: ModelsAnswer = { kind: "listed", models: [{ id: ModelId.spelled("large"), name: "Large", efforts: [Effort.spelled("low")], defaultEffort: null, preferred: true, ...UNSAID }] }
+const LARGE = [{ id: ModelId.spelled("large"), name: "Large", efforts: [Effort.spelled("low")], defaultEffort: null, preferred: true, ...UNSAID }]
+const LISTED: ModelsAnswer = { kind: "listed", models: LARGE }
 const RELISTED: ModelsAnswer = { kind: "listed", models: [{ id: ModelId.spelled("small"), name: "Small", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }] }
 const SIGNED_OUT: ModelsAnswer = { kind: "unavailable", why: "Claude Code refused to say its models: signed out" }
 
@@ -222,6 +223,17 @@ describe("the kept models of each listed program", () => {
     b.made().start()
     expect(b.asks).toHaveLength(0)
     expect(b.made().kept(HOME, ProgramName.spelled("claude-code"))).toBeNull()
+  })
+
+  test("list each program of a garden on this machine with the models it last listed, and none for one that has not answered yet", async () => {
+    const b = await bench([[HOME, [claude("claude-code"), piEntry("pi"), claude("far-code", { machine: FAR })]]])
+    b.made().start()
+    await answered(b, 0, SIGNED_OUT)
+    await answered(b, 1, LISTED)
+    expect(b.made().listings(HOME)).toEqual([
+      { program: ProgramName.spelled("claude-code"), models: null },
+      { program: ProgramName.spelled("pi"), models: LARGE },
+    ])
   })
 
   test("after a restart the kept answer is there at once, before the first ask of that run answers", async () => {
