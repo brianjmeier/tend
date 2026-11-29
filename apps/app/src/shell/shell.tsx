@@ -152,6 +152,8 @@ const ownWindowFor = (tab: Subject): boolean => tab.kind === "home" || tab.kind 
 
 const STRIP_CHROME_WIDTH = 36
 
+type PanePress = Extract<MenuItem, { readonly kind: "verb" }>
+
 function Pane(props: PaneProps) {
   const { leaf, many, focused, held, onWindow, onNotice, drag } = props
   const { tabs } = held
@@ -187,10 +189,10 @@ function Pane(props: PaneProps) {
     if (splitting.kind === "narrow") return onNotice(NARROW_WORDS)
     change(() => splitting.workspace)
   }, [tabs.workspace, leaf.id, leaf.active, onNotice, change])
-  const paneItems = useMemo((): readonly MenuItem[] => {
-    const items: MenuItem[] = [{ kind: "verb", label: "Split right", icon: "split_right", keys: printedFor("split"), enabled: true, onSelect: splitRight }]
-    if (ownWindow) items.push({ kind: "glyph", label: "Open in its own window", icon: "window", onSelect: () => onWindow(leaf.active, leaf.id) })
-    if (many) items.push({ kind: "glyph", label: "Close pane", icon: "x", onSelect: () => change((held) => paneClosed(held, leaf.id)) })
+  const paneItems = useMemo((): readonly PanePress[] => {
+    const items: PanePress[] = [{ kind: "verb", label: "Split right", icon: "split_right", keys: printedFor("split"), enabled: true, onSelect: splitRight }]
+    if (ownWindow) items.push({ kind: "verb", label: "Open in its own window", icon: "window", keys: null, enabled: true, onSelect: () => onWindow(leaf.active, leaf.id) })
+    if (many) items.push({ kind: "verb", label: "Close pane", icon: "x", keys: null, enabled: true, onSelect: () => change((held) => paneClosed(held, leaf.id)) })
     return items
   }, [splitRight, ownWindow, many, onWindow, leaf.active, leaf.id, change])
   const claim = useCallback(() => {
@@ -237,19 +239,11 @@ function Pane(props: PaneProps) {
           </div>
           {narrow ? null : (
             <span ref={pressesRef} className="mb-[6px] ml-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-1">
-              <Press kind="ghost" icon="split_right" onClick={splitRight}>
-                Split right
-              </Press>
-              {ownWindow ? (
-                <Press kind="ghost" icon="window" onClick={() => onWindow(leaf.active, leaf.id)}>
-                  Open in its own window
+              {paneItems.map((item) => (
+                <Press key={item.label} kind="ghost" icon={item.icon} onClick={item.onSelect}>
+                  {item.label}
                 </Press>
-              ) : null}
-              {many ? (
-                <Press kind="ghost" icon="x" onClick={() => change((held) => paneClosed(held, leaf.id))}>
-                  Close pane
-                </Press>
-              ) : null}
+              ))}
             </span>
           )}
           {narrow && claimed === 0 ? (
