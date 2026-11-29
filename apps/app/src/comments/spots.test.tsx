@@ -359,6 +359,37 @@ test("pressing a pin brings its card into the open part, and its box goes while 
   expect([brought, out, boxOf(shown) !== null]).toEqual([[true, true], false, true])
 })
 
+test("a box goes with its pin: panned so its card is still in view but its pin is not, the box is not drawn, and it comes back with the pin, its words kept", async () => {
+  const boxes: Record<string, Box> = { drawing: { x: 0, y: 0, width: 600, height: 400 }, card: { x: 0, y: 0, width: 600, height: 400 } }
+  const shown = await mounted(withThreads([]), boxes, MOUSE_PIN)
+  commentOn(shown)
+  pressAt(shown, 100, 200)
+  fireEvent.change(within(boxOf(shown)!).getByRole("textbox", { name: "Comment" }), { target: { value: "Half a thought" } })
+  const camera = cameraOn(shown)
+  const across = (-camera.x - 300) / camera.scale
+  boxes.card = { x: across, y: 0, width: 600, height: 400 }
+  boxes.drawing = { x: across, y: 0, width: 600, height: 400 }
+  shown.rerender(withThreads([]))
+  const away = boxOf(shown) !== null
+  boxes.card = { x: 0, y: 0, width: 600, height: 400 }
+  boxes.drawing = { x: 0, y: 0, width: 600, height: 400 }
+  shown.rerender(withThreads([]))
+  expect([away, (within(boxOf(shown)!).getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value]).toEqual([false, "Half a thought"])
+})
+
+test("a thread taller than the room beside its pin leaves its card's bar clear: its box stands below the bar's row and scrolls inside itself", async () => {
+  const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 600, height: 940 }, drawing: { x: 0, y: 40, width: 600, height: 900 } }, MOUSE_PIN)
+  const tall = { width: 300, height: 700 }
+  const sized = shown.scroll.sizeOf
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? tall : sized(element))
+  commentOn(shown)
+  pressAt(shown, 560, 8)
+  const style = boxOf(shown)!.parentElement!.style
+  const box = { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), width: tall.width, height: Math.min(tall.height, Number.parseFloat(style.maxHeight)) }
+  const bar = placedBox(barOf(shown), SIZES["data-card-bar"]!)
+  expect([crossing(box, { ...bar, x: 0, width: 1000 }), box.y + box.height <= 600 - 8]).toEqual([false, true])
+})
+
 const cameraOn = (shown: Mounted) => {
   const world = shown.view.container.querySelector<HTMLElement>("[data-board-column]")!
   const [x, y, scale] = (world.style.transform.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number)
