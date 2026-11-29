@@ -22,6 +22,8 @@ const counted = (writer: Writer): { readonly writer: Writer; writes(): number } 
   }
 }
 
+const everyone = (): boolean => true
+
 const flushed = async (writer: Writer): Promise<void> => {
   await writer.commit(() => new Map())
 }
@@ -32,7 +34,7 @@ describe("recent call tail bounds and persistence", () => {
     const first = await openWriter(world, "/state", "calls test")
     if (first.kind !== "opened") throw new Error(first.kind)
     const tendy = TendyId.spelled("t-worker")
-    const calls = openRecentCalls(first.writer, world.clock, () => {})
+    const calls = openRecentCalls(first.writer, world.clock, everyone, () => {})
     for (let i = 1; i <= CALLS_PER_TENDY + 5; i += 1) {
       calls.record(tendy, { call: `echo.call${i}`, at: nowAt(world.clock), outcome: { kind: "done" } })
     }
@@ -45,7 +47,7 @@ describe("recent call tail bounds and persistence", () => {
 
     const reopened = await openWriter(world, "/state", "calls test again")
     if (reopened.kind !== "opened") throw new Error(reopened.kind)
-    const after = openRecentCalls(reopened.writer, world.clock, () => {})
+    const after = openRecentCalls(reopened.writer, world.clock, everyone, () => {})
     expect(after.of(tendy)).toEqual(read)
     await reopened.writer.close()
   })
@@ -55,7 +57,7 @@ describe("recent call tail bounds and persistence", () => {
     const opened = await openWriter(faked.world, "/state", "calls interval test")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const { writer, writes } = counted(opened.writer)
-    const calls = openRecentCalls(writer, faked.clock, () => {})
+    const calls = openRecentCalls(writer, faked.clock, everyone, () => {})
     const tendy = TendyId.spelled("t-worker")
     for (let i = 1; i <= 20; i += 1) calls.record(tendy, { call: `echo.call${i}`, at: nowAt(faked.clock), outcome: { kind: "done" } })
     await flushed(opened.writer)
@@ -71,7 +73,7 @@ describe("recent call tail bounds and persistence", () => {
     const opened = await openWriter(faked.world, "/state", "calls end test")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const { writer, writes } = counted(opened.writer)
-    const calls = openRecentCalls(writer, faked.clock, () => {})
+    const calls = openRecentCalls(writer, faked.clock, everyone, () => {})
     const tendy = TendyId.spelled("t-worker")
     calls.record(tendy, { call: "echo.say", at: nowAt(faked.clock), outcome: { kind: "done" } })
     await calls.end()
@@ -79,11 +81,27 @@ describe("recent call tail bounds and persistence", () => {
     await opened.writer.close()
   })
 
+  test("a Tendy no longer on the roster is left out when the tails are written", async () => {
+    const faked = fakeWorld(FAKE_START)
+    const opened = await openWriter(faked.world, "/state", "calls roster test")
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const staying = TendyId.spelled("t-staying")
+    const leaving = TendyId.spelled("t-leaving")
+    const listed = new Set([staying, leaving])
+    const calls = openRecentCalls(opened.writer, faked.clock, (tendy) => listed.has(tendy), () => {})
+    calls.record(staying, { call: "echo.say", at: nowAt(faked.clock), outcome: { kind: "done" } })
+    calls.record(leaving, { call: "echo.say", at: nowAt(faked.clock), outcome: { kind: "done" } })
+    listed.delete(leaving)
+    await calls.end()
+    expect([(opened.writer.doc().part(RECENT_CALLS) as readonly { readonly tendy: string }[]).map((one) => one.tendy), calls.of(leaving)]).toEqual([[staying], []])
+    await opened.writer.close()
+  })
+
   test("caps call names, outcome words, and total kept bytes without splitting multi-byte characters", async () => {
     const world = fakeWorld(FAKE_START).world
     const opened = await openWriter(world, "/state", "calls bytes test")
     if (opened.kind !== "opened") throw new Error(opened.kind)
-    const calls = openRecentCalls(opened.writer, world.clock, () => {})
+    const calls = openRecentCalls(opened.writer, world.clock, everyone, () => {})
     const wide = "🌿".repeat(300)
     const tendy = TendyId.spelled("t-wide")
     calls.record(tendy, { call: wide, at: nowAt(world.clock), outcome: { kind: "refused", why: wide } })
@@ -110,7 +128,7 @@ describe("recent call tail bounds and persistence", () => {
     if (opened.kind !== "opened") throw new Error(opened.kind)
     await opened.writer.commit(() => new Map([[RECENT_CALLS, "corrupt" as Json]]))
     const reports: string[] = []
-    const calls = openRecentCalls(opened.writer, world.clock, (what) => reports.push(what))
+    const calls = openRecentCalls(opened.writer, world.clock, everyone, (what) => reports.push(what))
     expect(calls.of(TendyId.spelled("t-any"))).toEqual([])
     expect(reports).toHaveLength(1)
     await opened.writer.close()

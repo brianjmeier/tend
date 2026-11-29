@@ -86,7 +86,7 @@ const callsOf = (kept: readonly KeptTendyCalls[], tendy: TendyId): readonly Rece
 
 type Due = { readonly kind: "written" } | { readonly kind: "due"; readonly timer: unknown }
 
-export const openRecentCalls = (writer: Writer, timers: Timers, report: Report): RecentCalls => {
+export const openRecentCalls = (writer: Writer, timers: Timers, _listed: (tendy: TendyId) => boolean, report: Report): RecentCalls => {
   const keptOf = (part: Json | null): KeptTendyCalls[] => {
     if (part === null) return []
     const read = decodeWith(keptTendyCallsCodec, part)
