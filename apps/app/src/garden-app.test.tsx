@@ -33,6 +33,7 @@ import { fakeVisibility } from "../test-support/visibility"
 import { HOME_RUNS } from "../test-support/home-runs"
 import { memoryNotes } from "../test-support/starts"
 import { fakeStored } from "./stored/fake"
+import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates/updates"
 
 afterEach(cleanup)
 
@@ -122,7 +123,9 @@ const paletteKept = (kept: KeptRuns, now: () => number): Script => ({
   },
 })
 
-const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
+const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null)
+
+const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null) => {
   const clock = manualClock(FIXTURE_NOW)
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
@@ -147,7 +150,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
-      updates={null} overlay={null}
+      updates={updates} overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
     />,
@@ -3882,42 +3885,36 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 })
 
-describe("a window whose page is older than Tend on this machine", () => {
-  const OLDER = "This window is older than Tend on this machine. Reload it to go on."
+describe("a window whose page is older than its daemon", () => {
   const newer = () => ({ ...fixture(), appearances: [{ theme: "dusk" }] })
-  const reloading = () => {
-    const reloads: string[] = []
-    return { reloads, opening: { ...HOME_OPENING, reload: () => void reloads.push("reloaded") } }
+  const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.1.1", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
+  const answering = (first: Builds) => {
+    const told = { builds: first }
+    const port: UpdatesPort = { state: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => told.builds }
+    return { told, port }
   }
 
-  test("says so in one sentence with a press that reloads the window, never naming the part, and stops dialling", async () => {
-    const { reloads, opening } = reloading()
-    const { client, clock } = mountedOn({ stream: [newer()] }, opening, { runs: [] })
-    expect((await body().findByRole("alert")).textContent).toBe(OLDER)
-    const press = body().getByRole("button", { name: "Reload" })
-    await waited(clock, 3_000)
-    await clicked(press)
-    expect([press.querySelector("svg") !== null, reloads, client.dials(), document.body.textContent?.includes("appearances"), body().queryByRole("button", { name: "Try now" })]).toEqual([true, ["reloaded"], 1, false, null])
-  })
-
-  test("left open with its board, keeps the board and says so in the line under it once the daemon comes back newer", async () => {
-    const { reloads, opening } = reloading()
-    const shown = mountedOn({}, opening, { runs: [] })
+  test("left open with its board, says the app and the daemon run two builds once the daemon comes back with a part the page does not know", async () => {
+    const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
+    const shown = mountedWith({}, HOME_OPENING, { runs: [] }, daemon.port)
     await waitFor(() => gardenLine(MOSS))
+    daemon.told.builds = { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }
     shown.client.reaches(false)
     await act(async () => shown.client.breaks("the daemon ended the data stream"))
     shown.client.show(newer())
     shown.client.reaches(true)
     await waited(shown.clock, 1_000)
-    await waitFor(() => expect(within(lostLine()!).getByRole("alert").textContent).toBe(OLDER))
-    await clicked(within(lostLine()!).getByRole("button", { name: "Reload" }))
-    expect([gardenLine(MOSS) !== null, reloads, document.body.textContent?.includes("appearances")]).toEqual([true, ["reloaded"], false])
+    await waited(shown.clock, 2_000)
+    await waited(shown.clock, 2_000)
+    expect((await body().findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+    expect([document.body.textContent?.includes("appearances"), body().queryByRole("button", { name: "Reload" }), lostLine()]).toEqual([false, null, null])
   })
 
-  test("any other refusal of the data reads as it does today", async () => {
-    const { descriptions: _left, ...without } = fixture()
-    mountedOn({ stream: [without as Data] }, HOME_OPENING, { runs: [] })
-    expect((await body().findByRole("alert")).textContent).toBe("a line of the data stream does not apply: the whole line is missing the part descriptions")
-    expect([body().getByRole("heading", { name: "The daemon is not reachable" }) !== null, body().getByRole("button", { name: "Try now" }) !== null, body().queryByRole("button", { name: "Reload" })]).toEqual([true, true, null])
+  test("with the builds the same, reads the refusal as it always has and goes on trying", async () => {
+    const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
+    const { client, clock } = mountedWith({ stream: [newer()] }, HOME_OPENING, { runs: [] }, daemon.port)
+    expect((await body().findByRole("alert")).textContent).toBe("a line of the data stream does not apply: the whole line names a part, appearances, that the document does not have")
+    await waited(clock, 1_000)
+    expect([body().getByRole("heading", { name: "The daemon is not reachable" }) !== null, body().getByRole("button", { name: "Try now" }) !== null, body().queryByRole("button", { name: "Reload" }), client.dials()]).toEqual([true, true, null, 2])
   })
 })
