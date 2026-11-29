@@ -1165,3 +1165,14 @@ describe("which garden is Home, said once for every line that names a garden", (
     expect([tree.lineOf(tree.home), tree.lineOf(first)]).toEqual([gardenPathOf(data, tree.home.id)[0]!, gardenPathOf(data, first.id).at(-1)!])
   })
 })
+
+describe("a Tendy whose role is not listed, refused or gone", () => {
+  test("its row and its line on the path wear no role's colours and not Home's, and the row still names its role", () => {
+    const shown = fixture()
+    const first = gardenTreeOf(shown, FIXTURE_NOW)!.gardens[0]!
+    const role = shown.tendies.find((one) => one.id === first.id)!.role
+    const data = { ...shown, roles: shown.roles.filter((one) => one.id !== role) }
+    const row = gardenTreeOf(data, FIXTURE_NOW)!.gardens[0]!
+    expect([row.palette as string, row.role, gardenPathOf(data, row.id).at(-1)!.palette as string]).toEqual(["unlisted", role, "unlisted"])
+  })
+})

@@ -141,3 +141,11 @@ describe("an ask's one line, what is being asked", () => {
     expect([view?.title, view?.line]).toEqual(["Claude Code asks", "Which checks? And one more question."])
   })
 })
+
+describe("an ask from a Tendy whose role is not listed, refused or gone", () => {
+  test("its asker wears no role's colours and not Home's, and is still named by its role", () => {
+    const role = data.tendies.find((one) => one.id === WREN)!.role
+    const who = viewsOf({ ...data, roles: data.roles.filter((one) => one.id !== role) }, WREN)[0]!.who
+    expect([who.palette as string, who.role]).toEqual(["unlisted", role])
+  })
+})
