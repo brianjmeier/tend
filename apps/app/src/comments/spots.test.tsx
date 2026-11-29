@@ -10,6 +10,7 @@ import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/s
 import type { Data } from "../../../../packages/view/src/index"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { useDrafting } from "./book"
+import { FOCUS_RING } from "../kit/primitives"
 import { NOWHERE } from "../shell/tabs"
 import { namingIn } from "./naming"
 import { Surface } from "../descriptions/description"
@@ -370,6 +371,13 @@ for (const [zoom, pinPx] of [[0.5, MOUSE_PIN], [1, MOUSE_PIN], [2, MOUSE_PIN], [
     expect([Math.round(camera.scale * 100), Math.round(across), covers, Math.round(boxLeft - (pinLeft + across)), Math.round(boxTop - (pinBottom - across))]).toEqual([zoom * 100, SEEN_PIN * Math.max(1, zoom), false, 12, 0])
   })
 }
+
+test("a pin with the keyboard's focus is ringed by the app's accent ring standing off the seen pin, not drawn on the pin's own colour", async () => {
+  const shown = await mounted(withThreads([threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
+  const press = shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!
+  const seen = [...press.querySelector("span")!.classList]
+  expect([FOCUS_RING.split(" ").filter((one) => press.classList.contains(one)), seen.some((one) => /focus-visible:outline-accent$/.test(one)), seen.some((one) => /focus-visible:outline-offset-[1-9]$/.test(one)), seen.some((one) => /focus-visible:outline-2$/.test(one))]).toEqual([[], true, true, true])
+})
 
 test("a pin's box closes when Esc takes the selection off its card", async () => {
   const shown = await mounted(withThreads([threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
