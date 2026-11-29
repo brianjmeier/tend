@@ -98,6 +98,13 @@ describe("a letter about comments", () => {
     ])
   })
 
+  test("the folded line is whole: it wraps, and no part of it is cut short or capped", () => {
+    const view = held(<Entry n={0} row={comments([FRIDAY, SHORTER])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const line = view.getByRole("button", { name: /2 comments on/ })
+    const cut = [line, ...line.querySelectorAll<HTMLElement>("*")].filter((one) => one.classList.contains("truncate") || [...one.classList].some((name) => /^(phone:)?max-w-\[/.test(name)))
+    expect([line.classList.contains("flex-wrap"), cut.length]).toEqual([true, 0])
+  })
+
   test("one comment reads in the singular, and a letter on two pages names both", () => {
     const one = held(<Entry n={0} row={comments([BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
     expect(headings(one.container)).toEqual(["1 comment onnotesThis one?"])
