@@ -222,6 +222,17 @@ describe("a folder is browsed, on the machine it is on", () => {
     await waitFor(() => expect(shown.written).toEqual([{ id: REPOSITORY.id, value: "git@github.com:you/shelf.git" }]))
   })
 
+  test("a known folder's path is said once and whole: the folder shown is not listed again among the known ones, and a known row is never cut", async () => {
+    const LONG = `${ME}/code/shelf/a-folder-whose-name-runs-well-past-the-width-of-the-picker`
+    const shown = page({ mac: TREE }, [OWN], [], [ME, LONG])
+    await opened(shown.client, "machine")
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "code")
+    const saying = (text: string) => [...dialog.querySelectorAll<HTMLElement>("*")].filter((one) => one.children.length === 0 && one.textContent === text)
+    const long = saying(LONG)
+    expect([saying(ME).length, long.length, long.map((one) => one.className.split(" ").includes("truncate"))]).toEqual([1, 1, [false]])
+  })
+
   test("Escape closes the picker and nothing is written", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [])
     await opened(shown.client, "machine")
