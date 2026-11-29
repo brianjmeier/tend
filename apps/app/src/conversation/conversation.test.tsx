@@ -1267,7 +1267,7 @@ describe("going back to an earlier message (from SessionSurface.tsx forkAt and k
     expect(entries()).toEqual(["0", "1", "2"])
     act(() => client.tell(AFTER))
     await waitFor(() => expect(entries()).toEqual(["0", "1", "2", "5"]))
-    expect([body().getByText("Went back to an earlier message").closest("[data-entry-key]")?.getAttribute("data-entry-key"), pencils()]).toEqual(["5", ["0"]])
+    expect([body().getByText("Went back to an earlier point in the conversation").closest("[data-entry-key]")?.getAttribute("data-entry-key"), pencils()]).toEqual(["5", ["0"]])
   })
 
   test("words sent while it goes back wait in the page and go, in order, once the call is answered", async () => {
