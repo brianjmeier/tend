@@ -5136,4 +5136,51 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     expect([ended.kind, b.program.launches().length]).toEqual(["done", 1])
     await b.stop()
   })
+
+  const forksInWorktrees = async (): Promise<{ readonly b: Bench; readonly setup: Setup; readonly starter: TendyId }> => {
+    const setup: Setup = { ...worktreeSetup(), can: { ...STEERS, fork: true } }
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.root()!, REMOTE)
+    const { starter } = await planning(b)
+    choose(setup, starter, REMOTE)
+    return { b, setup, starter }
+  }
+
+  test("a message sent during the fork call, before the fork is kept, is held and not steered into the turn the fork is taken from", async () => {
+    const { b, setup, starter } = await forksInWorktrees()
+    setup.repo.stall(REMOTE)
+    const calling = forkUnder(b, starter, starter)
+    await settle()
+    const said = await sayNow(b, starter, "say the plan again")
+    setup.repo.mend(REMOTE)
+    const forked = startedTendy(await calling)
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 3)
+    expect([said.kind, modes(b).map(([mode]) => mode), texts(b)[0], texts(b)[1]?.startsWith(`You are ${nameIn(b, forked)} now`), texts(b)[2]]).toEqual(["queued", ["prompt", "prompt", "prompt"], "plan the shelves", true, "say the plan again"])
+    await b.stop()
+  })
+
+  test("a fork call refused after it was accepted lifts the hold, so a message mid-turn is steered in at once", async () => {
+    const { b, setup, starter } = await forksInWorktrees()
+    setup.repo.cut(REMOTE)
+    const refused = await forkUnder(b, starter, starter)
+    const said = await sayNow(b, starter, "say the plan again")
+    expect([refused.kind, said.kind, modes(b)]).toEqual(["refused", "done", [["prompt", "plan the shelves"], ["steer", "say the plan again"]]])
+    await b.stop()
+  })
+
+  test("a fork still being checked out when the person stops its starter, with an ask open, is taken once it is kept", async () => {
+    const { b, setup, starter } = await forksInWorktrees()
+    setup.repo.stall(REMOTE)
+    const calling = forkUnder(b, starter, starter)
+    await settle()
+    b.waits.set(starter, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    await b.roster.stop(starter, PERSON)
+    await until(() => b.roster.state(starter).kind === "waitingOnYou")
+    setup.repo.mend(REMOTE)
+    const forked = startedTendy(await calling)
+    await until(() => texts(b).length === 2)
+    expect([b.roster.state(starter).kind, b.program.launches().at(-1)?.resume?.kind, texts(b)[1]?.startsWith(`You are ${nameIn(b, forked)} now`)]).toEqual(["waitingOnYou", "fork", true])
+    await b.stop()
+  })
 })
