@@ -4320,6 +4320,30 @@ describe("an ask that names a page", () => {
     await waitFor(() => expect([before, selected(), ...shown()]).toEqual(["Linden", "Linden", "canvas", true]))
   })
 
+  test("pressed and then left before the asker's canvas was ever drawn, Show is forgotten: the asker's garden opened later by its row neither moves its canvas nor marks the card", async () => {
+    mountedIn(MOSS, { stream: [helping(MOSS)(namingNotes(fixture()))] })
+    const show = await showPress()
+    await act(async () => {
+      fireEvent.click(show)
+      fireEvent.click(document.querySelector<HTMLElement>(`[data-shell-side] [role="treeitem"][data-garden="${MOSS}"]`)!)
+    })
+    const left = selected()
+    await clicked(document.querySelector<HTMLElement>(`[data-shell-side] [role="treeitem"][data-garden="${WREN}"]`)!)
+    await act(async () => {})
+    const world = document.querySelector<HTMLElement>("[data-board-column]")
+    expect([left, selected(), ...shown(), world?.style.transform.startsWith("translate(24px, 24px)")]).toEqual(["Moss", "Linden", null, false, true])
+  })
+
+  test("pressed with the asker's garden in a second pane, Show focuses that pane and brings the card in there, marked", async () => {
+    const splitting = split(opened(workspaceOf([HOME], HOME), { kind: "tendy", tendy: WREN }), "right", { width: 0, height: 0 })
+    if (splitting.kind !== "split") throw new Error("the split was refused")
+    const kept = workspaceText(opened(splitting.workspace, { kind: "tendy", tendy: MOSS }))
+    mountedOn({ stream: [helping(MOSS)(namingNotes(fixture()))] }, { ...HOME_OPENING, place: { read: () => kept, write: () => {} } }, { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Moss"))
+    await clicked(await showPress())
+    await waitFor(() => expect([selected(), ...shown(), document.querySelectorAll("[data-pane]").length]).toEqual(["Linden", "canvas", true, 2]))
+  })
+
   test("an ask whose page is gone from its asker's board offers no Show press on its card", async () => {
     const data = namingNotes(fixture())
     mountedIn(WREN, { stream: [{ ...data, drawn: data.drawn.filter((one) => one.by !== WREN) }] })
