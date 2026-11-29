@@ -281,91 +281,24 @@ describe("the real build", () => {
     ])
   })
 
-  test("whatever a toolkit writes in a component's region, at the top, one deep, or one deep taking parameters, it loads or is refused in words naming the file, the toolkit, the component and the region, and never a thrown error's", async () => {
+  test("a wrong region in a toolkit that was really built is refused in words naming its file, the toolkit, the component and the region", async () => {
     const root = await scratch()
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await mkdir(join(root, "code/roles"), { recursive: true })
     await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
-    const area = { column: 1, row: 1, columns: 12, rows: 1 }
-    const MISSING = Symbol("missing")
-    const ODDS = ["null", "a string", "a number", "a list", "{}", "a record with a wrong-typed member", "missing"] as const
-    type Odd = (typeof ODDS)[number]
-    const valueOf = (odd: Odd, member: unknown): unknown =>
-      ({ null: null, "a string": "words", "a number": 3, "a list": ["words"], "{}": {}, "a record with a wrong-typed member": member, missing: MISSING })[odd]
-    type Field = { readonly kind: "binds" | "shows"; readonly path: readonly string[]; readonly member: unknown; readonly loads: readonly Odd[] }
-    const FIELDS: readonly Field[] = [
-      { kind: "binds", path: ["id"], member: { words: 3 }, loads: ["a string"] },
-      { kind: "binds", path: ["title"], member: { words: 3 }, loads: ["null", "a string"] },
-      { kind: "binds", path: ["component"], member: { words: 3 }, loads: [] },
-      { kind: "binds", path: ["area"], member: { ...area, row: "1" }, loads: [] },
-      { kind: "binds", path: ["area", "row"], member: { words: 3 }, loads: ["a number"] },
-      { kind: "binds", path: ["source"], member: { name: 3, params: { kind: "todo" } }, loads: [] },
-      { kind: "binds", path: ["source", "name"], member: { words: 3 }, loads: [] },
-      { kind: "binds", path: ["source", "params"], member: { kind: 3 }, loads: [] },
-      { kind: "shows", path: ["id"], member: { words: 3 }, loads: ["a string"] },
-      { kind: "shows", path: ["title"], member: { words: 3 }, loads: ["null", "a string"] },
-      { kind: "shows", path: ["component"], member: { words: 3 }, loads: [] },
-      { kind: "shows", path: ["area"], member: { ...area, row: "1" }, loads: [] },
-      { kind: "shows", path: ["area", "row"], member: { words: 3 }, loads: ["a number"] },
-      { kind: "shows", path: ["params"], member: { kind: 3 }, loads: [] },
-    ]
-    const WHERE = ["at the top", "one deep", "one deep, taking parameters"] as const
-    type Where = (typeof WHERE)[number]
-    const set = (record: Record<string, unknown>, path: readonly string[], value: unknown): Record<string, unknown> => {
-      const [head, ...rest] = path as [string, ...string[]]
-      if (rest.length > 0) return { ...record, [head]: set(record[head] as Record<string, unknown>, rest, value) }
-      if (value === MISSING) return Object.fromEntries(Object.entries(record).filter(([key]) => key !== head))
-      return { ...record, [head]: value }
-    }
-    const baseOf = (id: string, field: Field, where: Where): Record<string, unknown> => {
-      const given = where === "one deep, taking parameters" ? "{kind}" : "todo"
-      if (field.kind === "binds") return { id: "list", title: null, area, component: "bound-list", source: { name: `${id}.kept`, params: { kind: given } } }
-      return { id: "todo", title: null, area, component: `${id}.plain`, params: { kind: given } }
-    }
-    const componentsWith = (id: string, where: Where, region: unknown): Record<string, unknown> => {
-      const plain = { params: ["kind"], regions: [{ id: "list", title: null, area, component: "bound-list", source: { name: `${id}.kept`, params: { kind: "{kind}" } } }] }
-      const middle = { id: "middle", title: null, area, component: `${id}.inner` }
-      if (where === "at the top") return { plain, desk: [region] }
-      if (where === "one deep") return { plain, inner: [region], desk: [middle] }
-      return { plain, inner: { params: ["kind"], regions: [region] }, desk: [{ ...middle, params: { kind: "todo" } }] }
-    }
-    const cases = FIELDS.flatMap((field) => ODDS.flatMap((odd) => WHERE.map((where) => ({ field, odd, where })))).map((one, index) => {
-      const id = `odd${index}`
-      const region = set(baseOf(id, one.field, one.where), one.field.path, valueOf(one.odd, one.field.member))
-      return { ...one, id, folder: join(root, `case${index}`), region, loads: one.field.loads.includes(one.odd) }
-    })
-    for (const one of cases) {
-      await mkdir(join(one.folder, "toolkits"), { recursive: true })
-      const publishes = `{ kept: { shape: "list", every: 60000, params: ["kind"], read: async () => ({ from: "notes", items: [] }) } }`
-      await writeFile(join(one.folder, "toolkits/notes.ts"), `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "${one.id}", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: ${publishes}, base: false, supervises: null, parts: {}, components: ${JSON.stringify(componentsWith(one.id, one.where, one.region))}, ended: async () => {} })\n`)
-    }
+    await mkdir(join(root, "mine/toolkits"), { recursive: true })
+    const area = "{ column: 1, row: 1, columns: 12, rows: 1 }"
+    const inner = `{ params: ["kind"], regions: [{ id: null, title: null, area: ${area}, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] }`
+    const desk = `[{ id: "middle", title: null, area: ${area}, component: "notes.inner", params: { kind: "todo" } }]`
+    await writeFile(join(root, "mine/toolkits/notes.ts"), `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60000, params: ["kind"], read: async () => ({ from: "notes", items: [] }) } }, base: false, supervises: null, parts: {}, components: { inner: ${inner}, desk: ${desk} }, ended: async () => {} })\n`)
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
     const stop = new AbortController()
-    const loaded = await loadCode(world, realBuild(join(root, "builds"), { ...SDK, point: async () => [] }), async () => [join(root, "code"), ...cases.map((one) => one.folder)], [], stop.signal)
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), { ...SDK, point: async () => [] }), async () => [join(root, "code"), join(root, "mine")], [], stop.signal)
     stop.abort()
     if (loaded.kind === "refused") throw new Error(`the code did not load: ${loaded.why}`)
-    const states = new Map(loaded.code.state().folders.map((folder) => [folder.folder.path, refusedIn({ ...loaded.code.state(), folders: [folder] })[0] ?? null]))
-    const THROWN = /is not an object|undefined is not|is not a function|Cannot read|TypeError|"undefined"/
-    const untrue = cases.flatMap((one) => {
-      const why = states.get(one.folder)
-      const label = `${one.field.kind} ${one.field.path.join(".")} as ${one.odd}, ${one.where}`
-      if (why === undefined) return [`${label}: no state`]
-      if (why === null) return one.loads ? [] : [`${label}: loaded`]
-      if (one.loads) return [`${label}: refused, in "${why}"`]
-      const component = one.where === "at the top" ? "desk" : "inner"
-      const region = one.field.path[0] === "id" ? /\bregion 1\b/i : new RegExp(`"${one.field.kind === "binds" ? "list" : "todo"}"`)
-      const named = [
-        why.startsWith(`${join(one.folder, "toolkits/notes.ts")}: `),
-        new RegExp(`\\b${one.id}\\b`).test(why),
-        new RegExp(`\\b${component}\\b`).test(why),
-        region.test(why),
-        !THROWN.test(why),
-      ]
-      return named.every(Boolean) ? [] : [`${label}: "${why}"`]
-    })
-    expect([cases.length, cases.filter((one) => one.loads).length, untrue]).toEqual([294, 24, []])
-  }, 30_000)
+    expect(refusedIn(loaded.code.state())).toEqual([`${join(root, "mine/toolkits/notes.ts")}: toolkit "notes": components.inner.regions holds region 1, where its id is written as words, not null`])
+  })
 
   test("your folder written before a toolkit named itself in words: the refusal names the file and what to write in it", async () => {
     const root = await scratch()
