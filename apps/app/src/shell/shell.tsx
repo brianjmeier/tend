@@ -363,7 +363,7 @@ const dropped = (workspace: Workspace, drop: DragDrop): Workspace | "narrow" => 
   const { target, dragged } = drop
   if (target === null) return workspace
   const moving = { tab: dragged.tab, from: dragged.from }
-  if (target.kind === "into") {
+  if (target.kind === "into" || target.kind === "tab") {
     const leaf = leaves(workspace.panes).find((each) => each.id === target.pane)
     const before = leaf?.tabs.find((tab) => tabKey(tab) === target.before) ?? null
     return movedInto(workspace, moving, target.pane, before)
@@ -420,7 +420,7 @@ export function GardenShell(props: ShellProps) {
   const lastIn = leaves(workspace.panes).some((leaf) => leaf.tabs.some((tab) => tab.kind === "tendy" && tab.tendy === last)) ? last : null
   const drag = usePaneDrag(root, (drop) => {
     if (drop.outside) {
-      if (drop.dragged.from !== null) onWindow(drop.dragged.tab, drop.dragged.from)
+      if (drop.dragged.from !== null && ownWindowFor(drop.dragged.tab)) onWindow(drop.dragged.tab, drop.dragged.from)
       return
     }
     const next = dropped(workspace, drop)
@@ -471,7 +471,14 @@ export function GardenShell(props: ShellProps) {
       <ListingKept current={lastIn}>
         <PaneTree {...props} panes={workspace.panes} path={[]} focusId={focusedLeaf(workspace).id} many={all.length > 1} drag={drag} />
       </ListingKept>
-      {wash === null || drag.target === null ? null : (
+      {drag.target?.kind === "tab" ? (
+        <div
+          data-drop-target="tab"
+          className="pointer-events-none fixed z-[var(--z-drag)] rounded-full bg-accent"
+          style={{ left: drag.target.line.left, top: drag.target.line.top, width: drag.target.line.width, height: drag.target.line.height }}
+        />
+      ) : null}
+      {wash === null || drag.target === null || drag.target.kind === "tab" ? null : (
         <div
           data-drop-target={drag.target.kind === "edge" ? drag.target.edge : "into"}
           className="pointer-events-none fixed z-[var(--z-drag)] flex items-start justify-center rounded-pane border border-line-strong bg-selection p-3"
@@ -482,7 +489,7 @@ export function GardenShell(props: ShellProps) {
       )}
       {drag.ghost === null ? null : (
         <div data-drag-ghost="" className="pointer-events-none fixed z-[var(--z-drag)] flex items-center gap-[6px] rounded-press border border-line-strong bg-card px-2 py-1 text-ui text-ink shadow-pop" style={{ left: drag.ghost.at.x + 12, top: drag.ghost.at.y - 40 }}>
-          <Icon name="users" size={13} />
+          <Icon name={TAB_ICON[drag.ghost.kind]} size={13} />
           {drag.ghost.label}
         </div>
       )}

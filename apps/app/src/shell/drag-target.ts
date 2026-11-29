@@ -1,4 +1,4 @@
-import type { Edge, PaneId } from "./layout"
+import { roomFor, type Edge, type PaneId } from "./layout"
 
 export type Rect = { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
 
@@ -14,10 +14,26 @@ export type PaneGeometry = {
 export type DropTarget =
   | { readonly kind: "edge"; readonly pane: PaneId; readonly edge: Edge; readonly rect: Rect }
   | { readonly kind: "into"; readonly pane: PaneId; readonly before: string | null; readonly rect: Rect }
+  | { readonly kind: "tab"; readonly pane: PaneId; readonly before: string | null; readonly line: Rect }
 
 const inside = (point: Point, rect: Rect): boolean => point.x >= rect.left && point.x < rect.left + rect.width && point.y >= rect.top && point.y < rect.top + rect.height
 
 export const edgeThreshold = (rect: Rect): number => Math.min(80, Math.max(24, Math.min(rect.width, rect.height) * 0.22))
+
+const tabLineX = (pane: PaneGeometry, before: string | null): number => {
+  const at = before === null ? -1 : pane.tabs.findIndex((tab) => tab.key === before)
+  if (at > 0) return Math.round((pane.tabs[at - 1]!.rect.left + pane.tabs[at - 1]!.rect.width + pane.tabs[at]!.rect.left) / 2)
+  if (at === 0) return pane.tabs[0]!.rect.left - 1
+  const last = pane.tabs.at(-1)
+  return last === undefined ? pane.strip.left + 14 : last.rect.left + last.rect.width + 1
+}
+
+const tabLine = (pane: PaneGeometry, before: string | null): Rect => ({
+  left: tabLineX(pane, before) - 1,
+  top: pane.strip.top + 4,
+  width: 2,
+  height: Math.max(16, pane.strip.height - 8),
+})
 
 export const dropTargetAt = (point: Point, panes: readonly PaneGeometry[], dragged: { readonly key: string; readonly from: PaneId | null }): DropTarget | null => {
   const pane = panes.find((candidate) => inside(point, candidate.rect))
@@ -25,7 +41,8 @@ export const dropTargetAt = (point: Point, panes: readonly PaneGeometry[], dragg
   const { rect } = pane
   if (inside(point, pane.strip)) {
     const before = pane.tabs.find((tab) => tab.key !== dragged.key && point.x < tab.rect.left + tab.rect.width / 2)
-    return { kind: "into", pane: pane.pane, before: before === undefined ? null : before.key, rect }
+    const key = before === undefined ? null : before.key
+    return { kind: "tab", pane: pane.pane, before: key, line: tabLine(pane, key) }
   }
   const nearest = [
     { edge: "left" as const, distance: point.x - rect.left },
@@ -34,11 +51,14 @@ export const dropTargetAt = (point: Point, panes: readonly PaneGeometry[], dragg
     { edge: "bottom" as const, distance: rect.top + rect.height - point.y },
   ].sort((a, b) => a.distance - b.distance)[0]!
   const onlyTab = dragged.from === pane.pane && pane.tabs.length === 1 && pane.tabs[0]!.key === dragged.key
-  if (nearest.distance <= edgeThreshold(rect) && !onlyTab) return { kind: "edge", pane: pane.pane, edge: nearest.edge, rect }
+  if (nearest.distance <= edgeThreshold(rect) && !onlyTab && roomFor(nearest.edge, { width: rect.width, height: rect.height })) {
+    return { kind: "edge", pane: pane.pane, edge: nearest.edge, rect }
+  }
   return { kind: "into", pane: pane.pane, before: null, rect }
 }
 
-export const washRectOf = (target: DropTarget): Rect => {
+export const washRectOf = (target: DropTarget): Rect | null => {
+  if (target.kind === "tab") return null
   const { left, top, width, height } = target.rect
   if (target.kind === "into") return target.rect
   const across = target.edge === "left" || target.edge === "right"
@@ -58,7 +78,7 @@ export const sameDropTarget = (a: DropTarget | null, b: DropTarget | null): bool
   if (a === null || b === null) return a === b
   if (a.pane !== b.pane) return false
   if (a.kind === "edge") return b.kind === "edge" && a.edge === b.edge
-  return b.kind === "into" && a.before === b.before
+  return b.kind === a.kind && a.before === b.before
 }
 
 export const droppedOutside = (point: Point, viewport: { readonly width: number; readonly height: number }): boolean =>

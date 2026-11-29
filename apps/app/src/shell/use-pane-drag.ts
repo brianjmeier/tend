@@ -8,7 +8,7 @@ export type Dragged = { readonly tab: Subject; readonly key: string; readonly la
 
 export type DragDrop = { readonly dragged: Dragged; readonly target: DropTarget | null; readonly outside: boolean }
 
-export type Ghost = { readonly label: string; readonly at: Point }
+export type Ghost = { readonly label: string; readonly kind: Subject["kind"]; readonly at: Point }
 
 type Candidate = { readonly pointer: number; readonly dragged: Dragged; readonly start: Point; dragging: boolean }
 
@@ -56,7 +56,7 @@ export const usePaneDrag = (root: { readonly current: HTMLElement | null }, onDr
       held.dragging = true
       event.preventDefault()
       const at = { x: event.clientX, y: event.clientY }
-      setGhost({ label: held.dragged.label, at })
+      setGhost({ label: held.dragged.label, kind: held.dragged.tab.kind, at })
       const next = dropTargetAt(at, root.current === null ? [] : measurePanes(root.current), { key: held.dragged.key, from: held.dragged.from })
       if (sameDropTarget(targetRef.current, next)) return
       targetRef.current = next

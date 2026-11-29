@@ -862,7 +862,7 @@ describe("dragging a tab to reorder, split, or open outside", () => {
       await release({ x: 140, y: 20 })
       expect(panes().map(tabsIn)).toEqual([["Home", "Settings", "Moss"]])
 
-      await drag(body().getByRole("tab", { name: /Home/ }), { x: 450, y: 20 })
+      await drag(within(document.querySelector<HTMLElement>("[data-pane-strip]")!).getByRole("tab", { name: /Home/ }), { x: 450, y: 20 })
       expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("tab")
       await release({ x: 450, y: 20 })
       expect(panes().map(tabsIn)).toEqual([["Settings", "Moss", "Home"]])
