@@ -365,7 +365,7 @@ describe("the words held, across the app", () => {
 
   const openOtter = async () => {
     fireEvent.click(await waitFor(() => willow()))
-    await waitFor(() => expect(canvas().querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
+    await waitFor(() => expect(canvas().querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review"))
   }
 
   test("a client that reads pages but may not comment draws the page with no Comment press, no threads and no drafts to send, and asks nothing of comments", async () => {
@@ -384,7 +384,7 @@ describe("the words held, across the app", () => {
     await openOtter()
     await act(async () => client.breaks("the line went quiet"))
     await waitFor(() => expect(document.querySelector("[data-board-lost]")).not.toBeNull())
-    expect(canvas().querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review")
+    expect(canvas().querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review")
     expect(client.calls.filter((call) => call.name === "boards.page")).toHaveLength(1)
   })
 
@@ -397,7 +397,7 @@ describe("the words held, across the app", () => {
     await act(async () => client.show(without))
     await waitFor(() => expect(canvas().querySelector("[data-page]")).toBeNull())
     await act(async () => client.show(whole))
-    await waitFor(() => expect(canvas().querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
+    await waitFor(() => expect(canvas().querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review"))
     expect(client.calls.filter((call) => call.name === "boards.page")).toHaveLength(2)
   })
 })
