@@ -71,12 +71,16 @@ const RULES = {
   home: "Home's bubble stands below Home's head strip and its row of presses at every step",
   arrow: "a press on an arrow to a changed drawing or to a question lands its card inside the open part with the margin",
   send: "nothing a press brings in lies under the Send line",
-  bar: "a selected card's bar covers no words, and is not drawn while its card is out of the open part",
+  bar: "a selected card's bar covers no words, and is not drawn while its card is wholly out of the pane",
   reopen: "the zoom read after a reopen is the zoom that was left",
   still: "the drawing's box in its card is the same before, during and after asking for a spot",
   spotBox: "an open comment's box lies wholly inside the open part, and is not drawn while its card is out of it",
-  pins: "two pins drawn at the phone's size do not overlap what is seen, and each takes a press within its 44 px",
+  pins: "two pins drawn at the phone's size do not overlap what is seen, each takes a press within its 44 px, and a press where their finger room overlaps opens the pin whose middle is nearer",
   asking: "the line asking for a spot ends inside the pane on the phone",
+  fixer: "a Fixer's garden is a canvas with its Tendy, and no line names a region",
+  tapped: "a pin placed by a tap on the phone has its middle within the seen pin's size of the tap",
+  headBar: "a selected card with only its head in the pane has its bar inside the open part",
+  row: "a comment letter's line in the bubble has no cut text",
 } as const
 
 type Rule = keyof typeof RULES
@@ -93,7 +97,20 @@ const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): Tran
   n % 2 === 0 ? { kind: "person", words: `Message ${n}: water the bed by the pond and say what you moved.`, id: null, files: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the seedlings in row ${n} to the shade, watered the bed and put the labels back in their order.`, ended: { kind: "whole" } },
 )
 
-const TALKING: LiveLine = { kind: "stand", epoch: "e-laid", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
+const COMMENTED: TranscriptRow = {
+  kind: "mail",
+  from: { kind: "tend" },
+  words: "The person left a comment.",
+  about: { kind: "comments", threads: [{ id: ThreadId.spelled("th-row"), about: { kind: "page", page: fixtureBodies().find((one) => one.tendy === MOSS)!.page, on: { kind: "page" } }, body: "Is the east end of the pond deeper now than it was in the spring, before the reeds along the bank were cut back?" }] },
+}
+
+const SAID: readonly TranscriptRow[] = [...TALKED, COMMENTED]
+
+const TALKING: LiveLine = { kind: "stand", epoch: "e-laid", n: SAID.length, page: { rows: SAID.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
+
+const WILLOW = TendyId.spelled("t-dusk-otter")
+
+const FIXERS: Scene = { name: "Willow's garden, a Fixer's", into: { kind: "garden", tendy: WILLOW }, data: fixture(), bodies: fixtureBodies(), seen: [WILLOW], handled: false }
 
 const POND_NOTES = `# Pond notes\n\n${Array.from({ length: 60 }, (_, n) => `Bed ${n} by the pond wants water before noon, and the reeds along its east bank want cutting back before the frost comes in.`).join("\n\n")}`
 
@@ -456,9 +473,36 @@ const inOpen = (holder: HTMLElement, card: HTMLElement): boolean => {
   return open !== null && crossing(boxOf(card), open)
 }
 
-type Handled = { readonly found: readonly Finding[]; readonly bars: number; readonly sends: number; readonly reopens: number; readonly spots: number; readonly phones: number }
+type Handled = { readonly found: readonly Finding[]; readonly bars: number; readonly sends: number; readonly reopens: number; readonly spots: number; readonly phones: number; readonly headBars: number }
 
-const NOTHING_HANDLED: Handled = { found: [], bars: 0, sends: 0, reopens: 0, spots: 0, phones: 0 }
+const NOTHING_HANDLED: Handled = { found: [], bars: 0, sends: 0, reopens: 0, spots: 0, phones: 0, headBars: 0 }
+
+const rowsFound = (holder: HTMLElement, where: string): { readonly rows: number; readonly found: readonly Finding[] } => {
+  const lines = [...holder.querySelectorAll<HTMLElement>('[data-bubble] [data-trace="message"] > [role="button"]')].filter((one) => /comments? on/.test(one.textContent ?? "") && areaOf(boxOf(one)) > 0)
+  const found = lines.flatMap((line) =>
+    [line, ...line.querySelectorAll<HTMLElement>("*")]
+      .filter((one) => one.scrollWidth > one.clientWidth + LEEWAY_PX || getComputedStyle(one).textOverflow === "ellipsis")
+      .map((one) => ({ rule: "row" as const, said: `${where}: "${(one.textContent ?? "").slice(0, 60)}" in the line "${(line.textContent ?? "").slice(0, 60)}" is cut, ${one.clientWidth} px shown of ${one.scrollWidth}` })),
+  )
+  return { rows: lines.length, found }
+}
+
+const fixerOn = async (named: Named): Promise<{ readonly fixers: number; readonly found: readonly Finding[] }> => {
+  const where = `${FIXERS.name}, ${named.name}, light`
+  const drawn = drawnOn(FIXERS, named, "light", new Map())
+  const holder = drawn.holder
+  await until(() => holder.querySelector("[data-tendy-press]") !== null && holder.querySelector("[data-garden-strip], [data-conversation]") !== null, performance.now() + WAIT_MS)
+  await rendered()
+  await settledOn(holder)
+  const pane = paneOf(holder)
+  const words = pane?.textContent ?? ""
+  const found: Finding[] = []
+  if (pane === null) found.push({ rule: "fixer", said: `${where}: no pane holding a Tendy was drawn` })
+  if (pane !== null && pane.querySelector("[data-conversation] [data-tendy-press]") === null) found.push({ rule: "fixer", said: `${where}: the garden drew no canvas with its Tendy, only ${pane.querySelector("[data-board-column]") === null ? "a column" : "something else"}` })
+  if (/no region by that name/.test(words) || /\blandable\b/.test(words)) found.push({ rule: "fixer", said: `${where}: a line names a region: ${JSON.stringify(words.match(/[^.]*no region by that name[^.]*\.?\s*\S*/)?.[0] ?? "landable")}` })
+  drawn.remove()
+  return { fixers: pane === null ? 0 : 1, found }
+}
 
 const handledFound = async (holder: HTMLElement, where: string): Promise<Handled> => {
   const found: Finding[] = []
@@ -503,10 +547,10 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
   const line = holder.querySelector<HTMLElement>("[data-canvas-send]")
   if (line === null) found.push({ rule: "send", said: `${where}: a comment on ${card.dataset.card} drew no Send line` })
   await panned(holder, 6_000)
-  const open = openOn(holder)
-  const out = open !== null && areaOf(boxOf(card)) > 0 && !crossing(boxOf(card), open)
+  const ground = holder.querySelector<HTMLElement>("[data-conversation]")
+  const out = ground !== null && areaOf(boxOf(card)) > 0 && !crossing(boxOf(card), boxOf(ground))
   const drawnOut = out && holder.querySelector("[data-card-bar]") !== null
-  if (drawnOut) found.push({ rule: "bar", said: `${where}: ${card.dataset.card} lies at ${said(boxOf(card))}, out of the open part at ${said(open)}, and its bar is still drawn at ${said(boxOf(holder.querySelector("[data-card-bar]")!))}` })
+  if (drawnOut) found.push({ rule: "bar", said: `${where}: ${card.dataset.card} lies at ${said(boxOf(card))}, wholly out of the pane at ${said(boxOf(ground))}, and its bar is still drawn at ${said(boxOf(holder.querySelector("[data-card-bar]")!))}` })
   const aims = [...holder.querySelectorAll<HTMLElement>("[data-compass]")].map((one) => one.getAttribute("aria-label") ?? "").filter((aim) => AIMED.test(aim))
   for (const aim of aims) {
     [...holder.querySelectorAll<HTMLElement>("[data-compass]")].find((one) => one.getAttribute("aria-label") === aim)?.click()
@@ -516,7 +560,27 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
     const under = send === null || after === null ? [] : cardsIn(holder).filter((one) => crossing(one.box, after) && crossing(one.box, boxOf(send)))
     found.push(...under.map((one) => ({ rule: "send" as const, said: `${where}: after the arrow "${aim}" ${one.key} lies at ${said(one.box)}, under the Send line at ${said(boxOf(send!))}` })))
   }
-  return { ...NOTHING_HANDLED, found, bars: bars + (out ? 1 : 0), sends: line === null ? 0 : aims.length }
+  const headed = await headBarFound(holder, card, where)
+  return { ...NOTHING_HANDLED, found: [...found, ...headed.found], bars: bars + (out ? 1 : 0), sends: line === null ? 0 : aims.length, headBars: headed.headBars }
+}
+
+const headBarFound = async (holder: HTMLElement, card: HTMLElement, where: string): Promise<Handled> => {
+  const ground = holder.querySelector<HTMLElement>("[data-conversation]")
+  const first = openOn(holder)
+  if (ground === null || first === null) return { ...NOTHING_HANDLED, found: [{ rule: "headBar", said: `${where}: the canvas was not drawn` }] }
+  await panned(holder, boxOf(card).top - first.top - CUT_PX)
+  card.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6")?.click()
+  await settledOn(holder)
+  const pane = boxOf(ground)
+  await panned(holder, boxOf(card).top - (pane.bottom - CUT_PX / 3))
+  const open = openOn(holder)
+  const box = boxOf(card)
+  const headOnly = open !== null && box.top < pane.bottom && box.top >= open.bottom - LEEWAY_PX
+  if (!headOnly || open === null) return { ...NOTHING_HANDLED, found: [{ rule: "headBar", said: `${where}: ${card.dataset.card} could not be panned to stand with only its head in the pane, below the open part: it lies at ${said(box)}, the open part at ${open === null ? "nothing" : said(open)}, the pane at ${said(pane)}` }] }
+  const bar = holder.querySelector<HTMLElement>("[data-card-bar]")
+  if (bar === null) return { ...NOTHING_HANDLED, headBars: 1, found: [{ rule: "headBar", said: `${where}: ${card.dataset.card} is selected with its head in the pane at ${said(box)}, below the open part at ${said(open)}, and draws no bar` }] }
+  const inside = within(boxOf(bar), open)
+  return { ...NOTHING_HANDLED, headBars: 1, found: inside ? [] : [{ rule: "headBar", said: `${where}: ${card.dataset.card}'s bar lies at ${said(boxOf(bar))}, not inside the open part at ${said(open)}` }] }
 }
 
 const pointerClick = (element: Element, x: number, y: number): void => void element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }))
@@ -532,17 +596,45 @@ const pinsFound = (card: HTMLElement, where: string): readonly Finding[] => {
   if (pins.length < 2) return [{ rule: "pins", said: `${where}: ${pins.length} pins were drawn where two were placed` }]
   const seen = pins.map((pin) => ({ name: pin.textContent ?? "", box: boxOf(pin.firstElementChild ?? pin) }))
   const overlaps = seen.flatMap((one, at) => seen.slice(at + 1).filter((other) => crossing(one.box, other.box)).map((other) => ({ rule: "pins" as const, said: `${where}: pin ${one.name} at ${said(one.box)} overlaps pin ${other.name} at ${said(other.box)}` })))
-  const missed = pins.flatMap((pin) => {
-    const box = boxOf(pin.firstElementChild ?? pin)
-    const across = (box.left + box.right) / 2
-    const down = (box.top + box.bottom) / 2
+  const small = pins.flatMap((pin) => {
     const wide = boxOf(pin).right - boxOf(pin).left
-    const tried = [[across - NEAR_PX, down], [across + NEAR_PX, down], [across, down - NEAR_PX], [across, down + NEAR_PX]] as const
-    const lost = tried.filter(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-spot-pin]") !== pin)
-    const small = Math.abs(wide - PRESS_PX) > LEEWAY_PX ? [{ rule: "pins" as const, said: `${where}: pin ${pin.textContent} takes a press in ${Math.round(wide)} px, not ${PRESS_PX}` }] : []
-    return [...small, ...lost.map(([x, y]) => ({ rule: "pins" as const, said: `${where}: a press ${NEAR_PX} px from pin ${pin.textContent}'s middle at ${Math.round(x)},${Math.round(y)} lands on ${document.elementFromPoint(x, y)?.tagName ?? "nothing"}, not the pin` }))]
+    return Math.abs(wide - PRESS_PX) > LEEWAY_PX ? [{ rule: "pins" as const, said: `${where}: pin ${pin.textContent} takes a press in ${Math.round(wide)} px, not ${PRESS_PX}` }] : []
   })
-  return [...overlaps, ...missed]
+  return [...overlaps, ...small]
+}
+
+const middleOf = (pin: HTMLElement): { readonly x: number; readonly y: number } => {
+  const box = boxOf(pin.firstElementChild ?? pin)
+  return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
+}
+
+const nearestTo = (pins: readonly HTMLElement[], x: number, y: number): HTMLElement | undefined =>
+  [...pins].sort((one, other) => Math.hypot(middleOf(one).x - x, middleOf(one).y - y) - Math.hypot(middleOf(other).x - x, middleOf(other).y - y))[0]
+
+const pressesFound = async (holder: HTMLElement, card: HTMLElement, where: string): Promise<readonly Finding[]> => {
+  const found: Finding[] = []
+  for (const pin of [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")]) {
+    for (const [dx, dy] of [[-NEAR_PX, 0], [NEAR_PX, 0], [0, -NEAR_PX], [0, NEAR_PX]] as const) {
+      const pins = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")]
+      const x = middleOf(pin).x + dx
+      const y = middleOf(pin).y + dy
+      const near = nearestTo(pins, x, y)
+      const target = document.elementFromPoint(x, y)
+      if (target !== null) pointerClick(target, x, y)
+      await settledOn(holder)
+      const opened = pins.find((one) => one.getAttribute("aria-expanded") === "true")
+      if (opened !== near) found.push({ rule: "pins", said: `${where}: a press ${NEAR_PX} px from pin ${pin.textContent}'s middle at ${Math.round(x)},${Math.round(y)} opened ${opened === undefined ? `nothing, landing on ${target?.tagName ?? "nothing"}` : `pin ${opened.textContent}`}, where pin ${near?.textContent ?? "none"}'s middle is nearer` })
+      if (opened !== undefined) pointerClick(opened, middleOf(opened).x, middleOf(opened).y)
+      await settledOn(holder)
+    }
+  }
+  return found
+}
+
+const besidePins = (card: HTMLElement): { readonly x: number; readonly y: number } | null => {
+  const seen = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")].map((pin) => boxOf(pin.firstElementChild ?? pin))
+  const right = [...seen].sort((one, other) => other.left - one.left)[0]
+  return right === undefined ? null : { x: right.left + (right.right - right.left) * 1.25, y: right.bottom }
 }
 
 const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): Promise<Handled> => {
@@ -563,7 +655,9 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
   await settledOn(holder)
   holder.querySelector<HTMLElement>('[aria-label="Comment"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
   await settledOn(holder)
-  if (touch) found.push(...pinsFound(card, where))
+  if (touch) found.push(...pinsFound(card, where), ...(await pressesFound(holder, card, where)))
+  const keys = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")].map((pin) => pin.dataset.spotPin)
+  const beside = touch ? besidePins(card) : null
   const before = inCard(card, drawing)
   await pressComment()
   const layer = holder.querySelector<HTMLElement>("[data-spot-layer]")
@@ -573,8 +667,14 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
   if (touch && (asking === null || boxOf(asking).right > paneBox.right + LEEWAY_PX || boxOf(asking).left < paneBox.left - LEEWAY_PX)) found.push({ rule: "asking", said: asking === null ? `${where}: no line asked for a spot` : `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, past the pane at ${said(paneBox)}` })
   if (layer === null) return { ...NOTHING_HANDLED, found: [...found, { rule: "still", said: `${where}: Comment by pointer did not ask for a spot` }] }
   const spot = boxOf(drawing)
-  pointerClick(layer, spot.left + (spot.right - spot.left) * 0.7, spot.top + (spot.bottom - spot.top) * 0.6)
+  const tap = beside ?? { x: spot.left + (spot.right - spot.left) * 0.7, y: spot.top + (spot.bottom - spot.top) * 0.6 }
+  pointerClick(layer, tap.x, tap.y)
   await settledOn(holder)
+  const placed = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")].find((pin) => !keys.includes(pin.dataset.spotPin))
+  const seenPx = placed === undefined ? 0 : boxOf(placed.firstElementChild ?? placed).right - boxOf(placed.firstElementChild ?? placed).left
+  if (touch && beside === null) found.push({ rule: "tapped", said: `${where}: no pin stood to tap beside` })
+  if (touch && placed === undefined) found.push({ rule: "tapped", said: `${where}: a tap at ${Math.round(tap.x)},${Math.round(tap.y)} placed no pin` })
+  if (touch && placed !== undefined && Math.hypot(middleOf(placed).x - tap.x, middleOf(placed).y - tap.y) > seenPx + LEEWAY_PX) found.push({ rule: "tapped", said: `${where}: a tap at ${Math.round(tap.x)},${Math.round(tap.y)} placed pin ${placed.textContent} with its middle at ${Math.round(middleOf(placed).x)},${Math.round(middleOf(placed).y)}, more than its seen ${Math.round(seenPx)} px away` })
   const after = inCard(card, drawing)
   if (during !== before || after !== before) found.push({ rule: "still", said: `${where}: the drawing lay in its card at ${before} before asking for a spot, ${during} while asking and ${after} after` })
   const boxed = async (at: string): Promise<number> => {
@@ -636,7 +736,7 @@ const reopenFound = async (scene: Scene, named: Named, face: Face, where: string
   return { ...NOTHING_HANDLED, reopens: reads.length, found: drifted.length === 0 ? [] : [{ rule: "reopen", said: `${where}: the zoom was left at ${left} and read ${reads.join(", then ")} on reopening` }] }
 }
 
-type Seen = { readonly found: readonly Finding[]; readonly outlined: number; readonly pressed: number; readonly steps: number; readonly asks: number; readonly homes: number; readonly bars: number; readonly sends: number; readonly reopens: number; readonly spots: number; readonly phones: number }
+type Seen = { readonly found: readonly Finding[]; readonly outlined: number; readonly pressed: number; readonly steps: number; readonly asks: number; readonly homes: number; readonly bars: number; readonly sends: number; readonly reopens: number; readonly spots: number; readonly phones: number; readonly headBars: number; readonly rows: number; readonly fixers: number }
 
 const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => {
   const where = `${scene.name}, ${named.name}, ${face}`
@@ -647,7 +747,7 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   if (!ready || panel === null) {
     drawn.remove()
     const threw = drawn.thrown.length === 0 ? "" : `, and it threw ${drawn.thrown.slice(0, 2).join("; ")}`
-    return { found: [{ rule: "inside", said: `${where}: the page drew ${panel === null ? "no pane holding a Tendy" : "no ask's card on its canvas"}${threw}` }], outlined: 0, pressed: 0, steps: 0, asks: 0, homes: 0, bars: 0, sends: 0, reopens: 0, spots: 0, phones: 0 }
+    return { found: [{ rule: "inside", said: `${where}: the page drew ${panel === null ? "no pane holding a Tendy" : "no ask's card on its canvas"}${threw}` }], outlined: 0, pressed: 0, steps: 0, asks: 0, homes: 0, bars: 0, sends: 0, reopens: 0, spots: 0, phones: 0, headBars: 0, rows: 0, fixers: 0 }
   }
   const pane = boxOf(panel)
   found.push(...placedFound(holder, `${where}, folded`, pane), ...apartFound(holder, `${where}, folded`))
@@ -664,10 +764,14 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   const talked = holder.querySelectorAll("[data-bubble] [data-entry-key]").length
   if (talked === 0) found.push({ rule: "inside", said: `${where}: the open bubble drew no conversation, so its size proves nothing` })
   let pressed = folded.pressed
+  let rows = 0
   for (let step = 0; step < STEPS; step += 1) {
     const at = `${where}, step ${step}`
     const bubble = holder.querySelector<HTMLElement>("[data-bubble]")
     if (bubble === null) found.push({ rule: "inside", said: `${at}: the bubble did not open` })
+    const lined = rowsFound(holder, at)
+    rows += lined.rows
+    found.push(...lined.found)
     sizes.push(bubble === null ? "none" : sizeOf(boxOf(bubble)))
     found.push(...placedFound(holder, at, pane), ...apartFound(holder, at), ...(garden ? [] : homeFound(holder, at)))
     const arrows = garden ? await arrowsFound(holder, at) : { pressed: 0, found: [] }
@@ -683,8 +787,9 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   const handled = handles && named.reach.offered.commentPages ? await handledOn(scene, named, face, where) : NOTHING_HANDLED
   const reopened = handles ? await reopenFound(scene, named, face, where) : NOTHING_HANDLED
   const spotted = handles ? await spotsOn(named, face) : NOTHING_HANDLED
-  found.push(...handled.found, ...reopened.found, ...spotted.found)
-  return { found, outlined: outline.outlined, pressed, steps: sizes.length, asks: asked.asks, homes: garden ? 0 : sizes.length, bars: handled.bars, sends: handled.sends, reopens: reopened.reopens, spots: spotted.spots, phones: spotted.phones }
+  const fixed = handles && !named.touch ? await fixerOn(named) : { fixers: 0, found: [] }
+  found.push(...handled.found, ...reopened.found, ...spotted.found, ...fixed.found)
+  return { found, outlined: outline.outlined, pressed, steps: sizes.length, asks: asked.asks, homes: garden ? 0 : sizes.length, bars: handled.bars, sends: handled.sends, reopens: reopened.reopens, spots: spotted.spots, phones: spotted.phones, headBars: handled.headBars, rows, fixers: fixed.fixers }
 }
 
 const spotsOn = async (named: Named, face: Face): Promise<Handled> => {
@@ -734,7 +839,10 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const reopens = seen.reduce((count, one) => count + one.reopens, 0)
   const spots = seen.reduce((count, one) => count + one.spots, 0)
   const phones = seen.reduce((count, one) => count + one.phones, 0)
-  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones }
+  const headBars = seen.reduce((count, one) => count + one.headBars, 0)
+  const rows = seen.reduce((count, one) => count + one.rows, 0)
+  const fixers = seen.reduce((count, one) => count + one.fixers, 0)
+  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows }
   const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
   const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
@@ -748,12 +856,16 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     home: "Home's bubble measured below its head strip and its row of presses at every step",
     arrow: `${pressed} arrow presses each landed a card inside the open part with its margin`,
     send: `${sends} arrow presses with a comment waiting each left every card they brought in clear of the Send line`,
-    bar: `${bars} times a selected card's bar was measured, beside its card over no words and gone with its card out of the open part`,
+    bar: `${bars} times a selected card's bar was measured, beside its card over no words and gone with its card wholly out of the pane`,
     reopen: `${reopens} reopenings each read the zoom that was left`,
     still: `the drawing measured in its card before, during and after asking for a spot at ${SIZES.length} sizes`,
     spotBox: `${spots} times an open comment's box was measured inside the open part, or gone with its card`,
-    pins: `${phones} phone drawings measured two pins apart, each taking a press ${NEAR_PX} px from its middle`,
+    pins: `${phones} phone drawings measured two pins apart, each press ${NEAR_PX} px from a pin's middle opening the nearer pin`,
     asking: `${phones} phone drawings measured the line asking for a spot inside the pane`,
+    fixer: `${fixers} Fixer's gardens drawn as a canvas with its Tendy and no line naming a region`,
+    tapped: `${phones} phone drawings measured a pin tapped beside two others standing within its seen size of the tap`,
+    headBar: `${headBars} times a selected card with only its head in the pane kept its bar inside the open part`,
+    row: `${rows} comment letter lines in the bubble measured whole, nothing cut`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
