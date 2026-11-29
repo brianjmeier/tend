@@ -683,10 +683,10 @@ describe("proposals on a board", () => {
     ])
   })
 
-  test("a proposal by a Tendy or a role the data does not hold reads as the id it was made by", () => {
+  test("a proposal by a Tendy the data does not hold reads as the id it was made by, and by a role not listed as the role's name made from its id", () => {
     const board = proposed([proposal("p-1", { kind: "remove", region: "asks" }, { kind: "tendy", tendy: "t-long-gone" }), proposal("p-2", { kind: "remove", region: "canvas" }, { kind: "role", role: "pantry" })])
     expect(pairedOf(board, "asks").proposals).toEqual([{ id: "p-1", change: "remove", by: "t-long-gone" }])
-    expect(pairedOf(board, "canvas").proposals).toEqual([{ id: "p-2", change: "remove", by: "pantry" }])
+    expect(pairedOf(board, "canvas").proposals).toEqual([{ id: "p-2", change: "remove", by: "Pantry" }])
   })
 })
 

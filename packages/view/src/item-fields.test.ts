@@ -105,9 +105,9 @@ describe("a role", () => {
     expect(rolePicksOf(ROLES, null, null).word).toBe("Choose a role")
   })
 
-  test("says when the role kept is not one Tend has now, and still shows it", () => {
+  test("says when the role kept is not one Tend has now, and still shows it by its name made from its id", () => {
     const picks = rolePicksOf(ROLES, "Every role", "night-owl")
-    expect([picks.word, picks.notes]).toEqual(["night-owl", ["night-owl is not a role Tend has now."]])
+    expect([picks.word, picks.notes]).toEqual(["Night owl", ["Night owl is not a role Tend has now."]])
   })
 })
 
