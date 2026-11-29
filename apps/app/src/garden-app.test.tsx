@@ -4344,6 +4344,20 @@ describe("an ask that names a page", () => {
     await waitFor(() => expect([selected(), ...shown(), document.querySelectorAll("[data-pane]").length]).toEqual(["Linden", "canvas", true, 2]))
   })
 
+  test("an ask naming a page of words offers Show and the page's name on its card, and the press brings that page's card in, marked", async () => {
+    const pond = PageId.spelled("pond-notes")
+    const data = namingNotes(fixture())
+    const words: Data = {
+      ...data,
+      drawn: data.drawn.map((one) => (one.by === WREN && one.region === CANVAS ? { ...one, view: { kind: "page", tendy: WREN, page: pond } } : one)),
+      pages: [...data.pages, { tendy: WREN, page: pond, format: "html", revision: 1 }],
+    }
+    const read = answersBodies([...fixtureBodies(), { tendy: WREN, page: pond, revision: 1, body: { kind: "html", html: "<h1>Pond notes</h1><p>The east end is shallow.</p>" } }])
+    mountedIn(WREN, { stream: [words], script: { ...NO_TRANSCRIPT, "boards.page": read } })
+    await clicked(await waitFor(() => body().getAllByRole("button", { name: "Show Pond notes" })[0]!))
+    await waitFor(() => expect(shown()).toEqual(["canvas", true]))
+  })
+
   test("an ask whose page is gone from its asker's board offers no Show press on its card", async () => {
     const data = namingNotes(fixture())
     mountedIn(WREN, { stream: [{ ...data, drawn: data.drawn.filter((one) => one.by !== WREN) }] })
