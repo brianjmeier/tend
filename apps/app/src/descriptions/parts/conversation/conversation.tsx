@@ -1,19 +1,22 @@
-import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
-import { IconButton, pressClass } from "../../../kit/primitives"
-import { useScroll } from "../../../transcript/scroll"
+import { useOffered } from "../../../kit/offered"
+import { FOCUS_RING, IconButton, pressClass } from "../../../kit/primitives"
+import { Tip } from "../../../kit/tip"
+import { useScroll, type Box } from "../../../transcript/scroll"
 import { useWindowPorts } from "../../window"
-import { useLive } from "../../live"
+import { boardIn, useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { Corner, useBubble } from "../tendy/tendy"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
+import { centredOn, compassOf, compassWords, inView, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
 import { cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
 const LEAST_TALL = 420
@@ -39,6 +42,48 @@ type Viewed = { readonly pane: Size; readonly extent: Size; readonly kept: Kept 
 type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; readonly from: Point; readonly camera: Camera } | { readonly kind: "pinch"; readonly camera: Camera; readonly a: Point; readonly b: Point }
 
 const STILL: Moving = { kind: "still" }
+
+type Laid = { readonly cards: readonly Card[]; readonly covered: Box }
+
+const NOTHING_LAID: Laid = { cards: [], covered: NO_BOX }
+
+const sameLaid = (one: Laid, other: Laid): boolean => JSON.stringify(one) === JSON.stringify(other)
+
+const EDGE_PX = 12
+
+const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> = {
+  up: (open) => ({ left: open.x + open.width / 2, top: open.y + EDGE_PX, transform: "translateX(-50%)" }),
+  right: (open, pane) => ({ right: pane.width - open.x - open.width + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
+  down: (open, pane) => ({ left: open.x + open.width / 2, bottom: pane.height - open.y - open.height + EDGE_PX, transform: "translateX(-50%)" }),
+  left: (open) => ({ left: open.x + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
+}
+
+function Outlines({ cards }: { readonly cards: readonly Card[] }) {
+  return cards.map(({ region, box }) => (
+    <div key={region} data-outlined={region} aria-hidden="true" className="pointer-events-none absolute rounded-card outline-2 outline-accent outline-offset-2" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />
+  ))
+}
+
+function Compass({ pointers, open, pane, onGo }: { readonly pointers: readonly Pointer[]; readonly open: Box; readonly pane: Size; readonly onGo: (box: Box) => void }) {
+  return pointers.map((pointer) => {
+    const words = compassWords(pointer)
+    return (
+      <Tip key={pointer.edge} text={words}>
+        <button
+          type="button"
+          data-compass={pointer.edge}
+          aria-label={words}
+          className={cx("absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta text-accent shadow-card", FOCUS_RING)}
+          style={PLACED[pointer.edge](open, pane)}
+          onClick={() => onGo(pointer.nearest)}
+        >
+          <Icon name={pointer.edge} size={14} />
+          {pointer.count > 1 ? <span className="tabular-nums">{pointer.count}</span> : null}
+        </button>
+      </Tip>
+    )
+  })
+}
 
 function Bare({ held }: { readonly held: ReactNode }) {
   const drawnOn = useRef<HTMLDivElement | null>(null)
@@ -81,9 +126,11 @@ function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; rea
 
 function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly over: (pane: Size) => ReactNode }) {
   const scroll = useScroll()
+  const live = useLive()
+  const offered = useOffered()
   const ground = useRef<HTMLDivElement | null>(null)
   const world = useRef<HTMLDivElement | null>(null)
-  const { stashes } = useWindowPorts()
+  const { stashes, stored, visibility } = useWindowPorts()
   const place = useMemo(() => stashes(cameraKey(tendy)), [stashes, tendy])
   const [{ pane, extent, kept }, setViewed] = useState<Viewed>(() => ({ pane: NOTHING_MEASURED, extent: NOTHING_MEASURED, kept: readCamera(place), moved: false }))
   useKeeping(place, kept)
@@ -168,6 +215,24 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
     event.preventDefault()
     event.stopPropagation()
   }
+  const board = boardIn(live, offered)
+  const marks = marksIn(live.data, tendy, new Set(board === null ? [] : board.regions.map((shown) => shown.region.id)))
+  const { unseen, see } = useSeenMarks(stored, tendy, marks)
+  const shown = useShown(visibility)
+  const [laid, setLaid] = useState<Laid>(NOTHING_LAID)
+  useLayoutEffect(() => {
+    const element = ground.current
+    const content = world.current
+    if (element === null || content === null) return
+    const cards = [...content.querySelectorAll<HTMLElement>("[data-region-part]")].map((card) => ({ region: card.dataset.regionPart ?? "", box: scroll.box(card, content) }))
+    const bubble = element.querySelector<HTMLElement>("[data-bubble]")
+    const next: Laid = { cards, covered: bubble === null ? NO_BOX : scroll.box(bubble, element) }
+    setLaid((was) => (sameLaid(was, next) ? was : next))
+  })
+  const changed = laid.cards.filter((card) => unseen.has(card.region))
+  const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, laid.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
+  useSeenAfter(looked, see)
+  const open = openPartOf(pane, laid.covered)
   const dots = DOT_PX * camera.scale
   return (
     <div
@@ -187,8 +252,10 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
     >
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3">
         <Bare held={held} />
+        <Outlines cards={changed} />
       </div>
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
+      <Compass pointers={compassOf(changed, camera, pane, laid.covered)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
       {over(pane)}
     </div>
   )

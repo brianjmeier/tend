@@ -1,0 +1,192 @@
+import { useEffect, useRef, useState } from "react"
+
+import type { Json, TendyId } from "../../../../../../packages/protocol/src/index"
+import type { Data } from "../../../../../../packages/view/src/index"
+import type { Size } from "../../../kit/measure"
+import { useTimers } from "../../../kit/timers"
+import type { Stored } from "../../../stored/stored"
+import type { Box } from "../../../transcript/scroll"
+import type { Seen, Visibility } from "../../../transcript/visibility"
+import type { Camera } from "./camera"
+
+export type Edge = "up" | "right" | "down" | "left"
+
+export type Card = { readonly region: string; readonly box: Box }
+
+export type Pointer = { readonly edge: Edge; readonly count: number; readonly nearest: Box }
+
+type Kept = Readonly<Record<string, string>>
+
+type Heard = { readonly kind: "unanswered" } | { readonly kind: "answered"; readonly seen: Kept | null }
+
+const SEEN_AFTER_MS = 1_000
+
+const LEAST_SCALE = 0.5
+
+const EDGES: readonly Edge[] = ["up", "right", "down", "left"]
+
+const WHERE: Readonly<Record<Edge, string>> = { up: "above", right: "to the right", down: "below", left: "to the left" }
+
+export const NO_BOX: Box = { x: 0, y: 0, width: 0, height: 0 }
+
+export const seenKey = (tendy: TendyId): string => `tend.canvas.seen.${tendy}`
+
+const markOf = (at: string | null, revision: number | null): string => (revision === null ? (at ?? "") : `${at ?? ""}#${revision}`)
+
+export const marksIn = (data: Data, tendy: TendyId, regions: ReadonlySet<string>): ReadonlyMap<string, string> =>
+  new Map(
+    data.drawn
+      .filter((one) => one.by === tendy && regions.has(one.region))
+      .map((one) => {
+        const view = one.view
+        const page = view.kind === "page" ? data.pages.find((held) => held.tendy === view.tendy && held.page === view.page) : undefined
+        return [one.region, markOf(one.at, page === undefined ? null : page.revision)] as const
+      }),
+  )
+
+const areaOf = (box: Box): number => Math.max(0, box.width) * Math.max(0, box.height)
+
+const overlapOf = (one: Box, other: Box): Box => {
+  const x = Math.max(one.x, other.x)
+  const y = Math.max(one.y, other.y)
+  return { x, y, width: Math.max(0, Math.min(one.x + one.width, other.x + other.width) - x), height: Math.max(0, Math.min(one.y + one.height, other.y + other.height) - y) }
+}
+
+const paneBoxOf = (pane: Size): Box => ({ x: 0, y: 0, ...pane })
+
+export const onScreen = (box: Box, camera: Camera): Box => ({ x: camera.x + box.x * camera.scale, y: camera.y + box.y * camera.scale, width: box.width * camera.scale, height: box.height * camera.scale })
+
+const halfShown = (card: Box, pane: Size, covered: Box): boolean => {
+  const whole = paneBoxOf(pane)
+  const inPane = overlapOf(card, whole)
+  const shown = areaOf(inPane) - areaOf(overlapOf(inPane, covered))
+  const open = areaOf(whole) - areaOf(overlapOf(whole, covered))
+  const least = Math.min(areaOf(card), open)
+  return least > 0 && shown * 2 >= least
+}
+
+export const inView = (card: Box, pane: Size, covered: Box, scale: number): boolean => scale >= LEAST_SCALE && halfShown(card, pane, covered)
+
+export const openPartOf = (pane: Size, covered: Box): Box => {
+  const whole = paneBoxOf(pane)
+  const under = overlapOf(whole, covered)
+  if (areaOf(under) === 0) return whole
+  const around: readonly Box[] = [
+    { x: 0, y: 0, width: under.x, height: pane.height },
+    { x: under.x + under.width, y: 0, width: pane.width - under.x - under.width, height: pane.height },
+    { x: 0, y: 0, width: pane.width, height: under.y },
+    { x: 0, y: under.y + under.height, width: pane.width, height: pane.height - under.y - under.height },
+  ]
+  return around.reduce((best, one) => (areaOf(one) > areaOf(best) ? one : best))
+}
+
+const beyondOf = (card: Box, open: Box): { readonly edge: Edge; readonly by: number } | null => {
+  const across = card.x + card.width / 2
+  const down = card.y + card.height / 2
+  const all = [
+    { edge: "up" as const, by: open.y - down },
+    { edge: "right" as const, by: across - (open.x + open.width) },
+    { edge: "down" as const, by: down - (open.y + open.height) },
+    { edge: "left" as const, by: open.x - across },
+  ]
+  const far = all.reduce((best, one) => (one.by > best.by ? one : best))
+  return far.by > 0 ? far : null
+}
+
+export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, covered: Box): readonly Pointer[] => {
+  const open = openPartOf(pane, covered)
+  const out = cards.flatMap((card) => {
+    const shown = onScreen(card.box, camera)
+    const beyond = halfShown(shown, pane, covered) ? null : beyondOf(shown, open)
+    return beyond === null ? [] : [{ ...beyond, box: card.box }]
+  })
+  return EDGES.flatMap((edge) => {
+    const there = out.filter((one) => one.edge === edge)
+    if (there.length === 0) return []
+    const nearest = there.reduce((best, one) => (one.by < best.by ? one : best))
+    return [{ edge, count: there.length, nearest: nearest.box }]
+  })
+}
+
+export const compassWords = (pointer: Pointer): string => (pointer.count === 1 ? `A changed drawing ${WHERE[pointer.edge]}: go to it` : `${pointer.count} changed drawings ${WHERE[pointer.edge]}: go to the nearest`)
+
+export const centredOn = (box: Box, camera: Camera, open: Box): Camera => ({ ...camera, x: open.x + open.width / 2 - (box.x + box.width / 2) * camera.scale, y: open.y + open.height / 2 - (box.y + box.height / 2) * camera.scale })
+
+const keptOf = (value: Json | null): Kept | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null
+  return Object.values(value).every((one) => typeof one === "string") ? (value as Kept) : null
+}
+
+export const unseenOf = (heard: Heard, marks: ReadonlyMap<string, string>): ReadonlySet<string> => {
+  if (heard.kind === "unanswered" || heard.seen === null) return new Set()
+  const seen = heard.seen
+  return new Set([...marks].filter(([region, mark]) => seen[region] !== mark).map(([region]) => region))
+}
+
+const writtenOf = (heard: Heard, marks: ReadonlyMap<string, string>, regions: readonly string[]): Kept => {
+  const before = heard.kind === "answered" && heard.seen !== null ? heard.seen : {}
+  const kept = Object.entries(before).filter(([region]) => marks.has(region))
+  const added = regions.flatMap((region) => {
+    const mark = marks.get(region)
+    return mark === undefined ? [] : [[region, mark] as const]
+  })
+  return Object.fromEntries([...kept, ...added])
+}
+
+export const useSeenMarks = (stored: Stored, tendy: TendyId, marks: ReadonlyMap<string, string>) => {
+  const key = seenKey(tendy)
+  const [heard, setHeard] = useState<Heard>({ kind: "unanswered" })
+  const now = useRef({ heard, marks })
+  now.current = { heard, marks }
+  const recorded = useRef(false)
+  useEffect(
+    () =>
+      stored.follow(key, (read) => {
+        if (read.kind === "read") setHeard({ kind: "answered", seen: keptOf(read.value) })
+      }),
+    [stored, key],
+  )
+  useEffect(() => {
+    if (heard.kind !== "answered" || heard.seen !== null || recorded.current) return
+    recorded.current = true
+    void stored.write(key, writtenOf(heard, marks, [...marks.keys()]))
+  }, [heard, marks, stored, key])
+  const see = (regions: readonly string[]): void => void stored.write(key, writtenOf(now.current.heard, now.current.marks, regions))
+  return { unseen: unseenOf(heard, marks), see }
+}
+
+export const useShown = (visibility: Visibility): Seen => {
+  const [seen, setSeen] = useState<Seen>("shown")
+  useEffect(() => visibility.watch(setSeen), [visibility])
+  return seen
+}
+
+export const useSeenAfter = (looked: readonly (readonly [string, string])[], see: (regions: readonly string[]) => void): void => {
+  const timers = useTimers()
+  const running = useRef(new Map<string, unknown>())
+  const told = useRef(see)
+  told.current = see
+  const keys = looked.map(([region, mark]) => JSON.stringify([region, mark]))
+  const watched = JSON.stringify(keys)
+  useEffect(() => {
+    const now = new Set(keys)
+    const held = running.current
+    ;[...held].filter(([key]) => !now.has(key)).forEach(([key, timer]) => {
+      timers.clearTimeout(timer)
+      held.delete(key)
+    })
+    keys
+      .filter((key) => !held.has(key))
+      .forEach((key) => {
+        const [region] = JSON.parse(key) as [string, string]
+        held.set(key, timers.setTimeout(() => told.current([region]), SEEN_AFTER_MS))
+      })
+  }, [watched, timers])
+  useEffect(() => {
+    const held = running.current
+    return () => {
+      held.forEach((timer) => timers.clearTimeout(timer))
+      held.clear()
+    }
+  }, [timers])
+}
