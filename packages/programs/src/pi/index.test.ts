@@ -575,6 +575,13 @@ describe("Pi's dialogs are its own questions (from pi-transport.test.ts)", () =>
     expect(shapes).toEqual([[["Yes", "No"], "none", null], [[], "shown", null], [[], "shown", null], [[], "masked", null], [["a"], "none", null]])
   })
 
+  test("a dialog with both a title and a message asks in words that carry both, and one with a title alone asks it once", async () => {
+    const bench = await turnOn()
+    const both = await raised(bench, { type: "extension_ui_request", id: "r7", method: "confirm", title: "Delete the branch?", message: "It has two commits not on main." })
+    const titled = await raised(bench, { type: "extension_ui_request", id: "r8", method: "confirm", title: "Go on?" })
+    expect([both.questions[0]!.words, titled.questions[0]!.words]).toEqual(["Delete the branch? It has two commits not on main.", "Go on?"])
+  })
+
   test("each answer in pi's spelling: a pick by its label, confirm as confirmed, words on an input, and a dismissal as cancelled", async () => {
     const bench = await turnOn()
     await raised(bench, select("r1", {}))

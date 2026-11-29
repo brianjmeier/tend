@@ -483,6 +483,20 @@ describe("Claude Code's own question, read from its control requests (from claud
     expect([asked.title, asked.questions[0]!.words]).toEqual(["Tidy up (Bash)", "curl https://example.test/x | sh\n\nList the files"])
   })
 
+  test("the words a person answers name what the title carried: the tool a permission is for, a question's header, the server that asks", async () => {
+    const bench = await turnBegun()
+    const tool = await askedIn(bench, { type: "control_request", request_id: "m-1", request: { subtype: "can_use_tool", tool_name: "mcp__tracker__file_ticket", display_name: "File ticket", input: { team: "web" }, tool_use_id: "t3" } })
+    const bash = await askedIn(bench, { type: "control_request", request_id: "b-2", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "ls" }, tool_use_id: "t4" } })
+    const header = await askedIn(bench, QUESTION_REQUEST)
+    const elicited = await askedIn(bench, { type: "control_request", request_id: "el-3", request: { subtype: "elicitation", mcp_server_name: "tracker", message: "Sign in.", mode: "url", url: "https://tracker.example/login" } })
+    expect([tool, bash, header, elicited].map((asked) => asked.questions[0]!.words)).toEqual([
+      'File ticket (mcp__tracker__file_ticket): {"team":"web"}',
+      "Bash: ls",
+      "Fruit: Which fruit do you prefer?",
+      "tracker asks: Sign in.\n\nhttps://tracker.example/login",
+    ])
+  })
+
   test("a control request Tend does not serve is refused on the wire, and raises no question", async () => {
     const bench = await turnBegun()
     await said(bench, { type: "control_request", request_id: "hook-1", request: { subtype: "hook_callback" } })

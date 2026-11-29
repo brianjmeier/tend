@@ -431,6 +431,15 @@ describe("Codex's own questions become Tend asks (from codex-transport.test.ts)"
     expect(await replyTo(bench, 11)).toEqual({ answers: { fruit: { answers: ["Bananas"] } } })
   })
 
+  test("the words a person answers name what the title carried: a question's header, and the server that asks", async () => {
+    const bench = await launched()
+    await bench.talk.say(userInput(13, [FRUIT]))
+    const header = await raisedOn(bench)
+    await bench.talk.say({ id: 23, method: "mcpServer/elicitation/request", params: { threadId: "thr_1", serverName: "tracker", mode: "url", message: "Sign in to the tracker.", url: "https://tracker.example/auth?c=1", elicitationId: "el_2" } })
+    const elicited = await raisedOn(bench)
+    expect([header.questions[0]!.words, elicited.questions[0]!.words]).toEqual(["Fruit: Which fruit do you prefer?", "tracker asks: Sign in to the tracker.\n\nhttps://tracker.example/auth?c=1"])
+  })
+
   test("several questions, own words and a masked one are one ask, answered keyed by each id; a dismissal is empty answers", async () => {
     const bench = await launched()
     const questions = [FRUIT, { id: "why", question: "Why?", isOther: true, isSecret: false, options: [{ label: "Taste" }] }, { id: "token", question: "Your token?", isSecret: true }]
