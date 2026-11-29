@@ -2642,6 +2642,18 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect(pair.reports).toEqual([])
   })
 
+  test("Home's data names the roles of each machine under it, its own and devbox's as devbox's daemon lists them", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    const here = (await firstData(pair.home)).data
+    const there = (await firstData(pair.far())).data
+    await pair.stop()
+    expect((here as unknown as { machineRoles: unknown }).machineRoles).toEqual([{ machine: "local", roles: here.roles }, { machine: "devbox", roles: there.roles }])
+    expect(pair.reports).toEqual([])
+  })
+
   test("what a Tendy on devbox holds, and why, is answered by devbox and reaches Home's data as devbox says it", async () => {
     const pair = await linkedPair("yolo")
     const home = await homeOf(pair.home)

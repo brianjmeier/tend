@@ -139,6 +139,21 @@ const ids = (listed: Listings): readonly string[] => listed.tendies().map((one) 
 const archivedIds = (listed: Listings): readonly string[] => listed.archived().map((one) => `${one.machine}:${one.id}`)
 
 describe("Home keeps the last listing of each linked machine", () => {
+  test("a listing names the roles its machine lists, kept under that machine, and one from a daemon built before roles were listed names none, and nothing is reported", async () => {
+    const sifter = { id: RoleId.spelled("loam-sifter"), name: "Loam sifter", palette: "role-4", offeredFirst: false, pickable: true, worksIn: "folder" } as const
+    const keptFrom = async (listed: Json): Promise<readonly unknown[]> => {
+      const b = await bench()
+      b.far.listed = listed
+      b.listings.follow(devbox, b.link, b.life.signal)
+      await settle()
+      b.life.abort()
+      const said = reported.splice(0)
+      return [said, (b.listings as unknown as { roles(): unknown }).roles(), ids(b.listings)]
+    }
+    const before = Object.fromEntries(Object.entries(liveOnly([tendy("t-b")])).filter(([key]) => key !== "roles")) as Json
+    expect([await keptFrom({ ...liveOnly([tendy("t-a")]), roles: [sifter] }), await keptFrom(before)]).toEqual([[[], [{ machine: "devbox", roles: [sifter] }], ["t-a"]], [[], [{ machine: "devbox", roles: [] }], ["t-b"]]])
+  })
+
   test("it reads the machine's own Tendies in Tend's hand once linked, and again on each tick that its roster moved", async () => {
     const b = await bench()
     b.far.listed = liveOnly([tendy("t-far-home"), tendy("t-a")])

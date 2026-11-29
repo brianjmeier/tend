@@ -4013,3 +4013,46 @@ describe("a window whose page is older than its daemon", () => {
     expect([body().getByRole("heading", { name: "The daemon is not reachable" }) !== null, body().getByRole("button", { name: "Try now" }) !== null, body().queryByRole("button", { name: "Reload" }), client.dials()]).toEqual([true, true, null, 2])
   })
 })
+
+describe("a Tendy on a linked machine", () => {
+  const ALDER = TendyId.spelled("t-alder")
+  const BRACKEN = TendyId.spelled("t-bracken")
+  const SIFTER = { id: RoleId.spelled("loam-sifter"), name: "Loam sifter", palette: "role-4", offeredFirst: false, pickable: true, worksIn: "folder" } as const
+  const growing = (id: TendyId, name: string, machine: string): Tendy => ({ ...sprout, id, name, role: SIFTER.id, parent: JUNIPER, machine })
+  const linked = (): Data => {
+    const base = planted(fixture(), [growing(ALDER, "Alder", "devbox"), growing(BRACKEN, "Bracken", "local")])
+    return { ...base, machineRoles: [{ machine: "local", roles: base.roles }, { machine: "devbox", roles: [...base.roles, SIFTER] }] } as Data
+  }
+  const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
+  const sideLook = (tendy: TendyId) => {
+    const glyph = frameOf().querySelector(`[data-shell-side] [role="treeitem"][data-garden="${tendy}"] [data-glyph="sprout"]`)
+    return glyph === null ? null : [...glyph.parentElement!.classList].filter((one) => one.startsWith("text-"))
+  }
+  const plotOf = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-plot-who]")].map((who) => who.parentElement!.parentElement!).find((plot) => within(plot).queryByText(name, { exact: false }) !== null) ?? null
+  const plotWords = (name: string) => {
+    const plot = plotOf(name)
+    return plot === null ? null : [plot.querySelector("[data-plot-who]")!.textContent, plot.querySelector("[data-sprite]")!.getAttribute("data-sprite")]
+  }
+  const headChip = () => {
+    const chip = document.querySelector("header [data-role-chip]")
+    return chip === null ? null : [chip.textContent, chip.getAttribute("data-role-chip")]
+  }
+
+  test("in a role only that machine lists reads the role's name in its own look on its sidebar row and its card on Home, and the same role on this machine reads not loaded in the muted look", async () => {
+    mounted({ stream: [linked()] })
+    await waitFor(() => expect(sideLook(ALDER)).not.toBeNull())
+    expect([sideLook(ALDER), sideLook(BRACKEN)]).toEqual([["text-role-4-mark"], ["text-faint"]])
+    await waitFor(() => expect(plotWords("Alder")).not.toBeNull())
+    expect([plotWords("Alder"), plotWords("Bracken")]).toEqual([["Loam sifter", "role-4"], ["Loam sifter, not loaded", "unlisted"]])
+  })
+
+  test("in a role only that machine lists has a head chip that reads the role's name in its own look, and the same role on this machine's chip reads not loaded in the muted look", async () => {
+    mountedIn(ALDER, { stream: [linked()] })
+    await waitFor(() => expect(headChip()).not.toBeNull())
+    expect(headChip()).toEqual(["Loam sifter", "role-4"])
+    cleanup()
+    mountedIn(BRACKEN, { stream: [linked()] })
+    await waitFor(() => expect(headChip()).not.toBeNull())
+    expect(headChip()).toEqual(["Loam sifter, not loaded", "unlisted"])
+  })
+})
