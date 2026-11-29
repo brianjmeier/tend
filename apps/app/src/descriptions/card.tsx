@@ -251,6 +251,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
           about={shape.about}
           name={shape.name}
           writing={writing}
+          card={given}
           onClose={() => {
             setWriting(false)
             element.current?.focus({ preventScroll: true })
