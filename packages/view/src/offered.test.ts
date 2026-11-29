@@ -96,8 +96,9 @@ test("an act is let through only when what it needs is offered; opening, answeri
     { kind: "archive", tendy },
     { kind: "dropWaiting", waiting: "w-1" },
     { kind: "lock", tendy },
+    { kind: "keep", tendy, proposal: "proposal-1" },
   ]
-  expect([acts.map((act) => actOffered(act, phone)), acts.every((act) => actOffered(act, offeredBy(EVERY_CALL)))]).toEqual([[true, true, true, false, false, false, false, false], true])
+  expect([acts.map((act) => actOffered(act, phone)), acts.every((act) => actOffered(act, offeredBy(EVERY_CALL)))]).toEqual([[true, true, true, false, false, false, false, false, false], true])
 })
 
 test("a refusal from the phone's door reads as one plain sentence; any other refusal keeps its words", () => {

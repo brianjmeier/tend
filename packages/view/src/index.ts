@@ -286,6 +286,7 @@ export type Act =
   | { readonly kind: "jump"; readonly tendy: TendyId }
   | { readonly kind: "next"; readonly tendy: TendyId }
   | { readonly kind: "drop"; readonly tendy: TendyId; readonly proposal: string }
+  | { readonly kind: "keep"; readonly tendy: TendyId; readonly proposal: string }
   | { readonly kind: "discard"; readonly tendy: TendyId }
   | { readonly kind: "lock"; readonly tendy: TendyId }
   | { readonly kind: "dropWaiting"; readonly waiting: string }
