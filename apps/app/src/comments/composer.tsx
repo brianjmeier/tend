@@ -6,6 +6,7 @@ import { Loader } from "../kit/loader"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { sendsAbout, type Draft } from "./book"
 import { focusKept, useCommenting } from "./context"
+import { useNamedCard } from "./naming"
 
 const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
 
@@ -61,6 +62,7 @@ export function Composer({ heading, spot, editing, unsent, onKeep, onCommit, onC
 
 export function DraftShown({ draft, named, onEdit }: { readonly draft: Draft; readonly named: string | null; readonly onEdit: () => void }) {
   const { drafting, whoOf, naming } = useCommenting()
+  const namedCard = useNamedCard()
   return (
     <div data-draft={draft.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper px-3 py-2">
       <div className="flex flex-wrap items-center gap-2 text-meta">
@@ -74,7 +76,7 @@ export function DraftShown({ draft, named, onEdit }: { readonly draft: Draft; re
           Delete
         </Press>
       </div>
-      <p className="m-0 whitespace-pre-wrap text-ui text-ink">{commentSentence(draft.about, naming(draft.tendy), draft.body)}</p>
+      <p className="m-0 whitespace-pre-wrap text-ui text-ink">{commentSentence(draft.about, namedCard(naming(draft.tendy), draft.tendy), draft.body)}</p>
     </div>
   )
 }

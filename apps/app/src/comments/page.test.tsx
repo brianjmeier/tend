@@ -208,7 +208,7 @@ describe("a comment on a markdown block", () => {
     type(box, "Who asked for this?")
     commit(box)
     const draft = region().querySelector('[data-block="p:nth-of-type(1)"] [data-draft]') as HTMLElement
-    expect([composer(region()), draft.querySelector("p")!.textContent, within(draft).getByText("Willow reads:") !== null, draft.textContent!.startsWith("Not sent")]).toEqual([null, 'On handoff, on the words "The invoice lines now round half to even.": Who asked for this?', true, true])
+    expect([composer(region()), draft.querySelector("p")!.textContent, within(draft).getByText("Willow reads:") !== null, draft.textContent!.startsWith("Not sent")]).toEqual([null, 'On Rounding handed to review, on the words "The invoice lines now round half to even.": Who asked for this?', true, true])
   })
 
   test("quotes the words selected inside the block when Enter selects it", async () => {
@@ -342,7 +342,7 @@ describe("a comment on the page as a whole", () => {
     expect(composer(region())!.closest("[data-block]")).toBeNull()
     type(composer(region())!, "Good handoff.")
     commit(composer(region())!)
-    expect(region().querySelector('[data-comments-on="page"] [data-draft] p')!.textContent).toBe("On handoff, on the page as a whole: Good handoff.")
+    expect(region().querySelector('[data-comments-on="page"] [data-draft] p')!.textContent).toBe("On Rounding handed to review, on the page as a whole: Good handoff.")
   })
 
   test("on html is what Comment opens, and the page offers no block to select", async () => {
