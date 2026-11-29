@@ -265,7 +265,20 @@ test("a pin's box closes when Esc takes the selection off its card", async () =>
 })
 
 
-const wholePressOf = (shown: Mounted) => within(shown.card).getByRole("button", { name: "Comment on the page as a whole" })
+const wholePressOf = (shown: Mounted) => within(barOf(shown)).getByRole("button", { name: "Comment on the page as a whole" })
+
+const aboveTheDrawing = (shown: Mounted) => shown.card.innerHTML.split("data-drawing")[0]
+
+test("while a spot is asked for, the line and its press stand in the bar's place, and nothing in the card above its drawing changes before, during or after the asking", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  fireEvent.click(shown.card)
+  const before = aboveTheDrawing(shown)
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }), { detail: 1 })
+  const during = aboveTheDrawing(shown)
+  const bar = [within(barOf(shown)).queryByRole("status")?.textContent, within(barOf(shown)).queryByRole("button", { name: "Comment on invoice-preview (M)" }) !== null]
+  pressAt(shown, 150, 450)
+  expect([during === before, aboveTheDrawing(shown) === before, bar]).toEqual([true, true, ["Press the spot on the drawing you want to comment on.", false]])
+})
 
 for (const pointerType of ["mouse", "touch"]) {
   test(`by ${pointerType}, while a spot is asked for, the press on the line opens the comment on the page as a whole and ends the asking`, async () => {
@@ -273,7 +286,7 @@ for (const pointerType of ["mouse", "touch"]) {
     commentOn(shown)
     fireEvent.pointerDown(wholePressOf(shown), { pointerType })
     fireEvent.click(wholePressOf(shown), { detail: 1 })
-    expect([layerOf(shown), within(shown.card).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), within(shown.card).queryByRole("status"), pinsOf(shown)]).toEqual([null, true, true, null, []])
+    expect([layerOf(shown), within(shown.card).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), shown.view.container.querySelector("[role=status]") !== null, pinsOf(shown)]).toEqual([null, true, true, false, []])
   })
 }
 
@@ -283,5 +296,5 @@ test("while a spot is asked for, the line asks for the spot once and names no ke
   const press = wholePressOf(shown)
   fireEvent.focus(press)
   const tip = (await shown.view.findByRole("tooltip")).textContent
-  expect([within(shown.card).getByRole("status").textContent, press.textContent, press.querySelector("[data-glyph]")?.getAttribute("data-glyph"), tip]).toEqual(["Press the spot on the drawing you want to comment on.", "Comment on the page as a whole", "comment", "Comment on the page as a whole (Esc)"])
+  expect([within(barOf(shown)).getByRole("status").textContent, press.textContent, press.querySelector("[data-glyph]")?.getAttribute("data-glyph"), tip]).toEqual(["Press the spot on the drawing you want to comment on.", "Comment on the page as a whole", "comment", "Comment on the page as a whole (Esc)"])
 })
