@@ -40,6 +40,8 @@ export type Stop = { readonly kind: "none" } | { readonly kind: "stopping" } | {
 
 export const STOP_WORD: Readonly<Record<Exclude<Stop["kind"], "none">, string>> = { stopping: "Stopping…", stillStopping: "Still stopping…" }
 
+const STOPPING_WORDS: Readonly<Record<Exclude<Stop["kind"], "none">, (name: string) => string>> = { stopping: (name) => `Stopping ${name}…`, stillStopping: (name) => `Still stopping ${name}…` }
+
 export type CarryOn = { readonly kind: "none" } | { readonly kind: "offered"; readonly onContinue: () => void } | { readonly kind: "going" }
 
 export const NO_CARRY_ON: CarryOn = { kind: "none" }
@@ -252,7 +254,7 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
 }
 
 export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden }: ComposerProps) {
-  const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, "out") : STOP_WORD[stop.kind]
+  const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, "out") : STOPPING_WORDS[stop.kind](garden.name)
   const continues = carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)

@@ -22,9 +22,11 @@ export function GlyphPress({ glyph, words, look, disabled, onPress }: { readonly
       <button
         type="button"
         aria-label={words}
-        disabled={disabled}
-        className={cx("inline-flex size-[26px] flex-none cursor-pointer items-center justify-center rounded-full border-0 disabled:cursor-default disabled:opacity-40 touch:size-11", LOOKS[look], FOCUS_RING)}
-        onClick={onPress}
+        aria-disabled={disabled}
+        className={cx("inline-flex size-[26px] flex-none cursor-pointer items-center justify-center rounded-full border-0 aria-disabled:cursor-default aria-disabled:opacity-40 touch:size-11", LOOKS[look], FOCUS_RING)}
+        onClick={() => {
+          if (!disabled) onPress()
+        }}
       >
         <Icon name={glyph} size={14} />
       </button>
