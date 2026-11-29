@@ -1,0 +1,19 @@
+ID: AFTER-72
+Status: ready-for-agent
+Type: bug
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# Every kit field shows where the focus is
+
+**Why**: The kit's fields (`packages/kit` `field.ts`, the `FIELD` class every input in Settings and the sheets uses) name `outline-none` beside the focus-ring token, and in Tailwind 4 that draws no ring. A person who moves by keyboard cannot see which field has the focus. Found while fixing the same cause on the rename field and the long-text field (AFTER-71).
+
+**What**: Every kit field draws the app's one focus ring when it has the keyboard's focus, by the one token, in light and dark. One place fixes it for all of them.
+
+**How it is proved**: A test on a kit field reads the ring's class with `outline-none` gone; the layout bed (AFTER-61) reads a focused Settings field's outline in the real web view and finds it drawn.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/night-nits-REPORT.md`, "Review fixes", item 4.
+
+## Comments
+2026-11-29: filed from the review fixes of the small defects.
