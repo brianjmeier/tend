@@ -92,7 +92,7 @@ const boxOf = (shown: Mounted) => shown.view.container.querySelector<HTMLElement
 
 const commentOn = (shown: Mounted) => {
   fireEvent.click(shown.card)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }))
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }), { detail: 1 })
 }
 
 const pressAt = (shown: Mounted, offsetX: number, offsetY: number) => fireEvent.click(layerOf(shown)!, { offsetX, offsetY })
@@ -160,7 +160,7 @@ test("Esc leaves the comment on the page as a whole, and a press on the card off
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
   const escaped = [layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected")]
   fireEvent.keyDown(within(shown.card).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }))
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }), { detail: 1 })
   fireEvent.click(within(shown.card).getByRole("heading", { name: "invoice-preview" }))
   expect([escaped, layerOf(shown), within(shown.card).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), pinsOf(shown)]).toEqual([[null, true, true], null, false, true, []])
 })
@@ -182,12 +182,24 @@ test("Enter on a press elsewhere while a spot is asked for does what it pressed 
   expect([layerOf(shown), tendyPressOf(shown).getAttribute("aria-expanded"), within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([null, "true", false])
 })
 
-test("Comment by keyboard never asks for a spot", async () => {
+test("Comment by M never asks for a spot", async () => {
   const shown = await mounted(withThreads([]), {})
   fireEvent.click(shown.card)
   fireEvent.keyDown(shown.card, { key: "m" })
-  expect([layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null]).toEqual([null, true])
+  expect([layerOf(shown) !== null, within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([false, true])
 })
+
+for (const key of ["Enter", " "]) {
+  test(`${key === " " ? "Space" : key} on the bar's Comment never asks for a spot`, async () => {
+    const shown = await mounted(withThreads([]), {})
+    fireEvent.click(shown.card)
+    const press = within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" })
+    press.focus()
+    fireEvent.keyDown(press, { key })
+    fireEvent.click(press, { detail: 0 })
+    expect([layerOf(shown) !== null, within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([false, true])
+  })
+}
 
 test("the comment's box stands beside its pin inside the open part, and with the bubble open it is never under the bubble", async () => {
   const shown = await mounted(withThreads([]), { drawing: { x: 300, y: 0, width: 600, height: 900 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
