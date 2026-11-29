@@ -127,9 +127,10 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
   const scroll = fakeScroll()
+  const stashed = new Map<string, string>()
   const view = render(
     <GardenApp
-      stashes={() => NOWHERE}
+      stashes={(key) => ({ read: () => stashed.get(key) ?? null, write: (text) => void stashed.set(key, text) })}
       stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}

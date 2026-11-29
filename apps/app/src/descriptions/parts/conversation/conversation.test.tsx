@@ -320,7 +320,7 @@ const steadyCanvas = () => {
   const { view, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
   const settled = () => {
     act(() => clock.advance(1_000))
-    return [exactCameraOf(view), writes.length]
+    return [exactCameraOf(view), writes.filter(([key]) => key === keyOf(MOSS_GARDEN)).length]
   }
   return { view, before: [exactCameraOf(view), 0], settled }
 }

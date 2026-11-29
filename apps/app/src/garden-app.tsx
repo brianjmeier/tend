@@ -214,7 +214,7 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
-function Shell({ stored, client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
   const reached = lost === null
@@ -266,7 +266,7 @@ function Shell({ stored, client, ids, clock, every, opening, viewer, outside, le
         return left
       })
   }, [])
-  const beside: Beside = { talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside, stored }
+  const beside: Beside = { talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
   const [talkWanted, setTalkWanted] = useState<TendyId | null>(null)
   const wantedTalk = talkWanted === null ? undefined : besides.get(talkWanted)
   useLayoutEffect(() => {

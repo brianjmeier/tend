@@ -1,5 +1,5 @@
 import type { Size } from "../../../kit/measure"
-import type { Json, TendyId } from "../../../../../../packages/protocol/src/index"
+import type { TendyId } from "../../../../../../packages/protocol/src/index"
 
 export type Kept = { readonly open: boolean; readonly width: number; readonly height: number }
 
@@ -80,7 +80,7 @@ export const draggedTo = (kept: Kept, pane: Size, by: { readonly x: number; read
 
 const isShare = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1
 
-export const keptBubbleOf = (value: Json | null): Kept => {
+export const keptBubbleOf = (value: unknown): Kept => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return CLOSED
   const { open, width, height } = value as Record<string, unknown>
   if (typeof open !== "boolean" || !isShare(width) || !isShare(height)) return CLOSED

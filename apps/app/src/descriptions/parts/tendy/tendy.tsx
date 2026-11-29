@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
@@ -9,12 +9,14 @@ import { cx } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
-import type { Stored } from "../../../stored/stored"
+import { readKept } from "../../../composer/stash"
 import { useScroll } from "../../../transcript/scroll"
 import { standingIn, tendyIn, useLive, waitsOnYou, whoIn } from "../../live"
 import { useSeats } from "../../seats"
+import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
-import { bubbleKey, CLOSED, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, pixelsOf, stepOf, type Grip, type Kept } from "./sizes"
+import { useKeeping } from "../keeping"
+import { bubbleKey, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, pixelsOf, stepOf, type Grip, type Kept } from "./sizes"
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
@@ -36,23 +38,17 @@ const capture = (element: HTMLElement, pointer: number): void => {
 
 export type Bubble = { readonly kept: Kept; readonly show: (kept: Kept) => void; readonly keep: (kept: Kept) => void }
 
-export const useBubble = (stored: Stored, tendy: TendyId): Bubble => {
-  const [kept, setKept] = useState<Kept>(CLOSED)
-  useEffect(
-    () =>
-      stored.follow(bubbleKey(tendy), (read) => {
-        if (read.kind === "read") setKept(keptBubbleOf(read.value))
-      }),
-    [stored, tendy],
-  )
-  const keep = useCallback(
-    (next: Kept): void => {
-      setKept(next)
-      void stored.write(bubbleKey(tendy), next)
-    },
-    [stored, tendy],
-  )
-  return { kept, show: setKept, keep }
+export const useBubble = (tendy: TendyId): Bubble => {
+  const { stashes } = useWindowPorts()
+  const place = useMemo(() => stashes(bubbleKey(tendy)), [stashes, tendy])
+  const [held, setHeld] = useState<Kept>(() => keptBubbleOf(readKept(place)))
+  const [shown, setShown] = useState<Kept | null>(null)
+  useKeeping(place, held)
+  const keep = useCallback((next: Kept): void => {
+    setShown(null)
+    setHeld(next)
+  }, [])
+  return { kept: shown ?? held, show: setShown, keep }
 }
 
 function Standing({ tendy }: { readonly tendy: TendyId }) {
@@ -181,7 +177,7 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
 
 function Measured({ tendy }: { readonly tendy: TendyId }) {
   const scroll = useScroll()
-  const bubble = useBubble(useSeats().beside.stored, tendy)
+  const bubble = useBubble(tendy)
   const open = bubble.kept.open
   const layer = useRef<HTMLDivElement | null>(null)
   const [pane, setPane] = useState<Size>(NOTHING_MEASURED)

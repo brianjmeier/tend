@@ -1,19 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
 import { IconButton, pressClass } from "../../../kit/primitives"
-import { useTimers } from "../../../kit/timers"
-import { writeKept } from "../../../composer/stash"
 import { useScroll } from "../../../transcript/scroll"
 import { useWindowPorts } from "../../window"
-import type { Place } from "../../../shell/tabs"
 import { useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { Corner, useBubble } from "../tendy/tendy"
 import { drawn, Nothing } from "../drawing"
+import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
 import { cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
@@ -26,8 +24,6 @@ const DOT_PX = 18
 const BARE = "Nothing is drawn on this board yet."
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
-
-const KEPT_AFTER_MS = 300
 
 const CAPTURED_PAST_PX = 4
 
@@ -83,28 +79,6 @@ function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; rea
         Fit
       </button>
     </div>
-  )
-}
-
-function useKeeping(place: Place, kept: Kept | null): void {
-  const timers = useTimers()
-  const written = useRef(kept)
-  const pending = useRef<Kept | null>(null)
-  useEffect(() => {
-    if (kept === null || kept === written.current) return
-    pending.current = kept
-    const timer = timers.setTimeout(() => {
-      writeKept(place, kept)
-      written.current = kept
-      pending.current = null
-    }, KEPT_AFTER_MS)
-    return () => timers.clearTimeout(timer)
-  }, [kept, place, timers])
-  useEffect(
-    () => () => {
-      if (pending.current !== null) writeKept(place, pending.current)
-    },
-    [place],
   )
 }
 
@@ -224,7 +198,7 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
 }
 
 function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
-  const bubble = useBubble(useSeats().beside.stored, tendy)
+  const bubble = useBubble(tendy)
   return <Canvas tendy={tendy} held={held} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
 }
 
