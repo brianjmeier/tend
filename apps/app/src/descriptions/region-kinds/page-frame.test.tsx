@@ -71,10 +71,10 @@ const asks = (from: Window, asked: PageAsks["asked"], id: number): void => {
 const scriptsOf = (srcdoc: string): readonly Element[] => [...new window.DOMParser().parseFromString(srcdoc, "text/html").querySelectorAll("script")] as never
 
 describe("a page in a region", () => {
-  test("without scripts is sandboxed to exactly allow-same-origin and holds no script of Tend's: only its policy, its base, a style that lets it take its own width, and its words", () => {
+  test("without scripts is sandboxed to exactly allow-same-origin and holds no script of Tend's: only its policy, the colour scheme the app is in, its base, a style that lets it take its own width, and its words", () => {
     windowGives(NONCE)
     const { frame } = framed({ kind: "html", html: "<h1>Invoice 1042</h1>" }, {})
-    expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")]).toEqual(["allow-same-origin", `<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}"><base target="_blank"><style>html{width:fit-content}</style><h1>Invoice 1042</h1>`])
+    expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")]).toEqual(["allow-same-origin", `<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}"><meta name="color-scheme" content="light"><base target="_blank"><style>html{width:fit-content}</style><h1>Invoice 1042</h1>`])
   })
 
   test("with scripts runs them under the window's nonce and the page's own policy first in its head, Tend's object the only script before its own", () => {

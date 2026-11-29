@@ -17,6 +17,7 @@ import { OverlayApp } from "./overlay-app"
 import type { TrayPort, TrayShown } from "./tray"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeStored } from "../stored/fake"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
 
 afterEach(cleanup)
 
@@ -66,6 +67,7 @@ const mountedWith = (data: Data | null, stashes: Stashes) => {
       files={pickingNothing}
       stashes={stashes}
       tray={tray}
+      appearance={RESTING_APPEARANCE}
     />,
   )
   return { view, client, asked, told }

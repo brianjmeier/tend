@@ -7,6 +7,7 @@ import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { Naming } from "../src/descriptions/name-in-place"
 import { TimersContext } from "../src/kit/timers"
 import { ScrollContext } from "../src/transcript/scroll"
+import { FaceContext } from "../src/kit/face"
 import { OnTheMac } from "./reach"
 import { fakeScroll } from "./scroll"
 
@@ -17,7 +18,9 @@ export const drawnWith = (ui: ReactNode) => {
     <OnTheMac>
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}>
-          <Naming.Provider value={{ renaming: null }}>{children}</Naming.Provider>
+          <FaceContext.Provider value="light">
+            <Naming.Provider value={{ renaming: null }}>{children}</Naming.Provider>
+          </FaceContext.Provider>
         </ScrollContext.Provider>
       </TimersContext.Provider>
     </OnTheMac>

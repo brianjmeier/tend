@@ -54,6 +54,7 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     startNotes: memoryNotes().notes,
     stashes: () => ({ read: () => null, write: () => {} }),
     stored: fakeStored(),
+    face: "light",
   }
 }
 

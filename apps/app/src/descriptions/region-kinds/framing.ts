@@ -1,4 +1,5 @@
 import { decodeWith, PAGE_CONTRACT, real, struct, text, union, whole, words, type Decoder, type PageFraming } from "../../../../../packages/protocol/src/index"
+import type { Face } from "../../settings/appearance"
 
 export const NONCE_NAME = "tend-page-nonce"
 
@@ -83,6 +84,6 @@ const scriptedDoc = (html: string, nonce: string, parser: DOMParser): string => 
   return `<!doctype html>${doc.documentElement.outerHTML}`
 }
 
-export const wordsFraming = (html: string): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<base target="${PAGE_CONTRACT.target}"><style>${FIT}</style>${html}` })
+export const wordsFraming = (html: string, face: Face): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<meta name="color-scheme" content="${face}"><base target="${PAGE_CONTRACT.target}"><style>${FIT}</style>${html}` })
 
 export const scriptedFraming = (html: string, nonce: string, parser: DOMParser): Framing => ({ sandbox: PAGE_CONTRACT.scripted.sandbox, srcdoc: scriptedDoc(html, nonce, parser) })

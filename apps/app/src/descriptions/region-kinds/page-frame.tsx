@@ -11,6 +11,7 @@ import type { TellAnswer } from "../acts"
 import { usePresses } from "../presses"
 import { PressCard } from "../../kit/press-card"
 import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../starts"
+import { useFace } from "../../kit/face"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
 
@@ -198,7 +199,8 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
 }
 
 function WordsFrame({ title, html }: { readonly title: string; readonly html: string }) {
-  const words = useMemo(() => wordsFraming(html), [html])
+  const face = useFace()
+  const words = useMemo(() => wordsFraming(html, face), [html, face])
   const scroll = useScroll()
   const { box, read } = useFrameSize(html)
   const [loaded, setLoaded] = useState<{ readonly html: string; readonly root: HTMLElement } | null>(null)

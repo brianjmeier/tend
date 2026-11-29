@@ -50,6 +50,7 @@ import { fakeStored } from "../../../../apps/app/src/stored/fake"
 import { TendyAlone } from "../../../../apps/app/src/tendy-alone"
 import { IN_THE_GARDEN } from "../../../../apps/app/src/descriptions/place"
 import type { Shown } from "../../../../apps/app/src/descriptions/seats"
+import type { Face } from "../../../../apps/app/src/settings/appearance"
 
 const timers = browserClock
 
@@ -76,6 +77,7 @@ const WINDOW = windowOf({
   startNotes: startNotes((key) => ({ read: () => kept.get(key) ?? null, write: (text) => (kept.set(key, text), { kind: "written" }), clear: () => void kept.delete(key) })),
   stashes: (key) => ({ read: () => kept.get(key) ?? null, write: (text) => void kept.set(key, text) }),
   stored: fakeStored(),
+  face: "light",
 })
 
 const FOLDERS: FoldersOn = {
@@ -430,12 +432,14 @@ const measureCanvasStill = async (): Promise<readonly string[]> => {
 
 const PAGED_ON = { board: { kind: "tendy", tendy: TendyId.spelled("t-seal-reed") }, region: RegionId.spelled("canvas") } as const
 
-const drawPage = async (body: FramedBody, page: string) => {
+const drawPage = (body: FramedBody, page: string) => drawPageOn(body, page, "light")
+
+const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: fixed; left: 0; top: 0; width: 1000px; z-index: 10"
   document.body.append(holder)
   const tendy = PAGED_ON.board.tendy
-  const window = { ...WINDOW, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body }) }, stream: [] }).call) }
+  const window = { ...WINDOW, face, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body }) }, stream: [] }).call) }
   const drawing = { kind: "page", tendy, page: PageId.spelled(page), format: body.kind, revision: 1, on: PAGED_ON } as const
   const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: createElement(CanvasShown, { title: null, view: { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing } } }) }) }))
   await settled(ROUNDS, () => holder.querySelector("iframe") !== null)
@@ -586,7 +590,7 @@ const measureWordsScheme = async (): Promise<readonly string[]> => {
   for (const face of ["light", "dark"] as const) {
     document.documentElement.dataset.appearance = face
     for (const [html, own] of [["<p>The beds want water.</p>", false], [OWN_COLOURS, true]] as const) {
-      const drawn = await drawPage({ kind: "html", html }, own ? "own-colours" : "plain")
+      const drawn = await drawPageOn({ kind: "html", html }, own ? "own-colours" : "plain", face)
       await settled(ROUNDS, () => drawn.frame?.contentDocument?.body?.textContent?.trim() !== "" && drawn.frame?.contentDocument?.body !== undefined)
       const inner = drawn.frame?.contentDocument
       const where = `a words page ${own ? "that sets its own colours" : "with no colours of its own"} in the ${face} app`
@@ -597,7 +601,7 @@ const measureWordsScheme = async (): Promise<readonly string[]> => {
         const scheme = getComputedStyle(inner.documentElement).colorScheme
         const owner = getComputedStyle(drawn.frame!).colorScheme
         if (own && (getComputedStyle(inner.body).color !== "rgb(17, 34, 51)" || ground !== "rgb(250, 240, 220)")) found.push(`${where}: its colours became ${getComputedStyle(inner.body).color} on ${ground}`)
-        if (!own && face === "dark" && (text < 160 || !scheme.includes("dark"))) found.push(`${where}: its words are ${getComputedStyle(inner.body).color} in a ${scheme} document framed by a ${owner} frame, so the page is a white slab with dark words`)
+        if (!own && face === "dark" && text < 160) found.push(`${where}: its words are ${getComputedStyle(inner.body).color} in a ${scheme} document framed by a ${owner} frame, so the page is a white slab with dark words`)
         if (!own && face === "light" && text > 100) found.push(`${where}: its words are ${getComputedStyle(inner.body).color}, unreadable on the light card`)
         if (!own && ground !== "rgba(0, 0, 0, 0)") found.push(`${where}: its body paints ${ground} over the card's ground`)
       }

@@ -10,6 +10,8 @@ import type { Notice } from "../kit/refusal"
 import { WordsContext, type Outside, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { ScrollContext, type Scroll } from "../transcript/scroll"
+import type { Face } from "../settings/appearance"
+import { FaceContext } from "../kit/face"
 import { VisibilityContext, type Visibility } from "../transcript/visibility"
 import { StartNotesContext, type StartNotes } from "./starts"
 import type { ViewerClock } from "../transcript/turn-time"
@@ -29,6 +31,7 @@ export type WindowPorts = {
   readonly viewer: ViewerClock
   readonly stashes: Stashes
   readonly stored: Stored
+  readonly face: Face
 }
 
 export type Aims = { readonly kind: "kept"; readonly aim: Aim | null; readonly keep: Dispatch<SetStateAction<Aim | null>> } | { readonly kind: "none" }
@@ -48,6 +51,7 @@ export type WindowFacts = {
   readonly viewer: ViewerClock
   readonly stashes: Stashes
   readonly stored: Stored
+  readonly face: Face
 }
 
 const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
@@ -68,6 +72,7 @@ export const windowOf = (facts: WindowFacts): WindowPorts => ({
   viewer: facts.viewer,
   stashes: facts.stashes,
   stored: facts.stored,
+  face: facts.face,
 })
 
 const Windowed = createContext<WindowPorts | null>(null)
@@ -83,7 +88,9 @@ export function WindowGiven({ window, children }: { readonly window: WindowPorts
                 <ScrollContext.Provider value={window.scroll}>
                   <VisibilityContext.Provider value={window.visibility}>
                     <PagesContext.Provider value={window.pages}>
-                      <StartNotesContext.Provider value={window.startNotes}>{children}</StartNotesContext.Provider>
+                      <StartNotesContext.Provider value={window.startNotes}>
+                        <FaceContext.Provider value={window.face}>{children}</FaceContext.Provider>
+                      </StartNotesContext.Provider>
                     </PagesContext.Provider>
                   </VisibilityContext.Provider>
                 </ScrollContext.Provider>

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react"
+import type { Appearances } from "../settings/appearance"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { homePoseOf } from "../../../../packages/view/src/fill"
@@ -60,6 +61,7 @@ export type OverlayProps = {
   readonly stashes: Stashes
   readonly stored: Stored
   readonly tray: TrayPort
+  readonly appearance: Appearances
 }
 
 const useTray = (tray: TrayPort): TrayShown => {
@@ -100,7 +102,8 @@ const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
   file: async () => ({ kind: "refused", why: FROM_TEND }),
 })
 
-export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, starts, files, stashes, stored, tray }: OverlayProps) {
+export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, starts, files, stashes, stored, tray, appearance }: OverlayProps) {
+  const face = useSyncExternalStore(appearance.watch, appearance.face)
   const { daemon } = useDaemon(client, clock)
   const data = dataOf(daemon)
   const shown = useTray(tray)
@@ -136,6 +139,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
     startNotes: starts,
     stashes,
     stored,
+    face,
   })
 
   useEffect(() => tray.holds(holds), [tray, holds])

@@ -205,10 +205,10 @@ const startOverlay = async (shell: Shell): Promise<void> => {
   const said = (why: unknown): void => console.error(why)
   const client = bindingsOf(shell, browserBindings(realClient(window.location.origin)), said).client
   const tray = trayIn(window, said)
-  await keptAppearance({ ...appearanceKept(client.call), ...paintedOn(shownIn(window, WINDOW_SHOWN)) })
+  const appearance = await keptAppearance({ ...appearanceKept(client.call), ...paintedOn(shownIn(window, WINDOW_SHOWN)) })
   if (tray === null) return
   document.documentElement.dataset.overlay = ""
-  drawn(<OverlayApp client={client} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} />)
+  drawn(<OverlayApp client={client} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} />)
 }
 
 const startPhone = async (links: Links): Promise<void> => {

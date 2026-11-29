@@ -42,6 +42,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
         startNotes: starts,
         stashes: (key) => ({ read: () => window.localStorage.getItem(key), write: (text) => window.localStorage.setItem(key, text) }),
         stored: fakeStored(),
+        face: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
       })}
     >
       {children}

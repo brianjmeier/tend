@@ -683,6 +683,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                 />
   )
 
+  const face = useSyncExternalStore(appearance.watch, appearance.face)
   const windowPorts = windowOf({
     granted: reach,
     timers: clock,
@@ -698,6 +699,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     startNotes: starts,
     stashes,
     stored,
+    face,
   })
 
   return (
