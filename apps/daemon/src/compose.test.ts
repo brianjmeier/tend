@@ -2030,15 +2030,15 @@ const SHELF = "file:///shelf.git"
 
 type Builders = Posted & { readonly home: TendyId; readonly builder: TendyId }
 
-const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch())
+const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch(), NONE)
 
-const buildersIn = async (under: string): Promise<Builders> => {
+const buildersIn = async (under: string, can: Capabilities): Promise<Builders> => {
   const reports: string[] = []
   const code = await realRolesCode()
   const clock = manualClock(FAKE_START)
   const world = { ...helperStandIn(realWorld()), clock }
   const runtime = createDaemonRuntime()
-  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
   const repo = fakeRepo()
   repo.serve(parseRemote(SHELF) as Remote)
   const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
@@ -8421,6 +8421,27 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
     await daemon.stop()
     expect([answer, launches]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `stand-in cannot carry a conversation over into another Tendy, so the role builder cannot start as a fork of ${starter}: start this Tendy with garden.start, and put what it needs from this conversation in its brief` } }, 1])
   })
+
+  test("a restart after a fork is launched and before its first words reach it takes the fork again from its starter: the first copy is never spoken to and never resumed", async () => {
+    const under = await scratch()
+    const forks = { ...NONE, fork: true }
+    const daemon = await buildersIn(under, forks)
+    await launched(daemon, 1)
+    const token = tendyToken(daemon, 0)
+    daemon.program.refuseDelivery("the stand-in hears nothing yet")
+    const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { role: "builder", brief: "Check the second shelf.", place: "inside" } }))!
+    await launched(daemon, 2)
+    const before = daemon.program.launches().map((plan) => plan.resume)
+    const told = daemon.program.deliveries().length
+    await daemon.stop()
+    const again = await buildersIn(under, forks)
+    const first = await until(async () => again.program.deliveries().map((one) => one.text).find((text) => text.endsWith("Your brief: Check the second shelf.")) ?? null, (seen) => seen !== null)
+    const after = again.program.launches().map((plan) => plan.resume)
+    const name = (await rpcAnswer(again, "tendies.list", again.app, {})).find((one) => one.id === child)!.name
+    await again.stop()
+    const forked = before[1]!
+    expect([forked?.kind, told, after.filter((resume) => resume !== null), first?.startsWith(`You are ${name} now`)]).toEqual(["fork", 0, [forked], true])
+  })
 })
 
 describe("a Tendy's name, through the daemon's socket, with the real Builder role", () => {
@@ -8743,13 +8764,13 @@ describe("what Safety learned from the person is settings on gardens", () => {
 
   test("rules kept at Home as one object still judge; a garden's rows add to Home's inside it and not beside it, and cannot loosen what Home's refuse", async () => {
     const under = await scratch()
-    await (await buildersIn(under)).stop()
+    await (await buildersIn(under, NONE)).stop()
     const opened = await openWriter(realWorld(), `${under}/state`, "the compose test")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const homePart = partKey(["settings", "home"])
     await opened.writer.commit((doc) => new Map([[homePart, { ...(doc.part(homePart) as { readonly [id: string]: Json }), "safety-rules.rules": { tend: { tend: { allow: ["garden.peers*"] } } } }]]))
     await opened.writer.close()
-    const daemon = await buildersIn(under)
+    const daemon = await buildersIn(under, NONE)
     const home = daemon.home
     await choose(daemon, home, "gate.safety", "reviewing")
     const outer = await startUnder(daemon, "builder", home)
