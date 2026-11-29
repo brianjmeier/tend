@@ -644,7 +644,7 @@ describe("roles.words", () => {
     await daemon.stop()
     expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "mcp_proxy.search", "mcp_proxy.describe", "mcp_proxy.call"], listens: [] } })
     expect([safety.status, Object.keys(safety.body as Record<string, Json>)]).toEqual([200, ["tools", "listens"]])
-    expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds builder, fixer, reviewer, safety-reviewer, gardener" } }])
+    expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds builder, fixer, gardener, reviewer, safety-reviewer" } }])
     expect(asTendy.status).toBe(401)
   })
 
@@ -5738,7 +5738,7 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     expect(refusals).toEqual([
       ["denied", "Home's Tendy is the Gardener and stays it"],
       ["denied", `${helperName} is a helper of keep and keeps the role keep started it in`],
-      ["unknown", `no role is called safety: ${own} can take builder, fixer, noter, poster, reviewer or gardener`],
+      ["unknown", `no role is called safety: ${own} can take builder, fixer, gardener, noter, poster or reviewer`],
     ])
     expect([byTendy.status, kept as string | undefined]).toEqual([401, "fixer"])
   })
