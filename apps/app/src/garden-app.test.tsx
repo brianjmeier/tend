@@ -1115,6 +1115,22 @@ describe("the garden shell on the daemon's data", () => {
     expect(strip()).toBeNull()
   })
 
+  test("a refused rename's words go as soon as the name in the field is another one, the field sizes to the name and does not shrink beside them, and it shows the name's start when it loses the focus", async () => {
+    const empty = "A name cannot be empty: type the name Moss should go by."
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.rename": (input) => (input.name === "" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: empty } }) : answered({ kind: "done", done: { name: input.name } })) } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Rename")
+    const box = within(gardenLine(MOSS)).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement
+    fireEvent.change(box, { target: { value: "" } })
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }))
+    await waitFor(() => expect(within(gardenLine(MOSS)).getByRole("alert").textContent).toBe(empty))
+    fireEvent.change(box, { target: { value: "Moss of the far east pond" } })
+    const after = [within(gardenLine(MOSS)).queryByRole("alert")?.textContent ?? null, ["[field-sizing:content]", "shrink-0"].filter((one) => !box.classList.contains(one))]
+    box.scrollLeft = 40
+    fireEvent.blur(box)
+    expect([...after, box.scrollLeft]).toEqual([null, [], 0])
+  })
+
   test("a rename whose call fails before the daemon answers keeps the field open with what failed, and Enter sends it again", async () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.rename": () => { throw new Error("the socket closed") } } })
     await waitFor(() => gardenLine(MOSS))
