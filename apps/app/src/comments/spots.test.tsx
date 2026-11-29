@@ -354,20 +354,20 @@ const zoomedTo = (shown: Mounted, scale: number) => {
 }
 
 for (const [zoom, pinPx] of [[0.5, MOUSE_PIN], [1, MOUSE_PIN], [2, MOUSE_PIN], [1, TOUCH_PIN], [2, TOUCH_PIN]] as const) {
-  test(`at ${zoom * 100} % with a pin ${pinPx} px across at 100 %, the comment's box stands beside its pin as it is drawn and never covers it`, async () => {
+  test(`at ${zoom * 100} % with a pin ${pinPx} px across at 100 %, the comment's box stands beside the pin that is seen and never covers it`, async () => {
     const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 600, height: 900 } }, pinPx)
     zoomedTo(shown, zoom)
     commentOn(shown)
     pressAt(shown, 60, 100)
     const camera = cameraOn(shown)
     const pin = shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!
-    const across = pinPx * Number(pin.style.getPropertyValue("--pin-grow")) * camera.scale
+    const across = SEEN_PIN * Number(pin.style.getPropertyValue("--pin-grow")) * camera.scale
     const pinLeft = camera.x + Number.parseFloat(pin.style.left) * camera.scale
     const pinBottom = camera.y + Number.parseFloat(pin.style.top) * camera.scale
     const style = boxOf(shown)!.parentElement!.style
     const [boxLeft, boxTop] = [Number.parseFloat(style.left), Number.parseFloat(style.top)]
     const covers = boxLeft < pinLeft + across && boxLeft + 300 > pinLeft && boxTop < pinBottom && boxTop + 200 > pinBottom - across
-    expect([Math.round(camera.scale * 100), Math.round(across), covers, Math.round(boxLeft - (pinLeft + across)), Math.round(boxTop - (pinBottom - across))]).toEqual([zoom * 100, pinPx * Math.max(1, zoom), false, 12, 0])
+    expect([Math.round(camera.scale * 100), Math.round(across), covers, Math.round(boxLeft - (pinLeft + across)), Math.round(boxTop - (pinBottom - across))]).toEqual([zoom * 100, SEEN_PIN * Math.max(1, zoom), false, 12, 0])
   })
 }
 

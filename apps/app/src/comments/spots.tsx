@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type MouseEvent as PressEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { onWords, type On } from "../../../../packages/protocol/src/index"
@@ -9,7 +9,7 @@ import { Tip } from "../kit/tip"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { focusKept } from "./context"
-import { placeBeside, spreadPins } from "./pins"
+import { nearestPin, placeBeside, spreadPins } from "./pins"
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>
 
@@ -108,7 +108,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
   const scroll = useScroll()
   const seat = useCanvasSeat()
   const size = useSizeOf(drawing, scroll.place)
-  const [first, setFirst] = useState<HTMLButtonElement | null>(null)
+  const [first, setFirst] = useState<HTMLSpanElement | null>(null)
   const drawn = useSizeOf(first, scroll.place).width
   const shrink = Math.min(1, seat === null ? 1 : seat.scale)
   const grow = { "--pin-grow": String(1 / shrink) } as CSSProperties
@@ -118,6 +118,12 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
     drawn,
   )
   const open = pins.find((pin) => spotKeyOf(pin.on) === marks.open)
+  const pressed = (event: PressEvent<HTMLButtonElement>, own: (typeof pins)[number]): (typeof pins)[number] => {
+    if (event.detail === 0) return own
+    const press = scroll.place(event.currentTarget)
+    const at = { left: own.left + drawn / 2 + event.nativeEvent.offsetX - press.width / 2, top: own.top - drawn / 2 + event.nativeEvent.offsetY - press.height / 2 }
+    return nearestPin(pins, at, drawn / 2) ?? own
+  }
   return (
     <>
       {pins.map((pin, index) => {
@@ -126,20 +132,21 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
         return (
           <Tip key={key} text={words}>
             <button
-              ref={index === 0 ? setFirst : undefined}
               type="button"
               data-spot-pin={key}
               aria-label={words}
               aria-expanded={marks.open === key}
               className={cx(PIN_SIZES, PIN_PRESS, FOCUS_RING)}
               style={{ ...grow, left: `${pin.left}px`, top: `${pin.top}px` }}
-              onClick={() => {
+              onClick={(event) => {
                 const card = drawing.closest<HTMLElement>("[data-card]")
                 if (card !== null) seat?.bring(card)
-                marks.onPin(key)
+                marks.onPin(spotKeyOf(pressed(event, pin).on))
               }}
             >
-              <span className={PIN_SEEN}>{pin.number}</span>
+              <span ref={index === 0 ? setFirst : undefined} data-pin-seen="" className={PIN_SEEN}>
+                {pin.number}
+              </span>
             </button>
           </Tip>
         )

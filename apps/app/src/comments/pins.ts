@@ -12,6 +12,12 @@ const steppedAside = (left: number, top: number, placed: readonly Place[], step:
   return hit === undefined ? left : steppedAside(hit.left + step, top, placed, step)
 }
 
+export const nearestPin = <Pin extends Place>(pins: readonly Pin[], at: Place, half: number): Pin | null =>
+  pins.reduce<Pin | null>((was, pin) => {
+    const away = Math.hypot(pin.left + half - at.left, pin.top - half - at.top)
+    return was === null || away < Math.hypot(was.left + half - at.left, was.top - half - at.top) ? pin : was
+  }, null)
+
 export const spreadPins = <Pin extends Place>(pins: readonly Pin[], step: number): Pin[] => {
   const placed: Place[] = []
   return pins.map((pin) => {
