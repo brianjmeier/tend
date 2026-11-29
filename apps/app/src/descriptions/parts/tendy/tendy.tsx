@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { turnOpen } from "../../../../../../packages/view/src/asks"
 import { faceOf } from "../../../../../../packages/view/src/index"
 import { GlyphPress, withKey } from "../../../composer/glyph-press"
 import { printedFor } from "../../../shell/keys"
@@ -13,7 +12,7 @@ import { capture } from "../../../kit/pointer"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { readKept } from "../../../composer/stash"
-import { waitsOnThePerson } from "../../../conversation/stop"
+import { escStops } from "../../../conversation/stop"
 import { useScroll } from "../../../transcript/scroll"
 import { standingIn, tendyIn, Unread, useLive, waitsOnYou, whoIn } from "../../live"
 import { useSeats } from "../../seats"
@@ -74,7 +73,7 @@ function Standing({ tendy }: { readonly tendy: TendyId }) {
 export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly tendy: TendyId; readonly pane: Size; readonly bubble: Bubble }) {
   const live = useLive()
   const { beside } = useSeats()
-  const { granted } = useWindowPorts()
+  const { granted, stops } = useWindowPorts()
   const scroll = useScroll()
   const { talk, drawn: drawnBeside } = beside
   const latest = useRef(kept)
@@ -102,7 +101,8 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     wantsField.current = false
     drawnBubble.current?.querySelector<HTMLElement>("textarea")?.focus()
   }, [open])
-  const escStops = granted.offered.stopTurns && turnOpen(live.data, tendy) && !waitsOnThePerson(live.data, tendy)
+  const pressing = useSyncExternalStore(stops.watch, () => stops.now(tendy))
+  const escapeStops = escStops(granted.offered.stopTurns, live.data, tendy, pressing)
   const planted = tendyIn(live.data, tendy)
   const who = whoIn(live.data, tendy)
   if (talk === null) return null
@@ -163,7 +163,7 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     },
   })
   const step = stepOf(kept, pane)
-  const foldWords = escStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, printedFor("out"))
+  const foldWords = escapeStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, printedFor("out"))
   const words = kept.open ? foldWords : withKey(`Say something to ${planted.name}`, printedFor("talk"))
   return (
     <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">

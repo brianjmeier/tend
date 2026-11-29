@@ -80,6 +80,7 @@ const WINDOW = windowOf({
   stashes: (key) => ({ read: () => kept.get(key) ?? null, write: (text) => void kept.set(key, text) }),
   stored: fakeStored(),
   face: "light",
+  stops: stopsOf(),
 })
 
 const FOLDERS: FoldersOn = {

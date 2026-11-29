@@ -14,6 +14,7 @@ import { windowOf, WindowGiven } from "../src/descriptions/window"
 import { WINDOW_REACH } from "../src/kit/offered"
 import { usePageBook } from "../src/pages/context"
 import { fakeStored } from "../src/stored/fake"
+import { stopsOf } from "../src/conversation/stop"
 
 const timers = browserClock
 
@@ -22,6 +23,8 @@ const call = realClient(window.location.origin).call
 const NOTHING_HANDED_IN = "Nothing outside the page is handed in here."
 
 const starts = startNotes(storageKeeps(window.localStorage))
+
+const stops = stopsOf()
 
 function KitWindow({ children }: { readonly children: ReactNode }) {
   const drafting = useDrafting(call, { mint: () => crypto.randomUUID() }, [])
@@ -44,6 +47,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
         stashes: (key) => ({ read: () => window.localStorage.getItem(key), write: (text) => window.localStorage.setItem(key, text) }),
         stored: fakeStored(),
         face: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+        stops,
       })}
     >
       {children}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import type { Returned, TendyId } from "../../../../packages/protocol/src/index"
+import { turnOpen } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Stop } from "../composer/composer"
 import { useTimers } from "../kit/timers"
@@ -11,7 +12,9 @@ export const STOP_GRACE_MS = 5_000
 
 export const waitsOnThePerson = (data: Data, tendy: TendyId): boolean => data.tendies.find((one) => one.id === tendy)?.state.kind === "waitingOnYou"
 
-type Pressing = "none" | "asking" | "waiting" | "late"
+export type Pressing = "none" | "asking" | "waiting" | "late"
+
+export const escStops = (stopTurns: boolean, data: Data, tendy: TendyId, pressing: Pressing): boolean => stopTurns && turnOpen(data, tendy) && !waitsOnThePerson(data, tendy) && pressing === "none"
 
 const STOP_OF: Readonly<Record<Pressing, Stop>> = {
   none: { kind: "none" },

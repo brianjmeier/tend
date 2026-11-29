@@ -17,6 +17,7 @@ import { StartNotesContext, type StartNotes } from "./starts"
 import type { ViewerClock } from "../transcript/turn-time"
 import type { Stashes } from "../composer/stash"
 import type { Stored } from "../stored/stored"
+import type { Stops } from "../conversation/stop"
 import { SelectionIn } from "./selection"
 
 export type WindowPorts = {
@@ -33,6 +34,7 @@ export type WindowPorts = {
   readonly stashes: Stashes
   readonly stored: Stored
   readonly face: Face
+  readonly stops: Stops
 }
 
 export type Aims = { readonly kind: "kept"; readonly aim: Aim | null; readonly keep: Dispatch<SetStateAction<Aim | null>> } | { readonly kind: "none" }
@@ -53,6 +55,7 @@ export type WindowFacts = {
   readonly stashes: Stashes
   readonly stored: Stored
   readonly face: Face
+  readonly stops: Stops
 }
 
 const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
@@ -74,6 +77,7 @@ export const windowOf = (facts: WindowFacts): WindowPorts => ({
   stashes: facts.stashes,
   stored: facts.stored,
   face: facts.face,
+  stops: facts.stops,
 })
 
 const Windowed = createContext<WindowPorts | null>(null)
