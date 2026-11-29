@@ -43,17 +43,21 @@ function NameField({ tendy, name, renaming, act, onKeyed }: { readonly tendy: Te
     box.current?.focus()
     box.current?.select()
   }, [])
-  const named = (kept: string) => void act({ kind: "name", tendy, name: kept })
+  const sent = useRef(name)
+  const named = (kept: string) => {
+    sent.current = kept
+    void act({ kind: "name", tendy, name: kept })
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     stopped(event)
     if (event.key === "Enter" || event.key === "Escape") onKeyed(true)
     if (event.key === "Enter") named(value.trim())
     if (event.key === "Escape") named(name)
   }
-  const refusal = renaming.refusal
+  const refusal = value.trim() === sent.current ? renaming.refusal : null
   useEffect(() => {
     const field = box.current
-    if (refusal === null || field === null || field.ownerDocument.activeElement === field) return
+    if (renaming.refusal === null || field === null || field.ownerDocument.activeElement === field) return
     named(name)
   }, [renaming])
   return (
@@ -64,12 +68,13 @@ function NameField({ tendy, name, renaming, act, onKeyed }: { readonly tendy: Te
         aria-label="Tendy name"
         value={value}
         size={Math.max(value.length, name.length, 1)}
-        className={cx("min-w-0 max-w-full select-text rounded-press border border-line-strong bg-card px-1 font-[inherit] text-[length:inherit] text-ink", FOCUS_RING)}
+        className={cx("min-w-0 max-w-full shrink-0 select-text rounded-press border border-line-strong bg-card px-1 font-[inherit] text-[length:inherit] text-ink [field-sizing:content]", FOCUS_RING)}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={onKeyDown}
         onClick={stopped}
         onDoubleClick={stopped}
-        onBlur={() => {
+        onBlur={(event) => {
+          event.currentTarget.scrollLeft = 0
           onKeyed(false)
           named(LEAVING_KEEPS ? value.trim() : name)
         }}
