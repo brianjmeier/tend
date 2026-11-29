@@ -150,19 +150,22 @@ function ZoomPress({ way, camera, onCamera, pane }: { readonly way: ZoomWay; rea
   const step = zoomStepOf(camera, way)
   const words = zoomWords(way, step)
   return (
-    <button
-      type="button"
-      aria-label={words}
-      title={words}
-      aria-disabled={step.kind === "end"}
-      className={iconButtonClass(false, "aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent")}
-      style={{ width: 24, height: 24 }}
-      onClick={() => {
-        if (step.kind === "to") onCamera(scaledAbout(camera, step.percent / 100, centreOf(pane)))
-      }}
-    >
-      <Icon name={ZOOM_GLYPH[way]} size={14} />
-    </button>
+    <Tip text={words}>
+      <button
+        type="button"
+        aria-label={words}
+        aria-disabled={step.kind === "end"}
+        className={iconButtonClass(false, "aria-disabled:cursor-default aria-disabled:hover:bg-transparent")}
+        style={{ width: 24, height: 24 }}
+        onClick={() => {
+          if (step.kind === "to") onCamera(scaledAbout(camera, step.percent / 100, centreOf(pane)))
+        }}
+      >
+        <span className={cx(step.kind === "end" && "opacity-40")}>
+          <Icon name={ZOOM_GLYPH[way]} size={14} />
+        </span>
+      </button>
+    </Tip>
   )
 }
 
@@ -170,14 +173,18 @@ function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; rea
   return (
     <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       <ZoomPress way="out" camera={camera} onCamera={onCamera} pane={pane} />
-      <button type="button" aria-label="Back to 100 %" title="Back to 100 %" className={cx(pressClass("quiet"), "tabular-nums")} onClick={() => onCamera(scaledAbout(camera, 1, centreOf(pane)))}>
-        {`${percentOf(camera)} %`}
-      </button>
+      <Tip text="Back to 100 %">
+        <button type="button" aria-label="Back to 100 %" className={cx(pressClass("quiet"), "tabular-nums")} onClick={() => onCamera(scaledAbout(camera, 1, centreOf(pane)))}>
+          {`${percentOf(camera)} %`}
+        </button>
+      </Tip>
       <ZoomPress way="in" camera={camera} onCamera={onCamera} pane={pane} />
-      <button type="button" aria-label={FIT_WORDS} title={FIT_WORDS} className={pressClass("quiet")} onClick={() => onCamera(firstCamera(extent, pane))}>
-        <Icon name="fit" size={14} />
-        Fit
-      </button>
+      <Tip text={FIT_WORDS}>
+        <button type="button" aria-label={FIT_WORDS} className={pressClass("quiet")} onClick={() => onCamera(firstCamera(extent, pane))}>
+          <Icon name="fit" size={14} />
+          Fit
+        </button>
+      </Tip>
     </div>
   )
 }

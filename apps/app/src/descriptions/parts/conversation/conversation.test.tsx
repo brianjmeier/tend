@@ -317,9 +317,9 @@ test("at the end of the ladder the press keeps the keyboard's focus, its words c
 
 test("a zoom press at an end dims its glyph, not itself, so its focus ring is drawn at full strength; the zoom corner's presses show the app's own tooltip with their whole words, not the browser's", async () => {
   const { view } = drawnAt(1000, fixture())
-  ;[1, 2, 3].forEach(() => fireEvent.click(zoomPress(view, "in")))
+  ;[1, 2, 3, 4].forEach(() => fireEvent.click(zoomPress(view, "in")))
   const plus = zoomPress(view, "in")
-  const dimmed = [plus.className.includes("opacity"), plus.querySelector("[data-glyph]")!.closest("[class*='opacity-40']") !== null]
+  const dimmed = [[...plus.classList].some((one) => one.startsWith("aria-disabled:opacity")), plus.querySelector("[data-glyph]")!.closest("[class*='opacity-40']") !== null]
   const presses = [plus, zoomPress(view, "out"), view.getByRole("button", { name: "Back to 100 %" }), view.getByRole("button", { name: /^Fit / })]
   const titled = presses.map((press) => press.hasAttribute("title"))
   const tips: (string | null)[] = []
