@@ -305,7 +305,7 @@ describe("a start no card can take names its real cause", () => {
 
   test("a fence that allows everything, one card serving only the program's default, and a Models map asking for another model: the words say no card serves that model, by its name, and where to tick it", async () => {
     const why = await startWith({ ...standard(), listings: piLists, ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }]), asksLuna] })
-    expect(why).toBe('No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. If the program of the card pi · key tag two lists Luna Large, tick it under "Models served…" on that card; otherwise add a card of a program that lists it, or change the Models map, under Fallbacks.')
+    expect(why).toBe('No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. Tick Luna Large under "Models served…" on the card pi · key tag two, or change the Models map, under Fallbacks.')
   })
 
   test("one card that does not serve the model and one the fence refuses: the words say both, each naming its card", async () => {
@@ -315,12 +315,12 @@ describe("a start no card can take names its real cause", () => {
       ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }, { id: id("cc"), program: CLAUDE, credential: home("one"), serves: [{ kind: "default" }, luna] }]), asksLuna],
       fences: new Map([[BUILDER, { programs: [PI], kinds: [], denyProviders: [] }]]),
     })
-    expect(why).toBe('Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role\'s fence refuses the card claude-code · account one. If the program of the card pi · key tag two lists Luna Large, tick it under "Models served…" on that card; otherwise add a card of a program that lists it, or change the Models map, under Fallbacks, or change the fence.')
+    expect(why).toBe('Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role\'s fence refuses the card claude-code · account one. Tick Luna Large under "Models served…" on the card pi · key tag two, or change the Models map, under Fallbacks, or change the fence.')
   })
 
   test("a card the fence refuses that also serves no asked-for model: the words name the fence too, and say it must change as well", async () => {
     const why = await startWith({ ...standard(), listings: piLists, ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }]), asksLuna], fences: new Map([[BUILDER, { programs: [CLAUDE], kinds: [], denyProviders: [] }]]) })
-    expect(why).toBe('Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role\'s fence refuses the card pi · key tag two. If the program of the card pi · key tag two lists Luna Large, tick it under "Models served…" on that card; otherwise add a card of a program that lists it, or change the Models map, under Fallbacks, and change the fence too.')
+    expect(why).toBe('Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role\'s fence refuses the card pi · key tag two. Tick Luna Large under "Models served…" on the card pi · key tag two, or change the Models map, under Fallbacks, and change the fence too.')
   })
 
   test("a model no kept catalog lists is named by its id, with words saying no program lists it now", async () => {
@@ -329,9 +329,14 @@ describe("a start no card can take names its real cause", () => {
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe("No card of the Accounts map main serves acme/luna, the model the Models map main asks for, which no program lists now, so the role builder cannot start. Change the Models map under Fallbacks.")
   })
 
-  test("one card on a program that may not list the asked-for model: the words never send the person to a tick that is not there", async () => {
+  test("one card on a program that does not list the asked-for model while another program does: the words say to add a card of that program, by its name, never to tick", async () => {
     const why = await startWith({ ...standard(), listings: piLists, ladders: [accounts([{ id: id("cc"), program: CLAUDE, credential: home("one"), serves: [{ kind: "default" }] }]), asksLuna] })
-    expect(why).toBe('No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. If the program of the card claude-code · account one lists Luna Large, tick it under "Models served…" on that card; otherwise add a card of a program that lists it, or change the Models map, under Fallbacks.')
+    expect(why).toBe('No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. Add a card of pi to the Accounts map main, or change the Models map, under Fallbacks.')
+  })
+
+  test("one card on a program that has not listed its models yet: the words say so and to start again once it has, never to tick", async () => {
+    const why = await startWith({ ...standard(), listings: [{ program: PI, models: null }], ladders: [accounts([{ id: id("pi"), program: PI, credential: tag("two"), serves: [{ kind: "default" }] }]), asksLuna] })
+    expect(why).toBe("No card of the Accounts map main serves acme/luna, the model the Models map main asks for, which no program lists now, so the role builder cannot start. The program pi has not listed its models yet: start again once it has, or change the Models map under Fallbacks.")
   })
 })
 
