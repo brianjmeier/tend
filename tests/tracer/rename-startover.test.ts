@@ -94,7 +94,7 @@ describe("the tracer: the person renames a Builder on a real daemon and starts i
   })
 
   test("a start over answers done and leaves the Started over note where the old conversation ends", () => {
-    expect([seen.over, seen.noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: seen.builder } as never }, { kind: "startedOver" }])
+    expect([seen.over, seen.noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: seen.builder, setAside: true } as never }, { kind: "startedOver" }])
   })
 
   test("the stand-in's second launch is a new process that is not asked to resume a conversation, and is given the brief", () => {
