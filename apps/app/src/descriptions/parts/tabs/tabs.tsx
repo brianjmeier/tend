@@ -20,7 +20,7 @@ export function TabsFace({ name, panes, open, onOpen }: { readonly name: string;
           </BaseTabs.Tab>
         ))}
       </BaseTabs.List>
-      <BaseTabs.Panel value={open} className="min-w-0 outline-none">
+      <BaseTabs.Panel value={open} className={cx("min-w-0", FOCUS_RING)}>
         {panes[open]?.drawn}
       </BaseTabs.Panel>
     </BaseTabs.Root>
