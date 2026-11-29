@@ -924,13 +924,22 @@ function Conversation() {
 
 const NO_CANVAS = "Nothing is drawn on this canvas yet."
 
+const NOTHING_ON_IT = "Nothing is drawn on it yet."
+
 function Canvas({ title, view }: { readonly title: string | null; readonly view: CanvasView }) {
   return <CanvasShown title={title} view={view} />
 }
 
 export function CanvasShown({ title, view }: { readonly title: string | null; readonly view: CanvasView }) {
   const holds = useHolds()
-  if (view.drawn === null && holds === "a card") return null
+  if (view.drawn === null && title === null && holds === "a card") return null
+  if (view.drawn === null && title !== null)
+    return (
+      <article data-drawing-card="" className={CARD}>
+        <CardHead name={title} line="" end={null} />
+        <p className="m-0 text-meta text-muted">{NOTHING_ON_IT}</p>
+      </article>
+    )
   if (view.drawn === null) return <p className="m-0 text-meta text-muted">{NO_CANVAS}</p>
   return (
     <div className="relative flex min-w-0 flex-col" data-canvas={view.tendy}>

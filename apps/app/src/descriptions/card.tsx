@@ -95,13 +95,14 @@ function BarPress({ glyph, words, going, off, onPress }: { readonly glyph: IconN
   )
 }
 
-function Choices({ shape, onRefused }: { readonly shape: CardShape; readonly onRefused: (words: string | null) => void }) {
+function Choices({ shape, card, onRefused }: { readonly shape: CardShape; readonly card: HTMLElement | null; readonly onRefused: (words: string | null) => void }) {
   const live = useLive()
   const [going, setGoing] = useState<{ readonly proposal: string; readonly kind: "keep" | "drop" } | null>(null)
   const acted = (proposal: ProposalView, kind: "keep" | "drop"): void => {
     onRefused(null)
     setGoing({ proposal: proposal.id, kind })
     void Promise.resolve(live.act({ kind, tendy: live.here, proposal: proposal.id }))
+      .then(() => card?.focus({ preventScroll: true }))
       .catch((why: unknown) => onRefused(why instanceof Error ? why.message : String(why)))
       .finally(() => setGoing(null))
   }
@@ -125,7 +126,7 @@ function Bar({ shape, inner, card, seat, commentable, onComment }: { readonly sh
     <div ref={setOwn} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
       <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
         {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
-        {choosing ? <Choices shape={shape} onRefused={setRefused} /> : null}
+        {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
       </div>
       {refused === null ? null : (
         <p role="alert" className="m-0 rounded-press border border-line bg-paper px-2 py-1 text-meta text-red shadow-card">
