@@ -5,6 +5,7 @@ import { EMPTY_TRAIL, pushed, stepped, TRAIL_CAP, parseTrail, visited } from "./
 import {
   adjusted,
   allClosed,
+  archivedEverywhere,
   besideFocused,
   closedEverywhere,
   closedIn,
@@ -114,6 +115,20 @@ describe("tabs", () => {
     const panes = twoPanes()
     expect(shown(panes)).toEqual([["home", "tendy:moss", "tendy:fern"], ["tendy:fern"]])
     expect(shown(closedEverywhere(panes, FERN))).toEqual([["home", "tendy:moss"]])
+  })
+
+  test("an archived garden opens the garden above in the tab that closed when it was shown, or switches to it if already open; an inactive tab simply closes", () => {
+    const shownAbove = archivedEverywhere(workspaceOf([FERN, SETTINGS], FERN), TendyId.spelled("fern"), MOSS)
+    expect([shown(shownAbove), focus(shownAbove)]).toEqual([[["tendy:moss", "settings"]], "tendy:moss"])
+
+    const alreadyOpen = archivedEverywhere(workspaceOf([SETTINGS, FERN, MOSS], FERN), TendyId.spelled("fern"), MOSS)
+    expect([shown(alreadyOpen), focus(alreadyOpen)]).toEqual([[["settings", "tendy:moss"]], "tendy:moss"])
+
+    const inactive = archivedEverywhere(workspaceOf([FERN, SETTINGS], SETTINGS), TendyId.spelled("fern"), HOME)
+    expect([shown(inactive), focus(inactive)]).toEqual([[["settings"]], "settings"])
+
+    const withTerminal = archivedEverywhere(workspaceOf([FERN, { kind: "terminal", tendy: TendyId.spelled("fern") }, SETTINGS], FERN), TendyId.spelled("fern"), HOME)
+    expect([shown(withTerminal), focus(withTerminal)]).toEqual([[["home", "settings"]], "home"])
   })
 })
 

@@ -421,8 +421,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const archive = (tendy: TendyId, why: string): Promise<void> => {
     const words = wordsOf("tendies.end", tendy)
     const name = nameIn(data, tendy)
-    tabs.close({ kind: "tendy", tendy })
-    tabs.close({ kind: "terminal", tendy })
+    tabs.archived(tendy, data.tendies.find((each) => each.id === tendy)?.parent ?? null)
     const answer = client.call("tendies.end", { tendy, why })
     archiving(tendy, answer.then(ended))
     return answer.then((called) => {

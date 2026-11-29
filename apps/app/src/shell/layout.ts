@@ -142,6 +142,25 @@ export const closedEverywhere = (workspace: Workspace, tab: Subject): Workspace 
   return editing(workspace, (leaf) => withoutTab(leaf, tab), workspace.focus)
 }
 
+const afterArchiveIn = (leaf: Leaf, archived: Subject, terminal: Subject, above: Subject): Leaf | null => {
+  const kept = withoutTab(leaf, terminal)
+  if (kept === null) return null
+  if (!holds(kept, archived)) return kept
+  if (!sameTab(kept.active, archived)) return withoutTab(kept, archived)
+  const tabs = holds(kept, above)
+    ? kept.tabs.filter((each) => !sameTab(each, archived))
+    : kept.tabs.map((each) => (sameTab(each, archived) ? above : each))
+  return visit({ ...kept, tabs }, above)
+}
+
+export const archivedEverywhere = (workspace: Workspace, tendy: TendyId, above: Subject): Workspace => {
+  const archived: Subject = { kind: "tendy", tendy }
+  const terminal: Subject = { kind: "terminal", tendy }
+  const panes = rebuilt(workspace.panes, (leaf) => afterArchiveIn(leaf, archived, terminal, above))
+  if (panes !== null) return settled(workspace, panes, workspace.focus)
+  return editing(workspace, (leaf) => (leaf.id === workspace.focus ? visit({ ...leaf, tabs: [above] }, above) : null), workspace.focus)
+}
+
 const keptIn = (workspace: Workspace, id: PaneId, keep: (leaf: Leaf) => Leaf): Workspace => {
   const leaf = leafIn(workspace, id)
   if (leaf === null) return workspace

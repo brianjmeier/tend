@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import type { IconName } from "../kit/icons"
 import type { Layout } from "../screen/screen"
-import { closedEverywhere, focusedLeaf, HOME, pruned, steppedTo, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
+import { archivedEverywhere, closedEverywhere, focusedLeaf, HOME, pruned, steppedTo, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
 import { startedIn } from "./shown"
 import { tabOffered, type Offered } from "../../../../packages/view/src/offered"
 
@@ -43,6 +43,7 @@ export type HeldTabs = {
   readonly open: (tab: Subject) => void
   readonly openNamed: (tendy: TendyId, name: string) => void
   readonly close: (tab: Subject) => void
+  readonly archived: (tendy: TendyId, parent: TendyId | null) => void
   readonly left: TendyId | null
 }
 
@@ -110,6 +111,7 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
       open({ kind: "tendy", tendy })
     },
     close: (tab) => change((held) => closedEverywhere(held, tab)),
+    archived: (tendy, parent) => change((held) => archivedEverywhere(held, tendy, parent === null || parent === home ? HOME : { kind: "tendy", tendy: parent })),
     left: kept.left,
   }
 }
