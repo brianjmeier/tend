@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
+import { OutlinedContext } from "../../outlined"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
@@ -71,12 +72,6 @@ const nameOn = (board: Board | null, region: string): string | null => {
 }
 
 const cardIn = (world: HTMLElement, region: string): HTMLElement | null => [...world.querySelectorAll<HTMLElement>("[data-region-part]")].find((card) => card.dataset.regionPart === region) ?? null
-
-function Outlines({ cards }: { readonly cards: readonly Card[] }) {
-  return cards.map(({ region, box }) => (
-    <div key={region} data-outlined={region} aria-hidden="true" className="pointer-events-none absolute rounded-card outline-2 outline-accent outline-offset-2" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />
-  ))
-}
 
 function Compass({ pointers, open, pane, onGo }: { readonly pointers: readonly Pointer[]; readonly open: Box; readonly pane: Size; readonly onGo: (box: Box) => void }) {
   return pointers.map((pointer) => {
@@ -257,6 +252,8 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
   const [lit, setLit] = useState<string | null>(null)
+  const outlinedKey = JSON.stringify([...unseen, lit].filter((region) => region !== null).sort())
+  const outlined = useMemo(() => new Set<string>(JSON.parse(outlinedKey)), [outlinedKey])
   const changed = measured.cards.filter((card) => unseen.has(card.region))
   const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
@@ -294,9 +291,10 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
     >
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3">
         <HoldsContext.Provider value={holds}>
-          <Bare held={held} />
+          <OutlinedContext.Provider value={outlined}>
+            <Bare held={held} />
+          </OutlinedContext.Provider>
         </HoldsContext.Provider>
-        <Outlines cards={measured.cards.filter((card) => unseen.has(card.region) || card.region === lit)} />
       </div>
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
       <Compass pointers={compassOf(changed, camera, pane, measured.covered)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />

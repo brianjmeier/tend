@@ -72,7 +72,7 @@ type View = ReturnType<typeof drawnWithRows>
 
 const rowsOf = (view: View): HTMLElement => view.container.querySelector<HTMLElement>("[data-talk-rows]")!
 
-const outlinedIn = (view: View): readonly string[] => [...view.container.querySelectorAll("[data-outlined]")].map((one) => one.getAttribute("data-outlined")!)
+const outlinedIn = (view: View): readonly string[] => [...view.container.querySelectorAll("[data-region-part].outline-accent")].map((one) => one.getAttribute("data-region-part")!)
 
 const cameraOf = (view: View) => {
   const world = view.container.querySelector<HTMLElement>("[data-board-column]")!

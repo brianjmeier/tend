@@ -85,7 +85,7 @@ const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => {
 
 type View = ReturnType<typeof drawnOn>["view"]
 
-const outlinedIn = (view: View): readonly string[] => [...view.container.querySelectorAll("[data-outlined]")].map((one) => one.getAttribute("data-outlined")!)
+const outlinedIn = (view: View): readonly string[] => [...view.container.querySelectorAll("[data-region-part].outline-accent")].map((one) => one.getAttribute("data-region-part")!)
 
 const arrowsIn = (view: View): readonly (readonly [string, string, string])[] =>
   [...view.container.querySelectorAll<HTMLButtonElement>("[data-compass]")].map((one) => [one.getAttribute("data-compass")!, one.getAttribute("aria-label")!, one.textContent ?? ""])
@@ -125,7 +125,7 @@ test("until the store has answered nothing is outlined and nothing is recorded",
 test("a drawing changed since it was seen is outlined in the accent 2 px out, and loses it after 1,000 ms in view, not 999", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
   const { view, clock } = drawnOn(stored, withNotes(1), BELOW)
-  const outline = view.container.querySelector("[data-outlined]")!
+  const outline = view.container.querySelector("[data-region-part].outline-accent")!
   const drawnAs = ["outline-2", "outline-accent", "outline-offset-2"].every((name) => outline.classList.contains(name))
   after(clock, 999)
   const early = outlinedIn(view)
