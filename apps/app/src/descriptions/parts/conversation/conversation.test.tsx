@@ -241,6 +241,73 @@ test("the zoom corner steps in and out, its percentage goes back to 100 %, and F
   expect([twice, once, back, percentOf(view), fit.textContent, fit.querySelector("svg") !== null]).toEqual(["144 %", "120 %", "100 %", "61 %", "Fit", true])
 })
 
+const zoomPress = (view: View, way: "in" | "out") => view.getByRole("button", { name: way === "in" ? /^Zoom in/ : /^Zoom out/ }) as HTMLButtonElement
+
+const zoomRead = (view: View) => [percentOf(view), zoomPress(view, "out").getAttribute("aria-label"), zoomPress(view, "in").getAttribute("aria-label")]
+
+const walked = (view: View, way: "in" | "out") => [1, 2, 3, 4, 5, 6].map(() => {
+  fireEvent.click(zoomPress(view, way))
+  return [percentOf(view), zoomPress(view, way).getAttribute("aria-label"), zoomPress(view, way).disabled]
+})
+
+const pinchedTo = (view: View, across: number) => {
+  const canvas = canvasOf(view)
+  fireEvent.pointerDown(canvas, { pointerId: 2, button: 0, clientX: 100, clientY: 100, pointerType: "touch" })
+  fireEvent.pointerDown(canvas, { pointerId: 3, button: 0, clientX: 200, clientY: 100, pointerType: "touch" })
+  fireEvent.pointerMove(canvas, { pointerId: 3, clientX: 100 + across, clientY: 100, pointerType: "touch" })
+  fireEvent.pointerUp(canvas, { pointerId: 3, clientX: 100 + across, clientY: 100, pointerType: "touch" })
+  fireEvent.pointerUp(canvas, { pointerId: 2, clientX: 100, clientY: 100, pointerType: "touch" })
+}
+
+test("the zoom presses walk the round sizes from 25 % to 300 %, each tooltip naming the size it goes to, and a press with no size beyond says so and does nothing", () => {
+  const { view } = drawnAt(1000, fixture())
+  const first = zoomRead(view)
+  const out = walked(view, "out")
+  fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
+  const up = walked(view, "in")
+  expect([first, out, up]).toEqual([
+    ["100 %", "Zoom out to 75 %", "Zoom in to 125 %"],
+    [
+      ["75 %", "Zoom out to 67 %", false],
+      ["67 %", "Zoom out to 50 %", false],
+      ["50 %", "Zoom out to 33 %", false],
+      ["33 %", "Zoom out to 25 %", false],
+      ["25 %", "Zoom out no further: 25 % is the smallest size a press reaches", true],
+      ["25 %", "Zoom out no further: 25 % is the smallest size a press reaches", true],
+    ],
+    [
+      ["125 %", "Zoom in to 150 %", false],
+      ["150 %", "Zoom in to 200 %", false],
+      ["200 %", "Zoom in to 300 %", false],
+      ["300 %", "Zoom in no further: 300 % is the largest size a press reaches", true],
+      ["300 %", "Zoom in no further: 300 % is the largest size a press reaches", true],
+      ["300 %", "Zoom in no further: 300 % is the largest size a press reaches", true],
+    ],
+  ])
+})
+
+test("from a zoom off the round sizes, a press goes to the next round size above or below the zoom shown", () => {
+  const { view } = drawnAt(1000, fixture())
+  const from = (across: number) => {
+    fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
+    pinchedTo(view, across)
+    return zoomRead(view)
+  }
+  expect([from(83.4), from(23), from(207), from(500)]).toEqual([
+    ["83 %", "Zoom out to 75 %", "Zoom in to 100 %"],
+    ["23 %", "Zoom out no further: 25 % is the smallest size a press reaches", "Zoom in to 25 %"],
+    ["207 %", "Zoom out to 200 %", "Zoom in to 300 %"],
+    ["500 %", "Zoom out to 300 %", "Zoom in no further: 300 % is the largest size a press reaches"],
+  ])
+  fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
+  pinchedTo(view, 83.4)
+  fireEvent.click(zoomPress(view, "out"))
+  const below = percentOf(view)
+  pinchedTo(view, 111.2)
+  fireEvent.click(zoomPress(view, "in"))
+  expect([below, percentOf(view)]).toEqual(["75 %", "100 %"])
+})
+
 const wordsOf = (line: HTMLElement) => [...line.querySelectorAll<HTMLElement>("[data-stands], [data-state-words]")].map((one) => [one.hasAttribute("data-stands") ? "stands" : "state", one.textContent, one.className.split(" ").includes("text-faint")])
 
 test("the bubble opens on a line saying where its Tendy stands and how long ago, then the state words it shows today in the quieter tone, with no second picture of the Tendy standing under it", () => {
