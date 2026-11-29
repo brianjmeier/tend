@@ -46,7 +46,7 @@ const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, he
   const beside = {
     ...SEEN_SEATS.beside,
     talk: (tendy: TendyId, shown: Asked | Shown) => (
-      <div data-asked={typeof shown === "string" ? shown : shown.asks} data-transcript={typeof shown === "string" ? "shown" : shown.transcript}>
+      <div role="log" data-asked={typeof shown === "string" ? shown : shown.asks} data-transcript={typeof shown === "string" ? "shown" : shown.transcript}>
         {talkShownFor(tendy)}
         {LONG_TALK.map((line) => (
           <p key={line}>{line}</p>
@@ -167,6 +167,44 @@ test("a drag on the free corner grows the bubble up and to the left by the point
     ["500px", "100px"],
     ["500px", "150px"],
     ["550px", "150px"],
+  ])
+})
+
+test("a grip drag from the composer alone grows from the height it shows, by mouse and by touch, and no drag makes the bubble smaller than its head and composer", () => {
+  const { view, scroll } = drawnAt(1000, 600, NOTHING_WAITS())
+  const HEAD_AND_COMPOSER = 150
+  const shownHeight = (element: HTMLElement): number => (element.style.height === "" ? HEAD_AND_COMPOSER : Number.parseFloat(element.style.height))
+  scroll.sizeOf = (element) => {
+    const bubble = element.closest<HTMLElement>("[data-bubble]")
+    if (bubble === null) return null
+    if (element === bubble) return { width: 400, height: shownHeight(bubble) }
+    return element.getAttribute("role") === "log" ? { width: 400, height: shownHeight(bubble) - HEAD_AND_COMPOSER } : null
+  }
+  fireEvent.click(tendyOf(view))
+  ;[1, 2, 3].forEach(() => step(view))
+  const alone = sizeOf(view)
+  const drag = (by: number, pointerType: string) => {
+    const handle = view.container.querySelector<HTMLElement>('[data-grip="top"]')!
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, buttons: 1, clientX: 500, clientY: 500, pointerType })
+    fireEvent.pointerMove(handle, { pointerId: 1, buttons: 1, clientX: 500, clientY: 500 - by, pointerType })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 500, clientY: 500 - by, pointerType })
+    return sizeOf(view)
+  }
+  const grown = drag(100, "mouse")
+  const shrunk = drag(-400, "touch")
+  const stepsToAlone = [1, 2, 3, 4, 5].map(() => {
+    step(view)
+    return sizeOf(view)[1]
+  })
+  const aloneAgain = sizeOf(view)
+  expect([alone, grown, shrunk, stepsToAlone.at(-1), aloneAgain, drag(-40, "touch"), drag(100, "touch")]).toEqual([
+    ["400px", ""],
+    ["400px", "250px"],
+    ["400px", "150px"],
+    "",
+    ["400px", ""],
+    ["400px", "150px"],
+    ["400px", "250px"],
   ])
 })
 
