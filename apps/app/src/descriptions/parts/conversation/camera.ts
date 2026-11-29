@@ -8,6 +8,7 @@ export const ZOOM_MAX = 10
 export const ZOOM_PER_100PX = 1.2
 export const WHEEL_LINE_PX = 16
 const MARGIN_PX = 24
+export const KEPT_IN_VIEW_PX = 48
 const FIT_ZOOM_MAX = 1
 
 export type Camera = { readonly x: number; readonly y: number; readonly scale: number }
@@ -89,6 +90,17 @@ const overlaps = (from: number, length: number, start: number, span: number): bo
 
 export const showsAny = (camera: Camera, extent: Size, pane: Size): boolean =>
   overlaps(camera.x, extent.width * camera.scale, 0, pane.width) && overlaps(camera.y, extent.height * camera.scale, 0, pane.height)
+
+const keptOn = (at: number, length: number, span: number): number => {
+  const least = Math.min(KEPT_IN_VIEW_PX, length)
+  return clamp(least - length, span - least, at)
+}
+
+export const bounded = (camera: Camera, extent: Size, pane: Size): Camera => ({
+  scale: camera.scale,
+  x: keptOn(camera.x, extent.width * camera.scale, pane.width),
+  y: keptOn(camera.y, extent.height * camera.scale, pane.height),
+})
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
 

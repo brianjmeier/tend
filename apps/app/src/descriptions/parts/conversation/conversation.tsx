@@ -21,7 +21,7 @@ import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
 import { centredOn, compassOf, compassWords, inView, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
-import { cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
+import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
 const LEAST_TALL = 420
 
@@ -155,7 +155,7 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
   const pointers = useRef(new Map<number, Point>())
   const panned = useRef(false)
   const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof Node && world.current !== null && world.current.contains(target))
-  const moveTo = (next: Camera): void => setViewed((was) => ({ ...was, kept: keptOf(next, now.current.extent, now.current.pane), moved: true }))
+  const moveTo = (next: Camera): void => setViewed((was) => ({ ...was, kept: keptOf(bounded(next, now.current.extent, now.current.pane), now.current.extent, now.current.pane), moved: true }))
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current

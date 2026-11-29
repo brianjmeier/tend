@@ -211,11 +211,11 @@ test("pressing an arrow moves the canvas, without zooming, so the nearest such c
 
 test("one arrow per edge carries the count when more than one card lies beyond it, and takes the nearest first", async () => {
   const stored = await seeded({ plan: STALE, canvas: STALE })
-  const right: Boxes = { plan: { x: 1100, y: 0, width: 300, height: 200 }, canvas: { x: 1900, y: 0, width: 300, height: 200 }, bubble: NOTHING }
+  const right: Boxes = { plan: { x: 1010, y: 0, width: 60, height: 200 }, canvas: { x: 1900, y: 0, width: 300, height: 200 }, bubble: NOTHING }
   const { view } = drawnOn(stored, withNotes(1), right)
   const both = arrowsIn(view)
   fireEvent.click(view.getByRole("button", { name: "2 changed drawings to the right: go to the nearest" }))
-  expect([both, cameraOf(view), arrowsIn(view)]).toEqual([[["right", "2 changed drawings to the right: go to the nearest", "2"]], { x: -750, y: 200, scale: 1 }, [["right", "A changed drawing to the right: go to it", ""]]])
+  expect([both, cameraOf(view), arrowsIn(view)]).toEqual([[["right", "2 changed drawings to the right: go to the nearest", "2"]], { x: -540, y: 200, scale: 1 }, [["right", "A changed drawing to the right: go to it", ""]]])
 })
 
 test("a card beyond a corner takes the edge it lies farther beyond", async () => {
