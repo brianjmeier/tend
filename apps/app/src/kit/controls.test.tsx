@@ -3,6 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
+import { NumberField } from "./number-field"
 import { pressClass, StateDot } from "./primitives"
 import { Segmented } from "./segmented"
 import { Switch } from "./switch"
@@ -36,6 +37,18 @@ describe("the settings controls", () => {
     expect(track.getAttribute("aria-checked")).toBe("false")
     fireEvent.click(track)
     expect(flips).toEqual([true])
+  })
+
+  test("on a phone a Switch has a touch target at least as tall as the foot's presses while keeping its desktop size", () => {
+    const view = render(<Switch label="Sound" on={false} onFlip={() => {}} />)
+    const tokens = view.getByRole("switch", { name: "Sound" }).className.split(/\s+/)
+    expect([tokens.includes("h-4"), tokens.includes("touch:min-h-11"), tokens.includes("touch:min-w-11")]).toEqual([true, true, true])
+  })
+
+  test("on a phone a NumberField's input is at least as tall as the foot's presses", () => {
+    const view = render(<NumberField label="Hours" value={2} least={0} most={24} unit="hours" onCommit={() => {}} />)
+    const tokens = view.getByRole("textbox", { name: "Hours" }).className.split(/\s+/)
+    expect(tokens).toContain("touch:min-h-11")
   })
 })
 
