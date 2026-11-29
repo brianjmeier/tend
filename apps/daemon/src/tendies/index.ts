@@ -133,6 +133,7 @@ export type Tendies = {
   startHome(machine: string, by: Hand): Promise<Answer>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
   startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer>
+  startForked(start: TendyStart, starter: TendyId): Promise<Answer>
   hand(tendy: TendyId, handed: Handed): Promise<Answer>
   takeBack(tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer>
   handedTo(tendy: TendyId): readonly Handed[]
@@ -1722,6 +1723,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     startHome,
     start,
     startWith,
+    startForked: (start, starter) => startWith(start, { kind: "tendy", tendy: starter }, null, [], null, null),
     hand: (tendy, handed) => changed(tendy, hand(tendy, handed)),
     takeBack: (tendy, toolkit, part) => changed(tendy, takeBack(tendy, toolkit, part)),
     handedTo: (tendy) => handedIn(writer.doc(), tendy),

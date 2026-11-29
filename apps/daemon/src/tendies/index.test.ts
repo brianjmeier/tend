@@ -4834,3 +4834,86 @@ describe("a deletion a Tendy proposes for one of its own, which the person confi
     await b.stop()
   })
 })
+
+describe("a Tendy started as a fork of its starter's conversation", () => {
+  const FORKS: Setup = { ...OPEN, can: { ...STEERS, fork: true } }
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
+  }
+  const texts = (b: Bench): readonly string[] => b.program.deliveries().map((one) => one.text)
+  const forkUnder = async (b: Bench, starter: TendyId, parent: TendyId): Promise<Answer> => b.roster.startForked({ name: null, role: BUILDER, parent, brief: "build the first shelf", machine: "local", route: null }, starter)
+
+  const planning = async (b: Bench): Promise<{ readonly starter: TendyId; readonly held: ResumeToken }> => {
+    const starter = await unbriefedUnder(b, b.roster.root()!)
+    const held = await named(b, starter)
+    b.program.play([{ kind: "say", text: "the plan has three shelves" }, { kind: "pause" }])
+    await b.roster.say({ tendy: starter, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [] }, [])
+    await working(b.roster, starter)
+    return { starter, held }
+  }
+
+  const forkedWords = (b: Bench, forked: TendyId, starter: TendyId): string =>
+    `You are ${nameIn(b, forked)} now, a Tendy wearing the role builder, and you work in /under/work/${forked}. Everything above this message was ${nameIn(b, starter)}'s conversation: ${nameIn(b, starter)} started you as a fork of itself and goes on with its own work, so what was asked of ${nameIn(b, starter)} there is not yours to do. Your brief: build the first shelf`
+
+  test("it waits for its starter's turn to end, then launches as a fork of the starter's conversation and is told who it is now, while the starter keeps its own", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter, held } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    const waiting = [b.roster.state(forked), b.program.launches().length, b.ran.live(forked)]
+    const spoken = await b.roster.say({ tendy: forked, words: "hello", id: sayOf("hello"), goes: "now", files: [] }, [])
+    b.program.carryOn()
+    await until(() => texts(b).length === 2)
+    const plan = b.program.launches().at(-1)!
+    const own = await named(b, forked)
+    expect(waiting).toEqual([{ kind: "waits", forStep: `${nameIn(b, starter)}'s turn to end` }, 1, null])
+    expect(refusalOf(spoken)).toEqual(["unreachable", `${nameIn(b, forked)} starts as a fork of ${nameIn(b, starter)} once ${nameIn(b, starter)}'s turn ends: speak to it then`])
+    expect([plan.resume, plan.cwd, texts(b), own === held, b.ran.live(starter)?.token === held]).toEqual([{ kind: "fork", token: held }, `/under/work/${forked}`, ["plan the shelves", forkedWords(b, forked, starter)], false, true])
+    await b.stop()
+  })
+
+  test("a fork into a role that runs on another program than the starter's conversation is refused in words, and nothing starts", async () => {
+    const elsewhere = { program: ProgramName.spelled("other-program"), credential: { kind: "own" }, model: null, effort: null } as const
+    const routed: Setup = { ...FORKS, listed: [elsewhere.program], ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [elsewhere], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [FIXER] }] }
+    const b = await bench(fakeWorld(FAKE_START), routed)
+    const { starter } = await planning(b)
+    const lines = b.roster.lines().length
+    const refused = await b.roster.startForked({ name: null, role: FIXER, parent: starter, brief: "fix the shelf", machine: "local", route: null }, starter)
+    expect([refusalOf(refused), b.roster.lines().length]).toEqual([["invalid", `a fork carries ${nameIn(b, starter)}'s conversation, which is stand-in's, and the role fixer runs on other-program: a conversation is one program's, so start this Tendy fresh with garden.start, or fork it into a role that runs on stand-in`], lines])
+    await b.stop()
+  })
+
+  test("a starter ended before its turn does leaves its fork to start fresh, with one line from Tend saying so before its brief", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, b.roster.root()!))
+    const ended = await b.roster.end(starter, PERSON, "the plan is done")
+    await until(() => texts(b).length === 2)
+    const plan = b.program.launches().at(-1)!
+    expect([ended.kind, plan.resume, texts(b).at(-1)]).toEqual(["done", null, `You are ${nameIn(b, forked)}, a Tendy wearing the role builder, and you work in /under/work/${forked}. ${nameIn(b, starter)} started you as a fork of its conversation, but it ended before its turn did, so you start fresh and carry none of it. Your brief: build the first shelf`])
+    await b.stop()
+  })
+
+  test("a fork asked before a restart of the daemon is taken after it, from the starter's conversation as it stands", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, FORKS)
+    const { starter, held } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await b.stop()
+    const again = await bench(fake, FORKS)
+    await until(() => again.program.deliveries().length === 1)
+    expect([again.program.launches()[0]?.resume, texts(again)]).toEqual([{ kind: "fork", token: held }, [forkedWords(again, forked, starter)]])
+    await again.stop()
+  })
+
+  test("a fork ended while it waits is never launched", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    const ended = await b.roster.end(forked, { kind: "tendy", tendy: starter }, "not needed after all")
+    b.program.carryOn()
+    await rested(b, starter)
+    await settle()
+    expect([ended.kind, b.program.launches().length]).toEqual(["done", 1])
+    await b.stop()
+  })
+})
