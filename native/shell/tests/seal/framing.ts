@@ -46,6 +46,7 @@ import { NO_TENDY_REFS } from "../../../../apps/app/src/transcript/tendy-refs"
 import { VisibilityContext } from "../../../../apps/app/src/transcript/visibility"
 import { GardenShell } from "../../../../apps/app/src/shell/shell"
 import { openingOf, useTabs } from "../../../../apps/app/src/shell/tabs"
+import { fakeStored } from "../../../../apps/app/src/stored/fake"
 
 const timers = browserClock
 
@@ -71,6 +72,7 @@ const WINDOW = windowOf({
   pages: pageBook(noDaemon),
   startNotes: startNotes((key) => ({ read: () => kept.get(key) ?? null, write: (text) => (kept.set(key, text), { kind: "written" }), clear: () => void kept.delete(key) })),
   stashes: (key) => ({ read: () => kept.get(key) ?? null, write: (text) => void kept.set(key, text) }),
+  stored: fakeStored(),
 })
 
 const FOLDERS: FoldersOn = {

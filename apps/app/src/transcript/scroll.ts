@@ -2,6 +2,8 @@ import { createContext, useContext } from "react"
 
 import type { Size } from "../kit/measure"
 
+export type Box = Size & { readonly x: number; readonly y: number }
+
 export type Anchor = { readonly row: number; readonly offset: number }
 
 export type Scroll = {
@@ -15,6 +17,7 @@ export type Scroll = {
   readonly resized: (log: HTMLElement, changed: () => void) => () => void
   readonly size: (element: HTMLElement) => Size
   readonly place: (element: HTMLElement) => Size
+  readonly box: (element: HTMLElement, within: HTMLElement) => Box
   readonly under: (element: HTMLElement, changed: (room: number | null) => void) => () => void
 }
 

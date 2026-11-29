@@ -1,6 +1,12 @@
 import type { Scroll } from "./transcript/scroll"
 import type { Visibility } from "./transcript/visibility"
 
+const offsetIn = (element: Element | null, within: HTMLElement): { readonly x: number; readonly y: number } => {
+  if (!(element instanceof HTMLElement) || element === within) return { x: 0, y: 0 }
+  const above = offsetIn(element.offsetParent, within)
+  return { x: above.x + element.offsetLeft, y: above.y + element.offsetTop }
+}
+
 const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
 
 const rowOf = (entry: HTMLElement): number => Number(entry.dataset.entryKey)
@@ -48,6 +54,7 @@ export const browserScroll: Scroll = {
     return { width: box.width, height: box.height }
   },
   place: (element) => ({ width: element.offsetWidth, height: element.offsetHeight }),
+  box: (element, within) => ({ ...offsetIn(element, within), width: element.offsetWidth, height: element.offsetHeight }),
   under: (element, changed) => {
     const scroller = scrollerOf(element)
     const told = (): void => {

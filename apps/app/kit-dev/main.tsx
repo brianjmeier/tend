@@ -12,6 +12,7 @@ import { startNotes, storageKeeps } from "../src/descriptions/starts"
 import { windowOf, WindowGiven } from "../src/descriptions/window"
 import { WINDOW_REACH } from "../src/kit/offered"
 import { usePageBook } from "../src/pages/context"
+import { fakeStored } from "../src/stored/fake"
 
 const timers = browserClock
 
@@ -40,6 +41,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
         pages,
         startNotes: starts,
         stashes: (key) => ({ read: () => window.localStorage.getItem(key), write: (text) => window.localStorage.setItem(key, text) }),
+        stored: fakeStored(),
       })}
     >
       {children}

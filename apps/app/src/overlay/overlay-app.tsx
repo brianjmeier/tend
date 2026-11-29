@@ -29,6 +29,7 @@ import { dataOf, useDaemon } from "../use-daemon"
 import { useNow } from "../use-now"
 import type { TrayPort, TrayShown } from "./tray"
 import { stopsOf } from "../conversation/stop"
+import type { Stored } from "../stored/stored"
 
 const CARRY_SLOP = 4
 
@@ -57,6 +58,7 @@ export type OverlayProps = {
   readonly starts: StartNotes
   readonly files: FilePorts
   readonly stashes: Stashes
+  readonly stored: Stored
   readonly tray: TrayPort
 }
 
@@ -98,7 +100,7 @@ const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
   file: async () => ({ kind: "refused", why: FROM_TEND }),
 })
 
-export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, starts, files, stashes, tray }: OverlayProps) {
+export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, starts, files, stashes, stored, tray }: OverlayProps) {
   const { daemon } = useDaemon(client, clock)
   const data = dataOf(daemon)
   const shown = useTray(tray)
@@ -133,6 +135,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
     pages,
     startNotes: starts,
     stashes,
+    stored,
   })
 
   useEffect(() => tray.holds(holds), [tray, holds])

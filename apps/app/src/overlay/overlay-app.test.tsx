@@ -16,6 +16,7 @@ import { fakeVisibility } from "../../test-support/visibility"
 import { OverlayApp } from "./overlay-app"
 import type { TrayPort, TrayShown } from "./tray"
 import { memoryNotes } from "../../test-support/starts"
+import { fakeStored } from "../stored/fake"
 
 afterEach(cleanup)
 
@@ -56,6 +57,7 @@ const mountedWith = (data: Data | null, stashes: Stashes) => {
       client={client}
       clock={manualClock(FIXTURE_NOW)}
       starts={memoryNotes().notes}
+      stored={fakeStored()}
       ids={seqIds()}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       leaves={{ random: () => 0, still: () => true }}

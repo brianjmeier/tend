@@ -1,5 +1,5 @@
 import type { Size } from "../src/kit/measure"
-import type { Anchor, Scroll } from "../src/transcript/scroll"
+import type { Anchor, Box, Scroll } from "../src/transcript/scroll"
 
 export type FakeScroll = Scroll & {
   near: Scroll["near"]
@@ -18,6 +18,7 @@ export type FakeScroll = Scroll & {
   room: number | null
   sizeOf: (element: HTMLElement) => Size | null
   extent: Size
+  boxOf: (element: HTMLElement) => Box
 }
 
 export const fakeScroll = (): FakeScroll => {
@@ -38,6 +39,8 @@ export const fakeScroll = (): FakeScroll => {
     extent: { width: 0, height: 0 },
     size: (element) => fake.sizeOf(element) ?? { width: fake.wide, height: fake.tall },
     place: () => fake.extent,
+    boxOf: () => ({ x: 0, y: 0, width: 0, height: 0 }),
+    box: (element) => fake.boxOf(element),
     anchor: () => fake.at,
     hold: (_log, anchor) => {
       fake.held.push(anchor)

@@ -22,6 +22,7 @@ import type { Moment } from "../../src/descriptions/live"
 import { IN_THE_WINDOW } from "../../src/descriptions/place"
 import { NOTHING_BESIDE, type Seats } from "../../src/descriptions/seats"
 import { WINDOW_REACH } from "../../src/kit/offered"
+import { fakeStored } from "../../src/stored/fake"
 
 export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
 
@@ -52,6 +53,7 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     pages,
     startNotes: memoryNotes().notes,
     stashes: () => ({ read: () => null, write: () => {} }),
+    stored: fakeStored(),
   }
 }
 
