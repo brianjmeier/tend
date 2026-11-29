@@ -364,7 +364,7 @@ const measuredFrame = (measure: Measuring, body: FramedBody) => {
   )
   const { container, rerender } = drawnWith(drawing(body)).view
   const frame = (): HTMLIFrameElement => container.querySelector("iframe")!
-  return { frame, commits: () => drawn.commits, redraw: (shown: FramedBody) => rerender(drawing(shown)) }
+  return { frame, container, commits: () => drawn.commits, redraw: (shown: FramedBody) => rerender(drawing(shown)) }
 }
 
 const boxOf = (frame: HTMLIFrameElement): readonly string[] => [frame.style.width, frame.style.height]
@@ -375,7 +375,7 @@ const sizes = (from: Window, width: number, height: number): void =>
   })
 
 describe("a page's frame", () => {
-  test("without scripts is as big as the app reads its document's root from outside, once loaded and again as the page grows, in whole pixels and within 720 by 4,000", () => {
+  test("without scripts is as big as the app reads its document's root from outside, once loaded and again as the page grows, in whole pixels, at most 720 wide and as tall as its page", () => {
     const measure = measuring()
     const { frame } = measuredFrame(measure, { kind: "html", html: "<svg width='300' height='250'></svg>" })
     const before = boxOf(frame())
@@ -385,7 +385,30 @@ describe("a page's frame", () => {
     measure.reads({ width: 300, height: 900 })
     const grown = boxOf(frame())
     measure.reads({ width: 2000, height: 9000 })
-    expect([before, measure.roots[0] === frame().contentDocument!.documentElement, loaded, grown, boxOf(frame())]).toEqual([["720px", "160px"], true, ["301px", "251px"], ["301px", "900px"], ["720px", "4000px"]])
+    expect([before, measure.roots[0] === frame().contentDocument!.documentElement, loaded, grown, boxOf(frame())]).toEqual([["720px", "160px"], true, ["301px", "251px"], ["301px", "900px"], ["720px", "9000px"]])
+  })
+
+  test("without scripts a page taller than 4,000 px is drawn to its last line, so its card is as tall as its page and the canvas pans to its end, and no press says there is more", () => {
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<p>Long</p>" })
+    fireEvent.load(frame())
+    measure.reads({ width: 600, height: 12000.4 })
+    expect([boxOf(frame()), within(container).queryAllByRole("button").length]).toEqual([["600px", "12001px"], 0])
+  })
+
+  test("without scripts a page that grows with its own frame, as one 100vh tall in a margin does, is held where it was once it grows past its frame by the same height twice, and the rest is reached one part a press", () => {
+    const measure = measuring()
+    const { frame, container, commits } = measuredFrame(measure, { kind: "html", html: "<div style='height: 100vh'></div>" })
+    fireEvent.load(frame())
+    measure.reads({ width: 300, height: 176 })
+    measure.reads({ width: 300, height: 192 })
+    const held = commits()
+    measure.reads({ width: 300, height: 192 })
+    const still = [boxOf(frame()), commits() - held]
+    fireEvent.click(within(container).getByRole("button", { name: "Show the rest of Pick" }))
+    const shown = boxOf(frame())
+    measure.reads({ width: 300, height: 208 })
+    expect([still, shown, boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([[["300px", "176px"], 0], ["300px", "192px"], ["300px", "192px"], 1])
   })
 
   test("never shrinks while it shows the same page, and a rewritten page keeps the last size until it is first read, so a page rewritten smaller shrinks once and its card never jumps back to the size it starts at", () => {
@@ -433,17 +456,17 @@ describe("a page's frame", () => {
     expect([taken, commenting, card.hasAttribute("data-selected")]).toEqual([[true, true, "-1"], 1, false])
   })
 
-  test("with scripts is drawn no more once it is at 720 by 4,000: after the size that reaches the cap, ten ever larger sizes its page posts change nothing", () => {
+  test("with scripts is drawn no more once its page grows with its frame: after the size as far past the frame as the one before, ten more such sizes its page posts change nothing until the person shows the rest", () => {
     windowGives(NONCE)
-    const { frame, commits } = measuredFrame(measuring(), scripted([], false))
+    const { frame, commits, container } = measuredFrame(measuring(), scripted([], false))
     sizes(frame().contentWindow!, 800, 5000)
-    sizes(frame().contentWindow!, 801, 5001)
-    const capped = commits()
-    Array.from({ length: 10 }, (_, n) => sizes(frame().contentWindow!, 900 + n, 6000 + n))
-    expect([boxOf(frame()), commits() - capped]).toEqual([["720px", "4000px"], 0])
+    sizes(frame().contentWindow!, 801, 9840)
+    const held = commits()
+    Array.from({ length: 10 }, () => sizes(frame().contentWindow!, 801, 9840))
+    expect([boxOf(frame()), commits() - held, within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["720px", "5000px"], 0, 1])
   })
 
-  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, within 720 by 4,000", () => {
+  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, at most 720 wide and as tall as its page", () => {
     windowGives(NONCE)
     const { frame } = measuredFrame(measuring(), scripted([], false))
     sizes(window as never, 500, 1200)
@@ -452,6 +475,6 @@ describe("a page's frame", () => {
     const own = boxOf(frame())
     sizes(frame().contentWindow!, 9000, 9000)
     const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
-    expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "4000px"], true, false])
+    expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "9000px"], true, false])
   })
 })
