@@ -298,7 +298,8 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const covering = covers(pane)
   const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
-  const free = clearOf(openPartOf(pane, measured.covered), measured.foot, [])
+  const seen = openPartOf(pane, measured.covered)
+  const free = clearOf(seen, measured.foot, [])
   const open = clearOf(free, [], measured.head)
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.cards.map((card) => card.box) }
   const beside: CardsBeside = {
@@ -322,7 +323,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     barOf: (card, bar) => {
       if (covering || world.current === null) return null
       const shown = onScreen(scroll.box(card, world.current), camera)
-      if (whollyOut(shown, open)) return null
+      if (whollyOut(shown, seen)) return null
       return barBeside(shown, bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
     },
     besideOf: (drawing, at, pin, box) => {
