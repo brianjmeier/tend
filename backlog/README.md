@@ -168,14 +168,14 @@ What follows the install.
 | [AFTER-61 — What the looks by eye check runs as a test of real boxes](after-first-install/issues/61-the-looks-by-eye-run-as-a-test-of-boxes.md) | task | in-review |
 | [AFTER-62 — On a phone, a drawing counts as seen at the zoom the garden opens at](after-first-install/issues/62-on-a-phone-a-drawing-can-be-seen-at-the-zoom-the-garden-opens-at.md) | bug | in-review |
 | [AFTER-63 — An ask is headed by the Tendy that asks, not by its program](after-first-install/issues/63-an-ask-is-headed-by-its-tendy-not-by-the-program.md) | bug | ready-for-agent |
-| [AFTER-64 — The fold press's tooltip names Esc whenever Esc folds](after-first-install/issues/64-the-fold-tooltip-names-esc-whenever-esc-folds.md) | bug | ready-for-agent |
+| [AFTER-64 — The fold press's tooltip names Esc whenever Esc folds](after-first-install/issues/64-the-fold-tooltip-names-esc-whenever-esc-folds.md) | bug | in-review |
 | [AFTER-65 — A refusal says to tick a model only when the card's program lists it](after-first-install/issues/65-a-refusal-says-tick-only-when-the-cards-program-lists-the-model.md) | bug | in-review |
 | [AFTER-66 — A Tendy on a linked machine is not called "not loaded" for a role that machine has](after-first-install/issues/66-a-tendy-on-a-linked-machine-is-not-called-not-loaded-for-a-role-that-machine-has.md) | bug | ready-for-agent |
 | [AFTER-67 — A words page can be read to its end, and its text copied](after-first-install/issues/67-a-words-page-can-be-read-to-its-end-and-its-text-copied.md) | bug | in-review |
-| [AFTER-68 — The name in the head strip says how it is renamed](after-first-install/issues/68-the-name-in-the-head-strip-says-how-it-is-renamed.md) | bug | ready-for-agent |
-| [AFTER-69 — Three small looks: the folder picker's path twice, the zoom presses' steps, the comment field's focus ring](after-first-install/issues/69-three-small-looks-the-folder-pickers-path-the-zoom-steps-the-focus-ring.md) | bug | in-review |
+| [AFTER-68 — The name in the head strip says how it is renamed](after-first-install/issues/68-the-name-in-the-head-strip-says-how-it-is-renamed.md) | bug | in-review |
+| [AFTER-69 — Three small looks: the folder picker's path twice, the zoom presses' steps, the comment field's focus ring](after-first-install/issues/69-three-small-looks-the-folder-pickers-path-the-zoom-steps-the-focus-ring.md) | bug | ready-for-agent |
 | [AFTER-70 — A window left open across an install says to reload, not which part is missing](after-first-install/issues/70-a-window-left-open-across-an-install-says-to-reload.md) | bug | in-review |
-| [AFTER-71 — The rename field in the head strip shows where the focus is](after-first-install/issues/71-the-rename-field-shows-where-the-focus-is.md) | bug | ready-for-agent |
+| [AFTER-71 — The rename field in the head strip shows where the focus is](after-first-install/issues/71-the-rename-field-shows-where-the-focus-is.md) | bug | in-review |
 | [AFTER-72 — Every kit field shows where the focus is](after-first-install/issues/72-every-kit-field-shows-where-the-focus-is.md) | bug | in-review |
 | [AFTER-73 — Four small things left on a comment at a spot](after-first-install/issues/73-four-small-things-left-on-a-comment-at-a-spot.md) | bug | in-review |
 | [AFTER-74 — A role only a linked machine has finds where it works](after-first-install/issues/74-a-role-only-a-linked-machine-has-finds-where-it-works.md) | bug | in-review |

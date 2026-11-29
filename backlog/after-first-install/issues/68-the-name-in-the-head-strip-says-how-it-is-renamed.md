@@ -1,5 +1,5 @@
 ID: AFTER-68
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the third look by eye at the canvas line on a scratch daemon.
+2026-11-29: built on brian/night-nits: one press or Enter on the head's name opens its field with the name selected, and its tooltip reads Rename and its key from the keys table.

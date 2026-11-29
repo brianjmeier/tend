@@ -17,4 +17,5 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the third look by eye at the canvas line on a scratch daemon.
+2026-11-29: on brian/night-nits the folder picker says a known folder's path once and whole, and both comment fields, the new comment and the reply, draw the app's one focus ring; the zoom presses' steps are left.
 2026-11-29: built (FD-R173): the zoom presses step along 25, 33, 50, 67, 75, 100, 125, 150, 200 and 300 % from the zoom shown, and each tooltip names the size it goes to. At an end the press stays reachable by keyboard, says it is unavailable, and does nothing. With the path and both rings done earlier, the ticket is whole. VoiceOver was not tried. On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install.

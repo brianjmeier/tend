@@ -1,5 +1,5 @@
 ID: AFTER-71
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the small-defects lane, which saw it in the built CSS and left it.
 2026-11-29: the review of the small defects found the cause: `outline-none` beside the focus-ring token draws no ring in Tailwind 4, on the rename field (which also names a second token) and on the long-text field. Being fixed with those defects' review fixes on the canvas line.
+2026-11-29: built on brian/night-nits: the head's name field and long text draw the app's one focus ring by FOCUS_RING, with no outline-none taking it off.

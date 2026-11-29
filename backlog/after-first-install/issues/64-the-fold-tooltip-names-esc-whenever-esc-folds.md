@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the fix round of the second look by eye at the canvas line. Small; the fixer left it because it needs the stops store handed to the Tendy's part.
 2026-11-29: built on brian/night-nits: one rule, escStops in conversation/stop.ts, says whether Esc stops; the Tendy part reads the stops store through the window port (a required field), so the fold press names Esc while a stop is under way, and Esc on the fold press then folds.
+2026-11-29: the conversation reads the same rule, escStops, so Esc on a stalled Tendy with a message queued folds the bubble; its Stop still takes the queue back.
