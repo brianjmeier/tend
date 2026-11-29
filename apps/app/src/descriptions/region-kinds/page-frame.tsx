@@ -233,18 +233,30 @@ const linkAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent):
   return root.ownerDocument.elementFromPoint((event.clientX - box.left) / scale, (event.clientY - box.top) / scale)?.closest<HTMLAnchorElement>("a[href]") ?? null
 }
 
+const webLinkAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent): string | null => {
+  const link = linkAt(frame, root, event)
+  return link !== null && WEB.test(link.href) ? link.href : null
+}
+
 function FrameLinks({ frame, root }: { readonly frame: HTMLIFrameElement; readonly root: HTMLElement }) {
   const { open } = useWords()
   useEffect(() => {
     const holder = frame.parentElement
     if (holder === null) return
     const pressed = (event: MouseEvent): void => {
-      if (event.target !== holder) return
-      const link = linkAt(frame, root, event)
-      if (link !== null && WEB.test(link.href)) open(link.href)
+      const href = event.target === holder ? webLinkAt(frame, root, event) : null
+      if (href !== null) open(href)
+    }
+    const pointed = (event: PointerEvent): void => {
+      holder.style.cursor = event.target === holder && webLinkAt(frame, root, event) !== null ? "pointer" : ""
     }
     holder.addEventListener("click", pressed)
-    return () => holder.removeEventListener("click", pressed)
+    holder.addEventListener("pointermove", pointed)
+    return () => {
+      holder.removeEventListener("click", pressed)
+      holder.removeEventListener("pointermove", pointed)
+      holder.style.cursor = ""
+    }
   }, [frame, root, open])
   return null
 }
