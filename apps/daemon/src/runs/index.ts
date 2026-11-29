@@ -196,7 +196,7 @@ export const runs = (options: RunsOptions): Runs => {
     if (unfit !== null) return { kind: "refused", why: unfit }
     const plan = await planFor(id, built, programTools, token, program, resume)
     const launched = await started(id, program, built, plan, token, leftFrom)
-    if (launched.kind === "not-started" && plan.resume !== null) return reopened(program, built, plan.route.program, leftFrom, launched.why)
+    if (launched.kind === "not-started" && plan.resume?.kind === "continue") return reopened(program, built, plan.route.program, leftFrom, launched.why)
     if (launched.kind === "not-started") return { kind: "refused", why: `${program.name} did not start: ${launched.why}` }
     if (launched.kind === "launched" && why !== null) await fresh(built.tendy, why, plan.folder)
     return launched
