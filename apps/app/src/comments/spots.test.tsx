@@ -289,6 +289,14 @@ test("the comment's box stands beside its pin inside the open part, and with the
   expect([alone, beside, Number.parseFloat(beside[0]!) + 300 <= 600]).toEqual([["510px", "299.7px"], ["162px", "299.7px"], true])
 })
 
+test("with the open part narrower than the comment's box, the box takes the open part's width less its margins", async () => {
+  const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 300, height: 900 }, bubble: { x: 300, y: 0, width: 700, height: 600 } }, MOUSE_PIN)
+  fireEvent.click(shown.view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  commentOn(shown)
+  pressAt(shown, 150, 300)
+  expect(boxOf(shown)!.parentElement!.style.maxWidth).toBe("284px")
+})
+
 test("pressing a pin brings its card into the open part, and its box goes while its card is wholly out of the open part and comes back with it", async () => {
   const boxes: Record<string, Box> = { drawing: { x: 0, y: 0, width: 600, height: 400 }, card: { x: 1200, y: 0, width: 600, height: 400 } }
   const threads = [threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]
