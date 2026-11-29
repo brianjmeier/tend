@@ -7,7 +7,7 @@ export const useFocusBack = (): FocusBack => {
   const [back, setBack] = useState<string | null>(null)
   useEffect(() => {
     if (back === null) return
-    root.current?.querySelector<HTMLElement>(`[data-opener="${back}"] button`)?.focus()
+    root.current?.querySelector<HTMLElement>(`[data-opener=${CSS.escape(back)}] button`)?.focus()
     setBack(null)
   }, [back])
   return { root, backTo: setBack }
