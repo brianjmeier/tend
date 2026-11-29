@@ -68,7 +68,7 @@ import { useFrameActs, useFrameState } from "./descriptions/frame-state"
 import { nearestWaiting, type Waiting } from "./frame/next"
 import { NextDialog } from "./frame/next-dialog"
 import { ThemePress } from "./frame/theme-press"
-import { dataOf, useDaemon } from "./use-daemon"
+import { dataOf, useDaemon, type Daemon } from "./use-daemon"
 import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
@@ -94,11 +94,31 @@ export { NOW_EVERY_MS } from "./use-now"
 
 export const HOME_OPENING: Opening = openingOf([], { kind: "home" })
 
-export type Lost = { readonly since: number; readonly redial: () => void }
+export type Lost = { readonly kind: "unreachable"; readonly since: number; readonly redial: () => void } | { readonly kind: "older"; readonly reload: () => void }
+
+const OLDER_PAGE = "This window is older than Tend on this machine. Reload it to go on."
+
+function ReloadPress({ reload }: { readonly reload: () => void }) {
+  return (
+    <button type="button" className={pressClass("quiet")} onClick={reload}>
+      <Icon name="retry" size={14} />
+      Reload
+    </button>
+  )
+}
+
+const LOST_LINE = "flex flex-none items-center justify-center gap-3 border-t border-line bg-surface px-3 py-1.5 text-ui text-muted"
 
 function LostLine({ lost, now, viewer }: { readonly lost: Lost; readonly now: number; readonly viewer: ViewerClock }) {
+  if (lost.kind === "older")
+    return (
+      <div data-board-lost="" className={LOST_LINE}>
+        <span role="alert">{OLDER_PAGE}</span>
+        <ReloadPress reload={lost.reload} />
+      </div>
+    )
   return (
-    <div data-board-lost="" className="flex flex-none items-center justify-center gap-3 border-t border-line bg-surface px-3 py-1.5 text-ui text-muted">
+    <div data-board-lost="" className={LOST_LINE}>
       <span role="status">Tend has not been reachable since {instantWords(lost.since, now, viewer)}. Trying again.</span>
       <button type="button" className={pressClass("quiet")} onClick={lost.redial}>
         <Icon name="retry" size={14} />
@@ -809,6 +829,12 @@ function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
   )
 }
 
+const lostOf = (daemon: Daemon, redial: () => void, reload: () => void): Lost | null => {
+  if (daemon.kind === "lost") return { kind: "unreachable", since: daemon.since, redial }
+  if (daemon.kind === "older") return { kind: "older", reload }
+  return null
+}
+
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial } = useDaemon(props.client, props.clock)
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now)
@@ -838,6 +864,20 @@ export function GardenApp(props: GardenAppProps) {
     [],
   )
   const page = (): ReactNode => {
+    if (daemon.kind === "older" && daemon.data === null)
+      return (
+        <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
+          {props.updates === null ? null : (
+            <div className="absolute inset-x-0 top-0">
+              <UpdateSlot port={props.updates} daemon="down" />
+            </div>
+          )}
+          <p role="alert" className="m-0 text-ui text-muted">
+            {OLDER_PAGE}
+          </p>
+          <ReloadPress reload={props.opening.reload} />
+        </div>
+      )
     if (daemon.kind === "down")
       return (
         <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
@@ -876,7 +916,7 @@ export function GardenApp(props: GardenAppProps) {
           <EmptyState icon="sprout">This machine has not heard from Home yet.</EmptyState>
         </div>
       )
-    const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
+    const lost = lostOf(daemon, redial, props.opening.reload)
     return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} />
   }
   return (

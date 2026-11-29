@@ -1,5 +1,5 @@
 ID: AFTER-70
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the review of the live theme (AFTER-59), which adds one such part.
+2026-11-29: built: a data line that names a part the page does not know is refused as an unknown part; the window then says "This window is older than Tend on this machine. Reload it to go on." with a Reload press bound to the window's own reload, on the not-reachable page or in the line under a kept board, and stops dialling; every other refusal reads as before.

@@ -107,6 +107,20 @@ describe("a line that cannot be read onto what is held", () => {
     expect(refusalOf(null, { kind: "whole", sequence: 0, data: { jams: [], labels: [7] } })).toBe("item 0 of labels does not decode: labels[0] must be a string")
   })
 
+  test("is refused as an unknown part only when it names a part the document does not have", () => {
+    const causeOf = (held: Shelf | null, line: unknown): string => {
+      const applied = read(held, JSON.stringify(line))
+      return applied.kind === "refused" ? applied.cause : "applied"
+    }
+    expect([
+      causeOf(SHELF, { kind: "changed", sequence: 2, parts: [{ part: "lids", length: 0, items: [] }] }),
+      causeOf(null, { kind: "whole", sequence: 0, data: { ...SHELF, lids: [] } }),
+      causeOf(null, { kind: "whole", sequence: 0, data: { jams: [] } }),
+      causeOf(null, { kind: "changed", sequence: 2, parts: [] }),
+      causeOf(null, { kind: "whole", sequence: 0, data: { jams: [], labels: [7] } }),
+    ]).toEqual(["unknown-part", "unknown-part", "malformed", "malformed", "malformed"])
+  })
+
   test("a line of neither kind does not decode", () => {
     expect(decodeWith(dataLine, { sequence: 0, data: SHELF }).kind).toBe("refused")
     expect(decodeWith(dataLine, { kind: "changed", sequence: 0, parts: [{ part: "jams", length: -1, items: [] }] }).kind).toBe("refused")

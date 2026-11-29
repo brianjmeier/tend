@@ -2,7 +2,7 @@ import { decodeWith, HEALTH_PATH, type LineMethod, type ProcedureName } from "..
 import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
-import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
+import { answerOf, dataReader, errorFrame, followedOf, lineError, parsedJson, refusal, type Client } from "./index"
 import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const FIRST_RUNG_MS = 1_000
@@ -43,7 +43,7 @@ const refusedWords = (what: string, status: number, body: string): string => {
   return `${what} answered ${status}`
 }
 
-type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly why: string }
+type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly error: Error }
 
 export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, tooBig: string): RelayClient => {
   const { clock } = reach
@@ -133,7 +133,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
       const decoder = new TextDecoder()
       let status: number | null = null
       let held = ""
-      let broken: string | null = null
+      let broken: Error | null = null
       const stop = line.ask(method, path, body, {
         status: (said) => {
           status = said
@@ -149,11 +149,11 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
           held = text.slice(cut)
           for (const one of text.slice(0, cut).split("\n").filter((said) => said.trim().length > 0)) {
             const done: Read | null = broken === null ? read(one) : null
-            if (done?.kind === "broken") broken = done.why
+            if (done?.kind === "broken") broken = done.error
           }
           if (broken !== null) {
             stop()
-            reject(new Error(broken))
+            reject(broken)
           }
         },
         end: () => {
@@ -199,7 +199,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
       const read = dataReader()
       return followed("the data stream", "GET", "/v1/data/stream", new Uint8Array(), signal, (text) => {
         const line = read(text)
-        if (line.kind === "broken") return line
+        if (line.kind === "broken") return { kind: "broken", error: lineError(line) }
         seen(line.data)
         return { kind: "read" }
       })
@@ -207,7 +207,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
     live: (ask, signal, seen) =>
       followed("the line of changes", "POST", "/v1/live", encoded(ask), signal, (text) => {
         const line = followedOf(text)
-        if (line.kind === "broken") return line
+        if (line.kind === "broken") return { kind: "broken", error: new Error(line.why) }
         seen(line.line)
         return { kind: "read" }
       }),

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import type { Client } from "../../../packages/client/src/index"
+import { OlderPage, type Client } from "../../../packages/client/src/index"
 import type { Data } from "../../../packages/view/src/index"
 import { thrownWords, type Clock } from "../../../packages/world/src/index"
 
@@ -9,6 +9,7 @@ export type Daemon =
   | { readonly kind: "ready"; readonly data: Data }
   | { readonly kind: "down"; readonly why: string }
   | { readonly kind: "lost"; readonly data: Data; readonly since: number }
+  | { readonly kind: "older"; readonly data: Data | null }
 
 const REDIAL_MS: readonly number[] = [1_000, 2_000, 3_000]
 
@@ -22,7 +23,7 @@ const lostFrom = (was: Daemon, why: string, at: number): Daemon => {
   return { kind: "down", why }
 }
 
-export const dataOf = (daemon: Daemon): Data | null => (daemon.kind === "ready" || daemon.kind === "lost" ? daemon.data : null)
+export const dataOf = (daemon: Daemon): Data | null => (daemon.kind === "ready" || daemon.kind === "lost" || daemon.kind === "older" ? daemon.data : null)
 
 export type Dialing = { readonly daemon: Daemon; readonly redial: () => void }
 
@@ -41,6 +42,9 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
       waiting = clock.setTimeout(redial, redialAfter(missed.current))
       missed.current += 1
     }
+    const older = (): void => {
+      if (!stop.signal.aborted) setDaemon((was) => ({ kind: "older", data: dataOf(was) }))
+    }
     client
       .data(stop.signal, (data) => {
         missed.current = 0
@@ -48,7 +52,7 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
       })
       .then(
         () => over(ENDED),
-        (error: unknown) => over(thrownWords(error)),
+        (error: unknown) => (error instanceof OlderPage ? older() : over(thrownWords(error))),
       )
     return () => {
       stop.abort()

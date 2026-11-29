@@ -1,5 +1,5 @@
 import { decodeWith, type ProcedureName } from "../../protocol/src/index"
-import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
+import { answerOf, dataReader, errorFrame, followedOf, lineError, parsedJson, refusal, type Client } from "./index"
 import { UNREACHABLE } from "./real"
 
 export type Route = { readonly kind: "data" } | { readonly kind: "live"; readonly ask: string }
@@ -36,7 +36,7 @@ export const endedWords = (what: string, ended: Ended): string => {
   return `a line of ${what} was longer than ${ended.bound} bytes, so the window stopped reading it`
 }
 
-type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly why: string }
+type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly error: Error }
 
 export const bridgeClient = (bridge: Bridge): Client => {
   const followed = (what: string, route: Route, signal: AbortSignal, read: (text: string) => Read): Promise<void> =>
@@ -45,17 +45,17 @@ export const bridgeClient = (bridge: Bridge): Client => {
       const quit = (): void => own.abort()
       signal.addEventListener("abort", quit, { once: true })
       if (signal.aborted) own.abort()
-      let broken: string | null = null
+      let broken: Error | null = null
       const handed = (text: string): void => {
         if (broken !== null) return
         const line = read(text)
         if (line.kind === "read") return
-        broken = line.why
+        broken = line.error
         own.abort()
       }
       const over = (why: string): void => {
         signal.removeEventListener("abort", quit)
-        if (broken !== null) return reject(new Error(broken))
+        if (broken !== null) return reject(broken)
         if (signal.aborted) return resolve()
         reject(new Error(why))
       }
@@ -78,7 +78,7 @@ export const bridgeClient = (bridge: Bridge): Client => {
       const read = dataReader()
       return followed("the data stream", { kind: "data" }, signal, (text) => {
         const line = read(text)
-        if (line.kind === "broken") return line
+        if (line.kind === "broken") return { kind: "broken", error: lineError(line) }
         seen(line.data)
         return { kind: "read" }
       })
@@ -86,7 +86,7 @@ export const bridgeClient = (bridge: Bridge): Client => {
     live: (ask, signal, seen) =>
       followed("the line of changes", { kind: "live", ask: JSON.stringify(ask) }, signal, (text) => {
         const line = followedOf(text)
-        if (line.kind === "broken") return line
+        if (line.kind === "broken") return { kind: "broken", error: new Error(line.why) }
         seen(line.line)
         return { kind: "read" }
       }),

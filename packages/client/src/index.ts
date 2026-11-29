@@ -38,6 +38,7 @@ import {
   appliedTo,
   type Lists,
   type Parts,
+  type RefusalCause,
   type Fields,
   type AnswerOf,
   type LiveAsk,
@@ -163,17 +164,21 @@ export const answerOf = <N extends ProcedureName>(name: N, status: number, body:
   return decoded.value
 }
 
-export type Line = { readonly kind: "data"; readonly data: Data } | { readonly kind: "broken"; readonly why: string }
+export type Line = { readonly kind: "data"; readonly data: Data } | { readonly kind: "broken"; readonly cause: RefusalCause; readonly why: string }
+
+export class OlderPage extends Error {}
+
+export const lineError = (line: Extract<Line, { readonly kind: "broken" }>): Error => (line.cause === "unknown-part" ? new OlderPage(line.why) : new Error(line.why))
 
 export const dataReader = (): ((line: string) => Line) => {
   let held: Data | null = null
   return (line) => {
     const parsed = parsedJson(line)
-    if (parsed.kind === "broken") return parsed
+    if (parsed.kind === "broken") return { kind: "broken", cause: "malformed", why: parsed.why }
     const decoded = decodeWith(dataLine, parsed.value)
-    if (decoded.kind === "refused") return { kind: "broken", why: `a line of the data stream does not decode: ${decoded.why}` }
+    if (decoded.kind === "refused") return { kind: "broken", cause: "malformed", why: `a line of the data stream does not decode: ${decoded.why}` }
     const applied = appliedTo(held, decoded.value, PARTS)
-    if (applied.kind === "refused") return { kind: "broken", why: `a line of the data stream does not apply: ${applied.why}` }
+    if (applied.kind === "refused") return { kind: "broken", cause: applied.cause, why: `a line of the data stream does not apply: ${applied.why}` }
     held = applied.document
     return { kind: "data", data: applied.document }
   }
