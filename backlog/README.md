@@ -146,7 +146,7 @@ What follows the install.
 | [AFTER-39 — An ask that names a page cannot take you to that page](after-first-install/issues/39-an-asks-page-opens-on-the-canvas.md) | feature | todo |
 | [AFTER-40 — A Gardener's program stands in an empty folder and cannot read its garden's code](after-first-install/issues/40-what-a-gardener-stands-in.md) | task | in-review |
 | [AFTER-41 — The app has nowhere to keep a small fact that follows the person across devices](after-first-install/issues/41-the-daemon-keeps-small-facts-under-a-key.md) | feature | in-review |
-| [AFTER-42 — The repository picker offers Tendies' worktrees as repositories](after-first-install/issues/42-the-repository-picker-offers-tendies-worktrees.md) | bug | ready-for-agent |
+| [AFTER-42 — The repository picker offers Tendies' worktrees as repositories](after-first-install/issues/42-the-repository-picker-offers-tendies-worktrees.md) | bug | in-review |
 | [AFTER-43 — After Archive the pane shows whichever tab was beside the garden's](after-first-install/issues/43-after-archive-the-pane-shows-the-next-tab.md) | bug | in-review |
 | [AFTER-44 — A refused rename leaves an empty field where the garden's name was](after-first-install/issues/44-a-refused-rename-leaves-an-empty-field.md) | bug | ready-for-agent |
 | [AFTER-45 — The repository picker's heading names the garden where it should name the machine](after-first-install/issues/45-the-repository-pickers-heading-names-the-garden-as-a-machine.md) | bug | ready-for-agent |

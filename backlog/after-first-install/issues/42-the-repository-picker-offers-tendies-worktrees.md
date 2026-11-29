@@ -1,5 +1,5 @@
 ID: AFTER-42
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: filed from the second look at the head strip; left out of FRAME-26 on purpose (the list is the daemon's).
+2026-11-28: filtered any path under `composition.worktrees` out of `knownFoldersOf` in `apps/daemon/src/folders/index.ts` (wired in `apps/daemon/src/compose.ts`), leaving manual browsing under the worktrees folder unchanged; proved via `folders.list` in `apps/daemon/src/compose.test.ts` and `apps/daemon/src/folders/index.test.ts`.
