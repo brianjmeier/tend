@@ -33,7 +33,7 @@ import {
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import type { DrawnPage } from "../../../../packages/view/src/index"
-import { nowAt, type World } from "../../../../packages/world/src/index"
+import { nowAt, stampOf, type World } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -165,8 +165,8 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
       if (part.sends.some((one) => one.key === key)) return part
       const wrong = letterRefusal(letter, shown, name, part.threads.length)
       if (wrong !== null) return refused("invalid", wrong)
-      const now = nowAt(world.clock)
-      const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${world.ids.mint()}`), tendy: to, about: one.about, body: one.body, at: now, replies: [], resolved: null }))
+      const from = Math.max(world.clock.now(), ...part.threads.map((one) => Date.parse(one.at) + 1))
+      const minted = letter.comments.map((one, after): Thread => ({ id: ThreadId.spelled(`th-${world.ids.mint()}`), tendy: to, about: one.about, body: one.body, at: stampOf(from + after), replies: [], resolved: null }))
       const next: Part = { threads: [...part.threads, ...minted], sends: [...part.sends, { key, threads: minted.map((one) => one.id) }] }
       return sizeRefusal(name, next) ?? next
     })
