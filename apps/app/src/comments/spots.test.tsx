@@ -459,3 +459,18 @@ test("Esc while a spot is asked for opens the comment on the page as a whole flo
   fireEvent.keyDown(within(barOf(shown)).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
   expect([composing, within(barOf(shown)).queryByRole("textbox", { name: "Comment" }), within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview (M)" }) !== null]).toEqual([[true, true, true], null, true])
 })
+
+test("an open thread's Reply field comes next after its pin in Tab order, its last press goes on to the next pin, and Shift+Tab walks back the same way", async () => {
+  const shown = await mounted(withThreads([threadAt("th-a", 20, 30, "2026-11-11T11:26:00.000Z"), threadAt("th-b", 50, 30, "2026-11-11T11:27:00.000Z"), threadAt("th-c", 80, 30, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
+  fireEvent.click(shown.card)
+  const pins = [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")]
+  fireEvent.click(pins[0]!, { detail: 0 })
+  const reply = within(boxOf(shown)!).getByRole("textbox", { name: "Reply" })
+  const resolve = within(boxOf(shown)!).getByRole("button", { name: "Resolve" })
+  const tabbed = (from: HTMLElement, shiftKey: boolean) => {
+    from.focus()
+    fireEvent.keyDown(from, { key: "Tab", shiftKey })
+    return document.activeElement
+  }
+  expect([tabbed(pins[0]!, false) === reply, tabbed(reply, true) === pins[0], tabbed(resolve, false) === pins[1], tabbed(pins[1]!, true) === resolve]).toEqual([true, true, true, true])
+})
