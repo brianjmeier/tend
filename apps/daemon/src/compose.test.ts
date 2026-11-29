@@ -997,6 +997,30 @@ describe("the composed daemon, while its code changes", () => {
       { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "shelf.count", "mcp_proxy.search", "mcp_proxy.describe", "mcp_proxy.call"], listens: [] },
     ])
   })
+
+  test("a role placed in your folder after the daemon started is in the app's next listing, after Tend's own roles and before the Gardener", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    const own = await scratch()
+    await mkdir(`${own}/roles`, { recursive: true })
+    const clock = manualClock(FAKE_START)
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK), NONE, "yolo")
+    await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: own })
+    const yours = async (): Promise<string> => {
+      clock.advance(BEAT_MS)
+      return JSON.stringify((await rpc(daemon, "code.yours", daemon.app, { machine: "local" })).body)
+    }
+    await until(yours, (seen) => seen.includes(own))
+    const before = (await firstData(daemon)).data.roles.map((role): string => role.id)
+    await writeFile(`${own}/roles/alder-keeper.ts`, plainRole("alder-keeper", []))
+    await until(yours, (seen) => seen.includes('"alder-keeper"'))
+    const after = (await until(() => firstData(daemon), (seen) => seen.data.roles.some((role) => role.id === "alder-keeper"))).data.roles.map((role): string => role.id)
+    await daemon.stop()
+    expect([before, after]).toEqual([
+      ["builder", "fixer", "reviewer", "safety-reviewer", "gardener"],
+      ["builder", "fixer", "reviewer", "safety-reviewer", "alder-keeper", "gardener"],
+    ])
+  })
 })
 
 describe("where the daemon may run", () => {
