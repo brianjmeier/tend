@@ -79,10 +79,15 @@ export function SpawnTendyDialog({
   readonly onCancel: () => void
 }) {
   const [chosen, setChosen] = useState<RoleId | null>(rolesOf(machine).first)
-  const roles = rolesOf(machine).roles
+  const [on, setOn] = useState(machine)
+  const roles = rolesOf(on).roles
   const role = roles.find((each) => each.value === chosen) ?? null
   const roleWords = role === null ? "Choose a role" : role.label
-  const [on, setOn] = useState(machine)
+  const switchTo = (next: string) => {
+    const offered = rolesOf(next)
+    setOn(next)
+    if (!offered.roles.some((each) => each.value === chosen)) setChosen(offered.first)
+  }
   const place = machines.find((each) => each.value === on) ?? null
   const [name, setName] = useState("")
   const [brief, setBrief] = useState("")
@@ -151,7 +156,7 @@ export function SpawnTendyDialog({
           </IntakeLine>
           {machines.length > 1 ? (
             <IntakeLine label="Machine">
-              <IntakeChoice value={place === null ? on : place.label} icon="machine" options={machines} onChoose={setOn} />
+              <IntakeChoice value={place === null ? on : place.label} icon="machine" options={machines} onChoose={switchTo} />
             </IntakeLine>
           ) : null}
           {role === null ? null : (
