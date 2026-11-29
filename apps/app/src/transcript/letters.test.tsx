@@ -57,7 +57,7 @@ const headings = (root: HTMLElement): readonly (string | null)[] => [...root.que
 
 const placesSeeing = (shown: readonly PageId[]) => {
   const opened: ThreadAbout[] = []
-  const places: Places = { shows: (page) => shown.includes(page), open: (thread) => void opened.push(thread) }
+  const places: Places = { shows: (page) => shown.includes(page), named: (page) => (page === PLAN ? "The plan" : "Pond notes"), open: (thread) => void opened.push(thread) }
   return { places, opened }
 }
 
@@ -104,6 +104,12 @@ describe("a letter about comments", () => {
     one.unmount()
     const two = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
     expect(headings(two.container)).toEqual(["2 comments onplan, notesWhich Friday?"])
+  })
+
+  test("with the board at hand, the folded line names each page by its card's name, as a person reads it, never the page's id", () => {
+    const { places } = placesSeeing([PLAN, NOTES])
+    const view = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, places)
+    expect(headings(view.container)).toEqual(["2 comments onThe plan, Pond notesWhich Friday?"])
   })
 
   test("a letter on cards names a part by its words, a region and an ask plainly, and each place is the card as a whole, with no press", () => {
