@@ -51,7 +51,7 @@ function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind:
               {item.options.map((option) => {
                 const chosen = option.value === item.value
                 return (
-                  <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick={false} title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
+                  <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
                     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{option.label}</span>
                     {chosen ? <Icon name="check" size={13} /> : null}
                   </BaseMenu.RadioItem>

@@ -469,10 +469,6 @@ describe("the region kinds a garden's regions are drawn by", () => {
         fireEvent.click(view.getByRole("menuitemradio", { name: option }))
         await frame()
       })
-      await act(async () => {
-        openMenu(within(row()).getByRole("button", { name: "More" }))
-        await frame()
-      })
       expect(view.queryByRole("menu")).toBeNull()
     }
     const pressed = async (verb: string) => {
