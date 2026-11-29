@@ -7,9 +7,9 @@ import { answered, failed, fakeClient, type FakeClient, type Script } from "../.
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { KIT_VERSION } from "../../../../packages/kit/src/index"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
-import { GARDENER, PageId, PROCEDURES, RegionId, TendyId, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { GARDENER, PAGE_CONTRACT, PageId, PROCEDURES, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
@@ -39,8 +39,14 @@ const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: p
 
 const doorRefuses: Script = Object.fromEntries((Object.keys(PROCEDURES) as ProcedureName[]).filter((name) => !PHONE_CALLS.has(name)).map((name) => [name, () => failed(403, "unauthorized", `${name} is ${REFUSED_WORDS}`)]))
 
+const crossedOf = (body: PageBody, revision: number): PhonePage => (body.kind === "scripted" ? { kind: "notCrossed", revision, why: { kind: "scripted" } } : { kind: "crossed", revision, body })
+
 const PHONE_SCRIPT: Script = {
   ...doorRefuses,
+  "boards.phonePage": (input) => {
+    const held = fixtureBodies().find((one) => one.tendy === input.tendy && one.page === input.page)
+    return held === undefined ? failed(404, "unknown", `no page ${input.page}`) : answered(crossedOf(held.body, held.revision))
+  },
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
   "tendies.say": () => answered({ kind: "sent" }),
   "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }),
@@ -48,13 +54,13 @@ const PHONE_SCRIPT: Script = {
 
 const outsideOf = (client: FakeClient): readonly string[] => client.calls.map((call) => call.name).filter((name) => !PHONE_CALLS.has(name))
 
-type OnPhone = { readonly data: Data; readonly opening: Opening; readonly screens: Screens; readonly script: Script; readonly scroll: () => FakeScroll }
+type OnPhone = { readonly data: Data; readonly opening: Opening; readonly screens: Screens; readonly script: Script; readonly scroll: () => FakeScroll; readonly open: (href: string) => void }
 
-const ON_A_PHONE: OnPhone = { data: fixture(), opening: HOME_OPENING, screens: heldScreens("phone", "one"), script: PHONE_SCRIPT, scroll: fakeScroll }
+const ON_A_PHONE: OnPhone = { data: fixture(), opening: HOME_OPENING, screens: heldScreens("phone", "one"), script: PHONE_SCRIPT, scroll: fakeScroll, open: () => {} }
 
 const mountedOnPhone = (data: Data) => mountedAs({ ...ON_A_PHONE, data })
 
-const mountedAs = ({ data, opening, screens, script, scroll }: OnPhone) => {
+const mountedAs = ({ data, opening, screens, script, scroll, open }: OnPhone) => {
   const client = fakeClient({ live: [], reachable: true, stream: [data], script })
   render(
     <GardenApp
@@ -66,7 +72,7 @@ const mountedAs = ({ data, opening, screens, script, scroll }: OnPhone) => {
       every={() => () => {}}
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
-      outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+      outside={{ open, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
@@ -308,7 +314,7 @@ const suggested = async (talk: HTMLElement): Promise<readonly string[]> => {
 }
 
 describe("what a phone may not do is neither asked nor drawn", () => {
-  test("a board with a canvas page and a drawn press asks for neither the page nor the press's fields, and draws no press", async () => {
+  test("a board with a canvas page and a drawn press asks for nothing a phone may not call, for neither the page nor the press's fields, and draws no press", async () => {
     const client = mountedOnPhone(withPlanPress(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")
@@ -329,14 +335,15 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([document.querySelector("[data-side]")?.getAttribute("data-side"), within(sheet).queryAllByRole("button", { name: /^(Light|Dark|System)/ }).length]).toEqual(["turned", 0])
   })
 
-  test("a garden drawn from its description, whose canvas holds a page, asks for no page and draws nothing in its place, with no refusal and no Try again", async () => {
+  test("a garden drawn from its description, whose canvas holds a page of words, draws its words there through the phone's own read, with no refusal and no Try again", async () => {
     const client = mountedOnPhone(pagedOnMoss(templated(fixture())))
     const card = await waitFor(() => document.querySelector<HTMLElement>('[data-shell-body] button[aria-label="Moss"]')!)
     fireEvent.click(card)
     await waitFor(() => expect(document.querySelector("[data-shell-body] h1")?.textContent).toBe("Moss"))
     await settled()
     const said = document.querySelector<HTMLElement>("[data-shell-body]")!.textContent ?? ""
-    expect([[...new Set(outsideOf(client))], document.querySelector("[data-page-part], [data-page-fetching], [data-page-refused]") === null, said.includes("Try again"), said.includes("no region by that name")]).toEqual([[], true, false, false])
+    const part = document.querySelector<HTMLElement>("[data-page-part]")
+    expect([[...new Set(outsideOf(client))], part?.textContent?.includes("Round half to even on every invoice line."), document.querySelector("[data-page-fetching], [data-page-refused]") === null, said.includes("Try again"), said.includes("no region by that name")]).toEqual([[], true, true, false, false])
   })
 
   test("on the phone a bubble at the whole screen draws the Tendy's ask, and answering it there sends the answer once", async () => {
@@ -412,7 +419,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("a kept workspace with an archive, a health and a terminal tab brings none of them back", async () => {
     const kept = workspaceOf([{ kind: "home" }, { kind: "archive" }, { kind: "health" }, { kind: "terminal", tendy: MOSS }], { kind: "archive" })
     const opening: Opening = { start: HOME_OPENING.start, place: { read: () => workspaceText(kept), write: () => {} }, windows: NO_WINDOWS, reload: () => {} }
-    const client = mountedAs({ data: fixture(), opening, screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT, scroll: fakeScroll })
+    const client = mountedAs({ ...ON_A_PHONE, data: fixture(), opening, screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT, scroll: fakeScroll })
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
     await settled()
@@ -420,7 +427,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("a machine out of reach is said on the list and over its Tendy, without a press to reconnect it", async () => {
-    const client = mountedAs({ data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT, scroll: fakeScroll })
+    const client = mountedAs({ ...ON_A_PHONE, data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT, scroll: fakeScroll })
     fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Poppy (S)" })))
     const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Poppy" }))
     await settled()
@@ -505,5 +512,102 @@ describe("the garden's opening", () => {
     rerender(page(openingNow()))
     await settled()
     expect(writes.length - before).toBe(0)
+  })
+})
+
+const SEEDS = PageId.spelled("seeds")
+const SOWING = PageId.spelled("sowing")
+const SEEDS_HTML = "<title>Seed list</title><p>Sow the beans. <a href='https://example.test/beans'>Read about beans</a> <a href='file:///etc/hosts'>A file</a></p>"
+const TWO_PAGES = 'root = Stack("stack", [words, plan])\nwords = Page("canvas")\nplan = Page("plan")'
+
+const pagedTwice = (data: Data): Data => ({
+  ...data,
+  descriptions: data.descriptions.filter((one) => one.tendy !== MOSS).concat({ tendy: MOSS, kit: KIT_VERSION, text: TWO_PAGES }),
+  drawn: [
+    ...data.drawn,
+    { by: MOSS, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: MOSS, page: SEEDS }, made: { kind: "tendy", tendy: MOSS }, at: null },
+    { by: MOSS, region: RegionId.spelled("plan"), view: { kind: "page", tendy: MOSS, page: SOWING }, made: { kind: "tendy", tendy: MOSS }, at: null },
+  ],
+  pages: [...data.pages, { tendy: MOSS, page: SEEDS, format: "html", revision: 1 }, { tendy: MOSS, page: SOWING, format: "scripted", revision: 1 }],
+})
+
+const pagesScript = (seeds: PhonePage): Script => ({
+  ...PHONE_SCRIPT,
+  "boards.phonePage": (input) => answered(input.page === SEEDS ? seeds : { kind: "notCrossed", revision: 1, why: { kind: "scripted" } }),
+})
+
+const SEEDS_CROSSED: PhonePage = { kind: "crossed", revision: 1, body: { kind: "html", html: SEEDS_HTML } }
+
+const onMoss = (open: (href: string) => void, scroll: () => FakeScroll, seeds: PhonePage) =>
+  mountedAs({ ...ON_A_PHONE, data: pagedTwice(fixture()), opening: openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), script: pagesScript(seeds), scroll, open })
+
+const shownBody = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-body]")!
+
+const frameShown = (): Promise<HTMLIFrameElement> =>
+  waitFor(() => {
+    const frame = shownBody().querySelector<HTMLIFrameElement>("iframe")
+    expect(frame).not.toBeNull()
+    return frame!
+  })
+
+const SOWING_SAID = "Sowing is drawn on the Mac only: it runs a script, and scripts do not run on this phone."
+
+describe("a page a Tendy drew, on the phone", () => {
+  test("a page of words draws in a frame that runs no script and loads nothing, and a scripted page's place says in one sentence it is drawn on the Mac only, naming it", async () => {
+    const client = onMoss(() => {}, fakeScroll, SEEDS_CROSSED)
+    await waitFor(() => expect(shownBody().querySelector("iframe")).not.toBeNull())
+    await settled()
+    const frames = [...shownBody().querySelectorAll("iframe")]
+    const said = shownBody().textContent ?? ""
+    expect([
+      frames.length,
+      frames[0]!.getAttribute("sandbox"),
+      frames[0]!.getAttribute("srcdoc")!.startsWith(`<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}">`),
+      said.split(SOWING_SAID).length - 1,
+      [...new Set(client.calls.map((call) => call.name).filter((name) => name.startsWith("boards.")))],
+    ]).toEqual([1, PAGE_CONTRACT.words.sandbox, true, 1, ["boards.phonePage"]])
+  })
+
+  test("a page of words takes neither the pointer nor the focus, and a link in it opens only through the phone's own opener and only over http(s)", async () => {
+    const opened: string[] = []
+    onMoss((href) => void opened.push(href), fakeScroll, SEEDS_CROSSED)
+    const frame = await frameShown()
+    await settled()
+    const card = frame.closest<HTMLElement>("[data-card]")!
+    await act(async () => void fireEvent.click(card))
+    await act(async () => void fireEvent.load(frame))
+    const inside = frame.contentDocument!
+    const links = [inside.createElement("a"), inside.createElement("a")]
+    links[0]!.setAttribute("href", "https://example.test/beans")
+    links[1]!.setAttribute("href", "file:///etc/hosts")
+    links.forEach((link) => inside.body.append(link))
+    frame.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    Object.defineProperty(frame, "offsetWidth", { value: 300 })
+    const pressAt = (link: HTMLAnchorElement) => {
+      inside.elementFromPoint = () => link as never
+      fireEvent.click(frame.parentElement!, { clientX: 10, clientY: 10 })
+    }
+    pressAt(links[0]!)
+    pressAt(links[1]!)
+    expect([card.hasAttribute("data-selected"), frame.className.split(" ").includes("pointer-events-none"), frame.getAttribute("tabindex"), opened]).toEqual([true, true, "-1", ["https://example.test/beans"]])
+  })
+
+  test("a page of words taller than the ceiling is held at 40,000 px with the press for the rest, as on the computer", async () => {
+    const scroll = fakeScroll()
+    scroll.sizeOf = (element) => (element.tagName === "HTML" && element.ownerDocument !== document ? { width: 390, height: 100_000 } : null)
+    onMoss(() => {}, () => scroll, SEEDS_CROSSED)
+    const frame = await frameShown()
+    await settled()
+    await act(async () => void fireEvent.load(frame))
+    await act(async () => void scroll.resize())
+    expect([frame.style.height, within(shownBody()).queryAllByRole("button", { name: "Show the rest of Seed list" }).length]).toEqual(["40000px", 1])
+  })
+
+  test("a page of words too large for the line is not drawn in part: its place says in one sentence how large it is and how much the line carries", async () => {
+    onMoss(() => {}, fakeScroll, { kind: "notCrossed", revision: 1, why: { kind: "tooLarge", bytes: 9_000_000, most: 7_340_032 } })
+    await waitFor(() => expect(shownBody().textContent).toContain(SOWING_SAID))
+    await settled()
+    const said = shownBody().textContent ?? ""
+    expect([shownBody().querySelector("iframe"), said.includes("Seeds is drawn on the Mac only: its words are 9,000,000 bytes, and the line to this phone carries at most 7,340,032 bytes at once.")]).toEqual([null, true])
   })
 })
