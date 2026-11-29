@@ -376,9 +376,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)))
 
   const kept =
-    (tendy: TendyId) =>
+    (procedure: "boards.keep" | "boards.drop", tendy: TendyId) =>
     (called: BoardChanged | Refused | Waits): void => {
-      const notice = changeNoticeOf(called, wordsOf("boards.keep", tendy))
+      const notice = changeNoticeOf(called, wordsOf(procedure, tendy))
       if (notice !== null && notice.tone === "error") throw new Error(notice.words)
       setNotice(notice)
     }
@@ -410,9 +410,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "dropWaiting") return client.call("waiting.drop", { id: act.waiting }).then(saidOrThrown)
     if (act.kind === "settings") return settingsOn(act.garden === home.id ? "home" : act.garden)
     const board = { kind: "tendy", tendy: act.tendy } as const
-    if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed(act.tendy))
+    if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(kept("boards.drop", act.tendy))
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
-    if (act.kind === "keep") return client.call("boards.keep", { board, proposal: act.proposal }).then(kept(act.tendy))
+    if (act.kind === "keep") return client.call("boards.keep", { board, proposal: act.proposal }).then(kept("boards.keep", act.tendy))
     act.kind satisfies "lock"
     return client.call("boards.lock", { board }).then(changed(act.tendy))
   }
