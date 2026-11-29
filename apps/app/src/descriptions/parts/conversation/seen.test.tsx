@@ -12,6 +12,7 @@ import { windowOf } from "../../window"
 import { fakeStored } from "../../../stored/fake"
 import type { Stored } from "../../../stored/stored"
 import type { Box } from "../../../transcript/scroll"
+import type { Size } from "../../../kit/measure"
 import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
 import { fakeScroll } from "../../../../test-support/scroll"
@@ -62,13 +63,17 @@ const recording = (stored: Stored) => {
   return { port, writes, refusing }
 }
 
-const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => drawnSeenBy(stored, data, boxes, fakeVisibility())
+type Sized = { readonly wide: number; readonly tall: number; readonly extent: Size }
 
-const drawnSeenBy = (stored: Stored, data: Data, boxes: Boxes, visibility: FakeVisibility) => {
+const WIDE: Sized = { wide: 1000, tall: 600, extent: { width: 600, height: 900 } }
+
+const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => drawnSeenBy(stored, data, boxes, fakeVisibility(), WIDE)
+
+const drawnSeenBy = (stored: Stored, data: Data, boxes: Boxes, visibility: FakeVisibility, sized: Sized) => {
   const scroll = fakeScroll()
-  scroll.wide = 1000
-  scroll.tall = 600
-  scroll.extent = { width: 600, height: 900 }
+  scroll.wide = sized.wide
+  scroll.tall = sized.tall
+  scroll.extent = sized.extent
   scroll.boxOf = (element) => {
     if (element.hasAttribute("data-bubble")) return boxes.bubble
     return boxes[element.getAttribute("data-region-part") ?? ""] ?? NOTHING
@@ -151,7 +156,7 @@ test("a window that opens hidden marks nothing seen until it is shown, and then 
   const { port, writes } = recording(await seeded({ plan: STALE, canvas: NOTES_MARK }))
   const visibility = fakeVisibility()
   visibility.hide()
-  const { view, clock } = drawnSeenBy(port, withNotes(1), BELOW, visibility)
+  const { view, clock } = drawnSeenBy(port, withNotes(1), BELOW, visibility, WIDE)
   after(clock, 3000)
   const hidden = [outlinedIn(view), writes.length]
   act(() => visibility.show())
@@ -322,4 +327,36 @@ test("a drawing seen a second after another, before the store has echoed the fir
   fireEvent.wheel(view.container.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 400, deltaMode: 0 })
   after(clock, 1000)
   expect([writes.length, await keptIn(port)]).toEqual([2, { plan: PLAN_AT, canvas: NOTES_MARK }])
+})
+
+const PHONE: Sized = { wide: 360, tall: 600, extent: { width: 312, height: 900 } }
+
+const PHONE_HALF: Box = { x: 16, y: 272, width: 328, height: 256 }
+
+const FULL_WIDTH: Boxes = { plan: { x: 0, y: 0, width: 746, height: 100 }, canvas: { x: 0, y: 700, width: 312, height: 200 }, bubble: PHONE_HALF }
+
+const outlinedAfter = async (sized: Sized, before: (visibility: FakeVisibility) => void, looking: (view: View) => void) => {
+  const visibility = fakeVisibility()
+  before(visibility)
+  const { view, clock } = drawnSeenBy(await seeded({ plan: STALE, canvas: NOTES_MARK }), withNotes(1), FULL_WIDTH, visibility, sized)
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  looking(view)
+  after(clock, 2000)
+  const outlined = outlinedIn(view)
+  cleanup()
+  return outlined
+}
+
+test("a full-width card on a 360 px pane with the bubble at half is seen at 100 %, as all of it that the open part can show is in view", async () => {
+  expect(await outlinedAfter(PHONE, () => {}, () => {})).toEqual([])
+})
+
+test("that card is still not seen when any one of the four conditions fails alone", async () => {
+  const zoomedOut = (view: View) => [1, 2, 3, 4].forEach(() => fireEvent.click(view.getByRole("button", { name: "Zoom out" })))
+  const scrolledAway = (view: View) => fireEvent.wheel(view.container.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 80, deltaMode: 0 })
+  const notDrawn = await outlinedAfter({ ...PHONE, wide: 0, tall: 0 }, () => {}, () => {})
+  const hidden = await outlinedAfter(PHONE, (visibility) => visibility.hide(), () => {})
+  const small = await outlinedAfter(PHONE, () => {}, zoomedOut)
+  const lessThanHalf = await outlinedAfter(PHONE, () => {}, scrolledAway)
+  expect([notDrawn, hidden, small, lessThanHalf]).toEqual([["plan"], ["plan"], ["plan"], ["plan"]])
 })
