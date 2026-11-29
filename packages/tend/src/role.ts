@@ -1,4 +1,4 @@
-import { ComponentId, isOneWord, PALETTES, ROLE_PALETTES, RoleId, SkillName, type ProgramTools, type RolePalette, type RoleWorksIn, type Skill } from "../../protocol/src/index"
+import { ComponentId, isOneWord, PALETTES, RoleId, SkillName, type ProgramTools, type RolePalette, type RoleWorksIn, type Skill } from "../../protocol/src/index"
 import { declared, listed, listensOf, once, oneLine, ownedBy, spelledAs, words, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ToolkitId } from "./ids"
 
@@ -73,14 +73,19 @@ const PROGRAM_TOOLS_WORDS = 'must say which of its program\'s own tools (reading
 
 const programToolsOf = (said: unknown, fault: Fault): ProgramTools => (said === "all" || said === "none" ? said : fault("programTools", PROGRAM_TOOLS_WORDS))
 
-const PALETTE_WORDS = `must name the colours the role wears: "home", or one of ${ROLE_PALETTES.map((palette) => JSON.stringify(palette)).join(", ")}`
+const PALETTE_LINE = `the line palette: "role-1" for the colours its Tendies wear, with any one of ${new Intl.ListFormat("en-GB", { type: "disjunction" }).format(PALETTES.map((palette) => JSON.stringify(palette)))} in its quotes`
 
-const paletteOf = (said: unknown, fault: Fault): RolePalette => {
-  const named = PALETTES.find((palette) => palette === said)
-  return named === undefined ? fault("palette", PALETTE_WORDS) : named
+const OFFERED_FIRST_LINE = "the line offeredFirst: false, or true when Start a Tendy offers this role first"
+
+type Facts = Pick<Role, "palette" | "offeredFirst">
+
+const factsOf = (declaration: { readonly palette: unknown; readonly offeredFirst: unknown }, fault: Fault): Facts => {
+  const palette = PALETTES.find((one) => one === declaration.palette)
+  const offeredFirst = typeof declaration.offeredFirst === "boolean" ? declaration.offeredFirst : null
+  if (palette !== undefined && offeredFirst !== null) return { palette, offeredFirst }
+  const lacking = [...(palette === undefined ? [{ field: "palette", line: PALETTE_LINE }] : []), ...(offeredFirst === null ? [{ field: "offeredFirst", line: OFFERED_FIRST_LINE }] : [])]
+  return fault(lacking.map((one) => one.field).join(" and "), `${lacking.length === 1 ? "is" : "are"} needed: add ${lacking.map((one) => one.line).join(", and ")}`)
 }
-
-const offeredFirstOf = (said: unknown, fault: Fault): boolean => (typeof said === "boolean" ? said : fault("offeredFirst", "must say whether Start a Tendy offers this role first: true, or false"))
 
 const SUPERVISING_IS_A_TOOLKITS = "is a toolkit's to declare, never a role's: a toolkit says what it supervises in its own supervises, and every role holds it"
 
@@ -119,7 +124,6 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
       helpers,
       worksIn: worksInOf(declaration.worksIn, fault),
       programTools: programToolsOf(declaration.programTools, fault),
-      palette: paletteOf(declaration.palette, fault),
-      offeredFirst: offeredFirstOf(declaration.offeredFirst, fault),
+      ...factsOf(declaration, fault),
     }
   })
