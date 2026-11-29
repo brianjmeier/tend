@@ -7,7 +7,7 @@ import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_IN_VIEW } from "../../live"
-import type { Talking } from "../../seats"
+import type { Asked, Talking } from "../../seats"
 import { windowOf } from "../../window"
 import { drawnWith, portsFor, SEEN_SEATS, talkShownFor, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { MOSS_GARDEN, recordedPresses } from "../../../../test-support/descriptions/seen-live"
@@ -41,7 +41,9 @@ const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, he
   const talks = new Map<TendyId, Talking>()
   const beside = {
     ...SEEN_SEATS.beside,
-    talk: talkShownFor,
+    talk: (tendy: TendyId, asked: Asked) => (
+      <div data-asked={asked}>{talkShownFor(tendy)}</div>
+    ),
     drawn: (tendy: TendyId, talking: Talking) => {
       talks.set(tendy, talking)
       return () => {
@@ -324,4 +326,25 @@ test("a move with no button held ends the drag and puts back the size from befor
   const after = hovered()
   fireEvent.pointerMove(view.container.querySelector<HTMLElement>('[data-grip="corner"]')!, { pointerId: 1, buttons: 0, clientX: 200, clientY: 200 })
   expect([after, sizeOf(view)]).toEqual([before, before])
+})
+
+test("on a phone the bubble draws the Tendy's asks only at the whole screen; at the composer alone and half the screen they are left to the card on the canvas behind", () => {
+  const { view } = drawnAt(388, 700, NOTHING_WAITS())
+  const asked = () => view.container.querySelector("[data-bubble] [data-asked]")!.getAttribute("data-asked")
+  fireEvent.click(tendyOf(view))
+  const whole = asked()
+  step(view)
+  const alone = asked()
+  step(view)
+  expect([whole, alone, asked()]).toEqual(["shown", "left to the garden", "left to the garden"])
+})
+
+test("on a wide pane the bubble leaves the asks to the garden at every size", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  const seen = [1, 2, 3, 4, 5].map(() => {
+    step(view)
+    return view.container.querySelector("[data-bubble] [data-asked]")!.getAttribute("data-asked")
+  })
+  expect(new Set(seen)).toEqual(new Set(["left to the garden"]))
 })

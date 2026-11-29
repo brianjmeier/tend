@@ -21,7 +21,7 @@ import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { frame } from "../../test-support/dom"
 import { pickingNothing } from "../../test-support/files"
 import { heldScreens } from "../../test-support/screens"
-import { fakeScroll } from "../../test-support/scroll"
+import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { relayReach } from "../kit/offered"
 import { fakeVisibility } from "../../test-support/visibility"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
@@ -48,13 +48,13 @@ const PHONE_SCRIPT: Script = {
 
 const outsideOf = (client: FakeClient): readonly string[] => client.calls.map((call) => call.name).filter((name) => !PHONE_CALLS.has(name))
 
-type OnPhone = { readonly data: Data; readonly opening: Opening; readonly screens: Screens; readonly script: Script }
+type OnPhone = { readonly data: Data; readonly opening: Opening; readonly screens: Screens; readonly script: Script; readonly scroll: () => FakeScroll }
 
-const ON_A_PHONE: OnPhone = { data: fixture(), opening: HOME_OPENING, screens: heldScreens("phone", "one"), script: PHONE_SCRIPT }
+const ON_A_PHONE: OnPhone = { data: fixture(), opening: HOME_OPENING, screens: heldScreens("phone", "one"), script: PHONE_SCRIPT, scroll: fakeScroll }
 
 const mountedOnPhone = (data: Data) => mountedAs({ ...ON_A_PHONE, data })
 
-const mountedAs = ({ data, opening, screens, script }: OnPhone) => {
+const mountedAs = ({ data, opening, screens, script, scroll }: OnPhone) => {
   const client = fakeClient({ live: [], reachable: true, stream: [data], script })
   render(
     <GardenApp
@@ -70,7 +70,7 @@ const mountedAs = ({ data, opening, screens, script }: OnPhone) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()} visibility={fakeVisibility()}
+      scroll={scroll()} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
@@ -338,6 +338,32 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([[...new Set(outsideOf(client))], document.querySelector("[data-page-part], [data-page-fetching], [data-page-refused]") === null, said.includes("Try again"), said.includes("no region by that name")]).toEqual([[], true, false, false])
   })
 
+  test("on the phone a bubble at the whole screen draws the Tendy's ask, and answering it there sends the answer once", async () => {
+    const phone = () => {
+      const scroll = fakeScroll()
+      scroll.wide = 390
+      scroll.tall = 760
+      return scroll
+    }
+    const client = mountedAs({ ...ON_A_PHONE, scroll: phone })
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    await settled()
+    const ask = fixture().asks[0]!
+    fireEvent.click(gardenLine(WREN)!)
+    await settled()
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Linden (S)" }))
+    const card = await waitFor(() => {
+      const shown = document.querySelector<HTMLElement>(`[data-bubble] [data-ask="${ask.id}"]`)
+      expect(shown).not.toBeNull()
+      return shown!
+    })
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: /^B · Per plan/ }))
+      await frame()
+    })
+    expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => (call.input as { readonly ask: string }).ask)).toEqual([ask.id])
+  })
+
   test("a Builder's bubble on the phone offers Tend and Send in its row, each a glyph, and no Start a Tendy", async () => {
     mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
@@ -385,7 +411,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("a kept workspace with an archive, a health and a terminal tab brings none of them back", async () => {
     const kept = workspaceOf([{ kind: "home" }, { kind: "archive" }, { kind: "health" }, { kind: "terminal", tendy: MOSS }], { kind: "archive" })
     const opening: Opening = { start: HOME_OPENING.start, place: { read: () => workspaceText(kept), write: () => {} }, windows: NO_WINDOWS, reload: () => {} }
-    const client = mountedAs({ data: fixture(), opening, screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
+    const client = mountedAs({ data: fixture(), opening, screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT, scroll: fakeScroll })
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
     await settled()
@@ -393,7 +419,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   })
 
   test("a machine out of reach is said on the list and over its Tendy, without a press to reconnect it", async () => {
-    const client = mountedAs({ data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT })
+    const client = mountedAs({ data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT, scroll: fakeScroll })
     fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Poppy (S)" })))
     const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Poppy" }))
     await settled()
