@@ -66,23 +66,21 @@ export const fitCamera = (extent: Size, pane: Size): Camera => {
 
 export const firstCamera = (extent: Size, pane: Size): Camera => ({ scale: zoomed(Math.min(FIT_ZOOM_MAX, fitAcross(extent, pane))), x: MARGIN_PX, y: MARGIN_PX })
 
+export const COLUMN_PX = 720
+
 const whole = (length: number): number => Math.max(1, length)
 
-const fitsWidth = (extent: Size, pane: Size): number => whole(pane.width) / whole(extent.width)
+const fitsColumn = (pane: Size): number => whole(pane.width) / COLUMN_PX
 
-export const keptOf = (camera: Camera, extent: Size, pane: Size): Kept => {
+export const keptOf = (camera: Camera, pane: Size): Kept => {
   const centre = centreOf(pane)
-  return {
-    across: (centre.x - camera.x) / camera.scale / whole(extent.width),
-    down: (centre.y - camera.y) / camera.scale / whole(extent.height),
-    zoom: camera.scale / fitsWidth(extent, pane),
-  }
+  return { across: (centre.x - camera.x) / camera.scale / COLUMN_PX, down: (centre.y - camera.y) / camera.scale / COLUMN_PX, zoom: camera.scale / fitsColumn(pane) }
 }
 
-export const cameraOf = (kept: Kept, extent: Size, pane: Size): Camera => {
-  const scale = zoomed(kept.zoom * fitsWidth(extent, pane))
+export const cameraOf = (kept: Kept, pane: Size): Camera => {
+  const scale = zoomed(kept.zoom * fitsColumn(pane))
   const centre = centreOf(pane)
-  return { scale, x: centre.x - kept.across * whole(extent.width) * scale, y: centre.y - kept.down * whole(extent.height) * scale }
+  return { scale, x: centre.x - kept.across * COLUMN_PX * scale, y: centre.y - kept.down * COLUMN_PX * scale }
 }
 
 const overlaps = (from: number, length: number, start: number, span: number): boolean => from < start + span && from + length > start
@@ -117,20 +115,6 @@ export const readCamera = (place: Place): Kept | null => {
   const { across, down, zoom } = kept as Record<string, unknown>
   if (!finite(across) || !finite(down) || !finite(zoom) || zoom <= 0) return null
   return { across, down, zoom }
-}
-
-const empty = (extent: Size): boolean => extent.width <= 0 || extent.height <= 0
-
-export const regrown = (kept: Kept, from: Size, to: Size): Kept => {
-  if (empty(from) || empty(to)) return kept
-  return { across: (kept.across * from.width) / to.width, down: (kept.down * from.height) / to.height, zoom: (kept.zoom * to.width) / from.width }
-}
-
-export const measuredKept = (kept: Kept | null, moved: boolean, from: Size, to: Size, pane: Size): Kept | null => {
-  if (kept === null || empty(to)) return kept
-  if (empty(from)) return showsAny(cameraOf(kept, to, pane), to, pane) ? kept : null
-  if (!moved || (from.width === to.width && from.height === to.height)) return kept
-  return regrown(kept, from, to)
 }
 
 export const cameraTransformOf = (camera: Camera): string => `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`

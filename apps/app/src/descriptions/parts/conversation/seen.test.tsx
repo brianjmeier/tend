@@ -503,10 +503,10 @@ test("an open ask out of view gets its own arrow in the colour that waits on you
 test("a card that arrives above what the person is looking at does not push it: the same drawing stays under the same point", async () => {
   const stored = await seeded({ plan: PLAN_AT, canvas: NOTES_MARK })
   const boxes = { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 }, bubble: NOTHING }
-  const { view, redraw } = drawnBoard(BOARD, stored, withNotes(1), boxes, fakeVisibility(), WIDE)
+  const { view, redraw } = drawnBoard(ASKED, stored, withNotes(1), boxes, fakeVisibility(), WIDE)
   const before = cameraOf(view)
-  Object.assign(boxes, { plan: { x: 0, y: 262, width: 600, height: 200 }, canvas: { x: 0, y: 962, width: 600, height: 200 } })
-  act(() => redraw(withNotes(1)))
+  Object.assign(boxes, { "ask-moss": { x: 0, y: 0, width: 720, height: 250 }, plan: { x: 0, y: 262, width: 600, height: 200 }, canvas: { x: 0, y: 962, width: 600, height: 200 } })
+  act(() => redraw(askedBy(withNotes(1))))
   expect([before, cameraOf(view)]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 24, y: 24 - 262, scale: 1 }])
 })
 

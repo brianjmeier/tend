@@ -27,7 +27,7 @@ import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { placeBeside } from "../../../comments/pins"
 import { askWords, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
-import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
+import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
 const LEAST_TALL = 420
 
@@ -45,7 +45,7 @@ const pannedFrom = (target: EventTarget | null): boolean => !(target instanceof 
 
 const sameSize = (one: Size, other: Size): boolean => one.width === other.width && one.height === other.height
 
-type Viewed = { readonly pane: Size; readonly extent: Size; readonly kept: Kept | null; readonly moved: boolean }
+type Viewed = { readonly pane: Size; readonly extent: Size; readonly kept: Kept | null; readonly moved: Camera | null }
 
 type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; readonly from: Point; readonly camera: Camera } | { readonly kind: "pinch"; readonly camera: Camera; readonly a: Point; readonly b: Point }
 
@@ -54,6 +54,14 @@ const STILL: Moving = { kind: "still" }
 type Measured = { readonly cards: readonly Card[]; readonly asks: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[] }
 
 const NOTHING_MEASURED_YET: Measured = { cards: [], asks: [], covered: NO_BOX, foot: [] }
+
+const shownBy = ({ kept, moved, extent, pane }: Viewed): Camera => {
+  if (moved !== null) return moved
+  const camera = kept === null ? null : cameraOf(kept, pane)
+  return camera !== null && showsAny(camera, extent, pane) ? camera : firstCamera(extent, pane)
+}
+
+const movedTo = (was: Viewed, camera: Camera): Viewed => ({ ...was, kept: keptOf(camera, was.pane), moved: camera })
 
 const sameMeasured = (one: Measured, other: Measured): boolean => JSON.stringify(one) === JSON.stringify(other)
 
@@ -155,17 +163,18 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const world = useRef<HTMLDivElement | null>(null)
   const { stashes, stored, visibility } = useWindowPorts()
   const place = useMemo(() => stashes(cameraKey(tendy)), [stashes, tendy])
-  const [{ pane, extent, kept }, setViewed] = useState<Viewed>(() => ({ pane: NOTHING_MEASURED, extent: NOTHING_MEASURED, kept: readCamera(place), moved: false }))
+  const [viewed, setViewed] = useState<Viewed>(() => ({ pane: NOTHING_MEASURED, extent: NOTHING_MEASURED, kept: readCamera(place), moved: null }))
+  const { pane, extent, kept } = viewed
   useKeeping(place, kept)
   const [room, setRoom] = useState<number | null>(null)
   const [holds, setHolds] = useState<Holds>("no card")
-  const camera = kept === null ? firstCamera(extent, pane) : cameraOf(kept, extent, pane)
+  const camera = shownBy(viewed)
   const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[] })
   const moving = useRef<Moving>(STILL)
   const pointers = useRef(new Map<number, Point>())
   const panned = useRef(false)
   const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof Node && world.current !== null && world.current.contains(target))
-  const moveTo = (next: Camera): void => setViewed((was) => ({ ...was, kept: keptOf(bounded(next, now.current.extent, now.current.held, now.current.open), now.current.extent, now.current.pane), moved: true }))
+  const moveTo = (next: Camera): void => setViewed((was) => movedTo(was, bounded(next, now.current.extent, now.current.held, now.current.open)))
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
@@ -173,7 +182,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     const read = (): void => {
       const size = scroll.size(element)
       const measured = scroll.place(content)
-      setViewed((was) => (sameSize(was.pane, size) && sameSize(was.extent, measured) ? was : { ...was, pane: size, extent: measured, kept: measuredKept(was.kept, was.moved, was.extent, measured, size) }))
+      setViewed((was) => (sameSize(was.pane, size) && sameSize(was.extent, measured) ? was : { ...was, pane: size, extent: measured, moved: sameSize(was.pane, size) ? was.moved : null }))
     }
     read()
     const around = element.parentElement
@@ -271,11 +280,10 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     lastCards.current = cards
     setViewed((was) => {
       if (was.pane.width === 0) return was
-      const shown = was.kept === null ? firstCamera(was.extent, was.pane) : cameraOf(was.kept, was.extent, was.pane)
+      const shown = shownBy(was)
       const still = keptStill(before, cards, shown, was.pane)
       if (still.x === shown.x && still.y === shown.y) return was
-      const grown = scroll.place(content)
-      return { ...was, extent: grown, kept: keptOf(still, grown, was.pane), moved: true }
+      return movedTo(was, still)
     })
     const bubble = element.querySelector<HTMLElement>("[data-bubble]")
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))

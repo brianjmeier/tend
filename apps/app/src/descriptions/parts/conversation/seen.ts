@@ -118,7 +118,10 @@ export const compassWords = (pointer: Pointer): string => (pointer.count === 1 ?
 
 export const askWords = (pointer: Pointer, asker: string): string => (pointer.count === 1 ? `${asker} asks: go to the question` : `${pointer.count} questions ${WHERE[pointer.edge]} wait on you: go to the nearest`)
 
+const sameCards = (before: readonly Card[], after: readonly Card[]): boolean => before.length === after.length && after.every((card) => before.some((one) => one.region === card.region))
+
 export const keptStill = (before: readonly Card[], after: readonly Card[], camera: Camera, pane: Size): Camera => {
+  if (sameCards(before, after)) return camera
   const moved = after.flatMap((card) => {
     const was = before.find((one) => one.region === card.region)
     return was === undefined ? [] : [{ was: was.box, now: card.box }]

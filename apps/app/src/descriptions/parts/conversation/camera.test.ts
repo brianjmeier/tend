@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 
-import { cameraOf, cameraKey, firstCamera, fitCamera, keptOf, pinchCamera, readCamera, regrown, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
+import { cameraOf, cameraKey, COLUMN_PX, firstCamera, fitCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
 import type { Size } from "../../../kit/measure"
 import { writeKept } from "../../../composer/stash"
 
@@ -50,28 +50,26 @@ test("a canvas opens at 100 % at the top left, or at the content's width when it
   expect([narrow.scale, narrow.x, narrow.y]).toEqual([(380 - 48) / 600, 24, 24])
 })
 
-test("what is kept is the content's point at the pane's centre as shares of the content, and the zoom as a multiple of the width that fits", () => {
-  const extent = { width: 720, height: 1800 }
+test("what is kept is the content's point at the pane's centre in shares of the column's 720 px measure, and the zoom as a multiple of the zoom at which that measure fills the pane", () => {
   const camera = { x: 400 - 360 * 1.5, y: 300 - 900 * 1.5, scale: 1.5 }
-  const kept = keptOf(camera, extent, PANE)
-  expect(kept.across).toBeCloseTo(0.5, 10)
-  expect(kept.down).toBeCloseTo(0.5, 10)
-  expect(kept.zoom).toBeCloseTo(1.5 / (800 / 720), 10)
-  const back = cameraOf(kept, extent, PANE)
+  const kept = keptOf(camera, PANE)
+  expect(kept.across).toBeCloseTo(360 / COLUMN_PX, 10)
+  expect(kept.down).toBeCloseTo(900 / COLUMN_PX, 10)
+  expect(kept.zoom).toBeCloseTo(1.5 / (800 / COLUMN_PX), 10)
+  const back = cameraOf(kept, PANE)
   expect([back.x, back.y, back.scale].map((one) => Math.round(one * 1e6) / 1e6)).toEqual([camera.x, camera.y, camera.scale])
 })
 
-test("on a wider or narrower pane the same point stays centred and the same share of the content's width stays visible", () => {
-  const extent = { width: 720, height: 1800 }
+test("on a wider or narrower pane the same point stays centred and the same share of the column's measure stays visible", () => {
   const kept: Kept = { across: 0.25, down: 0.6, zoom: 2 }
-  const shareShown = (camera: Camera, pane: Size) => pane.width / (extent.width * camera.scale)
+  const shareShown = (camera: Camera, pane: Size) => pane.width / (COLUMN_PX * camera.scale)
   const big = { width: 1600, height: 1000 }
   const small = { width: 380, height: 700 }
-  const [onBig, onSmall] = [cameraOf(kept, extent, big), cameraOf(kept, extent, small)]
+  const [onBig, onSmall] = [cameraOf(kept, big), cameraOf(kept, small)]
   expect(shareShown(onBig, big)).toBeCloseTo(0.5, 10)
   expect(shareShown(onSmall, small)).toBeCloseTo(0.5, 10)
-  expect(centreOf(onBig, big).x / extent.width).toBeCloseTo(0.25, 10)
-  expect(centreOf(onSmall, small).y / extent.height).toBeCloseTo(0.6, 10)
+  expect(centreOf(onBig, big).x / COLUMN_PX).toBeCloseTo(0.25, 10)
+  expect(centreOf(onSmall, small).y / COLUMN_PX).toBeCloseTo(0.6, 10)
 })
 
 test("a camera that shows none of the content is told apart from one that shows some", () => {
@@ -79,7 +77,7 @@ test("a camera that shows none of the content is told apart from one that shows 
   expect(showsAny({ x: 24, y: 24, scale: 1 }, extent, PANE)).toBe(true)
   expect(showsAny({ x: -5000, y: 24, scale: 1 }, extent, PANE)).toBe(false)
   expect(showsAny({ x: 24, y: 700, scale: 1 }, extent, PANE)).toBe(false)
-  expect(showsAny(cameraOf({ across: 4, down: 0.5, zoom: 1 }, extent, PANE), extent, PANE)).toBe(false)
+  expect(showsAny(cameraOf({ across: 4, down: 0.5, zoom: 1 }, PANE), extent, PANE)).toBe(false)
 })
 
 test("a kept camera is read back as shares, and anything else kept there reads as nothing kept", () => {
@@ -91,17 +89,6 @@ test("a kept camera is read back as shares, and anything else kept there reads a
   ])
   for (const text of [null, "not json", "[]", '{"across":0.5,"down":0.2}', '{"across":0.5,"down":0.2,"zoom":0}', '{"x":10,"y":20,"scale":1}']) expect(readCamera(placeOf({ text }))).toBeNull()
   expect(readCamera({ read: () => { throw new Error("storage is off") }, write: () => {} })).toBeNull()
-})
-
-test("when the content grows or shrinks, the shares kept move so the same content point stays where it was on screen", () => {
-  const pane = { width: 658, height: 600 }
-  const from = { width: 600, height: 900 }
-  const to = { width: 720, height: 1800 }
-  const kept: Kept = { across: 0.5, down: 0.25, zoom: 1 }
-  const before = cameraOf(kept, from, pane)
-  const after = cameraOf(regrown(kept, from, to), to, pane)
-  expect([after.x, after.y, after.scale].map((one) => Math.round(one * 1e6) / 1e6)).toEqual([before.x, before.y, before.scale].map((one) => Math.round(one * 1e6) / 1e6))
-  expect(regrown(kept, { width: 0, height: 0 }, to)).toEqual(kept)
 })
 
 test("each garden keeps its camera under its own key", () => {
