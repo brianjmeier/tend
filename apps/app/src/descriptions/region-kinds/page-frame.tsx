@@ -31,6 +31,8 @@ const WORDS_FRAME = `${FRAME} pointer-events-none`
 
 const MOST_WIDE = 720
 
+const MOST_TALL = 40_000
+
 const UNMEASURED: Size = { width: MOST_WIDE, height: 160 }
 
 const grownTo = (was: Size | null, read: Size): Size | null => {
@@ -43,7 +45,7 @@ const grownTo = (was: Size | null, read: Size): Size | null => {
 
 const boxOf = (size: Size): CSSProperties => ({ width: `${size.width}px`, height: `${size.height}px` })
 
-type Held = { readonly html: string; readonly size: Size; readonly beyond: number; readonly rest: Size | null }
+type Held = { readonly html: string; readonly size: Size; readonly beyond: number; readonly most: number; readonly rest: Size | null }
 
 const heldAfter = (was: Held | null, html: string, read: Size): Held | null => {
   const before = was !== null && was.html === html ? was : null
@@ -52,14 +54,20 @@ const heldAfter = (was: Held | null, html: string, read: Size): Held | null => {
     return rest === before.rest ? was : { ...before, rest }
   }
   const shown = was === null ? UNMEASURED : was.size
+  const most = before === null ? MOST_TALL : before.most
   const next = grownTo(before === null ? null : before.size, read)
   if (next === null || (before !== null && next === before.size)) return was
   const beyond = next.height - shown.height
+  if (next.height > most) return { html, size: { width: next.width, height: most }, beyond, most, rest: next }
   if (before !== null && beyond > 0 && beyond === before.beyond) return { ...before, rest: next }
-  return { html, size: next, beyond, rest: null }
+  return { html, size: next, beyond, most, rest: null }
 }
 
-const restShown = (held: Held, rest: Size): Held => ({ html: held.html, size: rest, beyond: rest.height - held.size.height, rest: null })
+const restShown = (held: Held, rest: Size): Held => {
+  const most = held.size.height + MOST_TALL
+  const height = Math.min(rest.height, most)
+  return { html: held.html, size: { width: rest.width, height }, beyond: height - held.size.height, most, rest: rest.height > most ? rest : null }
+}
 
 type Sized = { readonly box: CSSProperties; readonly read: (size: Size) => void; readonly rest: (() => void) | null }
 
