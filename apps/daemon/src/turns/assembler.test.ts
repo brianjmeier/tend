@@ -83,6 +83,19 @@ describe("the assembler", () => {
     ])
   })
 
+  test("a program's own question is a tool row named asked, with its questions as its input, while it runs and once it ends", () => {
+    const questions = { questions: [{ question: "Go on?" }] }
+    const { moved } = movedBy([
+      { kind: "item-opened", item: itemRef("q"), what: { kind: "asked" } },
+      { kind: "tool-input", item: itemRef("q"), input: questions },
+      { kind: "item-closed", item: itemRef("q"), outcome: { kind: "done" } },
+    ])
+    expect([moved[0], moved.at(-1)]).toEqual([
+      { kind: "opened", open: { kind: "tool", item: "q", tool: "asked", input: UNSAID, output: "" } },
+      { kind: "row", item: "q", row: { kind: "tool", tool: "asked", input: { kind: "said", input: questions }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }, wholes: [] },
+    ])
+  })
+
   test("a call that ran and failed says why, and one kept from running says why it was blocked", () => {
     const { rows } = rowsBy([
       { kind: "turn-started" },

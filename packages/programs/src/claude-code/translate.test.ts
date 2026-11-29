@@ -144,6 +144,15 @@ describe("a Claude Code line becomes the program's events", () => {
     ])
   })
 
+  test("Claude Code's own question tool opens an asked item, not a command, with its questions as its arguments", () => {
+    const asked = { questions: [{ question: "Go on?", header: "Next", options: [{ label: "Yes" }, { label: "No" }], multiSelect: false }] }
+    const call = line({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_01Ask", name: "AskUserQuestion", input: asked }] }, uuid: "0c1d2e3f-0000-4000-8000-00000000000c" })
+    expect(translate(call)).toEqual([
+      { kind: "item-opened", item: itemRef("toolu_01Ask"), what: { kind: "asked" } },
+      { kind: "tool-input", item: itemRef("toolu_01Ask"), input: asked },
+    ])
+  })
+
   test("a call that ran and reported an error closes failed with its result's words, and one rejected without the error flag is still blocked", () => {
     const failed = itemRef("toolu_01Hi8BoyLfkBA2XWAsdXQU9y")
     expect(translate(TOOL_FAILED)).toEqual([

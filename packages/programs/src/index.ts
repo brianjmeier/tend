@@ -167,6 +167,7 @@ export type ItemKind =
   | { readonly kind: "tool"; readonly tool: string }
   | { readonly kind: "command"; readonly line: string }
   | { readonly kind: "agent"; readonly name: string }
+  | { readonly kind: "asked" }
 
 export type ItemOutcome =
   | { readonly kind: "done" }

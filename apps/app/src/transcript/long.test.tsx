@@ -210,6 +210,19 @@ describe("an ask a Tendy raised, in the conversation", () => {
       ["Asked you: Go on?", null, false],
     ])
   })
+
+  test("a program's own question tool reads as the same one line, with no raw input and no command running", () => {
+    const own = { questions: [{ question: "Go on?", header: "Next", options: [{ label: "Yes" }, { label: "No" }], multiSelect: false }] }
+    const ended = drawnRow(3, { ...raised, tool: "asked", input: { kind: "said", input: own }, output: "" })
+    const done = [...lineOf(ended), ended.container.textContent!.includes("running")]
+    cleanup()
+    const shown = render(given(<Writing open={{ kind: "tool", item: "item-2", tool: "asked", input: { kind: "said", input: own }, output: "" }} />, fakeScroll(), NOTHING))
+    const running = [...lineOf(shown), shown.container.textContent!.includes("running")]
+    expect([done, running]).toEqual([
+      ["Asked you: Go on?", null, false, false],
+      ["Asked you: Go on?", null, false, false],
+    ])
+  })
 })
 
 describe("a file a Tendy gave, in the conversation", () => {
