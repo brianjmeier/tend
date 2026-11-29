@@ -224,8 +224,11 @@ const valuesOf = <T>(found: ReadonlyMap<string, Found<T>>): Map<string, T> => ne
 
 const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slice(1).replaceAll("-", " ")}`
 
-const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<string, Toolkit>): readonly RoleInfo[] => {
-  const others = [...roles.values()].filter((role) => role.id !== GARDENER).sort((a, b) => a.id.localeCompare(b.id))
+const byId = (a: Role, b: Role): number => a.id.localeCompare(b.id)
+
+const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<string, Toolkit>, yours: ReadonlySet<string>): readonly RoleInfo[] => {
+  const kept = [...roles.values()].filter((role) => role.id !== GARDENER)
+  const others = [...kept.filter((role) => !yours.has(role.id)).sort(byId), ...kept.filter((role) => yours.has(role.id)).sort(byId)]
   const code = { role: (id: RoleId) => roles.get(id) ?? null, toolkit: (id: ToolkitId) => toolkits.get(id) ?? null }
   const wearable = (role: RoleId): boolean => startersOf(toolkits.values(), role).length === 0 && openPicksOf(code, roles.get(role)!).length === 0
   const gardener: RoleInfo = { id: GARDENER, name: nameOf(GARDENER), slot: 0, pickable: wearable(GARDENER), worksIn: shownWorksIn(roles.get(GARDENER)!.worksIn) }
@@ -378,7 +381,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, toolkits.values())]))
     if (!roles.has(GARDENER)) throw new Refused(noGardener(layouts))
     const tool = (call: CallName): Tool | null => toolOfCall(toolkitsIn(toolkits), call)
-    const infos = roleInfos(roles, toolkits)
+    const infos = roleInfos(roles, toolkits, new Set([...found].filter(([, one]) => one.yours).map(([id]) => id)))
     const supervising = [...toolkits.values()].filter((toolkit) => toolkit.supervises !== null).sort((a, b) => a.id.localeCompare(b.id))
     const registry: Registry = {
       role: (id) => roles.get(id) ?? null,

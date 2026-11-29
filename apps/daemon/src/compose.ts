@@ -608,6 +608,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   loaded.code.watch(() => looking.reload(), loading.signal)
   loaded.code.watch(() => machines.codeReloaded(), loading.signal)
   loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)
+  loaded.code.watch(() => changes.touch(), loading.signal)
 
   const writeSetting = gardenWrite({ settings, registry, programsIn, root: roster.root })
   const atHome = (write: (home: TendyId) => Promise<Answer>): Promise<Answer> => {
