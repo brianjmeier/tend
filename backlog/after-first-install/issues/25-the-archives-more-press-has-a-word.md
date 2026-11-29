@@ -1,5 +1,5 @@
 ID: AFTER-25
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/app/src/descriptions/parts/archived/`; `/Users/brianmeier/dev/tend-worktrees/eye3-REPORT.md`, "Other things that looked wrong".
 
 ## Comments
+2026-11-28: replaced the icon-only `MenuButton` in the archive header with `PressMenu` (and a disabled `pressClass("quiet")` button while busy) reading "More" beside its `dots` glyph while keeping `aria-label="More archive actions"`.
