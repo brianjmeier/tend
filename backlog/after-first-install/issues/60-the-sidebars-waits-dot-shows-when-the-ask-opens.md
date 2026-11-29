@@ -1,5 +1,5 @@
 ID: AFTER-60
-Status: ready-for-agent
+Status: needs-info
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the second look by eye at the canvas line on a scratch daemon.
+2026-11-29: looked into on the canvas line: not a timing defect. The dot is drawn in the same render as the ask arrives and a reload keeps it (the sidebar reads the same data as the board). It seemed to come and go because the sidebar by design leaves the dot off the garden in view, off a row whose parent is in view, and off a row on the path: in each cited shot the row without a dot is one of those. Nothing changed. What is left is his to say: whether the dot should also show on the garden in view or its parent. The lead's lean is to leave it, since the garden in view shows the ask itself.
