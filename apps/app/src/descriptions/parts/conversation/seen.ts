@@ -25,7 +25,7 @@ const clampTo = (value: number, least: number, most: number): number => Math.min
 
 const SEEN_AFTER_MS = 1_000
 
-export const LEAST_SCALE = 0.5
+const LEAST_SCALE = 0.5
 
 const BROUGHT_MARGIN_PX = 44
 
@@ -85,7 +85,9 @@ const halfShown = (card: Box, pane: Size, covered: Box): boolean => {
   return least > 0 && shown * 2 >= least
 }
 
-export const inView = (card: Box, pane: Size, covered: Box, scale: number, opening: number): boolean => scale >= Math.min(LEAST_SCALE, opening) && halfShown(card, pane, covered)
+export const readableFloor = (opening: number): number => Math.min(LEAST_SCALE, opening)
+
+export const inView = (card: Box, pane: Size, covered: Box, scale: number, opening: number): boolean => scale >= readableFloor(opening) && halfShown(card, pane, covered)
 
 export const clearOf = (open: Box, foot: readonly Box[], head: readonly Box[]): Box => {
   const bottom = foot.filter((box) => areaOf(overlapOf(box, open)) > 0).reduce((least, box) => Math.min(least, box.y), open.y + open.height)

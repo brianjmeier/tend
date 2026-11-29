@@ -27,7 +27,7 @@ import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selectio
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { MARGIN_PX, placeBeside } from "../../../comments/pins"
-import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, LEAST_SCALE, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
+import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, percentOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const LEAST_TALL = 420
@@ -350,7 +350,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   useLayoutEffect(() => {
     if (wished === null || !measured.cards.some((card) => card.region === wished)) return
     shows.drop(tendy)
-    goTo(wished, camera.scale < LEAST_SCALE ? scaledAbout(camera, 1, centreOf(pane)) : camera)
+    goTo(wished, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
   }, [wished, measured])
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const barAt = (card: HTMLElement, bar: Size): Box | null => {
