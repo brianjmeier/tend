@@ -348,3 +348,9 @@ test("on a wide pane the bubble leaves the asks to the garden at every size", ()
   })
   expect(new Set(seen)).toEqual(new Set(["left to the garden"]))
 })
+
+test("a garden whose Tendy is not in the data, as on a linked machine not heard from, says The garden in view is not here. and draws no Tendy to talk to", () => {
+  const data = NOTHING_WAITS()
+  const { view } = drawnAt(1000, 600, { ...data, tendies: data.tendies.filter((one) => one.id !== MOSS_GARDEN) })
+  expect([view.container.querySelector("[data-tendy-corner]")?.textContent, view.container.querySelector("[data-tendy-press]")]).toEqual(["The garden in view is not here.", null])
+})
