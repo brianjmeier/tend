@@ -72,6 +72,8 @@ const APP_WIDE = `<body style="margin: 0"><div style="width: ${PAGE.most.width}p
 const HUGE = { width: 2000, height: 40000 }
 const APP_HUGE = `<body style="margin: 0"><div style="width: ${HUGE.width}px; height: ${HUGE.height}px"></div><p id="last" style="margin: 0; height: 20px">The last line</p></body>`
 const APP_FOLLOWS = `<body><div style="height: 100vh"></div></body>`
+const APP_DOUBLES = `<body><div style="height: 200vh"></div></body>`
+const CEILING = 40000
 const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() => { const more = document.createElement("div"); more.style.height = "${PAGE.grown}px"; document.body.append(more) }, 400)</script></body>`
 
 const boxOf = (frame) => `${parseInt(frame.style.width, 10)}x${parseInt(frame.style.height, 10)}`
@@ -176,20 +178,32 @@ const appFramed = async () => {
   const hugeDrawn = await tendFraming.drawPage({ kind: "html", html: APP_HUGE }, "words-app-huge")
   const huge = hugeDrawn.frame
   wordsFrames["words-app-huge"] = huge
-  const whole = await changed(huge, PAGE.unmeasured)
+  const ceiled = await changed(huge, PAGE.unmeasured)
+  const restOf = (card) => [...(card?.querySelectorAll("button") ?? [])].find((press) => press.textContent?.startsWith("Show the rest of")) ?? null
+  const hugeRest = restOf(hugeDrawn.card)
+  hugeRest?.click()
+  const whole = await changed(huge, ceiled)
   const hugeBox = `${PAGE.most.width}x${HUGE.height + 20}`
   const last = huge.contentDocument?.getElementById("last")?.getBoundingClientRect()
   const drawnTall = huge.getBoundingClientRect().height
-  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${PAGE.most.width} wide and to its last line, with no press for more`, whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && hugeDrawn.card?.querySelector("button") === null, `the frame is styled ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}`)
+  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${PAGE.most.width} wide to the ceiling of ${CEILING} px with a press for the rest, and once pressed to its last line`, ceiled === `${PAGE.most.width}x${CEILING}` && hugeRest !== null && whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && restOf(hugeDrawn.card) === null, `the frame is styled ${ceiled} first${hugeRest === null ? " with no press for the rest" : ""}, then ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}`)
   hugeDrawn.remove()
   const followsDrawn = await tendFraming.drawPage({ kind: "html", html: APP_FOLLOWS }, "words-app-follows")
   const follows = followsDrawn.frame
   wordsFrames["words-app-follows"] = follows
   const held = await changed(follows, PAGE.unmeasured)
   await settle(1000)
-  const rest = [...(followsDrawn.card?.querySelectorAll("button") ?? [])].find((press) => press.textContent?.startsWith("Show the rest of")) ?? null
+  const rest = restOf(followsDrawn.card)
   appRow("words-app-follows", "a page 100vh tall in its margin, which grows with its frame, stops growing and offers the rest by a press", held !== PAGE.unmeasured && boxOf(follows) === held && parseInt(held.split("x")[1], 10) < 400 && rest !== null, `the frame went from ${PAGE.unmeasured} to ${held}, and a second later is ${boxOf(follows)}; ${rest === null ? "no press offers the rest" : `the press reads "${rest.textContent}"`}`)
   followsDrawn.remove()
+  const doublesDrawn = await tendFraming.drawPage({ kind: "html", html: APP_DOUBLES }, "words-app-doubles")
+  const doubles = doublesDrawn.frame
+  wordsFrames["words-app-doubles"] = doubles
+  await changed(doubles, PAGE.unmeasured)
+  await settle(1000)
+  const doublesRest = restOf(doublesDrawn.card)
+  appRow("words-app-doubles", `a page 200vh tall, which doubles with its frame, stops at the ceiling of ${CEILING} px and offers the rest by a press`, boxOf(doubles).endsWith(`x${CEILING}`) && doublesRest !== null, `the frame is ${boxOf(doubles)} a second later; ${doublesRest === null ? "no press offers the rest" : `the press reads "${doublesRest.textContent}"`}`)
+  doublesDrawn.remove()
   const scriptedDrawn = await tendFraming.drawPage({ kind: "scripted", html: APP_SCRIPTED, presses: [], tells: false }, "scripted-app")
   const scripted = scriptedDrawn.frame
   const opened = await changed(scripted, PAGE.unmeasured)

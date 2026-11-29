@@ -414,6 +414,45 @@ describe("a page's frame", () => {
     expect([still, shown, boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([[["300px", "176px"], 0], ["300px", "192px"], ["300px", "192px"], 1])
   })
 
+  test("without scripts a page whose reads double each time, as one 200vh tall does, is held at the ceiling of 40,000 px after the read that passes it, with a press under it for the rest", () => {
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<div style='height: 200vh'></div>" })
+    fireEvent.load(frame())
+    const doubled = Array.from({ length: 9 }, (_, n) => 160 * 2 ** (n + 1) + 16)
+    const seen = doubled.map((height) => {
+      measure.reads({ width: 300, height })
+      return boxOf(frame())[1]
+    })
+    expect([seen.slice(-3), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["20496px", "40000px", "40000px"], 1])
+  })
+
+  test("without scripts a page that grows by the height of its first frame each read is still held at once by the equal steps, far under the ceiling", () => {
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<p>Rows</p>" })
+    fireEvent.load(frame())
+    measure.reads({ width: 300, height: 320 })
+    measure.reads({ width: 300, height: 480 })
+    expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["300px", "320px"], 1])
+  })
+
+  test("without scripts a page 100,000 px tall is drawn a ceiling of 40,000 px at a time, each press shows at most one ceiling more, and the last press brings its last line into the card", () => {
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<p>Long</p>" })
+    fireEvent.load(frame())
+    measure.reads({ width: 600, height: 100000 })
+    const pressed = Array.from({ length: 3 }, () => {
+      const box = boxOf(frame())[1]
+      const rest = within(container).queryByRole("button", { name: "Show the rest of Pick" })
+      if (rest !== null) fireEvent.click(rest)
+      return [box, rest !== null]
+    })
+    expect(pressed).toEqual([
+      ["40000px", true],
+      ["80000px", true],
+      ["100000px", false],
+    ])
+  })
+
   test("never shrinks while it shows the same page, and a rewritten page keeps the last size until it is first read, so a page rewritten smaller shrinks once and its card never jumps back to the size it starts at", () => {
     const measure = measuring()
     const { frame, redraw } = measuredFrame(measure, { kind: "html", html: "<p>One</p>" })
@@ -499,6 +538,20 @@ describe("a page's frame", () => {
     const held = commits()
     Array.from({ length: 10 }, () => sizes(frame().contentWindow!, 801, 9840))
     expect([boxOf(frame()), commits() - held, within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["720px", "5000px"], 0, 1])
+  })
+
+  test("with scripts a height its page posts of itself is only a wish: 1e9 is held at the ceiling of 40,000 px, with a press under it for the rest", () => {
+    windowGives(NONCE)
+    const { frame, container } = measuredFrame(measuring(), scripted([], false))
+    sizes(frame().contentWindow!, 700, 1e9)
+    expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["700px", "40000px"], 1])
+  })
+
+  test("with scripts a page that posts a larger height every time, never by the same step, is held at the ceiling of 40,000 px and grows no more until the person shows the rest", () => {
+    windowGives(NONCE)
+    const { frame, container } = measuredFrame(measuring(), scripted([], false))
+    Array.from({ length: 200 }, (_, n) => 200 + (n + 1) * 300 + (n * (n + 1)) / 2).forEach((height) => sizes(frame().contentWindow!, 700, height))
+    expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["700px", "40000px"], 1])
   })
 
   test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, at most 720 wide and as tall as its page", () => {
