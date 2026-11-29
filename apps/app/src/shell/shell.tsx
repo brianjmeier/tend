@@ -215,7 +215,7 @@ function Pane(props: PaneProps) {
     const tabElement = (event.target as Element).closest<HTMLElement>("[data-tab-id]")
     if (tabElement === null || (event.target as Element).closest("button") !== null) return
     const tab = leaf.tabs.find((each) => tabKey(each) === tabElement.dataset.tabId)
-    if (tab !== undefined) drag.begin(event, { tab, key: tabKey(tab), label: tabs.labelOf(tab), from: leaf.id })
+    if (tab !== undefined) drag.begin(event, { tab, key: tabKey(tab), label: tabs.labelOf(tab), from: leaf.id }, tabElement)
   }
   return (
     <section
@@ -372,11 +372,11 @@ const dropped = (workspace: Workspace, drop: DragDrop): Workspace | "narrow" => 
   return splitting.kind === "split" ? splitting.workspace : "narrow"
 }
 
-const treeRowAt = (target: Element): TendyId | null => {
+const treeRowAt = (target: Element): { readonly tendy: TendyId; readonly row: HTMLElement } | null => {
   const row = target.closest<HTMLElement>("[data-garden]")
   if (row === null || target.closest("button") !== null) return null
   const parsed = TendyId.parse(row.dataset.garden ?? "")
-  return parsed.kind === "id" ? parsed.id : null
+  return parsed.kind === "id" ? { tendy: parsed.id, row } : null
 }
 
 export const SAFE_EDGES = `pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] ${SAFE_BOTTOM} pl-[env(safe-area-inset-left)]`
@@ -429,8 +429,10 @@ export function GardenShell(props: ShellProps) {
   })
   const rowDown = useRef((_event: PointerEvent) => {})
   rowDown.current = (event) => {
-    const tendy = event.target instanceof Element && root.current !== null ? treeRowAt(event.target) : null
-    if (tendy !== null) drag.begin(event, { tab: { kind: "tendy", tendy }, key: tabKey({ kind: "tendy", tendy }), label: held.tabs.labelOf({ kind: "tendy", tendy }), from: null })
+    const at = event.target instanceof Element && root.current !== null ? treeRowAt(event.target) : null
+    if (at === null) return
+    const tab: Subject = { kind: "tendy", tendy: at.tendy }
+    drag.begin(event, { tab, key: tabKey(tab), label: held.tabs.labelOf(tab), from: null }, at.row)
   }
   const swallows = useRef<() => boolean>(() => false)
   swallows.current = drag.swallowsClick

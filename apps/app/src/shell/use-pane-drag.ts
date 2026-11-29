@@ -10,7 +10,7 @@ export type DragDrop = { readonly dragged: Dragged; readonly target: DropTarget 
 
 export type Ghost = { readonly label: string; readonly kind: Subject["kind"]; readonly at: Point }
 
-type Candidate = { readonly pointer: number; readonly dragged: Dragged; readonly start: Point; dragging: boolean }
+type Candidate = { readonly pointer: number; readonly dragged: Dragged; readonly start: Point; readonly holder: Element; dragging: boolean }
 
 const rectOf = (element: Element): Rect => {
   const box = element.getBoundingClientRect()
@@ -27,7 +27,7 @@ export const measurePanes = (root: ParentNode): readonly PaneGeometry[] =>
   })
 
 export type PaneDrag = {
-  readonly begin: (event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number }, dragged: Dragged) => void
+  readonly begin: (event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number }, dragged: Dragged, holder: Element) => void
   readonly ghost: Ghost | null
   readonly target: DropTarget | null
   readonly swallowsClick: () => boolean
@@ -44,6 +44,8 @@ export const usePaneDrag = (root: { readonly current: HTMLElement | null }, onDr
 
   useEffect(() => {
     const clear = () => {
+      const held = candidate.current
+      if (held !== null && held.holder.hasPointerCapture(held.pointer)) held.holder.releasePointerCapture(held.pointer)
       candidate.current = null
       targetRef.current = null
       setGhost(null)
@@ -53,6 +55,7 @@ export const usePaneDrag = (root: { readonly current: HTMLElement | null }, onDr
       const held = candidate.current
       if (held === null || event.pointerId !== held.pointer) return
       if (!held.dragging && Math.hypot(event.clientX - held.start.x, event.clientY - held.start.y) < DRAG_SLOP_PX) return
+      if (!held.dragging) held.holder.setPointerCapture(held.pointer)
       held.dragging = true
       event.preventDefault()
       const at = { x: event.clientX, y: event.clientY }
@@ -87,6 +90,7 @@ export const usePaneDrag = (root: { readonly current: HTMLElement | null }, onDr
     window.addEventListener("pointermove", move, { passive: false })
     window.addEventListener("pointerup", finish)
     window.addEventListener("pointercancel", cancel)
+    window.addEventListener("lostpointercapture", cancel)
     window.addEventListener("blur", clear)
     window.addEventListener("keydown", escape)
     window.addEventListener("pointerdown", pressed, true)
@@ -95,15 +99,16 @@ export const usePaneDrag = (root: { readonly current: HTMLElement | null }, onDr
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", finish)
       window.removeEventListener("pointercancel", cancel)
+      window.removeEventListener("lostpointercapture", cancel)
       window.removeEventListener("blur", clear)
       window.removeEventListener("keydown", escape)
     }
   }, [root])
 
   return {
-    begin: (event, dragged) => {
+    begin: (event, dragged, holder) => {
       if (event.button !== 0 || candidate.current !== null) return
-      candidate.current = { pointer: event.pointerId, dragged, start: { x: event.clientX, y: event.clientY }, dragging: false }
+      candidate.current = { pointer: event.pointerId, dragged, start: { x: event.clientX, y: event.clientY }, holder, dragging: false }
     },
     ghost,
     target,
