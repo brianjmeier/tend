@@ -295,3 +295,9 @@ test("a press selects a card cut by the pane's edge where it lies, and opening a
   fireEvent.keyDown(card, { key: "m" })
   expect([pressed, cameraOf(view), within(card).getAllByRole("textbox", { name: "Comment" }).length]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 44 + 400, y: 24, scale: 1 }, 1])
 })
+
+test("a card brought in by Tab that stands flush against the open part's edge lands with the same margin as one an arrow brings in", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: -22, width: 600, height: 200 } })
+  act(() => cardNamed(view, "plan").focus())
+  expect(cameraOf(view)).toEqual({ x: 24, y: 44 + 22, scale: 1 })
+})
