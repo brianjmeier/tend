@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { frame, openMenu } from "../../test-support/dom"
 import { WINDOW_REACH } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -729,5 +729,121 @@ describe("after archive", () => {
     fireEvent.click(body().getByRole("button", { name: "Close Moss" }))
     expect(tabsIn(panes()[0]!)).toEqual(["Settings"])
     expect(shownIn(panes()[0]!)).toBe("Settings")
+  })
+})
+
+describe("narrow pane presses in More", () => {
+  const stripGeometry = (stripWidth: number, tabWidth: number, pressesWidth: number) => (element: HTMLElement): Box | null => {
+    if (element.dataset.pane !== undefined) return { left: 0, top: 0, width: stripWidth, height: 740 }
+    if (element.dataset.paneStrip !== undefined) return { left: 0, top: 0, width: stripWidth, height: 40 }
+    if (element.dataset.tabId !== undefined) {
+      const at = [...element.parentElement!.querySelectorAll("[data-tab-id]")].indexOf(element)
+      return { left: 14 + at * tabWidth, top: 4, width: tabWidth, height: 32 }
+    }
+    if (element.tagName === "SPAN" && element.parentElement?.dataset.paneStrip !== undefined && element.querySelector("button") !== null && !element.hasAttribute("data-pane-more")) {
+      return { left: stripWidth - 14 - pressesWidth, top: 6, width: pressesWidth, height: 28 }
+    }
+    return null
+  }
+
+  const openMore = async (trigger: HTMLElement) => {
+    await act(async () => {
+      openMenu(trigger)
+      await frame()
+    })
+  }
+
+  const chooseItem = async (name: RegExp) => {
+    await act(async () => {
+      fireEvent.click(body().getByRole("menuitem", { name }))
+      await frame()
+    })
+  }
+
+  test("at a wide pane, Split right, Open in its own window and Close pane sit beside the tabs as before; at a narrow pane they move into the garden head's More and each acts", async () => {
+    const wide = laidOut(stripGeometry(1100, 120, 370))
+    try {
+      const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
+      if (twoPanes.kind !== "split") throw new Error("expected split")
+      mounted(workspaceText(opened(twoPanes.workspace, FERN_TAB)))
+      await ready()
+      const pane = focusedPane()
+      const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
+      expect(within(strip).getByRole("button", { name: "Split right" })).toBeDefined()
+      expect(within(strip).getByRole("button", { name: "Open in its own window" })).toBeDefined()
+      expect(within(strip).getByRole("button", { name: "Close pane" })).toBeDefined()
+      expect(within(strip).queryByRole("button", { name: "More for this pane" })).toBeNull()
+      await openMore(within(pane).getByRole("button", { name: /^More for / }))
+      expect(body().queryByRole("menuitem", { name: /^Split right/ })).toBeNull()
+    } finally {
+      wide()
+    }
+
+    cleanup()
+    const narrowTwo = laidOut(stripGeometry(640, 140, 370))
+    try {
+      const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
+      if (twoPanes.kind !== "split") throw new Error("expected split")
+      const { outside } = mounted(workspaceText(opened(twoPanes.workspace, FERN_TAB)))
+      await ready()
+      const pane = focusedPane()
+      const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
+      expect(strip.className.split(" ")).toContain("flex-nowrap")
+      for (const word of ["Split right", "Open in its own window", "Close pane"]) expect(within(strip).queryByRole("button", { name: word })).toBeNull()
+      expect(within(strip).queryByRole("button", { name: "More for this pane" })).toBeNull()
+
+      await openMore(within(pane).getByRole("button", { name: /^More for Fern/ }))
+      for (const word of [/^Split right/, /^Open in its own window/, /^Close pane/]) {
+        const item = body().getByRole("menuitem", { name: word })
+        expect(item.querySelector("svg")).not.toBeNull()
+      }
+      await chooseItem(/^Open in its own window/)
+      expect(outside.windows).toEqual([FERN_TAB])
+
+      await openMore(within(focusedPane()).getByRole("button", { name: /^More for Moss/ }))
+      await chooseItem(/^Close pane/)
+      expect(panes()).toHaveLength(1)
+    } finally {
+      narrowTwo()
+    }
+
+    cleanup()
+    const narrowSplittable = laidOut(stripGeometry(980, 220, 280))
+    try {
+      mounted(withTabs(MOSS_TAB, FERN_TAB, WILLOW_TAB))
+      await ready()
+      fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
+      await openMore(within(focusedPane()).getByRole("button", { name: /^More for Moss/ }))
+      await chooseItem(/^Split right/)
+      expect(panes()).toHaveLength(2)
+    } finally {
+      narrowSplittable()
+    }
+  })
+
+  test("at a narrow pane showing Settings or a terminal, More sits at the tab row's end and holds the pane's presses", async () => {
+    const narrow = laidOut(stripGeometry(640, 140, 220))
+    try {
+      const twoPanes = split(opened(opened(workspaceOf([HOME], HOME), MOSS_TAB), SETTINGS_TAB), "right", { width: 1600, height: 1000 })
+      if (twoPanes.kind !== "split") throw new Error("expected split")
+      mounted(workspaceText(opened(opened(opened(twoPanes.workspace, MOSS_TAB), FERN_TAB), SETTINGS_TAB)))
+      await ready()
+      const pane = focusedPane()
+      const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
+      expect(strip.className.split(" ")).toContain("flex-nowrap")
+      for (const word of ["Split right", "Open in its own window", "Close pane"]) expect(within(strip).queryByRole("button", { name: word })).toBeNull()
+      const more = within(strip).getByRole("button", { name: "More for this pane" })
+      expect(more.getAttribute("title")).toBe("More for this pane")
+      await openMore(more)
+      expect(body().queryByRole("menuitem", { name: /^Open in its own window/ })).toBeNull()
+      for (const word of [/^Split right/, /^Close pane/]) {
+        const item = body().getByRole("menuitem", { name: word })
+        expect(item.querySelector("svg")).not.toBeNull()
+      }
+      await chooseItem(/^Close pane/)
+      expect(panes()).toHaveLength(1)
+    } finally {
+      narrow()
+    }
   })
 })
