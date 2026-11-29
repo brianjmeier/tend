@@ -44,6 +44,7 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<KeptAppearan
   let chosen = (await edge.read()) ?? "system"
   const watchers = new Set<() => void>()
   let writing = 0
+  let landed: Promise<string | null> = Promise.resolve(null)
   const machine = (): Face => (edge.machineDark() ? "dark" : "light")
   const face = (): Face => (chosen === "system" ? machine() : chosen)
   const paint = (): void => edge.paint(face())
@@ -65,7 +66,9 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<KeptAppearan
       const was = chosen
       become(appearance)
       writing += 1
-      const refusal = await edge.write(appearance)
+      const written = landed.then(() => edge.write(appearance))
+      landed = written
+      const refusal = await written
       writing -= 1
       if (refusal !== null && chosen === appearance) become(was)
       return refusal
