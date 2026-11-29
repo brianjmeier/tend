@@ -5,7 +5,7 @@ import { useOffered } from "../kit/offered"
 import { useCanvasSeat } from "../descriptions/selection"
 import type { Draft } from "./book"
 import { useCommenting } from "./context"
-import { Composer, DraftShown, SendLine } from "./page"
+import { Composer, DraftShown, SendLine } from "./composer"
 import { ResolvedFold, ThreadShown } from "./thread"
 
 const sameAbout = (one: CommentAbout, other: CommentAbout): boolean => JSON.stringify(one) === JSON.stringify(other)

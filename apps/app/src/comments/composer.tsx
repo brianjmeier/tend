@@ -1,0 +1,131 @@
+import { useState, type KeyboardEvent } from "react"
+
+import { commentSentence, type TendyId } from "../../../../packages/protocol/src/index"
+import { Icon } from "../kit/icons"
+import { Loader } from "../kit/loader"
+import { Press, pressClass } from "../kit/primitives"
+import { sendsAbout, type Draft } from "./book"
+import { focusKept, useCommenting } from "./context"
+
+const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
+
+const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
+
+export function Composer({ where, spot, editing, unsent, onKeep, onCommit, onClose }: {
+  readonly where: string
+  readonly spot: string
+  readonly editing: Draft | null
+  readonly unsent: string
+  readonly onKeep: (words: string) => void
+  readonly onCommit: (body: string) => void
+  readonly onClose: () => void
+}) {
+  const [words, setWords] = useState(editing === null ? unsent : editing.body)
+  const commit = (): void => {
+    if (words.trim() !== "") onCommit(words)
+  }
+  return (
+    <div data-composer={spot} className="flex flex-col gap-2 rounded-card border border-line-strong bg-card px-3 py-2">
+      <p className="m-0 text-meta text-muted">On {where}</p>
+      <textarea
+        ref={focusKept}
+        aria-label="Comment"
+        rows={2}
+        value={words}
+        className="w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink"
+        onChange={(event) => {
+          setWords(event.target.value)
+          if (editing === null) onKeep(event.target.value)
+        }}
+        onKeyDown={(event) => {
+          if (isCommit(event)) {
+            event.preventDefault()
+            commit()
+          }
+          if (event.key !== "Escape") return
+          event.preventDefault()
+          onClose()
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-1">
+        <Press kind="primary" icon="check" onClick={commit}>
+          {editing === null ? "Add comment" : "Keep wording"}
+        </Press>
+        <Press kind="ghost" icon="x" onClick={onClose}>
+          Close
+        </Press>
+      </div>
+    </div>
+  )
+}
+
+export function DraftShown({ draft, onEdit }: { readonly draft: Draft; readonly onEdit: () => void }) {
+  const { drafting, whoOf, naming } = useCommenting()
+  return (
+    <div data-draft={draft.id} className="flex flex-col gap-1 rounded-card bg-amber-wash px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 text-meta">
+        <span className="font-medium text-amber">Not sent</span>
+        <span className="min-w-0 flex-1 text-muted">{whoOf({ kind: "tendy", tendy: draft.tendy })} reads:</span>
+        <Press kind="ghost" icon="pencil" onClick={onEdit}>
+          Edit
+        </Press>
+        <Press kind="ghost" icon="trash" onClick={() => drafting.remove(draft.id)}>
+          Delete
+        </Press>
+      </div>
+      <p className="m-0 whitespace-pre-wrap text-ui text-ink">{commentSentence(draft.about, naming(draft.tendy), draft.body)}</p>
+    </div>
+  )
+}
+
+const waitWords = (count: number): string => (count === 1 ? "1 comment waits" : `${count} comments wait`)
+
+function Waits({ words }: { readonly words: string }) {
+  return (
+    <span role="status" className="flex min-w-0 items-center gap-[6px] text-muted">
+      <span className="text-faint">
+        <Icon name="clock" size={14} />
+      </span>
+      {words}
+    </span>
+  )
+}
+
+export function SendLine({ tendy }: { readonly tendy: TendyId }) {
+  const { drafting, waiting: calls } = useCommenting()
+  const waiting = drafting.book.drafts.filter((draft) => draft.tendy === tendy).length
+  const sending = drafting.book.sends.get(tendy)
+  if (waiting === 0 && sending === undefined) return null
+  const earlier = sendsAbout(calls, tendy).find((call) => call.refused === null)
+  if (sending?.kind === "waits")
+    return (
+      <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press bg-surface py-1 pl-3 pr-1 text-meta">
+        <Waits words={`${waitWords(waiting)} for the link to ${sending.machine}.`} />
+      </div>
+    )
+  const going = sending?.kind === "going"
+  const blocked = earlier !== undefined && sending === undefined
+  return (
+    <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press bg-amber-wash py-1 pl-3 pr-1 text-meta">
+      <span className="font-medium text-amber">{counted(waiting, "comment")} not sent</span>
+      {blocked ? <Waits words={`Earlier comments wait for the link to ${earlier.machine}.`} /> : null}
+      {sending?.kind === "refused" ? (
+        <span role="alert" className="min-w-0 text-red">
+          {sending.why}
+        </span>
+      ) : null}
+      <span className="flex-1" />
+      {sending?.kind === "refused" ? (
+        <Press kind="quiet" icon="retry" onClick={() => drafting.retry(tendy, sending.key)}>
+          Try again
+        </Press>
+      ) : null}
+      {sending?.kind === "refused" || blocked ? null : (
+        <button type="button" aria-busy={going || undefined} disabled={going} className={pressClass("primary")} onClick={() => drafting.send(tendy)}>
+          {going ? <Loader /> : <Icon name="send" size={14} />}
+          {going ? "Sending" : "Send"}
+        </button>
+      )}
+    </div>
+  )
+}
