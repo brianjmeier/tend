@@ -455,7 +455,7 @@ const measureHomeTendy = async (): Promise<readonly string[]> => {
     const where = `Home in a ${width} by ${height} window`
     kept.delete(`tend.bubble.${KIT_HERE}`)
     const holder = document.createElement("div")
-    holder.style.cssText = `position: fixed; left: 0; top: 0; width: ${width}px; height: ${height}px; display: flex; z-index: 20; background: white`
+    holder.style.cssText = `position: fixed; right: 0; bottom: 0; width: ${width}px; height: ${height}px; display: flex; z-index: 20; background: white`
     document.body.append(holder)
     const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(HomeShell) }))
     await settled(ROUNDS, () => holder.querySelector("[data-tendy-press]") !== null)
