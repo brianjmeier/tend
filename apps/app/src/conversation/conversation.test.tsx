@@ -561,7 +561,7 @@ describe("the conversation region", () => {
     const field = await typed("and also this")
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }] } }))
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }] } }))
     const queued = await body().findByText("Queued…")
     expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
     expect(body().getAllByText("and also this").length).toBe(1)
@@ -575,7 +575,7 @@ describe("the conversation region", () => {
   })
 
   const HELD_FOR_FORK = { kind: "queued", condition: { waitsFor: "Crocus to start as a fork of Thistle's conversation", on: { kind: "fork" } } } as const
-  const QUEUED_ONE: QueuedSay = { id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }
+  const QUEUED_ONE: QueuedSay = { id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }
 
   test("a message the daemon holds for a fork reads the daemon's reason whole on its queued row and offers no Steer now, whether the answer or the line comes first", async () => {
     const { client } = talking({ "tendies.say": () => answered(HELD_FOR_FORK) }, REED, fixture(), [{ kind: "agent", words: "working on it", ended: { kind: "whole" } }])
@@ -616,8 +616,8 @@ describe("the conversation region", () => {
 
   test("a queued row the daemon holds is drawn from its line, so it is still there when the page mounts anew; one being steered says Steering… with nothing to press", async () => {
     const queued: readonly QueuedSay[] = [
-      { id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } },
-      { id: ID_2, words: "and the honey", files: [], waits: "steering", from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: ID_2, words: "and the honey", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } },
     ]
     const { remount } = talking({}, REED, fixture(), [], queued)
     expect((await body().findByText("Queued…")).closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
@@ -638,7 +638,7 @@ describe("the conversation region", () => {
       REED,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }],
+      [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     fireEvent.click(await body().findByRole("button", { name: "Steer now" }))
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.steer").map((call) => call.input)).toEqual([{ tendy: REED, id: ID_1 }]))
@@ -649,7 +649,7 @@ describe("the conversation region", () => {
   })
 
   test("a letter in the queue is drawn as a letter from its sender that reads waiting, its Steer now steers it by its id, it has no Take back, and where the program cannot steer it offers no Steer now", async () => {
-    const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: "queued", from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
+    const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: { kind: "queued" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
     const { client } = talking({ "tendies.steer": () => answered({ kind: "done", done: { steered: REED } }) }, REED, fixture(), [], [letter])
     const said = await waitFor(() => document.querySelector("[data-turn='said']") as HTMLElement)
     expect([said.textContent, document.querySelector("[data-queued]")]).toEqual(["Message fromFernthe shelf is readywaitingSteer now", null])
@@ -667,7 +667,7 @@ describe("the conversation region", () => {
       REED,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }],
+      [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(async () => expect((await box()).value).toBe("and also this"))
@@ -682,7 +682,7 @@ describe("the conversation region", () => {
     expect(document.querySelector("[data-taken-back]")).toBeNull()
     expect(notices).toEqual([])
     cleanup()
-    const gone = talking({ "tendies.withdraw": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } }) }, REED, fixture(), [], [{ id: ID_2, words: "x", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }])
+    const gone = talking({ "tendies.withdraw": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } }) }, REED, fixture(), [], [{ id: ID_2, words: "x", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }])
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(() => expect(gone.notices).toEqual([{ words: "That message is no longer queued; it may have been sent already.", tone: "error" }]))
   })
@@ -954,7 +954,7 @@ describe("the conversation region", () => {
       MOSS,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }],
+      [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     const field = await typed("one more thing")
     expect(await body().findByText("Queued…")).toBeDefined()
@@ -988,7 +988,7 @@ describe("the conversation region", () => {
       MOSS,
       resting(fixture(), MOSS, { kind: "stalled", silentFor: 18 * 60_000 }),
       [],
-      [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }],
+      [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     const field = await box()
     expect(await body().findByText("Queued…")).toBeDefined()
@@ -1124,7 +1124,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
 
   test("a read that fails after a good one keeps the program's commands, its widgets and Steer now as they were", async () => {
     const reading: { current: "answers" | "unreachable" } = { current: "answers" }
-    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }]
+    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }]
     const planned: TendyHosting = { ...RELOADS, widgets: [{ key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next stock the jars"] }] }
     const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered(planned) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [], queued)
     const queuedRow = () => (document.querySelector("[data-queued]") as HTMLElement).textContent
@@ -1223,7 +1223,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
   })
 
   test("Steer now is left off a queued row where the program cannot steer, and offered where it can", async () => {
-    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }]
+    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }]
     const { client } = talking(hostingScript(HOSTING), REED, fixture(), [], queued)
     await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisQueued…Take back"))

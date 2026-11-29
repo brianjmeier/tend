@@ -1,4 +1,4 @@
-import { json, list, nullable, struct, text, union, whole, words, type Json } from "./decode"
+import { json, list, nullable, struct, text, union, whole, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
 import { SayId, TendyId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
@@ -33,11 +33,13 @@ export const grownInto = (open: OpenItem, grown: Grown): OpenItem => {
   return open
 }
 
-export type SayWaits = "queued" | "steering"
+export type SayWaits = { readonly kind: "queued" } | { readonly kind: "steering" } | { readonly kind: "held"; readonly waitsFor: string }
+
+export const sayWaits = union<SayWaits>({ queued: {}, steering: {}, held: { waitsFor: text } })
 
 export type QueuedSay = { readonly id: SayId; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly files: readonly FileFacts[]; readonly waits: SayWaits }
 
-export const queuedSay = struct<QueuedSay>({ id: SayId, from: hand, words: text, about: mailAbout, files: list(fileFacts), waits: words<SayWaits>(["queued", "steering"]) })
+export const queuedSay = struct<QueuedSay>({ id: SayId, from: hand, words: text, about: mailAbout, files: list(fileFacts), waits: sayWaits })
 
 export type LiveChange =
   | { readonly kind: "row"; readonly row: Row }

@@ -204,7 +204,7 @@ const saysWaiting = (waiting: readonly WaitingCall[], tendy: TendyId): readonly 
 
 const heldCall = (sends: Sends, call: WaitingCall): boolean => sends.some((send) => send.travel.kind === "waits" && send.travel.call === call.id)
 
-const inLine = (queued: readonly QueuedSay[]): readonly QueuedSay[] => [...queued.filter((one) => one.waits === "steering"), ...queued.filter((one) => one.waits === "queued")]
+const inLine = (queued: readonly QueuedSay[]): readonly QueuedSay[] => [...queued.filter((one) => one.waits.kind === "steering"), ...queued.filter((one) => one.waits.kind !== "steering")]
 
 const messagesWords = (count: number, machine: string): string => `${count === 1 ? "1 message waits" : `${count} messages wait`} for the link to ${machine}.`
 
@@ -535,7 +535,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const steers = steersOf(hosting)
 
   const queuedCaption = (one: QueuedSay): Caption => {
-    if (one.waits === "steering") return { kind: "steering" }
+    if (one.waits.kind === "steering") return { kind: "steering" }
     const held = sends.find((send) => send.id === one.id)
     if (held !== undefined && held.travel.kind === "held") return heldCaption(one.id, held.travel.waitsFor)
     return { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
@@ -544,7 +544,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const queuedMine = (one: QueuedSay): Mine =>
     one.from.kind === "person"
       ? { kind: "words", key: one.id, words: one.words, carried: { kind: "sent", files: one.files }, caption: queuedCaption(one) }
-      : { kind: "letter", key: one.id, from: one.from, words: one.words, about: one.about, onSteer: steers && one.waits === "queued" ? () => void steer(one.id) : null }
+      : { kind: "letter", key: one.id, from: one.from, words: one.words, about: one.about, onSteer: steers && one.waits.kind === "queued" ? () => void steer(one.id) : null }
 
   const mine: readonly Mine[] = [
     ...inLine(queued).map(queuedMine),

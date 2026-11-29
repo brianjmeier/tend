@@ -1274,7 +1274,7 @@ describe("what waits queued is on the line", () => {
     await settle()
     stop.abort()
     later.abort()
-    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }
+    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }
     expect(queuesIn(seen)).toEqual([[], [honey], []])
     expect(late[0]?.kind === "stand" ? late[0].queued : null).toEqual([honey])
   })
@@ -1293,7 +1293,7 @@ describe("what waits queued is on the line", () => {
     })()
     await settle()
     stop.abort()
-    expect(queuesIn(seen).at(-1)).toEqual([{ id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }])
+    expect(queuesIn(seen).at(-1)).toEqual([{ id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }])
   })
 })
 
@@ -1307,8 +1307,8 @@ describe("a queued letter", () => {
     await conversation.deliver(say("and the honey", "say-honey"))
     await settle()
     stop.abort()
-    const shelf: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: "queued", from: PEER, about: { kind: "nothing" } }
-    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }
+    const shelf: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: { kind: "queued" }, from: PEER, about: { kind: "nothing" } }
+    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }
     expect(queuesIn(seen).at(-1)).toEqual([shelf, honey])
     expect(await conversation.withdraw(SayId.spelled("mail-1"))).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED } })
     expect((await conversation.stop(PERSON)).withdrawn).toEqual([{ words: "and the honey", files: [] }])
@@ -1361,8 +1361,8 @@ describe("steering one queued message", () => {
     await settle()
     stop.abort()
     expect(modes(steering)).toEqual([["prompt", "and the honey"], ["steer", "go on"]])
-    const bread = { id: SayId.spelled("say-bread"), words: "and the bread", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } } as const
-    expect(queuesIn(seen)).toEqual([[bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }], [bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: "steering", from: { kind: "person" }, about: { kind: "nothing" } }], [bread]])
+    const bread = { id: SayId.spelled("say-bread"), words: "and the bread", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } } as const
+    expect(queuesIn(seen)).toEqual([[bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }], [bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } }], [bread]])
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["start", "and the honey", "go on"])
   })
 

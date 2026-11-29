@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, TYPED, type Fact, type HowSaid, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, TYPED, type Fact, type HowSaid, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -282,10 +282,14 @@ type Parts = {
   readonly report: Report
 }
 
+const STEERING: SayWaits = { kind: "steering" }
+
+const WAITS_QUEUED: SayWaits = { kind: "queued" }
+
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null): readonly QueuedSay[] =>
   queue.flatMap((delivery) =>
     delivery.id !== null && isQueued(delivery.id)(delivery)
-      ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits: delivery.id === steering ? "steering" : "queued" } as const]
+      ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits: delivery.id === steering ? STEERING : WAITS_QUEUED }]
       : [],
   )
 

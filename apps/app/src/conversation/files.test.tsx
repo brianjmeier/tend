@@ -313,7 +313,7 @@ describe("files back on Stop and Take back", () => {
 
   test("Take back on a queued message brings its files back with its words", async () => {
     const id = SayId.spelled("say-1")
-    talk(REED, { "tendies.withdraw": () => answered({ kind: "taken", words: "queued words", files: [NOTES] }) }, storeOf(), [], [{ id, words: "queued words", files: [{ name: "notes.txt", mimeType: "text/plain", sizeBytes: 2048 }], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }])
+    talk(REED, { "tendies.withdraw": () => answered({ kind: "taken", words: "queued words", files: [NOTES] }) }, storeOf(), [], [{ id, words: "queued words", files: [{ name: "notes.txt", mimeType: "text/plain", sizeBytes: 2048 }], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }])
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(async () => expect((await box()).value).toBe("queued words"))
     expect(boxChips()).toEqual(["notes.txt · 2kb"])
