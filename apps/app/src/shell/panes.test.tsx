@@ -802,6 +802,7 @@ describe("narrow pane presses in More", () => {
       expect(within(strip).queryByRole("button", { name: "More for this pane" })).toBeNull()
 
       await openMore(within(pane).getByRole("button", { name: /^More for Fern/ }))
+      expect(body().getByRole("menu").querySelector('[role="separator"]')).not.toBeNull()
       for (const word of [/^Split right/, /^Open in its own window/, /^Close pane/]) {
         const item = body().getByRole("menuitem", { name: word })
         expect(item.querySelector("svg")).not.toBeNull()
