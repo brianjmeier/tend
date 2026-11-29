@@ -14,6 +14,7 @@ afterEach(cleanup)
 
 const FERN = TendyId.spelled("t-fern")
 const JUNIPER = TendyId.spelled("t-juniper")
+const EMBER = TendyId.spelled("t-ember")
 const ME = "/Users/you"
 const TREE: { readonly [at: string]: readonly string[] } = { [ME]: ["code"], [`${ME}/code`]: ["shelf", "tend"], [`${ME}/code/shelf`]: [], [`${ME}/code/tend`]: [] }
 
@@ -77,6 +78,16 @@ describe("The head's repository chip", () => {
     await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose tend" })))
     expect([values(written), asked[0], view.queryByRole("dialog")]).toEqual([[[FERN, "repository", `${ME}/code/tend`]], { on: { kind: "garden", garden: FERN }, at: `${ME}/code/shelf` }, null])
   })
+
+  for (const [garden, machine] of [[FERN, "Home's machine"], [EMBER, "devbox"]] as const) {
+    test(`the picker's known repositories are headed with the machine ${machine === "devbox" ? "a garden is hosted on" : "Home runs on"}, as the strip names it, never with the garden's name`, async () => {
+      const { view } = drawn(garden, [DONE], [() => answered({ at: `${ME}/code/shelf`, folders: [], known: [`${ME}/code/tend`] })])
+      fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
+      const picker = await waitFor(() => view.getByRole("dialog"))
+      await waitFor(() => within(picker).getByRole("option", { name: `${ME}/code/tend` }))
+      expect([...picker.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].map((one) => one.textContent).filter((words) => words?.startsWith("Known on"))).toEqual([`Known on ${machine}`])
+    })
+  }
 
   test("an address git fetches is taken as typed", async () => {
     const { view, written } = drawn(FERN, [DONE], [])
