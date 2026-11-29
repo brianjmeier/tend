@@ -147,7 +147,7 @@ export type Mine =
   | { readonly kind: "words"; readonly key: string; readonly words: string; readonly carried: Carried; readonly caption: Caption }
   | { readonly kind: "letter"; readonly key: string; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly onSteer: (() => void) | null }
 
-const IN_THE_QUEUE: readonly Caption["kind"][] = ["queued", "steering"]
+const IN_THE_QUEUE: readonly Caption["kind"][] = ["queued", "held", "steering"]
 
 const sentKeys = (mine: readonly Mine[]): readonly string[] => mine.flatMap((one) => (one.kind === "words" && !IN_THE_QUEUE.includes(one.caption.kind) ? [one.key] : []))
 
