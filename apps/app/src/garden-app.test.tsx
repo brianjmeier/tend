@@ -2604,7 +2604,6 @@ describe("the design's keys", () => {
     const press = frameOf().querySelector<HTMLElement>("[data-tendy-press]")!
     press.focus()
     await pressed("Escape", press)
-    await pressed("Escape", press)
     const folded = [body().queryByRole("dialog", { name: "Talking to Moss" }) !== null, card.hasAttribute("data-selected")]
     await pressed("Escape", press)
     expect([folded, card.hasAttribute("data-selected"), selected()]).toEqual([[false, true], false, "Moss"])

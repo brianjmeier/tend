@@ -11,6 +11,8 @@ const SelectionContext = createContext<Selection | null>(null)
 
 const aiming = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-spot-layer]") !== null
 
+const talking = (target: EventTarget | null): boolean => target instanceof Element && (target.closest("[data-tendy-corner]")?.querySelector("[data-bubble]") ?? null) !== null
+
 const outerOf = (selected: Selected): Selected | null => (selected.inner === null ? null : { card: selected.card, inner: null })
 
 export function SelectionIn({ children }: { readonly children: ReactNode }) {
@@ -20,7 +22,7 @@ export function SelectionIn({ children }: { readonly children: ReactNode }) {
   useEffect(() => {
     const escaped = (event: KeyboardEvent): void => {
       const now = held.current
-      if (event.key !== "Escape" || now === null || event.defaultPrevented || isEditable(event.target) || aiming(event.target) || ownerOf(event.target) !== "page") return
+      if (event.key !== "Escape" || now === null || event.defaultPrevented || isEditable(event.target) || aiming(event.target) || talking(event.target) || ownerOf(event.target) !== "page") return
       event.preventDefault()
       event.stopPropagation()
       select(outerOf(now))
