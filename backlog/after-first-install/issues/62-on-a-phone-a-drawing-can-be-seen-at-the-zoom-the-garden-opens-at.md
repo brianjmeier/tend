@@ -1,0 +1,19 @@
+ID: AFTER-62
+Status: ready-for-agent
+Type: bug
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# On a phone, a drawing counts as seen at the zoom the garden opens at
+
+**Why**: A changed drawing keeps its outline until it is really in view, and "in view" asks for at least half size. On a phone a garden with wide cards opens fitted at less than that (44 % was seen), so nothing there ever counts as seen and every outline stays until the person zooms in.
+
+**What**: Lean (the lead's, his to overrule): what counts as readable is measured against the zoom the garden opens at on that device, so a garden as it opens can be seen. The other way: a garden never opens below the floor, and a phone opens on the newest card at reading size.
+
+**How it is proved**: A page test at a phone's size with a card wider than the screen: the garden opens, the changed card is in view, and a second later its outline is gone without a zoom.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/canvas-line-LOOKFIX2-REPORT.md`, the questions it could not ask; the seen rule on the canvas line (FRAME-24).
+
+## Comments
+2026-11-29: filed from the fix round of the second look by eye at the canvas line; so before that round too.
