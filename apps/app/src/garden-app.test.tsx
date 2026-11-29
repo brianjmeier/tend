@@ -2595,6 +2595,21 @@ describe("the design's keys", () => {
     return card
   }
 
+  test("with a card selected and the focus on Moss's press with the bubble open, Esc folds the bubble and the card stays selected; the next Esc clears it", async () => {
+    const resting = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === MOSS ? { ...one, state: { kind: "idle" as const } } : one)) }
+    mounted({ stream: [resting], script: NO_TRANSCRIPT })
+    const card = await selectedInMoss()
+    fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss (S)" }))
+    await waitFor(() => body().getByRole("dialog", { name: "Talking to Moss" }))
+    const press = frameOf().querySelector<HTMLElement>("[data-tendy-press]")!
+    press.focus()
+    await pressed("Escape", press)
+    await pressed("Escape", press)
+    const folded = [body().queryByRole("dialog", { name: "Talking to Moss" }) !== null, card.hasAttribute("data-selected")]
+    await pressed("Escape", press)
+    expect([folded, card.hasAttribute("data-selected"), selected()]).toEqual([[false, true], false, "Moss"])
+  })
+
   test("Esc in the bubble's / menu closes the menu and leaves the card selected; an Esc on the card then clears it", async () => {
     mounted({})
     const card = await selectedInMoss()
