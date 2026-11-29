@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the first look by eye at the canvas line on a scratch daemon.
+2026-11-29: does not reproduce in a test on the canvas line: archiving from the sidebar while another garden is in view says so with its Restore, and Archive lists both (the test is on `brian/canvas-line`). A daemon on a copy of the look's state answered the archived list with all three Tendies at once; in the look the Archive tab was still loading, so the answer never reached the page. Unconfirmed lead: the dev page's long-lived streams may use up the browser's six connections to one host, which the installed window does not have. Left open until Archive is looked at in the installed window.
