@@ -5662,6 +5662,42 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     expect([plans.length, plans[1]!.resume?.kind]).toEqual([2, "continue"])
   })
 
+  const pickedOver = async (picked: Route): Promise<{ readonly plans: ReturnType<FakeProgram["launches"]>; readonly back: Json }> => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "stand-in-two", kind: "claude-code", machine: "local", executable: "/programs/stand-in", on: true }] })
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: picked })).body as Answer)!
+    daemon.program.play([{ kind: "say", text: "planting" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    daemon.program.play([{ kind: "exit", code: 0 }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "rest", id: sayOf("rest"), goes: "now", files: [] })
+    await until(async () => (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { alive: boolean }, (seen) => !seen.alive)
+    daemon.program.play([{ kind: "say", text: "planting on" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.at(-1)?.kind === "agent" && rows.filter((row) => row.kind === "agent").length >= 2)
+    await until(() => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }), (state) => state.kind === "idle")
+    await rpc(daemon, "tendies.startOver", daemon.app, { tendy })
+    const back = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })).body
+    daemon.program.play([{ kind: "say", text: "still planting" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "and on", id: sayOf("and on"), goes: "now", files: [] })
+    const plans = await until(async () => daemon.program.launches(), (launched) => launched.length >= 3)
+    await daemon.stop()
+    return { plans, back }
+  }
+
+  test("a Tendy picked onto another program than the default continues the very session it had after a start over is brought back, on that program", async () => {
+    const picked: Route = { program: ProgramName.spelled("stand-in-two"), credential: { kind: "own" }, model: null, effort: null }
+    const { plans, back } = await pickedOver(picked)
+    expect([kindOfBody(back), plans.length, plans[1]!.resume?.kind, plans[2]!.resume, plans.map((plan) => plan.route)]).toEqual(["done", 3, "continue", plans[1]!.resume, [picked, picked, picked]])
+  })
+
+  test("a Tendy picked onto another model of the default program continues the very session it had after a start over is brought back, on that model and effort", async () => {
+    const picked: Route = { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }
+    const { plans, back } = await pickedOver(picked)
+    expect([kindOfBody(back), plans.length, plans[1]!.resume?.kind, plans[2]!.resume, plans.map((plan) => plan.route)]).toEqual(["done", 3, "continue", plans[1]!.resume, [picked, picked, picked]])
+  })
+
   test("a start over is not brought back once something is said in the new conversation, nor where nothing was started over, and each refusal says why", async () => {
     const { daemon, tendy } = await overOn()
     const never = await rpc(daemon, "tendies.bringBack", daemon.app, { tendy: await homeOf(daemon) })
