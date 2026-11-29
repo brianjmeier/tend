@@ -4021,7 +4021,7 @@ describe("a Tendy on a linked machine", () => {
   const growing = (id: TendyId, name: string, machine: string): Tendy => ({ ...sprout, id, name, role: SIFTER.id, parent: JUNIPER, machine })
   const linked = (): Data => {
     const base = planted(fixture(), [growing(ALDER, "Alder", "devbox"), growing(BRACKEN, "Bracken", "local")])
-    return { ...base, machineRoles: [{ machine: "local", roles: base.roles }, { machine: "devbox", roles: [...base.roles, SIFTER] }] } as Data
+    return { ...base, machineRoles: [{ machine: "local", roles: base.roles }, { machine: "devbox", roles: [...base.roles, SIFTER] }] }
   }
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const sideLook = (tendy: TendyId) => {

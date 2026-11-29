@@ -12,6 +12,7 @@ import {
   listedComponent,
   list,
   machineEntry,
+  machineRoles,
   gardenAutomations,
   gardenRepository,
   nullable,
@@ -140,6 +141,7 @@ export const PARTS: Parts<Data> = {
   deletions: archivedLine,
   descriptions: gardenDescription,
   appearances: machineAppearance,
+  machineRoles,
 }
 
 const listed = <D extends Lists>(parts: Parts<D>): Fields<D> => Object.fromEntries(Object.entries(parts).map(([part, item]) => [part, list(item as Decoder<unknown>)])) as unknown as Fields<D>

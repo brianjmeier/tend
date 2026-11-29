@@ -14,7 +14,7 @@ const placeOf = (data: Data, tendy: Tendy): string => {
 }
 
 export const askWhoOf = (data: Data, tendy: Tendy): AskWho => {
-  const role = roleWordsIn(data.roles, tendy.role)
+  const role = roleWordsIn(data, tendy)
   return { id: tendy.id, name: tendy.name, role: role.name, palette: role.palette, garden: placeOf(data, tendy) }
 }
 

@@ -11,6 +11,7 @@ import {
   type GardenRepository,
   type GardenBoard,
   type MachineEntry,
+  type MachineRoles,
   type PageFormat,
   type PageId,
   type Region,
@@ -74,6 +75,7 @@ export type Data = {
   readonly deletions: readonly ArchivedLine[]
   readonly descriptions: readonly GardenDescription[]
   readonly appearances: readonly MachineAppearance[]
+  readonly machineRoles: readonly MachineRoles[]
 }
 
 export const HOME_NAME = "Home"
@@ -135,9 +137,13 @@ export type Palette = RolePalette | "unlisted"
 
 export type RoleShown = { readonly name: string; readonly palette: Palette }
 
-export const roleWordsIn = (roles: readonly RoleInfo[], id: RoleId): RoleShown => {
-  const role = roles.find((one) => one.id === id)
-  return role === undefined ? { name: `${roleNameOf(id)}, not loaded`, palette: "unlisted" } : { name: role.name, palette: role.palette }
+export type RoleOn = { readonly machine: string; readonly role: RoleId }
+
+export const rolesOn = (data: Pick<Data, "machineRoles">, machine: string): readonly RoleInfo[] => data.machineRoles.find((one) => one.machine === machine)?.roles ?? []
+
+export const roleWordsIn = (data: Pick<Data, "machineRoles">, on: RoleOn): RoleShown => {
+  const role = rolesOn(data, on.machine).find((one) => one.id === on.role)
+  return role === undefined ? { name: `${roleNameOf(on.role)}, not loaded`, palette: "unlisted" } : { name: role.name, palette: role.palette }
 }
 
 export const offeredFirstOf = (roles: readonly RoleInfo[]): RoleId | null => {

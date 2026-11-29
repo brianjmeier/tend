@@ -57,6 +57,7 @@ import {
   HOME_NAME,
   homeOf,
   roleWordsIn,
+  rolesOn,
   type AskView,
   type AsksView,
   type DeletionView,
@@ -195,7 +196,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   }
 
   const rowOf = (tendy: Tendy): TendyRowView => {
-    const role = roleWordsIn(data.roles, tendy.role)
+    const role = roleWordsIn(data, tendy)
     return {
       id: tendy.id,
       name: tendy.name,
@@ -225,7 +226,7 @@ const lineIn = (home: TendyId | null, garden: Named): GardenLine =>
     ? { id: garden.id, name: HOME_NAME, glyph: "home", palette: garden.palette, subject: { kind: "home" } }
     : { id: garden.id, name: garden.name, glyph: "sprout", palette: garden.palette, subject: { kind: "tendy", tendy: garden.id } }
 
-const paletteIn = (data: Data, tendy: Tendy): Palette => roleWordsIn(data.roles, tendy.role).palette
+const paletteIn = (data: Data, tendy: Tendy): Palette => roleWordsIn(data, tendy).palette
 
 export const gardenLineOf = (data: Data, garden: Tendy): GardenLine => lineIn(homeOf(data)?.id ?? null, { id: garden.id, name: garden.name, palette: paletteIn(data, garden) })
 
@@ -291,7 +292,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
     ? [tendiesWords(inside)]
     : [faceOf(owner.state).word, `in ${placeOf(owner)}`, machine === null ? "" : `on ${machine}`, inside === 0 ? "" : tendiesWords(inside)].filter(isWords)
   const heard = heardOf(owner)
-  const role = roleWordsIn(data.roles, owner.role)
+  const role = roleWordsIn(data, owner)
   const header: TendyHeaderView = {
     tendy: owner.id,
     name: isHome ? HOME_NAME : owner.name,
@@ -301,7 +302,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
     heard,
   }
   const holds = holdsViewOf(
-    { garden: header.name, machineOf: (tendy) => machineWords(data, tendy.machine), nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleOf: (tendy) => roleWordsIn(data.roles, tendy.role), now },
+    { garden: header.name, machineOf: (tendy) => machineWords(data, tendy.machine), nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleOf: (tendy) => roleWordsIn(data, tendy), now },
     owner,
     childrenOf(owner.id),
   )
@@ -419,7 +420,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const proposerOf = (by: Proposer): string => {
     if (by.kind === "person") return "you"
     if (by.kind === "tendy") return byId.get(by.tendy)?.name ?? by.tendy
-    return roleNameIn(data.roles, by.role)
+    return roleNameIn(rolesOn(data, owner.machine), by.role)
   }
 
   const proposalOf = (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by) })

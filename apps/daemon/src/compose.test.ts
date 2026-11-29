@@ -2650,7 +2650,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const here = (await firstData(pair.home)).data
     const there = (await firstData(pair.far())).data
     await pair.stop()
-    expect((here as unknown as { machineRoles: unknown }).machineRoles).toEqual([{ machine: "local", roles: here.roles }, { machine: "devbox", roles: there.roles }])
+    expect(here.machineRoles).toEqual([{ machine: "local", roles: here.roles }, { machine: "devbox", roles: there.roles }])
     expect(pair.reports).toEqual([])
   })
 

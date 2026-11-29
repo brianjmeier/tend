@@ -42,7 +42,7 @@ const searched = (rows: readonly Row[], query: string): readonly Row[] => {
   return named.length > 0 ? named : matched
 }
 
-type Seen = Pick<Data, "roles" | "tendies" | "machines">
+type Seen = Pick<Data, "roles" | "tendies" | "machines" | "machineRoles">
 
 const namesIn = (lines: readonly ArchivedLine[], data: Seen) => {
   const names = new Map<TendyId, string>([...lines.map((line) => [line.id, line.name] as const), ...data.tendies.map((tendy) => [tendy.id, tendy.name] as const)])
@@ -63,7 +63,7 @@ export const endedWords = (line: ArchivedLine, data: Seen, now: number): string 
 export const archiveView = (lines: readonly ArchivedLine[], data: Seen, now: number, query: string): ArchiveView => {
   const nameOf = namesIn(lines, data)
   const here = hereOf(data)
-  const roleOf = (line: ArchivedLine): string => roleWordsIn(data.roles, line.role).name
+  const roleOf = (line: ArchivedLine): string => roleWordsIn(data, line).name
   const rows = lines.map((line): Row => {
     const role = roleOf(line)
     const machine = line.machine === here ? [] : [line.machine]

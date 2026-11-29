@@ -1,6 +1,6 @@
 import type { ArchivedLine, RoleId, Subject, TendyId } from "../../protocol/src/index"
 import { tendiesWords } from "./fill"
-import { HOME_NAME, roleWordsIn, type Data, type Tendy } from "./index"
+import { HOME_NAME, roleWordsIn, type Data, type RoleOn, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"
 import { compareMatches, exactIdentity, labelParts, searchScorer, type LabelPart, type SearchMatch } from "./search-match"
 import type { Offer, Offered } from "./offered"
@@ -32,7 +32,7 @@ export type PaletteSection = { readonly label: string; readonly rows: readonly P
 export type PaletteView = { readonly title: string; readonly placeholder: string; readonly sections: readonly PaletteSection[] }
 
 export type PaletteWorld = {
-  readonly data: Pick<Data, "roles" | "tendies">
+  readonly data: Pick<Data, "machineRoles" | "tendies">
   readonly home: Tendy
   readonly onScreen: TendyId
   readonly history: PaletteHistory
@@ -86,7 +86,7 @@ const JUMPS_ONLY = "A Tendy's name"
 const groupsOf = (query: string, { data, home, onScreen, archived, offered, arrange }: PaletteWorld): Groups => {
   const isNamed = exactIdentity(query)
   const byId = new Map(data.tendies.map((tendy) => [tendy.id, tendy]))
-  const roleName = (role: RoleId): string => roleWordsIn(data.roles, role).name
+  const roleName = (on: RoleOn): string => roleWordsIn(data, on).name
   const placeOf = (tendy: Tendy): string => (tendy.parent === null || tendy.parent === home.id ? HOME_NAME : (byId.get(tendy.parent)?.name ?? tendy.parent))
   const shown = onScreen === home.id ? undefined : byId.get(onScreen)
   const here = shown === undefined ? { id: home.id, name: HOME_NAME } : { id: shown.id, name: shown.name }
@@ -106,7 +106,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
       id: `tendy-${tendy.id}`,
       icon: "sprout",
       label: tendy.name,
-      sub: `${roleName(tendy.role)} · in ${placeOf(tendy)}`,
+      sub: `${roleName(tendy)} · in ${placeOf(tendy)}`,
       keywords: [tendy.id],
       identity: [tendy.name, tendy.id],
       run: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
@@ -136,7 +136,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
       id: `archived-${line.id}`,
       icon: "archive",
       label: line.name,
-      sub: `Archived ${roleName(line.role)} · restore and open`,
+      sub: `Archived ${roleName(line)} · restore and open`,
       keywords: [line.id, line.why ?? ""],
       identity: [line.name, line.id],
       run: { kind: "restore", tendy: line.id, name: line.name },

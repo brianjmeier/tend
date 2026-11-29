@@ -345,6 +345,7 @@ export const fixture = (): Data => ({
   deletions: [],
   descriptions: describing(tendies()),
   appearances: [{ machine: "local", appearance: "system" }],
+  machineRoles: ["local", "devbox"].map((machine) => ({ machine, roles: ROLES.map((role) => ({ ...role })) })),
 })
 
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"

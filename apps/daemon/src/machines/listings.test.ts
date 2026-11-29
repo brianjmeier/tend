@@ -77,7 +77,7 @@ const FAR_ROOT = rootOf("t-far-root", devbox)
 
 const FIRST_LISTED: ListedAt = { instance: "i-devbox", revision: 1 }
 
-const AS_LISTED = { relayed: null, listed: FIRST_LISTED } as const
+const AS_LISTED = { roles: [], relayed: null, listed: FIRST_LISTED } as const
 
 const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [], settings: [], ...NOTHING_KEPT, ...AS_LISTED })
 
@@ -148,7 +148,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       await settle()
       b.life.abort()
       const said = reported.splice(0)
-      return [said, (b.listings as unknown as { roles(): unknown }).roles(), ids(b.listings)]
+      return [said, b.listings.roles(), ids(b.listings)]
     }
     const before = Object.fromEntries(Object.entries(liveOnly([tendy("t-b")])).filter(([key]) => key !== "roles")) as Json
     expect([await keptFrom({ ...liveOnly([tendy("t-a")]), roles: [sifter] }), await keptFrom(before)]).toEqual([[[], [{ machine: "devbox", roles: [sifter] }], ["t-a"]], [[], [{ machine: "devbox", roles: [] }], ["t-b"]]])

@@ -1552,6 +1552,114 @@
         "machine": "local",
         "appearance": "dark"
       }
+    ],
+    "machineRoles": [
+      {
+        "machine": "local",
+        "roles": [
+          {
+            "id": "builder",
+            "name": "Builder",
+            "palette": "role-1",
+            "offeredFirst": true,
+            "pickable": true,
+            "worksIn": "worktree"
+          },
+          {
+            "id": "fixer",
+            "name": "Fixer",
+            "palette": "role-2",
+            "offeredFirst": false,
+            "pickable": true,
+            "worksIn": "worktree"
+          },
+          {
+            "id": "plan",
+            "name": "Plan",
+            "palette": "role-3",
+            "offeredFirst": false,
+            "pickable": true,
+            "worksIn": "folder"
+          },
+          {
+            "id": "reviewer",
+            "name": "Reviewer",
+            "palette": "role-4",
+            "offeredFirst": false,
+            "pickable": true,
+            "worksIn": "worktree"
+          },
+          {
+            "id": "safety-reviewer",
+            "name": "Safety reviewer",
+            "palette": "role-5",
+            "offeredFirst": false,
+            "pickable": false,
+            "worksIn": "folder"
+          },
+          {
+            "id": "gardener",
+            "name": "Gardener",
+            "palette": "home",
+            "offeredFirst": false,
+            "pickable": true,
+            "worksIn": "folder"
+          }
+        ]
+      },
+      {
+        "machine": "devbox",
+        "roles": [
+          {
+            "id": "builder",
+            "name": "Builder",
+            "palette": "role-1",
+            "offeredFirst": true,
+            "pickable": true,
+            "worksIn": "worktree"
+          },
+          {
+            "id": "fixer",
+            "name": "Fixer",
+            "palette": "role-2",
+            "offeredFirst": false,
+            "pickable": true,
+            "worksIn": "worktree"
+          },
+          {
+            "id": "plan",
+            "name": "Plan",
+            "palette": "role-3",
+            "offeredFirst": false,
+            "pickable": true,
+            "worksIn": "folder"
+          },
+          {
+            "id": "reviewer",
+            "name": "Reviewer",
+            "palette": "role-4",
+            "offeredFirst": false,
+            "pickable": true,
+            "worksIn": "worktree"
+          },
+          {
+            "id": "safety-reviewer",
+            "name": "Safety reviewer",
+            "palette": "role-5",
+            "offeredFirst": false,
+            "pickable": false,
+            "worksIn": "folder"
+          },
+          {
+            "id": "gardener",
+            "name": "Gardener",
+            "palette": "home",
+            "offeredFirst": false,
+            "pickable": true,
+            "worksIn": "folder"
+          }
+        ]
+      }
     ]
   }
 ]

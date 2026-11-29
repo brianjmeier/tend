@@ -32,6 +32,10 @@ export const offeredFirstIn = (roles: readonly RoleInfo[]): readonly RoleInfo[] 
 
 export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, palette: words<RolePalette>(PALETTES), offeredFirst: flag, pickable: flag, worksIn: words<RoleWorksIn>(["folder", "worktree"]) })
 
+export type MachineRoles = { readonly machine: string; readonly roles: readonly RoleInfo[] }
+
+export const machineRoles = struct<MachineRoles>({ machine: text, roles: list(roleInfo) })
+
 export type Skill = { readonly name: SkillName; readonly body: string }
 
 export const skill = struct<Skill>({ name: SkillName, body: text })
