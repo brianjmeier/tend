@@ -55,6 +55,8 @@ const overlapOf = (one: Box, other: Box): Box => {
   return { x, y, width: Math.max(0, Math.min(one.x + one.width, other.x + other.width) - x), height: Math.max(0, Math.min(one.y + one.height, other.y + other.height) - y) }
 }
 
+export const whollyOut = (card: Box, open: Box): boolean => areaOf(card) > 0 && areaOf(overlapOf(card, open)) === 0
+
 const paneBoxOf = (pane: Size): Box => ({ x: 0, y: 0, ...pane })
 
 export const onScreen = (box: Box, camera: Camera): Box => ({ x: camera.x + box.x * camera.scale, y: camera.y + box.y * camera.scale, width: box.width * camera.scale, height: box.height * camera.scale })

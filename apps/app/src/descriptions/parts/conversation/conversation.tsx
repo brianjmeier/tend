@@ -26,7 +26,7 @@ import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selectio
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { placeBeside } from "../../../comments/pins"
-import { askWords, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
+import { askWords, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
 const LEAST_TALL = 420
@@ -323,6 +323,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     barOf: (card, bar) => {
       if (covering || world.current === null) return null
       const shown = onScreen(scroll.box(card, world.current), camera)
+      if (whollyOut(shown, open)) return null
       const right = clamp(shown.x + shown.width, open.x + bar.width, open.x + open.width)
       return { left: right - bar.width, top: clamp(shown.y - bar.height - BAR_GAP_PX, open.y, open.y + open.height - bar.height) }
     },

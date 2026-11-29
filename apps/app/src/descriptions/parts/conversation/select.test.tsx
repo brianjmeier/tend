@@ -204,7 +204,7 @@ test("a proposed card says once what the change does, holds no empty-canvas word
 })
 
 test("the bar stands at its card's top right inside the open part, and never under the Tendy's bubble", () => {
-  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 900, y: -50, width: 400, height: 200 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 500, y: -50, width: 400, height: 200 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
   fireEvent.click(cardNamed(view, "plan"))
   const placed = () => {
     const style = barOf(view)!.parentElement!.style
@@ -213,7 +213,7 @@ test("the bar stands at its card's top right inside the open part, and never und
   const alone = placed()
   fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
   expect([alone, placed()]).toEqual([
-    ["920px", "0px"],
+    ["844px", "0px"],
     ["520px", "0px"],
   ])
 })
