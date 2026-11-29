@@ -92,16 +92,24 @@ const overlaps = (from: number, length: number, start: number, span: number): bo
 export const showsAny = (camera: Camera, extent: Size, pane: Size): boolean =>
   overlaps(camera.x, extent.width * camera.scale, 0, pane.width) && overlaps(camera.y, extent.height * camera.scale, 0, pane.height)
 
-const keptOn = (at: number, length: number, from: number, span: number): number => {
+const keptOn = (at: number, start: number, length: number, from: number, span: number): number => {
   const least = Math.min(KEPT_IN_VIEW_PX, length)
-  return clamp(from + least - length, from + span - least, at)
+  return clamp(from + least - length, from + span - least, at + start) - start
 }
 
-export const bounded = (camera: Camera, extent: Size, open: Box): Camera => ({
+const keptBy = (camera: Camera, held: Box, open: Box): Camera => ({
   scale: camera.scale,
-  x: keptOn(camera.x, extent.width * camera.scale, open.x, open.width),
-  y: keptOn(camera.y, extent.height * camera.scale, open.y, open.height),
+  x: keptOn(camera.x, held.x * camera.scale, held.width * camera.scale, open.x, open.width),
+  y: keptOn(camera.y, held.y * camera.scale, held.height * camera.scale, open.y, open.height),
 })
+
+const movedBy = (one: Camera, other: Camera): number => Math.hypot(one.x - other.x, one.y - other.y)
+
+export const bounded = (camera: Camera, extent: Size, held: readonly Box[], open: Box): Camera => {
+  const cards = held.filter((box) => box.width > 0 && box.height > 0)
+  const kept = (cards.length === 0 ? [{ x: 0, y: 0, ...extent }] : cards).map((box) => keptBy(camera, box, open))
+  return kept.reduce((best, one) => (movedBy(one, camera) < movedBy(best, camera) ? one : best))
+}
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
 

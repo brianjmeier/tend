@@ -146,12 +146,12 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const [room, setRoom] = useState<number | null>(null)
   const [holds, setHolds] = useState<Holds>("no card")
   const camera = kept === null ? firstCamera(extent, pane) : cameraOf(kept, extent, pane)
-  const now = useRef({ camera, extent, pane, open: NO_BOX })
+  const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[] })
   const moving = useRef<Moving>(STILL)
   const pointers = useRef(new Map<number, Point>())
   const panned = useRef(false)
   const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof Node && world.current !== null && world.current.contains(target))
-  const moveTo = (next: Camera): void => setViewed((was) => ({ ...was, kept: keptOf(bounded(next, now.current.extent, now.current.open), now.current.extent, now.current.pane), moved: true }))
+  const moveTo = (next: Camera): void => setViewed((was) => ({ ...was, kept: keptOf(bounded(next, now.current.extent, now.current.held, now.current.open), now.current.extent, now.current.pane), moved: true }))
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
@@ -255,7 +255,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
   const open = clearOf(openPartOf(pane, measured.covered), measured.foot)
-  now.current = { camera, extent, pane, open }
+  now.current = { camera, extent, pane, open, held: measured.cards.map((card) => card.box) }
   const covering = covers(pane)
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
