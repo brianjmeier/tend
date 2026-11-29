@@ -1,4 +1,5 @@
 import {
+  accountCardWords,
   at,
   closest,
   CardId,
@@ -31,6 +32,7 @@ import {
   modelTarget,
   Effort,
   type ModelChoice,
+  type ModelTarget,
   type Picked,
   type PickedCredential,
   type PinnedOn,
@@ -43,11 +45,12 @@ import {
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { World } from "../../../../packages/world/src/index"
+import { modelNameIn } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { crossingOfAccounts, decide as decideOn, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
+import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
 export * from "./ledger"
 export * from "./retry"
@@ -202,6 +205,10 @@ const credentialWords = (credential: Credential): string => (credential.kind ===
 
 const heldKey = (garden: TendyId, role: RoleId): string => `${garden}\n${role}`
 
+const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
+
+const cardsWords = (cards: readonly AccountsMap["cards"][number][]): string => `${cards.length === 1 ? "the card" : "the cards"} ${allOf(cards.map(accountCardWords))}`
+
 export const models = (options: ModelsOptions): Models => {
   const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, credentials, words } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
@@ -264,6 +271,22 @@ export const models = (options: ModelsOptions): Models => {
     return { accounts, models: pinnedModels ?? serving.models ?? noModels(accounts.name) }
   }
 
+  const targetWords = (target: ModelTarget): string => (target.kind === "default" ? "the program's default" : (modelNameIn(doc(), target.model) ?? target.model))
+
+  const unstartedWhy = (pair: Pair, fence: Fence, role: RoleId): string => {
+    const map = pair.accounts.name
+    const served = orderOf(walkOf(pair, ANYTHING, () => true), null)
+    const servesNone = pair.accounts.cards.filter((card) => !served.some((route) => sameAccount(accountOf(route), card)))
+    if (servesNone.length === 0) return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`
+    const names = pair.models.cards.map((card) => targetWords(card.target)).filter((name, at, all) => all.indexOf(name) === at)
+    const asked = names.length === 1 ? `${names.join("")}, the model the Models map ${pair.models.name} asks for` : `any of ${allOf(names)}, the models the Models map ${pair.models.name} asks for`
+    const tick = names.length === 1 ? `Tick ${names.join("")}` : "Tick one of them"
+    const unserved = cardsWords(servesNone)
+    const fenceRefused = pair.accounts.cards.filter((card) => !servesNone.includes(card))
+    if (fenceRefused.length === 0) return `No card of the Accounts map ${map} serves ${asked}, so ${words.role(role)} cannot start. ${tick} under "Models served…" on ${unserved}, or change the Models map, under Fallbacks.`
+    return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: ${unserved} ${servesNone.length === 1 ? "does" : "do"} not serve ${asked}, and the role's fence refuses ${cardsWords(fenceRefused)}. ${tick} under "Models served…" on ${unserved}, or change the Models map under Fallbacks, or the fence.`
+  }
+
   const startOf = (garden: TendyId, role: RoleId, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): Start => {
     const fence = fenceOf(role)
     const pair = ladderOf(garden, gardensAround(garden), role, fence, pin)
@@ -271,7 +294,7 @@ export const models = (options: ModelsOptions): Models => {
     const map = pair.accounts.name
     if (pair.accounts.cards.length === 0) return { kind: "empty", map, why: `The Accounts map ${map} has no card yet: add an account to it under Fallbacks.` }
     const fenced = orderOf(walkOf(pair, fence, () => true), null)
-    if (fenced.length === 0) return { kind: "held", map, why: `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.` }
+    if (fenced.length === 0) return { kind: "held", map, why: unstartedWhy(pair, fence, role) }
     const here = fenced.filter((rung) => usable(garden, rung.program).kind !== "elsewhere")
     const first = here[0]
     if (first === undefined) return { kind: "none", map, why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.` }

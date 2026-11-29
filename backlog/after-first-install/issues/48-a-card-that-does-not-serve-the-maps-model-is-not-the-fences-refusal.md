@@ -1,5 +1,5 @@
 ID: AFTER-48
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the first real fork on Pi and on Claude Code (the check of AFTER-03).
+2026-11-29: built on brian/night-settle: a start no card can take now says its cause: the fence only when the fence refused, no card serving the Models map's model (by its listed name, pointing at "Models served…" on the card or the Models map), or both, each naming its cards.

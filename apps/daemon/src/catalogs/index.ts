@@ -1,11 +1,11 @@
-import { decodedOr, keptModels, type At, type Json, type KeptModels, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodedOr, keptModels, type At, type Json, type KeptModels, type ModelId, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import type { ModelsAnswer } from "../../../../packages/programs/src/index"
 import { nowAt, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { hashOf } from "../state/disk"
-import type { PartKey, Writer } from "../state/index"
+import type { Doc, PartKey, Writer } from "../state/index"
 
 export const ANSWERED_AGAIN_MS = 60 * 60_000
 
@@ -36,6 +36,9 @@ const keyOf = (entry: ProgramEntry): string =>
   hashOf(new TextEncoder().encode(JSON.stringify([entry.kind, entry.machine, entry.executable])))
 
 const partOf = (key: string): PartKey => partKey([SCOPE, key])
+
+export const modelNameIn = (doc: Doc, model: ModelId): string | null =>
+  doc.keys().filter((part) => part.startsWith(`${SCOPE}/`)).flatMap((part) => decodedOr(keptModels, doc.part(part), null)?.listed?.models ?? []).find((offer) => offer.id === model)?.name ?? null
 
 
 const keptAfter = (before: KeptModels | null, answer: ModelsAnswer, stamp: At): KeptModels => {
