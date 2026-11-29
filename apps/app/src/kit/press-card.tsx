@@ -5,6 +5,7 @@ import { sentOf, type OpenFields, type PressedOn, type PressShown, type Typed } 
 import type { PressAnswer } from "../descriptions/acts"
 import { usePresses } from "../descriptions/presses"
 import { Confirm } from "./confirm"
+import { FIELD } from "./field"
 import { cx, Icon, type IconName } from "./icons"
 import { FOCUS_RING, IconButton, LABELLED_PRESS, pressClass } from "./primitives"
 import { useTimers } from "./timers"
@@ -12,8 +13,6 @@ import { useTimers } from "./timers"
 export const RAN_MS = 2_500
 
 const GLYPH: Readonly<Record<PressGlyph, IconName>> = { trash: "trash", play: "play", on: "pin", off: "pin_off" }
-
-const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink touch:min-h-11", FOCUS_RING)
 
 const QUIET_PRESS = pressClass("ghost").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
 
