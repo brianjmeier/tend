@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react"
 
-import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, sameCredential, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, sameCredential, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
@@ -82,8 +82,8 @@ const machineOf = (program: ProgramName, held: MachinePicks, machines: Machines)
 
 type Seen = { readonly entries: readonly PickEntry[]; readonly picks: Picks; readonly held: MachinePicks; readonly machines: Machines; readonly servedBy: (target: ModelTarget) => readonly string[] }
 
-const listedOf = (entry: PickEntry | undefined): readonly { readonly id: ModelTarget; readonly name: string; readonly route: string | null }[] =>
-  (entry?.models?.listed?.models ?? []).map((offer) => ({ id: { kind: "model", model: offer.id }, name: offer.name, route: offer.route }))
+const listedOf = (entry: PickEntry | undefined): readonly { readonly id: ModelTarget; readonly name: string; readonly route: string | null; readonly efforts: readonly Effort[] }[] =>
+  (entry?.models?.listed?.models ?? []).map((offer) => ({ id: { kind: "model", model: offer.id }, name: offer.name, route: offer.route, efforts: offer.efforts }))
 
 const DEFAULT_WORDS = "The program's default"
 
@@ -601,16 +601,17 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   })
   const drawing: Drawing = { name: map.name, start: map.start, cards: map.kind === "accounts" ? accountCards(map) : modelCards(map), lines }
   const acts: DrawActs = editable ? { place: (id, place) => void written(placeCard(map, id, place)), connect: (from, to) => connect(from, to) } : null
-  const modelPicked = (card: CardId | null, target: ModelTarget, effort: ShownModel["effort"], write: (next: ShownItem) => Promise<void>): void => {
+  const modelPicked = (card: CardId | null, target: ModelTarget, effortOf: (had: ShownModel["effort"]) => ShownModel["effort"], write: (next: ShownItem) => Promise<void>): void => {
     if (map.kind !== "models") return
+    const effort = effortOf(map.cards.find((one) => one.id === card)?.effort ?? null)
     const other = map.cards.find((one) => one.id !== card && sameTarget(one.target, target) && one.effort === effort)
     if (other !== undefined) return told({ tone: "error", words: `${modelCardWords(other, entries)} is already a card on ${map.name}` })
     void write(card === null ? addModel(map, target, effort) : changeModel(map, card, { target, effort }))
   }
   const modelAlone = (card: CardId, picked: Picked): void => {
-    const had = map.kind === "models" ? (map.cards.find((one) => one.id === card)?.effort ?? null) : null
-    const efforts = (entries.find((one) => one.name === picked.program)?.models?.listed?.models ?? []).find((offer) => offer.id === picked.model)?.efforts ?? []
-    modelPicked(card, targetOf(picked.model), had !== null && efforts.includes(had) ? had : null, saved)
+    const target = targetOf(picked.model)
+    const efforts = listedOf(entries.find((one) => one.name === picked.program)).find((one) => sameTarget(one.id, target))?.efforts ?? []
+    modelPicked(card, target, (had) => (had !== null && efforts.includes(had) ? had : null), saved)
   }
   const accountPicked = (card: CardId | null, choice: AccountChoice): void => {
     if (map.kind !== "accounts") return
@@ -622,7 +623,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const modelAsked = (card: CardId | null): string => (card === null ? `New model on ${map.name}` : `Change ${words(card)}`)
   const modelPicker =
     pickedPanel === null ? null : (
-      <ModelPicker title={modelAsked(pickedPanel.card)} seen={seen} picker={picker} onModel={changing === null ? null : (picked) => modelAlone(changing, picked)} onPicked={(picked) => modelPicked(pickedPanel.card, targetOf(picked.model), picked.effort, written)} onClose={() => setPanel(null)} />
+      <ModelPicker title={modelAsked(pickedPanel.card)} seen={seen} picker={picker} onModel={changing === null ? null : (picked) => modelAlone(changing, picked)} onPicked={(picked) => modelPicked(pickedPanel.card, targetOf(picked.model), () => picked.effort, written)} onClose={() => setPanel(null)} />
     )
   return (
     <li data-fallback-map={map.name} data-kind={map.kind} className="border-b border-line py-2 pl-3">
