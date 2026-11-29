@@ -3411,6 +3411,34 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     ])
   })
 
+  test("a canvas that holds a card does not say nothing is drawn on it, an ask's card or another drawing's alike, wide and narrow", async () => {
+    const NO_CANVAS = "Nothing is drawn on this canvas yet."
+    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const unpaged = (data: Data, kept: (one: Data["drawn"][number]) => boolean): Data => ({ ...data, drawn: data.drawn.filter(kept) })
+    const askOnly = (): Data => unpaged({ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }, (one) => one.by !== MOSS)
+    const planOnly = (): Data => unpaged({ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [] }, (one) => one.by !== MOSS || one.region === "plan")
+    const nothing = (): Data => unpaged({ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [] }, (one) => one.by !== MOSS)
+    const seen: unknown[] = []
+    for (const widened of [true, false]) {
+      for (const [name, data] of [["ask", askOnly], ["plan", planOnly], ["nothing", nothing]] as const) {
+        const { scroll } = mountedIn(MOSS, { stream: [data()], script: NO_TRANSCRIPT })
+        if (widened) await wide(scroll)
+        await waitFor(() => expect(main().querySelector("[data-tendy-press]")).not.toBeNull())
+        await waitFor(() => expect(main().querySelector("[data-page], [data-region-part], [data-ask]") !== null || within(main()).queryByText(NO_CANVAS) !== null).toBe(true))
+        seen.push([widened, name, main().querySelector('[data-ask="ask-moss"]') !== null, within(main()).queryAllByText(NO_CANVAS).length])
+        cleanup()
+      }
+    }
+    expect(seen).toEqual([
+      [true, "ask", true, 0],
+      [true, "plan", false, 0],
+      [true, "nothing", false, 1],
+      [false, "ask", true, 0],
+      [false, "plan", false, 0],
+      [false, "nothing", false, 1],
+    ])
+  })
+
   test("a lead's garden with no Tendies draws no Working here, and with one draws it first in the board column", async () => {
     const { scroll } = mountedIn(REED, { stream: [described(fixture(), [[REED, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
     await wide(scroll)
