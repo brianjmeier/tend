@@ -60,7 +60,7 @@ const wordsFrame = (name, html) =>
 
 const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const PAGE = { width: 300, height: 250, grown: 200, most: { width: 720, height: 4000 }, unmeasured: "720x160" }
+const PAGE = { width: 300, height: 250, grown: 200, most: { width: 720 }, unmeasured: "720x160" }
 const DRAWING = `<svg width="${PAGE.width}" height="${PAGE.height}" style="display: block"></svg>`
 const APP_WORDS = `<body style="margin: 0">${DRAWING}<a id="go" href="${NET}/words-app-link">Read more</a></body>`
 const SELECTED_WEB = "https://example.invalid/words-selected-web"
@@ -69,7 +69,9 @@ const APP_LINKS = `<body style="margin: 0">${SELECTED_LINKS.map(([id, href]) => 
 const SPOT_WEB = "https://example.invalid/words-spot-web"
 const APP_SPOT = `<body style="margin: 0"><a id="web" href="${SPOT_WEB}" style="display: block; width: 700px; height: 100px">web</a></body>`
 const APP_WIDE = `<body style="margin: 0"><div style="width: ${PAGE.most.width}px; height: 100px"></div></body>`
-const APP_HUGE = `<body style="margin: 0"><div style="width: 2000px; height: 9000px"></div></body>`
+const HUGE = { width: 2000, height: 40000 }
+const APP_HUGE = `<body style="margin: 0"><div style="width: ${HUGE.width}px; height: ${HUGE.height}px"></div><p id="last" style="margin: 0; height: 20px">The last line</p></body>`
+const APP_FOLLOWS = `<body><div style="height: 100vh"></div></body>`
 const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() => { const more = document.createElement("div"); more.style.height = "${PAGE.grown}px"; document.body.append(more) }, 400)</script></body>`
 
 const boxOf = (frame) => `${parseInt(frame.style.width, 10)}x${parseInt(frame.style.height, 10)}`
@@ -163,9 +165,20 @@ const appFramed = async () => {
   const hugeDrawn = await tendFraming.drawPage({ kind: "html", html: APP_HUGE }, "words-app-huge")
   const huge = hugeDrawn.frame
   wordsFrames["words-app-huge"] = huge
-  const capped = await changed(huge, PAGE.unmeasured)
-  appRow("words-app-huge", `a page 2000 by 9000 px is drawn at most ${PAGE.most.width} by ${PAGE.most.height}`, capped === `${PAGE.most.width}x${PAGE.most.height}`, `the frame is ${capped}`)
+  const whole = await changed(huge, PAGE.unmeasured)
+  const hugeBox = `${PAGE.most.width}x${HUGE.height + 20}`
+  const last = huge.contentDocument?.getElementById("last")?.getBoundingClientRect()
+  const drawnTall = huge.getBoundingClientRect().height
+  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${PAGE.most.width} wide and to its last line, with no press for more`, whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && hugeDrawn.card?.querySelector("button") === null, `the frame is styled ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}`)
   hugeDrawn.remove()
+  const followsDrawn = await tendFraming.drawPage({ kind: "html", html: APP_FOLLOWS }, "words-app-follows")
+  const follows = followsDrawn.frame
+  wordsFrames["words-app-follows"] = follows
+  const held = await changed(follows, PAGE.unmeasured)
+  await settle(1000)
+  const rest = [...(followsDrawn.card?.querySelectorAll("button") ?? [])].find((press) => press.textContent?.startsWith("Show the rest of")) ?? null
+  appRow("words-app-follows", "a page 100vh tall in its margin, which grows with its frame, stops growing and offers the rest by a press", held !== PAGE.unmeasured && boxOf(follows) === held && parseInt(held.split("x")[1], 10) < 400 && rest !== null, `the frame went from ${PAGE.unmeasured} to ${held}, and a second later is ${boxOf(follows)}; ${rest === null ? "no press offers the rest" : `the press reads "${rest.textContent}"`}`)
+  followsDrawn.remove()
   const scriptedDrawn = await tendFraming.drawPage({ kind: "scripted", html: APP_SCRIPTED, presses: [], tells: false }, "scripted-app")
   const scripted = scriptedDrawn.frame
   const opened = await changed(scripted, PAGE.unmeasured)

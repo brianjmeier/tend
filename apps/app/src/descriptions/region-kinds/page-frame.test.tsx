@@ -51,7 +51,7 @@ const framedWith = (notes: StartNotes, body: FramedBody, on: PressedOn, script: 
   const { clock, view } = drawnWith(
     <PressesIn presses={recordedPresses(client.call).presses}>
       <StartNotesContext.Provider value={notes}>
-        <PageFrame title="Pick" body={body} on={on} tendyName="Willow" />
+        <PageFrame title="Pick" name="Pick" body={body} on={on} tendyName="Willow" />
       </StartNotesContext.Provider>
     </PressesIn>,
   )
@@ -356,7 +356,7 @@ const measuredFrame = (measure: Measuring, body: FramedBody) => {
       <ScrollContext.Provider value={measure.scroll}>
         <PressesIn presses={recordedPresses(client.call).presses}>
           <StartNotesContext.Provider value={memoryNotes().notes}>
-            <PageFrame title="Pick" body={shown} on={ON} tendyName="Willow" />
+            <PageFrame title="Pick" name="Pick" body={shown} on={ON} tendyName="Willow" />
           </StartNotesContext.Provider>
         </PressesIn>
       </ScrollContext.Provider>
@@ -402,6 +402,7 @@ describe("a page's frame", () => {
     fireEvent.load(frame())
     measure.reads({ width: 300, height: 176 })
     measure.reads({ width: 300, height: 192 })
+    measure.reads({ width: 300, height: 192 })
     const held = commits()
     measure.reads({ width: 300, height: 192 })
     const still = [boxOf(frame()), commits() - held]
@@ -439,7 +440,7 @@ describe("a page's frame", () => {
         <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Pick" }} name="Pick" proposals={[]} as="div" look="" marks={{}}>
           <PressesIn presses={recordedPresses(client.call).presses}>
             <StartNotesContext.Provider value={memoryNotes().notes}>
-              <PageFrame title="Pick" body={{ kind: "html", html: "<p><a href='https://example.test/read'>Read</a></p>" }} on={ON} tendyName="Willow" />
+              <PageFrame title="Pick" name="Pick" body={{ kind: "html", html: "<p><a href='https://example.test/read'>Read</a></p>" }} on={ON} tendyName="Willow" />
             </StartNotesContext.Provider>
           </PressesIn>
         </Card>
@@ -460,6 +461,7 @@ describe("a page's frame", () => {
     windowGives(NONCE)
     const { frame, commits, container } = measuredFrame(measuring(), scripted([], false))
     sizes(frame().contentWindow!, 800, 5000)
+    sizes(frame().contentWindow!, 801, 9840)
     sizes(frame().contentWindow!, 801, 9840)
     const held = commits()
     Array.from({ length: 10 }, () => sizes(frame().contentWindow!, 801, 9840))

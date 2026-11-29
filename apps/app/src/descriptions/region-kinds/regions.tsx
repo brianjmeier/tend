@@ -848,7 +848,7 @@ function PageShown({ maker, drawing, name, bar }: { readonly maker: string | nul
           name={name}
           bar={bar}
           above={above}
-          frame={body.kind === "markdown" ? null : <PageFrame title={title} body={body} on={drawing.on} tendyName={maker ?? "its Tendy"} />}
+          frame={body.kind === "markdown" ? null : <PageFrame title={title} name={name} body={body} on={drawing.on} tendyName={maker ?? "its Tendy"} />}
         />
       )}
     </PageFetched>

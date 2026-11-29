@@ -65,7 +65,7 @@ const LINES: [&str; 11] = [
     "nothing the shell or Tauri puts in the top window is in a words page's window",
     "a words page fetches nothing and cannot move the top window",
     "the app measures a words page from outside, with a ResizeObserver on its root",
-    "the app's own frame is drawn at its page's size: a words page read from outside, a scripted page from Tend's script, within 720 by 4,000, and a words frame takes no pointer, even in a selected card, where a web link pressed over it opens through the app's opener and no other link opens, and a press that places a comment's spot or opens its pin over a link opens nothing",
+    "the app's own frame is drawn at its page's size: a words page read from outside, a scripted page from Tend's script, at most 720 wide and to its last line, one that grows with its frame held with a press for the rest, and a words frame takes no pointer, even in a selected card, where a web link pressed over it opens through the app's opener and no other link opens, and a press that places a comment's spot or opens its pin over a link opens nothing",
 ];
 const WINDOWS: [&str; 5] = ["mac", "ios", "open", "overlay", "layout"];
 const OVERLAID: &str = "overlay";

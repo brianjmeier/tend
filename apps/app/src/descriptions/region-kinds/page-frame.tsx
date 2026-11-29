@@ -29,12 +29,12 @@ const FRAME = "block max-w-full flex-none border-0"
 
 const WORDS_FRAME = `${FRAME} pointer-events-none`
 
-const FRAME_MOST: Size = { width: 720, height: 4000 }
+const MOST_WIDE = 720
 
-const UNMEASURED: Size = { width: FRAME_MOST.width, height: 160 }
+const UNMEASURED: Size = { width: MOST_WIDE, height: 160 }
 
 const grownTo = (was: Size | null, read: Size): Size | null => {
-  const seen = { width: Math.min(Math.ceil(read.width), FRAME_MOST.width), height: Math.min(Math.ceil(read.height), FRAME_MOST.height) }
+  const seen = { width: Math.min(Math.ceil(read.width), MOST_WIDE), height: Math.ceil(read.height) }
   if (seen.width <= 0 || seen.height <= 0) return was
   if (was === null) return seen
   if (seen.width <= was.width && seen.height <= was.height) return was
@@ -43,20 +43,41 @@ const grownTo = (was: Size | null, read: Size): Size | null => {
 
 const boxOf = (size: Size): CSSProperties => ({ width: `${size.width}px`, height: `${size.height}px` })
 
-type Held = { readonly html: string; readonly size: Size }
+type Held = { readonly html: string; readonly size: Size; readonly beyond: number; readonly rest: Size | null }
 
-const useFrameSize = (html: string): { readonly box: CSSProperties; readonly read: (size: Size) => void } => {
+const heldAfter = (was: Held | null, html: string, read: Size): Held | null => {
+  const before = was !== null && was.html === html ? was : null
+  if (before !== null && before.rest !== null) {
+    const rest = grownTo(before.rest, read)
+    return rest === before.rest ? was : { ...before, rest }
+  }
+  const shown = was === null ? UNMEASURED : was.size
+  const next = grownTo(before === null ? null : before.size, read)
+  if (next === null || (before !== null && next === before.size)) return was
+  const beyond = next.height - shown.height
+  if (before !== null && beyond > 0 && beyond === before.beyond) return { ...before, rest: next }
+  return { html, size: next, beyond, rest: null }
+}
+
+const restShown = (held: Held, rest: Size): Held => ({ html: held.html, size: rest, beyond: rest.height - held.size.height, rest: null })
+
+type Sized = { readonly box: CSSProperties; readonly read: (size: Size) => void; readonly rest: (() => void) | null }
+
+const useFrameSize = (html: string): Sized => {
   const [held, setHeld] = useState<Held | null>(null)
-  const read = useCallback(
-    (size: Size) =>
-      setHeld((was) => {
-        const before = was !== null && was.html === html ? was.size : null
-        const next = grownTo(before, size)
-        return next === before || next === null ? was : { html, size: next }
-      }),
-    [html],
+  const read = useCallback((size: Size) => setHeld((was) => heldAfter(was, html, size)), [html])
+  const waiting = held !== null && held.html === html ? held.rest : null
+  const rest = held === null || waiting === null ? null : () => setHeld(restShown(held, waiting))
+  return { box: boxOf(held === null ? UNMEASURED : held.size), read, rest }
+}
+
+function Rest({ name, rest }: { readonly name: string; readonly rest: (() => void) | null }) {
+  if (rest === null) return null
+  return (
+    <PressButton kind="quiet" icon="down" onClick={rest}>
+      {`Show the rest of ${name}`}
+    </PressButton>
   )
-  return { box: boxOf(held === null ? UNMEASURED : held.size), read }
 }
 
 export const NO_NONCE = "This page's scripts do not run here: this window gives Tend no nonce to run them under, so it shows the page's words only."
@@ -115,9 +136,9 @@ const useStartNotes = (): StartNotes => {
   return notes
 }
 
-type Shown = { readonly title: string; readonly body: Scripted; readonly nonce: string; readonly on: PressedOn; readonly tendyName: string }
+type Shown = { readonly title: string; readonly name: string; readonly body: Scripted; readonly nonce: string; readonly on: PressedOn; readonly tendyName: string }
 
-function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { readonly start: PageStart }) {
+function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown & { readonly start: PageStart }) {
   const { ask } = usePresses()
   const asking = useRef(ask)
   useLayoutEffect(() => {
@@ -142,7 +163,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
   const [told, setTold] = useState<Told>({ kind: "none" })
   const telling = useRef(false)
   const framing = useMemo(() => scriptedFraming(body.html, nonce, new window.DOMParser()), [body.html, nonce])
-  const { box, read } = useFrameSize(body.html)
+  const { box, read, rest } = useFrameSize(body.html)
   const shown: readonly PressShown[] = useMemo(() => {
     const showing = presser()
     return body.presses.map(showing)
@@ -193,6 +214,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
       <Marked>
         <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} style={box} />
       </Marked>
+      <Rest name={name} rest={rest} />
       {reaches ? (
         <AsksArea>
           <AskedLine declared={body.presses.length} asked={asked.length} />
@@ -227,12 +249,12 @@ function FrameLinks({ frame, root }: { readonly frame: HTMLIFrameElement; readon
   return null
 }
 
-function WordsFrame({ title, html }: { readonly title: string; readonly html: string }) {
+function WordsFrame({ title, name, html }: { readonly title: string; readonly name: string; readonly html: string }) {
   const face = useFace()
   const selected = useCardSelected()
   const words = useMemo(() => wordsFraming(html, face), [html, face])
   const scroll = useScroll()
-  const { box, read } = useFrameSize(html)
+  const { box, read, rest } = useFrameSize(html)
   const [loaded, setLoaded] = useState<{ readonly html: string; readonly frame: HTMLIFrameElement; readonly root: HTMLElement } | null>(null)
   const root = loaded !== null && loaded.html === html ? loaded.root : null
   useEffect(() => {
@@ -250,6 +272,7 @@ function WordsFrame({ title, html }: { readonly title: string; readonly html: st
       <Marked>
         <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
       </Marked>
+      <Rest name={name} rest={rest} />
       {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}
     </>
   )
@@ -269,18 +292,18 @@ function GuardedFrame(shown: Shown) {
           {RUN_ANYWAY}
         </PressButton>
       </div>
-      <WordsFrame title={shown.title} html={shown.body.html} />
+      <WordsFrame title={shown.title} name={shown.name} html={shown.body.html} />
     </>
   )
 }
 
-export function PageFrame({ title, body, on, tendyName }: { readonly title: string; readonly body: FramedBody; readonly on: PressedOn; readonly tendyName: string }) {
+export function PageFrame({ title, name, body, on, tendyName }: { readonly title: string; readonly name: string; readonly body: FramedBody; readonly on: PressedOn; readonly tendyName: string }) {
   const nonce = windowNonce(document)
-  if (body.kind === "scripted" && nonce !== null) return <GuardedFrame key={markOf(body)} title={title} body={body} nonce={nonce} on={on} tendyName={tendyName} />
+  if (body.kind === "scripted" && nonce !== null) return <GuardedFrame key={markOf(body)} title={title} name={name} body={body} nonce={nonce} on={on} tendyName={tendyName} />
   return (
     <>
       {body.kind === "scripted" ? <p className="m-0 py-1 text-meta text-amber">{NO_NONCE}</p> : null}
-      <WordsFrame title={title} html={body.html} />
+      <WordsFrame title={title} name={name} html={body.html} />
     </>
   )
 }
