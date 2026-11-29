@@ -62,12 +62,16 @@ const apart = (step: Share, kept: Share, room: Size): boolean => Math.max(Math.a
 
 const shownOf = (kept: Kept, pane: Size): Share => ({ width: shareOf(pixelsOf(kept, pane).width, roomOf(pane).width), height: kept.height })
 
+export const smallestOf = (kept: Kept, pane: Size): Kept => ({ ...kept, ...stepsIn(pane)[0]! })
+
+export const aboveSmallest = (kept: Kept): boolean => kept.open && kept.height >= EVEN
+
 export const stepOf = (kept: Kept, pane: Size): Step => {
   const all = stepsIn(pane)
   const at = shownOf(kept, pane)
   const room = roomOf(pane)
   const next = all.find((step) => holds(step, at) && apart(step, at, room))
-  if (next === undefined) return { to: { ...kept, ...all[0]! }, words: SMALLER, grows: false }
+  if (next === undefined) return { to: smallestOf(kept, pane), words: SMALLER, grows: false }
   return { to: { ...kept, ...next }, words: BIGGER, grows: true }
 }
 

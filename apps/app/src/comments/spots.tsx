@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type MouseEvent as PressEvent, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as PressEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { onWords, type On } from "../../../../packages/protocol/src/index"
@@ -54,6 +54,10 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   const card = useCardSeat()
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
   const size = useSizeOf(own, scroll.size)
+  const roomy = size.height > 0
+  useLayoutEffect(() => {
+    if (roomy) seat?.makeRoom(size)
+  }, [roomy])
   useEffect(() => {
     if (own === null) return
     const tabbed = (event: KeyboardEvent): void => {
@@ -95,8 +99,12 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   )
 }
 
-function ClearLayer({ marks }: { readonly marks: Marks }) {
+function ClearLayer({ marks, drawing }: { readonly marks: Marks; readonly drawing: HTMLElement }) {
   const scroll = useScroll()
+  const seat = useCanvasSeat()
+  useLayoutEffect(() => {
+    seat?.makeRoom(scroll.box(drawing, drawing))
+  }, [])
   const layer = useRef<HTMLDivElement | null>(null)
   const leave = useRef(marks.onLeave)
   leave.current = marks.onLeave
@@ -178,7 +186,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
           </Tip>
         )
       })}
-      {marks.aiming ? <ClearLayer marks={marks} /> : null}
+      {marks.aiming ? <ClearLayer marks={marks} drawing={drawing} /> : null}
       {open === undefined ? null : (
         <SpotBox at={open} pin={drawn} opener={spotKeyOf(open.on)} drawing={drawing} room={size}>
           {marks.box}

@@ -47,6 +47,7 @@ export type CanvasSeat = {
   readonly besideOf: (drawing: HTMLElement, at: { readonly left: number; readonly top: number }, pin: number, box: Size, bar: Size | null) => CSSProperties | null
   readonly composerOf: (card: HTMLElement, bar: Size, composer: Size) => { readonly left: number; readonly top: number; readonly maxWidth: number } | null
   readonly bring: (card: HTMLElement) => void
+  readonly makeRoom: (needed: Size) => void
   readonly land: () => void
 }
 
