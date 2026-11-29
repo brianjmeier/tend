@@ -517,6 +517,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     onHeld((was) => intoBox(was, taken))
   }
 
+  const heldCaption = (id: SayId, waitsFor: string): Caption => ({ kind: "held", waitsFor, onTakeBack: offers.editSent ? () => void takeBack(id) : null })
+
   const captionOf = (send: Send): Caption => {
     const travel = send.travel
     if (travel.kind === "attaching" && send.slots.some((slot) => slot.kind === "failed"))
@@ -526,13 +528,18 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     if (travel.kind === "retrying") return { kind: "retrying", why: travel.why }
     if (travel.kind === "waits") return { kind: "waits", machine: travel.machine }
     if (travel.kind === "accepted") return { kind: "none" }
+    if (travel.kind === "held") return heldCaption(send.id, travel.waitsFor)
     return { kind: "failed", why: travel.why, onRetry: () => retry(send), onDelete: () => carry.change(deleted(send.id)) }
   }
 
   const steers = steersOf(hosting)
 
-  const queuedCaption = (one: QueuedSay): Caption =>
-    one.waits === "steering" ? { kind: "steering" } : { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
+  const queuedCaption = (one: QueuedSay): Caption => {
+    if (one.waits === "steering") return { kind: "steering" }
+    const held = sends.find((send) => send.id === one.id)
+    if (held !== undefined && held.travel.kind === "held") return heldCaption(one.id, held.travel.waitsFor)
+    return { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
+  }
 
   const queuedMine = (one: QueuedSay): Mine =>
     one.from.kind === "person"
@@ -541,7 +548,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
 
   const mine: readonly Mine[] = [
     ...inLine(queued).map(queuedMine),
-    ...sends.map((one): Mine => ({ kind: "words", key: one.id, words: one.words, carried: carriedOf(one.slots), caption: captionOf(one) })),
+    ...sends.filter((one) => !queued.some((each) => each.id === one.id)).map((one): Mine => ({ kind: "words", key: one.id, words: one.words, carried: carriedOf(one.slots), caption: captionOf(one) })),
     ...(going?.waiting ?? []).map((one): Mine => ({ kind: "words", key: one.key, words: one.words, carried: carriedOf(one.slots), caption: { kind: "sending" } })),
   ]
 

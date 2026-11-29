@@ -974,7 +974,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (delivered.kind === "started" || delivered.kind === "steered") return done("said", entry.id)
     if (delivered.kind === "queued") return queued(`${entry.name}'s turn running now to end`, "delivery")
     if (delivered.kind === "refused") return { kind: "refused", refusal: delivered.refusal }
-    if (delivered.why === "forking") return queued(forkWaitWords(entry.name, forkNames(entry.id)), "delivery")
+    if (delivered.why === "forking") return queued(forkWaitWords(entry.name, forkNames(entry.id)), "fork")
     return queued(HELD[delivered.why](entry.name), "delivery")
   }
 

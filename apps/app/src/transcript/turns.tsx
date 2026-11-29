@@ -20,6 +20,7 @@ export type Caption =
   | { readonly kind: "attaching" }
   | { readonly kind: "unattached"; readonly why: string; readonly onRetry: () => void; readonly onWithout: () => void; readonly onDelete: () => void }
   | { readonly kind: "queued"; readonly onSteer: (() => void) | null; readonly onTakeBack: (() => void) | null }
+  | { readonly kind: "held"; readonly waitsFor: string; readonly onTakeBack: (() => void) | null }
   | { readonly kind: "steering" }
 
 const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
@@ -31,6 +32,7 @@ const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   attaching: undefined,
   unattached: undefined,
   queued: "queue",
+  held: "queue",
   steering: "steer",
 }
 
@@ -119,6 +121,17 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
               Steer now
             </Press>
           )}
+          {caption.onTakeBack === null ? null : (
+            <Press kind="ghost" icon="undo" onClick={caption.onTakeBack}>
+              Take back
+            </Press>
+          )}
+        </div>
+      )
+    case "held":
+      return (
+        <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
+          <span data-queued-caption="">Waits for {caption.waitsFor}</span>
           {caption.onTakeBack === null ? null : (
             <Press kind="ghost" icon="undo" onClick={caption.onTakeBack}>
               Take back

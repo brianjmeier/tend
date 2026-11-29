@@ -5285,7 +5285,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
-  const heldForFork = (b: Bench, forked: TendyId, starter: TendyId): Answer => ({ kind: "queued", condition: { waitsFor: `${nameIn(b, forked)} to start as a fork of ${nameIn(b, starter)}'s conversation`, on: { kind: "delivery" } } })
+  const heldForFork = (b: Bench, forked: TendyId, starter: TendyId): Answer => ({ kind: "queued", condition: { waitsFor: `${nameIn(b, forked)} to start as a fork of ${nameIn(b, starter)}'s conversation`, on: { kind: "fork" } } })
 
   test("a message sent mid-turn after the fork call is answered as waiting for the fork, by its name", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)

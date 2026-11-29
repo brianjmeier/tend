@@ -21,6 +21,7 @@ export type Travel =
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "accepted" }
   | { readonly kind: "waits"; readonly call: string; readonly machine: string; readonly seen: boolean }
+  | { readonly kind: "held"; readonly waitsFor: string; readonly seen: boolean }
 
 export type Send = { readonly id: SayId; readonly words: string; readonly goes: Goes; readonly slots: readonly Slot[]; readonly travel: Travel }
 
@@ -42,6 +43,11 @@ export const landedIn = (key: string, uploaded: Uploaded): Change => slotted((sl
 export const attachingAgain = (key: string, again: string): Change => slotted((slots) => slotsRetried(slots, key, again))
 
 export const sentWithout = (id: SayId): Change => (sends) => sends.map((send) => (send.id === id ? { ...send, slots: withoutFailed(send.slots) } : send))
+
+const heldBack = (id: SayId, words: string, goes: Goes, waitsFor: string): Change => (sends) =>
+  sends.some((send) => send.id === id)
+    ? travelling(id, { kind: "held", waitsFor, seen: false })(sends)
+    : [...sends, { id, words, goes, slots: [], travel: { kind: "held", waitsFor, seen: true } }]
 
 export const released = (id: SayId): Change => travelling(id, { kind: "sending" })
 
@@ -69,9 +75,21 @@ const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
   return travel.seen ? { ...send, travel: { kind: "accepted" } } : send
 }
 
+type Held = Extract<Travel, { readonly kind: "held" }>
+
+const stillHeld = (send: Send, travel: Held, inQueue: boolean): Sends => {
+  if (inQueue) return travel.seen ? [send] : [{ ...send, travel: { ...travel, seen: true } }]
+  return travel.seen ? [] : [send]
+}
+
 export const standing = (sends: Sends, rows: readonly Row[], queued: readonly QueuedSay[], waiting: readonly WaitingCall[]): Sends => {
-  const landed = new Set<SayId>([...queued.map((one) => one.id), ...rows.flatMap((one) => (one.row.kind === "person" && one.row.id !== null ? [one.row.id] : []))])
-  return sends.flatMap((send) => (landed.has(send.id) ? [] : [linked(send, waiting)]))
+  const inQueue = new Set<SayId>(queued.map((one) => one.id))
+  const inRows = new Set<SayId>(rows.flatMap((one) => (one.row.kind === "person" && one.row.id !== null ? [one.row.id] : [])))
+  return sends.flatMap((send) => {
+    if (inRows.has(send.id)) return []
+    if (send.travel.kind === "held") return stillHeld(send, send.travel, inQueue.has(send.id))
+    return inQueue.has(send.id) ? [] : [linked(send, waiting)]
+  })
 }
 
 export const sameSends = (left: Sends, right: Sends): boolean => left.length === right.length && left.every((send, at) => send === right[at])
@@ -91,6 +109,7 @@ export const deliver = async ({ call, timers, tendy, change }: Carry, { id, word
     const outcome = outcomeOf(await patient(timers, call("tendies.say", { tendy, words, id, goes, files: files.map((file) => file.id) })))
     if (outcome.kind === "waits") return change(travelling(id, { kind: "waits", call: outcome.call, machine: outcome.machine, seen: false }))
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return change(travelling(id, { kind: "failed", why: outcome.answer.refusal.why }))
+    if (outcome.kind === "answer" && outcome.answer.kind === "queued" && outcome.answer.condition.on.kind === "fork") return change(heldBack(id, words, goes, outcome.answer.condition.waitsFor))
     if (outcome.kind === "answer") return change(travelling(id, { kind: "accepted" }))
     const wait = RETRY_LADDER_MS[tries]
     if (outcome.cause !== PASSING || wait === undefined) return change(travelling(id, { kind: "failed", why: outcome.why }))
@@ -108,7 +127,7 @@ type Kept = { readonly id: SayId; readonly words: string; readonly goes: Goes; r
 const keptSends = list(struct<Kept>({ id: SayId, words: text, goes: goesWord, files: list(keptFile), why: text }))
 
 const keptOf = ({ id, words, goes, slots, travel }: Send): readonly Kept[] => {
-  if (travel.kind === "accepted" || travel.kind === "waits") return []
+  if (travel.kind === "accepted" || travel.kind === "waits" || travel.kind === "held") return []
   if (travel.kind === "attaching") return [{ id, words, goes, files: [], why: CLOSED_WHILE_ATTACHING }]
   return [{ id, words, goes, files: attachedFiles(slots), why: travel.kind === "failed" ? travel.why : CLOSED_BEFORE_ANSWER }]
 }

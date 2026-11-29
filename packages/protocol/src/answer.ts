@@ -35,6 +35,7 @@ export type Waits =
   | { readonly kind: "role" }
   | { readonly kind: "tendy" }
   | { readonly kind: "delivery" }
+  | { readonly kind: "fork" }
   | { readonly kind: "gate" }
   | { readonly kind: "automations" }
   | { readonly kind: "authored" }
@@ -44,6 +45,7 @@ export const waits = union<Waits>({
   role: {},
   tendy: {},
   delivery: {},
+  fork: {},
   gate: {},
   automations: {},
   authored: {},
