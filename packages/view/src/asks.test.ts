@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
+import { AskId, RoleId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
 import { askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
@@ -143,9 +143,8 @@ describe("an ask's one line, what is being asked", () => {
 })
 
 describe("an ask from a Tendy whose role is not listed, refused or gone", () => {
-  test("its asker wears no role's colours and not Home's, and is still named by its role", () => {
-    const role = data.tendies.find((one) => one.id === WREN)!.role
-    const who = viewsOf({ ...data, roles: data.roles.filter((one) => one.id !== role) }, WREN)[0]!.who
-    expect([who.palette as string, who.role]).toEqual(["unlisted", role])
+  test("its asker wears no role's colours and not Home's, and is named by its role in words that say it is not loaded", () => {
+    const who = viewsOf({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, role: RoleId.spelled("night-planner") } : one)) }, WREN)[0]!.who
+    expect([who.palette as string, who.role]).toEqual(["unlisted", "Night planner, not loaded"])
   })
 })

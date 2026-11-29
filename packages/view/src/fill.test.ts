@@ -1168,12 +1168,29 @@ describe("which garden is Home, said once for every line that names a garden", (
 })
 
 describe("a Tendy whose role is not listed, refused or gone", () => {
-  test("its row and its line on the path wear no role's colours and not Home's, and the row still names its role", () => {
+  test("its row and its line on the path wear no role's colours and not Home's, and the row names its role in words that say it is not loaded", () => {
     const shown = fixture()
     const first = gardenTreeOf(shown, FIXTURE_NOW)!.gardens[0]!
-    const role = shown.tendies.find((one) => one.id === first.id)!.role
-    const data = { ...shown, roles: shown.roles.filter((one) => one.id !== role) }
+    const data = { ...shown, tendies: shown.tendies.map((one) => (one.id === first.id ? { ...one, role: RoleId.spelled("night-planner") } : one)) }
     const row = gardenTreeOf(data, FIXTURE_NOW)!.gardens[0]!
-    expect([row.palette as string, row.role, gardenPathOf(data, row.id).at(-1)!.palette as string]).toEqual(["unlisted", role, "unlisted"])
+    expect([row.palette as string, row.role, gardenPathOf(data, row.id).at(-1)!.palette as string]).toEqual(["unlisted", "Night planner, not loaded", "unlisted"])
+  })
+
+  test("is named in words that say its role is not loaded on the garden list's row and its garden's head, never by the role's id, and a listed role reads as it did", () => {
+    const held = fixture()
+    const unlisted = new Map<TendyId, RoleId>([[MOSS, RoleId.spelled("night-planner")], [REED, RoleId.spelled("keeper")]])
+    const data: Data = { ...held, tendies: held.tendies.map((one) => ({ ...one, role: unlisted.get(one.id) ?? one.role })) }
+    const everyRow = (rows: readonly TendyRowView[]): readonly TendyRowView[] => rows.flatMap((row) => [row, ...everyRow(row.started), ...everyRow(row.helpers)])
+    const rows = everyRow(viewOf(filled(data, HOME), "gardens", "tendies").tendies)
+    const rowRole = (id: TendyId): string => rows.find((row) => row.id === id)!.role
+    const headRole = (id: TendyId): string | null => gardenFactsOf(opened(id), data, FIXTURE_NOW).header.role
+    expect([rowRole(MOSS), rowRole(REED), rowRole(FERN), headRole(MOSS), headRole(REED), headRole(FERN)]).toEqual([
+      "Night planner, not loaded",
+      "Keeper, not loaded",
+      "Builder",
+      "Night planner, not loaded",
+      "Keeper, not loaded",
+      "Builder",
+    ])
   })
 })

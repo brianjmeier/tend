@@ -108,6 +108,12 @@ describe("the palette's rows", () => {
     ])
   })
 
+  test("a Tendy whose role is not listed is named by its role in words that say it is not loaded, never by the role's id", () => {
+    const held = world()
+    const unlisted = { ...held, data: { ...held.data, tendies: [...held.data.tendies, tendy("t-night", "Night shift", HOME, RoleId.spelled("night-planner"))] } }
+    expect(sectionsOf("night", unlisted)[0]!.rows.map((row) => row.sub)).toEqual(["Night planner, not loaded · in Home"])
+  })
+
   test("a Tendy grown in another garden names that garden, and Home's own Tendy is Home, never a row of its own", () => {
     const held = world()
     const nested = { ...held, data: { ...held.data, tendies: [...held.data.tendies, worker("t-nested", "Invoice nest", TendyId.spelled("t-rewrite"))] } }
