@@ -1406,6 +1406,26 @@ describe("appearance is a setting of the machine whose daemon the page talks to 
     await daemon.stop()
     expect([before, kindOfBody(chose.body), kindOfBody(odd.body), kindOfBody(inGarden.body), after, homeLists]).toEqual([[["system", "default"]], "done", "refused invalid", "refused invalid", [["dark", "machine"]], []])
   })
+
+  test("the data stream carries this machine's appearance, and a held stream is sent the change when it is chosen, with no new request", async () => {
+    const daemon = await posted(POST_TOOL)
+    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
+    const reader = response.body!.getReader()
+    let text = ""
+    const next = async (): Promise<Json> => {
+      while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
+      const line = text.slice(0, text.indexOf("\n"))
+      text = text.slice(text.indexOf("\n") + 1)
+      return JSON.parse(line) as Json
+    }
+    const whole = (await next()) as { readonly data: { readonly appearances: Json; readonly machines: readonly { readonly kind: string; readonly machine: string }[] } }
+    const here = whole.data.machines.find((one) => one.kind === "here")!.machine
+    await rpc(daemon, "settings.writeHere", daemon.app, { id: "appearance", path: [], value: "dark" })
+    const changed = (await next()) as { readonly parts: readonly { readonly part: string }[] }
+    await reader.cancel()
+    await daemon.stop()
+    expect([whole.data.appearances, changed.parts.filter((one) => one.part === "appearances")]).toEqual([[{ machine: here, appearance: "system" }], [{ part: "appearances", length: 1, items: [{ at: 0, item: { machine: here, appearance: "dark" } }] }]])
+  })
 })
 
 describe("Home's Tendy over other windows is a setting of the machine whose daemon the page talks to", () => {
