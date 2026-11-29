@@ -69,6 +69,12 @@ const PRESS_PX = 44
 
 const NEAR_PX = 20
 
+const CORNER_ACROSS = 0.92
+
+const CORNER_DOWN = 0.06
+
+const CUT_OFF_PX = 30
+
 const MOSS = TendyId.spelled("t-moss")
 
 const RULES = {
@@ -93,6 +99,10 @@ const RULES = {
   row: "a comment letter's line in the bubble has no cut text",
   seen: "a changed card showing at least half of what the open part can show as its garden opens loses its outline a second later, with no zoom",
   ring: "the Start sheet's Name field in a window keeps the solid outline its focus ring draws with",
+  boxBar: "a spot's comment box never covers its own card's bar",
+  boxPin: "on the phone a spot's comment box covers neither the pin just placed nor the spot it points at",
+  askingOver: "on the phone the line asking for a spot lies over no other card",
+  wholeStill: "Esc while a spot is asked for leaves the comment on the page as a whole open with the drawing where it lay in its card",
 } as const
 
 type Rule = keyof typeof RULES
@@ -665,9 +675,13 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
   }
   pointerClick(card, boxOf(card).left + 8, boxOf(card).top + 8)
   await settledOn(holder)
+  const unasked = inCard(card, drawing)
   await pressComment()
   holder.querySelector<HTMLElement>("[data-spot-layer]")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
   await settledOn(holder)
+  const escaped = inCard(card, drawing)
+  if (holder.querySelector('[aria-label="Comment"]') === null) found.push({ rule: "wholeStill", said: `${where}: Esc while a spot was asked for opened no comment on the page as a whole` })
+  if (escaped !== unasked) found.push({ rule: "wholeStill", said: `${where}: the drawing lay in its card at ${unasked} before asking for a spot and at ${escaped} with the comment on the page as a whole open after Esc` })
   holder.querySelector<HTMLElement>('[aria-label="Comment"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
   await settledOn(holder)
   if (touch) found.push(...pinsFound(card, where), ...(await pressesFound(holder, card, where)))
@@ -680,9 +694,13 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
   const asking = holder.querySelector<HTMLElement>("[data-asking]")
   const paneBox = boxOf(pane)
   if (touch && (asking === null || boxOf(asking).right > paneBox.right + LEEWAY_PX || boxOf(asking).left < paneBox.left - LEEWAY_PX)) found.push({ rule: "asking", said: asking === null ? `${where}: no line asked for a spot` : `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, past the pane at ${said(paneBox)}` })
+  const overCards = asking === null ? [] : cardsIn(holder).filter((one) => one.key !== card.dataset.card && crossing(one.box, boxOf(asking)))
+  if (touch) found.push(...overCards.map((one) => ({ rule: "askingOver" as const, said: `${where}: the line asking for a spot lies at ${said(boxOf(asking!))}, over ${one.key} at ${said(one.box)}` })))
   if (layer === null) return { ...NOTHING_HANDLED, found: [...found, { rule: "still", said: `${where}: Comment by pointer did not ask for a spot` }] }
+  const room = touch ? null : openOn(holder)
+  if (room !== null) await panned(holder, boxOf(drawing).top - room.top - CUT_OFF_PX)
   const spot = boxOf(drawing)
-  const tap = beside ?? { x: spot.left + (spot.right - spot.left) * 0.7, y: spot.top + (spot.bottom - spot.top) * 0.6 }
+  const tap = beside ?? { x: spot.left + (spot.right - spot.left) * CORNER_ACROSS, y: spot.top + (spot.bottom - spot.top) * CORNER_DOWN }
   pointerClick(layer, tap.x, tap.y)
   await settledOn(holder)
   const placed = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")].find((pin) => !keys.includes(pin.dataset.spotPin))
@@ -690,6 +708,11 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
   if (touch && beside === null) found.push({ rule: "tapped", said: `${where}: no pin stood to tap beside` })
   if (touch && placed === undefined) found.push({ rule: "tapped", said: `${where}: a tap at ${Math.round(tap.x)},${Math.round(tap.y)} placed no pin` })
   if (touch && placed !== undefined && Math.hypot(middleOf(placed).x - tap.x, middleOf(placed).y - tap.y) > seenPx + LEEWAY_PX) found.push({ rule: "tapped", said: `${where}: a tap at ${Math.round(tap.x)},${Math.round(tap.y)} placed pin ${placed.textContent} with its middle at ${Math.round(middleOf(placed).x)},${Math.round(middleOf(placed).y)}, more than its seen ${Math.round(seenPx)} px away` })
+  const spotBox = holder.querySelector<HTMLElement>("[data-spot-box]")
+  const seenBox = placed === undefined ? null : boxOf(placed.firstElementChild ?? placed)
+  const pointed = { left: tap.x - LEEWAY_PX * 2, top: tap.y - LEEWAY_PX * 2, right: tap.x + LEEWAY_PX * 2, bottom: tap.y + LEEWAY_PX * 2 }
+  if (touch && spotBox !== null && seenBox !== null && (crossing(boxOf(spotBox), seenBox) || crossing(boxOf(spotBox), pointed))) found.push({ rule: "boxPin", said: `${where}: the comment's box at ${said(boxOf(spotBox))} covers ${crossing(boxOf(spotBox), seenBox) ? `pin ${placed!.textContent} just placed at ${said(seenBox)}` : `the spot it points at, ${Math.round(tap.x)},${Math.round(tap.y)}`}` })
+  if (touch && (spotBox === null || seenBox === null)) found.push({ rule: "boxPin", said: `${where}: a tap at ${Math.round(tap.x)},${Math.round(tap.y)} opened no comment's box beside a new pin` })
   const after = inCard(card, drawing)
   if (during !== before || after !== before) found.push({ rule: "still", said: `${where}: the drawing lay in its card at ${before} before asking for a spot, ${during} while asking and ${after} after` })
   const boxed = async (at: string): Promise<number> => {
@@ -702,6 +725,8 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
       return 0
     }
     if (!within(boxOf(box), open)) found.push({ rule: "spotBox", said: `${where}, ${at}: the comment's box lies at ${said(boxOf(box))}, not wholly inside the open part at ${said(open)}` })
+    const bar = holder.querySelector<HTMLElement>("[data-card-bar]")
+    if (bar !== null && crossing(boxOf(box), boxOf(bar))) found.push({ rule: "boxBar", said: `${where}, ${at}: the comment's box at ${said(boxOf(box))} covers its card's bar at ${said(boxOf(bar))}` })
     return 1
   }
   const folded = await boxed("the bubble folded")
@@ -902,7 +927,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const rows = seen.reduce((count, one) => count + one.rows, 0)
   const fixers = seen.reduce((count, one) => count + one.fixers, 0)
   const seens = seen.reduce((count, one) => count + one.seens, 0)
-  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings }
+  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings, boxBar: spots, boxPin: phones, askingOver: phones, wholeStill: spots }
   const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
   const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
@@ -928,6 +953,10 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     row: `${rows} comment letter lines in the bubble measured whole, nothing cut`,
     seen: `${seens} changed cards showing at least half of what the open part can show as their garden opened each lost its outline a second later with no zoom`,
     ring: `${rings} Name fields in the Start sheet read with a solid outline for their focus ring`,
+    boxBar: `${spots} times an open comment's box, opened by a pin at its card's top-right corner, measured clear of its card's bar`,
+    boxPin: `${phones} phone drawings measured the comment's box clear of the pin just placed and the spot it points at`,
+    askingOver: `${phones} phone drawings measured the line asking for a spot over no other card`,
+    wholeStill: `the drawing measured in its card before asking for a spot and after Esc opened the comment on the page as a whole, at ${SIZES.length} sizes`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
