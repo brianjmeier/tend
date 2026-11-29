@@ -32,6 +32,7 @@ import { useNow } from "../use-now"
 import type { TrayPort, TrayShown } from "./tray"
 import type { Platform } from "../shell/keys"
 import { stopsOf } from "../conversation/stop"
+import { showsOf } from "../descriptions/shows"
 import type { Stored } from "../stored/stored"
 
 const CARRY_SLOP = 4
@@ -115,6 +116,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const now = useNow(clock, every)
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
   const [stops] = useState(stopsOf)
+  const [shows] = useState(showsOf)
   const [notice, setNotice] = useState<Notice | null>(null)
   const surface = useRef<HTMLDivElement>(null)
   const sprite = useRef<HTMLButtonElement>(null)
@@ -145,6 +147,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
     stored,
     face,
     stops,
+    shows,
   })
 
   useEffect(() => tray.holds(holds), [tray, holds])

@@ -296,6 +296,7 @@ export type Board = {
 
 export type Act =
   | { readonly kind: "open"; readonly subject: Subject }
+  | { readonly kind: "show"; readonly tendy: TendyId; readonly region: RegionId }
   | { readonly kind: "readEnded"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "close"; readonly subject: Subject }
   | { readonly kind: "answer"; readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }

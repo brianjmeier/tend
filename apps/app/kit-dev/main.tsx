@@ -17,6 +17,7 @@ import { usePageBook } from "../src/pages/context"
 import { WHOLE_PAGES } from "../src/pages/book"
 import { fakeStored } from "../src/stored/fake"
 import { stopsOf } from "../src/conversation/stop"
+import { showsOf } from "../src/descriptions/shows"
 
 const timers = browserClock
 
@@ -27,6 +28,7 @@ const NOTHING_HANDED_IN = "Nothing outside the page is handed in here."
 const starts = startNotes(storageKeeps(window.localStorage))
 
 const stops = stopsOf()
+const shows = showsOf()
 
 function KitWindow({ children }: { readonly children: ReactNode }) {
   const drafting = useDrafting(call, { mint: () => crypto.randomUUID() }, null, NOWHERE)
@@ -50,6 +52,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
         stored: fakeStored(),
         face: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         stops,
+        shows,
       })}
     >
       {children}

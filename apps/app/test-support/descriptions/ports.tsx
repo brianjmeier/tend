@@ -25,6 +25,7 @@ import { NOTHING_BESIDE, type Seats } from "../../src/descriptions/seats"
 import { WINDOW_REACH } from "../../src/kit/offered"
 import { fakeStored } from "../../src/stored/fake"
 import { stopsOf } from "../../src/conversation/stop"
+import { showsOf } from "../../src/descriptions/shows"
 
 export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
 
@@ -58,6 +59,7 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     stored: fakeStored(),
     face: "light",
     stops: stopsOf(),
+    shows: showsOf(),
   }
 }
 

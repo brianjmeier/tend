@@ -86,6 +86,7 @@ export const tabOffered = (tab: Pick<Subject, "kind">, offered: Offered): boolea
 
 const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> = {
   close: null,
+  show: null,
   readEnded: "readArchive",
   answer: null,
   dismiss: null,

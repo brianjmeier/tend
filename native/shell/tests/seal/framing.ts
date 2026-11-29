@@ -38,6 +38,7 @@ import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../app
 import { NO_PRINT_LINE } from "../../../../apps/app/src/composer/print-line"
 import { NOTHING_HELD, Talk } from "../../../../apps/app/src/conversation/conversation"
 import { stopsOf } from "../../../../apps/app/src/conversation/stop"
+import { showsOf } from "../../../../apps/app/src/descriptions/shows"
 import { ReachContext } from "../../../../apps/app/src/kit/offered"
 import { TimersContext } from "../../../../apps/app/src/kit/timers"
 import { NOWHERE } from "../../../../apps/app/src/shell/tabs"
@@ -81,6 +82,7 @@ const WINDOW = windowOf({
   stored: fakeStored(),
   face: "light",
   stops: stopsOf(),
+  shows: showsOf(),
 })
 
 const FOLDERS: FoldersOn = {

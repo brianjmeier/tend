@@ -19,6 +19,7 @@ import type { Stashes } from "../composer/stash"
 import type { Stored } from "../stored/stored"
 import type { Stops } from "../conversation/stop"
 import { SelectionIn } from "./selection"
+import type { Shows } from "./shows"
 
 export type WindowPorts = {
   readonly granted: GardenReach
@@ -35,6 +36,7 @@ export type WindowPorts = {
   readonly stored: Stored
   readonly face: Face
   readonly stops: Stops
+  readonly shows: Shows
 }
 
 export type Aims = { readonly kind: "kept"; readonly aim: Aim | null; readonly keep: Dispatch<SetStateAction<Aim | null>> } | { readonly kind: "none" }
@@ -56,6 +58,7 @@ export type WindowFacts = {
   readonly stored: Stored
   readonly face: Face
   readonly stops: Stops
+  readonly shows: Shows
 }
 
 const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
@@ -78,6 +81,7 @@ export const windowOf = (facts: WindowFacts): WindowPorts => ({
   stored: facts.stored,
   face: facts.face,
   stops: facts.stops,
+  shows: facts.shows,
 })
 
 const Windowed = createContext<WindowPorts | null>(null)
