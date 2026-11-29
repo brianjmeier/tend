@@ -438,3 +438,15 @@ test("a fling keeps 48 px of a card in the open part, so a card always shows, no
   fireEvent.wheel(canvas, { deltaX: 20000, deltaY: -20000, deltaMode: 0 })
   expect(cameraOf(view)).toEqual({ x: 48 - 300, y: 600 - 48, scale: 1 })
 })
+
+test("an arrow press lands the card inside the open part with 44 px to spare on each side it can, clear of the arrows' strip and never flush against the head strip", async () => {
+  const stored = await seeded({ plan: STALE, canvas: STALE })
+  const { view } = drawnOn(stored, withNotes(1), { plan: { x: 0, y: -900, width: 600, height: 200 }, canvas: { x: 0, y: 900, width: 600, height: 200 }, bubble: NOTHING })
+  fireEvent.click(view.getByRole("button", { name: "A changed drawing above: go to it" }))
+  const above = cameraOf(view)
+  fireEvent.click(view.getByRole("button", { name: "A changed drawing below: go to it" }))
+  expect([above, cameraOf(view)]).toEqual([
+    { x: 44, y: 944, scale: 1 },
+    { x: 44, y: 600 - 44 - 1100, scale: 1 },
+  ])
+})
