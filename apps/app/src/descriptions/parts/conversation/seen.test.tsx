@@ -450,3 +450,16 @@ test("an arrow press lands the card inside the open part with 44 px to spare on 
     { x: 44, y: 600 - 44 - 1100, scale: 1 },
   ])
 })
+
+test("while the bubble covers the whole canvas nothing counts as seen, not even a card showing in the strip below it, and it is seen a second after a smaller step", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const strip: Boxes = { plan: { x: 0, y: 520, width: 600, height: 200 }, canvas: { x: 0, y: 1400, width: 600, height: 200 }, bubble: { x: 16, y: 16, width: 968, height: 480 } }
+  const { view, clock } = drawnOn(stored, withNotes(1), strip)
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  ;[1, 2, 3, 4, 5].forEach(() => view.queryByRole("button", { name: "Make it bigger" }) && fireEvent.click(view.getByRole("button", { name: "Make it bigger" })))
+  after(clock, 2000)
+  const covered = outlinedIn(view)
+  fireEvent.click(view.getByRole("button", { name: "Make it smaller" }))
+  after(clock, 1000)
+  expect([covered, outlinedIn(view), await keptIn(stored)]).toEqual([["plan"], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
+})
