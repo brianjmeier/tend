@@ -401,7 +401,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const board = { kind: "tendy", tendy: act.tendy } as const
     if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed(act.tendy))
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
-    if (act.kind === "keep") return
+    if (act.kind === "keep") return client.call("boards.keep", { board, proposal: act.proposal }).then(changed(act.tendy))
     act.kind satisfies "lock"
     return client.call("boards.lock", { board }).then(changed(act.tendy))
   }
