@@ -4024,14 +4024,8 @@ describe("a Tendy on a linked machine", () => {
     const base = planted(fixture(), [growing(ALDER, "Alder", "devbox"), growing(BRACKEN, "Bracken", "local")])
     return { ...base, machineRoles: [{ machine: "local", roles: base.roles }, { machine: "devbox", roles: [...base.roles, SIFTER] }] }
   }
-  const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
-  const sideLook = (tendy: TendyId) => {
-    const glyph = frameOf().querySelector(`[data-shell-side] [role="treeitem"][data-garden="${tendy}"] [data-glyph="sprout"]`)
-    return glyph === null ? null : [...glyph.parentElement!.classList].filter((one) => one.startsWith("text-"))
-  }
-  const plotOf = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-plot-who]")].map((who) => who.parentElement!.parentElement!).find((plot) => within(plot).queryByText(name, { exact: false }) !== null) ?? null
   const plotWords = (name: string) => {
-    const plot = plotOf(name)
+    const plot = body().queryAllByRole("article").find((card) => within(card).queryByRole("button", { name }) !== null) ?? null
     return plot === null ? null : [plot.querySelector("[data-plot-who]")!.textContent, plot.querySelector("[data-sprite]")!.getAttribute("data-sprite")]
   }
   const headChip = () => {
@@ -4039,10 +4033,8 @@ describe("a Tendy on a linked machine", () => {
     return chip === null ? null : [chip.textContent, chip.getAttribute("data-role-chip")]
   }
 
-  test("in a role only that machine lists reads the role's name in its own look on its sidebar row and its card on Home, and the same role on this machine reads not loaded in the muted look", async () => {
+  test("in a role only that machine lists reads the role's name in its own look on its card on Home, and the same role on this machine reads not loaded in the muted look", async () => {
     mounted({ stream: [linked()] })
-    await waitFor(() => expect(sideLook(ALDER)).not.toBeNull())
-    expect([sideLook(ALDER), sideLook(BRACKEN)]).toEqual([["text-role-4-mark"], ["text-faint"]])
     await waitFor(() => expect(plotWords("Alder")).not.toBeNull())
     expect([plotWords("Alder"), plotWords("Bracken")]).toEqual([["Loam sifter", "role-4"], ["Loam sifter, not loaded", "unlisted"]])
   })

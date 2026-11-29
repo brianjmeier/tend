@@ -1219,6 +1219,17 @@ describe("a Tendy on a linked machine, by the roles that machine lists", () => {
     expect([offered(EMBER).includes("Loam sifter"), offered(EMBER).includes("Bramble weeder"), offered(MOSS).includes("Loam sifter"), offered(MOSS).includes("Bramble weeder")]).toEqual([true, false, false, true])
   })
 
+  test("its row and its line in the garden list wear the look of a role only its machine lists", () => {
+    const row = everyRow(gardenTreeOf(data, FIXTURE_NOW)!.gardens).find((one) => one.id === ALDER)!
+    expect([row.role, row.palette, gardenPathOf(data, ALDER).at(-1)!.palette]).toEqual(["Loam sifter", "role-4", "role-4"])
+  })
+
+  test("on a machine that lists no roles at all, its role reads not loaded in the muted look and no role is offered to change to", () => {
+    const away: Data = { ...data, tendies: [...data.tendies, { ...growing(TendyId.spelled("t-cedar"), "Cedar"), machine: "fernhill", parent: JUNIPER }] }
+    const row = everyRow(gardenTreeOf(away, FIXTURE_NOW)!.gardens).find((one) => one.id === TendyId.spelled("t-cedar"))!
+    expect([row.role, row.palette, row.moves.roles]).toEqual(["Loam sifter, not loaded", "unlisted", []])
+  })
+
   test("what runs in its garden counts and names the Tendies in a role only its machine lists", () => {
     expect(gardenFactsOf(opened(EMBER), data, FIXTURE_NOW).running.items).toEqual([{ name: "Loam sifter", line: "2 Tendies", tone: "plain" }])
   })
