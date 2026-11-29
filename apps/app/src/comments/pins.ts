@@ -28,11 +28,13 @@ const fits = (start: number, length: number, room: number): boolean => start >= 
 export const placeBeside = (anchor: Place, pin: number, size: Room, room: Room): Place => {
   const top = within(anchor.top - pin, size.height, room.height)
   const across = within(anchor.left, size.width, room.width)
-  const sides: readonly Place[] = [
+  const beside: readonly Place[] = [
     { left: anchor.left + pin + GAP_PX, top },
     { left: anchor.left - GAP_PX - size.width, top },
+  ]
+  const over: readonly Place[] = [
     { left: across, top: anchor.top + GAP_PX },
     { left: across, top: anchor.top - pin - GAP_PX - size.height },
   ]
-  return sides.find((side) => fits(side.left, size.width, room.width) && fits(side.top, size.height, room.height)) ?? { left: across, top }
+  return beside.find((side) => fits(side.left, size.width, room.width)) ?? over.find((side) => fits(side.top, size.height, room.height)) ?? { left: across, top }
 }
