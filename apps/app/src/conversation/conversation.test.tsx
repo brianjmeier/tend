@@ -574,6 +574,46 @@ describe("the conversation region", () => {
     expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
   })
 
+  const HELD_FOR_FORK = { kind: "queued", condition: { waitsFor: "Crocus to start as a fork of Thistle's conversation", on: { kind: "fork" } } } as const
+  const QUEUED_ONE: QueuedSay = { id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }
+
+  test("a message the daemon holds for a fork reads the daemon's reason whole on its queued row and offers no Steer now, whether the answer or the line comes first", async () => {
+    const { client } = talking({ "tendies.say": () => answered(HELD_FOR_FORK) }, REED, fixture(), [{ kind: "agent", words: "working on it", ended: { kind: "whole" } }])
+    fireEvent.keyDown(await typed("and also this"), { key: "Enter" })
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    const row = (): string | null => document.querySelector("[data-queued]")?.textContent ?? null
+    expect(row()).toBe("and also thisWaits for Crocus to start as a fork of Thistle's conversationTake back")
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [QUEUED_ONE] } }))
+    await waitFor(() => expect(body().getAllByText("and also this").length).toBe(1))
+    expect([row(), body().queryByRole("button", { name: "Steer now" })]).toEqual(["and also thisWaits for Crocus to start as a fork of Thistle's conversationTake back", null])
+    act(() => client.tell({ kind: "change", n: 3, change: { kind: "queued", queued: [] } }))
+    await waitFor(() => expect(row()).toBeNull())
+    expect(body().queryByText("and also this")).toBeNull()
+  })
+
+  test("a fork's hold is still said when the line brings the queued row before the daemon answers", async () => {
+    const gate: { open: () => void } = { open: () => {} }
+    const opened = new Promise<void>((resolve) => (gate.open = resolve))
+    const { client } = talkingThrough(
+      { "tendies.say": () => answered(HELD_FOR_FORK) },
+      (call) => async (name, input) => {
+        if (name === "tendies.say") await opened
+        return call(name, input)
+      },
+      REED,
+      fixture(),
+      [{ kind: "agent", words: "working on it", ended: { kind: "whole" } }],
+      [],
+      NOWHERE,
+    )
+    fireEvent.keyDown(await typed("and also this"), { key: "Enter" })
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [QUEUED_ONE] } }))
+    expect((await body().findByText("Queued…")).closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
+    await act(async () => gate.open())
+    await waitFor(() => expect(document.querySelector("[data-queued]")!.textContent).toBe("and also thisWaits for Crocus to start as a fork of Thistle's conversationTake back"))
+    expect([body().getAllByText("and also this").length, body().queryByRole("button", { name: "Steer now" })]).toEqual([1, null])
+  })
+
   test("a queued row the daemon holds is drawn from its line, so it is still there when the page mounts anew; one being steered says Steering… with nothing to press", async () => {
     const queued: readonly QueuedSay[] = [
       { id: ID_1, words: "and also this", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } },
