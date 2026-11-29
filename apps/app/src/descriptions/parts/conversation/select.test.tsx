@@ -274,3 +274,15 @@ test("the bar goes with its card: drawn while part of the card is in the open pa
   expect([inView, partly, cameraOf(view).y, selectedCards(view), barOf(view) === null]).toEqual([true, true, 552, ["plan"], true])
 })
 
+
+test("the bar covers no words: it stands beside its card's top right on the ground the column leaves free, not on the card above nor on its own head", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { "Working here": { x: 0, y: 0, width: 600, height: 100 }, plan: { x: 0, y: 112, width: 400, height: 200 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  const beside = [barOf(view)!.parentElement!.style.left, barOf(view)!.parentElement!.style.top]
+  fireEvent.wheel(groundOf(view), { deltaX: 0, deltaY: 300, deltaMode: 0 })
+  const style = barOf(view)!.parentElement!.style
+  expect([beside, [style.left, style.top]]).toEqual([
+    [`${24 + 400 + 4}px`, `${24 + 112}px`],
+    [`${24 + 400 + 4}px`, "0px"],
+  ])
+})
