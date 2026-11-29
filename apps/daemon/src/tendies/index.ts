@@ -372,6 +372,11 @@ const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.jo
 
 const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
+const forkSteerWords = (starter: string, forks: readonly string[]): string => {
+  if (forks.length === 1) return `${starter} started ${forks[0]} as a fork of its conversation, and ${forks[0]} has not begun yet: this message waits so that ${forks[0]} does not carry it, and goes to ${starter} once ${forks[0]} has begun or Tend stops waiting for ${forks[0]}.`
+  return `${starter} started ${allOf(forks)} as forks of its conversation, and they have not all begun yet: this message waits so that none of them carries it, and goes to ${starter} once they have begun or Tend stops waiting for them.`
+}
+
 const forkWaitWords = (starter: string, forks: readonly string[]): string => `${allOf(forks)} to start as ${forks.length === 1 ? "a fork" : "forks"} of ${starter}'s conversation`
 
 export type RoleChanger = { readonly kind: "person" } | { readonly kind: "tend" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "parent"; readonly name: string }
@@ -1606,6 +1611,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       (entry) => refused("gone", `${entry.name} has no run, so nothing is live to steer into`),
       async (entry, conversation) => {
         const delivered = await conversation.steer(saying.id)
+        if (delivered.kind === "held") return refused("invalid", forkSteerWords(entry.name, forkNames(entry.id)))
         return delivered.kind === "refused" ? { kind: "refused", refusal: delivered.refusal } : done("steered", entry.id)
       },
     )

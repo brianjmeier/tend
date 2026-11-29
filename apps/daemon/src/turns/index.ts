@@ -97,8 +97,6 @@ export const UNSETTLED_COMPACT = "Wait for the conversation to settle before com
 
 export const CANNOT_COMPACT = "This conversation's program cannot compact it."
 
-export const FORK_WAITS = "A Tendy this one started as a fork has not begun yet; it goes once that Tendy has its conversation."
-
 export const UNSETTLED_CONTINUE = "Wait for the conversation to settle before carrying its interrupted turn on."
 
 export type Pages = {
@@ -760,7 +758,6 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (live === null) return "No turn is running; it goes as the next turn."
     if (!can.steer) return "This program cannot take a message mid-turn; it goes when the turn ends."
     if (live.aborted) return "The turn is stopping; it goes when the next turn starts."
-    if (holding(tendy)) return FORK_WAITS
     if (compacting) return "Wait for the program to finish compacting before steering."
     if (switching !== null) return "The conversation's program is being switched; wait for it to settle before steering."
     return null
@@ -792,6 +789,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const at = queue.findIndex(isQueued(id))
     const delivery = queue[at]
     if (delivery === undefined) return refused({ kind: "invalid" }, NO_LONGER_QUEUED)
+    if (holding(tendy)) return held("forking")
     const why = steerRefusal(turn)
     if (why !== null) return refused({ kind: "invalid" }, why)
     steering = id
