@@ -12,18 +12,29 @@ const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}
 
 const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
 
-export function Composer({ heading, spot, editing, unsent, onKeep, onCommit, onClose }: {
+export type UnsentAt = { readonly key: string; readonly tendy: TendyId; readonly about: CommentAbout }
+
+export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: {
   readonly heading: string
   readonly spot: string
   readonly editing: Draft | null
-  readonly unsent: string
-  readonly onKeep: (words: string) => void
+  readonly unsent: UnsentAt
   readonly onCommit: (body: string) => void
   readonly onClose: () => void
 }) {
-  const [words, setWords] = useState(editing === null ? unsent : editing.body)
+  const { drafting } = useCommenting()
+  const [words, setWords] = useState(editing === null ? (drafting.book.unsent.get(unsent.key)?.words ?? "") : editing.body)
+  const keep = (typed: string): void => {
+    if (editing === null) drafting.keepUnsent(unsent.key, { tendy: unsent.tendy, about: unsent.about, words: typed })
+  }
   const commit = (): void => {
-    if (words.trim() !== "") onCommit(words)
+    if (words.trim() === "") return
+    keep("")
+    onCommit(words)
+  }
+  const close = (): void => {
+    keep("")
+    onClose()
   }
   return (
     <div data-composer={spot} className="flex flex-col gap-2 rounded-card border border-line-strong bg-card px-3 py-2">
@@ -36,7 +47,7 @@ export function Composer({ heading, spot, editing, unsent, onKeep, onCommit, onC
         className={`w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink ${FOCUS_RING}`}
         onChange={(event) => {
           setWords(event.target.value)
-          if (editing === null) onKeep(event.target.value)
+          keep(event.target.value)
         }}
         onKeyDown={(event) => {
           if (isCommit(event)) {
@@ -45,14 +56,14 @@ export function Composer({ heading, spot, editing, unsent, onKeep, onCommit, onC
           }
           if (event.key !== "Escape") return
           event.preventDefault()
-          onClose()
+          close()
         }}
       />
       <div className="flex flex-wrap items-center gap-1">
         <Press kind="primary" icon="check" onClick={commit}>
           {editing === null ? "Add comment" : "Keep wording"}
         </Press>
-        <Press kind="ghost" icon="x" onClick={onClose}>
+        <Press kind="ghost" icon="x" onClick={close}>
           Close
         </Press>
       </div>

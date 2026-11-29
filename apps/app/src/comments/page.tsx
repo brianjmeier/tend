@@ -305,13 +305,9 @@ export function CommentablePage({
         heading={named(now.spot) ?? `On ${onWords(now.on)}`}
         spot={now.spot}
         editing={now.editing}
-        unsent={drafting.book.unsent.get(spotKey(now.spot)) ?? ""}
-        onKeep={(words) => drafting.keepUnsent(spotKey(now.spot), words)}
+        unsent={{ key: spotKey(now.spot), tendy, about: { kind: "page", page, on: now.on } }}
         onCommit={(words) => {
-          if (now.editing === null) {
-            drafting.add(tendy, { kind: "page", page, on: now.on }, words, now.on.kind === "spot" ? numberOf(now.spot) : null)
-            drafting.keepUnsent(spotKey(now.spot), "")
-          }
+          if (now.editing === null) drafting.add(tendy, { kind: "page", page, on: now.on }, words, now.on.kind === "spot" ? numberOf(now.spot) : null)
           if (now.editing !== null) drafting.reword(now.editing.id, words)
           closeComposer(now.spot)
         }}

@@ -285,7 +285,7 @@ describe("a comment on a markdown block", () => {
     expect([before, within(region()).getByText('On the words "const rounded = 1"') !== null]).toEqual(["false", true])
   })
 
-  test("Esc closes the composer, keeps the card and the block selected, and keeps what was typed for the next time it opens on that block", async () => {
+  test("Esc closes the composer, keeps the card and the block selected, and lets go of what was typed", async () => {
     const { region } = await mounted(markdown, [], DONE)
     fireEvent.click(cardOf(region()))
     opened(region(), "ul:nth-of-type(1)")
@@ -293,7 +293,7 @@ describe("a comment on a markdown block", () => {
     fireEvent.keyDown(composer(region())!, { key: "Escape" })
     expect([composer(region()), cardOf(region()).hasAttribute("data-selected"), target(region(), "ul:nth-of-type(1)").getAttribute("aria-pressed")]).toEqual([null, true, "true"])
     opened(region(), "ul:nth-of-type(1)")
-    expect(composer(region())!.value).toBe("half a thought")
+    expect(composer(region())!.value).toBe("")
     expect(drafts(region())).toEqual([])
   })
 
@@ -328,7 +328,6 @@ describe("a comment on a markdown block", () => {
     drafted(region(), "p:nth-of-type(2)", "first words")
     opened(region(), "p:nth-of-type(2)")
     type(composer(region())!, "unsent words")
-    fireEvent.keyDown(composer(region())!, { key: "Escape" })
     fireEvent.click(within(region().querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Edit" }))
     type(composer(region())!, "reworded")
     fireEvent.keyDown(composer(region())!, { key: "Escape" })

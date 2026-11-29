@@ -16,9 +16,11 @@ export type Sending =
   | { readonly kind: "refused"; readonly key: string; readonly why: string }
   | { readonly kind: "waits"; readonly key: string; readonly machine: string; readonly going: readonly string[] }
 
+export type Unsent = { readonly tendy: TendyId; readonly about: CommentAbout; readonly words: string }
+
 export type Book = {
   readonly drafts: readonly Draft[]
-  readonly unsent: ReadonlyMap<string, string>
+  readonly unsent: ReadonlyMap<string, Unsent>
   readonly sends: ReadonlyMap<TendyId, Sending>
 }
 
@@ -27,7 +29,7 @@ export type Drafting = {
   readonly add: (tendy: TendyId, about: CommentAbout, body: string, number: number | null) => void
   readonly reword: (draft: string, body: string) => void
   readonly remove: (draft: string) => void
-  readonly keepUnsent: (spot: string, words: string) => void
+  readonly keepUnsent: (spot: string, unsent: Unsent) => void
   readonly send: (tendy: TendyId) => void
   readonly retry: (tendy: TendyId, key: string) => void
 }
@@ -78,17 +80,32 @@ const numberedOnce = (before: readonly Before[]): readonly Kept[] =>
     return { ...kept, number: page === null ? null : before.slice(0, at + 1).filter((one) => spotPageOf(one) === page).length }
   })
 
-const keptDrafts = (place: Place): readonly Draft[] => {
-  const raw = readKept(place)
+type KeptUnsent = { readonly spot: string; readonly letter: Letter }
+
+type KeptBook = { readonly drafts: readonly Kept[]; readonly unsent: readonly KeptUnsent[] }
+
+const KEPT_BOOK = struct<KeptBook>({ drafts: KEPT, unsent: list(struct<KeptUnsent>({ spot: text, letter })) })
+
+const keptBookOf = (raw: unknown): KeptBook => {
+  const book = decodeWith(KEPT_BOOK, raw)
+  if (book.kind === "decoded") return book.value
   const read = decodeWith(KEPT, raw)
-  const kept = read.kind === "decoded" ? read.value : numberedOnce(decodedOr(KEPT_BEFORE, raw, []))
-  return kept.flatMap((one) => one.letter.comments.map((comment) => ({ id: one.id, tendy: one.letter.to, about: comment.about, body: comment.body, number: one.number })))
+  return { drafts: read.kind === "decoded" ? read.value : numberedOnce(decodedOr(KEPT_BEFORE, raw, [])), unsent: [] }
 }
 
-const keptOf = (book: Book): readonly Kept[] =>
-  book.drafts.filter((draft) => book.sends.get(draft.tendy)?.kind !== "going" && book.sends.get(draft.tendy)?.kind !== "waits").map((draft) => ({ id: draft.id, letter: letterOf(draft.tendy, [draft]), number: draft.number }))
+const keptBook = (place: Place): Book => {
+  const kept = keptBookOf(readKept(place))
+  const drafts = kept.drafts.flatMap((one) => one.letter.comments.map((comment) => ({ id: one.id, tendy: one.letter.to, about: comment.about, body: comment.body, number: one.number })))
+  const unsent = kept.unsent.flatMap((one) => one.letter.comments.map((comment) => [one.spot, { tendy: one.letter.to, about: comment.about, words: comment.body }] as const))
+  return { ...EMPTY, drafts, unsent: new Map(unsent) }
+}
 
-const standsIn = (data: Data, draft: Draft): boolean => {
+const keptOf = (book: Book): KeptBook => ({
+  drafts: book.drafts.filter((draft) => book.sends.get(draft.tendy)?.kind !== "going" && book.sends.get(draft.tendy)?.kind !== "waits").map((draft) => ({ id: draft.id, letter: letterOf(draft.tendy, [draft]), number: draft.number })),
+  unsent: [...book.unsent].map(([spot, unsent]) => ({ spot, letter: { kind: "comments", to: unsent.tendy, comments: [{ about: unsent.about, body: unsent.words }] } })),
+})
+
+const standsIn = (data: Data, draft: { readonly tendy: TendyId; readonly about: CommentAbout }): boolean => {
   const about = draft.about
   const tendy = data.tendies.find((one) => one.id === draft.tendy)
   if (tendy === undefined) return false
@@ -100,11 +117,12 @@ const standsIn = (data: Data, draft: Draft): boolean => {
 
 const standing = (book: Book, data: Data): Book => {
   const drafts = book.drafts.filter((draft) => standsIn(data, draft))
-  return drafts.length === book.drafts.length ? book : { ...book, drafts }
+  const unsent = [...book.unsent].filter(([, one]) => standsIn(data, one))
+  return drafts.length === book.drafts.length && unsent.length === book.unsent.size ? book : { ...book, drafts, unsent: new Map(unsent) }
 }
 
 export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Place): Drafting => {
-  const [book, setBook] = useState<Book>(() => ({ ...EMPTY, drafts: keptDrafts(place) }))
+  const [book, setBook] = useState<Book>(() => keptBook(place))
   const waiting = data === null ? NO_WAITING : data.waiting
   useEffect(() => setBook((was) => settledBy(was, waiting)), [waiting])
   useEffect(() => {
@@ -137,7 +155,7 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
         const settled = [...was.sends].filter(([tendy, sending]) => sending.kind !== "refused" || drafts.some((draft) => draft.tendy === tendy))
         return { ...was, drafts, sends: new Map(settled) }
       }),
-    keepUnsent: (spot, words) => setBook((was) => ({ ...was, unsent: new Map(was.unsent).set(spot, words) })),
+    keepUnsent: (spot, unsent) => setBook((was) => ({ ...was, unsent: unsent.words === "" ? without(was.unsent, spot) : new Map(was.unsent).set(spot, unsent) })),
     send: (tendy) => deliver(tendy, ids.mint()),
     retry: deliver,
   }

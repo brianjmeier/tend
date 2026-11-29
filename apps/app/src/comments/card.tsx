@@ -29,13 +29,9 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
       heading={`On ${name}`}
       spot={unsentKey}
       editing={editing}
-      unsent={drafting.book.unsent.get(unsentKey) ?? ""}
-      onKeep={(words) => drafting.keepUnsent(unsentKey, words)}
+      unsent={{ key: unsentKey, tendy, about }}
       onCommit={(words) => {
-        if (editing === null) {
-          drafting.add(tendy, about, words, null)
-          drafting.keepUnsent(unsentKey, "")
-        }
+        if (editing === null) drafting.add(tendy, about, words, null)
         if (editing !== null) drafting.reword(editing.id, words)
         close()
       }}
