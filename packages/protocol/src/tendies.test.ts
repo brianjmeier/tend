@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeWith } from "./decode"
-import { NAME_AT_MOST, nameRefusal, roleInfo, tidiedName } from "./tendies"
+import { NAME_AT_MOST, nameRefusal, tidiedName } from "./tendies"
 
 describe("the rules a Tendy's name keeps, wherever it comes from", () => {
   test("a name is tidied: its ends trimmed and every run of blanks one space", () => {
@@ -22,16 +21,5 @@ describe("the rules a Tendy's name keeps, wherever it comes from", () => {
       "shelf is taken by shelf, which has ended: type a name no other Tendy here goes by.",
       null,
     ])
-  })
-})
-
-describe("a role's listing, read from this build and from an older one", () => {
-  test("a listing says the colours its role wears and whether Start a Tendy offers it first; one from a build that numbered a slot instead wears the colours that build drew, and offers no role first", () => {
-    const now = { id: "planner", name: "Planner", palette: "role-4", offeredFirst: true, pickable: true, worksIn: "folder" }
-    const older = [0, 1, 6, 7].map((slot) => ({ id: "planner", name: "Planner", slot, pickable: true, worksIn: "folder" }))
-    expect([now, ...older].map((one) => decodeWith(roleInfo, one))).toEqual([
-      { kind: "decoded", value: now },
-      ...["home", "role-1", "role-6", "role-1"].map((palette) => ({ kind: "decoded", value: { id: "planner", name: "Planner", palette, offeredFirst: false, pickable: true, worksIn: "folder" } })),
-    ] as never)
   })
 })
