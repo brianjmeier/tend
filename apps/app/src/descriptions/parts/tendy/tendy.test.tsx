@@ -1,7 +1,7 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent } from "@testing-library/react"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
@@ -407,4 +407,40 @@ test("at 380 by 820, with a conversation far taller than the screen, every step 
     ],
     3,
   ])
+})
+
+test("the bubble's head holds two glyph presses, the step and a fold, each named by its whole action and Esc's key where Esc folds; the fold folds and gives the keyboard to the Tendy", async () => {
+  const presses = (data: Data) => {
+    const { view } = drawnAt(1000, 600, data)
+    fireEvent.click(tendyOf(view))
+    const head = bubbleOf(view)!.firstElementChild as HTMLElement
+    const seen = [...head.querySelectorAll("button")].map((one) => [one.getAttribute("aria-label"), one.querySelector("svg")?.getAttribute("data-glyph"), one.textContent])
+    return { view, head, seen }
+  }
+  const working = presses(NOTHING_WAITS()).seen
+  cleanup()
+  const { view, head, seen } = presses(RESTING())
+  const fold = within(head).getByRole("button", { name: "Fold Moss's bubble (Esc)" })
+  fireEvent.focus(fold)
+  const tip = (await view.findByRole("tooltip")).textContent
+  fireEvent.click(fold)
+  expect([working, seen, tip, bubbleOf(view), document.activeElement]).toEqual([
+    [["Make it bigger", "grow", ""], ["Fold Moss's bubble", "fold", ""]],
+    [["Make it bigger", "grow", ""], ["Fold Moss's bubble (Esc)", "fold", ""]],
+    "Fold Moss's bubble (Esc)",
+    null,
+    tendyOf(view),
+  ])
+})
+
+test("a grab bar stands at the top centre of the bubble and drags its height, and its own touch capture passing to the grip does not end the drag", () => {
+  const { view } = drawnKept(1000, 600, NOTHING_WAITS(), keptIn({ [MOSS_KEY]: JSON.stringify(KEPT_OPEN) }).stashes, MOSS_GARDEN)
+  const bar = view.container.querySelector<HTMLElement>("[data-bubble] [data-grab-bar]")!
+  fireEvent.pointerDown(bar, { pointerId: 1, button: 0, buttons: 1, clientX: 500, clientY: 500, pointerType: "touch" })
+  fireEvent.pointerMove(bar, { pointerId: 1, buttons: 1, clientX: 500, clientY: 480, pointerType: "touch" })
+  fireEvent.lostPointerCapture(bar, { pointerId: 1, pointerType: "touch" })
+  const grip = bar.closest<HTMLElement>("[data-grip]")!
+  fireEvent.pointerMove(grip, { pointerId: 1, buttons: 1, clientX: 500, clientY: 400, pointerType: "touch" })
+  fireEvent.pointerUp(grip, { pointerId: 1, clientX: 500, clientY: 400, pointerType: "touch" })
+  expect([grip.getAttribute("data-grip"), bar.getAttribute("aria-hidden"), sizeOf(view)]).toEqual(["top", "true", ["484px", "228px"]])
 })
