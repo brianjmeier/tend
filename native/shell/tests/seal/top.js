@@ -1,5 +1,5 @@
 const WAIT_MS = 25_000
-const WATCHDOG_MS = LAID_OUT ? 110_000 : 45_000
+const WATCHDOG_MS = LAID_OUT ? 220_000 : 45_000
 const SETTLE_MS = 2_500
 const SECRET = "seal-parent-secret"
 

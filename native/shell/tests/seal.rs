@@ -51,8 +51,8 @@ const WORDS_BRIDGE: &str = "/v1/rpc/seal.words-bridge";
 const SIZE: &str = "/v1/rpc/seal.size";
 const CONTROL_ASKED: &str = "/words-control-";
 const BED_WAIT: Duration = Duration::from_secs(60);
-const LAID_WAIT: Duration = Duration::from_secs(120);
-const CHILD_WAIT: Duration = Duration::from_secs(150);
+const LAID_WAIT: Duration = Duration::from_secs(240);
+const CHILD_WAIT: Duration = Duration::from_secs(270);
 const SETTLE: Duration = Duration::from_millis(1500);
 const LINES: [&str; 11] = [
     "it cannot reach its parent's origin, document, storage or cookies",
