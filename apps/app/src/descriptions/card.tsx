@@ -56,7 +56,7 @@ export const COMMENT_KEY = commentKey()
 
 const PRESSES = "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]"
 
-const SELECTED = "outline-2 outline-offset-2 data-selected:outline-ink"
+const SELECTED = "rounded-card outline-[3px] outline-offset-4 data-selected:outline-ink"
 
 export type CardShape = {
   readonly tendy: TendyId
