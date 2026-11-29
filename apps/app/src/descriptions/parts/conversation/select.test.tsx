@@ -308,3 +308,9 @@ test("a selected card's outline follows its card's corners, in ink, thicker and 
   const marks = ["rounded-card", "data-selected:outline-ink", "outline-[3px]", "outline-offset-4", "outline-2", "outline-offset-2"]
   expect(marks.map((mark) => cardNamed(view, "plan").classList.contains(mark))).toEqual([true, true, true, true, false, false])
 })
+
+test("a card wider than the open part, brought in by Tab from far to the left, lands by its head: its start inside the open part, not its far end", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: -1500, y: 100, width: 1400, height: 200 } })
+  act(() => cardNamed(view, "plan").focus())
+  expect(cameraOf(view)).toEqual({ x: 24 + 1500 + 4, y: 24, scale: 1 })
+})
