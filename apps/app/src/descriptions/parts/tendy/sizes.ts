@@ -17,6 +17,8 @@ const COMPOSER_PX = 400
 
 const PHONE_ROOM_BELOW = 520
 
+const LEAST_STEP_PX = 24
+
 const EVEN = 0.001
 
 export const CLOSED: Kept = { open: false, width: 1 / 3, height: 1 }
@@ -51,14 +53,15 @@ const stepsIn = (pane: Size): readonly Share[] => {
 
 const holds = (step: Share, kept: Share): boolean => step.width >= kept.width - EVEN && step.height >= kept.height - EVEN
 
-const same = (step: Share, kept: Share): boolean => Math.abs(step.width - kept.width) < EVEN && Math.abs(step.height - kept.height) < EVEN
+const apart = (step: Share, kept: Share, room: Size): boolean => Math.max(Math.abs(step.width - kept.width) * room.width, Math.abs(step.height - kept.height) * room.height) >= LEAST_STEP_PX
 
 const shownOf = (kept: Kept, pane: Size): Share => ({ width: shareOf(pixelsOf(kept, pane).width, roomOf(pane).width), height: kept.height })
 
 export const stepOf = (kept: Kept, pane: Size): Step => {
   const all = stepsIn(pane)
   const at = shownOf(kept, pane)
-  const next = all.find((step) => holds(step, at) && !same(step, at))
+  const room = roomOf(pane)
+  const next = all.find((step) => holds(step, at) && apart(step, at, room))
   if (next === undefined) return { to: { ...kept, ...all[0]! }, words: SMALLER, grows: false }
   return { to: { ...kept, ...next }, words: BIGGER, grows: true }
 }
