@@ -16,7 +16,7 @@ import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
 import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
-import { NOTHING_BESIDE, type Beside, type Seats, type Talking } from "./descriptions/seats"
+import { NOTHING_BESIDE, type Beside, type Seats, type Shown, type Talking } from "./descriptions/seats"
 import { NO_SETTINGS, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
 import { coveredBy, namesHead, namesTendy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
@@ -42,7 +42,7 @@ import type { FilePorts } from "./composer/attachments"
 import { sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
 import { seenKey } from "./descriptions/seen-key"
-import { intoBox, NOTHING_HELD, Talk, together, type Asked, type Boxes, type Held } from "./conversation/conversation"
+import { intoBox, NOTHING_HELD, Talk, together, type Boxes, type Held } from "./conversation/conversation"
 import { stopsOf, useStop } from "./conversation/stop"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
@@ -619,13 +619,14 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     setRenaming(null)
   }
 
-  const conversation = (tendy: TendyId, asked: Asked): ReactNode => {
+  const conversation = (tendy: TendyId, shown: Shown): ReactNode => {
     const found = data.tendies.find((each) => each.id === tendy)
     if (found === undefined) return null
     return (
       <Talk
         key={tendy}
-        asked={asked}
+        asked={shown.asks}
+        transcript={shown.transcript}
         client={client}
         ids={ids}
         data={data}

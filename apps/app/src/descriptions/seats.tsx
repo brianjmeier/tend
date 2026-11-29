@@ -8,7 +8,11 @@ export type Talking = { readonly open: () => void; readonly fold: (() => void) |
 
 export type Asked = "shown" | "left to the garden"
 
-export type Beside = { readonly talk: ((tendy: TendyId, asked: Asked) => ReactNode) | null; readonly drawn: (tendy: TendyId, talking: Talking) => () => void }
+export type Transcript = "shown" | "hidden"
+
+export type Shown = { readonly asks: Asked; readonly transcript: Transcript }
+
+export type Beside = { readonly talk: ((tendy: TendyId, shown: Shown) => ReactNode) | null; readonly drawn: (tendy: TendyId, talking: Talking) => () => void }
 
 export const NOTHING_BESIDE: Beside = { talk: null, drawn: () => () => {} }
 

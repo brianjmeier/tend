@@ -1,6 +1,6 @@
 import type { Size } from "../../../kit/measure"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import type { Asked } from "../../seats"
+import type { Shown } from "../../seats"
 
 export type Kept = { readonly open: boolean; readonly width: number; readonly height: number }
 
@@ -38,7 +38,7 @@ export const onPhone = (pane: Size): boolean => roomOf(pane).width < PHONE_ROOM_
 
 export const coversPane = (kept: Kept, pane: Size): boolean => kept.open && onPhone(pane) && kept.height >= 1 - EVEN
 
-export const askedIn = (kept: Kept, pane: Size): Asked => (onPhone(pane) && kept.height >= 1 - EVEN ? "shown" : "left to the garden")
+export const shownIn = (kept: Kept, pane: Size): Shown => ({ asks: onPhone(pane) && kept.height >= 1 - EVEN ? "shown" : "left to the garden", transcript: kept.height < EVEN ? "hidden" : "shown" })
 
 type Share = { readonly width: number; readonly height: number }
 
@@ -69,6 +69,11 @@ export const stepOf = (kept: Kept, pane: Size): Step => {
   const next = all.find((step) => holds(step, at) && apart(step, at, room))
   if (next === undefined) return { to: { ...kept, ...all[0]! }, words: SMALLER, grows: false }
   return { to: { ...kept, ...next }, words: BIGGER, grows: true }
+}
+
+export const bubbleStyleOf = (kept: Kept, pane: Size): { readonly width: number; readonly height: number | undefined; readonly maxHeight: number } => {
+  const size = pixelsOf(kept, pane)
+  return { width: size.width, height: kept.height < EVEN ? undefined : size.height, maxHeight: roomOf(pane).height }
 }
 
 export const pixelsOf = (kept: Kept, pane: Size): Size => {

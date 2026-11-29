@@ -105,7 +105,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk asked="shown" stops={stops}
+          <OnTheMac><Talk asked="shown" transcript="shown" stops={stops}
             client={client}
             ids={ids}
             data={data}

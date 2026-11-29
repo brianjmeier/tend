@@ -246,8 +246,11 @@ export const ANSWER_TAKES_WORDS = "This answer accepts text only. Remove the att
 
 export type Asked = "shown" | "left to the garden"
 
+export type Transcript = "shown" | "hidden"
+
 export type TalkProps = {
   readonly asked: Asked
+  readonly transcript: Transcript
   readonly client: Client
   readonly ids: Ids
   readonly data: Data
@@ -268,7 +271,7 @@ export type TalkProps = {
   readonly files: FilePorts
 }
 
-export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, stops, onAct, files }: TalkProps) {
+export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, stops, onAct, files }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -745,7 +748,7 @@ export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, le
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
-                <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} kindOf={kindOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
+                {drawsTranscript === "hidden" ? null : <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} kindOf={kindOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />}
               </PlacesContext.Provider>
             </NotesContext.Provider>
           </WholesContext.Provider>

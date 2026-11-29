@@ -19,7 +19,7 @@ import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { useKeeping } from "../keeping"
-import { askedIn, bubbleKey, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, pixelsOf, stepOf, type Grip, type Kept } from "./sizes"
+import { bubbleKey, bubbleStyleOf, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, shownIn, stepOf, type Grip, type Kept } from "./sizes"
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
@@ -153,7 +153,6 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     onLostPointerCapture: letGo,
   })
   const step = stepOf(kept, pane)
-  const size = pixelsOf(kept, pane)
   const foldWords = escStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, printedFor("out"))
   const words = kept.open ? foldWords : withKey(`Say something to ${planted.name}`, printedFor("talk"))
   return (
@@ -166,15 +165,15 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
             role="dialog"
             aria-modal="false"
             aria-label={`Talking to ${planted.name}`}
-            style={{ width: size.width, height: size.height }}
-            className="pointer-events-auto relative flex max-h-full min-h-min min-w-0 flex-col gap-2 overflow-hidden rounded-card border border-line-strong bg-paper px-3 pt-2.5 pb-1 shadow-pop select-text"
+            style={bubbleStyleOf(kept, pane)}
+            className="pointer-events-auto relative flex max-h-full min-w-0 flex-col gap-2 overflow-hidden rounded-card border border-line-strong bg-paper px-3 pt-2.5 pb-1 shadow-pop select-text"
             onKeyDown={escaped}
           >
             <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2">
               <Standing tendy={tendy} />
               <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} look="quiet" disabled={false} onPress={() => keep(step.to)} />
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, askedIn(kept, pane))}</div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, shownIn(kept, pane))}</div>
             {(onPhone(pane) ? PHONE_GRIPS : WIDE_GRIPS).map((grip) => (
               <span key={grip} data-grip={grip} aria-hidden="true" className={GRIPS[grip]} {...gripped(grip)} />
             ))}

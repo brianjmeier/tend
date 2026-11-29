@@ -78,7 +78,7 @@ const noting = (first: Data, seeded: Held) => {
     return (
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk asked="shown" stops={stops}
+          <OnTheMac><Talk asked="shown" transcript="shown" stops={stops}
             key={tendy}
             client={client}
             ids={seqIds()}
