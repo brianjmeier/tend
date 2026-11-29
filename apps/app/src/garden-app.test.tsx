@@ -2535,6 +2535,20 @@ describe("the design's keys", () => {
     await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
   })
 
+  test("a selected card that goes takes its selection with it: after Drop on Moss's proposed Pantry the next Esc stops Moss's run", async () => {
+    const proposal = { id: "p-moss-1", edit: { kind: "add", region: { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
+    const proposing = (data: Data, proposals: readonly (typeof proposal)[]): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, board: { ...tendy.board, proposals } } : tendy)) })
+    const { client } = mounted({ stream: [proposing(fixture(), [proposal])], script: { ...NO_TRANSCRIPT, "boards.drop": () => answered({ kind: "done", done: { dropped: "p-moss-1" } }), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    const card = await waitFor(() => gardenOf().querySelector<HTMLElement>('[data-card="Pantry"]')!)
+    fireEvent.click(card)
+    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: 'Drop what Moss proposed: adds "Pantry"' })))
+    await act(async () => client.show(proposing(fixture(), [])))
+    await waitFor(() => expect(gardenOf().querySelector('[data-card="Pantry"]')).toBeNull())
+    await pressed("Escape", gardenOf())
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+  })
+
   test("Esc with the bubble folded and the bubble's Stop are one stopper for Moss: after either, the other says Stopping Moss… and no second stop is sent", async () => {
     const stopping = () => answered({ kind: "stopped", stopping: true, withdrawn: [] })
     const intoMoss = async () => fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
