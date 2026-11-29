@@ -131,7 +131,7 @@ What follows the install.
 | [AFTER-24 — A Tendy named with an everyday word is not linked in every sentence](after-first-install/issues/24-a-tendy-named-with-an-everyday-word-is-not-linked-in-every-sentence.md) | bug | todo |
 | [AFTER-25 — The archive's More press has a word](after-first-install/issues/25-the-archives-more-press-has-a-word.md) | bug | todo |
 | [AFTER-26 — A line typed to a Tendy is never lost without a word](after-first-install/issues/26-a-line-typed-to-a-tendy-is-never-lost-without-a-word.md) | bug | in-review |
-| [AFTER-27 — The plugin sheet closes on Escape and gives focus back](after-first-install/issues/27-the-plugin-sheet-closes-on-escape-and-gives-focus-back.md) | bug | todo |
+| [AFTER-27 — The plugin sheet closes on Escape and gives focus back](after-first-install/issues/27-the-plugin-sheet-closes-on-escape-and-gives-focus-back.md) | bug | in-review |
 | [AFTER-28 — Every control in Settings has room for a thumb](after-first-install/issues/28-every-control-in-settings-has-room-for-a-thumb.md) | improvement | todo |
 | [AFTER-29 — A board's head line is not covered by the bar above it](after-first-install/issues/29-a-boards-head-line-is-not-covered-by-the-bar-above-it.md) | bug | todo |
 | [AFTER-30 — First run is hosted by Tendy](after-first-install/issues/30-first-run-is-hosted-by-tendy.md) | feature | needs-info |

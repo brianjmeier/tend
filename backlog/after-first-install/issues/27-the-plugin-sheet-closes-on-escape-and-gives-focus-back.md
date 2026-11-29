@@ -1,5 +1,5 @@
 ID: AFTER-27
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/app/src/settings/plugins.tsx`; `/Users/brianmeier/dev/tend-worktrees/eye4-REPORT.md`, item 6.
 
 ## Comments
+2026-11-28: moved focus into the plugin sheet on open, closed it on Escape, and returned focus via `useFocusBack`/`Opener` to `Look at it`, `Update`, or `Remove` on Escape or "Not now".
