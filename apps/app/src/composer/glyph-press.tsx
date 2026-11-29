@@ -1,7 +1,6 @@
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
-import { printedFor, type ShellCommand } from "../shell/keys"
 
 export type Look = "quiet" | "filled" | "on"
 
@@ -11,10 +10,7 @@ const LOOKS: Readonly<Record<Look, string>> = {
   on: "bg-selected text-ink",
 }
 
-export const withKey = (words: string, command: ShellCommand["kind"] | null): string => {
-  const printed = command === null ? null : printedFor(command)
-  return printed === null ? words : `${words} (${printed})`
-}
+export const withKey = (words: string, printed: string | null): string => (printed === null ? words : `${words} (${printed})`)
 
 export function GlyphPress({ glyph, words, look, disabled, onPress }: { readonly glyph: IconName; readonly words: string; readonly look: Look; readonly disabled: boolean; readonly onPress: () => void }) {
   return (

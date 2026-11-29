@@ -5,6 +5,7 @@ import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { turnOpen } from "../../../../../../packages/view/src/asks"
 import { faceOf } from "../../../../../../packages/view/src/index"
 import { GlyphPress, withKey } from "../../../composer/glyph-press"
+import { printedFor } from "../../../shell/keys"
 import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
@@ -156,8 +157,8 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
   })
   const step = stepOf(kept, pane)
   const size = pixelsOf(kept, pane)
-  const foldWords = escStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, "out")
-  const words = kept.open ? foldWords : withKey(`Say something to ${planted.name}`, "talk")
+  const foldWords = escStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, printedFor("out"))
+  const words = kept.open ? foldWords : withKey(`Say something to ${planted.name}`, printedFor("talk"))
   return (
     <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">
       <div className="absolute flex flex-col items-end justify-end" style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>

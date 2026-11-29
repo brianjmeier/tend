@@ -2,7 +2,7 @@ import "../../test-support/dom"
 
 import { describe, expect, test } from "bun:test"
 
-import { COMPOSER_KEYS, escapesOwnedSurface, KEY_ROWS, ownsLetters, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
+import { COMPOSER_KEYS, escapesOwnedSurface, KEY_ROWS, ownsLetters, printedForBox, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
 
 const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, repeat: false, ...mods })
 const cmd = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { metaKey: true, ...mods })
@@ -188,4 +188,8 @@ describe("the shell's keys", () => {
     plain.remove()
     box.remove()
   })
+})
+
+test("a box command's key is found by the command's name in the keys table, whatever its row", () => {
+  expect([printedForBox("send"), printedForBox("follow-up"), printedForBox("queue"), printedForBox("stash"), printedForBox("abort")]).toEqual(["↵", "⌘↵", "Tab", "⌘S", "Esc"])
 })

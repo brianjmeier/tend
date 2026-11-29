@@ -179,6 +179,13 @@ export const shellCommandOf = (event: KeyFacts, where: Where): ShellCommand | nu
 
 export const printedFor = (kind: ShellCommand["kind"]): string | null => SHORTCUTS.find((each) => each.command(each.keys.keys[0]!).kind === kind)?.keys.printed ?? null
 
+const boxCommandOf = (shortcut: Shortcut): ComposerCommand["kind"] | null => {
+  const command = shortcut.command(shortcut.keys.keys[0]!)
+  return command.kind === "composer" ? command.command.kind : null
+}
+
+export const printedForBox = (kind: ComposerCommand["kind"]): string | null => COMPOSER_KEYS.find((each) => boxCommandOf(each) === kind)?.keys.printed ?? null
+
 export const ownerOf = (target: EventTarget | null): Owner => {
   if (!(target instanceof Element)) return modalOpen()
   if (target.closest("[data-palette]") !== null) return "palette"

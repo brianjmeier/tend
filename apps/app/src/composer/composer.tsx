@@ -7,6 +7,7 @@ import { ChosenRoute } from "../kit/route-picker"
 import { PaletteRow } from "../kit/palette"
 import { FOCUS_RING } from "../kit/primitives"
 import { GlyphPress, withKey } from "./glyph-press"
+import { printedFor, printedForBox } from "../shell/keys"
 import { UsageLimitMark } from "../kit/usage-limit"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from "./commands"
@@ -254,7 +255,7 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
 }
 
 export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden }: ComposerProps) {
-  const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, "out") : STOPPING_WORDS[stop.kind](garden.name)
+  const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, printedFor("out")) : STOPPING_WORDS[stop.kind](garden.name)
   const continues = carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
@@ -366,10 +367,10 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} look="quiet" disabled={false} onPress={onAttach} />}
           {onRoute === null ? null : <RoutePress route={route} open={picker !== null} onPress={onRoute} />}
           <span className="flex-1" />
-          <GlyphPress glyph="inbox" words={withKey(TEND, "next")} look="quiet" disabled={false} onPress={garden.tend} />
-          {garden.start === null ? null : <GlyphPress glyph="sprout" words={withKey(START, "start")} look="quiet" disabled={false} onPress={garden.start} />}
+          <GlyphPress glyph="inbox" words={withKey(TEND, printedFor("next"))} look="quiet" disabled={false} onPress={garden.tend} />
+          {garden.start === null ? null : <GlyphPress glyph="sprout" words={withKey(START, printedFor("start"))} look="quiet" disabled={false} onPress={garden.start} />}
           {onStop !== null ? <GlyphPress glyph="square" words={stopWords} look="quiet" disabled={stop.kind !== "none"} onPress={onStop} /> : null}
-          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph="send" words={withKey(SEND, "composer")} look="filled" disabled={false} onPress={() => onSend("now")} />}
+          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph="send" words={withKey(SEND, printedForBox("send"))} look="filled" disabled={false} onPress={() => onSend("now")} />}
         </div>
       </div>
       {isLongMessage(draft.trim()) ? (
