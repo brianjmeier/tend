@@ -1,0 +1,126 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import type { ToolOutcome, TranscriptRow } from "../../../../../../packages/protocol/src/index"
+import { manualClock } from "../../../../../../packages/world/src/fake"
+import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
+import { GARDEN_IN_VIEW } from "../../live"
+import { windowOf } from "../../window"
+import { fakeStored } from "../../../stored/fake"
+import type { Box } from "../../../transcript/scroll"
+import { Entry } from "../../../transcript/rows"
+import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
+import { fakeScroll } from "../../../../test-support/scroll"
+
+afterEach(cleanup)
+
+const BOARD = 'root = Stack("stack", [Conversation("Talk", [Regions()])])'
+
+const ALONE = 'root = Stack("stack", [Tendy()])'
+
+const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
+
+const PLAN_BOX: Box = { x: 0, y: 1200, width: 600, height: 200 }
+
+const endedIn = (tool: string, region: string, outcome: ToolOutcome): TranscriptRow => ({
+  kind: "tool",
+  tool,
+  input: { kind: "said", input: { region, page: "plan-page", html: "<p>Plan</p>" } },
+  output: "drawn",
+  outcome,
+  cut: { kind: "whole" },
+  edits: { files: [], cut: { kind: "whole" } },
+})
+
+const drewIn = (tool: string, region: string): TranscriptRow => endedIn(tool, region, { kind: "done" })
+
+const drawnWithRows = (text: string, width: number, rows: readonly TranscriptRow[]) => {
+  const scroll = fakeScroll()
+  scroll.wide = width
+  scroll.tall = 600
+  scroll.extent = { width: 600, height: 1500 }
+  scroll.boxOf = (element) => (element.getAttribute("data-region-part") === "plan" ? PLAN_BOX : NOTHING)
+  const talk = () => (
+    <div data-talk-rows="">
+      {rows.map((row, n) => (
+        <Entry key={n} n={n} row={row} nameOf={() => "Moss"} kindOf={() => null} edit={null} />
+      ))}
+    </div>
+  )
+  const ports = {
+    ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),
+    window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: manualClock(0), stored: fakeStored() }),
+    seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, talk, drawn: () => () => {} } },
+  }
+  const view = drawnWith(text, ports)
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  return view
+}
+
+type View = ReturnType<typeof drawnWithRows>
+
+const rowsOf = (view: View): HTMLElement => view.container.querySelector<HTMLElement>("[data-talk-rows]")!
+
+const outlinedIn = (view: View): readonly string[] => [...view.container.querySelectorAll("[data-outlined]")].map((one) => one.getAttribute("data-outlined")!)
+
+const cameraOf = (view: View) => {
+  const world = view.container.querySelector<HTMLElement>("[data-board-column]")!
+  const [x, y, scale] = (world.style.transform.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number)
+  return { x: x!, y: y!, scale: scale! }
+}
+
+test("a turn that drew with board.page, board.scripted or board.draw shows the pencil, Drew on the board and the card's name, as a press", () => {
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.page", "plan"), drewIn("board.scripted", "plan"), drewIn("board.draw", "plan")])
+  const presses = within(rowsOf(view)).getAllByRole("button")
+  expect(presses.map((press) => [press.textContent, press.querySelector("svg") !== null])).toEqual([
+    ["Drew on the boardPlan", true],
+    ["Drew on the boardPlan", true],
+    ["Drew on the boardPlan", true],
+  ])
+})
+
+test("hovering or focusing the turn's card outlines its card on the canvas, and leaving it takes the outline away", () => {
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")])
+  const press = within(rowsOf(view)).getByRole("button")
+  const before = outlinedIn(view)
+  fireEvent.mouseEnter(press)
+  const hovered = outlinedIn(view)
+  fireEvent.mouseLeave(press)
+  const left = outlinedIn(view)
+  fireEvent.focus(press)
+  const focused = outlinedIn(view)
+  fireEvent.blur(press)
+  expect([before, hovered, left, focused, outlinedIn(view)]).toEqual([[], ["plan"], [], ["plan"], []])
+})
+
+test("pressing the turn's card moves the canvas to the card, without zooming, and puts the focus on it", () => {
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")])
+  fireEvent.click(within(rowsOf(view)).getByRole("button"))
+  expect([cameraOf(view), document.activeElement?.getAttribute("data-region-part")]).toEqual([{ x: 200, y: -1000, scale: 1 }, "plan"])
+})
+
+test("a region that is not on this canvas is words without a press", () => {
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "elsewhere")])
+  expect([within(rowsOf(view)).queryAllByRole("button"), rowsOf(view).textContent]).toEqual([[], "Drew on the board"])
+})
+
+test("on a phone the whole-screen bubble covers the canvas, so the turn's card is words, and at a smaller size it is a press again", () => {
+  const view = drawnWithRows(BOARD, 380, [drewIn("board.draw", "plan")])
+  const whole = [within(rowsOf(view)).queryAllByRole("button").length, rowsOf(view).textContent]
+  fireEvent.click(view.getByRole("button", { name: "Make it smaller" }))
+  expect([whole, within(rowsOf(view)).queryAllByRole("button").length]).toEqual([[0, "Drew on the board"], 1])
+})
+
+test("where the conversation is not beside a canvas, as Home's, the turn's card is words without a press", () => {
+  const view = drawnWithRows(ALONE, 1000, [drewIn("board.draw", "plan")])
+  expect([within(rowsOf(view)).queryAllByRole("button"), rowsOf(view).textContent]).toEqual([[], "Drew on the board"])
+})
+
+test("a draw that failed keeps its tool line and is no card", () => {
+  const failed = endedIn("board.draw", "plan", { kind: "failed", why: "plan is not a region of your board." })
+  const view = drawnWithRows(BOARD, 1000, [failed])
+  expect(rowsOf(view).textContent).not.toContain("Drew on the board")
+})
