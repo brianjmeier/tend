@@ -290,6 +290,45 @@ describe("an account card", () => {
     ])
   })
 
+  test("Choose a model… never adds a model the card already serves", async () => {
+    const SERVING = { ...DAILY, cards: [DAILY.cards[0], DAILY.cards[1], { ...DAILY.cards[2], serves: [DEFAULT, model("elm")] }, DAILY.cards[3]] }
+    const { view, writes } = await hosted(SERVING)
+    await fromMenu(card(mapRow("accounts", "daily"), C), "Models served…")
+    await press(within(view.getByRole("group", { name: `Models ${C} serves` })).getByRole("button", { name: "Choose a model…" }))
+    await press(within(view.getByRole("dialog", { name: `A model ${C} serves` })).getByRole("option", { name: "Elm" }))
+    expect(writes).toEqual([])
+  })
+
+  test("Models served… tells two models that share a name apart by their route, and un-pressing one leaves the other as it was", async () => {
+    const TWIN_A = { ...ELM, id: ModelId.spelled("twin/a"), name: "Twin", route: "acme" }
+    const TWIN_B = { ...ELM, id: ModelId.spelled("twin/b"), name: "Twin", route: "birch" }
+    const TWINNED: PickEntry = { ...CLAUDE, models: { listed: { models: [TWIN_A, TWIN_B], at: CHECKED }, failed: null } }
+    const offers: MapOffers = { ...OFFERS, picks: new Map([["local", { kind: "read", pickable: { entries: [TWINNED, PI], ladders: [] } }]]) }
+    const SERVING = { ...DAILY, cards: [{ ...DAILY.cards[0], serves: [DEFAULT, model("twin/a")] }, DAILY.cards[1], DAILY.cards[2], DAILY.cards[3]] }
+    const writes: Writes = []
+    const view = renderOnTheMac(
+      <TimersContext.Provider value={manualClock(0)}>
+        <FallbackMaps
+          maps={kept(SERVING)}
+          offers={offers}
+          picker={pickerHost(0, heldRecents([], []))}
+          measure={sized(AS_ESTIMATED)}
+          write={async (own) => {
+            writes.push(own)
+            return null
+          }}
+        />
+      </TimersContext.Provider>,
+    )
+    await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
+    await fromMenu(card(mapRow("accounts", "daily"), `Starts here: ${A}`), "Models served…")
+    const ticks = view.getByRole("group", { name: `Models ${A} serves` })
+    const shown = [...ticks.querySelectorAll("button[aria-pressed]")].map((one) => `${one.textContent} ${one.getAttribute("aria-pressed")}`)
+    expect(shown).toEqual(["The program's default true", "Twin · acme true", "Twin · birch false"])
+    await press(within(ticks).getByRole("button", { name: "Twin · acme" }))
+    expect((last(writes)[0]!["cards"] as readonly Json[])[0]).toEqual({ ...SERVING.cards[0], serves: [DEFAULT] })
+  })
+
   test("a card on a program not listed, or on an account its machine lacks, says so on the card", async () => {
     await hosted({ ...DAILY, cards: [{ ...DAILY.cards[0], program: "gone" }, { ...DAILY.cards[1], credential: { kind: "home", name: "away" } }, DAILY.cards[2], DAILY.cards[3]] })
     expect([...mapRow("accounts", "daily").querySelectorAll("[data-card-refused]")].map((one) => one.textContent)).toEqual(["gone is not listed under Programs for this garden", "Not on This Mac. Tendies pass it over."])
