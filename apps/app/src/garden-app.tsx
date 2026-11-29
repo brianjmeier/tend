@@ -160,7 +160,7 @@ type Nexting = { readonly kind: "closed" } | { readonly kind: "open"; readonly w
 
 const NOT_NEXTING: Nexting = { kind: "closed" }
 
-type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string } | { readonly kind: "takeBack"; readonly asker: TendyId; readonly question: string }
+type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string } | { readonly kind: "bringBack"; readonly tendy: TendyId } | { readonly kind: "takeBack"; readonly asker: TendyId; readonly question: string }
 
 type Toasted = { readonly notice: Notice; readonly undo: Undo | null }
 const SEATS_NOTHING = (): ReactNode => null
@@ -399,7 +399,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "name") return nameTendy(act.tendy, act.name)
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
-    if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
+    if (act.kind === "restart") return startOver(act.tendy)
     if (act.kind === "archive") return archive(act.tendy, "Archived from its row's menu.")
     if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }).then((called) => answeredWithUndo(act.ask, called))
     if (act.kind === "dismiss") return client.call("asks.dismiss", { ask: act.ask }).then(answeredOrRefused)
@@ -445,6 +445,15 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     })
   }
 
+  const startOver = (tendy: TendyId): Promise<void> => {
+    const name = nameIn(data, tendy)
+    return client.call("tendies.startOver", { tendy }).then((called) => {
+      const why = noticeOf(called)
+      if (why !== null) return setRefusal(why)
+      offer({ words: `${name} started over in a new conversation.`, tone: "info" }, { kind: "bringBack", tendy })
+    })
+  }
+
   const answeredWithUndo = (ask: AskId, called: Answered | Refused | Waits): void => {
     answeredOrRefused(called)
     const found = data.asks.find((one) => one.id === ask)
@@ -463,6 +472,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const pressOf = (undo: Undo): ToastPress => {
     if (undo.kind === "callBack") return { word: "Call back", glyph: "archive", onPress: () => void archive(undo.tendy, "Called back from the toast after it started.") }
     if (undo.kind === "restore") return { word: "Restore", glyph: "restore", onPress: () => restoreFrom(undo.tendy, undo.name, () => {}) }
+    if (undo.kind === "bringBack") return { word: "Bring back the earlier conversation", glyph: "restore", onPress: () => void client.call("tendies.bringBack", { tendy: undo.tendy }).then(said) }
     return { word: "Take back", glyph: "undo", onPress: () => takeBack(undo.asker, undo.question) }
   }
 
