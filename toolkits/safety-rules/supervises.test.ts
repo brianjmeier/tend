@@ -32,7 +32,7 @@ const pr = defineToolkit({
   ended: async () => {},
 })
 
-const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.result", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.result", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 

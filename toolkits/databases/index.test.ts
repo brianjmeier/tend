@@ -13,7 +13,7 @@ import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT
 
 const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor", "databases.keep"]
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
 

@@ -57,7 +57,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
   })
 
 const role = (name: string, tools: readonly string[], settings: readonly SettingDeclaration[]): Role =>
-  defineRole({ id: name, tools, listens: [], skills: [], settings, secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  defineRole({ id: name, tools, listens: [], skills: [], settings, secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const builder = (): Role =>
   role("builder", ["hours.now"], [
@@ -71,7 +71,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((one) => [one.id, one]))
   return {
     role: (at) => byRole.get(at) ?? null,
-    roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: `The ${one.id}`, slot, pickable: true, worksIn: shownWorksIn(one.worksIn) })),
+    roles: () => roles.map((one): RoleInfo => ({ id: one.id, name: `The ${one.id}`, palette: one.palette, offeredFirst: one.offeredFirst, pickable: true, worksIn: shownWorksIn(one.worksIn) })),
     toolkit: (at) => byToolkit.get(at) ?? null,
     toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
@@ -847,7 +847,7 @@ describe("a list grows down the gardens", () => {
 })
 
 describe("what a garden's roles carry", () => {
-  const carrier = (): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" }, programTools: "all" })
+  const carrier = (): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
   test("a toolkit a role carries declares its settings, though no role picks a tool of it", async () => {
     const fake = fakeWorld(FAKE_START)
@@ -1046,7 +1046,7 @@ describe("the board each role starts from, as the page picks it", () => {
 describe("what each role carries in a garden, and where each comes from", () => {
   const kit = (id: string, name: string, base: boolean): Toolkit =>
     defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, components: {}, ended: async () => {} })
-  const keeper = (carries: readonly string[]): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all" })
+  const keeper = (carries: readonly string[]): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const then = registryOf([hours([]), kit("tally", "Tally", false), kit("dusk", "Dusk", false)], [role(GARDENER, [], []), builder(), keeper([]), role("night-owl", [], [])])
   const now = registryOf([hours([]), kit("tally", "Tally", true), kit("clock", "Clock", true)], [role(GARDENER, [], []), builder(), keeper(["hours"])])
 

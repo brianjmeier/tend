@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 
-import { BUILDER, type Picked, type RoleId } from "../../../../packages/protocol/src/index"
+import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
 import { cx } from "../kit/icons"
@@ -56,6 +56,7 @@ function RepositoryAsked({ asked, given, onChoose }: { readonly asked: Extract<S
 export function SpawnTendyDialog({
   garden,
   roles,
+  first,
   machines,
   machine,
   readPicks,
@@ -68,6 +69,7 @@ export function SpawnTendyDialog({
 }: {
   readonly garden: string
   readonly roles: readonly Choice<RoleId>[]
+  readonly first: RoleId | null
   readonly machines: readonly Choice<string>[]
   readonly machine: string
   readonly readPicks: ReadPicks
@@ -78,7 +80,7 @@ export function SpawnTendyDialog({
   readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null) => Promise<Spawned>
   readonly onCancel: () => void
 }) {
-  const [chosen, setChosen] = useState<RoleId>(BUILDER)
+  const [chosen, setChosen] = useState<RoleId | null>(first)
   const role = roles.find((each) => each.value === chosen) ?? null
   const roleWords = role === null ? "Choose a role" : role.label
   const [on, setOn] = useState(machine)

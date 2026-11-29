@@ -209,7 +209,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     },
   }
   const role = (id: string, tools: readonly string[]): Role =>
-    defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const watch = defineToolkit({
     id: "watch",
     name: "Watch",
@@ -239,7 +239,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0, worksIn: shownWorksIn(role.worksIn) })),
+    roles: () => roles.map((role): RoleInfo => ({ id: role.id, name: role.id, palette: role.palette, offeredFirst: role.offeredFirst, pickable: startersOf(toolkits, role.id).length === 0, worksIn: shownWorksIn(role.worksIn) })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),

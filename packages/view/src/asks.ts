@@ -1,5 +1,5 @@
 import type { Ask, AskReply, Question, RoleId, TendyId } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, paletteOf, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type Palette, type Tendy } from "./index"
+import { HOME_NAME, homeOf, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type Palette, type Tendy } from "./index"
 import { ageOf } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
 
@@ -11,7 +11,7 @@ const roleName = (data: Data, id: RoleId): string => data.roles.find((role) => r
 
 const paletteFor = (data: Data, id: RoleId): Palette => {
   const role = data.roles.find((one) => one.id === id)
-  return role === undefined ? "home" : paletteOf(role)
+  return role === undefined ? "home" : role.palette
 }
 
 const placeOf = (data: Data, tendy: Tendy): string => {

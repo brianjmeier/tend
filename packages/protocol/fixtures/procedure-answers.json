@@ -225,7 +225,8 @@
     {
       "id": "builder",
       "name": "Builder",
-      "slot": 1,
+      "palette": "role-1",
+      "offeredFirst": true,
       "pickable": true,
       "worksIn": "worktree"
     }

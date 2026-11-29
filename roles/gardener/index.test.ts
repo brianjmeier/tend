@@ -12,7 +12,7 @@ import { opening, scriptOpen } from "../../toolkits/pr/fixtures"
 import { ORPHAN_LOOK_MS } from "../../toolkits/pr/orphans"
 import gardener from "./index"
 
-const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
@@ -79,7 +79,7 @@ describe("a Gardener inside another garden", () => {
 
 describe("the Gardener looks for a pull request nobody holds in its garden", () => {
   const PR_CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
-  const picksPr = (id: string) => defineRole({ id, tools: PR_CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  const picksPr = (id: string) => defineRole({ id, tools: PR_CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const planted = () => garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr], roles: [gardener, picksPr("builder"), picksPr("fixer")] })
   const ONE = { owner: "o", repo: "r", number: 1 }
   const failing = { ...pull(1, 1), commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } }

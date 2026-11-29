@@ -132,7 +132,7 @@ const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
 
 const inWorktrees = (registry: Registry): Registry =>
-  changed(registry, BUILDER, (role) => ({ ...role, worksIn: { kind: "worktree" }, programTools: "all" }))
+  changed(registry, BUILDER, (role) => ({ ...role, worksIn: { kind: "worktree" }, programTools: "all", palette: "role-1", offeredFirst: false }))
 
 const worktreeSetup = (): Setup => {
   const repo = fakeRepo()
@@ -535,7 +535,7 @@ describe("the roster", () => {
   })
 
   test("a role that holds none of its program's own tools starts on a program that can hold none with a plan that says so, and on one that cannot is refused in words naming its role, the program and why, launching nothing and writing nothing", async () => {
-    const holdsNone = changed(REGISTRY, BUILDER, (role) => ({ ...role, programTools: "none" }))
+    const holdsNone = changed(REGISTRY, BUILDER, (role) => ({ ...role, programTools: "none", palette: "role-1", offeredFirst: false }))
     const holding = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...STEERS, holdsNone: true }, registry: holdsNone })
     await builderUnder(holding, holding.roster.root()!)
     const plans = holding.program.launches().map((plan) => plan.programTools)
@@ -1696,7 +1696,7 @@ describe("a role whose Tendies read the code", () => {
   const readerSetup = (): Setup => {
     const repo = fakeRepo()
     repo.serve(REMOTE)
-    return { ...OPEN, registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, worksIn: { kind: "reading" }, programTools: "all" })), repo, chosen: new Map() }
+    return { ...OPEN, registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })), repo, chosen: new Map() }
   }
   const OTHER = parseRemote("ssh://git.example/rota.git") as Remote
   const placedWords = (at: string, remote: Remote): string => `Your folder ${at} is now a checkout of ${remote}, on no branch of its own, at its default branch. Tend brings it up to date before each of your turns. Read the code there and do not change it: start a Tendy that works in a worktree for a change.`
@@ -2522,7 +2522,7 @@ describe("the person changes any Tendy's role", () => {
   })
 
   test("a Tendy changed to a role that holds none of its program's own tools is launched again with a plan that says so, its run ended for the new role", async () => {
-    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...STEERS, holdsNone: true }, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none" })) })
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...STEERS, holdsNone: true }, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none", palette: "role-1", offeredFirst: false })) })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     await named(b, tendy)
     const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
@@ -2534,7 +2534,7 @@ describe("the person changes any Tendy's role", () => {
   })
 
   test("a running turn is stopped now when its Tendy's role changes to one that holds none of its program's own tools, and its next words launch it with a plan that says so", async () => {
-    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...NONE, holdsNone: true }, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none" })) })
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...NONE, holdsNone: true }, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none", palette: "role-1", offeredFirst: false })) })
     b.fake.processes.script("/bun", { kind: "runs" })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     await named(b, tendy)
@@ -2552,7 +2552,7 @@ describe("the person changes any Tendy's role", () => {
   })
 
   test("a role change to one that holds none of its program's own tools, where no program the Tendy may run on can hold none, is refused in words naming the role and why, changing nothing", async () => {
-    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none" })) })
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none", palette: "role-1", offeredFirst: false })) })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     const after = [b.roster.lines().find((one) => one.id === tendy)?.role, b.ran.live(tendy) !== null, b.program.launches().length]
@@ -2569,7 +2569,7 @@ describe("the person changes any Tendy's role", () => {
     b.program.play([{ kind: "say", text: "on it" }, { kind: "call", tool: "shelf_peek" }])
     await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
-    code.swap(changed(REGISTRY, BUILDER, (role) => ({ ...role, programTools: "none" })))
+    code.swap(changed(REGISTRY, BUILDER, (role) => ({ ...role, programTools: "none", palette: "role-1", offeredFirst: false })))
     await b.roster.reloaded()
     const during = [b.ran.live(tendy), b.program.launches().length]
     b.fake.processes.scriptArgs("/bun", [], ENDS)
@@ -2598,7 +2598,7 @@ describe("the person changes any Tendy's role", () => {
   })
 
   test("a reload that gives a Tendy's role its program's tools back lets the running turn finish, then its next words launch it with a plan that says so", async () => {
-    const holdsNone = changed(REGISTRY, BUILDER, (role) => ({ ...role, programTools: "none" }))
+    const holdsNone = changed(REGISTRY, BUILDER, (role) => ({ ...role, programTools: "none", palette: "role-1", offeredFirst: false }))
     const code = swappable(holdsNone)
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...NONE, holdsNone: true }, registry: code.registry })
     b.fake.processes.script("/bun", { kind: "runs" })

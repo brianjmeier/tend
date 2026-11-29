@@ -26,4 +26,6 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "reading" },
   programTools: "all",
+  palette: "home",
+  offeredFirst: false,
 })

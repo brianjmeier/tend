@@ -35,6 +35,8 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
   ...change,
 })
 

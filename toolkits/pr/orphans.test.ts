@@ -23,7 +23,7 @@ const CI_OWED = owesWords(["CI fails at the head"], 0)
 
 const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`)]
 
-const plain = (id: string, carries: readonly string[]) => defineRole({ id, tools: id === GARDENER ? [] : CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all" })
+const plain = (id: string, carries: readonly string[]) => defineRole({ id, tools: id === GARDENER ? [] : CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const plantedWith = (kit: Toolkit, headCarries: boolean, withFixer: boolean): Garden => {
   const roles = [plain(GARDENER, headCarries ? ["pr"] : []), plain("builder", []), ...(withFixer ? [plain("fixer", [])] : [])]

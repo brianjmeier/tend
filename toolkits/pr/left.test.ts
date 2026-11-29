@@ -27,7 +27,7 @@ const CI_OWED = owesWords(["CI fails at the head"], 0)
 
 const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
 
-const role = (id: string, board: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: id === GARDENER ? ["pr"] : [], worksIn: { kind: "folder" }, programTools: "all" })
+const role = (id: string, board: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: id === GARDENER ? ["pr"] : [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const planted = (): Garden => {
   const g = garden({ toolkits: [github, pr], roles: [role(GARDENER, "board.garden"), role("builder", "board.garden"), role("fixer", "pr.pull-request")] })

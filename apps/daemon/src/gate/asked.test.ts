@@ -30,7 +30,7 @@ const SHELF = defineToolkit({
   ended: async () => {},
 })
 
-const BUILDER = defineRole({ id: "builder", tools: ["shelf.put", "shelf.take", "safety-rules.decisions"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const BUILDER = defineRole({ id: "builder", tools: ["shelf.put", "shelf.take", "safety-rules.decisions"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const TIERS = { allow: [], deny: [], check: [], denyAbsolute: [] }
 

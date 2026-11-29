@@ -24,7 +24,7 @@ const deck = defineToolkit({
   ended: async () => {},
 })
 
-const role = (id: string) => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "deck.values", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const role = (id: string) => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "deck.values", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const planted = () => garden({ toolkits: [values, deck], roles: [role("lead"), role("fixer")] })
 
@@ -505,7 +505,7 @@ describe("code that runs on one machine for a garden hosted on another", () => {
     ended: async () => {},
   })
 
-  const kept = () => garden({ toolkits: [values, deck, keeper], roles: [role("lead"), defineRole({ id: "fixer", tools: ["keeper.merge"], listens: [], skills: [], settings: [], secrets: [], board: "deck.values", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })] })
+  const kept = () => garden({ toolkits: [values, deck, keeper], roles: [role("lead"), defineRole({ id: "fixer", tools: ["keeper.merge"], listens: [], skills: [], settings: [], secrets: [], board: "deck.values", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
 
   const moved = (g: Garden, tendy: TendyId): Tend => {
     g.roster.put({ ...getTendy(g.roster.roster(), tendy)!, machine: "devbox" as never })

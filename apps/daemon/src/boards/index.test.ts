@@ -446,7 +446,7 @@ const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
 
 const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { garden: [] }, ended: async () => {} })
 
-const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<Registry> => {
   const files = memFiles()
@@ -563,7 +563,7 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
     ended: async () => {},
   })
   const toolkits = [kit("hours", "Hours", false), kit("lamp", "Lamp", false), kit("bell", "Bell", false), kit("garden", "Garden", true), review]
-  const keeper = defineRole({ id: "keeper", tools: ["garden.look", "lamp.look", "ghost.haunt"], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" }, programTools: "all" })
+  const keeper = defineRole({ id: "keeper", tools: ["garden.look", "lamp.look", "ghost.haunt"], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const code: Code = { role: (id) => (id === keeper.id ? keeper : null), toolkit: (id) => toolkits.find((one) => one.id === id) ?? null }
   const SAGE = TendyId.spelled("t-sage")
   const entry: RosterEntry = { id: FERN, name: "Fern", role: keeper.id, parent: HOME, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}

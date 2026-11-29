@@ -998,7 +998,7 @@ describe("the composed daemon, while its code changes", () => {
     ])
   })
 
-  test("a role placed in your folder after the daemon started is in the app's next listing, after Tend's own roles, each by its id, every role keeping its slot", async () => {
+  test("a role placed in your folder after the daemon started is in the app's next listing, after Tend's own roles, each by its id, and no role's colours change", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     const own = await scratch()
@@ -1011,14 +1011,14 @@ describe("the composed daemon, while its code changes", () => {
       return JSON.stringify((await rpc(daemon, "code.yours", daemon.app, { machine: "local" })).body)
     }
     await until(yours, (seen) => seen.includes(own))
-    const before = (await firstData(daemon)).data.roles.map((role): readonly (string | number)[] => [role.id, role.slot])
+    const before = (await firstData(daemon)).data.roles.map((role): readonly string[] => [role.id, role.palette])
     await writeFile(`${own}/roles/alder-keeper.ts`, plainRole("alder-keeper", []))
     await until(yours, (seen) => seen.includes('"alder-keeper"'))
-    const after = (await until(() => firstData(daemon), (seen) => seen.data.roles.some((role) => role.id === "alder-keeper"))).data.roles.map((role): readonly (string | number)[] => [role.id, role.slot])
+    const after = (await until(() => firstData(daemon), (seen) => seen.data.roles.some((role) => role.id === "alder-keeper"))).data.roles.map((role): readonly string[] => [role.id, role.palette])
     await daemon.stop()
     expect([before, after]).toEqual([
-      [["builder", 1], ["fixer", 2], ["gardener", 0], ["reviewer", 3], ["safety-reviewer", 4]],
-      [["builder", 2], ["fixer", 3], ["gardener", 0], ["reviewer", 4], ["safety-reviewer", 5], ["alder-keeper", 1]],
+      [["builder", "role-1"], ["fixer", "role-2"], ["gardener", "home"], ["reviewer", "role-3"], ["safety-reviewer", "role-4"]],
+      [["builder", "role-1"], ["fixer", "role-2"], ["gardener", "home"], ["reviewer", "role-3"], ["safety-reviewer", "role-4"], ["alder-keeper", "role-1"]],
     ])
   })
 })
@@ -1676,6 +1676,8 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
 })
 `
 
@@ -2176,7 +2178,7 @@ export default defineToolkit({
 
 const plainRole = (id: string, tools: readonly string[]): string => `import { defineRole } from "tend"
 
-export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 `
 
 describe("the composed daemon starts a supervisor's helper", () => {
@@ -4668,7 +4670,7 @@ export default defineToolkit({
     const nothing = await scratch()
     await mkdir(`${yours}/Hx7Qa2Lm9P/roles`, { recursive: true })
     await writeFile(`${yours}/handed`, `Hx7Qa2Lm9P\n${"a".repeat(64)}\n/named at home\n`)
-    await writeFile(`${yours}/Hx7Qa2Lm9P/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(`${yours}/Hx7Qa2Lm9P/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
     const seenOn = async (own: string | null) => {
       const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
@@ -4803,6 +4805,8 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "worktree" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
 })
 `
 
@@ -5380,6 +5384,8 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
 })
 `
 
@@ -6444,6 +6450,8 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
 })
 `
 
@@ -6639,6 +6647,8 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
 })
 `
 
@@ -6775,6 +6785,8 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
 })
 `
 
@@ -8243,6 +8255,8 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
 })
 `
 
@@ -8677,7 +8691,7 @@ describe("devbox reads a value of a garden above it at Home across the link, at 
 
   const roleOf = (id: string, tools: readonly string[]): string => `import { defineRole } from "tend"
 
-export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 `
 
   const holdCode = async (): Promise<string> => {

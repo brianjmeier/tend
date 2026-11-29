@@ -46,7 +46,7 @@ const gated = (files: Files): Gate => {
     for (const [at, entry] of entries.entries()) {
       if (at === 1 && gate.held !== null) await gate.held
       const spec = JSON.parse(new TextDecoder().decode(await files.read(entry))) as { readonly role: string }
-      found.set(entry, { kind: "built", module: { default: defineRole({ id: spec.role, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) }, needs: [] })
+      found.set(entry, { kind: "built", module: { default: defineRole({ id: spec.role, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) }, needs: [] })
     }
     return { kind: "built", entries: found, notes: [] }
   }

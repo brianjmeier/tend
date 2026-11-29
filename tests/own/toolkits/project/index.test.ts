@@ -18,7 +18,7 @@ import approval, { approvedLetter } from "../approval/index"
 import reviewLoop, { approvedUnpulledLetter, changesLetter } from "../review-loop/index"
 import project, { approvalOf, ASKED_FIRST, briefOf, buildingWords, NO_TICKETS, repeatedTicket, UNREADABLE } from "./index"
 
-const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["project", "review-loop"], worksIn: { kind: "folder" }, programTools: "all" })
+const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["project", "review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const PLAN = "The kitchen gets a shelf, a lamp and a hook."
 

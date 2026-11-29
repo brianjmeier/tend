@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { ComponentId, GARDENER, own, RoleId, type Region } from "../../../../packages/protocol/src/index"
+import { ComponentId, GARDENER, own, RoleId, type Region, type RolePalette } from "../../../../packages/protocol/src/index"
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineRole, defineToolkit, done, fill, SDK_INTERFACE } from "../../../../packages/tend/src/index"
 import { boardOfRole, componentOf } from "../../../../packages/tend/src/starts"
 import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
 import { MAIN_REGIONS } from "../../../../packages/protocol/test-support/garden-boards"
-import { paletteOf, type Palette } from "../../../../packages/view/src/index"
 import { entries, foldersOf, loadRegistry, toolkitsPicked, type Folder, type Loaded, type Registry } from "./index"
 
 const REVIEW = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
@@ -17,14 +16,14 @@ const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
 const SHIPPED: Folder = { kind: "shipped", path: "/code" }
 
-const SHIPPED_COLOURS: Readonly<Record<string, Palette>> = { builder: "role-1", fixer: "role-2", gardener: "home", reader: "role-3", reviewer: "role-4", "safety-reviewer": "role-5" }
+const SHIPPED_COLOURS: Readonly<Record<string, RolePalette>> = { builder: "role-1", fixer: "role-2", gardener: "home", reader: "role-3", reviewer: "role-4", "safety-reviewer": "role-5" }
 
 const registryOf = (loaded: Loaded): Registry => {
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }
 
-const carrying = (id: string, tools: readonly string[], carries: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all" })
+const carrying = (id: string, tools: readonly string[], carries: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const bare = (id: string, tools: readonly string[]) => carrying(id, tools, [])
 
@@ -94,14 +93,14 @@ const planted = async (modules: Readonly<Record<string, unknown>>) => {
 }
 
 describe("the registry", () => {
-  test("reads the code folder's roles and tools once, each by its id, the Gardener among them keeping its slot 0, pickable as any role is", async () => {
+  test("reads the code folder's roles and tools once, each by its id, each wearing the colours it says, the Gardener Home's, pickable as any role is", async () => {
     const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], []))
-    expect(registry.roles().map((role): readonly (string | number | boolean)[] => [role.id, role.slot, role.pickable])).toEqual([
-      ["builder", 1, true],
-      ["fixer", 2, true],
-      ["gardener", 0, true],
-      ["reviewer", 3, true],
-      ["safety-reviewer", 4, false],
+    expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.palette, role.pickable])).toEqual([
+      ["builder", "role-1", true],
+      ["fixer", "role-2", true],
+      ["gardener", "home", true],
+      ["reviewer", "role-3", true],
+      ["safety-reviewer", "role-4", false],
     ])
     expect(registry.tool(CallName.spelled("shelf.put"))?.says).toBe("Puts an item on the garden's shelf.")
   })
@@ -110,7 +109,7 @@ describe("the registry", () => {
     const root = resolve(import.meta.dir, "../../../..")
     const worn = async (folders: readonly string[]) => {
       const roles = registryOf(await loadRegistry(realWorld().files, (path) => import(path), folders, [])).roles()
-      return Object.fromEntries(roles.filter((role) => Object.hasOwn(SHIPPED_COLOURS, role.id)).map((role) => [role.id, paletteOf(role)]))
+      return Object.fromEntries(roles.filter((role) => Object.hasOwn(SHIPPED_COLOURS, role.id)).map((role) => [role.id, role.palette]))
     }
     const alone = await worn([root])
     const beside = await worn([root, resolve(root, "tests/own")])
@@ -125,7 +124,7 @@ describe("the registry", () => {
 
   test("a role a supervising toolkit lists as a helper is one a started Tendy cannot wear; one only a role lists still is", async () => {
     const watch = supervisingToolkit("watch", ["aide"])
-    const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: ["lead"], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: ["lead"], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/watch.ts": { default: watch }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
     expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["gardener", true], ["lead", true]])
@@ -332,7 +331,7 @@ describe("the registry", () => {
 
   test("refuses a component that binds a source no loaded toolkit publishes, and a role that names a component nothing declares, naming each file", async () => {
     const unbound = await planted({ "/code/toolkits/board.ts": { default: boardKit({ garden: [{ id: "landable", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("shelf.landed") }] }) }, "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
-    const unnamed = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.gardn", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) } })
+    const unnamed = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.gardn", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) } })
     expect([await loadRegistry(unbound.files, unbound.load, ["/code"], []), await loadRegistry(unnamed.files, unnamed.load, ["/code"], [])]).toEqual([
       { kind: "refused", why: `${BOARD_FILE}: the component board.garden binds shelf.landed in its region "landable", which no loaded toolkit publishes: the closest are garden.tendy, garden.tendies, garden.asks` },
       { kind: "refused", why: "/code/roles/keeper.ts: keeper starts its board from board.gardn, which no toolkit declares: the closest are board.garden" },
@@ -359,7 +358,7 @@ describe("the registry", () => {
   })
 
   test("a role whose board names what every object answers to but no toolkit declares, as board.constructor, is refused at load like any name nothing declares", async () => {
-    const keeper = (board: string) => planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) } })
+    const keeper = (board: string) => planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) } })
     const names = ["board.constructor", "board.toString", "board.hasOwnProperty"]
     const read = await Promise.all(names.map(async (board) => {
       const { files, load } = await keeper(board)
@@ -439,7 +438,7 @@ describe("the registry", () => {
       defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60_000, params: ["kind"], read: async () => [] } }, base: false, supervises: null, parts: {}, components: components as never, ended: async () => {} })
     const kind = { params: ["kind"], regions: [listed("{kind}")] }
     const loading = async (components: object, keeper: string): Promise<string> => {
-      const { files, load } = await planted({ "/code/toolkits/notes.ts": { default: notes(components) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: keeper, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) } })
+      const { files, load } = await planted({ "/code/toolkits/notes.ts": { default: notes(components) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: keeper, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) } })
       const answer = await loadRegistry(files, load, ["/code"], [])
       return answer.kind === "refused" ? answer.why : answer.kind
     }

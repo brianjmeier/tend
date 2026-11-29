@@ -15,7 +15,7 @@ import board, { componentText, databasesOn, DRAWN_BY_A_TENDY, SAFETY_ON } from "
 const MINUTE = 60_000
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const refusedListed = defineToolkit({
   id: "safety-rules",
@@ -33,7 +33,7 @@ const refusedListed = defineToolkit({
 })
 
 const roleOn = (id: string, tools: readonly string[], board: string) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const planted = () => garden({ toolkits: [board, databases, refusedListed], roles: [role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"]), role("blind", [])] })
 

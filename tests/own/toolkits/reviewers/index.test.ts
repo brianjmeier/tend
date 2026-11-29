@@ -20,7 +20,7 @@ const LINK = "https://github.com/o/r/pull/7"
 
 const KIM = { __typename: "User", login: "kim-okafor" }
 
-const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")

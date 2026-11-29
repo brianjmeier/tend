@@ -11,10 +11,10 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? answer.done[name] ?? null : null)
 
 const role = (id: string, tools: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 describe("a garden planted with a role whose board it cannot start", () => {
-  const keeper = (board: string): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  const keeper = (board: string): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
   test("is refused in the words the daemon's registry uses at load; a role naming one of the board toolkit's components needs no board toolkit planted, as the daemon always loads it", () => {
     expect(() => garden({ toolkits: [], roles: [keeper("shelf.desk")] })).toThrow("keeper starts its board from shelf.desk, which no toolkit declares: the closest are")
@@ -921,7 +921,7 @@ describe("a handed start once by key, in the daemon's order", () => {
 
 describe("a fake garden made with no kit, as a toolkit in a person's folder makes one", () => {
   const writing = defineToolkit({ id: "writing", name: "Writing", settings: [], secrets: [], tools: { describe: { says: "Describes the garden.", input: { statements: "string" }, onlyReads: false, call: async (tend, input) => tend.describe(input.statements) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
-  const writer = defineRole({ id: "writer", tools: ["writing.describe"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  const writer = defineRole({ id: "writer", tools: ["writing.describe"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
   test("refuses every description, in words that say it has no kit to check one with, keeps none and holds no press", async () => {
     const g = garden({ toolkits: [writing], roles: [writer] })

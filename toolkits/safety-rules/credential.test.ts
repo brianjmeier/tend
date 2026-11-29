@@ -101,7 +101,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       components: {},
       ended: async () => {},
     })
-    const g = garden({ toolkits: [safetyRulesToolkit, reader], roles: [defineRole({ id: "builder", tools: ["reader.read"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })] })
+    const g = garden({ toolkits: [safetyRulesToolkit, reader], roles: [defineRole({ id: "builder", tools: ["reader.read"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
     g.world.env.set("HOME", HOME)
     g.choose("safety-rules.rules", { tend: { tend: { allow: ["reader.read *"] } } })
     g.choose("safety-rules.decisions", [{ says: "read anything you need", grants: { kind: "allow", on: "tool", pattern: "reader.read *" }, role: null, until: "2099-01-01T00:00:00.000Z" }])
@@ -125,7 +125,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       components: {},
       ended: async () => {},
     })
-    const g = garden({ toolkits: [safetyRulesToolkit, asking], roles: [defineRole({ id: "builder", tools: ["asking.write"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })] })
+    const g = garden({ toolkits: [safetyRulesToolkit, asking], roles: [defineRole({ id: "builder", tools: ["asking.write"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
     g.world.env.set("HOME", HOME)
     const tend = g.wear("builder")
     const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId)
@@ -149,7 +149,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       components: {},
       ended: async () => {},
     })
-    const g = garden({ toolkits: [safetyRulesToolkit, reader], roles: [defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })] })
+    const g = garden({ toolkits: [safetyRulesToolkit, reader], roles: [defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
     g.world.env.set("HOME", HOME)
     const tend = g.wear("builder")
     const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId)

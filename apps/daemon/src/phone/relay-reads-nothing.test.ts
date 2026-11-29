@@ -46,8 +46,8 @@ const TENDY = TendyId.spelled("t-1")
 const DATA: Data = {
   ...NO_DATA,
   roles: [
-    { id: RoleId.spelled("builder"), name: STREAMED, slot: 0, pickable: true, worksIn: "worktree" },
-    { id: RoleId.spelled("filler"), name: "f".repeat(PAST_ONE_ACK), slot: 1, pickable: true, worksIn: "folder" },
+    { id: RoleId.spelled("builder"), name: STREAMED, palette: "role-1", offeredFirst: false, pickable: true, worksIn: "worktree" },
+    { id: RoleId.spelled("filler"), name: "f".repeat(PAST_ONE_ACK), palette: "role-1", offeredFirst: false, pickable: true, worksIn: "folder" },
   ],
 }
 

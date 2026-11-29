@@ -23,7 +23,7 @@ const toolkitFile = (id: string, tools: readonly string[], says: string | null):
 
 const moduleOf = async (files: Files, text: string): Promise<unknown> => {
   const spec = JSON.parse(text) as Spec
-  if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], skills: [], settings: [], secrets: [], board: "shelf.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) }
+  if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], skills: [], settings: [], secrets: [], board: "shelf.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) }
   const says = spec.says === null ? "Counts." : new TextDecoder().decode(await files.read(spec.says))
   const tools = Object.fromEntries(
     spec.tools.map((name) => [name, { says, input: {}, onlyReads: true, call: async () => done("count", 0) }]),

@@ -17,7 +17,7 @@ import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import reviewLoop, { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
-const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all" })
+const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const refusing = { calls: [] as readonly string[] }
 
@@ -248,7 +248,7 @@ describe("a record of a loop the loop cannot read", () => {
     const planted = loopGarden()
     const { g, head } = planted
     g.swap({ kind: "toolkit", toolkit: spoiling(head) })
-    g.swap({ kind: "role", role: defineRole({ id: "lead", tools: ["pr.startReviewer", "review-loop.spoil"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all" }) })
+    g.swap({ kind: "role", role: defineRole({ id: "lead", tools: ["pr.startReviewer", "review-loop.spoil"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) })
     return planted
   }
 

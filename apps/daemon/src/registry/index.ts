@@ -228,11 +228,10 @@ const byId = (a: Role, b: Role): number => a.id.localeCompare(b.id)
 
 const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<string, Toolkit>, yours: ReadonlySet<string>): readonly RoleInfo[] => {
   const all = [...roles.values()]
-  const slots = new Map(all.filter((role) => role.id !== GARDENER).sort(byId).map((role, at) => [role.id, at + 1]))
   const ordered = [...all.filter((role) => !yours.has(role.id)).sort(byId), ...all.filter((role) => yours.has(role.id)).sort(byId)]
   const code = { role: (id: RoleId) => roles.get(id) ?? null, toolkit: (id: ToolkitId) => toolkits.get(id) ?? null }
   const wearable = (role: RoleId): boolean => startersOf(toolkits.values(), role).length === 0 && openPicksOf(code, roles.get(role)!).length === 0
-  return ordered.map((role): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: role.id === GARDENER ? 0 : slots.get(role.id)!, pickable: wearable(role.id), worksIn: shownWorksIn(role.worksIn) }))
+  return ordered.map((role): RoleInfo => ({ id: role.id, name: nameOf(role.id), palette: role.palette, offeredFirst: role.offeredFirst, pickable: wearable(role.id), worksIn: shownWorksIn(role.worksIn) }))
 }
 
 const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: readonly Toolkit[]): Map<string, Toolkit> => {

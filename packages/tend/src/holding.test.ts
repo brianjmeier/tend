@@ -14,7 +14,7 @@ const GARDEN = TendyId.spelled("t-garden")
 const kit = (id: string, base: boolean): Toolkit =>
   defineToolkit({ id, name: id, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, components: {}, ended: async () => {} })
 
-const role = (id: string, carries: readonly string[], tools: readonly string[] = []): Role => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all" })
+const role = (id: string, carries: readonly string[], tools: readonly string[] = []): Role => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const codeOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Code => ({ role: (id) => roles.find((one) => one.id === id) ?? null, toolkit: (id) => toolkits.find((one) => one.id === id) ?? null })
 

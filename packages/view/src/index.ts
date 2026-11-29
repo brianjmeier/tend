@@ -20,6 +20,7 @@ import {
   type RegionId,
   type RoleId,
   type RoleInfo,
+  type RolePalette,
   type Shape,
   type Standing,
   type Subject,
@@ -120,11 +121,12 @@ export const faceOf = (state: WorkState): Face => {
 
 export const restingPose = (bubble: string | null): Pose => (bubble === null ? "quiet" : "presenting")
 
-export type Palette = "role-1" | "role-2" | "role-3" | "role-4" | "role-5" | "role-6" | "home"
+export type Palette = RolePalette
 
-const ROLE_PALETTES: readonly Palette[] = ["role-1", "role-2", "role-3", "role-4", "role-5", "role-6"]
-
-export const paletteOf = (role: RoleInfo): Palette => (role.slot === 0 ? "home" : ROLE_PALETTES[(role.slot - 1) % ROLE_PALETTES.length]!)
+export const offeredFirstOf = (roles: readonly RoleInfo[]): RoleId | null => {
+  const saying = roles.filter((role) => role.pickable && role.offeredFirst)
+  return saying.length === 1 ? saying[0]!.id : null
+}
 
 export type Choice<Value extends string> = { readonly value: Value; readonly label: string }
 

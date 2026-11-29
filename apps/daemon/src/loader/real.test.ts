@@ -242,9 +242,9 @@ describe("the real build", () => {
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await mkdir(join(root, "code/roles"), { recursive: true })
-    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     await mkdir(join(root, "old/roles"), { recursive: true })
-    await writeFile(join(root, "old/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "old/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
     await mkdir(join(root, "older/toolkits"), { recursive: true })
     await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: false, supervises: null, ended: async () => {} })\n`)
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
@@ -265,11 +265,11 @@ describe("the real build", () => {
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await writeFile(join(root, "code/toolkits/board.ts"), `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { garden: [] }, ended: async () => {} })\n`)
     await mkdir(join(root, "code/roles"), { recursive: true })
-    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     await mkdir(join(root, "older/toolkits"), { recursive: true })
     await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })\n`)
     await mkdir(join(root, "oldest/roles"), { recursive: true })
-    await writeFile(join(root, "oldest/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "oldest/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
     const stop = new AbortController()
     const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "older"), join(root, "oldest")], [], stop.signal)
@@ -286,7 +286,7 @@ describe("the real build", () => {
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await mkdir(join(root, "code/roles"), { recursive: true })
-    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     const area = { column: 1, row: 1, columns: 12, rows: 1 }
     const MISSING = Symbol("missing")
     const ODDS = ["null", "a string", "a number", "a list", "{}", "a record with a wrong-typed member", "missing"] as const
@@ -372,7 +372,7 @@ describe("the real build", () => {
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await mkdir(join(root, "code/roles"), { recursive: true })
-    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     await mkdir(join(root, "older/toolkits"), { recursive: true })
     await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`)
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
@@ -390,7 +390,7 @@ describe("the real build", () => {
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await mkdir(join(root, "code/roles"), { recursive: true })
-    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     const listing = (id: string, field: string): string =>
       `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "${id}", name: "Lamp", settings: [{ id: "${id}.shades", label: "Shades", default: [], control: { kind: "list", titledBy: "tone", shows: [], starts: { tone: "" }, fields: [${field}] }, refuses: () => null }], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`
     const older = {
@@ -422,7 +422,7 @@ describe("the real build", () => {
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await mkdir(join(root, "code/roles"), { recursive: true })
-    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     await mkdir(join(root, "mine/toolkits/lamp"), { recursive: true })
     await writeFile(join(root, "mine/toolkits/lamp/index.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`)
     await writeFile(join(root, "mine/toolkits/kettle.ts"), "export default defineToolkit({ id: \n")
@@ -441,7 +441,7 @@ describe("the real build", () => {
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await mkdir(join(root, "code/roles"), { recursive: true })
-    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     const kit = (id: string, name: string, head: string) => `import { defineToolkit, done } from "tend"\n${head}\nexport default defineToolkit({ id: "${id}", name: "${name}", settings: [], secrets: [], tools: { ask: { says: "Asks.", input: {}, onlyReads: true, call: async () => done("asked", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`
     for (const id of ["broken", "nameless", "plans", "tasks", "lamp"]) await mkdir(join(root, `mine/toolkits/${id}`), { recursive: true })
     await writeFile(join(root, "mine/toolkits/broken/index.ts"), "export const asked = \n")
@@ -471,9 +471,9 @@ describe("the real build", () => {
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     await mkdir(join(root, "code/roles"), { recursive: true })
-    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
     await mkdir(join(root, "mine/roles"), { recursive: true })
-    await writeFile(join(root, "mine/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
+    await writeFile(join(root, "mine/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
     await writeFile(join(root, "mine/roles/broken.ts"), "export default defineRole({ id: \n")
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
     const stop = new AbortController()

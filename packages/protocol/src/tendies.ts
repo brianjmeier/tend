@@ -1,27 +1,46 @@
 import { hand, type Hand } from "./answer"
-import { at, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
+import { at, flag, isRecord, list, nullable, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import { ComponentId, ResultId, RoleId, SkillName, TendyId, ToolkitId } from "./ids"
 import { workState, type WorkState } from "./state"
 
 export const GARDENER = RoleId.spelled("gardener")
 
-export const BUILDER = RoleId.spelled("builder")
-
 export const HOME_BOARD = ComponentId.spelled("board.home")
 
 export const WORKER_BOARD = ComponentId.spelled("board.garden")
 
+export type RolePalette = "home" | "role-1" | "role-2" | "role-3" | "role-4" | "role-5" | "role-6"
+
+export const ROLE_PALETTES: readonly RolePalette[] = ["role-1", "role-2", "role-3", "role-4", "role-5", "role-6"]
+
+export const PALETTES: readonly RolePalette[] = ["home", ...ROLE_PALETTES]
+
 export type RoleInfo = {
   readonly id: RoleId
   readonly name: string
-  readonly slot: number
+  readonly palette: RolePalette
+  readonly offeredFirst: boolean
   readonly pickable: boolean
   readonly worksIn: RoleWorksIn
 }
 
 export type RoleWorksIn = "folder" | "worktree"
 
-export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, slot: whole, pickable: flag, worksIn: words<RoleWorksIn>(["folder", "worktree"]) })
+const roleInfoNow = struct<RoleInfo>({ id: RoleId, name: text, palette: words<RolePalette>(PALETTES), offeredFirst: flag, pickable: flag, worksIn: words<RoleWorksIn>(["folder", "worktree"]) })
+
+const drawnForSlot = (slot: unknown): unknown => {
+  if (slot === 0) return "home"
+  if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0) return slot
+  return ROLE_PALETTES[(slot - 1) % ROLE_PALETTES.length]
+}
+
+const fromSlot = (value: unknown): unknown => {
+  if (!isRecord(value) || !Object.hasOwn(value, "slot") || Object.hasOwn(value, "palette")) return value
+  const { slot, ...listed } = value
+  return { ...listed, palette: drawnForSlot(slot), offeredFirst: false }
+}
+
+export const roleInfo: Decoder<RoleInfo> = { decode: (value, where, refuse) => roleInfoNow.decode(fromSlot(value), where, refuse) }
 
 export type Skill = { readonly name: SkillName; readonly body: string }
 

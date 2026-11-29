@@ -10,7 +10,7 @@ import { ONE, REST, writesSent } from "./fixtures"
 import pr from "./index"
 import { HEAD_MOVED, notThisGarden, REVIEW_BRIEF, UNCHOSEN } from "./reviewing"
 
-const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const FILES = `${REST}/pulls/1/files?per_page=100&page=1`
 

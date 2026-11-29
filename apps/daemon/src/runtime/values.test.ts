@@ -8,7 +8,7 @@ import { keepingDaemon, type KeepingBench } from "./test-support/bench"
 
 const CANVAS = RegionId.spelled("canvas")
 
-const role = (id: string) => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const role = (id: string) => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const HOLD = { name: "merge-hold", label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", region: CANVAS }
 

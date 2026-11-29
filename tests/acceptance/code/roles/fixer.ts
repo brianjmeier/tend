@@ -30,4 +30,6 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-2",
+  offeredFirst: false,
 })

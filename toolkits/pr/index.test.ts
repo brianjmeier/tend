@@ -16,7 +16,7 @@ const CALLS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates"
 const planted = (token: string | null): Garden => {
   const g = garden({
     toolkits: [github, pr],
-    roles: [defineRole({ id: "lander", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })],
+    roles: [defineRole({ id: "lander", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })],
   })
   if (token !== null) g.choose("github.token", token)
   return g

@@ -9,7 +9,7 @@ import { FAKE_PROGRAM } from "../../packages/world/src/fake"
 import { realWorld } from "../../packages/world/src/real"
 import saving, { HANDED, lookedIn, namings, NO_FOLDER, READING, testLine, thisGarden, typeCheckLine } from "./index"
 
-const saver = defineRole({ id: "saver", tools: ["saving.where"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const saver = defineRole({ id: "saver", tools: ["saving.where"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const FOLDER = "/Users/someone/My Tend"
 

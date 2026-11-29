@@ -51,7 +51,7 @@ import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
 import { gardenWrite, keptIn, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
 
-const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
@@ -68,7 +68,7 @@ const registryOf = (given: readonly Toolkit[], roles: readonly Role[], unloaded:
   const byRole = new Map(roles.map((role) => [role.id, holdingBase(role, toolkits)]))
   return {
     role: (id) => (unloaded.has(id) ? null : (byRole.get(id) ?? null)),
-    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0, worksIn: shownWorksIn(role.worksIn) })),
+    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role): RoleInfo => ({ id: role.id, name: role.id, palette: role.palette, offeredFirst: role.offeredFirst, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0, worksIn: shownWorksIn(role.worksIn) })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),

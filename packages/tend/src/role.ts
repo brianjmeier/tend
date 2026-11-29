@@ -1,4 +1,4 @@
-import { ComponentId, isOneWord, RoleId, SkillName, type ProgramTools, type RoleWorksIn, type Skill } from "../../protocol/src/index"
+import { ComponentId, isOneWord, PALETTES, ROLE_PALETTES, RoleId, SkillName, type ProgramTools, type RolePalette, type RoleWorksIn, type Skill } from "../../protocol/src/index"
 import { declared, listed, listensOf, once, oneLine, ownedBy, spelledAs, words, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ToolkitId } from "./ids"
 
@@ -24,6 +24,8 @@ export type Role = {
   readonly helpers: readonly RoleId[]
   readonly worksIn: WorksIn
   readonly programTools: ProgramTools
+  readonly palette: RolePalette
+  readonly offeredFirst: boolean
 }
 
 export type SkillDeclaration = { readonly name: string; readonly description: string; readonly body: string }
@@ -40,6 +42,8 @@ export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[]> 
   readonly carries: readonly string[]
   readonly worksIn: WorksInDeclaration
   readonly programTools: ProgramTools
+  readonly palette: RolePalette
+  readonly offeredFirst: boolean
 }
 
 const skillFile = (name: string, description: string, body: string): string => `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`
@@ -68,6 +72,15 @@ const worksInOf = (worksIn: unknown, fault: Fault): WorksIn => {
 const PROGRAM_TOOLS_WORDS = 'must say which of its program\'s own tools (reading files, a shell, the web) the role holds: "all", or "none" for a role whose Tendies call only Tend\'s tools'
 
 const programToolsOf = (said: unknown, fault: Fault): ProgramTools => (said === "all" || said === "none" ? said : fault("programTools", PROGRAM_TOOLS_WORDS))
+
+const PALETTE_WORDS = `must name the colours the role wears: "home", or one of ${ROLE_PALETTES.map((palette) => JSON.stringify(palette)).join(", ")}`
+
+const paletteOf = (said: unknown, fault: Fault): RolePalette => {
+  const named = PALETTES.find((palette) => palette === said)
+  return named === undefined ? fault("palette", PALETTE_WORDS) : named
+}
+
+const offeredFirstOf = (said: unknown, fault: Fault): boolean => (typeof said === "boolean" ? said : fault("offeredFirst", "must say whether Start a Tendy offers this role first: true, or false"))
 
 const SUPERVISING_IS_A_TOOLKITS = "is a toolkit's to declare, never a role's: a toolkit says what it supervises in its own supervises, and every role holds it"
 
@@ -106,5 +119,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
       helpers,
       worksIn: worksInOf(declaration.worksIn, fault),
       programTools: programToolsOf(declaration.programTools, fault),
+      palette: paletteOf(declaration.palette, fault),
+      offeredFirst: offeredFirstOf(declaration.offeredFirst, fault),
     }
   })

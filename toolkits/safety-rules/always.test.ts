@@ -9,7 +9,7 @@ import safetyRulesToolkit from "./index"
 const HOME = "/Users/person"
 
 const planted = () => {
-  const builder = defineRole({ id: "builder", tools: ["safety-rules.alwaysAllow"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  const builder = defineRole({ id: "builder", tools: ["safety-rules.alwaysAllow"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const g = garden({ toolkits: [{ ...safetyRulesToolkit, supervises: null }], roles: [builder] })
   g.choose("safety-rules.rules", { bash: { deny: ["rm -r *"] } })
   g.world.env.set("HOME", HOME)

@@ -4,42 +4,48 @@
       {
         "id": "builder",
         "name": "Builder",
-        "slot": 1,
+        "palette": "role-1",
+        "offeredFirst": true,
         "pickable": true,
         "worksIn": "worktree"
       },
       {
         "id": "fixer",
         "name": "Fixer",
-        "slot": 2,
+        "palette": "role-2",
+        "offeredFirst": false,
         "pickable": true,
         "worksIn": "worktree"
       },
       {
         "id": "plan",
         "name": "Plan",
-        "slot": 3,
+        "palette": "role-3",
+        "offeredFirst": false,
         "pickable": true,
         "worksIn": "folder"
       },
       {
         "id": "reviewer",
         "name": "Reviewer",
-        "slot": 4,
+        "palette": "role-4",
+        "offeredFirst": false,
         "pickable": true,
         "worksIn": "worktree"
       },
       {
         "id": "safety-reviewer",
         "name": "Safety reviewer",
-        "slot": 5,
+        "palette": "role-5",
+        "offeredFirst": false,
         "pickable": false,
         "worksIn": "folder"
       },
       {
         "id": "gardener",
         "name": "Gardener",
-        "slot": 0,
+        "palette": "home",
+        "offeredFirst": false,
         "pickable": true,
         "worksIn": "folder"
       }

@@ -17,7 +17,7 @@ const NUDGE = "@review-bot please resolve the threads you opened"
 
 const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const onWords = defineToolkit({
   id: "words-safety",

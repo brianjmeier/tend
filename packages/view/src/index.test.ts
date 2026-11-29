@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
 import { fixture } from "./fake"
-import { boardOf, faceOf, paletteOf, type Face } from "./index"
+import { boardOf, faceOf, offeredFirstOf, type Face } from "./index"
 
 const SINCE = "2026-11-11T11:00:00Z"
 
@@ -25,11 +25,16 @@ describe("a face", () => {
   })
 })
 
-describe("a role's palette", () => {
-  const role = (slot: number): RoleInfo => ({ id: RoleId.spelled(`r-${slot}`), name: "Role", slot, pickable: true, worksIn: "folder" })
+describe("the role Start a Tendy offers first", () => {
+  const role = (id: string, offeredFirst: boolean, pickable: boolean): RoleInfo => ({ id: RoleId.spelled(id), name: id, palette: "role-1", offeredFirst, pickable, worksIn: "folder" })
 
-  test("follows its slot and wraps after six", () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map((slot) => paletteOf(role(slot)))).toEqual(["role-1", "role-2", "role-3", "role-4", "role-5", "role-6", "role-1"])
+  test("is the one pickable role that says so, wherever it sits; none is offered first when no pickable role says it, or when two do", () => {
+    expect([
+      offeredFirstOf([role("fixer", false, true), role("planner", true, true), role("reviewer", false, true)]),
+      offeredFirstOf([role("planner", true, false), role("fixer", false, true)]),
+      offeredFirstOf([role("planner", true, true), role("builder", true, true)]),
+      offeredFirstOf([]),
+    ]).toEqual([RoleId.spelled("planner"), null, null, null])
   })
 })
 

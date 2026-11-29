@@ -62,7 +62,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
   })
 
   test("pulls.open opens a pull request for the person alone: a Tendy whose role picks it is refused in words", async () => {
-    const opener = defineRole({ id: "opener", tools: ["pulls.open"], listens: [], skills: [], settings: [], secrets: [], board: "pulls.reviews", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    const opener = defineRole({ id: "opener", tools: ["pulls.open"], listens: [], skills: [], settings: [], secrets: [], board: "pulls.reviews", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
     const g = garden({ toolkits: [pulls], roles: [opener] })
     expect(await g.wear("opener").call("pulls.open", { pr: 14 })).toEqual(refused("denied", OPENED_BY_THE_PERSON))
   })
@@ -91,7 +91,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
       components: { merged: [{ id: "merged", title: null, area: AREA, component: "pulls.list", params: { which: "merged" } }] },
       ended: async () => {},
     })
-    const keeper = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "shelf.merged", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    const keeper = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "shelf.merged", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
     const g = garden({ toolkits: [pulls, shelf], roles: [keeper] })
     const kept = tendyOf(g.wear("keeper"))
     await g.advance(MINUTE)

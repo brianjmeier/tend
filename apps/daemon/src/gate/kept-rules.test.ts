@@ -7,7 +7,7 @@ import type { Tend } from "../../../../packages/tend/src/tend"
 import safetyRules from "../../../../toolkits/safety-rules/index"
 import { safetyDaemon } from "../runtime/test-support/bench"
 
-const BUILDER = defineRole({ id: "builder", tools: ["safety-rules.classify"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const BUILDER = defineRole({ id: "builder", tools: ["safety-rules.classify"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const RULES = "safety-rules.rules"
 

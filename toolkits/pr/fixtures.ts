@@ -14,7 +14,7 @@ export const ONE = { owner: "o", repo: "r", number: 1 }
 
 const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pulls"]
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const allowing = (id: string, rule: (call: GatedCall) => Ruling): Toolkit =>
   defineToolkit({

@@ -5,7 +5,7 @@ import { defineRole } from "../../../../packages/tend/src/role"
 import type { Role } from "../../../../packages/tend/src/role"
 import { carriersIn, type Garden } from "./carriers"
 
-const roleOf = (id: string, tools: readonly string[], carries: readonly string[]): Role => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all" })
+const roleOf = (id: string, tools: readonly string[], carries: readonly string[]): Role => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const ROLES = [roleOf("builder", ["reviewers.read"], []), roleOf("tidier", [], ["reviewers"]), roleOf("lighter", ["lamp.on"], []), roleOf("pull-reviewer", ["reviewers.read"], [])]
 
@@ -13,7 +13,7 @@ const NAMES: Readonly<Record<string, string>> = { builder: "Builder", tidier: "T
 
 const code = {
   role: (id: RoleId) => ROLES.find((role) => role.id === id) ?? null,
-  roles: () => ROLES.map((role, slot): RoleInfo => ({ id: role.id, name: NAMES[role.id]!, slot, pickable: true, worksIn: "folder" })),
+  roles: () => ROLES.map((role): RoleInfo => ({ id: role.id, name: NAMES[role.id]!, palette: role.palette, offeredFirst: role.offeredFirst, pickable: true, worksIn: "folder" })),
   toolkit: (id: ToolkitId) => (id === "reviewers" ? ({ name: "Reviewers" } as never) : null),
 }
 

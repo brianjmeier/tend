@@ -127,4 +127,6 @@ export default defineRole({
   carries: [],
   worksIn: { kind: "worktree" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: true,
 })

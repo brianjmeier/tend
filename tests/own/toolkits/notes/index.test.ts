@@ -7,7 +7,7 @@ import notes from "./index"
 
 const MINUTE = 60_000
 
-const KEEPER = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const KEEPER = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")

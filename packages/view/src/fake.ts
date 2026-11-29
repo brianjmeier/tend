@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
 
@@ -77,15 +77,15 @@ const PREVIEW_HTML = [
   "</body></html>",
 ].join("")
 
-const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean, worksIn: RoleWorksIn): RoleInfo => ({ id, name, slot, pickable, worksIn })
+const roleOf = (id: RoleId, name: string, palette: RolePalette, offeredFirst: boolean, pickable: boolean, worksIn: RoleWorksIn): RoleInfo => ({ id, name, palette, offeredFirst, pickable, worksIn })
 
 const ROLES: readonly RoleInfo[] = [
-  roleOf(BUILDER, "Builder", 1, true, "worktree"),
-  roleOf(FIXER, "Fixer", 2, true, "worktree"),
-  roleOf(GARDENER, "Gardener", 0, true, "folder"),
-  roleOf(PLAN, "Plan", 3, true, "folder"),
-  roleOf(REVIEWER, "Reviewer", 4, true, "worktree"),
-  roleOf(SAFETY_REVIEWER, "Safety reviewer", 5, false, "folder"),
+  roleOf(BUILDER, "Builder", "role-1", true, true, "worktree"),
+  roleOf(FIXER, "Fixer", "role-2", false, true, "worktree"),
+  roleOf(GARDENER, "Gardener", "home", false, true, "folder"),
+  roleOf(PLAN, "Plan", "role-3", false, true, "folder"),
+  roleOf(REVIEWER, "Reviewer", "role-4", false, true, "worktree"),
+  roleOf(SAFETY_REVIEWER, "Safety reviewer", "role-5", false, false, "folder"),
 ]
 
 const templateOf = (outcome: Parsed): Template => {

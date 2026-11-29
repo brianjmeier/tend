@@ -15,7 +15,7 @@ const REPO = resolve(import.meta.dir, "../..")
 
 const SAVER = `import { defineRole } from "tend"
 
-export default defineRole({ id: "saver", tools: ["saving.where", "board.component"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+export default defineRole({ id: "saver", tools: ["saving.where", "board.component"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 `
 
 const LAMP = (owner: string, lit: string): string => `import { defineToolkit, done } from "tend"
@@ -43,7 +43,7 @@ import { garden } from "tend/testing"
 
 import lamp from "./index"
 
-const lighter = defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const lighter = defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 test("the lamp of an owner the fake garden makes up is lit", async () => {
   const g = garden({ toolkits: [lamp], roles: [lighter] })
@@ -73,7 +73,7 @@ export default defineToolkit({
 
 const KEEPER = `import { defineRole } from "tend"
 
-export default defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "kept.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+export default defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "kept.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 `
 
 const NOTES = { id: "notes", title: "Kept notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "notes" } } }

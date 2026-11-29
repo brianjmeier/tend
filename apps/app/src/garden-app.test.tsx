@@ -593,8 +593,8 @@ describe("the garden shell on the daemon's data", () => {
 
   test("Start a Tendy does not offer a role that is not pickable, such as one a toolkit starts by handing it a part, and offers the same kind of role when it is", async () => {
     const data = fixture()
-    const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", slot: 6, pickable: false, worksIn: "folder" } as const
-    const free = { id: RoleId.spelled("note-taker"), name: "Note taker", slot: 7, pickable: true, worksIn: "folder" } as const
+    const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", palette: "role-6", offeredFirst: false, pickable: false, worksIn: "folder" } as const
+    const free = { id: RoleId.spelled("note-taker"), name: "Note taker", palette: "role-1", offeredFirst: false, pickable: true, worksIn: "folder" } as const
     mounted({ stream: [{ ...data, roles: [...data.roles, handedOnly, free] }] })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
@@ -606,7 +606,7 @@ describe("the garden shell on the daemon's data", () => {
 
   test("Start a Tendy offers the roles in the daemon's order, Tend's own first, then your folder's, and starts a role of your folder when it is chosen", async () => {
     const data = fixture()
-    const alder = { id: RoleId.spelled("alder-keeper"), name: "Alder keeper", slot: 5, pickable: true, worksIn: "folder" } as const
+    const alder = { id: RoleId.spelled("alder-keeper"), name: "Alder keeper", palette: "role-5", offeredFirst: false, pickable: true, worksIn: "folder" } as const
     const listed = [...data.roles, alder]
     const { client } = mounted({ stream: [{ ...data, roles: listed }], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))

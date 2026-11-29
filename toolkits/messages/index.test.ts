@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 import messages from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const planted = () => garden({ toolkits: [messages], roles: [role("talker", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw"]), role("quiet", [])] })
 

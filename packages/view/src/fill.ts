@@ -56,7 +56,6 @@ import {
   type Pose,
   HOME_NAME,
   homeOf,
-  paletteOf,
   type AskView,
   type AsksView,
   type DeletionView,
@@ -173,7 +172,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const roleName = (id: RoleId): string => roleOf(id)?.name ?? id
   const paletteFor = (id: RoleId): Palette => {
     const role = roleOf(id)
-    return role === undefined ? "home" : paletteOf(role)
+    return role === undefined ? "home" : role.palette
   }
   const placeOf = (tendy: Tendy): string => {
     if (tendy.parent === null || tendy.parent === homeId) return HOME_NAME
@@ -232,7 +231,7 @@ const lineIn = (home: TendyId | null, garden: Named): GardenLine =>
 
 const paletteIn = (data: Data, tendy: Tendy): Palette => {
   const role = data.roles.find((one) => one.id === tendy.role)
-  return role === undefined ? "home" : paletteOf(role)
+  return role === undefined ? "home" : role.palette
 }
 
 export const gardenLineOf = (data: Data, garden: Tendy): GardenLine => lineIn(homeOf(data)?.id ?? null, { id: garden.id, name: garden.name, palette: paletteIn(data, garden) })

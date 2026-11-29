@@ -6,7 +6,7 @@ import { fillBoard } from "../../../packages/view/src/fill"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/view/src/offered"
-import { boardOf, HOME_NAME, homeOf, type Act, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import { boardOf, HOME_NAME, homeOf, offeredFirstOf, type Act, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
@@ -725,6 +725,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           key={startingIn.id}
           garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
           roles={roles}
+          first={offeredFirstOf(data.roles)}
           machines={machineChoices(data, now)}
           machine={startingIn.machine}
           readPicks={readPicks}

@@ -410,7 +410,7 @@ test("the repository's own SDK imports neither the kit, OpenUI nor zod", async (
 const anApp = { "apps/daemon/src/main.ts": `export const main = 1\n` }
 
 const roleFile = (id: string, tools: readonly string[], body: string, head = "", carries: readonly string[] = []) =>
-  `import { defineRole } from "tend"\n${head}\nconst WORDS = \`${body}\`\n\nexport default defineRole({\n  id: "${id}",\n  tools: ${JSON.stringify(tools)},\n  listens: [],\n  skills: [{ name: "work", description: "How you work.", body: WORDS }],\n  settings: [],\n  secrets: [],\n  template: "garden",\n  helpers: [],\n  carries: ${JSON.stringify(carries)},\n  worksIn: { kind: "folder" }, programTools: "all",\n})\n`
+  `import { defineRole } from "tend"\n${head}\nconst WORDS = \`${body}\`\n\nexport default defineRole({\n  id: "${id}",\n  tools: ${JSON.stringify(tools)},\n  listens: [],\n  skills: [{ name: "work", description: "How you work.", body: WORDS }],\n  settings: [],\n  secrets: [],\n  template: "garden",\n  helpers: [],\n  carries: ${JSON.stringify(carries)},\n  worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false,\n})\n`
 
 const shelf = `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "shelf", base: true, tools: {} })\n`
 
@@ -456,7 +456,7 @@ test("a role's words that name another role fail the check at each line, in any 
 })
 
 const roleSaying = (id: string, head: string, body: string) =>
-  `import { defineRole } from "tend"\n${head}\nexport default defineRole({\n  id: "${id}",\n  tools: [],\n  listens: [],\n  skills: [{ name: "work", description: "How you work.", body: ${body} }],\n  settings: [],\n  secrets: [],\n  template: "garden",\n  helpers: [],\n  carries: [],\n  worksIn: { kind: "folder" }, programTools: "all",\n})\n`
+  `import { defineRole } from "tend"\n${head}\nexport default defineRole({\n  id: "${id}",\n  tools: [],\n  listens: [],\n  skills: [{ name: "work", description: "How you work.", body: ${body} }],\n  settings: [],\n  secrets: [],\n  template: "garden",\n  helpers: [],\n  carries: [],\n  worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false,\n})\n`
 
 test("a role's words kept in another file beside it, imported under any name or put in through a template, are read where they are kept and fail the check at that file's line", async () => {
   const root = await tree({

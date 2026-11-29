@@ -32,7 +32,7 @@ const chore = defineToolkit({
   ended: async () => {},
 })
 
-const worker = defineRole({ id: "worker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const worker = defineRole({ id: "worker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const entry = (id: Tendy, name: string, parent: Tendy | null): RosterEntry => ({ id, name, role: parent === null ? GARDENER : RoleId.spelled("worker"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
 

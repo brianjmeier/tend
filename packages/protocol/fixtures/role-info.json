@@ -2,21 +2,24 @@
   {
     "id": "builder",
     "name": "Builder",
-    "slot": 1,
+    "palette": "role-1",
+    "offeredFirst": true,
     "pickable": true,
     "worksIn": "worktree"
   },
   {
     "id": "home",
     "name": "Home",
-    "slot": 0,
+    "palette": "home",
+    "offeredFirst": false,
     "pickable": false,
     "worksIn": "folder"
   },
   {
     "id": "refund-checker",
     "name": "Refund checker",
-    "slot": 5,
+    "palette": "role-5",
+    "offeredFirst": false,
     "pickable": true,
     "worksIn": "folder"
   }

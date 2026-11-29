@@ -44,7 +44,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: true, worksIn: shownWorksIn(role.worksIn) })),
+    roles: () => roles.map((role): RoleInfo => ({ id: role.id, name: role.id, palette: role.palette, offeredFirst: role.offeredFirst, pickable: true, worksIn: shownWorksIn(role.worksIn) })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
@@ -54,7 +54,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
 }
 
 const declaring = (id: string, tools: readonly string[], listens: readonly ListenerDeclaration<unknown>[]): Role =>
-  defineRole({ id, tools, listens, skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+  defineRole({ id, tools, listens, skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const picking = (id: string, tools: readonly string[]): Role => declaring(id, tools, [])
 
@@ -730,7 +730,7 @@ const notes = (shelf: Shelf): Toolkit =>
     ended: async () => {},
   })
 
-const stockerRole = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["notes"], worksIn: { kind: "folder" }, programTools: "all" })
+const stockerRole = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["notes"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picking(GARDENER, []), stockerRole])
 
@@ -843,7 +843,7 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
 
   test("a Tendy carrying another toolkit starting reads every shown binding again only when it is next due", async () => {
     const shelf = shelved()
-    const jarrer = defineRole({ id: "jarrer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    const jarrer = defineRole({ id: "jarrer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
     const carrying: Setup = { ...YOLO, carried: [{ role: RoleId.spelled("jarrer"), toolkit: ToolkitId.spelled("jars"), at: HOME }] }
     const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker]), registryOf([notes(shelf), jars], [picking(GARDENER, []), stockerRole, jarrer]), carrying)
     d.show([{ garden: HOME, sources: [kept("todo")] }])

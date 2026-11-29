@@ -18,7 +18,7 @@ const CANVAS = "canvas"
 
 const write = (files: Files, path: string, text: string): Promise<void> => files.writeAtomic(path, new TextEncoder().encode(text))
 
-const PROPOSER = defineRole({ id: "proposer", tools: ["plugins.look", "plugins.propose", "plugins.press"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+const PROPOSER = defineRole({ id: "proposer", tools: ["plugins.look", "plugins.propose", "plugins.press"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const planted = async () => {
   const { files } = fakeWorld(FAKE_START)

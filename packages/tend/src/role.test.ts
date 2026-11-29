@@ -17,6 +17,8 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   carries: [],
   worksIn: { kind: "folder" },
   programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
   ...change,
 })
 
@@ -86,7 +88,7 @@ describe("defineRole checks the declaration when the file loads", () => {
   })
 
   test("a role says whether its Tendies hold all of their program's own tools or none of them, and one that does not say is refused in words naming the field and both spellings", () => {
-    expect([defineRole(role({})).programTools, defineRole(role({ programTools: "none" })).programTools]).toEqual(["all", "none"])
+    expect([defineRole(role({})).programTools, defineRole(role({ programTools: "none", palette: "role-1", offeredFirst: false })).programTools]).toEqual(["all", "none"])
     const { programTools: _programTools, ...silent } = role({})
     // @ts-expect-error
     expect(() => defineRole(silent)).toThrow('role "builder": programTools must say which of its program\'s own tools (reading files, a shell, the web) the role holds: "all", or "none" for a role whose Tendies call only Tend\'s tools')
@@ -94,8 +96,11 @@ describe("defineRole checks the declaration when the file loads", () => {
   })
 
   test("a role written before it said its colours and whether Start a Tendy offers it first is refused in words naming each field and what to write", () => {
-    expect(() => defineRole(role({}))).toThrow('role "builder": palette must name the colours the role wears: "home", or one of "role-1", "role-2", "role-3", "role-4", "role-5", "role-6"')
-    expect(() => defineRole({ ...role({}), palette: "role-2" } as never)).toThrow('role "builder": offeredFirst must say whether Start a Tendy offers this role first: true, or false')
+    const { palette: _palette, offeredFirst: _offeredFirst, ...before } = role({})
+    expect([defineRole(role({})).palette, defineRole(role({ palette: "home", offeredFirst: true })).offeredFirst]).toEqual(["role-1", true])
+    expect(() => defineRole(before as never)).toThrow('role "builder": palette must name the colours the role wears: "home", or one of "role-1", "role-2", "role-3", "role-4", "role-5", "role-6"')
+    expect(() => defineRole({ ...before, palette: "role-2" } as never)).toThrow('role "builder": offeredFirst must say whether Start a Tendy offers this role first: true, or false')
+    expect(() => defineRole(role({ palette: "role-7" as never }))).toThrow('role "builder": palette must name the colours the role wears')
   })
 
   test("a skill must be named in the skill grammar and say something", () => {
