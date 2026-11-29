@@ -483,7 +483,7 @@ describe("the real build", () => {
     stop.abort()
     if (broken.kind === "refused" || built.kind === "refused") throw new Error("the shipped code did not load")
     const refused = refusedIn(broken.code.state())
-    expect([broken.code.now().roles().map((role) => role.id), refused.length, refused[0]?.includes(`${join(root, "mine/roles/broken.ts")}:`)]).toEqual([["counter", "gardener"], 1, true] as never)
+    expect([broken.code.now().roles().map((role) => role.id), refused.length, refused[0]?.includes(`${join(root, "mine/roles/broken.ts")}:`)]).toEqual([["gardener", "counter"], 1, true] as never)
     expect([built.code.state().kind, built.code.now().listing(RoleId.spelled("counter")).map((one) => one.call)]).toEqual(["current", ["shelf.count"]] as never)
     expect(await filesIn(join(root, "builds"))).toEqual([expect.stringMatching(/^counter-/), expect.stringMatching(/^gardener-/), expect.stringMatching(/^shelf-/)])
   })

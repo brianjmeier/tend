@@ -191,7 +191,7 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
 
   test("it listens, and builds and loads every role and tool of the real code folder", () => {
     expect(seen.built).toEqual(seen.entries)
-    expect(seen.roles).toEqual(["builder", "fixer", "reader", "reviewer", "safety-reviewer", "gardener"])
+    expect(seen.roles).toEqual(["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"])
   })
 
   test("the program's MCP server and its hook are the compiled file with the helper's mode word, and through them a command goes to the reviewer, who answers over MCP", () => {

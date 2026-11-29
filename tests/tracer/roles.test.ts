@@ -193,7 +193,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   })
 
   test("every toolkit in toolkits/ and the six roles load together", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "reader", "reviewer", "safety-reviewer", "gardener"], true])
+    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"], true])
   })
 
   test("the Builder, the Fixer and the Gardener are the roles a started Tendy can wear; the Reviewer and the Reader are started only by a toolkit that hands them the work", () => {

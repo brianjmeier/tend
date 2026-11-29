@@ -314,7 +314,7 @@ describe("the composed daemon, over its socket", () => {
     await daemon.stop()
     const home = data.tendies.find((one) => one.parent === null)!
     const builder = data.tendies.find((one) => one.id === tendy)!
-    expect([home.role, builder.parent, builder.role, builder.board.template.id, data.roles.map((role): string => role.id)] as readonly unknown[]).toEqual([GARDENER, home.id, "builder", "board.garden", ["builder", "fixer", "reviewer", "safety-reviewer", "gardener"]])
+    expect([home.role, builder.parent, builder.role, builder.board.template.id, data.roles.map((role): string => role.id)] as readonly unknown[]).toEqual([GARDENER, home.id, "builder", "board.garden", ["builder", "fixer", "gardener", "reviewer", "safety-reviewer"]])
   })
 
   test("words said reach the program; the transcript holds them once, a shelf.put row done and the agent's words once, from exactly one run", async () => {
@@ -998,7 +998,7 @@ describe("the composed daemon, while its code changes", () => {
     ])
   })
 
-  test("a role placed in your folder after the daemon started is in the app's next listing, after Tend's own roles and before the Gardener", async () => {
+  test("a role placed in your folder after the daemon started is in the app's next listing, after Tend's own roles, each by its id, every role keeping its slot", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     const own = await scratch()
@@ -1011,14 +1011,14 @@ describe("the composed daemon, while its code changes", () => {
       return JSON.stringify((await rpc(daemon, "code.yours", daemon.app, { machine: "local" })).body)
     }
     await until(yours, (seen) => seen.includes(own))
-    const before = (await firstData(daemon)).data.roles.map((role): string => role.id)
+    const before = (await firstData(daemon)).data.roles.map((role): readonly (string | number)[] => [role.id, role.slot])
     await writeFile(`${own}/roles/alder-keeper.ts`, plainRole("alder-keeper", []))
     await until(yours, (seen) => seen.includes('"alder-keeper"'))
-    const after = (await until(() => firstData(daemon), (seen) => seen.data.roles.some((role) => role.id === "alder-keeper"))).data.roles.map((role): string => role.id)
+    const after = (await until(() => firstData(daemon), (seen) => seen.data.roles.some((role) => role.id === "alder-keeper"))).data.roles.map((role): readonly (string | number)[] => [role.id, role.slot])
     await daemon.stop()
     expect([before, after]).toEqual([
-      ["builder", "fixer", "reviewer", "safety-reviewer", "gardener"],
-      ["builder", "fixer", "reviewer", "safety-reviewer", "alder-keeper", "gardener"],
+      [["builder", 1], ["fixer", 2], ["gardener", 0], ["reviewer", 3], ["safety-reviewer", 4]],
+      [["builder", 2], ["fixer", 3], ["gardener", 0], ["reviewer", 4], ["safety-reviewer", 5], ["alder-keeper", 1]],
     ])
   })
 })

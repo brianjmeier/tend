@@ -170,7 +170,20 @@ describe("the Start a Tendy dialog", () => {
     expect((within(dialog()).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  test("falls back to the first role offered when the role it had leaves the offer", async () => {
+  test("the Builder is chosen first by its id, not by its place in the offer; without a Builder nothing is chosen until the person chooses, and Start waits", async () => {
+    const first = dialogWith(roles("Fixer", "Gardener", "Builder"), { kind: "started" })
+    const chosenFirst = within(first.dialog()).getByRole("button", { name: "Builder" }).textContent
+    cleanup()
+    const { started, dialog } = dialogWith(roles("Fixer", "Reviewer"), { kind: "started" })
+    await typed(dialog(), "Tidy the README")
+    const waited = (within(dialog()).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled
+    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Choose a role" })))
+    await act(async () => fireEvent.click(within(document.body).getByRole("menuitem", { name: "Reviewer" })))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
+    expect([chosenFirst, waited, started.map((each) => each.role)]).toEqual(["Builder", true, [RoleId.spelled("reviewer")]])
+  })
+
+  test("the Builder is chosen by its id wherever it sits in the offer, and stays chosen when the offer changes around it", async () => {
     const { started, dialog, rerender } = dialogWith(roles("Reviewer", "Builder"), { kind: "started" })
     rerender(roles("Builder"))
     expect(within(dialog()).getByRole("button", { name: "Builder" })).toBeDefined()

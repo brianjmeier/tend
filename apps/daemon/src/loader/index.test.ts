@@ -427,7 +427,7 @@ describe("the loader asks which folders on every beat", () => {
     asked.folders = ["/code"]
     await beat(fake.clock)
     stop.abort()
-    expect([alone, joined, roleIds(loaded.code), heard.length, shapeOf(loaded.code.state())]).toEqual([["gardener"], [["lighter", "gardener"], [["shipped", "/code", "current"], ["yours", "/mine", "current"]]], ["gardener"], 2, [["shipped", "/code", "current"]]])
+    expect([alone, joined, roleIds(loaded.code), heard.length, shapeOf(loaded.code.state())]).toEqual([["gardener"], [["gardener", "lighter"], [["shipped", "/code", "current"], ["yours", "/mine", "current"]]], ["gardener"], 2, [["shipped", "/code", "current"]]])
   })
 
   test("a build the list changed under is not served: the code that ran keeps running, and the next beat builds what is asked now", async () => {
@@ -448,7 +448,7 @@ describe("the loader asks which folders on every beat", () => {
     const after = [roleIds(loaded.code), loaded.code.state().kind, [...heard]]
     await beat(fake.clock)
     stop.abort()
-    expect([after, roleIds(loaded.code), heard]).toEqual([[["gardener"], "current", []], ["third", "gardener"], [["third", "gardener"]]])
+    expect([after, roleIds(loaded.code), heard]).toEqual([[["gardener"], "current", []], ["gardener", "third"], [["gardener", "third"]]])
   })
 
   test("the first load the list changed under is built again for what is asked now, and the daemon starts on that", async () => {
@@ -464,7 +464,7 @@ describe("the loader asks which folders on every beat", () => {
     release()
     const loaded = await loading
     stop.abort()
-    expect(loaded.kind === "loaded" ? [roleIds(loaded.code), loaded.code.state().folders.map((line) => line.folder.path)] : loaded).toEqual([["third", "gardener"], ["/code", "/third"]])
+    expect(loaded.kind === "loaded" ? [roleIds(loaded.code), loaded.code.state().folders.map((line) => line.folder.path)] : loaded).toEqual([["gardener", "third"], ["/code", "/third"]])
   })
 
   test("a build the list changed under, and changed back to before the next beat, is built again on that beat", async () => {
@@ -483,7 +483,7 @@ describe("the loader asks which folders on every beat", () => {
     asked.folders = ["/code", "/mine"]
     await beat(fake.clock)
     stop.abort()
-    expect(roleIds(loaded.code)).toEqual(["lighter", "gardener"])
+    expect(roleIds(loaded.code)).toEqual(["gardener", "lighter"])
   })
 
   test("asked for the shipped folder alone, the loader touches no path outside it, through the start and many beats", async () => {
@@ -518,7 +518,7 @@ describe("the loader asks which folders on every beat", () => {
     await write(fake.files, "/later/roles/lighter.ts", roleFile("later", ["shelf.peek"]))
     await beat(fake.clock)
     stop.abort()
-    expect([before, roleIds(loaded.code), loaded.code.state().kind]).toEqual([["/later does not exist: your folder holds toolkits/, roles/ or both"], ["later", "gardener"], "current"])
+    expect([before, roleIds(loaded.code), loaded.code.state().kind]).toEqual([["/later does not exist: your folder holds toolkits/, roles/ or both"], ["gardener", "later"], "current"])
   })
 
   test("a folder named that is not there, taken off the list, leaves the shipped folder alone and current", async () => {
@@ -548,7 +548,7 @@ describe("the loader asks which folders on every beat", () => {
     asked.folders = ["/code"]
     await beat(fake.clock)
     stop.abort()
-    expect([broken, roleIds(loaded.code), heard.length, shapeOf(loaded.code.state())]).toEqual([["lighter", "gardener"], ["gardener"], 1, [["shipped", "/code", "refused"]]])
+    expect([broken, roleIds(loaded.code), heard.length, shapeOf(loaded.code.state())]).toEqual([["gardener", "lighter"], ["gardener"], 1, [["shipped", "/code", "refused"]]])
   })
 
   test("a folder named that holds neither toolkits/ nor roles/ is refused, and nothing under it is listed or read on the beats", async () => {

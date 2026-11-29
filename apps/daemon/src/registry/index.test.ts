@@ -91,14 +91,14 @@ const planted = async (modules: Readonly<Record<string, unknown>>) => {
 }
 
 describe("the registry", () => {
-  test("reads the code folder's roles and tools once, the other roles first and the Gardener last, keeping its slot 0, pickable as any role is", async () => {
+  test("reads the code folder's roles and tools once, each by its id, the Gardener among them keeping its slot 0, pickable as any role is", async () => {
     const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], []))
     expect(registry.roles().map((role): readonly (string | number | boolean)[] => [role.id, role.slot, role.pickable])).toEqual([
       ["builder", 1, true],
       ["fixer", 2, true],
+      ["gardener", 0, true],
       ["reviewer", 3, true],
       ["safety-reviewer", 4, false],
-      ["gardener", 0, true],
     ])
     expect(registry.tool(CallName.spelled("shelf.put"))?.says).toBe("Puts an item on the garden's shelf.")
   })
@@ -108,7 +108,7 @@ describe("the registry", () => {
     const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: ["lead"], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/watch.ts": { default: watch }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
-    expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["lead", true], ["gardener", true]])
+    expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["gardener", true], ["lead", true]])
   })
 
   test("a role may pick an open tool a part fills: it loads, it is not listed the open tool, and it is not pickable in the Spawn list", async () => {
@@ -128,7 +128,7 @@ describe("the registry", () => {
     })
     const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/reviewer.ts": { default: bare("reviewer", ["crew.review"]) } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
-    expect([registry.listing(RoleId.spelled("reviewer")).map((one) => one.call), registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])]).toEqual([[], [["reviewer", false], ["gardener", true]]])
+    expect([registry.listing(RoleId.spelled("reviewer")).map((one) => one.call), registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])]).toEqual([[], [["gardener", true], ["reviewer", false]]])
   })
 
   test("a part may fill an open tool of another toolkit; a fill naming an open tool no toolkit declares, or taking another input than it, does not load", async () => {
@@ -152,7 +152,7 @@ describe("the registry", () => {
   test("a role is named by its id's words, the first one capitalized", async () => {
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/shelf-keeper.ts": { default: bare("shelf-keeper", []) } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
-    expect(registry.roles().map((role) => role.name)).toEqual(["Shelf keeper", "Gardener"])
+    expect(registry.roles().map((role) => role.name)).toEqual(["Gardener", "Shelf keeper"])
   })
 
   test("lists a role's calls under the names a program sees, each with what it says and its input", async () => {
@@ -174,7 +174,7 @@ describe("the registry", () => {
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
     expect([registry.role(RoleId.spelled(GARDENER))?.tools, registry.role(RoleId.spelled("keeper"))?.tools]).toEqual([["lamp.dim", "lamp.light"], ["shelf.peek", "lamp.dim", "lamp.light"]] as never)
     expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.mcp)).toEqual(["shelf_peek", "lamp_dim", "lamp_light"])
-    expect(toolkitsPicked(registry)).toEqual(["shelf", "lamp"] as never)
+    expect(toolkitsPicked(registry)).toEqual(["lamp", "shelf"] as never)
   })
 
   test("refuses a role that picks a tool of a base toolkit, naming the file, the role and the tool", async () => {
@@ -271,7 +271,7 @@ describe("the registry", () => {
     const registry = registryOf(await loadRegistry(files, load, ["/code"], [lamp]))
     expect([registry.role(RoleId.spelled(GARDENER))?.tools, registry.role(RoleId.spelled("keeper"))?.tools]).toEqual([["lamp.dim", "lamp.light"], ["shelf.peek", "lamp.dim", "lamp.light"]] as never)
     expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.mcp)).toEqual(["shelf_peek", "lamp_dim", "lamp_light"])
-    expect([registry.tool(CallName.spelled("lamp.light"))?.says, registry.toolkit("lamp" as never)?.id, toolkitsPicked(registry)]).toEqual(["Lights the lamp.", "lamp", ["shelf", "lamp"]] as never)
+    expect([registry.tool(CallName.spelled("lamp.light"))?.says, registry.toolkit("lamp" as never)?.id, toolkitsPicked(registry)]).toEqual(["Lights the lamp.", "lamp", ["lamp", "shelf"]] as never)
   })
 
   test("refuses a code folder whose tool has the id of one the daemon provides, naming both", async () => {
@@ -456,7 +456,7 @@ describe("the registry over several folders", () => {
   test("a toolkit and a role in the second folder are listed beside the first folder's, and the toolkit's tool is callable", async () => {
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/mine/toolkits/lamp.ts": { default: lit }, "/mine/roles/keeper.ts": { default: keeper } })
     const registry = registryOf(await loadRegistry(files, load, ["/code", "/mine"], []))
-    expect(registry.roles().map((role) => role.id)).toEqual(["keeper", "gardener"] as never)
+    expect(registry.roles().map((role) => role.id)).toEqual(["gardener", "keeper"] as never)
     expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.call)).toEqual(["shelf.peek", "lamp.light"] as never)
     expect(await registry.tool(CallName.spelled("lamp.light"))?.call({} as never, {})).toEqual(done("lit", true))
     expect([await entries(files, SHIPPED), await entries(files, { kind: "yours", path: "/mine" })]).toEqual([[BOARD_FILE, "/code/toolkits/shelf.ts", "/code/roles/gardener.ts"], ["/mine/toolkits/lamp.ts", "/mine/roles/keeper.ts"]])
@@ -551,7 +551,7 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
         ["roles/pourer.ts", "pourer picks kettle.light, and toolkits/kettle.ts, which holds it, is refused"],
         ["toolkits/kettle.ts", NAMELESS],
       ],
-      ["peeker", GARDENER],
+      [GARDENER, "peeker"],
     ] as never)
   })
 
@@ -600,7 +600,7 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
         ["toolkits/kettle.ts", words],
       ],
       ["Board", "Lamp", "Shelf"],
-      ["peeker", GARDENER],
+      [GARDENER, "peeker"],
     ] as never)
   })
 

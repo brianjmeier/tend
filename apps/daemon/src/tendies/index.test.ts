@@ -451,7 +451,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const data = b.roster.data()
     expect(data.tendies.map((tendy) => [tendy.id, tendy.role, tendy.parent])).toEqual([[b.roster.root()!, GARDENER, null]])
-    expect([data.tendies[0]!.board, data.roles.at(-1)!.id, data.asks, data.drawn, data.pages, data.threads]).toEqual([startingBoard("home"), GARDENER, [], [], [], []])
+    expect([data.tendies[0]!.board, data.roles.some((role) => role.id === GARDENER), data.asks, data.drawn, data.pages, data.threads]).toEqual([startingBoard("home"), true, [], [], [], []])
     await b.stop()
   })
 
