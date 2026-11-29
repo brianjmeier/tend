@@ -5,6 +5,7 @@ import { onWords, type At, type On, type PageBody, type PageId, type TendyId, ty
 import type { PageBar } from "../pages/shown"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
+import { printedFor } from "../shell/keys"
 import { MARKDOWN_LOOK, MarkdownBlockShown } from "../transcript/markdown"
 import { useCard, useCommentClaim } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
@@ -25,7 +26,15 @@ const WORDS_CHANGED = "The words it was on have changed."
 
 const DRAWING_CHANGED = "The drawing changed after this comment."
 
-const AIMING = "Press the spot on the drawing you want to comment on, or press Esc to comment on the page as a whole."
+const AIMING = "Press the spot on the drawing you want to comment on."
+
+const escapeKey = (): string => {
+  const printed = printedFor("out")
+  if (printed === null) throw new Error("The keys table names the key that steps out.")
+  return printed
+}
+
+const AIMING_KEYED = ` Press ${escapeKey()} to comment on the page as a whole.`
 
 type Composing = { readonly spot: string; readonly on: On; readonly editing: Draft | null }
 
@@ -301,6 +310,7 @@ export function CommentablePage({
       {aiming ? (
         <p role="status" className="m-0 text-meta text-muted">
           {AIMING}
+          <span className="touch:hidden">{AIMING_KEYED}</span>
         </p>
       ) : null}
       {comments && seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
