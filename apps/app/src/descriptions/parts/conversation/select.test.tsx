@@ -31,6 +31,8 @@ const TALK = 'root = Stack("stack", [Conversation("Talk", [Asks("inside"), Tendi
 
 const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
 
+const MARKED: readonly (readonly [string, string])[] = [["data-bubble", "bubble"], ["data-canvas-send", "send"], ["data-zoom", "zoom"]]
+
 const scriptOf = (bodies: readonly FixtureBody[]): Script => ({ "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(bodies) })
 
 const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind
@@ -43,7 +45,7 @@ const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<strin
   scroll.wide = 1000
   scroll.tall = 600
   scroll.extent = { width: 600, height: 900 }
-  scroll.boxOf = (element) => boxes[element.getAttribute("data-card") ?? (element.hasAttribute("data-bubble") ? "bubble" : element.hasAttribute("data-canvas-send") ? "send" : "")] ?? NOTHING
+  scroll.boxOf = (element) => boxes[element.getAttribute("data-card") ?? MARKED.find(([mark]) => element.hasAttribute(mark))?.[1] ?? ""] ?? NOTHING
   scroll.sizeOf = (element) => (element.hasAttribute("data-card-bar") ? { width: 80, height: 32 } : null)
   const recorded = recordedPresses(client.call)
   const ids = seqIds()
@@ -279,6 +281,13 @@ test("the bar goes with its card: drawn while part of the card is in the open pa
   expect([inView, partly, cameraOf(view).y, selectedCards(view), barOf(view) === null]).toEqual([true, true, 552, ["plan"], true])
 })
 
+
+test("a selected card with only its head in the pane, under the zoom corner's band, keeps its bar, standing inside the open part above the band", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { "Working here": { x: 0, y: 0, width: 400, height: 100 }, plan: { x: 0, y: 540, width: 400, height: 200 }, zoom: { x: 0, y: 560, width: 300, height: 40 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  const style = barOf(view)?.parentElement?.style
+  expect([selectedCards(view), style === undefined ? null : Number.parseFloat(style.top) + 32 <= 560]).toEqual([["plan"], true])
+})
 
 test("the bar covers no words: it stands beside its card's top right on the ground the column leaves free, not on the card above nor on its own head", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), { "Working here": { x: 0, y: 0, width: 600, height: 100 }, plan: { x: 0, y: 112, width: 400, height: 200 } })
