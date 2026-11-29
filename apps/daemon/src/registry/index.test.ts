@@ -117,6 +117,12 @@ describe("the registry", () => {
     expect([alone, beside]).toEqual([SHIPPED_COLOURS, SHIPPED_COLOURS] as never)
   })
 
+  test("the Builder says it is the role Start a Tendy offers first, and no other shipped or folder role says so", async () => {
+    const root = resolve(import.meta.dir, "../../../..")
+    const roles = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [root, resolve(root, "tests/own")], [])).roles()
+    expect(roles).toMatchObject(roles.map((role) => ({ id: role.id, offeredFirst: role.id === "builder" })))
+  })
+
   test("a role a supervising toolkit lists as a helper is one a started Tendy cannot wear; one only a role lists still is", async () => {
     const watch = supervisingToolkit("watch", ["aide"])
     const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: ["lead"], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
