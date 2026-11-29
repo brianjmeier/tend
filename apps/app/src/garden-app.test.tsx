@@ -4243,4 +4243,45 @@ describe("a Tendy on a linked machine", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
     expect(body().getByRole("dialog", { name: "The repository Alder's Tendies work in" }).textContent).toContain("devbox")
   })
+
+  test("Start a Tendy in a garden on this machine: a repository picked here is cleared when the Tendy is moved to the linked machine, the picker then lists that machine's folders, and only the path picked there is sent", async () => {
+    const DIGGER = { ...SIFTER, id: RoleId.spelled("root-digger"), name: "Root digger", worksIn: "worktree" } as const
+    const held = linked()
+    const listed = (input: unknown) => {
+      const asked = input as { readonly on: { readonly machine: string }; readonly at: string | null }
+      const far = asked.on.machine === "devbox"
+      return answered({ at: asked.at ?? (far ? "/home/you" : "/Users/you"), folders: [far ? "burrow" : "meadow"], known: [] })
+    }
+    const { client } = mountedIn(BRACKEN, {
+      stream: [{ ...held, machineRoles: held.machineRoles.map((one) => ({ ...one, roles: [...one.roles, DIGGER] })) }],
+      script: { ...NO_TRANSCRIPT, "folders.list": listed, "settings.write": () => answered({ kind: "done", done: { written: "repository" } }), "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) },
+    })
+    await waitFor(() => expect(headChip()).not.toBeNull())
+    fireEvent.click(startPress())
+    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Bracken" })
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
+    await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
+    const picked = async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: /^(Choose a repository|Change)$/ }))
+      const option = await waitFor(() => body().getAllByRole("option").find((one) => !(one.textContent ?? "").startsWith("Up to"))!)
+      const listedFirst = option.textContent
+      await act(async () => fireEvent.click(option))
+      const picker = document.querySelector<HTMLElement>("[data-folder-picker]")!
+      const take = await waitFor(() => within(picker).getAllByRole("button").find((press) => press.textContent?.startsWith("Choose"))!)
+      await act(async () => fireEvent.click(take))
+      return listedFirst
+    }
+    const first = await picked()
+    const here = within(dialog).queryByText("/Users/you/meadow") !== null
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: /this machine/ })))
+    await act(async () => fireEvent.click(body().getByRole("menuitem", { name: /^devbox/ })))
+    const cleared = [within(dialog).queryByText("/Users/you/meadow") !== null, within(dialog).queryByRole("button", { name: "Choose a repository" }) !== null]
+    const then = await picked()
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Dig the far bed" } })
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
+    await waitFor(() => expect(callsTo(client, "tendies.start")).toHaveLength(1))
+    const browsed = callsTo(client, "folders.list").map((one) => (one as { readonly on: unknown }).on)
+    const written = callsTo(client, "settings.write").map((one) => (one as { readonly value: unknown }).value)
+    expect([first, here, cleared, then, browsed.at(-1), written, (callsTo(client, "tendies.start")[0] as { readonly machine: string }).machine]).toEqual(["meadow", true, [false, true], "burrow", { kind: "machine", machine: "devbox" }, ["/home/you/burrow"], "devbox"])
+  })
 })
