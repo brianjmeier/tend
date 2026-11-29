@@ -63,7 +63,7 @@ function NameField({ tendy, name, renaming, act, onKeyed }: { readonly tendy: Te
         {...TYPED}
         aria-label="Tendy name"
         value={value}
-        size={Math.max(value.length, 1)}
+        size={Math.max(value.length, name.length, 1)}
         className={cx("min-w-0 max-w-full select-text rounded-press border border-line-strong bg-card px-1 font-[inherit] text-[length:inherit] text-ink", FOCUS_RING)}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={onKeyDown}
