@@ -85,7 +85,7 @@ export type Offers = { readonly can: ProgramCan; readonly commands: readonly Pro
 
 export type GoneBack = { readonly kind: "wentBack"; readonly words: string } | { readonly kind: "refused"; readonly refusal: Refusal }
 
-export type BroughtBack = { readonly kind: "broughtBack" } | { readonly kind: "said" } | { readonly kind: "refused"; readonly refusal: Refusal }
+export type BroughtBack = { readonly kind: "broughtBack" } | { readonly kind: "holds" } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 export const BACK_UNSETTLED = "Wait for the conversation to settle before going back to an earlier message."
 
@@ -1216,7 +1216,7 @@ export const conversations = (
       const done = owner.chain.then(async (): Promise<BroughtBack> => {
         const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
         const over = overAtEnd(await owner.transcript.standing())
-        if (over === null || (read.kind === "read" && read.held.words.length > 0)) return { kind: "said" }
+        if (over === null || (read.kind === "read" && read.held.words.length > 0)) return { kind: "holds" }
         const refusal = await kept()
         if (refusal !== null) return { kind: "refused", refusal }
         const made = await owner.transcript.append([markerOf(over)])

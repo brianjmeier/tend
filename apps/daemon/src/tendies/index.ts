@@ -284,10 +284,6 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type SetAside = { readonly kind: "kept"; readonly held: Held } | { readonly kind: "said" }
-
-const SAID_SINCE: SetAside = { kind: "said" }
-
 type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly handed: readonly Handed[]; readonly pressed: Pressed | null; readonly claim: Claim | null; readonly fork: TendyId | null }
 
 type Index = { readonly ids: readonly TendyId[] }
@@ -501,7 +497,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const ending = new Set<TendyId>()
   const startingOver = new Map<TendyId, Promise<Answer>>()
   const goingBack = new Map<TendyId, Promise<Answer>>()
-  const setAside = new Map<TendyId, SetAside>()
+  const setAside = new Map<TendyId, Held>()
   const changing = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
   let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
@@ -963,7 +959,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const running = relaunching.get(entry.id)
     if (running !== undefined) return running
     const launch = launchAgain(entry, history)
-    if (setAside.has(entry.id)) setAside.set(entry.id, SAID_SINCE)
+    setAside.delete(entry.id)
     relaunching.set(entry.id, launch)
     void launch.finally(() => relaunching.delete(entry.id)).catch(() => undefined)
     return launch
@@ -1071,6 +1067,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } finally {
       ending.delete(tendy)
     }
+    setAside.delete(tendy)
     takeForks(tendy)
     return done("ended", tendy)
   }
@@ -1348,11 +1345,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${entry.name} was not started over: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
     }
-    if (entry.conversation !== null) setAside.set(entry.id, { kind: "kept", held: entry.conversation })
-    if (entry.conversation === null && setAside.get(entry.id)?.kind === "said") setAside.delete(entry.id)
+    if (entry.conversation !== null) setAside.set(entry.id, entry.conversation)
     await conversations.startedOver(entry.id)
     await models.startedAnew(entry.id)
-    return doneAll({ startedOver: entry.id, setAside: setAside.get(entry.id)?.kind === "kept" })
+    return doneAll({ startedOver: entry.id, setAside: setAside.has(entry.id) })
   }
 
   const startOver = async (tendy: TendyId, by: Hand): Promise<Answer> => {
@@ -1385,27 +1381,26 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("wentBack", gone.words)
   }
 
-  const saidSince = (name: string): Answer => refused("invalid", `${name}'s earlier conversation was not brought back: something was already said in the new one, and bringing the earlier one back would lose it`)
+  const noneKept = (name: string): string => `${name} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend`
 
   const broughtBackNow = async (tendy: TendyId): Promise<Answer> => {
     await startingOver.get(tendy)?.catch(() => undefined)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    const aside = setAside.get(tendy)
-    if (aside === undefined) return refused("invalid", `${entry.name} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend`)
-    if (aside.kind === "said" || entry.conversation !== null || runs.live(tendy) !== null) return saidSince(entry.name)
-    const { held } = aside
+    const held = setAside.get(tendy)
+    if (held === undefined) return refused("invalid", noneKept(entry.name))
     const back = await conversations.broughtBack(tendy, async () => {
+      if (setAside.get(tendy) !== held) return refusal("invalid", noneKept(entry.name))
       try {
         await keep(tendy, (was) => ({ ...was, conversation: held }))
-        return null
       } catch (error) {
         return refusal("unreachable", `${entry.name}'s earlier conversation was not brought back: its record could not be kept (${thrownWords(error)})`)
       }
+      setAside.delete(tendy)
+      return null
     })
-    if (back.kind === "said") return saidSince(entry.name)
+    if (back.kind === "holds") return refused("invalid", `${entry.name}'s earlier conversation was not brought back: the new one already holds something, and bringing the earlier one back would lose it`)
     if (back.kind === "refused") return { kind: "refused", refusal: back.refusal }
-    setAside.delete(tendy)
     return done("broughtBack", tendy)
   }
 
