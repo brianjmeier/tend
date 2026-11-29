@@ -31,6 +31,7 @@ export const owedTrouble = (name: string, call: CallName, now: number): Trouble 
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  argument: { kind: "none" },
   field: { kind: "choice" },
 })
 

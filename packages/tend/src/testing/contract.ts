@@ -1405,7 +1405,7 @@ export const places = (make: MakeBench): void => {
 
 export const asks = (make: MakeBench): void => {
   describe("asks", () => {
-    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask & Raising => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
+    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask & Raising => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
 
     const raisedId = (answer: Answer): AskId => {
       if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
@@ -1674,7 +1674,7 @@ export const comments = (make: MakeCommentingBench): void => {
     test("a comment on an ask the Tendy raised reaches it with the ask's question, and one on an ask it did not raise is refused in words", async () => {
       const b = await bench()
       const planner = await paged(b)
-      const raising: Ask & Raising = { id: "ask-1" as AskId, from: tendyOf(planner), askedBy: "tendy", key: "week", holdsUp: "the week's plan", version: 1, changes: [], overdue: false, context: "Which week?", questions: [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false, ownWords: "none" }], wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
+      const raising: Ask & Raising = { id: "ask-1" as AskId, from: tendyOf(planner), askedBy: "tendy", key: "week", holdsUp: "the week's plan", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "Which week?", questions: [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false, ownWords: "none" }], wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
       const raised = await planner.ask(raising)
       const ask = raised.kind === "queued" && raised.condition.on.kind === "asks" ? raised.condition.on.asks[0]! : ("ask-none" as AskId)
       expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask }, body: "Next week." }] }, "send-1")).toEqual(done("sent", 1))
@@ -1925,6 +1925,7 @@ export const handing = (make: MakeBench): void => {
       questions: [{ question: "Unlock the shelf?", options: [{ label: "Unlock it", consequence: "The job goes on.", lean: true, whole: null }, { label: "Leave it", consequence: "The job waits.", lean: false, whole: null }], several: false, ownWords: "none" }],
       wait: { kind: "blocks" },
       answerBy: "2030-01-01T00:00:00.000Z",
+      argument: { kind: "none" },
       field: { kind: "choice" },
     }
 

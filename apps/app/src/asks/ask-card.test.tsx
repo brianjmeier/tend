@@ -30,6 +30,7 @@ const CARD: AskView = {
   sendsOnPick: true,
   dismiss: null,
   open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+  argument: null,
   waitsFor: null,
   wentAheadOn: null,
 }

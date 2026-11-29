@@ -1,6 +1,6 @@
 import { at, filledSince, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import type { Hand } from "./answer"
-import { AskId, TendyId } from "./ids"
+import { AskId, RegionId, TendyId } from "./ids"
 
 export const askerOf = (by: Hand): TendyId | null => (by.kind === "tendy" ? by.tendy : null)
 
@@ -58,6 +58,13 @@ export type AskChange = { readonly at: At; readonly why: string; readonly option
 
 const askChange = struct<AskChange>({ at, why: text, options: words<OptionsChanged>(["changed", "kept"]) })
 
+export type AskArgument = { readonly kind: "none" } | { readonly kind: "page"; readonly region: RegionId }
+
+export const askArgument = union<AskArgument>({ none: {}, page: { region: RegionId } })
+
+export const ARGUMENT_WITHOUT_PAGE = (region: string): string =>
+  `the argument names the region ${JSON.stringify(region)} of your board, which holds no page of yours: put the page up there with board.page first, or give the argument kind none`
+
 export type Ask = {
   readonly id: AskId
   readonly from: TendyId
@@ -67,6 +74,7 @@ export type Ask = {
   readonly version: number
   readonly changes: readonly AskChange[]
   readonly overdue: boolean
+  readonly argument: AskArgument
   readonly context: string
   readonly questions: readonly Question[]
   readonly wait: Wait
@@ -75,11 +83,11 @@ export type Ask = {
   readonly field: AskField
 }
 
-const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
+const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
 
-export const ask: Decoder<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
+export const ask: Decoder<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false, argument: { kind: "none" } }, askFields)
 
-export type Raising = Pick<Ask, "context" | "questions" | "wait" | "answerBy" | "field"> & { readonly key: string; readonly holdsUp: string }
+export type Raising = Pick<Ask, "context" | "questions" | "wait" | "answerBy" | "argument" | "field"> & { readonly key: string; readonly holdsUp: string }
 
 export type Revision = Omit<Raising, "field"> & { readonly change: string }
 
@@ -121,6 +129,7 @@ export const revised = (ask: Ask, revision: Revision, at: At): Ask => ({
   wait: revision.wait,
   holdsUp: revision.holdsUp,
   answerBy: revision.answerBy,
+  argument: revision.argument,
   overdue: false,
   version: ask.version + 1,
   changes: [...ask.changes, { at, why: revision.change, options: labelsOf(ask.questions) === labelsOf(revision.questions) ? "kept" : "changed" }],

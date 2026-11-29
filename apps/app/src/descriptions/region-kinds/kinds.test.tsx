@@ -93,6 +93,7 @@ const ASK: AskView = {
   sendsOnPick: false,
   dismiss: null,
   open: opened(TIDAL_WREN),
+  argument: null,
   waitsFor: null,
   wentAheadOn: null,
 }

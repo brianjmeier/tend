@@ -12,6 +12,7 @@ import {
   list,
   nullable,
   keptReply,
+  ARGUMENT_WITHOUT_PAGE,
   NO_ASK_KEYED,
   REVISE_THE_ASK,
   revised,
@@ -25,6 +26,7 @@ import {
   type Answering,
   type Ask,
   type AskKept,
+  type AskArgument,
   type AskReply,
   type At,
   type Decoder,
@@ -34,6 +36,7 @@ import {
   type Question,
   type Raising,
   type Refusal,
+  type RegionId,
   type Revision,
   type TendyId,
 } from "../../../../packages/protocol/src/index"
@@ -69,6 +72,7 @@ export type AsksOptions = {
   readonly lookup: Pick<TendyLookup, "get" | "watch">
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
   readonly say: (tendy: TendyId, words: string, id: string) => Promise<Answer>
+  readonly holdsPage: (tendy: TendyId, region: RegionId) => boolean
   readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
   readonly programAsks: AsyncIterable<TendyTurnEvent>
   readonly touched: () => void
@@ -245,7 +249,7 @@ const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => 
 }
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
-  const { world, writer, lookup, mail, say, program, programAsks, touched, answering, report, life } = options
+  const { world, writer, lookup, mail, say, holdsPage, program, programAsks, touched, answering, report, life } = options
   const parts = new Map<AskId, Part>()
   try {
     partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
@@ -390,6 +394,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         version: 1,
         changes: [],
         overdue: false,
+        argument: { kind: "none" },
         context: asked.title,
         questions: asked.questions.map(tendyQuestion),
         wait: { kind: "blocks" },
@@ -424,8 +429,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     if (asker === null) return refused("gone", `${tendy} is not on the roster, so nothing would hear the answer`)
     const id = AskId.spelled(`ask-${world.ids.mint()}`)
     const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
-    const { key, holdsUp, context, questions, wait, answerBy, field } = raised
-    const ask: Ask = { id, from: tendy, askedBy: "tendy", key, holdsUp, version: 1, changes: [], overdue: false, context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
+    const { key, holdsUp, context, questions, wait, answerBy, argument, field } = raised
+    const ask: Ask = { id, from: tendy, askedBy: "tendy", key, holdsUp, version: 1, changes: [], overdue: false, argument, context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
     const part: Part = { n, asker: asker.name, ask, raisedBy, programId: null, state: { kind: "open" } }
     await keep([part])
     timed(part)
@@ -444,10 +449,14 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return refused("gone", `${last.ask.id} was answered at ${last.state.at} before your change landed, and its answer is on its way to you: wait for it`)
   }
 
+  const argumentRefusal = (tendy: TendyId, argument: AskArgument): Answer | null => (argument.kind === "page" && !holdsPage(tendy, argument.region) ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region)) : null)
+
   const raiseOwn = (tendy: TendyId, asked: Raising): Promise<Answer> =>
     serial(async () => {
       const same = keyed(tendy, asked.key)
       if (same !== null) return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id))
+      const pageless = argumentRefusal(tendy, asked.argument)
+      if (pageless !== null) return pageless
       return raising(tendy, asked, "itself")
     })
 
@@ -458,6 +467,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (by.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it, as its own")
       const part = keyed(by.tendy, revision.key)
       if (part === null) return noneOpen(by.tendy, revision.key)
+      const pageless = argumentRefusal(by.tendy, revision.argument)
+      if (pageless !== null) return pageless
       const next: Part = { ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }
       await keep([next])
       timed(next)

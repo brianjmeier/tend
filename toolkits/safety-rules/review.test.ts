@@ -338,7 +338,7 @@ describe("an answer the person gave to a Tendy's question", () => {
   test("a label picked on it, told only in Tend's letter, cannot be cited as the person's words, while a line the person typed to that Tendy still can", async () => {
     const { g, planner, id } = bench()
     asked.needsWords = true
-    const raised = await planner.ask({ key: "shelf-day", holdsUp: "the shelf", context: "When the shelf is filled", questions: [{ question: "Fill it daily?", options: [{ label: "Daily", consequence: "every morning", lean: true, whole: null }], several: false, ownWords: "shown" }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00.000Z", field: { kind: "choice" } })
+    const raised = await planner.ask({ argument: { kind: "none" }, key: "shelf-day", holdsUp: "the shelf", context: "When the shelf is filled", questions: [{ question: "Fill it daily?", options: [{ label: "Daily", consequence: "every morning", lean: true, whole: null }], several: false, ownWords: "shown" }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00.000Z", field: { kind: "choice" } })
     if (raised.kind !== "queued" || raised.condition.on.kind !== "asks") throw new Error("the ask was not raised")
     expect(kindOf(await g.answer(raised.condition.on.asks[0]!, "Daily"))).toBe("done")
     g.words.say(id, { line: "only on weekdays, and put the cup up first", answered: null, at: AT, how: { kind: "typed" } })

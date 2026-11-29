@@ -38,6 +38,7 @@ const CAP_ASK: AskView = {
   sendsOnPick: true,
   dismiss: null,
   open: opened(TIDAL_WREN),
+  argument: null,
   waitsFor: null,
   wentAheadOn: null,
 }
@@ -61,6 +62,7 @@ const SPLIT_ASK: AskView = {
   sendsOnPick: false,
   dismiss: null,
   open: opened(CALM_MOTH),
+  argument: null,
   waitsFor: null,
   wentAheadOn: null,
 }

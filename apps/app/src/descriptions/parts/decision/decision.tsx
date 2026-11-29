@@ -140,6 +140,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(answeredOf(view, act.replies)) : undefined))
   const { chosen, pressed, held, replies, sent, pick, write, send, dismiss } = useAnswering(view, telling)
   const sending = pressed === "send"
+  const argument = view.argument
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} gone={false} />
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
@@ -201,6 +202,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "check"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
           {dismiss === null ? null : <PressButton look="plain" glyph="x" word="Dismiss" disabled={sending || held || pressed !== null} onPress={dismiss} />}
+          {argument === null || view.who.id === live.here ? null : <PressButton look="plain" glyph="file" word="The argument" onPress={() => void live.act(argument)} />}
         </div>
       </section>
     </CardFace>

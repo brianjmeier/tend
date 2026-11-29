@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, RoleId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
+import { AskId, RegionId, RoleId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
 import { askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
@@ -21,6 +21,7 @@ const programAsk = (id: string, title: string, questions: readonly Question[]): 
   version: 1,
   changes: [],
   overdue: false,
+  argument: { kind: "none" },
   context: title,
   questions,
   wait: { kind: "blocks" },
@@ -71,6 +72,7 @@ describe("a program's question, seen as an ask", () => {
       sendsOnPick: false,
       dismiss: { kind: "dismiss", ask: AskId.spelled("ask-group") },
       open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+      argument: null,
       waitsFor: null,
       wentAheadOn: null,
     })
@@ -146,5 +148,14 @@ describe("an ask from a Tendy whose role is not listed, refused or gone", () => 
   test("its asker wears no role's colours and not Home's, and is named by its role in words that say it is not loaded", () => {
     const who = viewsOf({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, role: RoleId.spelled("night-planner") } : one)) }, WREN)[0]!.who
     expect([who.palette as string, who.role]).toEqual(["unlisted", "Night planner, not loaded"])
+  })
+})
+
+describe("where an ask's argument is", () => {
+  test("an ask whose argument is a page of its asker's board offers to open the asker there; one with none offers nothing", () => {
+    const own = { ...WORDS, askedBy: "tendy", key: "branch", holdsUp: "the release" } as const
+    const [paged] = viewsOf(holding([{ ...own, argument: { kind: "page", region: RegionId.spelled("canvas") } }]), WREN)
+    const [none] = viewsOf(holding([own]), WREN)
+    expect([paged?.argument, none?.argument]).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }, null])
   })
 })

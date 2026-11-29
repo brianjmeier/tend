@@ -36,6 +36,7 @@ export const proposalTrouble = (name: string, link: string, rounds: number, prop
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  argument: { kind: "none" },
   field: { kind: "choice" },
 })
 
