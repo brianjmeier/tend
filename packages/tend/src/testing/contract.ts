@@ -35,7 +35,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
@@ -1452,6 +1452,33 @@ export const asks = (make: MakeBench): void => {
       expect([kindOf(await raiser.ask(asked)), kindOf(await (await b.wear("planner")).revise(revision))]).toEqual(["invalid", "invalid"])
       expect(await raiser.revise(revision)).toEqual(queued("the person to answer the changed question", { kind: "asks", asks: [id] }))
       expect(b.asks().filter((one) => one.from === tendyOf(raiser)).map((one) => [one.id, one.version, one.holdsUp, one.changes.map((change) => change.why)])).toEqual([[id, 2, "the week's plan and the shop's rota", ["the rota waits on it too"]]])
+    })
+
+    test("an ask names any page of its own board as its argument, a page of words, markdown or a scripted page that tells or not; a region holding no page, another Tendy's page and a region not there are refused", async () => {
+      const b = await make([], [plain("planner", [])])
+      const raiser = await b.wear("planner")
+      const other = await b.wear("planner")
+      const naming = async (region: string, key: string): Promise<string> => {
+        const answer = await raiser.ask({ ...askBy(raiser, []), key, argument: { kind: "page", region: RegionId.spelled(region) } })
+        return answer.kind === "refused" ? answer.refusal.why : answer.kind
+      }
+      const bodies: readonly PageBody[] = [
+        { kind: "html", html: "<p>The pond is shallow at the east end.</p>" },
+        { kind: "markdown", markdown: "# Pond\n\nShallow at the east end." },
+        { kind: "scripted", html: "<p>Count the reeds.</p>", presses: [], tells: false },
+        { kind: "scripted", html: "<p>Count the reeds.</p>", presses: [], tells: true },
+      ]
+      await other.page("canvas", "reeds", { kind: "markdown", markdown: "# Reeds" })
+      const othersPage = await naming("canvas", "reeds")
+      const accepted: string[] = []
+      for (const [n, body] of bodies.entries()) {
+        await raiser.page("canvas", `pond-${n}`, body)
+        accepted.push(await naming("canvas", `pond ${n}`))
+      }
+      await raiser.draw("canvas", { kind: "prose", markdown: "No page here now." })
+      const refusals = [othersPage, await naming("canvas", "no page"), await naming("nowhere", "nowhere")]
+      expect(accepted).toEqual(["queued", "queued", "queued", "queued"])
+      expect(refusals).toEqual([ARGUMENT_WITHOUT_PAGE("canvas"), ARGUMENT_WITHOUT_PAGE("canvas"), ARGUMENT_WITHOUT_PAGE("nowhere")])
     })
   })
 }
