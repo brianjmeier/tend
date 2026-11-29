@@ -1,6 +1,7 @@
 import {
   ask as askCodec,
   AskId,
+  askKeptOf,
   at as atCodec,
   closest,
   decodeWith,
@@ -23,6 +24,7 @@ import {
   type Answered,
   type Answering,
   type Ask,
+  type AskKept,
   type AskReply,
   type At,
   type Decoder,
@@ -91,6 +93,7 @@ export type Asks = {
   close(by: Hand, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   open(): readonly Ask[]
   belongsTo(ask: AskId): TendyId | null
+  kept(ask: AskId): AskKept | null
   waiting(tendy: TendyId): Waiting | null
   resume(): void
   stop(): Promise<void>
@@ -605,6 +608,10 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       close,
       open: () => openParts().map((part) => part.ask),
       belongsTo: (id) => parts.get(id)?.ask.from ?? null,
+      kept: (id) => {
+        const part = parts.get(id)
+        return part === undefined ? null : askKeptOf(part.ask, part.state.kind === "open")
+      },
       waiting: (tendy) => {
         const mine = openParts().filter((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks")
         const first = mine.find((part) => part.ask.askedBy === "program") ?? mine[0]

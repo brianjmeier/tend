@@ -468,7 +468,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch })
-  const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
+  const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
   const letters = mail({
     world,
@@ -837,6 +837,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       }),
       procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),
       procedure("boards.drop", "app", (input) => layouts.drop(input.board, input.proposal)),
+      procedure("boards.keep", "app", (input) => layouts.keep(input.board, input.proposal)),
       procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),

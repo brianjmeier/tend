@@ -5,7 +5,7 @@ import { CORE_SOURCES } from "./garden-starter-boards"
 import type { ComponentId } from "./ids"
 import type { BoardEdit, Catalogue, Region } from "./garden-template"
 import { readsOf } from "./readings"
-import { componentsShown, decodeEdit, decodeGardenBoard, discarded, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
+import { componentsShown, decodeEdit, decodeGardenBoard, discarded, keptOne, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
 const CORE = sourcesOnly(CORE_SOURCES)
 const PERSON: Proposer = { kind: "person" }
@@ -122,6 +122,37 @@ describe("what is waiting", () => {
       .toBe('The proposal that adds "widget" no longer applies: Regions "conversation" and "widget" overlap. Drop it, then lock.')
     const beside: BoardEdit = { kind: "add", region: { ...widget, id: "beside", area: { column: 1, row: 2, columns: 4, rows: 1 } } }
     expect(boardOf(withProposal(board, beside, { id: "p4", by: PERSON, at: AT }, CORE)).proposals.map((each) => each.id)).toEqual(["p2", "p3", "p4"])
+  })
+})
+
+describe("keeping one proposal at once", () => {
+  const REMOVE_ASKS: BoardEdit = { kind: "remove", region: "asks" }
+
+  test("keep makes that one proposal part of the board and leaves the others waiting", () => {
+    const kept = boardOf(keptOne(proposedAll([["p1", ADD, LEAD], ["p2", REMOVE_ASKS, BUILDER]]), "p1", CORE))
+    expect([kept.template.regions.some((region) => region.id === "widget"), kept.template.regions.some((region) => region.id === "asks"), kept.proposals.map((each) => each.id)]).toEqual([true, true, ["p2"]])
+  })
+
+  test("a proposal that is not waiting is refused", () => {
+    expect(refusalOf(keptOne(proposedAll([["p1", ADD, LEAD]]), "gone", CORE))).toBe("That proposal is no longer waiting on this board.")
+  })
+
+  test("a proposal kept once is no longer waiting, and one the board already shows is kept and gone with the board as it is", () => {
+    const shown = boardOf(keptOne(proposedAll([["p1", ADD, LEAD]]), "p1", CORE))
+    expect(refusalOf(keptOne(shown, "p1", CORE))).toBe("That proposal is no longer waiting on this board.")
+    expect(boardOf(keptOne({ ...shown, proposals: [{ id: "p2", edit: moveTo(1), by: LEAD, at: AT }] }, "p2", CORE))).toEqual(shown)
+  })
+
+  test("a proposal that applies only after one waiting before it says to keep that one first, or Lock layout", () => {
+    const inConversationsPlace: BoardEdit = { kind: "add", region: { ...widget, area: { column: 1, row: 3, columns: 12, rows: 1 } } }
+    const board = proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", inConversationsPlace, PERSON]])
+    expect(refusalOf(keptOne(board, "p2", CORE))).toBe('The proposal that adds "widget" applies only after the proposals waiting before it: keep those first, or press "Lock layout".')
+  })
+
+  test("a proposal that no longer applies is refused naming what it does and why, and the board stays", () => {
+    const inConversationsPlace: BoardEdit = { kind: "add", region: { ...widget, area: { column: 1, row: 3, columns: 12, rows: 1 } } }
+    const board = boardOf(withoutProposal(proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", inConversationsPlace, PERSON]]), "p1", PERSON))
+    expect(refusalOf(keptOne(board, "p2", CORE))).toBe('The proposal that adds "widget" no longer applies: Regions "conversation" and "widget" overlap. Drop it.')
   })
 })
 

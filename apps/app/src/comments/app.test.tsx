@@ -91,13 +91,11 @@ const threadsAfter = (data: Data, threads: readonly Thread[]): Data => ({ ...dat
 const sentThread = (id: string, resolved: Thread["resolved"], replies: Thread["replies"]): Thread => ({
   id: ThreadId.spelled(id),
   tendy: OTTER,
-  page: HANDOFF,
-  on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." },
+  about: { kind: "page", page: HANDOFF, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." } },
   body: "Who asked?",
   at: "2026-11-11T11:28:00.000Z",
   replies,
   resolved,
-  mark: null,
 })
 
 describe("comments on a Tendy's page, on the fake's data", () => {
@@ -160,7 +158,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
 
 describe("a comment letter's place opens the page at its thread", () => {
   const NOTES = PageId.spelled("notes")
-  const about = (thread: Thread) => ({ id: thread.id, page: thread.page, on: thread.on, body: thread.body })
+  const about = (thread: Thread) => ({ id: thread.id, about: thread.about, body: thread.body })
   const lettered = (threads: readonly Thread[]): LiveLine => ({
     kind: "stand",
     epoch: "e-1",
@@ -172,7 +170,7 @@ describe("a comment letter's place opens the page at its thread", () => {
 
   test("a press on a place of the page drawn beside opens its thread there; a page it holds that nothing draws names its place in words and opens nothing", async () => {
     const shown = sentThread("th-shown", null, [])
-    const elsewhere = { ...sentThread("th-elsewhere", null, []), page: NOTES, on: { kind: "page" as const }, body: "Shorter?" }
+    const elsewhere = { ...sentThread("th-elsewhere", null, []), about: { kind: "page" as const, page: NOTES, on: { kind: "page" as const } }, body: "Shorter?" }
     const held = threadsAfter(fixture(), [shown, elsewhere])
     mountedWith([lettered([shown, elsewhere]), lettered([shown, elsewhere])], { ...held, pages: [...held.pages, { tendy: OTTER, page: NOTES, format: "markdown", revision: 1 }] })
     await openOtter()

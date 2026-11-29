@@ -7,6 +7,7 @@ const WORDS: { readonly [N in KeptName]: (named: Named) => string } = {
   "settings.write": ({ to }) => `A setting for ${to}`,
   "boards.propose": ({ to }) => `A change proposed to ${to}'s board`,
   "boards.drop": ({ to }) => `A proposal dropped from ${to}'s board`,
+  "boards.keep": ({ to }) => `A proposal kept on ${to}'s board`,
   "tendies.end": ({ to }) => `End ${to}`,
   "tendies.say": ({ to }) => `Words to ${to}`,
   "tendies.takeRole": ({ to }) => `A new role for ${to}`,

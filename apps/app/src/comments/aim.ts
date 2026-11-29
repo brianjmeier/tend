@@ -11,5 +11,7 @@ export const pageShown = (data: Data, tendy: TendyId, page: PageId): boolean =>
 export const usePlaces = (data: Data, tendy: TendyId): Places | null => {
   const commenting = useContext(CommentsContext)
   const aimAt = commenting?.aimAt ?? null
-  return useMemo(() => (aimAt === null ? null : { shows: (page: PageId) => pageShown(data, tendy, page), open: (thread) => aimAt({ tendy, page: thread.page, thread: thread.id }) }), [aimAt, data, tendy])
+  return useMemo(() => (aimAt === null ? null : { shows: (page: PageId) => pageShown(data, tendy, page), open: (thread) => {
+    if (thread.about.kind === "page") aimAt({ tendy, page: thread.about.page, thread: thread.id })
+  } }), [aimAt, data, tendy])
 }

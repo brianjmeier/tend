@@ -246,19 +246,25 @@
       "threads": [
         {
           "id": "th-1",
-          "page": "plan",
-          "on": {
-            "kind": "page"
+          "about": {
+            "kind": "page",
+            "page": "plan",
+            "on": {
+              "kind": "page"
+            }
           },
           "body": "Looks good."
         },
         {
           "id": "th-2",
-          "page": "plan",
-          "on": {
-            "kind": "element",
-            "selector": "p:nth-of-type(2)",
-            "quote": "the second step"
+          "about": {
+            "kind": "page",
+            "page": "plan",
+            "on": {
+              "kind": "element",
+              "selector": "p:nth-of-type(2)",
+              "quote": "the second step"
+            }
           },
           "body": "Why this order?"
         }
@@ -275,11 +281,14 @@
       "kind": "reply",
       "thread": {
         "id": "th-2",
-        "page": "plan",
-        "on": {
-          "kind": "element",
-          "selector": "p:nth-of-type(2)",
-          "quote": "the second step"
+        "about": {
+          "kind": "page",
+          "page": "plan",
+          "on": {
+            "kind": "element",
+            "selector": "p:nth-of-type(2)",
+            "quote": "the second step"
+          }
         },
         "body": "Why this order?"
       },

@@ -316,13 +316,11 @@ export const fixture = (): Data => ({
     {
       id: ThreadId.spelled("th-rounding-1"),
       tendy: MOSS,
-      page: NOTES,
-      on: { kind: "element", selector: "p:nth-of-type(1)", quote: "half to even" },
+      about: { kind: "page", page: NOTES, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "half to even" } },
       body: "Is this what finance asked for?",
       at: "2026-11-11T11:20:00.000Z",
       replies: [{ from: { kind: "tendy", tendy: MOSS }, body: "Yes, in the 3 November thread.", at: "2026-11-11T11:24:00.000Z" }],
       resolved: null,
-      mark: null,
     },
   ],
   waiting: [

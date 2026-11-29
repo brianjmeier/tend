@@ -1,6 +1,7 @@
 export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["BESIDE_NEEDS_A_TENDY", 1],
   ["BOARD_COMPONENTS", 1],
+  ["commentAboutWords", 1],
   ["COMPONENTS", 1],
   ["COVERS", 1],
   ["CallName", 1],

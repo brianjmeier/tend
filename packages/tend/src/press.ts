@@ -122,8 +122,8 @@ const proposedFillable = (board: GardenBoard, region: RegionId): boolean => boar
 export const regionRefusal = (name: string, board: GardenBoard, region: RegionId): string | null => {
   const open = fillable(board)
   if (open.includes(region)) return null
-  if (proposedFillable(board, region)) return `"${region}" is a change to ${name}'s board that waits on the person, so it cannot be filled yet: it can once the person presses "Lock layout" on the board`
-  if (open.length === 0) return `${name}'s board has no region for ${name} to fill, so "${region}" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses "Lock layout" on the board`
+  if (proposedFillable(board, region)) return `"${region}" is a change to ${name}'s board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`
+  if (open.length === 0) return `${name}'s board has no region for ${name} to fill, so "${region}" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses Keep on it, or "Lock layout" on the board`
   return `${name}'s board has no region "${region}" left to ${name} to fill: ${name} can fill ${open.join(", ")}`
 }
 

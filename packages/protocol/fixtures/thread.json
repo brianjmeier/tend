@@ -2,11 +2,14 @@
   {
     "id": "t-1",
     "tendy": "t-quiet-heron",
-    "page": "report",
-    "on": {
-      "kind": "element",
-      "selector": "#totals",
-      "quote": "41 refunds"
+    "about": {
+      "kind": "page",
+      "page": "report",
+      "on": {
+        "kind": "element",
+        "selector": "#totals",
+        "quote": "41 refunds"
+      }
     },
     "body": "Is this today's number?",
     "at": "2026-11-16T09:00:00.000Z",
@@ -27,25 +30,17 @@
         "at": "2026-11-16T09:02:00.000Z"
       }
     ],
-    "resolved": null,
-    "mark": {
-      "kind": "arrow",
-      "from": {
-        "x": 4,
-        "y": 8.5
-      },
-      "to": {
-        "x": 120,
-        "y": 40
-      }
-    }
+    "resolved": null
   },
   {
     "id": "t-2",
     "tendy": "t-quiet-heron",
-    "page": "report",
-    "on": {
-      "kind": "page"
+    "about": {
+      "kind": "page",
+      "page": "report",
+      "on": {
+        "kind": "page"
+      }
     },
     "body": "Drop this row",
     "at": "2026-11-16T09:00:00.000Z",
@@ -56,57 +51,93 @@
         "tendy": "t-quiet-heron"
       },
       "at": "2026-11-16T10:00:00.000Z"
-    },
-    "mark": {
-      "kind": "ring",
-      "rect": {
-        "x": 0,
-        "y": 0,
-        "w": 300,
-        "h": 24
-      }
     }
   },
   {
     "id": "t-3",
     "tendy": "t-bold-finch",
-    "page": "plan",
-    "on": {
-      "kind": "element",
-      "selector": "#chart",
-      "quote": ""
+    "about": {
+      "kind": "page",
+      "page": "plan",
+      "on": {
+        "kind": "element",
+        "selector": "#chart",
+        "quote": ""
+      }
     },
     "body": "This dip",
     "at": "2026-11-16T09:00:00.000Z",
     "replies": [],
-    "resolved": null,
-    "mark": {
-      "kind": "path",
-      "points": [
-        {
-          "x": 1,
-          "y": 1
-        },
-        {
-          "x": 2,
-          "y": 3
-        }
-      ]
-    }
+    "resolved": null
   },
   {
     "id": "t-4",
     "tendy": "t-bold-finch",
-    "page": "plan",
-    "on": {
-      "kind": "element",
-      "selector": "#header",
-      "quote": "Plan"
+    "about": {
+      "kind": "page",
+      "page": "plan",
+      "on": {
+        "kind": "element",
+        "selector": "#header",
+        "quote": "Plan"
+      }
     },
     "body": "Rename",
     "at": "2026-11-16T09:00:00.000Z",
     "replies": [],
-    "resolved": null,
-    "mark": null
+    "resolved": null
+  },
+  {
+    "id": "t-5",
+    "tendy": "t-bold-finch",
+    "about": {
+      "kind": "page",
+      "page": "sketch",
+      "on": {
+        "kind": "spot",
+        "x": 38.4,
+        "y": 52
+      }
+    },
+    "body": "Make the door blue.",
+    "at": "2026-11-16T09:00:00.000Z",
+    "replies": [],
+    "resolved": null
+  },
+  {
+    "id": "t-6",
+    "tendy": "t-quiet-heron",
+    "about": {
+      "kind": "region",
+      "region": "databases"
+    },
+    "body": "Drop the second one.",
+    "at": "2026-11-16T09:00:00.000Z",
+    "replies": [],
+    "resolved": null
+  },
+  {
+    "id": "t-7",
+    "tendy": "t-quiet-heron",
+    "about": {
+      "kind": "part",
+      "name": "Working here"
+    },
+    "body": "Is fern still needed?",
+    "at": "2026-11-16T09:00:00.000Z",
+    "replies": [],
+    "resolved": null
+  },
+  {
+    "id": "t-8",
+    "tendy": "t-quiet-heron",
+    "about": {
+      "kind": "ask",
+      "ask": "ask-7"
+    },
+    "body": "Not before the tests pass.",
+    "at": "2026-11-16T09:00:00.000Z",
+    "replies": [],
+    "resolved": null
   }
 ]

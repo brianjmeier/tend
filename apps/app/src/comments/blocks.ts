@@ -65,7 +65,7 @@ export const quoteOf = (blockWords: string, selected: string): string => {
 const holds = (block: PageBlock, quote: string): boolean => single(block.words).includes(single(quote))
 
 export const placeOn = (on: On, blocks: readonly PageBlock[]): Spot => {
-  if (on.kind === "page") return { kind: "page", changed: false }
+  if (on.kind !== "element") return { kind: "page", changed: false }
   const named = blocks.findIndex((block) => block.selector === on.selector && holds(block, on.quote))
   const index = named === -1 ? blocks.findIndex((block) => holds(block, on.quote)) : named
   return index === -1 ? { kind: "page", changed: true } : { kind: "block", index }

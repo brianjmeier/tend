@@ -1285,11 +1285,14 @@
       {
         "id": "th-rounding-1",
         "tendy": "t-moss",
-        "page": "rounding-notes",
-        "on": {
-          "kind": "element",
-          "selector": "p:nth-of-type(1)",
-          "quote": "half to even"
+        "about": {
+          "kind": "page",
+          "page": "rounding-notes",
+          "on": {
+            "kind": "element",
+            "selector": "p:nth-of-type(1)",
+            "quote": "half to even"
+          }
         },
         "body": "Is this what finance asked for?",
         "at": "2026-11-11T11:20:00.000Z",
@@ -1303,8 +1306,7 @@
             "at": "2026-11-11T11:24:00.000Z"
           }
         ],
-        "resolved": null,
-        "mark": null
+        "resolved": null
       }
     ],
     "waiting": [

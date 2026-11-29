@@ -402,8 +402,8 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
       kind: "comments",
       to: me,
       comments: [
-        { page: "plan", on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Ship on Friday." }, body: "Which Friday?", mark: null },
-        { page: "plan", on: { kind: "page" }, body: "Shorter, please.", mark: null },
+        { about: { kind: "page", page: "plan", on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Ship on Friday." } }, body: "Which Friday?" },
+        { about: { kind: "page", page: "plan", on: { kind: "page" } }, body: "Shorter, please." },
       ],
     }
     expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 2))
@@ -422,7 +422,7 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
       done("threads", [
         {
           thread: first,
-          page: "plan",
+          about: 'your page "plan"',
           on: 'the words "Ship on Friday."',
           body: "Which Friday?",
           at,
@@ -431,6 +431,84 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
             { from: "the person", body: "Thanks.", at },
           ],
         },
+      ]),
+    )
+  })
+
+  test("threads says where a comment on a spot of a drawing sits, across and down in whole percents", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    await drawer.call("board.page", { region: "canvas", page: "house", html: "<p>A house with a door.</p>" })
+    const letter = { kind: "comments", to: tendyOf(drawer.caller.who), comments: [{ about: { kind: "page", page: "house", on: { kind: "spot", x: 38.4, y: 51.6 } }, body: "Make the door blue." }] }
+    expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 1))
+    const thread = g.record().threads[0]!.id
+    expect(await drawer.call("board.threads", {})).toEqual(done("threads", [{ thread, about: 'your page "house"', on: "the spot 38% across and 52% down", body: "Make the door blue.", at: new Date(g.clock.now()).toISOString(), replies: [] }]))
+  })
+
+  test("the letter names a comment's region by its title, then the spot and the person's words, in the sentence the person read", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const me = tendyOf(drawer.caller.who)
+    await drawer.call("board.add", { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas", params: "", ...AREA })
+    g.lock(me)
+    await drawer.call("board.page", { region: "sketch", page: "house", html: "<p>A house with a door.</p>" })
+    await drawer.call("board.page", { region: "canvas", page: "plan", html: "<p>The plan.</p>" })
+    const letter = {
+      kind: "comments",
+      to: me,
+      comments: [
+        { about: { kind: "page", page: "house", on: { kind: "spot", x: 38, y: 52 } }, body: "Make the door blue." },
+        { about: { kind: "page", page: "plan", on: { kind: "page" } }, body: "Shorter, please." },
+      ],
+    }
+    expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 2))
+    const [door, plan] = g.record().threads.map((one) => one.id)
+    const body = g.record().mails.at(-1)!.body
+    expect(body.split("\n\n").slice(1, 3)).toEqual([`Thread ${door}, on your page "house":\nOn Sketch, at the spot 38% across and 52% down: Make the door blue.`, `Thread ${plan}, on your page "plan":\nOn plan, on the page as a whole: Shorter, please.`])
+  })
+
+  test("a page shown in two regions is named by the first of them in board order, and one whose region now shows another page by its own name", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const me = tendyOf(drawer.caller.who)
+    await drawer.call("board.add", { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas", params: "", ...AREA })
+    g.lock(me)
+    await drawer.call("board.page", { region: "canvas", page: "house", html: "<p>A house.</p>" })
+    await drawer.call("board.page", { region: "sketch", page: "house", html: "<p>A house.</p>" })
+    await drawer.call("board.page", { region: "sketch", page: "barn", html: "<p>A barn.</p>" })
+    await drawer.call("board.page", { region: "sketch", page: "plan", html: "<p>The plan.</p>" })
+    const letter = {
+      kind: "comments",
+      to: me,
+      comments: [
+        { about: { kind: "page", page: "house", on: { kind: "page" } }, body: "Taller." },
+        { about: { kind: "page", page: "barn", on: { kind: "page" } }, body: "Red." },
+      ],
+    }
+    expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 2))
+    const [house, barn] = g.record().threads.map((one) => one.id)
+    const body = g.record().mails.at(-1)!.body
+    expect(body.split("\n\n").slice(1, 3)).toEqual([`Thread ${house}, on your page "house":\nOn house, on the page as a whole: Taller.`, `Thread ${barn}, on your page "barn":\nOn barn, on the page as a whole: Red.`])
+  })
+
+  test("threads names what a comment on a region or a part is about, in words", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const letter = {
+      kind: "comments",
+      to: tendyOf(drawer.caller.who),
+      comments: [
+        { about: { kind: "region", region: "canvas" }, body: "Wider." },
+        { about: { kind: "part", name: "Working here" }, body: "Is fern still needed?" },
+      ],
+    }
+    expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 2))
+    const [canvas, working] = g.record().threads.map((one) => one.id as string) as [string, string]
+    const at = new Date(g.clock.now()).toISOString()
+    expect(await drawer.call("board.threads", {})).toEqual(
+      done("threads", [
+        { thread: canvas, about: 'the region "canvas"', on: "the card as a whole", body: "Wider.", at, replies: [] },
+        { thread: working, about: "Working here", on: "the card as a whole", body: "Is fern still needed?", at, replies: [] },
       ]),
     )
   })

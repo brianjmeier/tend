@@ -212,6 +212,12 @@
       "There is no proposal \"proposal-9\"."
     ]
   },
+  "boards.keep": {
+    "kind": "refused",
+    "reasons": [
+      "That proposal is no longer waiting on this board."
+    ]
+  },
   "boards.discard": {
     "kind": "changed"
   },

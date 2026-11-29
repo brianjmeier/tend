@@ -313,14 +313,23 @@ describe("only a region left to its Tendy is filled", () => {
   test("a board with no such region is refused saying so", async () => {
     const bench = await opened()
     const answer = await bench.draws.page(HOME, CANVAS, NOTES, md("x"), byTendy(HOME))
-    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `home's board has no region for home to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses "Lock layout" on the board` } })
+    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `home's board has no region for home to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses Keep on it, or "Lock layout" on the board` } })
   })
 
   test("a region only proposed is not yet the board's, and the refusal names the press the person has left to make", async () => {
     const bench = await opened()
     const board: GardenBoard = { template: { id: "drawn", regions: [] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: region("canvas", 1, "garden.canvas") } }] }
     await keepBoard(bench, FERN, board)
-    expect(why(await bench.draws.draw(FERN, CANVAS, prose("x"), byTendy(FERN)))).toBe(`"canvas" is a change to fern's board that waits on the person, so it cannot be filled yet: it can once the person presses "Lock layout" on the board`)
+    expect(why(await bench.draws.draw(FERN, CANVAS, prose("x"), byTendy(FERN)))).toBe(`"canvas" is a change to fern's board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`)
+  })
+
+  test("the regions a comment may be on are the ones the board shows, a proposed one with its title included, and a dropped one is gone", async () => {
+    const bench = await opened()
+    const proposed: GardenBoard = { template: { id: "drawn", regions: [region("plan", 1, "garden.drawing")] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: { ...region("pantry", 2, "garden.canvas"), title: "Pantry" } } }] }
+    await keepBoard(bench, FERN, proposed)
+    const waiting = bench.draws.regions(FERN)
+    await keepBoard(bench, FERN, { ...proposed, proposals: [] })
+    expect([waiting.map((one) => [one.id, one.title]), bench.draws.regions(FERN).map((one) => one.id)]).toEqual([[["plan", null], ["pantry", "Pantry"]], ["plan"]])
   })
 
   test("a layout that removes the region stops sending its draw and page; the kept draw stays, and is sent again once the region is back", async () => {
@@ -516,5 +525,46 @@ describe("what a page's script may send its Tendy", () => {
       [unsent, moss],
       [NOTES, moss],
     ])
+  })
+})
+
+describe("the name of the region a page is shown in", () => {
+  test("a page is named by its region's title, and by its own name when the region has none or no region shows it", async () => {
+    const bench = await opened()
+    await keepBoard(bench, FERN, boardOf([region("canvas", 1, "garden.canvas"), { ...region("plan", 2, "garden.drawing"), title: "Sketch" }]))
+    await bench.draws.page(FERN, PLAN, LATER, md("door"), byTendy(FERN))
+    await bench.draws.page(FERN, CANVAS, NOTES, md("notes"), byTendy(FERN))
+    expect([bench.draws.regionName(FERN, LATER), bench.draws.regionName(FERN, NOTES), bench.draws.regionName(FERN, PageId.spelled("gone")), bench.draws.regionName(MOSS, LATER)]).toEqual(["Sketch", "notes", "gone", "later"])
+  })
+
+  test("naming a page reads only its own Tendy's board, so another Tendy's unreadable part is not reported", async () => {
+    const bench = await opened()
+    await bench.draws.page(FERN, CANVAS, NOTES, md("notes"), byTendy(FERN))
+    await bench.writer.commit(() => new Map([[drawsKey(MOSS), { draws: "a later shape" }]]))
+    expect([bench.draws.regionName(FERN, NOTES), bench.reports]).toEqual(["notes", []])
+  })
+
+  test("a page shown in two regions is named by the first of them in board order", async () => {
+    const bench = await opened()
+    await keepBoard(bench, FERN, boardOf([{ ...region("plan", 1, "garden.drawing"), title: "Sketch" }, region("canvas", 2, "garden.canvas")]))
+    await bench.draws.page(FERN, CANVAS, LATER, md("door"), byTendy(FERN))
+    await bench.draws.page(FERN, PLAN, LATER, md("door"), byTendy(FERN))
+    expect(bench.draws.regionName(FERN, LATER)).toBe("Sketch")
+  })
+
+  test("a page whose region now shows another page is named by its own name", async () => {
+    const bench = await opened()
+    await keepBoard(bench, FERN, boardOf([region("canvas", 1, "garden.canvas"), { ...region("plan", 2, "garden.drawing"), title: "Sketch" }]))
+    await bench.draws.page(FERN, PLAN, LATER, md("door"), byTendy(FERN))
+    await bench.draws.page(FERN, PLAN, NOTES, md("notes"), byTendy(FERN))
+    expect([bench.draws.regionName(FERN, LATER), bench.draws.regionName(FERN, NOTES)]).toEqual(["later", "Sketch"])
+  })
+
+  test("a region whose title is empty or only spaces has no title, so the page is named by its own name", async () => {
+    const bench = await opened()
+    await keepBoard(bench, FERN, boardOf([{ ...region("canvas", 1, "garden.canvas"), title: "" }, { ...region("plan", 2, "garden.drawing"), title: "   " }]))
+    await bench.draws.page(FERN, CANVAS, NOTES, md("notes"), byTendy(FERN))
+    await bench.draws.page(FERN, PLAN, LATER, md("door"), byTendy(FERN))
+    expect([bench.draws.regionName(FERN, NOTES), bench.draws.regionName(FERN, LATER)]).toEqual(["notes", "later"])
   })
 })

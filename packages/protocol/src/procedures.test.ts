@@ -154,12 +154,13 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(PROCEDURES["boards.drop"].input, { board: { kind: "home" } }))).toBe(false)
     expect(decodes(decodeWith(PROCEDURES["boards.discard"].input, { board: { kind: "home" } }))).toBe(true)
     expect(decodes(decodeWith(PROCEDURES["boards.lock"].input, { board: { kind: "home" } }))).toBe(true)
-    for (const name of ["boards.drop", "boards.discard", "boards.lock"] as const) {
+    expect(decodes(decodeWith(PROCEDURES["boards.keep"].input, { board: { kind: "home" }, proposal: "proposal-1" }))).toBe(true)
+    expect(decodes(decodeWith(PROCEDURES["boards.keep"].input, { board: { kind: "home" } }))).toBe(false)
+    for (const name of ["boards.drop", "boards.keep", "boards.discard", "boards.lock"] as const) {
       expect(decodes(decodeWith(PROCEDURES[name].answer, { kind: "changed" }))).toBe(true)
       expect(decodes(decodeWith(PROCEDURES[name].answer, { kind: "refused", reasons: ["There is no proposal \"proposal-9\"."] }))).toBe(true)
       expect(decodes(decodeWith(PROCEDURES[name].answer, { kind: "kept" }))).toBe(false)
     }
-    expect("boards.keep" in PROCEDURES).toBe(false)
   })
 
   test("one page's words are read by its Tendy and its id, and answer with the revision they are", () => {
@@ -344,6 +345,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.fields": ROOT,
   "boards.propose": ROOT,
   "boards.drop": ROOT,
+  "boards.keep": ROOT,
   "boards.discard": ROOT,
   "boards.lock": ROOT,
   "roles.list": DAEMON,
@@ -476,6 +478,7 @@ describe("what a link that gives no answer means", () => {
     "settings.write",
     "boards.propose",
     "boards.drop",
+    "boards.keep",
     "tendies.end",
     "tendies.say",
     "tendies.takeRole",
@@ -491,7 +494,7 @@ describe("what a link that gives no answer means", () => {
     "mail.deliver",
   ]
 
-  test("every entry says refused or kept, and the sixteen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
+  test("every entry says refused or kept, and the seventeen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
     const said = names.map((name) => [name, PROCEDURES[name].silent] as const)
     expect(said.filter(([, silent]) => silent !== "refused" && silent !== "kept")).toEqual([])
     expect(said.filter(([, silent]) => silent === "kept").map(([name]) => name)).toEqual([...KEPT])

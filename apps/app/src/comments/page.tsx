@@ -12,6 +12,8 @@ import { sendsAbout, type Draft } from "./book"
 import { focusKept, useCommenting } from "./context"
 import { ResolvedFold, ThreadShown } from "./thread"
 
+const WHOLE_PAGE_ON: On = { kind: "page" }
+
 const WHOLE = "page"
 
 const LABEL_CHARS = 80
@@ -270,10 +272,10 @@ export function CommentablePage({
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const region = useRef<HTMLDivElement>(null)
   const blocks = useMemo(() => (body.kind === "markdown" ? blocksOf(body.markdown) : []), [body])
-  const mine = threads.filter((thread) => comments && thread.tendy === tendy && thread.page === page)
+  const mine = threads.filter((thread) => comments && thread.tendy === tendy && thread.about.kind === "page" && thread.about.page === page)
   const open = placed(
     mine.filter((thread) => thread.resolved === null),
-    (thread) => thread.on,
+    (thread) => (thread.about.kind === "page" ? thread.about.on : WHOLE_PAGE_ON),
     blocks,
   )
   const drafts = placed(

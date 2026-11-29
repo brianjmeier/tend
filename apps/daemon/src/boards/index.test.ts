@@ -192,6 +192,34 @@ describe("a kept board", () => {
     expect(await on.boards.drop(HOME_BOARD, second)).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
   })
 
+  test("keep makes one proposal part of the board at once and leaves the others waiting; a gone one is refused in the helper's words", async () => {
+    const on = await bench()
+    const first = await proposalOf(on, HOME_BOARD, running, PERSON)
+    const second = await proposalOf(on, HOME_BOARD, pantry, BY_FERN)
+    expect(await on.boards.keep(HOME_BOARD, second)).toEqual({ kind: "changed" })
+    const board = on.board(HOME)
+    expect([ids(board.template.regions), board.proposals.map((one) => one.id)]).toEqual([["gardens", "asks", "pantry"], [first]])
+    expect(await on.boards.keep(HOME_BOARD, second)).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
+    expect(on.touches()).toBe(3)
+  })
+
+  test("keep is refused for a proposal that no longer applies, in the helper's words, and the board is left as it was", async () => {
+    const on = await bench()
+    const id = await proposalOf(on, HOME_BOARD, pantry, PERSON)
+    on.catalogue = CORE
+    const answer = await on.boards.keep(HOME_BOARD, id)
+    expect(answer.kind === "refused" ? answer.reasons.join(" ") : answer.kind).toStartWith('The proposal that adds "pantry" no longer applies: Region "pantry": "pantry.stocked" is not a source.')
+    expect(answer.kind === "refused" ? answer.reasons.join(" ") : answer.kind).toEndWith("Drop it.")
+    expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([id])
+  })
+
+  test("keep on an ended Tendy's board, or an unknown one's, is refused in words and writes nothing", async () => {
+    const on = await bench()
+    expect(await on.boards.keep({ kind: "tendy", tendy: REED }, "proposal-1")).toEqual({ kind: "refused", reasons: ["reed has ended, so its board is not changed: restore reed first."] })
+    expect(await on.boards.keep({ kind: "tendy", tendy: GONE }, "proposal-1")).toEqual({ kind: "refused", reasons: ["No Tendy t-gone is kept here, so it has no board to change."] })
+    expect(boardParts(on.writer)).toEqual([])
+  })
+
   test("discard removes every proposal and leaves the template", async () => {
     const on = await bench()
     await proposalOf(on, HOME_BOARD, running, PERSON)

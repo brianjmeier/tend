@@ -302,13 +302,11 @@ describe("comments wait for the page's words", () => {
   const thread: Thread = {
     id: ThreadId.spelled("th-first"),
     tendy: OTTER,
-    page: HANDOFF,
-    on: { kind: "element", selector: "p:nth-of-type(1)", quote: "first words" },
+    about: { kind: "page", page: HANDOFF, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "first words" } },
     body: "Which words?",
     at: "2026-11-11T11:20:00.000Z",
     replies: [],
     resolved: null,
-    mark: null,
   }
 
   test("no Comment press and no thread before the body is there, and the thread is placed on its block once it arrives", async () => {

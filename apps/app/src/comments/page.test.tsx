@@ -42,13 +42,11 @@ afterEach(() => {
 const threadOf = (id: string, on: On, more: Partial<Thread>): Thread => ({
   id: ThreadId.spelled(id),
   tendy: OTTER,
-  page: HANDOFF,
-  on,
+  about: { kind: "page", page: HANDOFF, on },
   body: `words of ${id}`,
   at: "2026-11-11T11:20:00.000Z",
   replies: [],
   resolved: null,
-  mark: null,
   ...more,
 })
 
@@ -211,7 +209,7 @@ describe("a comment on a markdown block", () => {
     commit(composer(region())!)
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
     expect(sent("comments.send")).toEqual([
-      { letter: { kind: "comments", to: OTTER, comments: [{ page: HANDOFF, on: on("p:nth-of-type(1)", "half to even"), body: "Banker's rounding?", mark: null }] }, key: "id-2" },
+      { letter: { kind: "comments", to: OTTER, comments: [{ about: { kind: "page", page: HANDOFF, on: on("p:nth-of-type(1)", "half to even") }, body: "Banker's rounding?" }] }, key: "id-2" },
     ])
   })
 
@@ -341,7 +339,7 @@ describe("a comment on the page as a whole", () => {
     type(composer(region())!, "The total is right.")
     commit(composer(region())!)
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
-    expect(sent("comments.send")).toEqual([{ letter: { kind: "comments", to: OTTER, comments: [{ page: HANDOFF, on: { kind: "page" }, body: "The total is right.", mark: null }] }, key: "id-2" }])
+    expect(sent("comments.send")).toEqual([{ letter: { kind: "comments", to: OTTER, comments: [{ about: { kind: "page", page: HANDOFF, on: { kind: "page" } }, body: "The total is right." }] }, key: "id-2" }])
   })
 })
 
@@ -367,9 +365,9 @@ describe("Send", () => {
           kind: "comments",
           to: OTTER,
           comments: [
-            { page: HANDOFF, on: on("h1:nth-of-type(1)", "Rounding handed to review"), body: "one", mark: null },
-            { page: HANDOFF, on: on("p:nth-of-type(2)", "Ask finance before you change it."), body: "two", mark: null },
-            { page: HANDOFF, on: { kind: "page" }, body: "three", mark: null },
+            { about: { kind: "page", page: HANDOFF, on: on("h1:nth-of-type(1)", "Rounding handed to review") }, body: "one" },
+            { about: { kind: "page", page: HANDOFF, on: on("p:nth-of-type(2)", "Ask finance before you change it.") }, body: "two" },
+            { about: { kind: "page", page: HANDOFF, on: { kind: "page" } }, body: "three" },
           ],
         },
         key: "id-4",

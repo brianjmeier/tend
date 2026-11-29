@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { PageId, TendyId, ThreadId, type Hand, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { AskId, PageId, RegionId, TendyId, ThreadId, type Hand, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Transcript } from "../conversation/transcript"
 import { fakeScroll } from "../../test-support/scroll"
 import { DetailContext } from "./detail-context"
@@ -47,9 +47,9 @@ const held = (node: ReactNode, places: Places | null) =>
     </WordsContext.Provider>,
   )
 
-const FRIDAY: ThreadAbout = { id: ThreadId.spelled("th-friday"), page: PLAN, on: { kind: "element", selector: "p:nth-of-type(2)", quote: "Ship on Friday" }, body: "Which Friday?\nThe 20th or the 27th?" }
-const SHORTER: ThreadAbout = { id: ThreadId.spelled("th-shorter"), page: PLAN, on: { kind: "page" }, body: "Shorter, please." }
-const BARE: ThreadAbout = { id: ThreadId.spelled("th-bare"), page: NOTES, on: { kind: "element", selector: "ul > li:nth-of-type(3)", quote: "  " }, body: "This one?" }
+const FRIDAY: ThreadAbout = { id: ThreadId.spelled("th-friday"), about: { kind: "page", page: PLAN, on: { kind: "element", selector: "p:nth-of-type(2)", quote: "Ship on Friday" } }, body: "Which Friday?\nThe 20th or the 27th?" }
+const SHORTER: ThreadAbout = { id: ThreadId.spelled("th-shorter"), about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Shorter, please." }
+const BARE: ThreadAbout = { id: ThreadId.spelled("th-bare"), about: { kind: "page", page: NOTES, on: { kind: "element", selector: "ul > li:nth-of-type(3)", quote: "  " } }, body: "This one?" }
 
 const letter = (from: TranscriptRow & { readonly kind: "mail" }) => held(<Entry n={0} row={from} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
 
@@ -106,10 +106,33 @@ describe("a letter about comments", () => {
     expect(headings(two.container)).toEqual(["2 comments onplan, notesWhich Friday?"])
   })
 
+  test("a letter on cards names a part by its words, a region and an ask plainly, and each place is the card as a whole, with no press", () => {
+    const cards: readonly ThreadAbout[] = [
+      { id: ThreadId.spelled("th-part"), about: { kind: "part", name: "Working here" }, body: "Still needed?" },
+      { id: ThreadId.spelled("th-region"), about: { kind: "region", region: RegionId.spelled("databases") }, body: "Drop one." },
+      { id: ThreadId.spelled("th-ask"), about: { kind: "ask", ask: AskId.spelled("ask-7") }, body: "Not yet." },
+    ]
+    const view = held(<Entry n={0} row={comments(cards)} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, placesSeeing([PLAN]).places)
+    expect(headings(view.container)).toEqual(["3 comments onWorking here, a region of the board, an askStill needed?"])
+    fireEvent.click(view.getByRole("button", { name: /3 comments on/ }))
+    expect([...view.container.querySelectorAll<HTMLElement>("[data-comment-place]")].map((place) => [place.tagName, place.textContent])).toEqual([
+      ["SPAN", "The card as a whole"],
+      ["SPAN", "The card as a whole"],
+      ["SPAN", "The card as a whole"],
+    ])
+  })
+
   test("a place whose quote is blank is named by its element", () => {
     const view = held(<Entry n={0} row={comments([BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
     fireEvent.click(view.getByRole("button", { name: /1 comment on/ }))
     expect(view.container.querySelector("[data-comment-place]")?.textContent).toBe("ul > li:nth-of-type(3)")
+  })
+
+  test("a place on a spot of a drawing is named across and down, starting with a capital", () => {
+    const door: ThreadAbout = { id: ThreadId.spelled("th-door"), about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6 } }, body: "Make the door blue." }
+    const view = held(<Entry n={0} row={comments([door])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    fireEvent.click(view.getByRole("button", { name: /1 comment on/ }))
+    expect(view.container.querySelector("[data-comment-place]")?.textContent).toBe("The spot 38% across and 52% down")
   })
 
   test("a place on a page drawn beside is a press that opens that thread; on a page not drawn, or with nowhere to open it, it is words and no press", () => {

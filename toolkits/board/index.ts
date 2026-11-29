@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, commentAboutWords, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
@@ -197,7 +197,7 @@ export default defineToolkit({
       },
     },
     threads: {
-      says: "Lists the open comment threads on your pages: each thread's id, its page, what it is on, the person's words and the replies so far.",
+      says: "Lists the open comment threads on your pages and cards: each thread's id, the page, region or card it is about, where on it, the person's words and the replies so far.",
       input: {},
       onlyReads: true,
       call: async (tend) => {
@@ -205,7 +205,7 @@ export default defineToolkit({
         const open = tend.threads().filter((one) => one.resolved === null)
         return done(
           "threads",
-          open.map((one) => ({ thread: one.id, page: one.page, on: onWords(one.on), body: one.body, at: one.at, replies: one.replies.map((reply) => ({ from: handName(roster, reply.from), body: reply.body, at: reply.at })) })),
+          open.map((one) => ({ thread: one.id, about: commentAboutWords(one.about), on: one.about.kind === "page" ? onWords(one.about.on) : "the card as a whole", body: one.body, at: one.at, replies: one.replies.map((reply) => ({ from: handName(roster, reply.from), body: reply.body, at: reply.at })) })),
         )
       },
     },

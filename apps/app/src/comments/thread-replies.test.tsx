@@ -36,13 +36,11 @@ const SCRIPT: Script = {
 const thread = (resolved: Thread["resolved"]): Thread => ({
   id: ThreadId.spelled("th-kept"),
   tendy: OTTER,
-  page: PageId.spelled("handoff"),
-  on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." },
+  about: { kind: "page", page: PageId.spelled("handoff"), on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." } },
   body: "Who asked?",
   at: "2026-11-11T11:28:00.000Z",
   replies: [{ from: { kind: "tendy", tendy: OTTER }, body: "Finance did.", at: "2026-11-11T11:29:00.000Z" }],
   resolved,
-  mark: null,
 })
 
 const withThread = (resolved: Thread["resolved"]): Data => ({ ...fixture(), threads: [...fixture().threads, thread(resolved)] })

@@ -4,6 +4,7 @@ import {
   decodeGardenBoard,
   decodeWith,
   discarded,
+  keptOne,
   locked,
   readsOf,
   withoutProposal,
@@ -56,6 +57,7 @@ export type BoardsOptions = {
 export type Boards = {
   propose(board: Subject, edit: BoardEdit, by: Proposer): Promise<Proposed>
   drop(board: Subject, proposal: string): Promise<BoardChanged>
+  keep(board: Subject, proposal: string): Promise<BoardChanged>
   discard(board: Subject): Promise<BoardChanged>
   lock(board: Subject): Promise<BoardChanged>
   read(tendy: TendyId): BoardRead
@@ -183,6 +185,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched }: Board
       return reasons === null ? { kind: "proposed", proposal: made.id } : { kind: "refused", reasons }
     },
     drop: async (board, proposal) => answered(await changing(board, (held) => withoutProposal(held, proposal, { kind: "person" }))),
+    keep: async (board, proposal) => answered(await changing(board, (held) => keptOne(held, proposal, catalogue()))),
     discard: async (board) => answered(await changing(board, (held) => ({ kind: "board", board: discarded(held) }))),
     lock: async (board) => answered(await changing(board, (held) => locked(held, catalogue()))),
     read: (tendy) => {

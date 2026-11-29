@@ -173,6 +173,14 @@ describe("raising an ask", () => {
     expect([open, kindOf(gone), mailer.sent.map((one) => [one.from, one.to])]).toEqual([[[id, FERN.id, "tendy"]], "gone", [[TEND, FERN.id]]])
   })
 
+  test("an ask is read back by its id with who asked it, its question and whether it still waits, while it is kept", async () => {
+    const b = await bench(recording().send)
+    const id = await raised(b, FERN, BLOCKS)
+    const waiting = b.asks.kept(id)
+    await b.asks.withdraw(handOf(FERN), id, "found it")
+    expect([waiting, b.asks.kept(id), b.asks.kept(AskId.spelled("ask-none"))]).toEqual([{ from: FERN.id, question: "Ship the refunds page nightly?", waiting: true }, { from: FERN.id, question: "Ship the refunds page nightly?", waiting: false }, null])
+  })
+
   test("a hand that is not a Tendy raises nothing", async () => {
     const b = await bench(recording().send)
     for (const by of [TEND, { kind: "person" } as const]) expect(kindOf(await b.asks.raise(by, askOf(FERN, BLOCKS)))).toBe("denied")

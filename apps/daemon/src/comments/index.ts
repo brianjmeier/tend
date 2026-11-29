@@ -3,6 +3,7 @@ import {
   decodeWith,
   letterRefusal,
   letterWords,
+  othersThreadWords,
   list,
   replyRefusal,
   replyWords,
@@ -11,15 +12,23 @@ import {
   thread as threadCodec,
   threadAboutOf,
   ThreadId,
+  titleOf,
+  RegionId,
+  type AskId,
+  type AskKept,
   type Answer,
+  type CardNaming,
   type Decoder,
   type Hand,
   type HeldPage,
   type Json,
   type Letter,
   type MailAbout,
+  type CommentAbout,
+  type PageId,
   type TendyId,
   type Thread,
+  type Titled,
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { wordsOf } from "../../../../packages/tend/src/tend"
@@ -37,6 +46,9 @@ export type CommentsOptions = {
   readonly writer: Writer
   readonly place: (tendy: TendyId) => Place
   readonly pages: () => readonly DrawnPage[]
+  readonly regionName: (tendy: TendyId, page: PageId) => string
+  readonly regions: (tendy: TendyId) => readonly Titled[]
+  readonly asked: (ask: AskId) => AskKept | null
   readonly mail: (from: Hand, to: TendyId, body: string, key: string, about: MailAbout) => Promise<Answer>
   readonly touched: () => void
   readonly report: Report
@@ -90,8 +102,10 @@ const tendiesKept = (doc: Doc): readonly TendyId[] =>
 
 const heldPages = (pages: readonly DrawnPage[], tendy: TendyId): readonly HeldPage[] => pages.filter((one) => one.tendy === tendy).map((one) => ({ page: one.page, kind: one.format }))
 
-export const comments = ({ world, writer, place, pages, mail, touched, report }: CommentsOptions): Comments => {
+export const comments = ({ world, writer, place, pages, regionName, regions, asked, mail, touched, report }: CommentsOptions): Comments => {
   const reported = new Set<TendyId>()
+
+  const namingOf = (tendy: TendyId, titled: readonly Titled[]): CardNaming => ({ page: (page) => regionName(tendy, page), region: (region) => titleOf(titled, region), ask: asked })
 
   const unread = (tendy: TendyId, name: string): string => {
     const words = unreadWords(name)
@@ -141,7 +155,9 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     if (placed.kind === "unknown") return refused({ kind: "unknown", closest: [] }, `no Tendy ${to} is kept here, so no comment reaches it`)
     if (placed.kind === "ended") return refused("gone", `${placed.name} has ended, so no comment reaches it`)
     const name = placed.name
-    const shown = heldPages(pages(), to)
+    const titled = regions(to)
+    const asks = letter.comments.flatMap((one) => (one.about.kind === "ask" && asked(one.about.ask)?.from === to ? [one.about.ask] : []))
+    const shown = { pages: heldPages(pages(), to), regions: titled.map((one) => RegionId.spelled(one.id)), asks }
     const made = await write(to, (doc) => {
       const held = heldAt(doc, to)
       if (held.kind === "unread") return refused("invalid", unread(to, name))
@@ -150,14 +166,14 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
       const wrong = letterRefusal(letter, shown, name, part.threads.length)
       if (wrong !== null) return refused("invalid", wrong)
       const now = nowAt(world.clock)
-      const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${world.ids.mint()}`), tendy: to, page: one.page, on: one.on, body: one.body, at: now, replies: [], resolved: null, mark: one.mark }))
+      const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${world.ids.mint()}`), tendy: to, about: one.about, body: one.body, at: now, replies: [], resolved: null }))
       const next: Part = { threads: [...part.threads, ...minted], sends: [...part.sends, { key, threads: minted.map((one) => one.id) }] }
       return sizeRefusal(name, next) ?? next
     })
     if (!isPart(made)) return made
     const send = made.sends.find((one) => one.key === key)!
     const sent = made.threads.filter((one) => send.threads.includes(one.id))
-    const mailed = await mail(TEND, to, letterWords(sent), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
+    const mailed = await mail(TEND, to, letterWords(sent, namingOf(to, titled)), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
       report(`the comments to ${name} were kept and not handed to mail`, error)
       return refused("unreachable", `the comments were kept, and the letter to ${name} was not handed to mail: ${wordsOf(error)}; send them again and they go once`)
     })
@@ -177,7 +193,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     const placed = place(tendy)
     const name = nameOf(tendy)
     const own = by.kind === "person" || (by.kind === "tendy" && by.tendy === tendy)
-    if (!own) return { kind: "refused", answer: refused("denied", `thread ${id} is on ${name}'s page "${thread.page}": only the person and ${name} answer or close it`) }
+    if (!own) return { kind: "refused", answer: refused("denied", othersThreadWords(thread, name)) }
     if (placed.kind === "ended" || placed.kind === "unknown") return { kind: "refused", answer: refused("gone", `${name} has ended, so its threads are closed to replies and resolves`) }
     return { kind: "found", tendy, name, thread }
   }
@@ -210,7 +226,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     })
     if (!isThread(made)) return made
     if (by.kind !== "person") return done("replied", id)
-    const mailed = await mail(TEND, seen.tendy, replyWords(made, body), `comment-reply-${id}-${made.replies.length}`, { kind: "reply", thread: threadAboutOf(made), reply: body }).catch((error: unknown): Answer => {
+    const mailed = await mail(TEND, seen.tendy, replyWords(made, body, namingOf(seen.tendy, regions(seen.tendy))), `comment-reply-${id}-${made.replies.length}`, { kind: "reply", thread: threadAboutOf(made), reply: body }).catch((error: unknown): Answer => {
       report(`the person's reply on ${id} was kept and not handed to mail`, error)
       return refused("unreachable", `the reply was kept on the page, and ${seen.name} was not told of it: ${wordsOf(error)}`)
     })
@@ -235,7 +251,12 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     shown: () => {
       const doc = writer.doc()
       const held = pages()
-      return [...new Set(held.map((one) => one.tendy))].flatMap((tendy) => keptOf(doc, tendy).filter((one) => held.some((page) => page.tendy === tendy && page.page === one.page)))
+      const showing = (tendy: TendyId, about: CommentAbout): boolean => {
+        if (about.kind === "page") return held.some((page) => page.tendy === tendy && page.page === about.page)
+        if (about.kind === "region") return regions(tendy).some((one) => one.id === about.region)
+        return place(tendy).kind === "here"
+      }
+      return tendiesKept(doc).flatMap((tendy) => keptOf(doc, tendy).filter((one) => showing(tendy, one.about)))
     },
   }
 }

@@ -127,6 +127,20 @@ export const locked = (board: GardenBoard, catalogue: Catalogue): Changed => {
   return { kind: "board", board: lockedBoard(pending.template) }
 }
 
+export const keptOne = (board: GardenBoard, id: string, catalogue: Catalogue): Changed => {
+  const proposal = board.proposals.find((candidate) => candidate.id === id)
+  if (proposal === undefined) return refused("That proposal is no longer waiting on this board.")
+  const outcome = editTemplate(board.template, proposal.edit, catalogue)
+  if (outcome.kind === "refused") {
+    const what = `The proposal that ${DOES[proposal.edit.kind]} "${regionOf(proposal.edit)}"`
+    const before = pendingOf({ ...board, proposals: board.proposals.slice(0, board.proposals.indexOf(proposal)) }, catalogue).template
+    if (editTemplate(before, proposal.edit, catalogue).kind === "edited") return refused(`${what} applies only after the proposals waiting before it: keep those first, or press "Lock layout".`)
+    return refused(`${what} no longer applies: ${outcome.reasons.join(" ")} Drop it.`)
+  }
+  const next = { template: outcome.template, proposals: [] }
+  return { kind: "board", board: { ...next, proposals: onShownRegions(next, board.proposals.filter((candidate) => candidate.id !== id)) } }
+}
+
 const expectWhole = (value: unknown, least: number, most: number, where: string, refuse: Refuse): number => {
   if (typeof value !== "number" || !Number.isInteger(value) || value < least || value > most) refuse(`${where} must be a whole number from ${least} to ${most}`)
   return value

@@ -4,32 +4,26 @@
     "to": "t-quiet-heron",
     "comments": [
       {
-        "page": "report",
-        "on": {
-          "kind": "element",
-          "selector": "#totals",
-          "quote": "41 refunds"
-        },
-        "body": "Split by day",
-        "mark": {
-          "kind": "line",
-          "from": {
-            "x": 0,
-            "y": 0
-          },
-          "to": {
-            "x": 10,
-            "y": 0
+        "about": {
+          "kind": "page",
+          "page": "report",
+          "on": {
+            "kind": "element",
+            "selector": "#totals",
+            "quote": "41 refunds"
           }
-        }
+        },
+        "body": "Split by day"
       },
       {
-        "page": "report",
-        "on": {
-          "kind": "page"
+        "about": {
+          "kind": "page",
+          "page": "report",
+          "on": {
+            "kind": "page"
+          }
         },
-        "body": "Remove",
-        "mark": null
+        "body": "Remove"
       }
     ]
   }

@@ -105,13 +105,14 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.asks.forEach((each) => expect(tendies.has(each.from)).toBe(true))
       data.drawn.forEach((drawn) => expect(tendies.has(drawn.by)).toBe(true))
       data.pages.forEach((page) => expect(tendies.has(page.tendy)).toBe(true))
-      data.threads.forEach((each) => expect(data.pages.some((page) => page.tendy === each.tendy && page.page === each.page)).toBe(true))
+      data.threads.forEach((each) => expect(each.about.kind !== "page" || data.pages.some((page) => page.tendy === each.tendy && page.page === (each.about.kind === "page" ? each.about.page : null))).toBe(true))
     })
 
     test("a thread on an html page is on the page as a whole: its frame runs no script, so nothing in it is named", () => {
       data.threads.forEach((each) => {
-        const shown = data.pages.find((page) => page.tendy === each.tendy && page.page === each.page)
-        expect([each.id, shown?.format === "html" && each.on.kind !== "page"]).toEqual([each.id, false])
+        const about = each.about
+        const shown = about.kind === "page" ? data.pages.find((page) => page.tendy === each.tendy && page.page === about.page) : undefined
+        expect([each.id, shown?.format === "html" && about.kind === "page" && about.on.kind !== "page"]).toEqual([each.id, false])
       })
     })
 

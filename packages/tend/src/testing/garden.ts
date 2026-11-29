@@ -15,6 +15,11 @@ import {
   kindRefusal,
   letterRefusal,
   letterWords,
+  othersThreadWords,
+  regionNameOf,
+  titleOf,
+  askKeptOf,
+  shownRegions,
   nameRefusal,
   NO_STANDING,
   standingRefusal,
@@ -37,6 +42,8 @@ import {
   type Answer,
   type Described,
   type Ask,
+  type AskKept,
+  type CardNaming,
   type AskId,
   type CheckId,
   type ComponentId,
@@ -57,7 +64,7 @@ import {
   type Params,
   type Pressed,
   type PressKept,
-  type RegionId,
+  RegionId,
   REPOSITORY,
   type RoleId,
   type Setting,
@@ -371,6 +378,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const kept = emptyRecord()
   const fills = new Map<string, Drawing>()
   const tellers = new Map<string, PageId | null>()
+  const pagesShown = new Map<string, PageId | null>()
   const toldAt = new Map<string, number>()
   const boards = new Map<TendyId, GardenBoard>()
   const descriptions = new Map<TendyId, Described>()
@@ -877,6 +885,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.draws.push({ by: tend.caller.who, on: drawer.board, region, view, made: drawer.made })
       fills.set(`${drawer.board}\u0000${region}`, { presses: pressesOf(view), drawnBy: drawer.made })
       tellers.set(`${drawer.board}\u0000${region}`, null)
+      pagesShown.set(`${drawer.board}\u0000${region}`, view.kind === "page" && view.tendy === drawer.board ? view.page : null)
       return drawnAnswer(region)
     },
     page: async (tend, toolkit, region, page, body) => {
@@ -889,6 +898,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.pages.push({ by: tend.caller.who, region, page, body, made: drawer.made })
       fills.set(`${drawer.board}\u0000${region}`, { presses: pagePresses(body), drawnBy: drawer.made })
       tellers.set(`${drawer.board}\u0000${region}`, body.kind === "scripted" && body.tells ? page : null)
+      pagesShown.set(`${drawer.board}\u0000${region}`, page)
       return pagedAnswer(page, region)
     },
     describe: async (tendy, statements) => {
@@ -914,7 +924,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (wrong !== null) return refused("invalid", wrong)
       const by = tend.caller.who
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, replies: [...found.thread.replies, { from: by, body, at: at() }] }
-      if (by.kind === "person") kept.mails.push({ by: { kind: "tend" }, to: found.thread.tendy, body: replyWords(found.thread, body) })
+      if (by.kind === "person") kept.mails.push({ by: { kind: "tend" }, to: found.thread.tendy, body: replyWords(found.thread, body, namingOf(found.thread.tendy)) })
       return done("replied", id)
     },
     resolve: async (tend, id, resolved) => {
@@ -998,8 +1008,20 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const thread = kept.threads.find((one) => one.id === id)
     if (thread === undefined) return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(id, kept.threads.map((one) => one.id)) }, `no comment thread ${id} is kept`) }
     const own = by.kind === "person" || (by.kind === "tendy" && by.tendy === thread.tendy)
-    return own ? { kind: "thread", thread } : { kind: "refused", answer: refused("denied", `thread ${id} is on a page of ${entryOf(thread.tendy).name}: only the person and ${entryOf(thread.tendy).name} answer or close it`) }
+    return own ? { kind: "thread", thread } : { kind: "refused", answer: refused("denied", othersThreadWords(thread, entryOf(thread.tendy).name)) }
   }
+
+  const regionName = (tendy: TendyId, page: PageId): string => {
+    const regions = boardOf(tendy).template.regions
+    return regionNameOf(regions, regions.filter((one) => pagesShown.get(`${tendy}\u0000${one.id}`) === page).map((one) => one.id), page)
+  }
+
+  const askedHere = (ask: AskId): AskKept | null => {
+    const raised = kept.asks.find((one) => one.id === ask)
+    return raised === undefined ? null : askKeptOf(raised, openAsks.has(ask))
+  }
+
+  const namingOf = (tendy: TendyId): CardNaming => ({ page: (page) => regionName(tendy, page), region: (region) => titleOf(shownRegions(boardOf(tendy)), region), ask: askedHere })
 
   const comment = async (letter: Letter, key: string): Promise<Answer> => {
     const sent = `${letter.to}\u0000${key}`
@@ -1007,11 +1029,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (first !== undefined) return first
     const refusing = roster.live(letter.to)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
-    const wrong = letterRefusal(letter, heldPages(letter.to), entryOf(letter.to).name, kept.threads.filter((one) => one.tendy === letter.to).length)
+    const wrong = letterRefusal(letter, { pages: heldPages(letter.to), regions: shownRegions(boardOf(letter.to)).map((one) => RegionId.spelled(one.id)), asks: letter.comments.flatMap((one) => (one.about.kind === "ask" && askedHere(one.about.ask)?.from === letter.to ? [one.about.ask] : [])) }, entryOf(letter.to).name, kept.threads.filter((one) => one.tendy === letter.to).length)
     if (wrong !== null) return refused("invalid", wrong)
-    const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, page: one.page, on: one.on, body: one.body, at: at(), replies: [], resolved: null, mark: one.mark }))
+    const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted) })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to)) })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer

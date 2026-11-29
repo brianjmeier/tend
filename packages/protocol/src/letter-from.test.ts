@@ -7,7 +7,7 @@ import { aboutKept, letterFrom, letterFromCodec, letterFromWords, type Naming } 
 
 const FERN = TendyId.spelled("t-fern")
 const PAGE: MailAbout = { kind: "page", page: PageId.spelled("plan"), region: RegionId.spelled("canvas") }
-const THREAD = { id: ThreadId.spelled("thread-1"), page: PageId.spelled("plan"), on: { kind: "page" as const }, body: "too wide" }
+const THREAD = { id: ThreadId.spelled("thread-1"), about: { kind: "page" as const, page: PageId.spelled("plan"), on: { kind: "page" as const } }, body: "too wide" }
 const COMMENTS: MailAbout = { kind: "comments", threads: [THREAD] }
 const REPLY: MailAbout = { kind: "reply", thread: THREAD, reply: "narrower" }
 

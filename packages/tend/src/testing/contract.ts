@@ -1613,7 +1613,7 @@ export const comments = (make: MakeCommentingBench): void => {
       if (answer.kind !== "done") throw new Error(`the plan was not paged: ${JSON.stringify(answer)}`)
       return planner
     }
-    const letterTo = (tendy: TendyId, page: PageId, bodies: readonly string[]): Letter => ({ kind: "comments", to: tendy, comments: bodies.map((body) => ({ page, on: { kind: "page" }, body, mark: null })) })
+    const letterTo = (tendy: TendyId, page: PageId, bodies: readonly string[]): Letter => ({ kind: "comments", to: tendy, comments: bodies.map((body) => ({ about: { kind: "page", page, on: { kind: "page" } }, body })) })
 
     test("the person's comments on a Tendy's page reach it as one letter naming each thread", async () => {
       const b = await bench()
@@ -1621,9 +1621,9 @@ export const comments = (make: MakeCommentingBench): void => {
       expect(await b.comment(letterTo(tendyOf(planner), PLAN, ["Friday?", "Who ships it?"]), "send-1")).toEqual(done("sent", 2))
       const threads = planner.threads()
       const letters = await b.letters(tendyOf(planner))
-      expect(threads.map((one) => [one.page, one.body, one.resolved])).toEqual([
-        [PLAN, "Friday?", null],
-        [PLAN, "Who ships it?", null],
+      expect(threads.map((one) => [one.about, one.body, one.resolved])).toEqual([
+        [{ kind: "page", page: PLAN, on: { kind: "page" } }, "Friday?", null],
+        [{ kind: "page", page: PLAN, on: { kind: "page" } }, "Who ships it?", null],
       ])
       expect(letters).toHaveLength(1)
       expect(threads.filter((one) => letters[0]!.includes(one.id))).toHaveLength(2)
@@ -1642,6 +1642,52 @@ export const comments = (make: MakeCommentingBench): void => {
       const b = await bench()
       const planner = await paged(b)
       expect(kindOf(await b.comment(letterTo(tendyOf(planner), PageId.spelled("notes"), ["Old?"]), "send-1"))).toBe("invalid")
+      expect([planner.threads(), await b.letters(tendyOf(planner))]).toEqual([[], []])
+    })
+
+    test("a comment on a region of the Tendy's board and one on a part the page draws reach it in one letter, each named as the person read it, a region with no title by its id", async () => {
+      const b = await bench()
+      const planner = await paged(b)
+      const cards: Letter = {
+        kind: "comments",
+        to: tendyOf(planner),
+        comments: [
+          { about: { kind: "region", region: RegionId.spelled("canvas") }, body: "Wider, please." },
+          { about: { kind: "part", name: "Working here" }, body: "Is fern still needed?" },
+        ],
+      }
+      expect(await b.comment(cards, "send-1")).toEqual(done("sent", 2))
+      const [canvas, working] = planner.threads()
+      expect((await b.letters(tendyOf(planner)))[0]).toContain(`Thread ${canvas!.id}, on the region "canvas":\nOn canvas: Wider, please.\n\nThread ${working!.id}, on Working here:\nOn Working here: Is fern still needed?`)
+    })
+
+    test("a comment on a region the Tendy proposed reaches it while the proposal waits, named by the proposal's title", async () => {
+      const proposer = toolkit("proposer", { pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "add", region: { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } }) } }, [])
+      const b = await make([pager, proposer], [plain("planner", ["pager.plan", "proposer.pantry"])])
+      const planner = await paged(b)
+      const proposed = await planner.call("proposer.pantry", {})
+      expect(proposed.kind).toBe("done")
+      expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "region", region: RegionId.spelled("pantry") }, body: "Higher up." }] }, "send-1")).toEqual(done("sent", 1))
+      expect((await b.letters(tendyOf(planner)))[0]).toContain(`Thread ${planner.threads()[0]!.id}, on the region "pantry":\nOn Pantry: Higher up.`)
+    })
+
+    test("a comment on an ask the Tendy raised reaches it with the ask's question, and one on an ask it did not raise is refused in words", async () => {
+      const b = await bench()
+      const planner = await paged(b)
+      const raising: Ask & Raising = { id: "ask-1" as AskId, from: tendyOf(planner), askedBy: "tendy", key: "week", holdsUp: "the week's plan", version: 1, changes: [], overdue: false, context: "Which week?", questions: [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false, ownWords: "none" }], wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
+      const raised = await planner.ask(raising)
+      const ask = raised.kind === "queued" && raised.condition.on.kind === "asks" ? raised.condition.on.asks[0]! : ("ask-none" as AskId)
+      expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask }, body: "Next week." }] }, "send-1")).toEqual(done("sent", 1))
+      expect((await b.letters(tendyOf(planner)))[0]).toContain(`Thread ${planner.threads()[0]!.id}, on your ask ${ask}:\nOn the ask "This week?": Next week.`)
+      const refused = await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask: "ask-none" as AskId }, body: "Old?" }] }, "send-2")
+      expect(refused.kind === "refused" ? refused.refusal.why : refused.kind).toMatch(/^no ask ask-none of .+'s is kept here: a comment on an ask goes to the Tendy that asked it$/)
+    })
+
+    test("a comment on a region that is not on the Tendy's board is refused in words, and nothing is kept or mailed", async () => {
+      const b = await bench()
+      const planner = await paged(b)
+      const answer = await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "region", region: RegionId.spelled("attic") }, body: "Old?" }] }, "send-1")
+      expect(answer.kind === "refused" ? answer.refusal.why : answer.kind).toStartWith(`"attic" is not a region of `)
       expect([planner.threads(), await b.letters(tendyOf(planner))]).toEqual([[], []])
     })
 
@@ -1670,7 +1716,9 @@ export const comments = (make: MakeCommentingBench): void => {
       const id = planner.threads()[0]!.id
       const other = await b.wear("planner")
       expect(other.threads()).toEqual([])
-      expect([kindOf(await other.reply(id, "Mine now.")), kindOf(await other.resolve(id, true))]).toEqual(["denied", "denied"])
+      const replied = await other.reply(id, "Mine now.")
+      expect([kindOf(replied), kindOf(await other.resolve(id, true))]).toEqual(["denied", "denied"])
+      expect(replied.kind === "refused" ? replied.refusal.why : replied.kind).toMatch(new RegExp(`^thread ${id} is on .+'s page "plan": only the person and .+ answer or close it$`))
       expect([planner.threads()[0]!.replies, planner.threads()[0]!.resolved]).toEqual([[], null])
     })
   })

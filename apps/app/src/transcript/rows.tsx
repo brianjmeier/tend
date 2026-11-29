@@ -1,6 +1,6 @@
 import { useContext, useState, type ReactNode } from "react"
 
-import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, NO_EDITS, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, NO_EDITS, onWords, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { ProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -108,10 +108,24 @@ const HEARD: LetterWaits = { kind: "heard" }
 
 const placeWords = (on: On): string => {
   if (on.kind === "page") return WHOLE_PAGE
+  if (on.kind === "spot") {
+    const words = onWords(on)
+    return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+  }
   return on.quote.trim() === "" ? on.selector : on.quote
 }
 
 const PLACE = "inline-flex min-w-0 max-w-full items-center gap-1 self-start font-mono text-fact"
+
+const CARD_AS_A_WHOLE = "The card as a whole"
+
+const aboutPlaceWords = (about: CommentAbout): string => (about.kind === "page" ? placeWords(about.on) : CARD_AS_A_WHOLE)
+
+const aboutName = (about: CommentAbout): string => {
+  if (about.kind === "page") return about.page
+  if (about.kind === "ask") return "an ask"
+  return about.kind === "part" ? about.name : "a region of the board"
+}
 
 function Place({ thread }: { readonly thread: ThreadAbout }) {
   const places = useContext(PlacesContext)
@@ -120,10 +134,10 @@ function Place({ thread }: { readonly thread: ThreadAbout }) {
       <span className="shrink-0">
         <Icon name="pin" size={11} />
       </span>
-      <span className="truncate">{placeWords(thread.on)}</span>
+      <span className="truncate">{aboutPlaceWords(thread.about)}</span>
     </>
   )
-  if (places === null || !places.shows(thread.page))
+  if (places === null || thread.about.kind !== "page" || !places.shows(thread.about.page))
     return (
       <span className={cx(PLACE, "text-muted")} data-comment-place="">
         {words}
@@ -136,7 +150,7 @@ function Place({ thread }: { readonly thread: ThreadAbout }) {
   )
 }
 
-function PageName({ pages }: { readonly pages: readonly PageId[] }) {
+function PageName({ pages }: { readonly pages: readonly string[] }) {
   return <span className="truncate font-mono text-fact text-ink">{[...new Set(pages)].join(", ")}</span>
 }
 
@@ -162,7 +176,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "comments":
       return (
-        <FoldedTurn icon="comment" verb={commentsOn(shown.threads.length)} party={<PageName pages={shown.threads.map((thread) => thread.page)} />} gist={gistOf(shown.threads[0]?.body ?? "")} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="comment" verb={commentsOn(shown.threads.length)} party={<PageName pages={shown.threads.map((thread) => aboutName(thread.about))} />} gist={gistOf(shown.threads[0]?.body ?? "")} word={word} action={action} open={open} onToggle={toggle}>
           <ol className="my-1 flex list-none flex-col gap-2 p-0" data-letter-comments="">
             {shown.threads.map((thread) => (
               <li key={thread.id} className="flex min-w-0 flex-col gap-0.5">
@@ -175,7 +189,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "reply":
       return (
-        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[shown.thread.page]} />} gist={gistOf(shown.reply)} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[aboutName(shown.thread.about)]} />} gist={gistOf(shown.reply)} word={word} action={action} open={open} onToggle={toggle}>
           <Place thread={shown.thread} />
           <p className="my-1 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-letter-recalled="">
             {shown.thread.body}

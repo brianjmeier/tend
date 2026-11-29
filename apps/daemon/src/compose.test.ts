@@ -4176,7 +4176,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const ask = asked.kind === "queued" && asked.condition.on.kind === "asks" ? asked.condition.on.asks[0]! : JSON.stringify(asked)
     await until(() => firstData(pair.home), (seen) => seen.data.asks.length > 0 && seen.data.pages.length > 0)
     await cutOff(pair)
-    const letter = { kind: "comments", to: far, comments: [{ page: "plan", on: { kind: "page" }, body: "Which Friday?", mark: null }] }
+    const letter = { kind: "comments", to: far, comments: [{ about: { kind: "page", page: "plan", on: { kind: "page" } }, body: "Which Friday?" }] }
     const answers = [
       await rpc(pair.home, "tendies.rename", pair.home.app, { tendy: far, name: "Shelf Keeper" }),
       await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "gate.safety", path: [], value: "reviewing" }),
@@ -4281,7 +4281,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const pair = await linkedPairOn(await boardCode(), BUILT, FAKE_REPO, "yolo", "dialing")
     const { far, token } = await farBuilder(pair, "yolo")
     await paged(pair, token)
-    const comment: NewComment = { page: PLAN, on: { kind: "page" }, body: "Which Friday?", mark: null }
+    const comment: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?" }
     const letter: Letter = { kind: "comments", to: far, comments: [comment] }
     const sent = await rpc(pair.home, "comments.send", pair.home.app, { letter, key: "draft-1" })
     const delivered = await until(async () => pair.far().program.deliveries().map((one) => one.text).filter((text) => text.includes("The person left")), (seen) => seen.length > 0)
@@ -4302,7 +4302,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const pair = await linkedPairOn(await boardCode(), BUILT, FAKE_REPO, "yolo", "dialing")
     const { far, token } = await farBuilder(pair, "yolo")
     await paged(pair, token)
-    const comment: NewComment = { page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Friday" }, body: "Which Friday?", mark: null }
+    const comment: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Friday" } }, body: "Which Friday?" }
     await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: far, comments: [comment] }, key: "draft-1" })
     const [thread] = (await dataUntil(pair.home, (data) => data.threads.length > 0)).threads.map((one) => one.id)
     await until(async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail"), (rows) => rows.length > 0)
@@ -4311,7 +4311,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const heard = await until(async () => pair.far().program.deliveries().map((one) => one.text).filter((text) => text.startsWith("Mail from Tend, with")), (seen) => seen.length > 1)
     const atHome = await mailRows(pair.home, far)
     await pair.stop()
-    const about = { id: thread!, page: PLAN, on: comment.on, body: "Which Friday?" }
+    const about = { id: thread!, about: comment.about, body: "Which Friday?" }
     expect(mails.map((row) => (row.kind === "mail" ? [row.from, row.about] : row))).toEqual([
       [{ kind: "tend" }, { kind: "comments", threads: [about] }],
       [{ kind: "tend" }, { kind: "reply", thread: about, reply: "The 20th." }],
@@ -4473,7 +4473,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const pair = await keptPair()
     const { near, token } = await atHome(pair)
     await paged(pair.home, token)
-    const comment: NewComment = { page: PLAN, on: { kind: "page" }, body: "Which Friday?", mark: null }
+    const comment: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?" }
     const letter: Letter = { kind: "comments", to: near, comments: [comment] }
     const sent = await rpc(pair.far(), "comments.send", pair.far().app, { letter, key: "draft-1" })
     const shown = await dataUntil(pair.far(), (data) => data.threads.length > 0)
@@ -4580,7 +4580,7 @@ export default defineToolkit({
     await paged(pair.far(), tendyToken(pair.far(), 0))
     await raised(pair.home, rootToken)
     await paged(pair.home, rootToken)
-    const comment: NewComment = { page: PLAN, on: { kind: "page" }, body: "Which Friday?", mark: null }
+    const comment: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?" }
     await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: near, comments: [comment] }, key: "draft-1" })
     const settled = (both: readonly Data[]): boolean => JSON.stringify(treeOf(both[0]!)) === JSON.stringify(treeOf(both[1]!)) && both[0]!.tendies.length === 3 && both[0]!.asks.length === 2 && both[0]!.pages.length === 3 && both[0]!.threads.length === 1
     const both = await longer(async () => [(await firstData(pair.home)).data, (await firstData(pair.far())).data] as const, settled)
@@ -5193,7 +5193,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
   test("forgotten through Home, it leaves both archives: devbox drops its board, draws and comments, and neither document holds a part of it", async () => {
     const kept = await keptOn(async (_pair, home) => home)
     const { pair, keeper } = kept
-    const comment: NewComment = { page: PLAN, on: { kind: "page" }, body: "Which Friday?", mark: null }
+    const comment: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?" }
     await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: keeper, comments: [comment] }, key: "draft-1" })
     await endedThroughHome(kept)
     const KEYS = [partKey(["boards", keeper]), partKey(["draws", keeper]), partKey(["comments", keeper])]
@@ -6333,7 +6333,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const kept = await drawnOf(daemon)
     await daemon.stop()
     expect(whyOf(missing)).toBe(`${name}'s board has no region "plan" left to ${name} to fill: ${name} can fill canvas`)
-    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region for ${homeName} to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses "Lock layout" on the board`)
+    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region for ${homeName} to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses Keep on it, or "Lock layout" on the board`)
     expect(kept).toEqual({ drawn: [], pages: [] })
   })
 
@@ -6359,6 +6359,24 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     expect(locked.body).toEqual({ kind: "changed" })
     expect(boardIn(after.data).template.regions.map((one) => one.id)).toContain("running")
     expect(boardIn(after.data).proposals).toEqual([])
+  })
+
+  test("the person's Keep makes one of a Builder's two proposals real at once: the Builder fills that region with no Lock layout, the other still waits, and a Tendy's credential is refused boards.keep", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    const sketch = await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas", column: 1, row: 20, columns: 12, rows: 2 } })
+    const running = await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: RUNNING_INPUT })
+    const proposalOf = (answer: Answer): string => (answer.kind === "done" ? String(answer.done.proposed) : JSON.stringify(answer))
+    const byTendy = await rpc(daemon, "boards.keep", token, { board: { kind: "tendy", tendy }, proposal: proposalOf(sketch) })
+    const kept = await rpc(daemon, "boards.keep", daemon.app, { board: { kind: "tendy", tendy }, proposal: proposalOf(sketch) })
+    const again = await rpc(daemon, "boards.keep", daemon.app, { board: { kind: "tendy", tendy }, proposal: proposalOf(sketch) })
+    const filled = await paged(daemon, token, "sketch", "# Sketch")
+    const { data } = await firstData(daemon)
+    await daemon.stop()
+    const board = data.tendies.find((one) => one.id === tendy)!.board
+    expect([byTendy.status, kept.body, again.body]).toEqual([401, { kind: "changed" }, { kind: "refused", reasons: ["That proposal is no longer waiting on this board."] }])
+    expect([kindOfBody(filled), board.template.regions.map((one) => one.id), board.proposals.map((one) => one.id)]).toEqual(["done", ["canvas", "asks", "conversation", "databases", "sketch"], [proposalOf(running)]])
   })
 
   test("a Builder cannot name Home's board, or any board, in its proposal, and the person's credential on tools.call is refused; nothing waits on Home's board", async () => {
@@ -8041,8 +8059,8 @@ export default defineToolkit({
   const PLAN = PageId.spelled("plan")
 
   const TWO: readonly NewComment[] = [
-    { page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Ship on Friday." }, body: "Which Friday?", mark: null },
-    { page: PLAN, on: { kind: "page" }, body: "Shorter, please.", mark: null },
+    { about: { kind: "page", page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Ship on Friday." } }, body: "Which Friday?" },
+    { about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Shorter, please." },
   ]
 
   const letterOf = (tendy: TendyId, comments: readonly NewComment[]): Letter => ({ kind: "comments", to: tendy, comments })
@@ -8072,8 +8090,8 @@ export default defineToolkit({
     expect([sent.body, again.body]).toEqual([{ sent: 2 }, { sent: 2 }])
     expect(lettersAfter).toHaveLength(1)
     expect(letters[0]).toStartWith('The person left 2 comments on your page "plan".')
-    expect([first, second].every((id) => letters[0]!.includes(`Thread ${id}, `))).toBe(true)
-    expect(shown.map((one) => [one.tendy, one.page, one.on.kind, one.body, one.replies, one.resolved])).toEqual([
+    expect([first, second].every((id) => letters[0]!.includes(`Thread ${id}, on your page "plan":\n`))).toBe(true)
+    expect(shown.map((one) => [one.tendy, one.about.kind === "page" ? one.about.page : null, one.about.kind === "page" ? one.about.on.kind : null, one.body, one.replies, one.resolved])).toEqual([
       [tendy, "plan", "element", "Which Friday?", [], null],
       [tendy, "plan", "page", "Shorter, please.", [], null],
     ])
@@ -8099,7 +8117,7 @@ export default defineToolkit({
     const mails = await until(() => mailRows(daemon, tendy), (rows) => rows.length >= 2)
     const told = await tool(daemon, token, "told.read", {})
     const reopened = await rpc(daemon, "comments.resolve", daemon.app, { thread: first!, resolved: false })
-    const refusedSend = await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, [{ page: PageId.spelled("old"), on: { kind: "page" }, body: "x", mark: null }]), "draft-2"))
+    const refusedSend = await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, [{ about: { kind: "page", page: PageId.spelled("old"), on: { kind: "page" } }, body: "x" }]), "draft-2"))
     const name = await nameOn(daemon, tendy)
     await daemon.stop()
     expect(replied.body).toEqual({ replied: first! })

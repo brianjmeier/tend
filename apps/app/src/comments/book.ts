@@ -36,7 +36,7 @@ const without = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> => new
 const letterOf = (tendy: TendyId, drafts: readonly Draft[]): Letter => ({
   kind: "comments",
   to: tendy,
-  comments: drafts.map((draft) => ({ page: draft.page, on: draft.on, body: draft.body, mark: null })),
+  comments: drafts.map((draft) => ({ about: { kind: "page", page: draft.page, on: draft.on }, body: draft.body })),
 })
 
 export const sendsAbout = (waiting: readonly WaitingCall[], tendy: TendyId): readonly WaitingCall[] =>

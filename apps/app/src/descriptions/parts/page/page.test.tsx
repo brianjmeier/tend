@@ -42,7 +42,7 @@ test("a Page draws the page the Tendy in view drew into that region, by its Tend
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   fireEvent.click(within(region.querySelector("[data-send-line]") as HTMLElement).getByRole("button", { name: "Send" }))
   expect(client.calls.filter((call) => call.name === "comments.send").map((call) => call.input)).toEqual([
-    { letter: { kind: "comments", to: OTTER, comments: [{ page: "handoff", on: { kind: "page" }, body: "Good handoff.", mark: null }] }, key: "id-2" },
+    { letter: { kind: "comments", to: OTTER, comments: [{ about: { kind: "page", page: "handoff", on: { kind: "page" } }, body: "Good handoff." }] }, key: "id-2" },
   ])
 })
 

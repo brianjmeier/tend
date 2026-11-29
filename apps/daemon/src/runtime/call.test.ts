@@ -404,7 +404,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
         c.events.push(`resolve ${handWords(by)} ${thread} ${resolved}`)
         return done(resolved ? "resolved" : "reopened", thread)
       },
-      threads: (tendy) => [{ id: ThreadId.spelled(`th-of-${tendy}`), tendy, page: PageId.spelled("notes"), on: { kind: "page" }, body: "Why?", at: "2026-01-05T09:00:00.000Z", replies: [], resolved: null, mark: null }],
+      threads: (tendy) => [{ id: ThreadId.spelled(`th-of-${tendy}`), tendy, about: { kind: "page", page: PageId.spelled("notes"), on: { kind: "page" } }, body: "Why?", at: "2026-01-05T09:00:00.000Z", replies: [], resolved: null }],
     },
     held: (_name, work) => work(),
     listened: () => {},

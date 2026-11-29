@@ -1,4 +1,4 @@
-import { at as atCodec, decodeWith, drawnFromBefore, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { at as atCodec, decodeWith, drawnFromBefore, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, regionNameOf, shownRegions, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type Titled, type View } from "../../../../packages/protocol/src/index"
 import { drawnAnswer, pagedAnswer, refusal, refused } from "../../../../packages/tend/src/answers"
 import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
@@ -32,6 +32,8 @@ export type Draws = {
   read(tendy: TendyId, page: PageId): PageHeld
   press(tendy: TendyId, sent: Sent, inputOf: InputOf): PressHeld
   told(tendy: TendyId, region: RegionId): PageTold
+  regionName(tendy: TendyId, page: PageId): string
+  regions(tendy: TendyId): readonly Titled[]
 }
 
 export type PageTold = { readonly kind: "page"; readonly page: PageId } | { readonly kind: "refused"; readonly answer: Answer }
@@ -222,6 +224,19 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
         .find((one) => one.page === shown)
       if (kept === undefined || kept.body.kind !== "scripted" || !kept.body.tells) return { kind: "refused", answer: refused("denied", `page ${shown} in ${region} was not drawn to send ${placed.name} words, so nothing was sent`) }
       return { kind: "page", page: shown }
+    },
+    regionName: (tendy, page) => {
+      const doc = writer.doc()
+      const shown = boardOf(doc, tendy)
+      const held = heldAt(doc, tendy)
+      if (shown === null || held.kind === "unread") return page
+      const open = fillable(shown.board)
+      const showing = held.part.draws.filter((one) => open.includes(one.region) && pointsAt(one.view, tendy, page)).map((one) => one.region)
+      return regionNameOf(shown.board.template.regions, showing, page)
+    },
+    regions: (tendy) => {
+      const shown = boardOf(writer.doc(), tendy)
+      return shown === null ? [] : shownRegions(shown.board)
     },
     read: (tendy, page) => {
       const placed = place(tendy)

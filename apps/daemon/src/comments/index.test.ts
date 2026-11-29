@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BODY_CHARS, PageId, REPLIES_KEPT, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment } from "../../../../packages/protocol/src/index"
+import { AskId, BODY_CHARS, PageId, RegionId, REPLIES_KEPT, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment, type Titled, type AskKept } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -26,6 +26,8 @@ type Bench = {
   readonly fake: FakeWorld
   readonly writer: Writer
   readonly places: Map<TendyId, Place>
+  readonly regions: Map<TendyId, readonly Titled[]>
+  readonly asks: Map<AskId, AskKept>
   readonly comments: Comments
   readonly pages: DrawnPage[]
   readonly mailed: Mailed[]
@@ -38,7 +40,7 @@ type Bench = {
 
 const here = (name: string): Place => ({ kind: "here", name, starter: startingBoard("garden") })
 
-const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, pages: DrawnPage[], mailed: Mailed[]): Promise<Bench> => {
+const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map<TendyId, readonly Titled[]>, asks: Map<AskId, AskKept>, pages: DrawnPage[], mailed: Mailed[]): Promise<Bench> => {
   const answer = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "comments test")
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   const reports: string[] = []
@@ -49,6 +51,9 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, pages: Drawn
     writer: answer.writer,
     place: (tendy) => places.get(tendy) ?? { kind: "unknown" },
     pages: () => pages,
+    regionName: (tendy, page) => (tendy === WREN && page === NOTES ? "Sketch" : page),
+    regions: (tendy) => (places.get(tendy)?.kind === "here" ? (regions.get(tendy) ?? []) : []),
+    asked: (ask) => asks.get(ask) ?? null,
     mail: async (from, to, body, key, about) => {
       if (refusing > 0) {
         refusing -= 1
@@ -68,6 +73,8 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, pages: Drawn
     fake,
     writer: answer.writer,
     places,
+    regions,
+    asks,
     comments: made,
     pages,
     mailed,
@@ -78,7 +85,7 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, pages: Drawn
     },
     reopen: async () => {
       await answer.writer.close()
-      return opened(fake, places, pages, mailed)
+      return opened(fake, places, regions, asks, pages, mailed)
     },
   }
 }
@@ -88,14 +95,14 @@ const bench = async (): Promise<Bench> => {
     [WREN, here("Wren")],
     [FINCH, here("Finch")],
   ])
-  return opened(fakeWorld(FAKE_START), places, [
+  return opened(fakeWorld(FAKE_START), places, new Map(), new Map(), [
     { tendy: WREN, page: PLAN, format: "markdown", revision: 1 },
     { tendy: WREN, page: NOTES, format: "html", revision: 2 },
   ], [])
 }
 
-const onPage = (page: PageId, body: string): NewComment => ({ page, on: { kind: "page" }, body, mark: null })
-const onWords = (page: PageId, quote: string, body: string): NewComment => ({ page, on: { kind: "element", selector: "p:nth-of-type(1)", quote }, body, mark: null })
+const onPage = (page: PageId, body: string): NewComment => ({ about: { kind: "page", page, on: { kind: "page" } }, body })
+const onWords = (page: PageId, quote: string, body: string): NewComment => ({ about: { kind: "page", page, on: { kind: "element", selector: "p:nth-of-type(1)", quote } }, body })
 const letterTo = (to: TendyId, comments: readonly NewComment[]): Letter => ({ kind: "comments", to, comments })
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
@@ -112,12 +119,12 @@ describe("delivering the person's comments", () => {
     const answer = await b.comments.deliver(PERSON, letterTo(WREN, [onWords(PLAN, "Friday", "Which Friday?"), onPage(NOTES, "Shorter, please.")]), "draft-1")
     const threads = b.comments.threads(WREN)
     expect(answer).toEqual(done("sent", 2))
-    expect(threads.map((one) => [one.tendy, one.page, one.on.kind, one.body, one.at, one.replies, one.resolved])).toEqual([
-      [WREN, PLAN, "element", "Which Friday?", new Date(FAKE_START).toISOString(), [], null],
-      [WREN, NOTES, "page", "Shorter, please.", new Date(FAKE_START).toISOString(), [], null],
+    expect(threads.map((one) => [one.tendy, one.about, one.body, one.at, one.replies, one.resolved])).toEqual([
+      [WREN, onWords(PLAN, "Friday", "").about, "Which Friday?", new Date(FAKE_START).toISOString(), [], null],
+      [WREN, onPage(NOTES, "").about, "Shorter, please.", new Date(FAKE_START).toISOString(), [], null],
     ])
     expect(b.mailed.map((one) => [one.from, one.to])).toEqual([[TEND, WREN]])
-    expect(threads.every((one) => b.mailed[0]!.body.includes(`Thread ${one.id}, `))).toBe(true)
+    expect(threads.every((one) => b.mailed[0]!.body.includes(`Thread ${one.id}, on your page "${one.about.kind === "page" ? one.about.page : ""}":\n`))).toBe(true)
     expect(b.touches()).toBe(1)
   })
 
@@ -143,7 +150,30 @@ describe("delivering the person's comments", () => {
     expect(kept).toHaveLength(1)
     expect(again).toEqual(done("sent", 1))
     expect(b.mailed).toHaveLength(1)
-    expect(b.mailed[0]!.body).toContain(`Thread ${kept[0]!.id}, `)
+    expect(b.mailed[0]!.body).toContain(`Thread ${kept[0]!.id}, on your page "plan":\n`)
+  })
+
+  test("a comment on a spot reaches the Tendy as the sentence the person read, naming the region the page is shown in, under its thread id", async () => {
+    const b = await bench()
+    const spot: NewComment = { about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38, y: 52 } }, body: "Make the door blue." }
+    expect(await b.comments.deliver(PERSON, letterTo(WREN, [spot, onWords(PLAN, "Friday", "Which Friday?")]), "draft-1")).toEqual(done("sent", 2))
+    const [door, friday] = b.comments.threads(WREN)
+    expect([door!.about, b.mailed[0]!.body]).toEqual([
+      spot.about,
+      [
+        'The person left 2 comments: 1 on your page "notes" and 1 on your page "plan".',
+        `Thread ${door!.id}, on your page "notes":\nOn Sketch, at the spot 38% across and 52% down: Make the door blue.`,
+        `Thread ${friday!.id}, on your page "plan":\nOn plan, on the words "Friday": Which Friday?`,
+        "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
+      ].join("\n\n"),
+    ])
+  })
+
+  test("a spot on a markdown page is refused in words, and nothing is kept or mailed", async () => {
+    const b = await bench()
+    const spot: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "spot", x: 38, y: 52 } }, body: "Here." }
+    expect(whyOf(await b.comments.deliver(PERSON, letterTo(WREN, [spot]), "draft-1"))).toBe('invalid: "plan" is a markdown page, whose blocks are its spots: comment on one of its blocks, or on the page as a whole')
+    expect([b.comments.threads(WREN), b.mailed]).toEqual([[], []])
   })
 
   test("the same key for another Tendy is another send", async () => {
@@ -212,6 +242,97 @@ describe("delivering the person's comments", () => {
   })
 })
 
+describe("a comment on a region or a part of the page", () => {
+  const DATABASES = RegionId.spelled("databases")
+  const onRegion = (region: RegionId, body: string): NewComment => ({ about: { kind: "region", region }, body })
+  const titled = (id: string, title: string | null): Titled => ({ id, title })
+  const onPart = (name: string, body: string): NewComment => ({ about: { kind: "part", name }, body })
+
+  test("a comment on a region of the board and one on a part are kept under the Tendy's own part and mailed as the sentences the person read", async () => {
+    const b = await bench()
+    b.regions.set(WREN, [titled("canvas", "Canvas"), titled(DATABASES, "Databases")])
+    expect(await b.comments.deliver(PERSON, letterTo(WREN, [onRegion(DATABASES, "Drop the second one."), onPart("Working here", "Is fern still needed?")]), "draft-1")).toEqual(done("sent", 2))
+    const [region, part] = b.comments.threads(WREN)
+    expect([region!.about, part!.about, b.writer.doc().part(commentsKey(WREN)) !== null]).toEqual([{ kind: "region", region: DATABASES }, { kind: "part", name: "Working here" }, true])
+    expect(b.mailed[0]!.body).toBe(
+      [
+        'The person left 2 comments: 1 on the region "databases" and 1 on Working here.',
+        `Thread ${region!.id}, on the region "databases":\nOn Databases: Drop the second one.`,
+        `Thread ${part!.id}, on Working here:\nOn Working here: Is fern still needed?`,
+        "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
+      ].join("\n\n"),
+    )
+  })
+
+  test("a region's comment is mailed naming the region by its title as the board has it at the send, or by its id when it has none", async () => {
+    const b = await bench()
+    b.regions.set(WREN, [titled(DATABASES, "Stores")])
+    await b.comments.deliver(PERSON, letterTo(WREN, [onRegion(DATABASES, "Drop the second one.")]), "draft-1")
+    b.regions.set(WREN, [titled(DATABASES, null)])
+    await b.comments.deliver(PERSON, letterTo(WREN, [onRegion(DATABASES, "And the third.")]), "draft-2")
+    expect(b.mailed.map((one) => one.body.split("\n\n")[1]!.split("\n")[1])).toEqual(["On Stores: Drop the second one.", "On databases: And the third."])
+  })
+
+  test("a region that is not on the Tendy's board now is refused in words, and nothing is kept or mailed", async () => {
+    const b = await bench()
+    b.regions.set(WREN, [titled("canvas", "Canvas")])
+    expect(whyOf(await b.comments.deliver(PERSON, letterTo(WREN, [onRegion(DATABASES, "Drop it.")]), "draft-1"))).toBe('invalid: "databases" is not a region of Wren\'s board now: it has "canvas"')
+    expect([b.comments.threads(WREN), b.mailed]).toEqual([[], []])
+  })
+
+  test("the data carries a region's threads while the region is on the board, and a part's threads while its Tendy is here", async () => {
+    const b = await bench()
+    b.regions.set(WREN, [titled(DATABASES, "Databases")])
+    await b.comments.deliver(PERSON, letterTo(WREN, [onRegion(DATABASES, "Drop it."), onPart("Working here", "Still needed?")]), "draft-1")
+    const before = b.comments.shown().map((one) => one.about.kind)
+    b.regions.set(WREN, [])
+    const regionGone = b.comments.shown().map((one) => one.about.kind)
+    b.places.set(WREN, { kind: "ended", name: "Wren" })
+    const ended = b.comments.shown().map((one) => one.about.kind)
+    expect([before, regionGone, ended]).toEqual([["region", "part"], ["part"], []])
+  })
+
+  test("a thread on a card answers to its own Tendy only, and the refusal names the card", async () => {
+    const b = await bench()
+    b.regions.set(WREN, [titled(DATABASES, "Databases")])
+    await b.comments.deliver(PERSON, letterTo(WREN, [onPart("Working here", "Still needed?")]), "draft-1")
+    const id = b.comments.threads(WREN)[0]!.id
+    expect(whyOf(await b.comments.reply(asFinch, id, "Mine."))).toBe(`denied: thread ${id} is on Working here: only the person and Wren answer or close it`)
+  })
+})
+
+describe("a comment on one ask", () => {
+  const GO_ON = AskId.spelled("ask-7")
+  const onAsk = (ask: AskId, body: string): NewComment => ({ about: { kind: "ask", ask }, body })
+  const asked = (from: TendyId, waiting: boolean): AskKept => ({ from, question: "Go on?", waiting })
+
+  test("a comment on an ask the Tendy asked is kept and mailed to it with the ask's question", async () => {
+    const b = await bench()
+    b.asks.set(GO_ON, asked(WREN, true))
+    expect(await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(GO_ON, "Not before the tests pass.")]), "draft-1")).toEqual(done("sent", 1))
+    const [thread] = b.comments.threads(WREN)
+    expect([thread!.about, b.mailed[0]!.body.split("\n\n").slice(0, 2)]).toEqual([{ kind: "ask", ask: GO_ON }, ["The person left a comment on your ask ask-7.", `Thread ${thread!.id}, on your ask ask-7:\nOn the ask "Go on?": Not before the tests pass.`]])
+  })
+
+  test("an ask another Tendy asked, or one not kept, is refused in words, and nothing is kept or mailed", async () => {
+    const b = await bench()
+    b.asks.set(GO_ON, asked(FINCH, true))
+    const theirs = whyOf(await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(GO_ON, "x")]), "draft-1"))
+    const unknown = whyOf(await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(AskId.spelled("ask-9"), "x")]), "draft-2"))
+    expect([theirs, unknown, b.comments.threads(WREN), b.mailed]).toEqual(["invalid: no ask ask-7 of Wren's is kept here: a comment on an ask goes to the Tendy that asked it", "invalid: no ask ask-9 of Wren's is kept here: a comment on an ask goes to the Tendy that asked it", [], []])
+  })
+
+  test("a thread on an ask that has since been answered stays in the data and answerable, and the reply says the ask no longer waits", async () => {
+    const b = await bench()
+    b.asks.set(GO_ON, asked(WREN, true))
+    await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(GO_ON, "Not before the tests pass.")]), "draft-1")
+    const id = b.comments.threads(WREN)[0]!.id
+    b.asks.set(GO_ON, asked(WREN, false))
+    expect(await b.comments.reply(PERSON, id, "They pass now.")).toEqual(done("replied", id))
+    expect([b.comments.shown().map((one) => one.id), b.mailed[1]!.body.split("\n\n").slice(0, 2)]).toEqual([[id], [`The person replied on thread ${id} of your ask ask-7, which began: "Not before the tests pass."`, "Your ask ask-7 no longer waits on the person."]])
+  })
+})
+
 describe("a letter carries what it is about to its row", () => {
   test("a letter of comments names its page and, per thread, its id, its place and its comment", async () => {
     const b = await bench()
@@ -221,8 +342,8 @@ describe("a letter carries what it is about to its row", () => {
       {
         kind: "comments",
         threads: [
-          { id: friday!.id, page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Friday" }, body: "Which Friday?" },
-          { id: shorter!.id, page: NOTES, on: { kind: "page" }, body: "Shorter, please." },
+          { id: friday!.id, about: onWords(PLAN, "Friday", "").about, body: "Which Friday?" },
+          { id: shorter!.id, about: onPage(NOTES, "").about, body: "Shorter, please." },
         ],
       },
     ])
@@ -232,7 +353,7 @@ describe("a letter carries what it is about to its row", () => {
     const b = await bench()
     const id = await sentOne(b, "Which Friday?")
     await b.comments.reply(PERSON, id, "The 20th.")
-    expect(b.mailed[1]!.about).toEqual({ kind: "reply", thread: { id, page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Friday" }, body: "Which Friday?" }, reply: "The 20th." })
+    expect(b.mailed[1]!.about).toEqual({ kind: "reply", thread: { id, about: onWords(PLAN, "Friday", "").about, body: "Which Friday?" }, reply: "The 20th." })
   })
 })
 
@@ -364,6 +485,17 @@ describe("the threads the data shows", () => {
     const again = await b.reopen()
     expect(again.comments.threads(WREN).map((one) => [one.id, one.replies.length])).toEqual([[id, 1]])
     expect(again.comments.shown().map((one) => one.id)).toEqual([id])
+  })
+
+  test("threads kept while a comment still carried a mark, drawn or null, read and answer as threads without one", async () => {
+    const b = await bench()
+    const kept = (id: string, mark: Json): Json => ({ id, tendy: WREN, page: PLAN, on: { kind: "page" }, body: "Which Friday?", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null, mark })
+    await b.writer.commit(() => new Map<PartKey, Json>([[commentsKey(WREN), { threads: [kept("th-1", null), kept("th-2", { kind: "ring", rect: { x: 120, y: 40, w: 300, h: 90 } })], sends: [] }]]))
+    const again = await b.reopen()
+    const now = (id: string) => ({ id, tendy: WREN, about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null })
+    const answered = await again.comments.reply(asWren, ThreadId.spelled("th-2"), "The 20th.")
+    expect<unknown>([again.comments.threads(WREN)[0], answered.kind, again.reports]).toEqual([now("th-1"), "done", []])
+    expect(again.writer.doc().part(commentsKey(WREN))).toEqual({ threads: [now("th-1"), { ...now("th-2"), replies: [{ from: asWren, body: "The 20th.", at: new Date(FAKE_START).toISOString() }] }], sends: [] })
   })
 
   test("a part this version cannot read is left alone, refused in words, and reported once", async () => {

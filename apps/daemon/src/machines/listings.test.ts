@@ -93,7 +93,7 @@ const describedOf = (tendy: string): GardenDescription => ({ tendy: TendyId.spel
 
 const pageOf = (tendy: string): DrawnPage => ({ tendy: TendyId.spelled(tendy), page: PageId.spelled("plan"), format: "markdown", revision: 1 })
 
-const threadOf = (id: string, tendy: string): Thread => ({ id: ThreadId.spelled(id), tendy: TendyId.spelled(tendy), page: PageId.spelled("plan"), on: { kind: "page" }, body: "Which Friday?", at: AT, replies: [], resolved: null, mark: null })
+const threadOf = (id: string, tendy: string): Thread => ({ id: ThreadId.spelled(id), tendy: TendyId.spelled(tendy), about: { kind: "page", page: PageId.spelled("plan"), on: { kind: "page" } }, body: "Which Friday?", at: AT, replies: [], resolved: null })
 
 const keptOn = (listed: Listings) => ({ asks: listed.asks(), drawn: listed.drawn(), pages: listed.pages(), threads: listed.threads(), descriptions: listed.descriptions() })
 

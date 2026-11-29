@@ -458,7 +458,7 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
   test("what a letter is about is kept only in Tend's hand: a Tendy's letter claiming comments, a reply or a page is kept as plain mail from that Tendy", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.open(MOSS)
-    const thread = { id: ThreadId.spelled("th-1"), page: PageId.spelled("plan"), on: { kind: "page" }, body: "Ship it?" } as const
+    const thread = { id: ThreadId.spelled("th-1"), about: { kind: "page", page: PageId.spelled("plan"), on: { kind: "page" } }, body: "Ship it?" } as const
     const claims: readonly MailAbout[] = [{ kind: "comments", threads: [thread] }, { kind: "reply", thread, reply: "yes" }, { kind: "page", page: PageId.spelled("plan"), region: RegionId.spelled("canvas") }]
     for (const [at, about] of claims.entries()) await home.mail.deliver(by(FERN), { ...letter(MOSS, `claim ${at}`, `k-${at}`), about })
     await settle()
@@ -559,7 +559,7 @@ describe("a letter waiting in a Tendy's queue", () => {
   test("what a letter is about rides to its row", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.open(MOSS)
-    const about = { kind: "reply", thread: { id: ThreadId.spelled("th-1"), page: PageId.spelled("plan"), on: { kind: "page" }, body: "Which Friday?" }, reply: "The 20th." } as const
+    const about = { kind: "reply", thread: { id: ThreadId.spelled("th-1"), about: { kind: "page", page: PageId.spelled("plan"), on: { kind: "page" } }, body: "Which Friday?" }, reply: "The 20th." } as const
     await home.mail.send(TEND, MOSS.id, "The person replied", null, about)
     await settle()
     expect(mailRows(await home.rows(MOSS))).toEqual([{ kind: "mail", from: TEND, words: "The person replied", about }])

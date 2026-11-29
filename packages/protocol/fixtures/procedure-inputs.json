@@ -143,6 +143,12 @@
     },
     "proposal": "proposal-1"
   },
+  "boards.keep": {
+    "board": {
+      "kind": "home"
+    },
+    "proposal": "proposal-1"
+  },
   "boards.discard": {
     "board": {
       "kind": "home"
@@ -389,14 +395,16 @@
       "to": "t-quiet-heron",
       "comments": [
         {
-          "page": "report",
-          "on": {
-            "kind": "element",
-            "selector": "#totals",
-            "quote": "41 refunds"
+          "about": {
+            "kind": "page",
+            "page": "report",
+            "on": {
+              "kind": "element",
+              "selector": "#totals",
+              "quote": "41 refunds"
+            }
           },
-          "body": "Split by day",
-          "mark": null
+          "body": "Split by day"
         }
       ]
     },

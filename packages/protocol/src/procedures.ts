@@ -353,6 +353,7 @@ export const PROCEDURES = {
   "boards.fields": procedure(fieldsAsked, nullable(list(inputField)), itsBoard, unkept),
   "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
+  "boards.keep": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),
   "boards.lock": procedure(boardOf, boardChanged, itsBoard, unkept),
   "roles.list": procedure(noInput, list(roleInfo), daemon, unkept),
