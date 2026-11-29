@@ -198,7 +198,7 @@ test("two pins that meet at 50 % step apart there, and come back to their spots 
 })
 
 const placeAt = (shown: Mounted, offsetX: number, offsetY: number, words: string) => {
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
   pressAt(shown, offsetX, offsetY)
   typed(boxOf(shown)!, words)
 }
@@ -397,9 +397,9 @@ test("while a spot is asked for, the line and its press stand in the bar's place
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)
   const before = aboveTheDrawing(shown)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
   const during = aboveTheDrawing(shown)
-  const bar = [within(barOf(shown)).queryByRole("status")?.textContent, within(barOf(shown)).queryByRole("button", { name: "Comment on invoice-preview (M)" }) !== null]
+  const bar = [within(barOf(shown)).queryByRole("status")?.textContent, within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview (M)" }) !== null]
   pressAt(shown, 150, 450)
   expect([during === before, aboveTheDrawing(shown) === before, bar]).toEqual([true, true, ["Press the spot on the drawing you want to comment on.", false]])
 })
