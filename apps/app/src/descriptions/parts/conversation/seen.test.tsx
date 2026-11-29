@@ -256,3 +256,11 @@ test("a write the store refuses leaves the outline and says nothing", async () =
   after(clock, 3000)
   expect([outlinedIn(view), writes.length, view.queryByText(/256 facts/)]).toEqual([["plan"], 1, null])
 })
+
+test("the outline is the card's own, so it is the card's size whatever the card becomes, and no box is drawn over it", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view } = drawnOn(stored, withNotes(1), BELOW)
+  const card = (region: string) => view.container.querySelector(`[data-region-part="${region}"]`)!
+  const outlined = (region: string) => ["rounded-card", "outline-2", "outline-accent", "outline-offset-2"].every((name) => card(region).classList.contains(name))
+  expect([outlined("plan"), outlined("canvas"), view.container.querySelectorAll("[data-board-column] > [aria-hidden]").length]).toEqual([true, false, 0])
+})
