@@ -126,6 +126,7 @@ export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly
   }
   const press = async (sheet: PluginSheet): Promise<void> => {
     const heard = heardOf(await calls.press(sheet.press))
+    backTo(heard.kind === "done" && sheet.kind === "remove" ? "install" : openerOf(sheet))
     setStep(heard.kind === "done" ? { kind: "pressed", words: sheetWords(sheet).pressed } : { kind: "refused", why: heard.why })
   }
   const away = (sheet: PluginSheet): void => {
