@@ -29,3 +29,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the fourth look by eye.
+2026-11-29: items 7 (the role menu closes when a role is chosen, and the focus goes back to its press) and 10 (the refused rename's field keeps its width) are built. On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install. The other ten are open.

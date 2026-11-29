@@ -1,5 +1,5 @@
 ID: AFTER-72
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the review fixes of the small defects.
+2026-11-29: built (FD-R173): every field of the kit and seven beside it draw the one focus ring: the kit's field, the press card, the secret field, the Start sheet's two fields, and the account, ask, Settings row, linked machine and relay fields. Tested per field on its class; the layout bed reads the Start sheet's Name field in the real web view and finds the outline its ring draws with (a focused outline cannot be read there: the bed's window never holds the focus). Eight borderless fields that sit in a box of their own still show no mark: AFTER-76 holds them. On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install.

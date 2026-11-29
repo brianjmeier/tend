@@ -1,5 +1,5 @@
 ID: AFTER-74
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the review fixes of AFTER-66.
+2026-11-29: built (FD-R173): where a role works is read from the roles of the machine the Tendy will run on. Switching machine in the Start sheet clears the repository picked; the picker browses the machine chosen, and only that machine's path is sent. Not tried against a real linked machine with roles the Mac lacks. On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install.

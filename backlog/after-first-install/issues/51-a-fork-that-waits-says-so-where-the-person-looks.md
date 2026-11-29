@@ -1,5 +1,5 @@
 ID: AFTER-51
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the first real fork on Pi and on Claude Code (the check of AFTER-03).
+2026-11-29: built: a fork's row in the sidebar reads "waits for <starter>'s turn to end" (it was empty), proved on the daemon with the starter's turn held open; its bubble head and header say the same. The "Idle" seen on real runs did not reproduce in a test, so a real fork run must check the fork's own view. On touch screens the row still reads "resting · waits for …", which needs a fact on the row view (not done). On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install.

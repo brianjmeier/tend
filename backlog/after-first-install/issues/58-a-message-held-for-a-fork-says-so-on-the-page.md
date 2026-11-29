@@ -1,5 +1,5 @@
 ID: AFTER-58
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the third real fork run, after the review fixes of AFTER-47. The hold itself was clean on both programs.
+2026-11-29: built (FD-R171): a held message's queued row reads the daemon's reason whole ("Waits for <fork> to start as a fork of <starter>'s conversation"; also stopped, stopping, compacting, switching), with Take back and no Steer now, on every page and after a reload. The live line's `QueuedSay.waits` became a union with held and its words, so this changes the wire. A message behind a running turn reads "Queued…" with Steer now. A real fork run on Pi and Claude Code must confirm it. On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install.
