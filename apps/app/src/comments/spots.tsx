@@ -6,6 +6,7 @@ import { cx } from "../kit/icons"
 import { clamp, type Size } from "../kit/measure"
 import { FOCUS_RING_OFF_A_MARK } from "../kit/primitives"
 import { Tip } from "../kit/tip"
+import { useCardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { focusKept } from "./context"
@@ -43,6 +44,7 @@ const PIN_SEEN = "pointer-events-none flex size-[calc(var(--pin-seen)*var(--pin-
 function SpotBox({ at, pin, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
   const scroll = useScroll()
   const seat = useCanvasSeat()
+  const card = useCardSeat()
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
   const size = useSizeOf(own, scroll.size)
   const drawn = (
@@ -51,14 +53,14 @@ function SpotBox({ at, pin, drawing, room, children }: { readonly at: { readonly
     </div>
   )
   if (seat === null) {
-    const placed = placeBeside(at, pin, size, room)
+    const placed = placeBeside(at, pin, size, room, [])
     return (
       <div className="absolute z-[2]" style={{ left: `${placed.left}px`, top: `${placed.top}px` }}>
         {drawn}
       </div>
     )
   }
-  const style = seat.layer === null ? null : seat.besideOf(drawing, at, pin, size)
+  const style = seat.layer === null ? null : seat.besideOf(drawing, at, pin, size, card === null ? null : card.bar)
   if (style === null || seat.layer === null) return null
   return createPortal(
     <div className="pointer-events-auto absolute" style={style}>

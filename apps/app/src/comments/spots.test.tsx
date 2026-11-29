@@ -372,10 +372,10 @@ const zoomedTo = (shown: Mounted, scale: number) => {
 
 for (const [zoom, pinPx] of [[0.5, MOUSE_PIN], [1, MOUSE_PIN], [2, MOUSE_PIN], [1, TOUCH_PIN], [2, TOUCH_PIN]] as const) {
   test(`at ${zoom * 100} % with a pin ${pinPx} px across at 100 %, the comment's box stands beside the pin that is seen and never covers it`, async () => {
-    const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 600, height: 900 } }, pinPx)
+    const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 600, height: 900 }, card: { x: 0, y: 0, width: 600, height: 900 } }, pinPx)
     zoomedTo(shown, zoom)
     commentOn(shown)
-    pressAt(shown, 60, 100)
+    pressAt(shown, 60, 200)
     const camera = cameraOn(shown)
     const pin = shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!
     const across = SEEN_PIN * Number(pin.style.getPropertyValue("--pin-grow")) * camera.scale

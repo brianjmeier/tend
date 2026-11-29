@@ -10,6 +10,7 @@ import { Loader } from "../kit/loader"
 import { FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { KEY_ROWS, ownsLetters } from "../shell/keys"
+import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
@@ -25,6 +26,7 @@ export type CardSeat = {
   readonly pick: (inner: string | null) => void
   readonly claim: (commenter: Commenter | null) => void
   readonly standIn: (instead: ReactNode | null) => void
+  readonly bar: Size | null
   readonly offerWords: (words: string | null) => void
 }
 
@@ -135,15 +137,12 @@ function CopyWords({ name, words }: { readonly name: string; readonly words: str
   return <BarPress glyph="copy" going={false} off={false} words={`Copy the words of ${name}`} onPress={copied} />
 }
 
-function Bar({ shape, inner, card, seat, commentable, words, instead, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly words: string | null; readonly instead: ReactNode | null; readonly onComment: (how: How) => void }) {
-  const scroll = useScroll()
+function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly words: string | null; readonly instead: ReactNode | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
   const arranges = useOffered().arrangeBoards
-  const [own, setOwn] = useState<HTMLDivElement | null>(null)
-  const size = useSizeOf(own, scroll.size)
   const [refused, setRefused] = useState<string | null>(null)
   const choosing = arranges && shape.proposals.length > 0
   const drawn = (
-    <div ref={setOwn} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
+    <div ref={onOwn} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
       {instead ?? (
         <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
           {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
@@ -182,6 +181,9 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const [writing, setWriting] = useState(false)
   const [instead, setInstead] = useState<ReactNode | null>(null)
   const [words, setWords] = useState<string | null>(null)
+  const scroll = useScroll()
+  const [bar, setBar] = useState<HTMLDivElement | null>(null)
+  const barSize = useSizeOf(bar, scroll.size)
   useEffect(() => {
     if (!mine) setWriting(false)
   }, [mine])
@@ -203,7 +205,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     setWriting(true)
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
-  const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, offerWords: setWords }
+  const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
   const pressed = (event: MouseEvent<HTMLElement>): void => {
     if (mine || pressedOn(event.target, event.currentTarget)) return
     select({ card: key, inner: null })
@@ -251,7 +253,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
             element.current?.focus({ preventScroll: true })
           }}
         />
-        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} words={words} instead={instead} onComment={comment} /> : null}
+        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} words={words} instead={instead} size={barSize} onOwn={setBar} onComment={comment} /> : null}
       </Tag>
     </CardContext.Provider>
   )

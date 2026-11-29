@@ -345,21 +345,28 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     },
   }
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
+  const barAt = (card: HTMLElement, bar: Size): Box | null => {
+    if (covering || world.current === null) return null
+    const shown = onScreen(scroll.box(card, world.current), camera)
+    if (whollyOut(shown, seen)) return null
+    const placed = barBeside(shown, bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
+    return { x: placed.left, y: placed.top, ...bar }
+  }
   const seat: CanvasSeat = {
     layer,
     scale: camera.scale,
     barOf: (card, bar) => {
-      if (covering || world.current === null) return null
-      const shown = onScreen(scroll.box(card, world.current), camera)
-      if (whollyOut(shown, seen)) return null
-      return barBeside(shown, bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
+      const placed = barAt(card, bar)
+      return placed === null ? null : { left: placed.x, top: placed.y }
     },
-    besideOf: (drawing, at, pin, box) => {
+    besideOf: (drawing, at, pin, box, bar) => {
       if (covering || world.current === null) return null
       const card = drawing.closest<HTMLElement>("[data-card]") ?? drawing
       if (whollyOut(onScreen(scroll.box(card, world.current), camera), open)) return null
       const shown = onScreen(scroll.box(drawing, world.current), camera)
-      const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, pin * camera.scale, box, open)
+      const barred = bar === null ? null : barAt(card, bar)
+      const kept = barred === null ? [] : [{ ...barred, x: barred.x - open.x, y: barred.y - open.y }]
+      const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, pin * camera.scale, box, open, kept)
       return { left: open.x + placed.left, top: open.y + placed.top, maxWidth: Math.max(0, open.width - 2 * MARGIN_PX) }
     },
     bring: (card) => {
