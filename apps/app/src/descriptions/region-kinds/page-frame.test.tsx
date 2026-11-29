@@ -19,6 +19,12 @@ import { markOf, SETTLED_MS, startKey, startNotes, type Scripted, type StartNote
 import { ScrollContext, type Scroll } from "../../transcript/scroll"
 import type { Size } from "../../kit/measure"
 import { fakeScroll } from "../../../test-support/scroll"
+import { Card } from "../card"
+import { CommentsGiven } from "../../../test-support/comments"
+import { seqIds } from "../../../../../packages/world/src/fake"
+import { FIXTURE_NOW } from "../../../../../packages/view/src/fake"
+import { WordsContext } from "../../transcript/markdown"
+import { NO_TENDY_REFS } from "../../transcript/tendy-refs"
 
 const NONCE = "8641975320"
 
@@ -403,6 +409,38 @@ describe("a page's frame", () => {
   test("without scripts takes neither the pointer nor a place in the Tab order, so neither a click nor the keys reach a link in it until its card can be selected", () => {
     const { frame } = measuredFrame(measuring(), { kind: "html", html: "<a href='https://example.test'>Read more</a>" })
     expect([frame().className.split(" ").includes("pointer-events-none"), frame().getAttribute("tabindex")]).toEqual([true, "-1"])
+  })
+
+  test("without scripts in a selected card takes the pointer and a place in the Tab order, and a web link in it opens the app's way while any other link opens nothing", () => {
+    const opened: string[] = []
+    const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
+    const { container } = drawnWith(
+      <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
+        <WordsContext.Provider value={{ open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }}>
+          <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Pick" }} name="Pick" proposals={[]} as="div" look="" marks={{}}>
+            <PressesIn presses={recordedPresses(client.call).presses}>
+              <StartNotesContext.Provider value={memoryNotes().notes}>
+                <PageFrame title="Pick" body={{ kind: "html", html: "<p>Links</p>" }} on={ON} tendyName="Willow" />
+              </StartNotesContext.Provider>
+            </PressesIn>
+          </Card>
+        </WordsContext.Provider>
+      </CommentsGiven>,
+    ).view
+    fireEvent.click(container.querySelector("[data-card]")!)
+    const frame = container.querySelector("iframe")!
+    fireEvent.load(frame)
+    const inside = frame.contentDocument!
+    const linked = (href: string): HTMLAnchorElement => {
+      const link = inside.createElement("a")
+      link.setAttribute("href", href)
+      link.textContent = href
+      inside.body.append(link)
+      return link
+    }
+    const press = (link: HTMLAnchorElement): boolean => link.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }))
+    const clicks = [press(linked("https://example.test/read")), press(linked("javascript:alert(1)"))]
+    expect([frame.className.split(" ").includes("pointer-events-none"), frame.getAttribute("tabindex"), opened, clicks]).toEqual([false, "0", ["https://example.test/read"], [false, false]])
   })
 
   test("with scripts is drawn no more once it is at 720 by 4,000: after the size that reaches the cap, ten ever larger sizes its page posts change nothing", () => {
