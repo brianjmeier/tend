@@ -90,7 +90,7 @@ import { boardKey, shownBoardOr, type Place as BoardPlace } from "../boards/inde
 import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
-import { nowAt, parseBranch, parseRefName, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
+import { nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import type { Models } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import type { History, Launched, Launching, RunRecord, Runs } from "../runs/index"
@@ -1788,17 +1788,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return saidOnce(entry.id, read, readWords(read, remote))
   }
 
-  const forksTaken = (tendy: TendyId): Promise<void> => {
+  const forksTaken = async (tendy: TendyId): Promise<void> => {
     takeForks(tendy)
     const taking = alive().flatMap((one) => (forkIn(writer.doc(), one.id) === tendy ? (relaunching.get(one.id) ?? []) : []))
-    if (taking.length === 0) return Promise.resolve()
-    return new Promise<void>((resolve) => {
-      const timer = world.clock.setTimeout(resolve, FORK_WAIT_MS)
-      void Promise.allSettled(taking).then(() => {
-        world.clock.clearTimeout(timer)
-        resolve()
-      })
-    })
+    if (taking.length === 0) return
+    const bound = new AbortController()
+    await Promise.race([Promise.allSettled(taking), sleep(world.clock, FORK_WAIT_MS, bound.signal).catch(() => undefined)])
+    bound.abort()
   }
 
   const ready = async (tendy: TendyId): Promise<string | null> => {
