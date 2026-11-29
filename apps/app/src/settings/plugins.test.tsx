@@ -161,6 +161,26 @@ describe("installing a plugin from this machine's settings", () => {
     await waitFor(() => expect(folder.textContent).toContain(why))
     expect([away, callsOf(client, "plugins.press").length]).toEqual([[null, 0], 1])
   })
+
+  test("Escape and Not now close the install sheet and return focus to Look at it", async () => {
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: SHEET } }), press: () => ({ kind: "done", done: {} }), yours: LOADED })
+    const folder = await opened(client)
+    const look = within(folder).getByRole("button", { name: "Look at it" })
+    const field = within(folder).getByRole("textbox", { name: PLUGIN_LABEL })
+    await act(async () => void fireEvent.change(field, { target: { value: SOURCE } }))
+    look.focus()
+    await act(async () => void fireEvent.click(look))
+    const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Install Lamps 1.0.0" }))
+    expect(sheet.contains(document.activeElement)).toBe(true)
+    await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
+    expect(within(folder).queryByRole("region", { name: "Install Lamps 1.0.0" })).toBeNull()
+    expect(document.activeElement).toBe(look)
+    await act(async () => void fireEvent.click(look))
+    const reopened = await waitFor(() => within(folder).getByRole("region", { name: "Install Lamps 1.0.0" }))
+    await act(async () => void fireEvent.click(within(reopened).getByRole("button", { name: "Not now" })))
+    expect(within(folder).queryByRole("region", { name: "Install Lamps 1.0.0" })).toBeNull()
+    expect(document.activeElement).toBe(look)
+  })
 })
 
 const PLACED = { name: "Reviewers", version: "0.1.0", from: "https://example.com/someone/garden-tools.git, at commit 0123456789", state: "as-placed" }
@@ -248,5 +268,31 @@ describe("updating and removing a plugin from this machine's settings", () => {
     await act(async () => void fireEvent.click(within(sheet).getByRole("button", { name: "Remove" })))
     await waitFor(() => expect(folder.textContent).toContain("Removed Reviewers from your folder."))
     expect([shown, callsOf(client, "plugins.look"), callsOf(client, "plugins.press")]).toEqual([[true, ["toolkits/reviewers/index.ts"]], [{ kind: "remove", name: "Reviewers" }], [REMOVE.press]] as never)
+  })
+
+  test("Escape and Not now close Update and Remove sheets and return focus to the row press that opened them", async () => {
+    let next: PluginSheet = UPDATE
+    const client = daemonWith({
+      look: () => ({ kind: "done", done: { sheet: next } }),
+      press: () => ({ kind: "done", done: {} }),
+      yours: WITH_REVIEWERS,
+    })
+    const folder = await opened(client)
+    const update = within(rowOf(folder, "Reviewers")).getByRole("button", { name: "Update" })
+    update.focus()
+    await act(async () => void fireEvent.click(update))
+    const sheet = await waitFor(() => within(folder).getByRole("region", { name: "Update Reviewers from 0.1.0 to 0.2.0" }))
+    expect(sheet.contains(document.activeElement)).toBe(true)
+    await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
+    expect(within(folder).queryByRole("region", { name: "Update Reviewers from 0.1.0 to 0.2.0" })).toBeNull()
+    expect(document.activeElement).toBe(within(rowOf(folder, "Reviewers")).getByRole("button", { name: "Update" }))
+    next = REMOVE
+    const remove = within(rowOf(folder, "Reviewers")).getByRole("button", { name: "Remove" })
+    remove.focus()
+    await act(async () => void fireEvent.click(remove))
+    const removeSheet = await waitFor(() => within(folder).getByRole("region", { name: "Remove Reviewers 0.1.0" }))
+    await act(async () => void fireEvent.click(within(removeSheet).getByRole("button", { name: "Not now" })))
+    expect(within(folder).queryByRole("region", { name: "Remove Reviewers 0.1.0" })).toBeNull()
+    expect(document.activeElement).toBe(within(rowOf(folder, "Reviewers")).getByRole("button", { name: "Remove" }))
   })
 })
