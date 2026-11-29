@@ -27,7 +27,7 @@ export function NumberField({ label, value, least, most, unit, onCommit }: Numbe
         <BaseNumberField.Decrement aria-label={`Less: ${label}`} title={`Less: ${label}`} className={iconButtonClass(false, STEP)}>
           <Icon name="minus" size={13} />
         </BaseNumberField.Decrement>
-        <BaseNumberField.Input aria-label={label} size={Math.max(2, String(most).length)} className={cx("w-auto border-0 bg-transparent px-1 text-center font-mono text-ui text-ink outline-none")} />
+        <BaseNumberField.Input aria-label={label} size={Math.max(2, String(most).length)} className={cx("w-auto touch:min-h-11 border-0 bg-transparent px-1 text-center font-mono text-ui text-ink outline-none")} />
         <BaseNumberField.Increment aria-label={`More: ${label}`} title={`More: ${label}`} className={iconButtonClass(false, STEP)}>
           <Icon name="plus" size={13} />
         </BaseNumberField.Increment>
