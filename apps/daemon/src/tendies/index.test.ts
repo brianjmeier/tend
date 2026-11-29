@@ -5108,6 +5108,16 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
+  test("a held message is not steered into the turn while the fork waits, and the person is told why", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    startedTendy(await forkUnder(b, starter, starter))
+    await sayNow(b, starter, "say the plan again")
+    const steered = await b.roster.steer({ tendy: starter, id: sayOf("say the plan again") })
+    expect([refusalOf(steered), modes(b)]).toEqual([["invalid", "A Tendy this one started as a fork has not begun yet; it goes once that Tendy has its conversation."], [["prompt", "plan the shelves"]]])
+    await b.stop()
+  })
+
   test("a Tendy with no fork waiting on it still takes a message mid-turn at once", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)
     const { starter } = await planning(b)
