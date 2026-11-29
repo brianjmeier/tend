@@ -1,0 +1,23 @@
+ID: AFTER-73
+Status: ready-for-agent
+Type: bug
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# Four small things left on a comment at a spot
+
+**Why**: The last look-fix round on pins and spots (FRAME-27) fixed the look's five findings and wrote down four things it saw and left.
+
+**What**:
+1. A spot's comment box never covers its own card's bar.
+2. On the phone, when the bar has no room beside its card, the asking line does not lie over the card above.
+3. A pin keeps its number across a reload: today numbers are given again from the data, so the gap a dropped pin left closes. This needs the order placed on threads and drafts, so it goes with an install that moves the wire.
+4. Esc while a spot is asked for leaves the comment on the page as a whole without moving the drawing: today the composer opens in the card's head and pushes the drawing down.
+
+**How it is proved**: A rule in the layout bed (AFTER-61) for 1, 2 and 4; a test through the page that drops pin 2 of 3, reloads, and reads 1 and 3 for the third.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/canvas-line-LOOKFIX3B-REPORT.md`, items 1, 4 and 7.
+
+## Comments
+2026-11-29: filed from the report of the pins and spots round.

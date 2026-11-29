@@ -177,6 +177,8 @@ What follows the install.
 | [AFTER-70 — A window left open across an install says to reload, not which part is missing](after-first-install/issues/70-a-window-left-open-across-an-install-says-to-reload.md) | bug | ready-for-agent |
 | [AFTER-71 — The rename field in the head strip shows where the focus is](after-first-install/issues/71-the-rename-field-shows-where-the-focus-is.md) | bug | ready-for-agent |
 | [AFTER-72 — Every kit field shows where the focus is](after-first-install/issues/72-every-kit-field-shows-where-the-focus-is.md) | bug | ready-for-agent |
+| [AFTER-73 — Four small things left on a comment at a spot](after-first-install/issues/73-four-small-things-left-on-a-comment-at-a-spot.md) | bug | ready-for-agent |
+| [AFTER-74 — A role only a linked machine has finds where it works](after-first-install/issues/74-a-role-only-a-linked-machine-has-finds-where-it-works.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
