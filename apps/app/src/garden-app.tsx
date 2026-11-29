@@ -41,7 +41,7 @@ import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./re
 import { restoreTendy } from "./archive/restore"
 import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
-import { sendsKey, stashKey, type Stashes } from "./composer/stash"
+import { draftsKey, sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
 import { seenKey } from "./descriptions/seen-key"
 import { intoBox, NOTHING_HELD, Talk, together, type Boxes, type Held } from "./conversation/conversation"
@@ -818,7 +818,8 @@ export function GardenApp(props: GardenAppProps) {
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
   const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, screen === null ? null : screen.layout, props.reach.offered)
   const [holds, setHolds] = useState<Holds>(new Map())
-  const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
+  const draftsAt = useMemo(() => props.stashes(draftsKey("window")), [props.stashes])
+  const drafting = useDrafting(props.client.call, props.ids, data, draftsAt)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
   const [setUp, setSetUp] = useState<SetUpShown>("unseen")
   const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)

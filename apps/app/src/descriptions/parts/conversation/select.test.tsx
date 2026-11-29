@@ -10,6 +10,7 @@ import { FIXTURE_NOW, fixture, fixtureBodies, type FixtureBody } from "../../../
 import type { Data } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
 import { useDrafting } from "../../../comments/book"
+import { NOWHERE } from "../../../shell/tabs"
 import { namingIn } from "../../../comments/naming"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
@@ -51,7 +52,7 @@ const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<strin
   function Drawn() {
     const [shown, setShown] = useState(data)
     given.set = setShown
-    const drafting = useDrafting(client.call, ids, [])
+    const drafting = useDrafting(client.call, ids, shown, NOWHERE)
     const window = windowOf({
       ...windowFactsOn(client.call, data.pages),
       scroll,

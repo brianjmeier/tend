@@ -21,7 +21,7 @@ import { everyOf } from "../kit/timers"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import { outcomeOf } from "../outcome"
-import { sendsKey, stashKey, type Stashes } from "../composer/stash"
+import { draftsKey, sendsKey, stashKey, type Stashes } from "../composer/stash"
 import type { Outside } from "../transcript/markdown"
 import type { Scroll } from "../transcript/scroll"
 import type { Leaves } from "../transcript/tail-loader"
@@ -123,7 +123,8 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const lineShown = shown.kind === "open" && talkable === null
   const open = talking !== null
   const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), [])
-  const drafting = useDrafting(client.call, ids, data === null ? NO_WAITING : data.waiting)
+  const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes])
+  const drafting = useDrafting(client.call, ids, data, draftsAt)
   const pages = usePageBook(client.call, data === null ? NO_PAGES : data.pages)
   const windowPorts = windowOf({
     granted: WINDOW_REACH,

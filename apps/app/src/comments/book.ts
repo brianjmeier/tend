@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import type { CommentAbout, Letter, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
+import { decodedOr, letter, list, shownRegions, struct, text, type CommentAbout, type Letter, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
 import { isAboutTendy } from "../../../../packages/view/src/waiting"
 import type { Ids } from "../../../../packages/world/src/index"
+import { readKept, writeKept } from "../composer/stash"
 import { outcomeOf } from "../outcome"
+import type { Place } from "../shell/tabs"
 
 export type Draft = { readonly id: string; readonly tendy: TendyId; readonly about: CommentAbout; readonly body: string }
 
@@ -31,6 +34,8 @@ export type Drafting = {
 
 const EMPTY: Book = { drafts: [], unsent: new Map(), sends: new Map() }
 
+const NO_WAITING: readonly WaitingCall[] = []
+
 const without = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> => new Map([...map].filter(([held]) => held !== key))
 
 const letterOf = (tendy: TendyId, drafts: readonly Draft[]): Letter => ({
@@ -54,9 +59,39 @@ const settledBy = (book: Book, waiting: readonly WaitingCall[]): Book =>
     return { ...was, sends: new Map(was.sends).set(tendy, { kind: "refused", key: sending.key, why: refused.why }) }
   }, book)
 
-export const useDrafting = (call: Call, ids: Ids, waiting: readonly WaitingCall[]): Drafting => {
-  const [book, setBook] = useState<Book>(EMPTY)
+type Kept = { readonly id: string; readonly letter: Letter }
+
+const KEPT = list(struct<Kept>({ id: text, letter }))
+
+const keptDrafts = (place: Place): readonly Draft[] =>
+  decodedOr(KEPT, readKept(place), []).flatMap((kept) => kept.letter.comments.map((comment) => ({ id: kept.id, tendy: kept.letter.to, about: comment.about, body: comment.body })))
+
+const keptOf = (book: Book): readonly Kept[] =>
+  book.drafts.filter((draft) => book.sends.get(draft.tendy)?.kind !== "going" && book.sends.get(draft.tendy)?.kind !== "waits").map((draft) => ({ id: draft.id, letter: letterOf(draft.tendy, [draft]) }))
+
+const standsIn = (data: Data, draft: Draft): boolean => {
+  const about = draft.about
+  const tendy = data.tendies.find((one) => one.id === draft.tendy)
+  if (tendy === undefined) return false
+  if (about.kind === "page") return data.drawn.some((one) => one.by === draft.tendy && one.view.kind === "page" && one.view.page === about.page)
+  if (about.kind === "region") return shownRegions(tendy.board).some((region) => region.id === about.region)
+  if (about.kind === "ask") return data.asks.some((one) => one.id === about.ask)
+  return true
+}
+
+const standing = (book: Book, data: Data): Book => {
+  const drafts = book.drafts.filter((draft) => standsIn(data, draft))
+  return drafts.length === book.drafts.length ? book : { ...book, drafts }
+}
+
+export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Place): Drafting => {
+  const [book, setBook] = useState<Book>(() => ({ ...EMPTY, drafts: keptDrafts(place) }))
+  const waiting = data === null ? NO_WAITING : data.waiting
   useEffect(() => setBook((was) => settledBy(was, waiting)), [waiting])
+  useEffect(() => {
+    if (data !== null) setBook((was) => standing(was, data))
+  }, [data])
+  useEffect(() => writeKept(place, keptOf(book)), [place, book])
   const deliver = (tendy: TendyId, key: string): void => {
     const drafts = book.drafts.filter((draft) => draft.tendy === tendy)
     const going = drafts.map((draft) => draft.id)

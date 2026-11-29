@@ -16,6 +16,7 @@ import { PressesIn } from "../src/descriptions/presses"
 import { pressPort, windowFactsOn } from "./descriptions/ports"
 import { usePageBook } from "../src/pages/context"
 import { windowOf, type WindowPorts } from "../src/descriptions/window"
+import { NOWHERE } from "../src/shell/tabs"
 
 export const VIEWER = { timeZone: "UTC", locale: "en-US" } as const
 
@@ -27,7 +28,7 @@ const whoOf = (hand: Hand): string => {
 }
 
 export function CommentsGiven({ call, ids, threads, waiting, named, now, children }: Commented) {
-  const drafting = useDrafting(call, ids, waiting)
+  const drafting = useDrafting(call, ids, { ...fixture(), waiting }, NOWHERE)
   const [aim, setAim] = useState<Aim | null>(null)
   return (
     <WordsContext.Provider value={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }}>
@@ -43,7 +44,7 @@ export function CommentsGiven({ call, ids, threads, waiting, named, now, childre
 }
 
 export function WindowOf({ call, ids, threads, waiting, named, now, children }: Omit<Commented, "children"> & { readonly children: (window: WindowPorts) => ReactNode }) {
-  const drafting = useDrafting(call, ids, waiting)
+  const drafting = useDrafting(call, ids, { ...fixture(), waiting }, NOWHERE)
   const [aim, setAim] = useState<Aim | null>(null)
   const pages = usePageBook(call, named)
   return children(windowOf({ ...windowFactsOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, naming: namingIn(fixture()), now }, viewer: VIEWER, aims: { kind: "kept", aim, keep: setAim } }))

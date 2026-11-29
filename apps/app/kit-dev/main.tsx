@@ -9,6 +9,7 @@ import { KitPage } from "../src/kit-page/kit-page"
 import { browserClock } from "../src/browser-clock"
 import { browserScroll, browserVisibility } from "../src/browser-window"
 import { useDrafting } from "../src/comments/book"
+import { NOWHERE } from "../src/shell/tabs"
 import { startNotes, storageKeeps } from "../src/descriptions/starts"
 import { windowOf, WindowGiven } from "../src/descriptions/window"
 import { WINDOW_REACH } from "../src/kit/offered"
@@ -27,7 +28,7 @@ const starts = startNotes(storageKeeps(window.localStorage))
 const stops = stopsOf()
 
 function KitWindow({ children }: { readonly children: ReactNode }) {
-  const drafting = useDrafting(call, { mint: () => crypto.randomUUID() }, [])
+  const drafting = useDrafting(call, { mint: () => crypto.randomUUID() }, null, NOWHERE)
   const pages = usePageBook(call, [])
   return (
     <WindowGiven

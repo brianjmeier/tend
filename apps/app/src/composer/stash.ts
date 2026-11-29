@@ -9,6 +9,8 @@ export type SendsFrom = "window" | "overlay"
 
 export const sendsKey = (tendy: TendyId, from: SendsFrom): string => `tend.chat.sends.${from}.${tendy}`
 
+export const draftsKey = (from: SendsFrom): string => `tend.comments.drafts.${from}`
+
 const parsed = (raw: string): unknown => {
   try {
     return JSON.parse(raw)

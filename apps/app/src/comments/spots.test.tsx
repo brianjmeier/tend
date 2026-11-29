@@ -10,6 +10,7 @@ import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/s
 import type { Data } from "../../../../packages/view/src/index"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { useDrafting } from "./book"
+import { NOWHERE } from "../shell/tabs"
 import { namingIn } from "./naming"
 import { Surface } from "../descriptions/description"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
@@ -77,7 +78,7 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx:
   function Drawn() {
     const [data, setData] = useState(first)
     given.set = setData
-    const drafting = useDrafting(client.call, ids, [])
+    const drafting = useDrafting(client.call, ids, data, NOWHERE)
     const window = windowOf({ ...facts, scroll, comments: { drafting, threads: data.threads, waiting: [], whoOf: whoOf(data), naming: namingIn(data), now: FIXTURE_NOW } })
     return <Surface text={TALK} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here: REED, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
   }
