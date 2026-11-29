@@ -61,12 +61,12 @@ test("a kept bubble is shares of the room, so the same shares give other pixels 
   const kept = { open: true, width: 0.5, height: 0.25 }
   expect([pixelsOf(kept, WIDE), pixelsOf(kept, { width: 632, height: 400 })]).toEqual([
     { width: 574, height: 168 },
-    { width: 300, height: 78 },
+    { width: 400, height: 78 },
   ])
 })
 
 test("the bubble is never narrower than its composer needs, nor wider than the room", () => {
-  expect([pixelsOf({ open: true, width: 0, height: 0 }, WIDE).width, pixelsOf({ open: true, width: 0, height: 0 }, { width: 200, height: 400 }).width]).toEqual([280, 168])
+  expect([pixelsOf({ open: true, width: 0, height: 0 }, WIDE).width, pixelsOf({ open: true, width: 0, height: 0 }, { width: 200, height: 400 }).width]).toEqual([400, 168])
 })
 
 test("a drag on the free corner grows the bubble by the pointer's travel, up and to the left, kept as shares and held inside the room", () => {

@@ -92,13 +92,21 @@ test("pressing the Tendy opens its bubble: where it stands first, then the conve
   expect([bubbleOf(view), tendyOf(view).getAttribute("aria-label")]).toEqual([null, "Say something to Moss (S)"])
 })
 
-test("the bubble first opens at reading size, a third of its room and its whole height", () => {
-  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
-  fireEvent.click(tendyOf(view))
-  expect(sizeOf(view)).toEqual(["323px", "512px"])
+test("the bubble first opens at reading size, the whole height of its room and a third of its width, never narrower than the composer", () => {
+  const opened = [1000, 1600].map((width) => {
+    const { view } = drawnAt(width, 600, NOTHING_WAITS())
+    fireEvent.click(tendyOf(view))
+    const size = sizeOf(view)
+    cleanup()
+    return size
+  })
+  expect(opened).toEqual([
+    ["400px", "512px"],
+    ["523px", "512px"],
+  ])
 })
 
-test("the step press goes through reading size, wide and tall and the whole pane, says Make it smaller there, and then brings back the composer alone and the last exchange", () => {
+test("from reading size the step press goes to wide and tall and the whole pane, says Make it smaller there, and then brings back the composer alone, the last exchange and reading size", () => {
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.click(tendyOf(view))
   const seen: string[][] = []
@@ -109,15 +117,15 @@ test("the step press goes through reading size, wide and tall and the whole pane
     seen.push(sizeOf(view))
   })
   expect([words, seen]).toEqual([
-    ["Make it bigger", "Make it bigger", "Make it bigger", "Make it smaller", "Make it bigger"],
-    [["400px", "512px"], ["645px", "512px"], ["968px", "512px"], ["400px", "0px"], ["400px", "205px"]],
+    ["Make it bigger", "Make it bigger", "Make it smaller", "Make it bigger", "Make it bigger"],
+    [["645px", "512px"], ["968px", "512px"], ["400px", "0px"], ["400px", "205px"], ["400px", "512px"]],
   ])
 })
 
 test("a drag on the free corner grows the bubble up and to the left by the pointer's travel, the top edge only its height and the left edge only its width", () => {
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.click(tendyOf(view))
-  ;[1, 2, 3, 4].forEach(() => step(view))
+  ;[1, 2, 3].forEach(() => step(view))
   const drag = (grip: string, by: number) => {
     const handle = view.container.querySelector<HTMLElement>(`[data-grip="${grip}"]`)!
     fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500, clientY: 500 })
@@ -149,7 +157,7 @@ test("the bubble's size follows the pane, kept as shares of it", async () => {
   scroll.wide = 1432
   scroll.tall = 900
   await act(async () => scroll.resize())
-  expect(sizeOf(view)).toEqual(["579px", "812px"])
+  expect(sizeOf(view)).toEqual(["933px", "812px"])
 })
 
 test("Esc in the bubble folds it and gives the keyboard back to the Tendy", () => {
