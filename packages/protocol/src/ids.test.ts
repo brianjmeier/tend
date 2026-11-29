@@ -62,6 +62,6 @@ describe("an id", () => {
 
   test("a fallback map's name may hold spaces between words", () => {
     expect(LadderName.parse("Meadow accounts")).toEqual({ kind: "id", id: LadderName.spelled("Meadow accounts") })
-    expect([" Meadow", "Meadow ", "Meadow .accounts", "work/map", "-work"].map((text) => LadderName.parse(text).kind)).toEqual(["refused", "refused", "refused", "refused", "refused"])
+    expect([" Meadow", "Meadow ", "Meadow  accounts", "Meadow .accounts", "work/map", "-work"].map((text) => LadderName.parse(text).kind)).toEqual(["refused", "refused", "refused", "refused", "refused", "refused"])
   })
 })

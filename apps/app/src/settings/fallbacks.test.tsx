@@ -493,7 +493,7 @@ describe("what the editor offers", () => {
       return within(mapRow("accounts", "spare")).getByRole("alert").textContent!
     }
     expect([await named("work/map"), await named("daily"), writes]).toEqual([
-      "\"work/map\" cannot name a map: use 1 to 128 letters, digits, '.', '_', ':', '-' or spaces between words, each word starting with a letter or digit",
+      "\"work/map\" cannot name a map: use 1 to 128 letters, digits, '.', '_', ':', '-' or one space between words, each word starting with a letter or digit",
       "Another Accounts map is named daily: give each its own name",
       [],
     ])
@@ -576,7 +576,11 @@ describe("a new map", () => {
     fireEvent.change(second.getByRole("textbox", { name: "Name" }), { target: { value: "Meadow  accounts" } })
     await press(second.getByRole("button", { name: "claude · account south" }))
     await press(second.getByRole("button", { name: "Save" }))
-    expect(second.getByRole("alert").textContent).toBe("Another Accounts map is named Meadow accounts, which differs only by spacing: give each its own name")
+    const doubled = second.getByRole("alert")
+    expect([doubled.textContent, doubled.className.split(/\s+/).includes("whitespace-pre-wrap")]).toEqual([
+      "\"Meadow  accounts\" cannot name a map: use 1 to 128 letters, digits, '.', '_', ':', '-' or one space between words, each word starting with a letter or digit",
+      true,
+    ])
 
     fireEvent.change(second.getByRole("textbox", { name: "Name" }), { target: { value: "Meadowaccounts" } })
     await press(second.getByRole("button", { name: "Save" }))
