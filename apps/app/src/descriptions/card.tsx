@@ -88,10 +88,10 @@ const pressedOn = (target: EventTarget, card: HTMLElement): boolean => {
   return press !== null && press !== card && card.contains(press)
 }
 
-function BarPress({ glyph, words, going, off, onPress }: { readonly glyph: IconName; readonly words: string; readonly going: boolean; readonly off: boolean; readonly onPress: () => void }) {
+function BarPress({ glyph, words, going, off, onPress }: { readonly glyph: IconName; readonly words: string; readonly going: boolean; readonly off: boolean; readonly onPress: (how: How) => void }) {
   return (
     <Tip text={words}>
-      <button type="button" aria-label={words} aria-busy={going || undefined} disabled={off} className={cx("flex size-7 cursor-pointer items-center justify-center rounded-press text-ink hover:bg-hover disabled:cursor-default touch:size-11", FOCUS_RING)} onClick={onPress}>
+      <button type="button" aria-label={words} aria-busy={going || undefined} disabled={off} className={cx("flex size-7 cursor-pointer items-center justify-center rounded-press text-ink hover:bg-hover disabled:cursor-default touch:size-11", FOCUS_RING)} onClick={(event) => onPress(event.detail === 0 ? "keyboard" : "pointer")}>
         {going ? <Loader /> : <Icon name={glyph} size={14} />}
       </button>
     </Tip>
@@ -117,7 +117,7 @@ function Choices({ shape, onRefused }: { readonly shape: CardShape; readonly onR
   ))
 }
 
-function Bar({ shape, inner, card, seat, commentable, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly onComment: () => void }) {
+function Bar({ shape, inner, card, seat, commentable, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly onComment: (how: How) => void }) {
   const scroll = useScroll()
   const arranges = useOffered().arrangeBoards
   const own = useRef<HTMLDivElement | null>(null)
@@ -228,7 +228,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
             element.current?.focus({ preventScroll: true })
           }}
         />
-        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} onComment={() => comment("pointer")} /> : null}
+        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} onComment={comment} /> : null}
       </Tag>
     </CardContext.Provider>
   )
