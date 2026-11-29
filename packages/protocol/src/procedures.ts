@@ -22,7 +22,7 @@ import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type Picked, type PicksOf, type PinnedOn } from "./picks"
-import { inputField, pageBody, pressKept, subject, view, type PageBody, type PressKept, type Subject } from "./view"
+import { inputField, pageBody, pressKept, subject, view, wordsBody, type PageBody, type PressKept, type Subject, type WordsBody } from "./view"
 import { howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
@@ -72,6 +72,12 @@ export const pageAsked = struct<PageAsked>({ tendy: TendyId, page: PageId })
 
 export type PageRead = { readonly revision: number; readonly body: PageBody }
 export const pageRead = struct<PageRead>({ revision: whole, body: pageBody })
+
+export type NotCrossed = { readonly kind: "scripted" } | { readonly kind: "tooLarge"; readonly bytes: number; readonly most: number }
+export const notCrossed = union<NotCrossed>({ scripted: {}, tooLarge: { bytes: whole, most: whole } })
+
+export type PhonePage = { readonly kind: "crossed"; readonly revision: number; readonly body: WordsBody } | { readonly kind: "notCrossed"; readonly revision: number; readonly why: NotCrossed }
+export const phonePage = union<PhonePage>({ crossed: { revision: whole, body: wordsBody }, notCrossed: { revision: whole, why: notCrossed } })
 
 export type Holdings = { readonly fills: number; readonly files: number }
 export const holdings = struct<Holdings>({ fills: whole, files: whole })
@@ -347,6 +353,7 @@ export const PROCEDURES = {
   "boards.captureListen": procedure(boardOf, nullable(captureAsk), itsBoard, unkept),
   "boards.captureAnswer": procedure(capture, doneCodec, keptBy("capture", (input: Capture) => input.ask), unkept),
   "boards.page": procedure(pageAsked, pageRead, itsTendy, unkept),
+  "boards.phonePage": procedure(pageAsked, phonePage, itsTendy, unkept),
   "boards.press": procedure(boardPress, answer, itsBoard, unkept),
   "boards.tell": procedure(boardTell, answer, itsBoard, unkept),
   "gardens.press": procedure(gardenPress, answer, itsTendy, unkept),

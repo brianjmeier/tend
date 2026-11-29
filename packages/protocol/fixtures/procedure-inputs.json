@@ -89,6 +89,10 @@
     "tendy": "t-quiet-heron",
     "page": "notes"
   },
+  "boards.phonePage": {
+    "tendy": "t-quiet-heron",
+    "page": "notes"
+  },
   "boards.press": {
     "board": {
       "kind": "home"

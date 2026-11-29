@@ -222,7 +222,13 @@ export type PageBody =
   | { readonly kind: "markdown"; readonly markdown: string }
   | { readonly kind: "scripted"; readonly html: string; readonly presses: readonly Press[]; readonly tells: boolean }
 
-export const pageBody = union<PageBody>({ html: { html: text }, markdown: { markdown: text }, scripted: { html: text, presses: list(press), tells: flag } })
+const WORDS_BODIES = { html: { html: text }, markdown: { markdown: text } } as const
+
+export const pageBody = union<PageBody>({ ...WORDS_BODIES, scripted: { html: text, presses: list(press), tells: flag } })
+
+export type WordsBody = Exclude<PageBody, { readonly kind: "scripted" }>
+
+export const wordsBody = union<WordsBody>(WORDS_BODIES)
 
 export type PageFormat = PageBody["kind"]
 
