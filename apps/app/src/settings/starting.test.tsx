@@ -104,9 +104,9 @@ const gardenWith = (home: readonly Pair[], outer: readonly Pair[], kits: RolesSt
   return { client, writes }
 }
 
-type Gardens = readonly { readonly id: TendyId; readonly name: string }[]
+type Gardens = readonly { readonly id: TendyId; readonly name: string; readonly machine: string }[]
 
-const ONLY_OUTER: Gardens = [{ id: OUTER, name: "Outer" }]
+const ONLY_OUTER: Gardens = [{ id: OUTER, name: "Outer", machine: "Home's machine" }]
 
 const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, roles: typeof ROLES) => (
   <TimersContext.Provider value={manualClock(0)}>
@@ -325,8 +325,8 @@ describe("the board each role starts from is picked from what loaded toolkits de
   test("a role half added in one garden is not carried to another garden's page", async () => {
     const shown = gardenWith([], [], SHIPPED, KEPT)
     await openedWith(shown.client, [
-      { id: OUTER, name: "Outer" },
-      { id: INNER, name: "Inner" },
+      { id: OUTER, name: "Outer", machine: "Home's machine" },
+      { id: INNER, name: "Inner", machine: "Home's machine" },
     ])
     await section()
     await pick("Choose a board for a role", "Builder")

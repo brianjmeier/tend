@@ -102,7 +102,7 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
           call={client.call}
           here="mac"
           home={HOME}
-          gardens={[{ id: OUTER, name: "Outer" }]}
+          gardens={[{ id: OUTER, name: "Outer", machine: "Home's machine" }]}
           appearance={RESTING_APPEARANCE}
           heard={null}
           secrets={{ given: "given", notGiven: "not given" }}
