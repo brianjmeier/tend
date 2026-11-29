@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { TendyId, type Json } from "../../../../packages/protocol/src/index"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { nowAt } from "../../../../packages/world/src/index"
+import type { RecentCall } from "../../../../packages/tend/src/ports"
 import { openWriter, type Writer } from "../state/index"
 import { CALL_NAME_MAX_BYTES, CALLS_KEPT_MAX_BYTES, CALLS_PER_TENDY, CALLS_WRITTEN_EVERY_MS, OUTCOME_WORDS_MAX_BYTES, RECENT_CALLS, openRecentCalls } from "./calls"
 
@@ -97,28 +98,44 @@ describe("recent call tail bounds and persistence", () => {
     await opened.writer.close()
   })
 
-  test("caps call names, outcome words, and total kept bytes without splitting multi-byte characters", async () => {
+  test("a call name or outcome words past their bound are kept as one whole sentence in their place, and nothing ends in …", async () => {
     const world = fakeWorld(FAKE_START).world
     const opened = await openWriter(world, "/state", "calls bytes test")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const calls = openRecentCalls(opened.writer, world.clock, everyone, () => {})
     const wide = "🌿".repeat(300)
     const tendy = TendyId.spelled("t-wide")
-    calls.record(tendy, { call: wide, at: nowAt(world.clock), outcome: { kind: "refused", why: wide } })
-    const recorded = calls.of(tendy)[0]!
-    expect(encoder.encode(recorded.call).byteLength).toBeLessThanOrEqual(CALL_NAME_MAX_BYTES)
-    expect(recorded.outcome.kind === "refused" ? encoder.encode(recorded.outcome.why).byteLength : 0).toBeLessThanOrEqual(OUTCOME_WORDS_MAX_BYTES)
-    expect(recorded.call.endsWith("…")).toBe(true)
-
-    for (let t = 0; t < 20; t += 1) {
-      const id = TendyId.spelled(`t-many-${t}`)
-      for (let c = 0; c < CALLS_PER_TENDY; c += 1) {
-        calls.record(id, { call: "echo.say", at: nowAt(world.clock), outcome: { kind: "failed", why: "x".repeat(450) } })
-      }
-    }
+    const at = nowAt(world.clock)
+    calls.record(tendy, { call: wide, at, outcome: { kind: "refused", why: wide } })
+    calls.record(tendy, { call: "echo.say", at, outcome: { kind: "queued", waitsFor: wide } })
+    calls.record(tendy, { call: "echo.say", at, outcome: { kind: "failed", why: "x".repeat(OUTCOME_WORDS_MAX_BYTES) } })
+    calls.record(tendy, { call: "e".repeat(CALL_NAME_MAX_BYTES), at, outcome: { kind: "failed", why: wide } })
     await calls.end()
-    const stored = opened.writer.doc().part(RECENT_CALLS) as Json
-    expect(encoder.encode(JSON.stringify(stored)).byteLength).toBeLessThanOrEqual(CALLS_KEPT_MAX_BYTES)
+    const words = "the words were 1200 bytes long, more than the 512 bytes kept for them, so they were not kept"
+    expect(calls.of(tendy)).toEqual([
+      { call: "the call's name was 1200 bytes long, more than the 128 bytes kept for it, so it was not kept", at, outcome: { kind: "refused", why: words } },
+      { call: "echo.say", at, outcome: { kind: "queued", waitsFor: words } },
+      { call: "echo.say", at, outcome: { kind: "failed", why: "x".repeat(OUTCOME_WORDS_MAX_BYTES) } },
+      { call: "e".repeat(CALL_NAME_MAX_BYTES), at, outcome: { kind: "failed", why: words } },
+    ])
+    expect(JSON.stringify(opened.writer.doc().part(RECENT_CALLS))).not.toContain("…")
+    await opened.writer.close()
+  })
+
+  test("the whole-size bound drops the oldest calls whole, and the calls it keeps keep their words whole", async () => {
+    const world = fakeWorld(FAKE_START).world
+    const opened = await openWriter(world, "/state", "calls size test")
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const calls = openRecentCalls(opened.writer, world.clock, everyone, () => {})
+    const said = "x".repeat(450)
+    const many = Array.from({ length: 20 }, (_, t) => TendyId.spelled(`t-many-${t}`))
+    many.forEach((id) => {
+      for (let c = 0; c < CALLS_PER_TENDY; c += 1) calls.record(id, { call: "echo.say", at: nowAt(world.clock), outcome: { kind: "failed", why: said } })
+    })
+    await calls.end()
+    const stored = opened.writer.doc().part(RECENT_CALLS) as readonly { readonly tendy: string; readonly calls: readonly RecentCall[] }[]
+    const whys = stored.flatMap((one) => one.calls.map((call) => (call.outcome.kind === "failed" ? call.outcome.why : "")))
+    expect([encoder.encode(JSON.stringify(stored)).byteLength <= CALLS_KEPT_MAX_BYTES, stored[0]?.tendy === many[0], calls.of(many[19]!).length, whys.every((why) => why === said)]).toEqual([true, false, CALLS_PER_TENDY, true])
     await opened.writer.close()
   })
 
