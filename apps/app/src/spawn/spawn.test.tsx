@@ -64,7 +64,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, answ
       }}
       host={pickerHost(0, heldRecents([], noted))}
       repositoryOf={repositoryOf}
-      folders={NO_FOLDERS}
+      foldersOn={() => NO_FOLDERS}
       onSettings={() => settings.push("settings")}
       onStart={async (role, name, brief, on, route, repository) => {
         started.push({ role, name, brief })
@@ -256,7 +256,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
         readPicks={async () => ({ kind: "read", pickable: SERVED })}
         host={pickerHost(0, heldRecents([], []))}
         repositoryOf={IN_FOLDERS}
-        folders={NO_FOLDERS}
+        foldersOn={() => NO_FOLDERS}
         onSettings={() => {}}
         onStart={async (role, _name, _brief, machine) => {
           started.push({ role, machine })

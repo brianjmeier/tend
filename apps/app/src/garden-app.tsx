@@ -59,7 +59,7 @@ import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
 import { JumpPalette, type Opens } from "./palette/palette"
 import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
-import { foldersOfGarden } from "./kit/folder-picker"
+import { foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
@@ -782,7 +782,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           readPicks={readPicks}
           host={{ now, viewer, recents: recentsOf(client.call) }}
           repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
-          folders={foldersOfGarden(client.call, startingIn.id, machineWords(data, startingIn.machine))}
+          foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(data, machine))}
           onSettings={() => {
             setStarting(null)
             programsOf(startingIn.id)

@@ -75,7 +75,7 @@ export function SpawnTendyDialog({
   readPicks,
   host,
   repositoryOf,
-  folders,
+  foldersOn,
   onSettings,
   onStart,
   onCancel,
@@ -87,7 +87,7 @@ export function SpawnTendyDialog({
   readonly readPicks: ReadPicks
   readonly host: PickerHost
   readonly repositoryOf: (on: RoleOn) => SpawnRepository
-  readonly folders: FoldersOn
+  readonly foldersOn: (machine: string) => FoldersOn
   readonly onSettings: () => void
   readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null) => Promise<Spawned>
   readonly onCancel: () => void
@@ -100,6 +100,7 @@ export function SpawnTendyDialog({
   const switchTo = (next: string) => {
     const offered = rolesOf(next)
     setOn(next)
+    setGiven("")
     if (!offered.roles.some((each) => each.value === chosen)) setChosen(offered.first)
   }
   const place = machines.find((each) => each.value === on) ?? null
@@ -231,7 +232,7 @@ export function SpawnTendyDialog({
               title={repository.title}
               value={given}
               takes="repository"
-              place={folders}
+              place={foldersOn(on)}
               back={null}
               onTake={(path) => {
                 setChoosing(false)
