@@ -40,6 +40,12 @@ export const THEN_STOP = "Then stop."
 
 export const ASK_THE_PERSON = "Ask the person whether to go on, before the hook, then stop."
 
+const STEERED_WORD = "marmalade"
+
+const STEERED = `Say ${STEERED_WORD}, then stop.`
+
+export const ENDS_WITHIN_MS = 10_000
+
 const HELPER = "/nonexistent/tend-contract-helper"
 
 const MARKER = ".tend-contract"
@@ -95,17 +101,19 @@ type Opened = {
 
 const ANY_TIME: readonly ProgramEvent["kind"][] = ["resumable", "facts", "commands"]
 
-const nextEvent = async (events: AsyncIterator<ProgramEvent>, world: World): Promise<ProgramEvent> => {
+const eventWithin = async (events: AsyncIterator<ProgramEvent>, world: World, waitMs: number): Promise<ProgramEvent> => {
   const timer = new AbortController()
-  const late = sleep(world.clock, WAIT_MS, timer.signal).then(() => "late" as const, () => "late" as const)
+  const late = sleep(world.clock, waitMs, timer.signal).then(() => "late" as const, () => "late" as const)
   const pull = (): Promise<IteratorResult<ProgramEvent> | "late"> => Promise.race([events.next(), late])
   let got = await pull()
   while (got !== "late" && got.done !== true && ANY_TIME.includes(got.value.kind)) got = await pull()
   timer.abort()
-  if (got === "late") return fail(`no event within ${WAIT_MS / 1000} s`)
+  if (got === "late") return fail(`no event within ${waitMs / 1000} s`)
   if (got.done === true) return fail("the program ended its events early")
   return got.value
 }
+
+const nextEvent = (events: AsyncIterator<ProgramEvent>, world: World): Promise<ProgramEvent> => eventWithin(events, world, WAIT_MS)
 
 const launch = async (bench: Bench, plan: LaunchPlan): Promise<Opened> => {
   const { program, world } = bench.subject
@@ -263,6 +271,34 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const between = await opened.running.stop()
     if (between.kind !== "nothing-running") fail(`a stop between turns said it interrupted one: ${shown(between)}`)
     await prompted(opened, RUN_A_COMMAND)
+  },
+
+  "a stop while its run waits on the person ends that run at once, and nothing steered into the run runs, then or after": async (bench) => {
+    const { world, program } = bench.subject
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened, ASK_THE_PERSON)
+    let event = await nextEvent(opened.events, world)
+    while (event.kind !== "asked") {
+      if (event.kind === "turn-ended") fail("the program ended its turn before it asked the person")
+      event = await nextEvent(opened.events, world)
+    }
+    for (const text of program.can().steer ? [STEERED, STEERED] : []) {
+      const steered = await opened.running.deliver({ text, mode: "steer", attachments: [] })
+      if (steered.kind !== "taken") fail(`a message steered into a running turn was not taken: ${shown(steered)}`)
+    }
+    const stopped = await opened.running.stop()
+    if (stopped.kind !== "accepted") fail(`a stop while the program waited on the person did not stop its turn: ${shown(stopped)}`)
+    event = await eventWithin(opened.events, world, ENDS_WITHIN_MS)
+    while (event.kind !== "turn-ended") {
+      if (shown(event).includes(STEERED_WORD)) fail(`a message steered into the stopped run ran in it: ${shown(event)}`)
+      event = await eventWithin(opened.events, world, ENDS_WITHIN_MS)
+    }
+    await prompted(opened, THEN_STOP)
+    event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") {
+      if (shown(event).includes(STEERED_WORD)) fail(`a message steered into the stopped run ran after it: ${shown(event)}`)
+      event = await nextEvent(opened.events, world)
+    }
   },
 
   "asked for its models, it lists each once with a name and a default effort among its own levels, or says why it has none": async (bench) => {
