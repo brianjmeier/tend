@@ -23,7 +23,7 @@ import { refusesNothing } from "../../../../packages/tend/src/declare"
 import { type Role } from "../../../../packages/tend/src/role"
 import { programToolsFor, programToolsOf } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { BACK_ASKED, BACK_PERSON, DELETION_PROPOSED_BY_A_TENDY, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
+import { BACK_ASKED, BACK_PERSON, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { CallName, ListenerId, PartName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
@@ -4958,6 +4958,30 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const again = await bench(fake, FORKS)
     await until(() => again.program.deliveries().length === 1)
     expect([again.program.launches()[0]?.resume, texts(again)]).toEqual([{ kind: "fork", token: held }, [forkedWords(again, forked, starter)]])
+    await again.stop()
+  })
+
+  test("the starter's next turn, queued behind the one that asked for the fork, waits until the fork is launched and told who it is", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await b.roster.say({ tendy: starter, words: "and the next shelf", id: sayOf("and the next shelf"), goes: "after", files: [] }, [])
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 3)
+    expect(texts(b)).toEqual(["plan the shelves", forkedWords(b, forked, starter), "and the next shelf"])
+    await b.stop()
+  })
+
+  test("after a restart, the starter's carried-on turn waits until the fork it asked for is launched and told who it is", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, FORKS)
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await b.stop()
+    const again = await bench(fake, FORKS)
+    const revived = await again.roster.revive(starter)
+    await until(() => texts(again).length === 2)
+    expect([revived.kind, texts(again).map((text) => text.split("\n\n").at(-1))]).toEqual(["revived", [forkedWords(again, forked, starter), CONTINUE_WORDS]])
     await again.stop()
   })
 
