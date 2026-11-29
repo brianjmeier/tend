@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, sameCredential, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
@@ -517,9 +517,18 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const [panel, setPanel] = useState<Panel | null>(null)
   const [gutters, setGutters] = useState<ReadonlyMap<CardId, number> | null>(null)
   const editable = at !== null
+  const asked = useRef(0)
+  const told = (said: Notice | null): void => {
+    asked.current += 1
+    setNotice(said)
+    if (said !== null && said.tone === "error") setPanel(null)
+  }
   const saved = async (next: ShownItem | null): Promise<void> => {
     if (at === null) return
-    setNotice(await save(at, next))
+    asked.current += 1
+    const mine = asked.current
+    const said = await save(at, next)
+    if (mine === asked.current) told(said)
   }
   const written = async (next: ShownItem | null): Promise<void> => {
     if (at === null) return
@@ -592,7 +601,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const modelPicked = (card: CardId | null, target: ModelTarget, effort: ShownModel["effort"], write: (next: ShownItem) => Promise<void>): void => {
     if (map.kind !== "models") return
     const other = map.cards.find((one) => one.id !== card && sameTarget(one.target, target) && one.effort === effort)
-    if (other !== undefined) return setNotice({ tone: "error", words: `${modelCardWords(other, entries)} is already a card on ${map.name}` })
+    if (other !== undefined) return told({ tone: "error", words: `${modelCardWords(other, entries)} is already a card on ${map.name}` })
     void write(card === null ? addModel(map, target, effort) : changeModel(map, card, { target, effort }))
   }
   const modelAlone = (card: CardId, picked: Picked): void => {
