@@ -151,6 +151,19 @@ test("a drag whose pointer capture is lost ends there, so the next single press 
   expect([lost, cameraOf(view)]).toEqual([{ x: 34, y: 24, scale: 1 }, { x: 84, y: 24, scale: 1 }])
 })
 
+test("one finger on a card pans as far as it moves: the card's own touch capture passing to the canvas does not end the drag", () => {
+  const { view } = drawnAt(1000, fixture())
+  const card = view.getByText("The plan")
+  fireEvent.pointerDown(card, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "touch" })
+  fireEvent.gotPointerCapture(card, { pointerId: 1, pointerType: "touch" })
+  fireEvent.pointerMove(card, { pointerId: 1, clientX: 110, clientY: 100, pointerType: "touch" })
+  fireEvent.lostPointerCapture(card, { pointerId: 1, pointerType: "touch" })
+  fireEvent.gotPointerCapture(canvasOf(view), { pointerId: 1, pointerType: "touch" })
+  fireEvent.pointerMove(canvasOf(view), { pointerId: 1, clientX: 250, clientY: 160, pointerType: "touch" })
+  fireEvent.pointerUp(canvasOf(view), { pointerId: 1, clientX: 250, clientY: 160, pointerType: "touch" })
+  expect(cameraOf(view)).toEqual({ x: 174, y: 84, scale: 1 })
+})
+
 test("a drag that starts on a press in a card does not pan the canvas", () => {
   const { view } = drawnOf(1000, fixture(), 'root = Stack("stack", [Conversation("Talk", [Press("Water the beds", "play", @Do("water"))])])')
   const press = view.getByRole("button", { name: /Water the beds/ })
