@@ -76,6 +76,8 @@ const drawnSeenBy = (stored: Stored, data: Data, boxes: Boxes, visibility: FakeV
   scroll.extent = sized.extent
   scroll.boxOf = (element) => {
     if (element.hasAttribute("data-bubble")) return boxes.bubble
+    if (element.hasAttribute("data-zoom")) return boxes.zoom ?? NOTHING
+    if (element.hasAttribute("data-tendy-press")) return boxes.tendy ?? NOTHING
     return boxes[element.getAttribute("data-region-part") ?? ""] ?? NOTHING
   }
   const clock = manualClock(0)
@@ -374,4 +376,33 @@ test("while the bubble covers the whole canvas there are no arrows, wide at its 
   const wholePhone = arrowsIn(phone)
   fireEvent.click(phone.getByRole("button", { name: "Make it smaller" }))
   expect([open, wholeWide, wholePhone, arrowsIn(phone).length]).toEqual([1, [], [], 1])
+})
+
+const placeOf = (view: View, edge: string) => {
+  const style = view.container.querySelector<HTMLElement>(`[data-compass="${edge}"]`)!.style
+  return { left: style.left, top: style.top, right: style.right, bottom: style.bottom }
+}
+
+const footOf = (wide: number) => ({ zoom: { x: 12, y: 558, width: 165, height: 30 }, tendy: { x: wide - 64, y: 536, width: 48, height: 48 } })
+
+test("beside a bubble at its reading size in a pane two panes wide, the down arrow stands in the open part above the zoom corner, not on it", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
+  const { view } = drawnSeenBy(stored, withNotes(1), { ...BELOW, ...footOf(700), bubble: { x: 300, y: 16, width: 384, height: 504 } }, fakeVisibility(), { ...WIDE, wide: 700 })
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  expect(placeOf(view, "down")).toEqual({ left: "150px", top: "", right: "", bottom: "54px" })
+})
+
+test("on a phone's width with the bubble folded, the down arrow stands above the zoom corner and the Tendy", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
+  const { view } = drawnSeenBy(stored, withNotes(1), { ...BELOW, ...footOf(360) }, fakeVisibility(), PHONE)
+  expect(placeOf(view, "down")).toEqual({ left: "180px", top: "", right: "", bottom: "76px" })
+})
+
+test("the right and left arrows stand at the middle of the open part above the foot, clear of the Tendy and the zoom corner", async () => {
+  const stored = await seeded({ plan: STALE, canvas: STALE })
+  const { view } = drawnOn(stored, withNotes(1), { plan: { x: 1200, y: 0, width: 300, height: 200 }, canvas: { x: -900, y: 0, width: 300, height: 200 }, ...footOf(1000), bubble: NOTHING })
+  expect([placeOf(view, "right"), placeOf(view, "left")]).toEqual([
+    { left: "", top: "268px", right: "12px", bottom: "" },
+    { left: "12px", top: "268px", right: "", bottom: "" },
+  ])
 })
