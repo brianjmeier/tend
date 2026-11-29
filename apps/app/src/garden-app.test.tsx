@@ -3174,6 +3174,23 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     expect([tip, byPress, [entered.value, document.activeElement === entered, entered.selectionStart, entered.selectionEnd]]).toEqual(["Rename Moss (R)", ["Moss", true, 0, 4], ["Moss", true, 0, 4]])
   })
 
+  test("a double-click on the head's name opens its field once, with the name selected, each press landing on what is under the pointer", async () => {
+    const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
+    const under = (): HTMLElement => field(head()) ?? within(head()).getByRole("button", { name: "Rename Moss" })
+    await act(async () => {
+      fireEvent.mouseDown(under(), { detail: 1 })
+      fireEvent.click(under(), { detail: 1 })
+    })
+    await act(async () => {
+      fireEvent.mouseDown(under(), { detail: 2 })
+      fireEvent.click(under(), { detail: 2 })
+      fireEvent.doubleClick(under(), { detail: 2 })
+    })
+    const opened = field(head())!
+    expect([opened.value, document.activeElement === opened, opened.selectionStart, opened.selectionEnd, callsTo(client, "tendies.rename")]).toEqual(["Moss", true, 0, 4, []])
+  })
+
   test("the head's name field draws the app's one focus ring and nothing takes it off", async () => {
     mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
     const name = await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
