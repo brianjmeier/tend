@@ -280,6 +280,7 @@ describe("an html page on a canvas, in its card", () => {
     })
     fireEvent.click(view.container.querySelector<HTMLElement>("[data-card]")!)
     fireEvent.click(within(view.container).getByRole("button", { name: /^Comment on / }))
+    fireEvent.keyDown(view.container.querySelector<HTMLElement>("[data-spot-layer]")!, { key: "Escape" })
     const composer = within(view.container).getByRole("textbox", { name: "Comment" })
     expect([loading, refused, inset(composer), inset(frame)]).toEqual([true, true, true, true])
   })
