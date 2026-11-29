@@ -55,17 +55,6 @@ const paneBoxOf = (pane: Size): Box => ({ x: 0, y: 0, ...pane })
 
 export const onScreen = (box: Box, camera: Camera): Box => ({ x: camera.x + box.x * camera.scale, y: camera.y + box.y * camera.scale, width: box.width * camera.scale, height: box.height * camera.scale })
 
-const halfShown = (card: Box, pane: Size, covered: Box): boolean => {
-  const whole = paneBoxOf(pane)
-  const inPane = overlapOf(card, whole)
-  const shown = areaOf(inPane) - areaOf(overlapOf(inPane, covered))
-  const open = areaOf(whole) - areaOf(overlapOf(whole, covered))
-  const least = Math.min(areaOf(card), open)
-  return least > 0 && shown * 2 >= least
-}
-
-export const inView = (card: Box, pane: Size, covered: Box, scale: number): boolean => scale >= LEAST_SCALE && halfShown(card, pane, covered)
-
 export const openPartOf = (pane: Size, covered: Box): Box => {
   const whole = paneBoxOf(pane)
   const under = overlapOf(whole, covered)
@@ -78,6 +67,16 @@ export const openPartOf = (pane: Size, covered: Box): Box => {
   ]
   return around.reduce((best, one) => (areaOf(one) > areaOf(best) ? one : best))
 }
+
+const halfShown = (card: Box, pane: Size, covered: Box): boolean => {
+  const inPane = overlapOf(card, paneBoxOf(pane))
+  const shown = areaOf(inPane) - areaOf(overlapOf(inPane, covered))
+  const open = openPartOf(pane, covered)
+  const least = Math.min(card.width, open.width) * Math.min(card.height, open.height)
+  return least > 0 && shown * 2 >= least
+}
+
+export const inView = (card: Box, pane: Size, covered: Box, scale: number): boolean => scale >= LEAST_SCALE && halfShown(card, pane, covered)
 
 const beyondOf = (card: Box, open: Box): { readonly edge: Edge; readonly by: number } | null => {
   const across = card.x + card.width / 2
