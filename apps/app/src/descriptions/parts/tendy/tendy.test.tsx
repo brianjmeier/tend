@@ -488,3 +488,11 @@ test("a grab bar stands at the top centre of the bubble and drags its height, an
   fireEvent.pointerUp(grip, { pointerId: 1, clientX: 500, clientY: 400, pointerType: "touch" })
   expect([grip.getAttribute("data-grip"), bar.getAttribute("aria-hidden"), sizeOf(view)]).toEqual(["top", "true", ["484px", "228px"]])
 })
+
+test("on a phone the half step is half the room under the head strip: on an 820 px canvas the bubble is 410 px tall", () => {
+  const { view } = drawnAt(380, 820, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  step(view)
+  step(view)
+  expect(sizeOf(view)).toEqual(["348px", "410px"])
+})
