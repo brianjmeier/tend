@@ -129,7 +129,7 @@ test("a drag on the free corner grows the bubble up and to the left by the point
   const drag = (grip: string, by: number) => {
     const handle = view.container.querySelector<HTMLElement>(`[data-grip="${grip}"]`)!
     fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500, clientY: 500 })
-    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 500 - by, clientY: 500 - by })
+    fireEvent.pointerMove(handle, { pointerId: 1, buttons: 1, clientX: 500 - by, clientY: 500 - by })
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 500 - by, clientY: 500 - by })
     return sizeOf(view)
   }
@@ -272,4 +272,37 @@ test("a drag shows the size as it goes and is kept once, after the pointer lets 
   fireEvent.pointerUp(handle, { pointerId: 1, clientX: 400, clientY: 400 })
   act(() => clock.advance(300))
   expect([shown, writes.length]).toEqual([["584px", "228px"], 1])
+})
+
+const grippedAt = () => {
+  const { view } = drawnKept(1000, 600, NOTHING_WAITS(), keptIn({ [MOSS_KEY]: JSON.stringify(KEPT_OPEN) }).stashes, MOSS_GARDEN)
+  const handle = view.container.querySelector<HTMLElement>('[data-grip="corner"]')!
+  const before = sizeOf(view)
+  fireEvent.pointerDown(handle, { pointerId: 1, button: 0, buttons: 1, clientX: 500, clientY: 500 })
+  fireEvent.pointerMove(handle, { pointerId: 1, buttons: 1, clientX: 400, clientY: 400 })
+  const moved = sizeOf(view)
+  const hovered = () => {
+    fireEvent.pointerMove(handle, { pointerId: 1, buttons: 0, clientX: 300, clientY: 300 })
+    return sizeOf(view)
+  }
+  return { view, handle, before, moved, hovered }
+}
+
+test("a grip whose pointer capture is lost lets go: the bubble goes back to its size before the drag, and a later hover does not resize it", () => {
+  const { handle, before, moved, hovered } = grippedAt()
+  fireEvent.lostPointerCapture(handle, { pointerId: 1 })
+  expect([moved === before, hovered()]).toEqual([false, before])
+})
+
+test("a cancelled pointer puts back the size from before the drag", () => {
+  const { view, handle, before } = grippedAt()
+  fireEvent.pointerCancel(handle, { pointerId: 1 })
+  expect(sizeOf(view)).toEqual(before)
+})
+
+test("a move with no button held ends the drag and puts back the size from before it", () => {
+  const { view, before, hovered } = grippedAt()
+  const after = hovered()
+  fireEvent.pointerMove(view.container.querySelector<HTMLElement>('[data-grip="corner"]')!, { pointerId: 1, buttons: 0, clientX: 200, clientY: 200 })
+  expect([after, sizeOf(view)]).toEqual([before, before])
 })
