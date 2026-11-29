@@ -801,7 +801,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           </div>
           <div className="mx-auto flex w-full max-w-[800px] flex-col">
             <Composer
-              placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: boxAnswer?.placeholder ?? null })}
+              placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: asked === "shown" ? (boxAnswer?.placeholder ?? null) : null })}
               draft={held.draft}
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
