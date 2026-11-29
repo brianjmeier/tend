@@ -1194,3 +1194,28 @@ describe("a Tendy whose role is not listed, refused or gone", () => {
     ])
   })
 })
+
+describe("a Tendy on a linked machine, by the roles that machine lists", () => {
+  const SIFTER = { id: RoleId.spelled("loam-sifter"), name: "Loam sifter", palette: "role-4", offeredFirst: false, pickable: true, worksIn: "folder" } as const
+  const WEEDER = { id: RoleId.spelled("bramble-weeder"), name: "Bramble weeder", palette: "role-3", offeredFirst: false, pickable: true, worksIn: "folder" } as const
+  const ALDER = TendyId.spelled("t-alder")
+  const BIRCH = TendyId.spelled("t-birch")
+  const held = fixture()
+  const ember = held.tendies.find((one) => one.id === EMBER)!
+  const growing = (id: TendyId, name: string) => ({ ...ember, id, name, role: SIFTER.id, parent: EMBER })
+  const data: Data = {
+    ...held,
+    roles: [...held.roles, WEEDER],
+    tendies: [...held.tendies, growing(ALDER, "Alder"), growing(BIRCH, "Birch")],
+    machineRoles: [
+      { machine: "local", roles: [...held.roles, WEEDER] },
+      { machine: "devbox", roles: [...held.roles, SIFTER] },
+    ],
+  }
+  const everyRow = (rows: readonly TendyRowView[]): readonly TendyRowView[] => rows.flatMap((row) => [row, ...everyRow(row.started), ...everyRow(row.helpers)])
+  const offered = (id: TendyId): readonly string[] => everyRow(viewOf(filled(data, HOME), "gardens", "tendies").tendies).find((row) => row.id === id)!.moves.roles.map((choice) => choice.label)
+
+  test("changing its role offers a role only its machine lists and not one only this machine lists, and a Tendy here is offered the other way round", () => {
+    expect([offered(EMBER).includes("Loam sifter"), offered(EMBER).includes("Bramble weeder"), offered(MOSS).includes("Loam sifter"), offered(MOSS).includes("Bramble weeder")]).toEqual([true, false, false, true])
+  })
+})
