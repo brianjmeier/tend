@@ -13,7 +13,7 @@ import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
 import { WordsContext, type Words } from "./markdown"
 import { NO_TENDY_REFS } from "./tendy-refs"
-import { Entry, MAIL_CALL, type KindOf, type NameOf } from "./rows"
+import { Entry, MAIL_CALL, Writing, type KindOf, type NameOf } from "./rows"
 import { ScrollContext } from "./scroll"
 import { NO_BACK, TranscriptView, type Paging } from "./transcript"
 import { DETAIL_BYTES, WholesContext, type WholeRead, type Wholes } from "./wholes"
@@ -187,6 +187,28 @@ describe("mail a Tendy sent", () => {
   test("an ordinary tool with the same fields is left a tool row", () => {
     const shown = drawnRow(2, sent("shelf.put", { to: FERN, body: "jam" }))
     expect([shown.container.querySelector("[data-turn='sent']"), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([null, false])
+  })
+})
+
+describe("an ask a Tendy raised, in the conversation", () => {
+  const ASK_CALL = `${messages.id}.ask`
+  const asking = { key: "go-on", holdsUp: "the release", answerWithinMinutes: 60, context: "The person asked me to check first.", questions: [{ question: "Go on?", options: [{ label: "Yes" }, { label: "No" }], words: "none" }, { question: "Which branch?", options: [], words: "shown" }], wait: { kind: "blocks" } }
+  const raised: TranscriptRow = { kind: "tool", tool: ASK_CALL, input: { kind: "said", input: asking }, output: "Asked.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }
+  const lineOf = (shown: ReturnType<typeof render>) => [shown.container.querySelector("[data-turn='asked']")?.textContent ?? null, shown.container.querySelector("[data-trace='tool']"), shown.container.textContent!.includes("{")]
+
+  test("the ask call is the messages tool's own ask action", () => {
+    expect("ask" in messages.tools).toBe(true)
+  })
+
+  test("reads as one line saying the Tendy asked and what, with no raw input, while it runs and once it is done", () => {
+    const ended = drawnRow(2, raised)
+    const done = lineOf(ended)
+    cleanup()
+    const running = lineOf(render(given(<Writing open={{ kind: "tool", item: "item-1", tool: ASK_CALL, input: { kind: "said", input: asking }, output: "" }} />, fakeScroll(), NOTHING)))
+    expect([done, running]).toEqual([
+      ["Asked you: Go on?", null, false],
+      ["Asked you: Go on?", null, false],
+    ])
   })
 })
 
