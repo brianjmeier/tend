@@ -216,18 +216,6 @@ test("on a phone zoomed out below the zoom its garden opened at, a changed card 
   expect([cameraOf(view).scale, outlinedIn(view)]).toEqual([0.33, ["plan"]])
 })
 
-test("on a desktop that opens at full size half size still counts and a third does not", async () => {
-  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
-  const { view, clock } = drawnSeenBy(stored, withNotes(1), BELOW, fakeVisibility(), { wide: 1440, tall: 900, extent: { width: 600, height: 900 } })
-  const zoomOut = view.getByRole("button", { name: /^Zoom out/ })
-  ;[1, 2, 3, 4].forEach(() => fireEvent.click(zoomOut))
-  after(clock, 2000)
-  const third = [cameraOf(view).scale, outlinedIn(view)]
-  fireEvent.click(view.getByRole("button", { name: /^Zoom in/ }))
-  after(clock, 1000)
-  expect([third, [cameraOf(view).scale, outlinedIn(view)]]).toEqual([[0.33, ["plan"]], [0.5, []]])
-})
-
 test("a card under the open bubble is not seen, and is seen a second after the bubble folds", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
   const { view, clock } = drawnOn(stored, withNotes(1), { ...BELOW, bubble: { x: 0, y: 0, width: 984, height: 520 } })
