@@ -1,5 +1,5 @@
 ID: AFTER-57
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the second real fork run (AFTER-47); the cause was traced to the listener, not the fork.
+2026-11-29: built on brian/night-settle: a look already due is armed with no wait (never a negative one), so it runs at once; a test boots with a kept look ten minutes old.

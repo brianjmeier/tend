@@ -286,7 +286,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const due = last + unit.every
     timers.set(
       key,
-      clock.setTimeout(() => fire(key, due), due - clock.now()),
+      clock.setTimeout(() => fire(key, due), Math.max(0, due - clock.now())),
     )
   }
 
