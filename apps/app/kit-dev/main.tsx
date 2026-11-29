@@ -1,4 +1,5 @@
 import "../src/design-system.css"
+import { NO_NAMING } from "../src/comments/naming"
 
 import { StrictMode, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
@@ -32,7 +33,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
         timers,
         outside: { open: () => {}, copy: () => Promise.reject(new Error(NOTHING_HANDED_IN)), file: async () => ({ kind: "refused", why: NOTHING_HANDED_IN }) },
         notice: () => {},
-        comments: { drafting, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: timers.now() },
+        comments: { drafting, threads: [], waiting: [], whoOf: (hand) => hand.kind, naming: NO_NAMING, now: timers.now() },
         viewer: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language },
         aims: { kind: "none" },
         downloads: null,

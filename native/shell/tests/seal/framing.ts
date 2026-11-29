@@ -1,4 +1,5 @@
 import { createElement, type ReactNode } from "react"
+import { NO_NAMING } from "../../../../apps/app/src/comments/naming"
 import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
@@ -68,7 +69,7 @@ const WINDOW = windowOf({
   timers,
   outside: { open: () => {}, copy: () => Promise.reject(new Error(NO_DAEMON)), file: async () => ({ kind: "refused", why: NO_DAEMON }) },
   notice: () => {},
-  comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: FIXTURE_NOW },
+  comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, naming: NO_NAMING, now: FIXTURE_NOW },
   viewer: { timeZone: "UTC", locale: "en-US" },
   aims: { kind: "none" },
   downloads: null,

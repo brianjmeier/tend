@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react"
+import { namingIn, NO_NAMING } from "../comments/naming"
 import type { Appearances } from "../settings/appearance"
 
 import type { Client } from "../../../../packages/client/src/index"
@@ -129,7 +130,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
     timers: clock,
     outside,
     notice: setNotice,
-    comments: { drafting, threads: data === null ? NO_THREADS : data.threads, waiting: data === null ? NO_WAITING : data.waiting, whoOf: (hand) => hand.kind, now },
+    comments: { drafting, threads: data === null ? NO_THREADS : data.threads, waiting: data === null ? NO_WAITING : data.waiting, whoOf: (hand) => hand.kind, naming: data === null ? NO_NAMING : namingIn(data), now },
     viewer,
     aims: { kind: "none" },
     downloads: null,

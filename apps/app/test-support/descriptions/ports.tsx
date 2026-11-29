@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react"
+import { NO_NAMING } from "../../src/comments/naming"
 import type { ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
@@ -44,7 +45,7 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     timers: manualClock(0),
     outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) },
     notice: () => {},
-    comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, now: FIXTURE_NOW },
+    comments: { drafting: NO_DRAFTS, threads: [], waiting: [], whoOf: (hand) => hand.kind, naming: NO_NAMING, now: FIXTURE_NOW },
     viewer: { timeZone: "UTC", locale: "en-US" },
     aims: { kind: "none" },
     downloads: null,

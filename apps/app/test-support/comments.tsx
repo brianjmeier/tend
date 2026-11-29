@@ -3,7 +3,8 @@ import { useState, type ReactNode } from "react"
 import type { Call } from "../../../packages/client/src/index"
 import type { Hand, Thread, WaitingCall } from "../../../packages/protocol/src/index"
 import type { DrawnPage } from "../../../packages/view/src/index"
-import { standInName } from "../../../packages/view/src/fake"
+import { fixture, standInName } from "../../../packages/view/src/fake"
+import { namingIn } from "../src/comments/naming"
 import type { Ids } from "../../../packages/world/src/index"
 import { useDrafting } from "../src/comments/book"
 import { CommentsContext, type Aim } from "../src/comments/context"
@@ -29,7 +30,7 @@ export function CommentsGiven({ call, ids, threads, waiting, named, now, childre
   const [aim, setAim] = useState<Aim | null>(null)
   return (
     <WordsContext.Provider value={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }}>
-      <CommentsContext.Provider value={{ drafting, threads, waiting, whoOf, now, viewer: VIEWER, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
+      <CommentsContext.Provider value={{ drafting, threads, waiting, whoOf, naming: namingIn(fixture()), now, viewer: VIEWER, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
         <PressesIn presses={pressPort({ sent: () => {}, answers: call })}>
           <PagesGiven call={call} named={named}>
             {children}
@@ -44,5 +45,5 @@ export function WindowOf({ call, ids, threads, waiting, named, now, children }: 
   const drafting = useDrafting(call, ids, waiting)
   const [aim, setAim] = useState<Aim | null>(null)
   const pages = usePageBook(call, named)
-  return children(windowOf({ ...windowFactsOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, now }, viewer: VIEWER, aims: { kind: "kept", aim, keep: setAim } }))
+  return children(windowOf({ ...windowFactsOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, naming: namingIn(fixture()), now }, viewer: VIEWER, aims: { kind: "kept", aim, keep: setAim } }))
 }

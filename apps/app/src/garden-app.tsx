@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { namingIn } from "./comments/naming"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
 import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
@@ -691,7 +692,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     timers: clock,
     outside,
     notice: setNotice,
-    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), now },
+    comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), naming: namingIn(data), now },
     viewer,
     aims: { kind: "kept", aim, keep: setAim },
     downloads,
