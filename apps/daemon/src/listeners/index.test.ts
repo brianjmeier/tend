@@ -477,6 +477,40 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await second.stop()
   })
 
+  test("a start whose kept last look is older than the listener's period looks once, at once, and never asks the timer for a negative wait", async () => {
+    const t = tallied()
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([entry(HOME, GARDENER, null), stocker])
+    const first = await startOn(fake, roster, tallyCode(t), YOLO)
+    await stepped(first, MINUTE)
+    expect(t.looks).toHaveLength(1)
+    await first.stop()
+    fake.clock.advance(10 * MINUTE + 30_000)
+    const asked: number[] = []
+    const timed: FakeWorld = {
+      ...fake,
+      world: {
+        ...fake.world,
+        clock: {
+          ...fake.world.clock,
+          setTimeout: (callback, delayMs) => {
+            asked.push(delayMs)
+            return fake.world.clock.setTimeout(callback, delayMs)
+          },
+        },
+      },
+    }
+    const second = await startOn(timed, roster, tallyCode(t), YOLO)
+    await jumped(second, 0)
+    expect(t.looks).toHaveLength(2)
+    await stepped(second, 30_000 - STEP)
+    expect(t.looks).toHaveLength(2)
+    await stepped(second, STEP)
+    expect(t.looks).toHaveLength(3)
+    expect(asked.filter((delay) => delay < 0)).toEqual([])
+    await second.stop()
+  })
+
   test("a listener that has not looked yet keeps its first due time across a stop and a start", async () => {
     const t = tallied()
     const fake = fakeWorld(FAKE_START)
