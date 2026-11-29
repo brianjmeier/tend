@@ -173,14 +173,15 @@ describe("the composer box", () => {
     expect(view.queryByRole("button", { name: "Stop Moss (Esc)" })).toBeNull()
   })
 
-  test("while a Stop is on its way the Stop press and the line above the box say Stopping…, then Still stopping…, and it cannot be pressed again", () => {
-    const { view } = composing(true, NO_ROUTE, { kind: "stopping" })
-    expect((view.getByRole("button", { name: "Stopping…" }) as HTMLButtonElement).disabled).toBe(true)
-    expect(view.getByRole("status").textContent).toBe("Stopping…")
+  test("while a Stop is on its way the Stop press stays in the row and says so in its name and its tooltip, on focus too, and cannot be pressed again", async () => {
+    const { view, stops } = composing(true, NO_ROUTE, { kind: "stopping" })
+    const press = view.getByRole("button", { name: "Stopping Moss…" }) as HTMLButtonElement
+    fireEvent.click(press)
+    fireEvent.focus(press)
+    expect([press.disabled, press.getAttribute("aria-disabled"), stops, (await view.findByRole("tooltip")).textContent, view.getByRole("status").textContent]).toEqual([false, "true", [], "Stopping Moss…", "Stopping…"])
     cleanup()
     const late = composing(true, NO_ROUTE, { kind: "stillStopping" })
-    expect(late.view.getByRole("button", { name: "Still stopping…" })).toBeDefined()
-    expect(late.view.getByRole("status").textContent).toBe("Still stopping…")
+    expect([late.view.getByRole("button", { name: "Still stopping Moss…" }).getAttribute("aria-disabled"), late.view.getByRole("status").textContent]).toEqual(["true", "Still stopping…"])
   })
 })
 
