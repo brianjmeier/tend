@@ -1218,4 +1218,8 @@ describe("a Tendy on a linked machine, by the roles that machine lists", () => {
   test("changing its role offers a role only its machine lists and not one only this machine lists, and a Tendy here is offered the other way round", () => {
     expect([offered(EMBER).includes("Loam sifter"), offered(EMBER).includes("Bramble weeder"), offered(MOSS).includes("Loam sifter"), offered(MOSS).includes("Bramble weeder")]).toEqual([true, false, false, true])
   })
+
+  test("what runs in its garden counts and names the Tendies in a role only its machine lists", () => {
+    expect(gardenFactsOf(opened(EMBER), data, FIXTURE_NOW).running.items).toEqual([{ name: "Loam sifter", line: "2 Tendies", tone: "plain" }])
+  })
 })
