@@ -80,14 +80,10 @@ test("the canvas takes all the room left under it, to the pane's foot, and follo
   expect([tall, canvasOf(view).style.height]).toEqual(["700px", "420px"])
 })
 
-test("the board column is 720 px wide whatever it holds, so an ask alone on the canvas is drawn at the width it has beside other cards", () => {
-  const widths = [TALK, 'root = Stack("stack", [Conversation("Talk", [Asks("inside")])])'].map((text) => {
-    const { view } = drawnOf(1000, fixture(), text)
-    const width = view.container.querySelector<HTMLElement>("[data-board-column]")!.style.width
-    cleanup()
-    return width
-  })
-  expect(widths).toEqual(["720px", "720px"])
+test("an ask on the canvas is 720 px wide whatever else the column holds, and the column is as wide as what it holds", () => {
+  const { view } = drawnOf(1000, fixture(), 'root = Stack("stack", [Conversation("Talk", [Asks("inside")])])')
+  const column = view.container.querySelector<HTMLElement>("[data-board-column]")!
+  expect([column.style.width, column.classList.contains("w-max"), column.classList.contains("[&_[data-asks]]:w-[720px]")]).toEqual(["", true, true])
 })
 
 test("a description with no Conversation, as Home's, draws no canvas", () => {
@@ -137,6 +133,7 @@ test("a pan stops with 48 px of what the canvas holds in the open part: above th
     return { x: 0, y: 0, width: 0, height: 0 }
   }
   const canvas = canvasOf(view)
+  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 0, deltaMode: 0 })
   fireEvent.wheel(canvas, { deltaX: 20000, deltaY: -20000, deltaMode: 0 })
   const downLeft = cameraOf(view)
   opened(view)

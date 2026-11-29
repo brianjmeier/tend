@@ -27,8 +27,6 @@ import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera,
 
 const LEAST_TALL = 420
 
-const COLUMN_PX = 720
-
 const DOT_PX = 18
 
 const BARE = "Nothing is drawn on this board yet."
@@ -148,13 +146,12 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const [room, setRoom] = useState<number | null>(null)
   const [holds, setHolds] = useState<Holds>("no card")
   const camera = kept === null ? firstCamera(extent, pane) : cameraOf(kept, extent, pane)
-  const now = useRef({ camera, extent, pane })
-  now.current = { camera, extent, pane }
+  const now = useRef({ camera, extent, pane, open: NO_BOX })
   const moving = useRef<Moving>(STILL)
   const pointers = useRef(new Map<number, Point>())
   const panned = useRef(false)
   const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof Node && world.current !== null && world.current.contains(target))
-  const moveTo = (next: Camera): void => setViewed((was) => ({ ...was, kept: keptOf(bounded(next, now.current.extent, now.current.pane), now.current.extent, now.current.pane), moved: true }))
+  const moveTo = (next: Camera): void => setViewed((was) => ({ ...was, kept: keptOf(bounded(next, now.current.extent, now.current.open), now.current.extent, now.current.pane), moved: true }))
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
@@ -258,6 +255,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
   const open = clearOf(openPartOf(pane, measured.covered), measured.foot)
+  now.current = { camera, extent, pane, open }
   const covering = covers(pane)
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
@@ -290,7 +288,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       }}
       onClickCapture={clicked}
     >
-      <div ref={world} data-board-column="" style={{ width: COLUMN_PX, transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3">
+      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3 [&_[data-asks]]:w-[720px]">
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
             <Bare held={held} />

@@ -2,6 +2,7 @@ import type { Place } from "../../../shell/tabs"
 import type { Size } from "../../../kit/measure"
 import { readKept } from "../../../composer/stash"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import type { Box } from "../../../transcript/scroll"
 
 export const ZOOM_MIN = 0.1
 export const ZOOM_MAX = 10
@@ -91,15 +92,15 @@ const overlaps = (from: number, length: number, start: number, span: number): bo
 export const showsAny = (camera: Camera, extent: Size, pane: Size): boolean =>
   overlaps(camera.x, extent.width * camera.scale, 0, pane.width) && overlaps(camera.y, extent.height * camera.scale, 0, pane.height)
 
-const keptOn = (at: number, length: number, span: number): number => {
+const keptOn = (at: number, length: number, from: number, span: number): number => {
   const least = Math.min(KEPT_IN_VIEW_PX, length)
-  return clamp(least - length, span - least, at)
+  return clamp(from + least - length, from + span - least, at)
 }
 
-export const bounded = (camera: Camera, extent: Size, pane: Size): Camera => ({
+export const bounded = (camera: Camera, extent: Size, open: Box): Camera => ({
   scale: camera.scale,
-  x: keptOn(camera.x, extent.width * camera.scale, pane.width),
-  y: keptOn(camera.y, extent.height * camera.scale, pane.height),
+  x: keptOn(camera.x, extent.width * camera.scale, open.x, open.width),
+  y: keptOn(camera.y, extent.height * camera.scale, open.y, open.height),
 })
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
