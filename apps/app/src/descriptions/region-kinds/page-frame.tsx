@@ -12,6 +12,8 @@ import { usePresses } from "../presses"
 import { PressCard } from "../../kit/press-card"
 import { markOf, StartNotesContext, type PageStart, type Scripted, type StartNotes } from "../starts"
 import { useFace } from "../../kit/face"
+import { useCardSelected } from "../card"
+import { useWords } from "../../transcript/markdown"
 
 export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>
 
@@ -198,8 +200,16 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
   )
 }
 
+const linkOf = (target: EventTarget | null): HTMLAnchorElement | null => {
+  const element = target as { readonly closest?: (selector: string) => Element | null } | null
+  const link = element?.closest?.("a[href]") ?? null
+  return link === null ? null : (link as HTMLAnchorElement)
+}
+
 function WordsFrame({ title, html }: { readonly title: string; readonly html: string }) {
   const face = useFace()
+  const selected = useCardSelected()
+  const { open } = useWords()
   const words = useMemo(() => wordsFraming(html, face), [html, face])
   const scroll = useScroll()
   const { box, read } = useFrameSize(html)
@@ -211,11 +221,22 @@ function WordsFrame({ title, html }: { readonly title: string; readonly html: st
     measured()
     return scroll.resized(root, measured)
   }, [root, scroll, read])
+  useEffect(() => {
+    if (root === null || !selected) return
+    const pressed = (event: MouseEvent): void => {
+      const link = linkOf(event.target)
+      if (link === null) return
+      event.preventDefault()
+      open(link.href)
+    }
+    root.addEventListener("click", pressed)
+    return () => root.removeEventListener("click", pressed)
+  }, [root, selected, open])
   const load = (frame: HTMLIFrameElement): void => {
     const document = frame.contentDocument
     setLoaded(document === null ? null : { html, root: document.documentElement })
   }
-  return <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
+  return <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={selected ? 0 : -1} className={selected ? FRAME : WORDS_FRAME} style={box} />
 }
 
 function GuardedFrame(shown: Shown) {

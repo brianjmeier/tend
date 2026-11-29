@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import type { Letter, On, PageId, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
+import type { CommentAbout, Letter, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
 import { isAboutTendy } from "../../../../packages/view/src/waiting"
 import type { Ids } from "../../../../packages/world/src/index"
 import { outcomeOf } from "../outcome"
 
-export type Draft = { readonly id: string; readonly tendy: TendyId; readonly page: PageId; readonly on: On; readonly body: string }
+export type Draft = { readonly id: string; readonly tendy: TendyId; readonly about: CommentAbout; readonly body: string }
 
 export type Sending =
   | { readonly kind: "going"; readonly key: string }
@@ -21,7 +21,7 @@ export type Book = {
 
 export type Drafting = {
   readonly book: Book
-  readonly add: (tendy: TendyId, page: PageId, on: On, body: string) => void
+  readonly add: (tendy: TendyId, about: CommentAbout, body: string) => void
   readonly reword: (draft: string, body: string) => void
   readonly remove: (draft: string) => void
   readonly keepUnsent: (spot: string, words: string) => void
@@ -36,7 +36,7 @@ const without = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> => new
 const letterOf = (tendy: TendyId, drafts: readonly Draft[]): Letter => ({
   kind: "comments",
   to: tendy,
-  comments: drafts.map((draft) => ({ about: { kind: "page", page: draft.page, on: draft.on }, body: draft.body })),
+  comments: drafts.map((draft) => ({ about: draft.about, body: draft.body })),
 })
 
 export const sendsAbout = (waiting: readonly WaitingCall[], tendy: TendyId): readonly WaitingCall[] =>
@@ -72,9 +72,9 @@ export const useDrafting = (call: Call, ids: Ids, waiting: readonly WaitingCall[
   }
   return {
     book,
-    add: (tendy, page, on, body) => {
+    add: (tendy, about, body) => {
       const id = ids.mint()
-      setBook((was) => ({ ...was, drafts: [...was.drafts, { id, tendy, page, on, body }] }))
+      setBook((was) => ({ ...was, drafts: [...was.drafts, { id, tendy, about, body }] }))
     },
     reword: (id, body) => setBook((was) => ({ ...was, drafts: was.drafts.map((draft) => (draft.id === id ? { ...draft, body } : draft)) })),
     remove: (id) =>

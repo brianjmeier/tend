@@ -375,6 +375,14 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     (called: BoardChanged | Refused | Waits): void =>
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)))
 
+  const kept =
+    (tendy: TendyId) =>
+    (called: BoardChanged | Refused | Waits): void => {
+      const notice = changeNoticeOf(called, wordsOf("boards.keep", tendy))
+      if (notice !== null && notice.tone === "error") throw new Error(notice.words)
+      setNotice(notice)
+    }
+
   const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_MAC)
     if (act.kind === "open") return tabs.open(act.subject)
@@ -404,7 +412,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const board = { kind: "tendy", tendy: act.tendy } as const
     if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed(act.tendy))
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
-    if (act.kind === "keep") return client.call("boards.keep", { board, proposal: act.proposal }).then(changed(act.tendy))
+    if (act.kind === "keep") return client.call("boards.keep", { board, proposal: act.proposal }).then(kept(act.tendy))
     act.kind satisfies "lock"
     return client.call("boards.lock", { board }).then(changed(act.tendy))
   }

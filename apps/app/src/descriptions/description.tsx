@@ -21,6 +21,7 @@ import { SeatsIn, type Seats } from "./seats"
 import { Naming, type Renaming } from "./name-in-place"
 import { SayingsKept } from "./region-kinds/say"
 import { SettingsHere, type SettingsPort } from "./settings-port"
+import { SelectionIn } from "./selection"
 
 export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index"
 export { NO_SETTINGS, type FirstSection, type SettingsPort } from "./settings-port"
@@ -147,7 +148,9 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
                       <SettingsHere settings={ports.settings}>
                         <Framed frame={ports.frame}>
                           <SayingsKept>
-                            <Description text={text} writer={ports.writer} onDo={ports.toTendy} />
+                            <SelectionIn>
+                              <Description text={text} writer={ports.writer} onDo={ports.toTendy} />
+                            </SelectionIn>
                           </SayingsKept>
                         </Framed>
                       </SettingsHere>

@@ -4,7 +4,7 @@ import { useCovered, type Covered } from "../../covered"
 import { useOffered } from "../../../kit/offered"
 import { boardIn, Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
-import { Changes, Shown } from "../region/region"
+import { Shown } from "../region/region"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
@@ -16,7 +16,9 @@ function Every({ board, live }: { readonly board: Board; readonly live: Live }) 
   if (left.length === 0) return null
   return (
     <section data-regions-part="" className="flex min-w-0 flex-col gap-4">
-      {left.map((shown) => (coveredHere(covered, shown) ? <Changes key={shown.region.id} shown={shown} live={live} named={true} /> : <Shown key={shown.region.id} shown={shown} live={live} />))}
+      {left.map((shown) => (
+        <Shown key={shown.region.id} shown={shown} live={live} body={coveredHere(covered, shown) ? "not drawn" : "drawn"} />
+      ))}
     </section>
   )
 }

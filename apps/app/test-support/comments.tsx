@@ -5,6 +5,7 @@ import type { Hand, Thread, WaitingCall } from "../../../packages/protocol/src/i
 import type { DrawnPage } from "../../../packages/view/src/index"
 import { fixture, standInName } from "../../../packages/view/src/fake"
 import { namingIn } from "../src/comments/naming"
+import { SelectionIn } from "../src/descriptions/selection"
 import type { Ids } from "../../../packages/world/src/index"
 import { useDrafting } from "../src/comments/book"
 import { CommentsContext, type Aim } from "../src/comments/context"
@@ -33,7 +34,7 @@ export function CommentsGiven({ call, ids, threads, waiting, named, now, childre
       <CommentsContext.Provider value={{ drafting, threads, waiting, whoOf, naming: namingIn(fixture()), now, viewer: VIEWER, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
         <PressesIn presses={pressPort({ sent: () => {}, answers: call })}>
           <PagesGiven call={call} named={named}>
-            {children}
+            <SelectionIn>{children}</SelectionIn>
           </PagesGiven>
         </PressesIn>
       </CommentsContext.Provider>

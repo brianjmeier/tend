@@ -4,8 +4,8 @@ import { bindsSource, COMPONENTS, declaredIn, isComponent, type ComponentName, t
 import type { BoardRegion, ProposalView, SourceView } from "../../../../../packages/view/src/index"
 import { onlyOnTheBoard } from "../../../../../packages/view/src/fill"
 import { cx, Icon } from "../../kit/icons"
-import { Press } from "../../kit/primitives"
 import { RegionHeading, RENDERS } from "./regions"
+import { changeWords } from "../card"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
 
@@ -81,23 +81,11 @@ export function RegionBody({ region, view, trouble }: { readonly region: Region;
   )
 }
 
-const CHANGE_WORDS: Readonly<Record<ProposalView["change"], string>> = { add: "adds this", move: "moves this here", remove: "removes this" }
-
-export function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly drop: () => void }) {
+export function Proposed({ proposal, name }: { readonly proposal: ProposalView; readonly name: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-2" data-proposal={proposal.id}>
-      <span className="mr-2 min-w-0 text-meta text-muted">
-        {kept ? "Kept · " : ""}Proposed by {proposal.by} · {CHANGE_WORDS[proposal.change]}
-      </span>
-      {kept ? null : (
-        <Press kind="quiet" icon="check" onClick={keep}>
-          Keep
-        </Press>
-      )}
-      <Press kind="ghost" icon="x" onClick={drop}>
-        Drop
-      </Press>
-    </div>
+    <p className="m-0 min-w-0 text-meta text-muted [overflow-wrap:anywhere]" data-proposal={proposal.id}>
+      Proposed by {proposal.by} · {changeWords(proposal, name)}
+    </p>
   )
 }
 

@@ -2,6 +2,7 @@ import { Tendies } from "../../../../../../packages/kit/src/parts/tendies/tendie
 import { faceOf, type FaceState } from "../../../../../../packages/view/src/index"
 import { Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
+import { Card } from "../../card"
 import { grownOf, Grows, type Grown } from "../plot/plot"
 import { growingIn } from "../plots/plots"
 
@@ -20,7 +21,7 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
   const columns = COLUMNS.map((column) => ({ ...column, held: grown.filter((one) => stateOf(one) === column.state) })).filter((column) => column.held.length > 0)
   if (columns.length === 0) return null
   return (
-    <section aria-label={name} className="@container/tendies flex min-w-0 flex-col gap-2.5">
+    <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} as="section" look="@container/tendies flex min-w-0 flex-col gap-2.5" marks={{ "aria-label": name }}>
       <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))] items-start gap-3">
           {columns.map((column) => (
@@ -35,7 +36,7 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
             </section>
           ))}
       </div>
-    </section>
+    </Card>
   )
 }
 

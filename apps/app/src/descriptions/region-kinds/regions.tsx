@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import type { COMPONENTS, ComponentName, TendyId, View } from "../../../../../packages/protocol/src/index"
+import type { COMPONENTS, CommentAbout, ComponentName, TendyId, View } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
   Acts,
@@ -52,6 +52,7 @@ import { useListing } from "../listing"
 import { PageFrame } from "./page-frame"
 import { printedFor } from "../../shell/keys"
 import { lineSpot, NameInPlace } from "../name-in-place"
+import { Card, regionAbout } from "../card"
 
 
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
@@ -866,6 +867,12 @@ export const nameOf = (title: string | null, drawing: Drawing): string => {
   return drawing.kind === "view" ? drawing.on.region : drawing.page
 }
 
+const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout } | null => {
+  if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } } }
+  if (drawing.kind === "unheld" || drawing.on.board.kind !== "tendy") return null
+  return { tendy: drawing.on.board.tendy, about: regionAbout(drawing.on.region, name) }
+}
+
 function CardHead({ name, line, end }: { readonly name: string; readonly line: string; readonly end: ReactNode }) {
   return (
     <header className="flex min-h-7 min-w-0 flex-none flex-wrap items-center gap-2 text-meta text-muted">
@@ -888,17 +895,26 @@ function DrawingCard({ title, view }: { readonly title: string | null; readonly 
       {under}
     </>
   )
+  const commented = commentedOn(drawing, name)
+  const shown =
+    drawing.kind === "page" ? (
+      <PageShown maker={view.maker} drawing={drawing} bar={bar} />
+    ) : (
+      <>
+        {bar(null, null)}
+        <NotPaged view={view} drawing={drawing} />
+      </>
+    )
+  if (commented === null)
+    return (
+      <article data-drawing-card="" className={CARD}>
+        {shown}
+      </article>
+    )
   return (
-    <article data-drawing-card="" className={CARD}>
-      {drawing.kind === "page" ? (
-        <PageShown maker={view.maker} drawing={drawing} bar={bar} />
-      ) : (
-        <>
-          {bar(null, null)}
-          <NotPaged view={view} drawing={drawing} />
-        </>
-      )}
-    </article>
+    <Card tendy={commented.tendy} about={commented.about} name={name} proposals={[]} as="article" look={CARD} marks={{ "data-drawing-card": "" }}>
+      {shown}
+    </Card>
   )
 }
 

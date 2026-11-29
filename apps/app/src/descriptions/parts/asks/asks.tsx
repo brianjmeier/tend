@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
-import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { tendyAsks } from "../../../../../../packages/view/src/asks"
 import type { AskView, Data } from "../../../../../../packages/view/src/index"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
@@ -9,6 +9,7 @@ import { Decided } from "../decision/decision"
 import { drawn } from "../drawing"
 import { AlertMark, NeedLine } from "../need/need"
 import { PressButton } from "../press/press"
+import { Card } from "../../card"
 
 type Reach = "own" | "inside"
 
@@ -46,7 +47,11 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
   const isOpen = (ask: AskView, at: number) => at === 0 || opened.has(ask.key)
   return (
     <section data-asks="" className="flex min-w-0 flex-col gap-3">
-      {waiting.own.map((ask, at) => (isOpen(ask, at) ? <Decided key={ask.key} ask={ask.ask} /> : <Closed key={ask.key} ask={ask} own={ask.who.id === live.here} onOpen={() => setOpened(new Set([...opened, ask.key]))} />))}
+      {waiting.own.map((ask, at) => (
+        <Card key={ask.key} tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
+          {isOpen(ask, at) ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={() => setOpened(new Set([...opened, ask.key]))} />}
+        </Card>
+      ))}
       {waiting.inside.length === 0 ? null : (
         <div className="flex min-w-0 flex-col">
           {waiting.inside.map((ask) => (

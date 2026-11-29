@@ -22,6 +22,9 @@ import { nameOf } from "../../region-kinds/regions"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
+import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selection"
+import { SendLine } from "../../../comments/page"
+import { useCommenting } from "../../../comments/context"
 import { askWords, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
@@ -56,6 +59,10 @@ const sameMeasured = (one: Measured, other: Measured): boolean => JSON.stringify
 const EDGE_PX = 12
 
 const BESIDE: Readonly<Record<Edge, string>> = { up: "translateX(calc(-150% - 4px))", down: "translateX(calc(-150% - 4px))", right: "translateY(calc(-150% - 4px))", left: "translateY(calc(-150% - 4px))" }
+
+const BAR_GAP_PX = 4
+
+const between = (value: number, least: number, most: number): number => Math.min(Math.max(value, least), most)
 
 const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> = {
   up: (open) => ({ left: open.x + open.width / 2, top: open.y + EDGE_PX, transform: "translateX(-50%)" }),
@@ -241,6 +248,11 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     event.preventDefault()
     event.stopPropagation()
   }
+  const { select } = useSelection()
+  const grounded = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    if (!onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
+    select(null)
+  }
   const board = boardIn(live, offered)
   const marks = marksIn(live.data, tendy, new Set(board === null ? [] : board.regions.map((shown) => shown.region.id)))
   const { unseen, see } = useSeenMarks(stored, tendy, marks)
@@ -292,6 +304,21 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
     },
   }
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null)
+  const seat: CanvasSeat = {
+    layer,
+    barOf: (card, bar) => {
+      if (covering || world.current === null) return null
+      const shown = onScreen(scroll.box(card, world.current), camera)
+      const right = between(shown.x + shown.width, open.x + bar.width, open.x + open.width)
+      return { left: right - bar.width, top: between(shown.y - bar.height - BAR_GAP_PX, open.y, open.y + open.height - bar.height) }
+    },
+    bring: (card) => {
+      if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))
+    },
+  }
+  const { drafting } = useCommenting()
+  const sending = [...new Set([...drafting.book.drafts.map((draft) => draft.tendy), ...drafting.book.sends.keys()])]
   const dots = DOT_PX * camera.scale
   return (
     <div
@@ -310,14 +337,25 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
         if (event.target === event.currentTarget) released(event)
       }}
       onClickCapture={clicked}
+      onClick={grounded}
     >
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3 [&_[data-asks]]:w-[720px]">
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
-            <Bare held={held} />
+            <CanvasSeatContext.Provider value={seat}>
+              <Bare held={held} />
+            </CanvasSeatContext.Provider>
           </OutlinedContext.Provider>
         </HoldsContext.Provider>
       </div>
+      <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
+      {covering || sending.length === 0 ? null : (
+        <div data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: open.x + EDGE_PX, top: open.y + EDGE_PX, width: Math.max(0, open.width - 2 * EDGE_PX) }}>
+          {sending.map((one) => (
+            <SendLine key={one} tendy={one} />
+          ))}
+        </div>
+      )}
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}

@@ -6,6 +6,8 @@ import { Reading, regionPlacedIn, Unread, type Live, type Missing } from "../../
 import { drawn } from "../drawing"
 import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
+import { Card, regionAbout } from "../../card"
+import { cardNameOf } from "../region/region"
 
 const WORDS = { nothing: "Nothing is drawn here yet.", region: "This garden has no region by that name." } as const
 
@@ -22,9 +24,9 @@ function Drawing({ shown }: { readonly shown: BoardRegion }) {
 function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   const look = useCardLook(shown.region.id)
   return (
-    <section data-page-part={shown.region.id} data-card={shown.region.id} className={cx("flex min-w-0 flex-col", look)}>
+    <Card tendy={live.here} about={regionAbout(shown.region.id, cardNameOf(shown))} name={cardNameOf(shown)} proposals={[]} as="section" look={cx("flex min-w-0 flex-col", look)} marks={{ "data-page-part": shown.region.id, "data-card": shown.region.id }}>
       <Drawing shown={shown} />
-    </section>
+    </Card>
   )
 }
 
