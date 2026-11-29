@@ -198,8 +198,8 @@ const NEXT = {
 }
 
 describe("where an ask's argument is", () => {
-  test("the ask tool tells the Tendy a page argument is for reasons longer than a line, that it is a page of its own board, and that the person's card then offers to show it", () => {
-    expect(messages.tools.ask.says).toContain("When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: the person's card then offers to show them that page.")
+  test("the ask tool tells the Tendy a page argument is for reasons longer than a line, that it is a page of its own board, and that the person's card offers to show it only when its board draws a Conversation", () => {
+    expect(messages.tools.ask.says).toContain("When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page.")
   })
 
   test("an ask names a region of the asker's own board that holds a page it put up, and the ask carries it", async () => {
