@@ -34,32 +34,20 @@ const encoder = new TextEncoder()
 
 const utf8Bytes = (value: string): number => encoder.encode(value).byteLength
 
-const ELLIPSIS = "…"
+const keptWithin = (words: string, bound: number, tooLong: (bytes: number) => string): string => (utf8Bytes(words) <= bound ? words : tooLong(utf8Bytes(words)))
 
-const ELLIPSIS_BYTES = utf8Bytes(ELLIPSIS)
+const tooLongWords = (bytes: number): string => `the words were ${bytes} bytes long, more than the ${OUTCOME_WORDS_MAX_BYTES} bytes kept for them, so they were not kept`
 
-export const truncateUtf8Bytes = (value: string, maxBytes: number): string => {
-  if (utf8Bytes(value) <= maxBytes) return value
-  const budget = maxBytes >= ELLIPSIS_BYTES ? maxBytes - ELLIPSIS_BYTES : maxBytes
-  let kept = ""
-  let used = 0
-  for (const ch of value) {
-    const size = utf8Bytes(ch)
-    if (used + size > budget) break
-    kept += ch
-    used += size
-  }
-  return maxBytes >= ELLIPSIS_BYTES ? `${kept}${ELLIPSIS}` : kept
-}
+const tooLongName = (bytes: number): string => `the call's name was ${bytes} bytes long, more than the ${CALL_NAME_MAX_BYTES} bytes kept for it, so it was not kept`
 
 const boundedOutcome = (outcome: CallOutcome): CallOutcome => {
   if (outcome.kind === "done") return outcome
-  if (outcome.kind === "queued") return { kind: "queued", waitsFor: truncateUtf8Bytes(outcome.waitsFor, OUTCOME_WORDS_MAX_BYTES) }
-  return { kind: outcome.kind, why: truncateUtf8Bytes(outcome.why, OUTCOME_WORDS_MAX_BYTES) }
+  if (outcome.kind === "queued") return { kind: "queued", waitsFor: keptWithin(outcome.waitsFor, OUTCOME_WORDS_MAX_BYTES, tooLongWords) }
+  return { kind: outcome.kind, why: keptWithin(outcome.why, OUTCOME_WORDS_MAX_BYTES, tooLongWords) }
 }
 
 const boundedCall = (entry: RecentCall): RecentCall => ({
-  call: truncateUtf8Bytes(entry.call, CALL_NAME_MAX_BYTES),
+  call: keptWithin(entry.call, CALL_NAME_MAX_BYTES, tooLongName),
   at: entry.at,
   outcome: boundedOutcome(entry.outcome),
 })
