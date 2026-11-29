@@ -206,6 +206,53 @@ describe("unsent comments are kept on this device through a reload", () => {
     expect([back, canvas().querySelector("[data-spot-box] [data-draft] p")?.textContent]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"], "On Invoice preview, at the spot 25% across and 50% down: Move this up."])
   })
 
+  const placedAt = (offsetX: number, words: string) => {
+    fireEvent.click(pageCard())
+    fireEvent.click(within(canvas()).getByRole("button", { name: /^Comment on / }), { detail: 1 })
+    fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-layer]")!, { offsetX, offsetY: 400 })
+    keyed(words, "Comment")
+  }
+
+  test("three pins, the second dropped, and a reload: the third still reads 3", async () => {
+    const stashes = kept()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    placedAt(100, "One.")
+    placedAt(200, "Two.")
+    placedAt(300, "Three.")
+    fireEvent.click(canvas().querySelector<HTMLElement>('[data-spot-pin="50% 50%"]')!)
+    fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-spot-box]")!).getByRole("button", { name: "Delete" }))
+    const dropped = pins()
+    cleanup()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    expect([dropped, pins()]).toEqual([
+      [["1", "25% 50%"], ["3", "75% 50%"]],
+      [["1", "25% 50%"], ["3", "75% 50%"]],
+    ])
+  })
+
+  test("a draft placed after a resolved thread, reloaded and sent, has its thread come back with the number its pin showed", async () => {
+    const stashes = kept()
+    const resolved: Thread = { id: ThreadId.spelled("th-done"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 75, y: 25 } }, body: "Done with.", at: "2026-11-11T11:20:00.000Z", replies: [], resolved: { by: { kind: "person" }, at: "2026-11-11T11:21:00.000Z" } }
+    const before = threadsAfter(fixture(), [resolved])
+    const shown = mountedWith([], before, stashes, drawn())
+    await openReed()
+    placedAt(100, "Move this up.")
+    const placed = pins()
+    cleanup()
+    const again = mountedWith([], before, stashes, drawn())
+    await openReed()
+    const reloaded = pins()
+    fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-send-line]")!).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
+    const made: Thread = { id: ThreadId.spelled("th-made"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 25, y: 50 } }, body: "Move this up.", at: "2026-11-11T11:31:00.000Z", replies: [], resolved: null }
+    cleanup()
+    mountedWith([], threadsAfter(fixture(), [resolved, made]), stashes, drawn())
+    await openReed()
+    expect([placed, reloaded, again.sent("comments.send").length, shown.sent("comments.send").length, pins()]).toEqual([[["2", "25% 50%"]], [["2", "25% 50%"]], 1, 0, [["2", "25% 50%"]]])
+  })
+
   test("a kept draft whose card is gone when the page comes back is dropped, and no Send line is left", async () => {
     const stashes = kept()
     await drafted(stashes)

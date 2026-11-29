@@ -567,3 +567,15 @@ test("at 50 % a pin whose box would stand right of it on its card's bar opens th
   pressAt(shown, 60, 100)
   expect(crossing(placedBox(boxOf(shown)!, SIZES["data-spot-box"]!), placedBox(barOf(shown), SIZES["data-card-bar"]!))).toBe(false)
 })
+
+test("a resolved thread keeps its number from the pins after it, and its number is not given to a new pin", async () => {
+  const done = { ...threadAt("th-b", 50, 30, "2026-11-11T11:27:00.000Z"), resolved: { by: { kind: "person" as const }, at: "2026-11-11T11:29:00.000Z" } }
+  const shown = await mounted(withThreads([threadAt("th-a", 20, 30, "2026-11-11T11:26:00.000Z"), done, threadAt("th-c", 80, 30, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
+  const before = numbered(shown)
+  commentOn(shown)
+  pressAt(shown, 300, 600)
+  expect([before, numbered(shown)]).toEqual([
+    [["1", "20% 30%"], ["3", "80% 30%"]],
+    [["1", "20% 30%"], ["3", "80% 30%"], ["4", "50% 66.7%"]],
+  ])
+})
