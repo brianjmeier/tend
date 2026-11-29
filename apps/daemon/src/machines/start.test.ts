@@ -69,7 +69,7 @@ describe("the script that starts a machine's daemon", () => {
 
     pipe.refuse(devbox, { kind: "unreachable" })
     const lost = await startFar(pipe, devbox, FAR, credential, clock, new AbortController().signal)
-    expect(lost).toEqual({ kind: "refused", refusal: { kind: { kind: "machine", fault: { id: "devbox", procedure: "the start", reason: { kind: "deadline" }, waited: 0 } }, why: "devbox did not answer the start within 0 s; it may have run" } })
+    expect(lost).toEqual({ kind: "refused", refusal: { kind: { kind: "machine", fault: { id: "devbox", procedure: "the start", reason: { kind: "deadline" }, waited: 0 } }, why: "devbox did not answer within 0 s; it may have run" } })
 
     pipe.refuse(devbox, { kind: "signed-out" })
     const out = await startFar(pipe, devbox, FAR, credential, clock, new AbortController().signal)

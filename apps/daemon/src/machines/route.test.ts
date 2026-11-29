@@ -372,7 +372,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     const answer = await run!.run({ machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "" } }, { kind: "runtime", hand: { kind: "tend" } }, life.signal)
     life.abort()
     const refusing = answer.kind === "read" ? (answer.answer as { readonly refusal: { readonly kind: object; readonly why: string } }).refusal : null
-    expect([refusing?.kind, refusing?.why, ran]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tools.run", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so tools.run got no answer", []])
+    expect([refusing?.kind, refusing?.why, ran]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tools.run", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so it got no answer", []])
   })
 
   test("naming a machine this daemon links none of is refused as unknown with the closest names, and nothing runs or is sent", async () => {
@@ -397,7 +397,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     const answer = await start!.run({ name: null, role: "builder", parent: NEAR, brief: "", machine: devbox }, APP, life.signal)
     life.abort()
     const refusing = answer.kind === "read" ? (answer.answer as { readonly refusal: { readonly kind: object; readonly why: string } }).refusal : null
-    expect([refusing?.kind, refusing?.why, ran]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.start", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so tendies.start got no answer", []])
+    expect([refusing?.kind, refusing?.why, ran]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.start", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so it got no answer", []])
   })
 })
 
@@ -845,7 +845,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
       { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } },
       { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } },
     ])
-    expect(cut.kind === "read" && (cut.answer as Answer).kind === "refused" ? (cut.answer as Extract<Answer, { kind: "refused" }>).refusal.why : cut).toBe("the link to devbox is down, so tendies.startOver got no answer")
+    expect(cut.kind === "read" && (cut.answer as Answer).kind === "refused" ? (cut.answer as Extract<Answer, { kind: "refused" }>).refusal.why : cut).toBe("the link to devbox is down, so it got no answer")
     b.life.abort()
   })
 
@@ -875,7 +875,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     await settle()
     const said = await b.run("tendies.startOver", { tendy: FAR })
     const fault = said.kind === "read" && (said.answer as Answer).kind === "refused" ? (said.answer as Extract<Answer, { kind: "refused" }>).refusal : null
-    expect([fault?.kind, fault?.why]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.startOver", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so tendies.startOver got no answer"])
+    expect([fault?.kind, fault?.why]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.startOver", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so it got no answer"])
     b.life.abort()
   })
 
@@ -884,7 +884,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     b.pipe.cut(devbox)
     b.pipe.refuse(devbox, { kind: "unreachable" })
     await settle()
-    expect(await b.run("tendies.hosting", { tendy: FAR })).toEqual({ kind: "refused", error: "machine", why: "the link to devbox is down, so tendies.hosting got no answer" })
+    expect(await b.run("tendies.hosting", { tendy: FAR })).toEqual({ kind: "refused", error: "machine", why: "the link to devbox is down, so it got no answer" })
     b.life.abort()
   })
 

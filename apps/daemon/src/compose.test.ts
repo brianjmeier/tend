@@ -2890,7 +2890,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     await pair.home.stop()
     const fault = stopped.kind === "refused" && stopped.refusal.kind.kind === "machine" ? stopped.refusal.kind.fault : null
     expect([fault?.id, fault?.procedure, lines.map((one) => one.id), waiting]).toEqual(["devbox", "tendies.stop", [home, far], []])
-    expect([hosting.status, hosting.body]).toEqual([503, { error: { kind: "machine", why: "the link to devbox is down, so tendies.hosting got no answer" } }])
+    expect([hosting.status, hosting.body]).toEqual([503, { error: { kind: "machine", why: "the link to devbox is down, so it got no answer" } }])
   })
 
   test("a start naming a machine Home does not link is refused naming it and the closest, and nothing is started", async () => {
@@ -3732,7 +3732,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     const answer = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: far, brief: "", machine: "devbox", route: null })
     const launches = pair.home.program.launches().length
     await pair.home.stop()
-    expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, answer.kind === "refused" ? answer.refusal.why : "", launches]).toEqual(["machine", "the link to devbox is down, so tendies.start got no answer", 0])
+    expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, answer.kind === "refused" ? answer.refusal.why : "", launches]).toEqual(["machine", "the link to devbox is down, so it got no answer", 0])
   })
 })
 
@@ -4174,7 +4174,7 @@ describe("with the link down, a change waits in the router's list, which the app
       const nameAfter = await nameOn(pair.far(), far)
       const dropped = await rpc(pair.home, "waiting.drop", pair.home.app, { id: waitsOf(renamed.body)!.id })
       await pair.stop()
-      expect([renamed.status, refusedLate.map((one) => [one.id, one.procedure, one.hand, one.refused?.why])]).toEqual([202, [[waitsOf(renamed.body)!.id, "tendies.rename", { kind: "person" }, `devbox refused tendies.rename: ${cutOffWords(DEVBOX)}`]]])
+      expect([renamed.status, refusedLate.map((one) => [one.id, one.procedure, one.hand, one.refused?.why])]).toEqual([202, [[waitsOf(renamed.body)!.id, "tendies.rename", { kind: "person" }, `devbox refused it: ${cutOffWords(DEVBOX)}`]]])
       expect([nameAfter, kindOfBody(dropped.body)]).toEqual(["Renamed On Devbox", "done"])
       expect([unkeptOnDevbox(pair.reports).length > 0, pair.reports.filter((line) => !line.includes("could not keep that it was") || !line.endsWith(DIED))]).toEqual([true, []])
     })
@@ -8851,7 +8851,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect(near).toEqual({ kind: "done", done: { url: "http://localhost:4000" } })
     expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
-    expect(reported).toEqual([`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to local is down, so tools.run got no answer`])
+    expect(reported).toEqual([`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to Home's machine is down, so it got no answer`])
   }, 60_000)
 
   const leftUpThenClosed = async (between: (pair: Severable) => Promise<void>) => {
@@ -8870,7 +8870,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const stops = ranOn(pair).filter(([, args]) => args === "stop 3000")
     await pair.stop()
     expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
-    expect(reported[0]).toBe(`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to local is down, so tools.run got no answer`)
+    expect(reported[0]).toBe(`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to Home's machine is down, so it got no answer`)
     expect([whileCut, closed, stops, listed]).toEqual([[], [["local", "stop 3000"]], [["local", "stop 3000"]], { kind: "done", done: { tunnels: [] } }])
   }
 
@@ -9182,7 +9182,7 @@ describe("the set-up flow's two reads: the ssh hosts the machine you sit at know
       expect(there.body).toEqual(farOwn.body)
       expect((here.body as { readonly startedAt: string }).startedAt).not.toBe((there.body as { readonly startedAt: string }).startedAt)
       expect([nowhere.status, why(nowhere)]).toEqual([404, "Tend links no machine attic, so daemon.report is not asked there"])
-      expect(why(cut)).toBe("the link to devbox is down, so daemon.report got no answer")
+      expect(why(cut)).toBe("the link to devbox is down, so it got no answer")
     } finally {
       await pair.stop()
     }
@@ -10045,9 +10045,9 @@ describe("a machine's accounts and its own settings are answered by that machine
     expect([written, onDevbox, throughHome, onHome]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, ["mcpProxy.servers", [NOTES_SERVER([])], true], ["mcpProxy.servers", [NOTES_SERVER([])], true], ["mcpProxy.servers", [], false]])
     const words = (body: Json): string => JSON.stringify(body)
     expect([words(away.body), whyOfBody(addAway.body), words(settingsAway.body)]).toEqual([
-      expect.stringContaining("the link to devbox is down, so accounts.list got no answer"),
-      "the link to devbox is down, so accounts.add got no answer",
-      expect.stringContaining("the link to devbox is down, so settings.listOn got no answer"),
+      expect.stringContaining("the link to devbox is down, so it got no answer"),
+      "the link to devbox is down, so it got no answer",
+      expect.stringContaining("the link to devbox is down, so it got no answer"),
     ])
     expect(listed).toEqual([{ program: "stand-in-devbox", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }] }])
   })

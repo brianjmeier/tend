@@ -269,7 +269,7 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
     b.follow()
     const stopped = (await b.stop(FAR)) as { readonly answer: { readonly refusal: { readonly why: string } } }
     await mend(b)
-    expect([stopped.answer.refusal.why, b.kept(), b.heard]).toEqual(["the link to devbox is down, so tendies.stop got no answer", [], []])
+    expect([stopped.answer.refusal.why, b.kept(), b.heard]).toEqual(["the link to devbox is down, so it got no answer", [], []])
   })
 
   test("a Tendy on a machine this daemon has no link to is refused naming both machines and where to ask it, and nothing is kept", async () => {

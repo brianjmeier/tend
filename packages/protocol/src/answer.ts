@@ -1,5 +1,6 @@
 import { at, expectRecord, flag, json, list, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { AskId, CheckId, RoleId, TendyId } from "./ids"
+import { machineWordsOf } from "./machines"
 
 declare const DONE: unique symbol
 
@@ -69,11 +70,12 @@ export type MachineFault = { readonly id: string; readonly procedure: string; re
 
 export const machineFault = struct<MachineFault>({ id: text, procedure: text, reason: machineReason, waited: whole })
 
-export const machineFaultWords = ({ id, procedure, reason, waited }: MachineFault, _homeOn: string | null): string => {
-  if (reason.kind === "signedOut") return `${id} is signed out, so ${procedure} did not reach it; sign in to ${id} again`
-  if (reason.kind === "unreachable") return `the link to ${id} is down, so ${procedure} got no answer`
-  if (reason.kind === "refused") return `${id} refused ${procedure}: ${reason.why}`
-  return `${id} did not answer ${procedure} within ${Math.floor(waited / 1000)} s; it may have run`
+export const machineFaultWords = ({ id, reason, waited }: MachineFault, homeOn: string | null): string => {
+  const machine = machineWordsOf(homeOn, id)
+  if (reason.kind === "signedOut") return `${machine} is signed out, so it could not be reached; sign in to ${machine} again`
+  if (reason.kind === "unreachable") return `the link to ${machine} is down, so it got no answer`
+  if (reason.kind === "refused") return `${machine} refused it: ${reason.why}`
+  return `${machine} did not answer within ${Math.floor(waited / 1000)} s; it may have run`
 }
 
 export type RefusalKind =

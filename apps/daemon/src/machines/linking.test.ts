@@ -244,7 +244,7 @@ describe("what machines.links answers for a link", () => {
     await machines.follow({ devbox: "tend-devbox" })
     await settle()
     expect(machines.links()[0]?.link).toEqual({ kind: "signedOut" })
-    expect(reported.splice(0)).toEqual(["the daemon on devbox did not start: devbox is signed out, so the start did not reach it; sign in to devbox again"])
+    expect(reported.splice(0)).toEqual(["the daemon on devbox did not start: devbox is signed out, so it could not be reached; sign in to devbox again"])
     life.abort()
   })
 
