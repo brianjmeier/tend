@@ -19,7 +19,7 @@ import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
 
 export const MAIL_CALL = "messages.mail"
 
-const ASK_CALL = "messages.ask"
+const ASK_CALLS: readonly string[] = ["messages.ask", "asked"]
 
 export type NameOf = (hand: Extract<Hand, { kind: "tendy" }>) => string
 
@@ -551,7 +551,7 @@ function Drew({ region }: { readonly region: string }) {
 const ASKED = "Asked you"
 
 const askedOf = (tool: string, input: ToolInput): string | null => {
-  if (tool !== ASK_CALL || input.kind !== "said" || !isRecord(input.input) || !Array.isArray(input.input.questions)) return null
+  if (!ASK_CALLS.includes(tool) || input.kind !== "said" || !isRecord(input.input) || !Array.isArray(input.input.questions)) return null
   const [first] = input.input.questions
   return first === undefined ? null : fieldOf(first, "question")
 }

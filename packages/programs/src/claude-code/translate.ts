@@ -4,6 +4,7 @@ import { stampOf } from "../../../world/src/index"
 import { commandsOf, UNSAID } from "../commands"
 import { pairOf, pairsIn, unnumbered, type Pair } from "../edits"
 import { contextFact, costFact } from "../facts"
+import { ASK_USER_QUESTION } from "./asks"
 import { WindowName, itemOf, itemRef, providerReason, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
 type Fields = { readonly [key: string]: unknown }
@@ -105,6 +106,7 @@ const user = (frame: Fields): readonly ProgramEvent[] => {
 const what = (name: string, input: Fields, given: unknown): ItemKind => {
   const tool = tendTool(name)
   if (tool !== null) return { kind: "tool", tool }
+  if (name === ASK_USER_QUESTION) return { kind: "asked" }
   if (AGENTS.includes(name)) return { kind: "agent", name: textOf(input.description) ?? textOf(input.subagent_type) ?? name }
   return { kind: "command", line: textOf(input.command) ?? `${name} ${JSON.stringify(given ?? null)}` }
 }
