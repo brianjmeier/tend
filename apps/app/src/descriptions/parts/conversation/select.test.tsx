@@ -33,9 +33,9 @@ const scriptOf = (bodies: readonly FixtureBody[]): Script => ({ "comments.send":
 
 const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind
 
-const drawnIn = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>) => drawnWithBodies(here, data, boxes, fixtureBodies())
+const drawnIn = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>) => drawnWithBodies(here, data, boxes, fixtureBodies(), TALK)
 
-const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>, bodies: readonly FixtureBody[]) => {
+const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>, bodies: readonly FixtureBody[], text: string) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: scriptOf(bodies) })
   const scroll = fakeScroll()
   scroll.wide = 1000
@@ -54,7 +54,7 @@ const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<strin
       outside: { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }) },
       comments: { drafting, threads: data.threads, waiting: [], whoOf: whoOf(data), naming: namingIn(data), now: FIXTURE_NOW },
     })
-    return <Surface text={TALK} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
+    return <Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
   }
   const view = render(<Drawn />)
   return { view, acts: recorded.seen, opened, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
@@ -220,9 +220,24 @@ test("the bar stands at its card's top right inside the open part, and never und
 
 test("a link in a markdown card opens nothing while the card is not selected, and opens the app's way once it is", async () => {
   const bodies = fixtureBodies().map((one) => (one.tendy === WILLOW ? { ...one, body: { kind: "markdown" as const, markdown: "Read [the invoice rules](https://example.invalid/invoices) first." } } : one))
-  const { view, opened } = drawnWithBodies(WILLOW, fixture(), {}, bodies)
+  const { view, opened } = drawnWithBodies(WILLOW, fixture(), {}, bodies, TALK)
   fireEvent.click(await view.findByRole("link", { name: "the invoice rules" }))
   const first = [...opened]
   fireEvent.click(view.getByRole("link", { name: "the invoice rules" }))
   expect([first, opened, selectedCards(view)]).toEqual([[], ["https://example.invalid/invoices"], ["handoff"]])
+})
+
+test("off the canvas, comments on two of Moss's cards make one Send line for the one batch, not one per card", () => {
+  const { view } = drawnWithBodies(MOSS_GARDEN, fixture(), {}, fixtureBodies(), 'root = Stack("stack", [Tendies("Working here"), Regions()])')
+  const commented = (name: string, words: string) => {
+    const card = cardNamed(view, name)
+    fireEvent.click(card)
+    fireEvent.keyDown(card, { key: "m" })
+    const box = within(card).getByRole("textbox", { name: "Comment" })
+    fireEvent.change(box, { target: { value: words } })
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+  }
+  commented("Working here", "Is fern still needed?")
+  commented("Plan", "Drop the second one.")
+  expect([...view.container.querySelectorAll("[data-send-line]")].map((line) => line.querySelector("span")?.textContent)).toEqual(["2 comments not sent"])
 })
