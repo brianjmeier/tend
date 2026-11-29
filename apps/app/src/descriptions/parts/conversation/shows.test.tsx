@@ -165,6 +165,19 @@ test("at 1440 by 900 with the bubble at its largest step, a wish lands the card 
   expect([bubble.y, top >= 0, top + counter.height * camera.scale <= bubble.y, outlinedIn(view)]).toEqual([617, true, true, ["canvas"]])
 })
 
+test("at 1440 by 900 with one card held at its ceiling of 40,000 px among three others, Fit goes to the zoom the garden opens at, from the top, with the first card in view", async () => {
+  const first = { x: 0, y: 0, width: 693, height: 214 }
+  const look: Sized = { wide: 1186, tall: 848, extent: { width: 720, height: 40_000 + 3 * 238 }, boxes: { canvas: first, plan: { x: 0, y: 238, width: 720, height: 40_000 } } }
+  const { view } = await drawnSized(showsOf(), look, SEEN)
+  const opened = cameraOf(view)
+  fireEvent.click(view.getByRole("button", { name: "Zoom out to 75 %" }))
+  fireEvent.click(view.getByRole("button", { name: /^Fit / }))
+  const words = view.getByRole("button", { name: /^Fit / }).getAttribute("aria-label")
+  const fitted = cameraOf(view)
+  const top = fitted.y + first.y * fitted.scale
+  expect([fitted, opened, top >= 0 && top + first.height * fitted.scale <= look.tall, words]).toEqual([opened, { x: 24, y: 24, scale: 1 }, true, "Fit the widest card across the canvas, from the top"])
+})
+
 test("a wish for a card the garden does not hold moves nothing, marks nothing and says nothing", async () => {
   const shows = showsOf()
   const gone = RegionId.spelled("gone")
