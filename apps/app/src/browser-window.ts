@@ -73,6 +73,7 @@ export const browserVisibility: Visibility = {
   watch: (changed) => {
     const seen = (): void => changed(document.visibilityState === "hidden" ? "hidden" : "shown")
     document.addEventListener("visibilitychange", seen)
+    seen()
     return () => document.removeEventListener("visibilitychange", seen)
   },
 }
