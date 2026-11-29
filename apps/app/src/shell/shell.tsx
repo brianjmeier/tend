@@ -110,7 +110,7 @@ function Panel({ shownTab, held, drawnOf, presses, ended }: PanelProps) {
   const drawn = drawnOf(shownTab, listing)
   if (drawn !== null && placement === "garden")
     return (
-      <div role="tabpanel" aria-label={label} data-described="" className="relative flex min-h-0 flex-1 flex-col">
+      <div role="tabpanel" aria-label={label} tabIndex={-1} data-described="" className="relative flex min-h-0 flex-1 flex-col outline-none">
         <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto", GARDEN_BODY)}>{drawn}</div>
       </div>
     )
@@ -162,6 +162,7 @@ function Pane(props: PaneProps) {
   const ownWindow = ownWindowFor(leaf.active)
   const key = `${ownWindow}:${many}`
   const tabLabelsKey = leaf.tabs.map((tab) => tabs.labelOf(tab)).join("\0")
+  const paneRef = useRef<HTMLElement | null>(null)
   const stripRef = useRef<HTMLDivElement | null>(null)
   const pressesRef = useRef<HTMLSpanElement | null>(null)
   const pressesWidths = useRef<Map<string, number>>(new Map())
@@ -200,6 +201,12 @@ function Pane(props: PaneProps) {
     return () => setClaimed((count) => count - 1)
   }, [])
   const paneMore = useMemo<PaneMore | null>(() => (hasStrip && narrow ? { items: paneItems, claim } : null), [hasStrip, narrow, paneItems, claim])
+  useEffect(() => {
+    const pane = paneRef.current
+    if (held.archives === 0 || !focused || pane === null) return
+    const shown = pane.querySelector<HTMLElement>('[data-pane-strip] [role="tab"][aria-selected="true"]') ?? pane.querySelector<HTMLElement>('[role="tabpanel"]')
+    shown?.focus()
+  }, [held.archives])
   const begin = (event: ReactPointerEvent<HTMLElement>) => {
     const tabElement = (event.target as Element).closest<HTMLElement>("[data-tab-id]")
     if (tabElement === null || (event.target as Element).closest("button") !== null) return
@@ -208,6 +215,7 @@ function Pane(props: PaneProps) {
   }
   return (
     <section
+      ref={paneRef}
       data-pane={leaf.id}
       data-pane-focused={focused ? "" : undefined}
       aria-label={tabs.labelOf(leaf.active)}

@@ -44,6 +44,7 @@ export type HeldTabs = {
   readonly openNamed: (tendy: TendyId, name: string) => void
   readonly close: (tab: Subject) => void
   readonly archived: (tendy: TendyId, parent: TendyId | null) => void
+  readonly archives: number
   readonly left: TendyId | null
 }
 
@@ -78,6 +79,7 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
   }
   const [seen, setSeen] = useState(NONE_SEEN)
   const [given, setGiven] = useState(NONE_SEEN)
+  const [archives, setArchives] = useState(0)
   const prune = useRef(kept.read)
   const [place] = useState(() => opening.place)
   useEffect(() => {
@@ -111,7 +113,11 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
       open({ kind: "tendy", tendy })
     },
     close: (tab) => change((held) => closedEverywhere(held, tab)),
-    archived: (tendy, parent) => change((held) => archivedEverywhere(held, tendy, parent === null || parent === home ? HOME : { kind: "tendy", tendy: parent })),
+    archived: (tendy, parent) => {
+      change((held) => archivedEverywhere(held, tendy, parent === null || parent === home ? HOME : { kind: "tendy", tendy: parent }))
+      setArchives((times) => times + 1)
+    },
+    archives,
     left: kept.left,
   }
 }
