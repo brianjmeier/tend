@@ -80,7 +80,7 @@ export type PhoneWords = {
   readonly pairing: (pairing: Pairing) => PairingShown
   readonly offer: (offer: Offer, held: Held) => OfferShown
   readonly line: (state: RelayState, now: number) => LineShown | null
-  readonly notCrossed: (name: string) => string
+  readonly notCrossed: string
 }
 
 export const phoneWordsFor = (device: Device): PhoneWords => {
@@ -166,8 +166,6 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     return { title: "Reaching the computer again", words: "The line to the computer is being opened again.", doing: `Try ${state.attempt}.`, press: null }
   }
 
-  const notCrossed = (name: string): string => `${name} is drawn on the Mac only: it runs a script, and scripts do not run on ${it}.`
-
   return {
     title: It,
     heading: `Pair ${it} with Tend`,
@@ -182,7 +180,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     pairing,
     offer,
     line,
-    notCrossed,
+    notCrossed: `This page is drawn on the computer only: it runs a script, and scripts do not run on ${it}.`,
   }
 }
 

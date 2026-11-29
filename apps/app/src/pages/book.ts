@@ -4,9 +4,7 @@ import type { DrawnPage } from "../../../../packages/view/src/index"
 import type { PhoneWords } from "../../../../packages/view/src/phone-line"
 import { outcomeOf } from "../outcome"
 
-export type Said = (name: string) => string
-
-export type PageGot = { readonly kind: "crossed"; readonly revision: number; readonly body: PageBody } | { readonly kind: "notCrossed"; readonly revision: number; readonly said: Said }
+export type PageGot = { readonly kind: "crossed"; readonly revision: number; readonly body: PageBody } | { readonly kind: "notCrossed"; readonly revision: number; readonly said: string }
 
 export type PageReader = (call: Call, asked: PageAsked) => Promise<PageGot | Refused | Waits>
 
@@ -27,7 +25,7 @@ export type PageShown =
   | { readonly kind: "loading" }
   | { readonly kind: "shown"; readonly body: PageBody; readonly refused: string | null }
   | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "notCrossed"; readonly said: Said }
+  | { readonly kind: "notCrossed"; readonly said: string }
 
 export type PageBook = {
   readonly shown: (tendy: TendyId, page: PageId) => PageShown
