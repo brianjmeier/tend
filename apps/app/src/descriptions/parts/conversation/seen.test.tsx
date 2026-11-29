@@ -69,7 +69,9 @@ const WIDE: Sized = { wide: 1000, tall: 600, extent: { width: 600, height: 900 }
 
 const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => drawnSeenBy(stored, data, boxes, fakeVisibility(), WIDE)
 
-const drawnSeenBy = (stored: Stored, data: Data, boxes: Boxes, visibility: FakeVisibility, sized: Sized) => {
+const drawnSeenBy = (stored: Stored, data: Data, boxes: Boxes, visibility: FakeVisibility, sized: Sized) => drawnBoard(BOARD, stored, data, boxes, visibility, sized)
+
+const drawnBoard = (board: string, stored: Stored, data: Data, boxes: Boxes, visibility: FakeVisibility, sized: Sized) => {
   const scroll = fakeScroll()
   scroll.wide = sized.wide
   scroll.tall = sized.tall
@@ -78,7 +80,7 @@ const drawnSeenBy = (stored: Stored, data: Data, boxes: Boxes, visibility: FakeV
     if (element.hasAttribute("data-bubble")) return boxes.bubble
     if (element.hasAttribute("data-zoom")) return boxes.zoom ?? NOTHING
     if (element.hasAttribute("data-tendy-press")) return boxes.tendy ?? NOTHING
-    return boxes[element.getAttribute("data-region-part") ?? ""] ?? NOTHING
+    return boxes[element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part") ?? ""] ?? NOTHING
   }
   const clock = manualClock(0)
   const portsOf = (shown: Data) => ({
@@ -86,8 +88,8 @@ const drawnSeenBy = (stored: Stored, data: Data, boxes: Boxes, visibility: FakeV
     window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, visibility, stored }),
     seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } },
   })
-  const view = drawnWith(BOARD, portsOf(data))
-  return { view, clock, visibility, redraw: (shown: Data) => view.redraw(BOARD, portsOf(shown)) }
+  const view = drawnWith(board, portsOf(data))
+  return { view, clock, visibility, redraw: (shown: Data) => view.redraw(board, portsOf(shown)) }
 }
 
 type View = ReturnType<typeof drawnOn>["view"]
@@ -405,4 +407,24 @@ test("the right and left arrows stand at the middle of the open part above the f
     { left: "", top: "268px", right: "12px", bottom: "" },
     { left: "12px", top: "268px", right: "", bottom: "" },
   ])
+})
+
+const PAGED = 'root = Stack("stack", [Conversation("Talk", [Page("canvas"), Region("plan")])])'
+
+const cardsOutlinedIn = (view: View): readonly string[] => [...view.container.querySelectorAll("[data-card].outline-accent")].map((one) => one.getAttribute("data-card")!)
+
+test("the garden's own canvas drawn by its Page is a card like any other: outlined when changed, pointed at by an arrow out of view, and seen once in view", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
+  const { view, clock } = drawnBoard(PAGED, stored, withNotes(1), BELOW, fakeVisibility(), WIDE)
+  const changed = [cardsOutlinedIn(view), arrowsIn(view)]
+  fireEvent.click(view.getByRole("button", { name: "A changed drawing below: go to it" }))
+  after(clock, 1000)
+  expect([changed, cardsOutlinedIn(view), await keptIn(stored)]).toEqual([[["canvas"], [["down", "A changed drawing below: go to it", ""]]], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
+})
+
+test("the outline hugs the card: the outlined card is as wide as what it holds, not the board column", async () => {
+  const stored = await seeded({ plan: STALE, canvas: STALE })
+  const { view } = drawnBoard(PAGED, stored, withNotes(1), BELOW, fakeVisibility(), WIDE)
+  const hugs = (region: string) => view.container.querySelector(`[data-card="${region}"]`)?.classList.contains("w-fit") ?? false
+  expect([cardsOutlinedIn(view), hugs("plan"), hugs("canvas")]).toEqual([["canvas", "plan"], true, true])
 })
