@@ -30,13 +30,14 @@ const ROLES = [
 const BUILDER = TendyId.spelled("t-builder")
 const INNER = TendyId.spelled("t-inner")
 const GARDENS = [
-  { id: BUILDER, name: "builder 1" },
-  { id: INNER, name: "fixer 2" },
+  { id: BUILDER, name: "builder 1", machine: "Home's machine" },
+  { id: INNER, name: "fixer 2", machine: "devbox" },
 ]
 
 type Declared = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
 
 const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, default: "reviewing" }
+const FOLDER: Declared = { id: "builder.folder", heading: "Builder", label: "The folder each Builder starts in", control: { kind: "folder" }, default: "" }
 const REPOSITORY: Declared = { id: "builder.mirror", heading: "Builder", label: "The mirror each Builder fetches from", control: { kind: "text", trims: false }, default: "" }
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
 const ALLOWS = { path: ["grants", "kind"], is: ["allow", "refuse"] }
@@ -109,6 +110,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
       "tendies.settings": ({ tendy }) => answered(listed(tendy)),
       "tendies.picks": picks,
       "models.startsOn": starts,
+      "folders.list": ({ at }) => answered({ at: at ?? "/srv", folders: [], known: ["/srv/shelf"] }),
       "settings.write": (choice) => {
         const refusal = refuse(choice)
         if (refusal !== null) return refusal
@@ -759,6 +761,17 @@ describe("the machines this one links to", () => {
 })
 
 describe("a garden's settings", () => {
+  for (const [garden, machine] of [["Home", "Home's machine"], ["builder 1", "Home's machine"], ["fixer 2", "devbox"]] as const) {
+    test(`a folder picker opened in ${garden} heads its known folders with the machine ${garden} is on, as the strip names it, never with a garden's name`, async () => {
+      const shown = atHome([FOLDER], ALWAYS)
+      await openSection(shown.client, garden)
+      await press(within(row(FOLDER.id)).getByRole("button", { name: "Browse" }))
+      const picker = await waitFor(() => within(document.body).getByRole("dialog", { name: FOLDER.label }))
+      await waitFor(() => within(picker).getByRole("option", { name: "/srv/shelf" }))
+      expect([...picker.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].map((one) => one.textContent).filter((words) => words?.startsWith("Known on"))).toEqual([`Known on ${machine}`])
+    })
+  }
+
   test("its section lists the garden's settings, read when the section opens and again each time it opens, and never polled", async () => {
     const shown = atHome([REPOSITORY], ALWAYS)
     const { view } = await openSection(shown.client, "builder 1")
