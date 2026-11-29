@@ -8,7 +8,9 @@ import { fixture } from "../../../../../../packages/view/src/fake"
 import { PHONE_CALLS } from "../../../../../../packages/protocol/src/phone"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
 import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
-import { frameFor, WHERE_IN_A_PANE } from "../../../shipped/frame"
+import { frameFor } from "../../../shipped/frame"
+
+const GARDEN_STRIP = 'root = Stack("stack", [Head([])])'
 
 afterEach(cleanup)
 
@@ -23,7 +25,7 @@ test("at Home there is nowhere out to go, so Out is not drawn at all, for the ey
   expect([view.queryByRole("button", { name: "Out", hidden: true }) === null, view.container.textContent]).toEqual([true, ""])
 })
 
-test("the line Tend ships over each pane holds Out inside a garden and not at Home, and the frame's top bar holds none, on the Mac and through the relay alike", () => {
+test("the strip at a garden's head holds Out inside a garden and not at Home, and the frame's top bar holds none, on the Mac and through the relay alike", () => {
   const outsIn = (text: string, at: TendyId | null, place: string): readonly string[] => {
     const { view } = at === null ? drawnLive(text, fixture()) : drawnLiveAt(text, fixture(), at)
     const names = [...view.container.querySelector(place)!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "")
@@ -33,5 +35,5 @@ test("the line Tend ships over each pane holds Out inside a garden and not at Ho
   const moss = TendyId.spelled("t-moss")
   const phone = offeredBy((name) => PHONE_CALLS.has(name))
   const mac = offeredBy(EVERY_CALL)
-  expect([outsIn(WHERE_IN_A_PANE, null, "div"), outsIn(WHERE_IN_A_PANE, moss, "div"), outsIn(frameFor(mac, true), moss, "[data-shell-top]"), outsIn(frameFor(phone, true), moss, "[data-shell-top]")]).toEqual([[], ["OutEsc"], [], []])
+  expect([outsIn(GARDEN_STRIP, null, "div"), outsIn(GARDEN_STRIP, moss, "div"), outsIn(frameFor(mac, true), moss, "[data-shell-top]"), outsIn(frameFor(phone, true), moss, "[data-shell-top]")]).toEqual([[], ["OutEsc"], [], []])
 })

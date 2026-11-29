@@ -36,6 +36,8 @@ export const standardAfter = (text: string, holdsAsks: boolean): string | null =
   return missing.length === 0 ? null : `root = Stack("stack", [${missing.map((one) => one.statement).join(", ")}])`
 }
 
+export const namesHead = (text: string): boolean => partsIn(text).some((one) => one.part === "Head")
+
 export const NOTHING_COVERED: Covered = { drawn: new Set(), named: new Set(), kinds: new Set(DRAWN_BY_THE_FRAME) }
 
 const Covering = createContext<Covered | null>(null)

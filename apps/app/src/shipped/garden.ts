@@ -9,3 +9,5 @@ export const GARDEN = lines(
   'waiting = Proposals("asks")',
   "regions = Regions()",
 )
+
+export const HEAD_ALONE = 'root = Stack("stack", [Head([])])'

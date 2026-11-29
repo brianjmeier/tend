@@ -55,7 +55,6 @@ export type ShellProps = {
   readonly layout: Layout
   readonly held: HeldTabs
   readonly drawnOf: (tab: Subject, listing: Listing) => ReactNode | null
-  readonly whereOf: (tab: Subject, listing: Listing) => ReactNode | null
   readonly presses: Presses
   readonly ended: (tendy: TendyId, gone: ReactNode) => ReactNode
   readonly onWindow: (tab: Subject, from: PaneId) => void
@@ -81,9 +80,7 @@ const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
 
 const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)
 
-const GARDEN_SIDES = "px-8 @max-[560px]/shell:px-3.5"
-
-const GARDEN_BODY = cx(GARDEN_SIDES, "pt-[18px] pb-10 first:pt-7 @max-[560px]/shell:pb-7 @max-[560px]/shell:first:pt-[18px]")
+const GARDEN_BODY = "px-8 pt-0 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7"
 
 function Gone({ label, archived, onAct }: { readonly label: string; readonly archived: boolean; readonly onAct: Acts }) {
   if (!archived)
@@ -102,12 +99,7 @@ function Gone({ label, archived, onAct }: { readonly label: string; readonly arc
   )
 }
 
-function Where({ where }: { readonly where: ReactNode | null }) {
-  if (where === null) return null
-  return <div className={cx("flex-none pt-7 @max-[560px]/shell:pt-[18px]", GARDEN_SIDES)}>{where}</div>
-}
-
-function Panel({ shownTab, held, drawnOf, whereOf, presses, ended }: PanelProps) {
+function Panel({ shownTab, held, drawnOf, presses, ended }: PanelProps) {
   const listing = useListing()
   const { tabs } = held
   const offers = useOffered()
@@ -117,7 +109,6 @@ function Panel({ shownTab, held, drawnOf, whereOf, presses, ended }: PanelProps)
   if (drawn !== null && placement === "garden")
     return (
       <div role="tabpanel" aria-label={label} data-described="" className="relative flex min-h-0 flex-1 flex-col">
-        <Where where={whereOf(shownTab, listing)} />
         <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto", GARDEN_BODY)}>{drawn}</div>
       </div>
     )

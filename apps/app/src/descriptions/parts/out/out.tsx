@@ -12,20 +12,22 @@ const aroundIn = (live: Live): { readonly around: GardenLine | null } | null => 
   return path.length === 0 ? null : { around: path.at(-2) ?? null }
 }
 
-export const DrawnOut = drawn(Out, ({ props }) => {
+export function OutPress({ word, live }: { readonly word: string; readonly live: Live }) {
+  const around = aroundIn(live)?.around ?? null
+  if (around === null) return null
   return (
-    <Reading find={aroundIn} missing={NOT_HERE}>
-      {({ around }, live) =>
-        around === null ? null : (
-          <span className="flex min-w-0">
-            <PressButton look="plain" glyph="chevron_l" word={props.word} onPress={() => void stepInto(live, around)}>
-              <span className="contents in-[[data-pane]:not([data-pane-focused])]:hidden">
-                <KeyHint command="out" />
-              </span>
-            </PressButton>
-          </span>
-        )
-      }
-    </Reading>
+    <span className="flex min-w-0">
+      <PressButton look="plain" glyph="chevron_l" word={word} onPress={() => void stepInto(live, around)}>
+        <span className="contents in-[[data-pane]:not([data-pane-focused])]:hidden">
+          <KeyHint command="out" />
+        </span>
+      </PressButton>
+    </span>
   )
-})
+}
+
+export const DrawnOut = drawn(Out, ({ props }) => (
+  <Reading find={aroundIn} missing={NOT_HERE}>
+    {(_, live) => <OutPress word={props.word} live={live} />}
+  </Reading>
+))

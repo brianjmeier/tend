@@ -5,7 +5,7 @@ import { SIGNED } from "./details.signature"
 
 export const Details = part({
   name: "Details",
-  description: "The garden in view's own Tendy in a line, read live: its state, how long it has grown, how many Tendies grow inside it and when its machine was last heard, the line it last said unless a Conversation draws the talk beside the board, and a press to open its terminal.",
+  description: "A press to open the terminal of the garden in view's own Tendy. Where that Tendy stands heads its conversation, or the foot when the conversation is not on screen, so Details draws no line of its own.",
   props: z.object({ name: words }),
   controls: {},
   signed: SIGNED,

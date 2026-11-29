@@ -4,7 +4,9 @@ import { Conversation } from "../../../../../../packages/kit/src/parts/conversat
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { cx } from "../../../kit/icons"
 import { useScroll } from "../../../transcript/scroll"
-import { useLive } from "../../live"
+import { standingIn, tendyIn, useLive, whoIn } from "../../live"
+import { faceOf } from "../../../../../../packages/view/src/index"
+import { Sprite } from "../../../face/sprite"
 import { useSeats } from "../../seats"
 import { drawn, Nothing } from "../drawing"
 import { EmptyPlace } from "../empty/empty"
@@ -39,6 +41,20 @@ function Board({ held }: { readonly held: ReactNode }) {
   )
 }
 
+function Standing({ tendy }: { readonly tendy: TendyId }) {
+  const live = useLive()
+  const planted = tendyIn(live.data, tendy)
+  const who = whoIn(live.data, tendy)
+  const words = standingIn(live, tendy)
+  if (planted === null || who === null || words === "") return null
+  return (
+    <div data-standing="" className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2 text-meta text-muted">
+      <Sprite palette={who.palette} size="small" pose={faceOf(planted.state).pose} ahead={null} />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{words}</span>
+    </div>
+  )
+}
+
 function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: TendyId; readonly held: ReactNode }) {
   const scroll = useScroll()
   const { beside } = useSeats()
@@ -63,7 +79,8 @@ function Laid({ name, tendy, held }: { readonly name: string; readonly tendy: Te
       <Board held={held} />
       {shown ? <div role="separator" aria-orientation="vertical" className="w-px self-stretch bg-line" /> : null}
       {shown ? (
-        <aside ref={column} aria-label={name} data-talk-column={tendy} style={room === null ? undefined : { height: room }} className="sticky top-7 flex h-[min(calc(var(--screen-height,100dvh)-220px),880px)] min-h-0 min-w-0 flex-col overflow-hidden">
+        <aside ref={column} aria-label={name} data-talk-column={tendy} style={room === null ? undefined : { height: room }} className="sticky top-7 flex h-[min(calc(var(--screen-height,100dvh)-220px),880px)] min-h-0 min-w-0 flex-col gap-2 overflow-hidden">
+          <Standing tendy={tendy} />
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy)}</div>
         </aside>
       ) : null}

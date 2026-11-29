@@ -18,12 +18,12 @@ import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats } from "./descriptions/seats"
 import { NO_SETTINGS, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
-import { coveredBy, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
+import { coveredBy, namesHead, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
-import { frameFor, WHERE_IN_A_PANE } from "./shipped/frame"
+import { frameFor } from "./shipped/frame"
 import { HEALTH } from "./shipped/health"
 import { ARCHIVE } from "./shipped/archive"
-import { GARDEN } from "./shipped/garden"
+import { GARDEN, HEAD_ALONE } from "./shipped/garden"
 import { SETTINGS } from "./shipped/settings"
 import { BarStop } from "./conversation/bar-stop"
 import { useDrafting, type Drafting } from "./comments/book"
@@ -351,6 +351,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const talking: Seats = { ...INERT_SEATS, beside }
     return (
       <>
+        {namesHead(text) ? null : <Surface text={HEAD_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
         <Surface text={text} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing)} />
         {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing)} />}
       </>
@@ -360,12 +361,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const shippedPorts = (settings: SettingsPort): Ports => ({ ...drawnOf("tend", { data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, frameListing), settings })
 
   const shippedOf = (text: string): ReactNode => <Surface text={text} ports={shippedPorts(NO_SETTINGS)} />
-
-  const whereOf = (tab: Subject, listing: Listing): ReactNode | null => {
-    const [tendy] = shownTendy(tab, home.id)
-    if (tendy === undefined || tendy === home.id) return null
-    return <Surface text={WHERE_IN_A_PANE} ports={drawnOf("tend", { data, now, here: tendy, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, listing)} />
-  }
 
   const changed =
     (tendy: TendyId) =>
@@ -657,7 +652,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   layout={layout}
                   held={tabs}
                   drawnOf={tabDrawn}
-                  whereOf={whereOf}
                   presses={presses}
                   onWindow={openWindow}
                   onNotice={setRefusal}

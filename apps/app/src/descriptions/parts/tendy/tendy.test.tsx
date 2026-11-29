@@ -1,11 +1,16 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { fixture } from "../../../../../../packages/view/src/fake"
-import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { Surface } from "../../../descriptions/description"
+import { GARDEN_IN_VIEW } from "../../../descriptions/live"
+import { NOTHING_BESIDE, type Seats } from "../../../descriptions/seats"
+import { portsFor, SEEN_SEATS, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
+import { drawnLive, drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -82,4 +87,42 @@ test("where the Shell is phone narrow the foot keeps the face and the talk field
   expect([sheet.queryByRole("button", { name: /^Tend/ }) !== null, sheet.queryByRole("button", { name: /^Start a Tendy/ }) !== null, view.getByRole("dialog", { name: "Actions" }).querySelector('[data-stop-seat="t-moss"]') !== null]).toEqual([true, true, true])
   fireEvent.click(sheet.getByRole("button", { name: /^Start a Tendy/ }))
   expect([seen.acts, view.queryByRole("dialog", { name: "Actions" })]).toEqual([[{ kind: "spawn", parent: at("t-moss") }], null])
+})
+
+const MOSS = at("t-moss")
+
+const FOOT = 'root = Stack("stack", [Tendy("on", "on", [])])'
+
+const standingMoss = (): Data => ({ ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, standing: { kind: "set", line: "Walking the beds before the frost", at: "2026-11-11T11:27:00.000Z" } } : tendy)) })
+
+const footFor = (data: Data, besideShown: boolean) => {
+  const { presses } = recordedPresses(UNSCRIPTED)
+  const seats: Seats = { ...SEEN_SEATS, beside: { ...NOTHING_BESIDE, shown: (tendy) => besideShown && tendy === MOSS } }
+  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here: MOSS, inView: GARDEN_IN_VIEW }, presses, () => {}), seats }
+  return render(<Surface text={FOOT} ports={ports} />)
+}
+
+test("with the conversation not on screen, the foot says where its Tendy stands and how long ago", () => {
+  const view = footFor(standingMoss(), false)
+  expect(view.container.querySelector("[data-standing]")!.textContent).toBe("Walking the beds before the frost · 3m ago")
+})
+
+test("a Tendy with no standing says its state words in the foot instead", () => {
+  const view = footFor(fixture(), false)
+  expect(view.container.querySelector("[data-standing]")!.textContent).toMatch(/^Working · .+ · 5 Tendies$/)
+})
+
+test("with the conversation beside, the foot leaves the standing to the conversation", () => {
+  const view = footFor(standingMoss(), true)
+  expect([view.container.querySelector("[data-standing]"), view.queryByText(/Walking the beds/)]).toEqual([null, null])
+})
+
+test("a Tendy gone silent says how long in the foot, and not how long it has grown", () => {
+  const { view } = drawnLiveAt(FOOT, fixture(), at("t-fern"))
+  expect(view.container.querySelector("[data-standing]")!.textContent).toBe("Silent 18 min · 1 Tendy")
+})
+
+test("a Tendy waiting on the person with nothing but its age left to say draws no standing in the foot", () => {
+  const { view } = drawnLiveAt(FOOT, fixture(), at("t-tidal-wren"))
+  expect(view.container.querySelector("[data-standing]")).toBeNull()
 })

@@ -2903,6 +2903,35 @@ describe("each pane says where it is, under its tabs", () => {
     expect(document.querySelector('nav[aria-label="Where you are"]') === null ? "no line" : "a line").toBe("no line")
   })
 
+  const stripsIn = (place: HTMLElement) => [...place.querySelectorAll<HTMLElement>("[data-garden-strip]")]
+  const headless = (data: Data): Data => ({ ...data, descriptions: data.descriptions.map((one) => (one.tendy === LINDEN ? { ...one, text: 'root = Stack("stack", [Regions()])' } : one)) })
+
+  test("a garden has one strip under its tabs, first in its body, whether its description names the head or not", async () => {
+    for (const data of [templated(fixture()), headless(templated(fixture()))]) {
+      mountedIn(LINDEN, { stream: [data], script: NO_TRANSCRIPT })
+      await waitFor(() => expect(selected()).toBe("Linden"))
+      await act(async () => {})
+      const panel = panelOf("Linden")
+      const strips = stripsIn(panel)
+      const scroller = strips[0]!.closest<HTMLElement>(".overflow-y-auto")!
+      expect({
+        strips: strips.length,
+        lines: document.querySelectorAll('nav[aria-label="Where you are"]').length,
+        first: strips[0]!.contains(panel.querySelector("button, h1, h2, h3, nav, p, section")),
+        tight: [scroller.className.split(" ").includes("pt-0"), /\bfirst:pt-/.test(scroller.className), strips[0]!.className.split(" ").includes("min-h-7")],
+      }).toEqual({ strips: 1, lines: 1, first: true, tight: [true, false, true] })
+      cleanup()
+    }
+  })
+
+  test("Home has the same strip: its name and its Tendy, no back and no path", async () => {
+    mountedOn(described, HOME_OPENING, { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Home"))
+    await act(async () => {})
+    const strips = stripsIn(panelOf("Home"))
+    expect([strips.length, within(strips[0]!).getByRole("heading", { level: 1 }).textContent, within(strips[0]!).queryByRole("button", { name: /^Out/ })]).toEqual([1, "Home", null])
+  })
+
   test("a garden's head prints its name once, and Home's head keeps the place as its title and its Tendy under it", async () => {
     mountedIn(LINDEN, described)
     await waitFor(() => expect(selected()).toBe("Linden"))
@@ -3264,7 +3293,7 @@ describe("a garden opens on its board with the talk beside it", () => {
 
   test("with the conversation beside the board, the line the Tendy last said is not repeated under the head", async () => {
     const { scroll } = mountedIn(MOSS, { stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])], script: NO_TRANSCRIPT })
-    await waitFor(() => expect(within(main()).getByText("Slice 3 is up; the rounding cap waits on you.")).toBeDefined())
+    await waitFor(() => expect(within(main()).getByRole("heading", { level: 1, name: "Moss" })).toBeDefined())
     await wide(scroll)
     await waitFor(() => expect(talkColumn()).not.toBeNull())
     const outside = [...main().querySelectorAll("p")].filter((line) => !talkColumn()!.contains(line))

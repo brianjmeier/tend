@@ -338,7 +338,6 @@ function PanedShell() {
     layout: "panes",
     held,
     drawnOf: (tab) => SAID_IN[tab.kind],
-    whereOf: () => null,
     presses: PRESSES,
     ended: (_tendy, gone) => gone,
     onWindow: () => {},

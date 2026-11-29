@@ -145,6 +145,13 @@ export const stepInto = (live: Live, line: GardenLine) => live.act({ kind: "open
 
 export const subjectOf = (data: Data, tendy: Tendy): Subject => gardenLineOf(data, tendy).subject
 
+export const standingIn = (live: Moment, id: TendyId): string => {
+  const tendy = tendyIn(live.data, id)
+  if (tendy === null) return ""
+  const { details } = gardenFactsOf(subjectOf(live.data, tendy), live.data, live.now)
+  return details.standing === "" ? details.state : details.standing
+}
+
 const wholeBoardIn = (live: Live): Board | null => {
   const tendy = tendyIn(live.data, live.here)
   return tendy === null ? null : fillBoard(subjectOf(live.data, tendy), tendy.board, live.data, live.now)

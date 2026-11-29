@@ -7,7 +7,7 @@ import { Sprite } from "../../../face/sprite"
 import { cx, Icon } from "../../../kit/icons"
 import { KeyHint } from "../../../shell/key-hint"
 import { closesOnEscape, NOTHING_MORE } from "../../../kit/use-overlay-focus"
-import { footOf, Reading, tendyIn, useLive, whoIn, type Live } from "../../live"
+import { footOf, Reading, standingIn, tendyIn, useLive, whoIn, type Live } from "../../live"
 import { useSeats, type Seat } from "../../seats"
 import { useFrame } from "../../frame-state"
 import { drawn } from "../drawing"
@@ -111,6 +111,7 @@ function Seated({ here, live, talk, start, holds, children }: { readonly here: H
         </b>
         <span className="text-meta text-muted">{here.who.role}</span>
       </div>
+      {talks ? <FootStanding live={live} tendy={here.tendy.id} /> : null}
       {talk && !talking && talks ? (
         <button
           ref={field}
@@ -140,6 +141,16 @@ function Seated({ here, live, talk, start, holds, children }: { readonly here: H
         </span>
       ) : null}
     </div>
+  )
+}
+
+function FootStanding({ live, tendy }: { readonly live: Live; readonly tendy: Planted["id"] }) {
+  const words = standingIn(live, tendy)
+  if (words === "") return null
+  return (
+    <span data-standing="" className="order-last min-w-0 basis-full text-meta text-muted [overflow-wrap:anywhere]">
+      {words}
+    </span>
   )
 }
 

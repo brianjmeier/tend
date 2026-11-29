@@ -25,9 +25,9 @@ const aroundIn = (live: Live): { readonly around: readonly GardenLine[] } | null
   return path.length === 0 ? null : { around: path.slice(0, -1) }
 }
 
-function Steps({ name, around, live }: { readonly name: string; readonly around: readonly GardenLine[]; readonly live: Live }) {
+export function Steps({ name, around, live }: { readonly name: string; readonly around: readonly GardenLine[]; readonly live: Live }) {
   return (
-    <nav aria-label={name} className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+    <nav aria-label={name} className="flex min-w-0 flex-wrap items-center gap-1">
       {around.map((line, index) => (
         <Fragment key={line.id}>
           {index > 0 && (
@@ -43,6 +43,8 @@ function Steps({ name, around, live }: { readonly name: string; readonly around:
     </nav>
   )
 }
+
+export const stepsAround = (live: Live): readonly GardenLine[] => aroundIn(live)?.around ?? []
 
 export const DrawnPath = drawn(Path, ({ props }) => (
   <Reading find={aroundIn} missing={{ words: NOT_HERE, id: null }}>

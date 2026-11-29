@@ -183,14 +183,14 @@ describe("every key of the table, answered in the app", () => {
     expect(panes().map(tabsIn)).toEqual([["Home"], ["Moss"]])
   })
 
-  test("R and ⌘E act on the garden in the focused pane when no row holds focus, R on its name in the foot bar when its page has no head; Home is never archived", async () => {
+  test("R and ⌘E act on the garden in the focused pane when no row holds focus, R on its name in the strip even when its description names no head; Home is never archived", async () => {
     const { client } = mountedOn({ ...fixture(), descriptions: fixture().descriptions.map((one) => (one.tendy === MOSS ? { ...one, text: 'root = Stack("stack", [regions])\nregions = Regions()' } : one)) }, null, null)
     await ready()
     await press(document.body, cmd("e"))
     expect(calls(client, "tendies.end")).toEqual([])
     fireEvent.click(gardenLine(MOSS))
     await key(document.body, "r")
-    expect((within(document.querySelector<HTMLElement>("[data-shell-foot]")!).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("Moss")
+    expect((within(document.querySelector<HTMLElement>("[data-garden-strip]")!).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement).value).toBe("Moss")
   })
 
   test("Home is never archived, even from a tab that names its Tendy", async () => {

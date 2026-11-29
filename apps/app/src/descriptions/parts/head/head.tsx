@@ -6,7 +6,10 @@ import { repositoryLineOf, repositoryWordsOf } from "../../../../../../packages/
 import { useOffered } from "../../../kit/offered"
 import { useCorner } from "../../corner"
 import { RoleChip } from "../../../kit/role-chip"
-import { Reading, tendyIn, whoIn } from "../../live"
+import { Reading, tendyIn, whoIn, type Live } from "../../live"
+import { Icon } from "../../../kit/icons"
+import { OutPress } from "../out/out"
+import { Steps, stepsAround } from "../path/path"
 import { gardenLineOf } from "../../../../../../packages/view/src/fill"
 import { drawn } from "../drawing"
 import { HEAD_SPOT, NameInPlace } from "../../name-in-place"
@@ -42,6 +45,33 @@ function Folder({ data, garden }: { readonly data: Parameters<typeof repositoryL
   )
 }
 
+const OUT = "Out"
+
+const WHERE = "Where you are"
+
+function Strip({ live, children, ends }: { readonly live: Live; readonly children: ReactNode; readonly ends: ReactNode }) {
+  const corner = useCorner()
+  const around = stepsAround(live)
+  return (
+    <header data-garden-strip="" className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <OutPress word={OUT} live={live} />
+      {around.length === 0 ? null : (
+        <span className="flex min-w-0 flex-wrap items-center gap-1">
+          <Steps name={WHERE} around={around} live={live} />
+          <span aria-hidden="true" className="flex text-muted">
+            <Icon name="chevron_r" size={14} />
+          </span>
+        </span>
+      )}
+      {children}
+      <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+        {ends}
+        <span data-head-corner="" ref={corner === null ? undefined : corner.place} className="contents" />
+      </span>
+    </header>
+  )
+}
+
 export const DrawnHead = drawn(Head, ({ props, held }) => (
   <Reading find={(live) => tendyIn(live.data, live.here)} missing={NOT_HERE}>
     {(tendy, live) => {
@@ -54,21 +84,23 @@ export const DrawnHead = drawn(Head, ({ props, held }) => (
         </NameInPlace>
       )
       return (
-        <PageHead
-          title={isName ? named(line.name) : line.name}
-          under={
+        <Strip
+          live={live}
+          ends={
             <>
-              <p className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
-                {isName ? null : named(tendy.name)}
-                {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
-                <span>on {machineWords(live.data, tendy.machine)}</span>
-                <Folder data={live.data} garden={tendy.id} />
-              </p>
               <SayTo tendy={tendy.id} name={tendy.name} waitsSaid="here" />
+              {held(props.children)}
             </>
           }
-          ends={held(props.children)}
-        />
+        >
+          <h1 className="m-0 min-w-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{isName ? named(line.name) : line.name}</h1>
+          <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
+            {isName ? null : named(tendy.name)}
+            {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
+            <span>on {machineWords(live.data, tendy.machine)}</span>
+            <Folder data={live.data} garden={tendy.id} />
+          </span>
+        </Strip>
       )
     }}
   </Reading>
