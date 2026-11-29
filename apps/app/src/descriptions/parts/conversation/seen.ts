@@ -138,7 +138,7 @@ export const barBeside = (card: Box, bar: Size, open: Box, cards: readonly Box[]
     { x: right, y: card.y + card.height + gap },
   ].map((spot) => ({ ...spot, ...bar }))
   const free = spots.find((spot) => within(spot, open) && !cards.some((one) => areaOf(overlapOf(one, spot)) > 0))
-  const spot = free ?? { x: right, y: clampTo(card.y - gap - bar.height, open.y, open.y + open.height - bar.height) }
+  const spot = free ?? { x: right, y: top }
   return { left: spot.x, top: spot.y }
 }
 
