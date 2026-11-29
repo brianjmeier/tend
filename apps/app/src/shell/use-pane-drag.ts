@@ -27,7 +27,7 @@ export const measurePanes = (root: ParentNode): readonly PaneGeometry[] =>
   })
 
 export type PaneDrag = {
-  readonly begin: (event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number }, dragged: Dragged, holder: Element) => void
+  readonly begin: (event: { readonly button: number; readonly pointerId: number; readonly pointerType: string; readonly clientX: number; readonly clientY: number }, dragged: Dragged, holder: Element) => void
   readonly ghost: Ghost | null
   readonly target: DropTarget | null
   readonly swallowsClick: () => boolean
@@ -107,7 +107,7 @@ export const usePaneDrag = (root: { readonly current: HTMLElement | null }, onDr
 
   return {
     begin: (event, dragged, holder) => {
-      if (event.button !== 0 || candidate.current !== null) return
+      if (event.button !== 0 || event.pointerType !== "mouse" || candidate.current !== null) return
       candidate.current = { pointer: event.pointerId, dragged, start: { x: event.clientX, y: event.clientY }, holder, dragging: false }
     },
     ghost,
