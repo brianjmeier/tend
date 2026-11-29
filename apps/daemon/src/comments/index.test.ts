@@ -121,7 +121,7 @@ describe("delivering the person's comments", () => {
     expect(answer).toEqual(done("sent", 2))
     expect(threads.map((one) => [one.tendy, one.about, one.body, one.at, one.replies, one.resolved])).toEqual([
       [WREN, onWords(PLAN, "Friday", "").about, "Which Friday?", new Date(FAKE_START).toISOString(), [], null],
-      [WREN, onPage(NOTES, "").about, "Shorter, please.", new Date(FAKE_START).toISOString(), [], null],
+      [WREN, onPage(NOTES, "").about, "Shorter, please.", new Date(FAKE_START + 1).toISOString(), [], null],
     ])
     expect(b.mailed.map((one) => [one.from, one.to])).toEqual([[TEND, WREN]])
     expect(threads.every((one) => b.mailed[0]!.body.includes(`Thread ${one.id}, on your page "${one.about.kind === "page" ? one.about.page : ""}":\n`))).toBe(true)
@@ -166,6 +166,21 @@ describe("delivering the person's comments", () => {
         `Thread ${friday!.id}, on your page "plan":\nOn plan, on the words "Friday": Which Friday?`,
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n\n"),
+    ])
+  })
+
+  test("the threads of one letter are made in the letter's order, no two at the same instant, and a letter sent within that instant is made after them", async () => {
+    const b = await bench()
+    const spotAt = (x: number, y: number): NewComment => ({ about: { kind: "page", page: NOTES, on: { kind: "spot", x, y } }, body: `At ${x}, ${y}.` })
+    await b.comments.deliver(PERSON, letterTo(WREN, [spotAt(10, 10), spotAt(90, 10), spotAt(10, 90), spotAt(90, 90)]), "draft-1")
+    await b.comments.deliver(PERSON, letterTo(WREN, [spotAt(50, 50)]), "draft-2")
+    const made = b.comments.threads(WREN).map((one) => [one.body, Date.parse(one.at) - FAKE_START])
+    expect(made).toEqual([
+      ["At 10, 10.", 0],
+      ["At 90, 10.", 1],
+      ["At 10, 90.", 2],
+      ["At 90, 90.", 3],
+      ["At 50, 50.", 4],
     ])
   })
 

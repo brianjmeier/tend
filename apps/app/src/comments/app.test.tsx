@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
-import { PageId, TendyId, ThreadId, type LiveLine, type Thread } from "../../../../packages/protocol/src/index"
+import { PageId, TendyId, ThreadId, type Letter, type LiveLine, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -251,6 +251,32 @@ describe("unsent comments are kept on this device through a reload", () => {
     mountedWith([], threadsAfter(fixture(), [resolved, made]), stashes, drawn())
     await openReed()
     expect([placed, reloaded, again.sent("comments.send").length, shown.sent("comments.send").length, pins()]).toEqual([[["2", "25% 50%"]], [["2", "25% 50%"]], 1, 0, [["2", "25% 50%"]]])
+  })
+
+  test("four pins placed at the corners go in one letter in the order they were numbered, and their threads, made one after another, read 1 to 4 where they were placed", async () => {
+    const stashes = kept()
+    const corners = [[40, 80, "Top left."], [360, 80, "Top right."], [40, 720, "Bottom left."], [360, 720, "Bottom right."]] as const
+    const shown = mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    corners.forEach(([offsetX, offsetY, words]) => {
+      fireEvent.click(pageCard())
+      fireEvent.click(within(canvas()).getByRole("button", { name: /^Comment on / }), { detail: 1 })
+      fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-layer]")!, { offsetX, offsetY })
+      keyed(words, "Comment")
+    })
+    const placed = pins()
+    fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-send-line]")!).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
+    const letter = (shown.sent("comments.send")[0] as { readonly letter: Letter }).letter
+    const made = letter.comments.map((comment, at): Thread => ({ id: ThreadId.spelled(`th-${9 - at}`), tendy: REED, about: comment.about, body: comment.body, at: new Date(Date.parse("2026-11-11T11:31:00.000Z") + at).toISOString(), replies: [], resolved: null }))
+    cleanup()
+    mountedWith([], threadsAfter(fixture(), made), stashes, drawn())
+    await openReed()
+    expect([letter.comments.map((comment) => comment.body), placed, pins()]).toEqual([
+      ["Top left.", "Top right.", "Bottom left.", "Bottom right."],
+      [["1", "10% 10%"], ["2", "90% 10%"], ["3", "10% 90%"], ["4", "90% 90%"]],
+      [["1", "10% 10%"], ["2", "90% 10%"], ["3", "10% 90%"], ["4", "90% 90%"]],
+    ])
   })
 
   test("drafts kept on this device before pins kept their numbers are numbered once, in the order they were kept", async () => {
