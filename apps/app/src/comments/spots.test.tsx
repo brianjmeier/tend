@@ -574,7 +574,7 @@ const atHalf = (shown: Mounted) => {
   fireEvent.click(within(bubbleOn(shown)).getByRole("button", { name: "Make it smaller" }))
   fireEvent.click(within(bubbleOn(shown)).getByRole("button", { name: "Make it bigger" }))
   const boxed = shown.scroll.boxOf
-  shown.scroll.boxOf = (element) => (element.hasAttribute("data-bubble") ? { x: 22, y: 300, width: 336, height: 420 } : boxed(element))
+  shown.scroll.boxOf = (element) => (element.hasAttribute("data-bubble") ? { x: 22, y: 240, width: 336, height: 480 } : boxed(element))
   act(() => shown.scroll.resize())
   return bubbleOn(shown).style.height
 }
@@ -589,7 +589,7 @@ test("on the phone with the bubble at half, asking for a spot first steps the bu
 })
 
 test("on the phone with the bubble at half, opening a pin's box that the open part cannot hold first steps the bubble down to its smallest step", async () => {
-  const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 50, "2026-11-11T11:30:00.000Z")]))
+  const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 20, "2026-11-11T11:30:00.000Z")]))
   const sized = shown.scroll.sizeOf
   shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? { width: 300, height: 300 } : sized(element))
   const half = atHalf(shown)
@@ -600,7 +600,7 @@ test("on the phone with the bubble at half, opening a pin's box that the open pa
 })
 
 test("on the phone with the bubble at half, a pin's box the open part holds leaves the bubble where it is", async () => {
-  const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 50, "2026-11-11T11:30:00.000Z")]))
+  const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 20, "2026-11-11T11:30:00.000Z")]))
   const sized = shown.scroll.sizeOf
   shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? { width: 300, height: 120 } : sized(element))
   const half = atHalf(shown)
