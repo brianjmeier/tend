@@ -17,6 +17,7 @@ import { StartNotesContext, type StartNotes } from "./starts"
 import type { ViewerClock } from "../transcript/turn-time"
 import type { Stashes } from "../composer/stash"
 import type { Stored } from "../stored/stored"
+import { SelectionIn } from "./selection"
 
 export type WindowPorts = {
   readonly granted: GardenReach
@@ -89,7 +90,9 @@ export function WindowGiven({ window, children }: { readonly window: WindowPorts
                   <VisibilityContext.Provider value={window.visibility}>
                     <PagesContext.Provider value={window.pages}>
                       <StartNotesContext.Provider value={window.startNotes}>
-                        <FaceContext.Provider value={window.face}>{children}</FaceContext.Provider>
+                        <FaceContext.Provider value={window.face}>
+                          <SelectionIn>{children}</SelectionIn>
+                        </FaceContext.Provider>
                       </StartNotesContext.Provider>
                     </PagesContext.Provider>
                   </VisibilityContext.Provider>

@@ -207,10 +207,24 @@ const linkOf = (target: EventTarget | null): HTMLAnchorElement | null => {
   return link === null ? null : (link as HTMLAnchorElement)
 }
 
+function FrameLinks({ root }: { readonly root: HTMLElement }) {
+  const { open } = useWords()
+  useEffect(() => {
+    const pressed = (event: MouseEvent): void => {
+      const link = linkOf(event.target)
+      if (link === null) return
+      event.preventDefault()
+      if (WEB.test(link.href)) open(link.href)
+    }
+    root.addEventListener("click", pressed)
+    return () => root.removeEventListener("click", pressed)
+  }, [root, open])
+  return null
+}
+
 function WordsFrame({ title, html }: { readonly title: string; readonly html: string }) {
   const face = useFace()
   const selected = useCardSelected()
-  const { open } = useWords()
   const words = useMemo(() => wordsFraming(html, face), [html, face])
   const scroll = useScroll()
   const { box, read } = useFrameSize(html)
@@ -222,22 +236,16 @@ function WordsFrame({ title, html }: { readonly title: string; readonly html: st
     measured()
     return scroll.resized(root, measured)
   }, [root, scroll, read])
-  useEffect(() => {
-    if (root === null || !selected) return
-    const pressed = (event: MouseEvent): void => {
-      const link = linkOf(event.target)
-      if (link === null) return
-      event.preventDefault()
-      if (WEB.test(link.href)) open(link.href)
-    }
-    root.addEventListener("click", pressed)
-    return () => root.removeEventListener("click", pressed)
-  }, [root, selected, open])
   const load = (frame: HTMLIFrameElement): void => {
     const document = frame.contentDocument
     setLoaded(document === null ? null : { html, root: document.documentElement })
   }
-  return <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={selected ? 0 : -1} className={selected ? FRAME : WORDS_FRAME} style={box} />
+  return (
+    <>
+      <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={selected ? 0 : -1} className={selected ? FRAME : WORDS_FRAME} style={box} />
+      {selected && root !== null ? <FrameLinks root={root} /> : null}
+    </>
+  )
 }
 
 function GuardedFrame(shown: Shown) {
