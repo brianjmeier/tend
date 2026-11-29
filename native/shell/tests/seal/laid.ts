@@ -63,7 +63,7 @@ const RULES = {
   apart: "the zoom corner, the arrows, the Tendy and the open bubble do not overlap one another",
   outline: "a changed card's outline is its card's box",
   home: "Home's bubble stands below Home's head strip and its row of presses at every step",
-  arrow: "a press on an arrow to a changed drawing lands its card inside the open part with the margin",
+  arrow: "a press on an arrow to a changed drawing or to a question lands its card inside the open part with the margin",
 } as const
 
 type Rule = keyof typeof RULES
@@ -340,7 +340,7 @@ const openOn = (holder: HTMLElement): Box | null => {
   return openPartOf(boxOf(ground), bubble === null ? null : boxOf(bubble), foot)
 }
 
-const CHANGED = /changed drawings? (above|below|to the left|to the right)/
+const AIMED = /changed drawings? (above|below|to the left|to the right)|asks: go to the question|questions (above|below|to the left|to the right) wait on you/
 
 const landsOn = (start: number, end: number, from: number, to: number): boolean => {
   const room = to - from
@@ -358,7 +358,7 @@ const leftSaid = (left: { readonly key: string; readonly box: Box } | undefined)
 
 const arrowsFound = async (holder: HTMLElement, where: string): Promise<{ readonly pressed: number; readonly found: readonly Finding[] }> => {
   const found: Finding[] = []
-  const words = [...holder.querySelectorAll<HTMLElement>("[data-compass]")].map((one) => one.getAttribute("aria-label") ?? "").filter((aim) => CHANGED.test(aim))
+  const words = [...holder.querySelectorAll<HTMLElement>("[data-compass]")].map((one) => one.getAttribute("aria-label") ?? "").filter((aim) => AIMED.test(aim))
   for (const aim of words) {
     const arrow = [...holder.querySelectorAll<HTMLElement>("[data-compass]")].find((one) => one.getAttribute("aria-label") === aim)
     const before = openOn(holder)
