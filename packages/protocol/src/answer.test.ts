@@ -65,26 +65,38 @@ describe("closest", () => {
 })
 
 describe("a machine fault", () => {
-  const fault = (reason: MachineFault["reason"], waited: number): MachineFault => ({ id: "devbox", procedure: "tendies.say", reason, waited })
-  const faults = [
-    fault({ kind: "signedOut" }, 0),
-    fault({ kind: "unreachable" }, 1200),
-    fault({ kind: "refused", why: "the checkout is gone" }, 340),
-    fault({ kind: "deadline" }, 30000),
+  const fault = (id: string, reason: MachineFault["reason"], waited: number): MachineFault => ({ id, procedure: "tendies.say", reason, waited })
+  const faults = (id: string) => [
+    fault(id, { kind: "signedOut" }, 0),
+    fault(id, { kind: "unreachable" }, 1200),
+    fault(id, { kind: "refused", why: "the checkout is gone" }, 340),
+    fault(id, { kind: "deadline" }, 30000),
   ]
 
-  test("A machine fault's words name that machine and the procedure, never the caller's own daemon", () => {
-    faults.forEach((each) => {
-      const words = machineFaultWords(each)
+  test("A machine fault's words name that machine as the app names it and never name the procedure or the internal local id", () => {
+    faults("devbox").forEach((each) => {
+      const words = machineFaultWords(each, "local")
       expect(words).toContain("devbox")
-      expect(words).toContain("tendies.say")
+      expect(words).not.toContain("tendies.say")
       expect(words).not.toMatch(/this daemon|this machine|local/i)
     })
-    expect(faults.map(machineFaultWords)).toEqual([
-      "devbox is signed out, so tendies.say did not reach it; sign in to devbox again",
-      "the link to devbox is down, so tendies.say got no answer",
-      "devbox refused tendies.say: the checkout is gone",
-      "devbox did not answer tendies.say within 30 s; it may have run",
+    faults("local").forEach((each) => {
+      const words = machineFaultWords(each, "local")
+      expect(words).toContain("Home's machine")
+      expect(words).not.toContain("tendies.say")
+      expect(words).not.toMatch(/this daemon|this machine|local/i)
+    })
+    expect(faults("devbox").map((each) => machineFaultWords(each, "local"))).toEqual([
+      "devbox is signed out, so it could not be reached; sign in to devbox again",
+      "the link to devbox is down, so it got no answer",
+      "devbox refused it: the checkout is gone",
+      "devbox did not answer within 30 s; it may have run",
+    ])
+    expect(faults("local").map((each) => machineFaultWords(each, "local"))).toEqual([
+      "Home's machine is signed out, so it could not be reached; sign in to Home's machine again",
+      "the link to Home's machine is down, so it got no answer",
+      "Home's machine refused it: the checkout is gone",
+      "Home's machine did not answer within 30 s; it may have run",
     ])
   })
 })

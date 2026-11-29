@@ -69,7 +69,7 @@ export type MachineFault = { readonly id: string; readonly procedure: string; re
 
 export const machineFault = struct<MachineFault>({ id: text, procedure: text, reason: machineReason, waited: whole })
 
-export const machineFaultWords = ({ id, procedure, reason, waited }: MachineFault): string => {
+export const machineFaultWords = ({ id, procedure, reason, waited }: MachineFault, _homeOn: string | null): string => {
   if (reason.kind === "signedOut") return `${id} is signed out, so ${procedure} did not reach it; sign in to ${id} again`
   if (reason.kind === "unreachable") return `the link to ${id} is down, so ${procedure} got no answer`
   if (reason.kind === "refused") return `${id} refused ${procedure}: ${reason.why}`

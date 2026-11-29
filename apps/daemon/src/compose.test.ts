@@ -10487,14 +10487,14 @@ export default defineToolkit({
     expect([onDevbox.get(far), onDevbox.get(near), onLocal.get(near), onLocal.get(far), onLocal.get(root)]).toEqual([{ program: "stand-in-devbox", model: null, effort: null }, null, { program: "stand-in", model: null, effort: null }, null, null])
   }, 30_000)
 
-  test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming local and tools.run", async () => {
+  test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming Home's machine without tools.run", async () => {
     const { pair, farToken } = await factsPair()
     await pair.home.stop()
     await until(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
     const cut = await rpcAnswer(pair.far(), "tools.call", farToken, { call: "facts.atHome", input: {} })
     await pair.stopFar()
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
-    expect([fault?.id, fault?.procedure, cut.kind === "refused" ? cut.refusal.why : null]).toEqual(["local", "tools.run", "the link to local is down, so tools.run got no answer"])
+    expect([fault?.id, fault?.procedure, cut.kind === "refused" ? cut.refusal.why : null]).toEqual(["local", "tools.run", "the link to Home's machine is down, so it got no answer"])
   }, 60_000)
 
   test("a trouble Health groups shows to a toolkit's tool on that machine with the same words and count, and a second one of the same kind raises the count", async () => {
