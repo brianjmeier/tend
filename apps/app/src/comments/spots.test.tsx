@@ -319,6 +319,22 @@ test("the comment's box stands beside its pin inside the open part, and with the
   expect([alone, beside, Number.parseFloat(beside[0]!) + 300 <= 600]).toEqual([["510px", "299.7px"], ["162px", "299.7px"], true])
 })
 
+const placedBox = (element: HTMLElement, size: { readonly width: number; readonly height: number }): Box => {
+  const style = element.parentElement!.style
+  return { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), ...size }
+}
+
+const crossing = (one: Box, other: Box): boolean => one.x < other.x + other.width && other.x < one.x + one.width && one.y < other.y + other.height && other.y < one.y + one.height
+
+test("a pin by its card's top-right corner opens its comment's box where it never covers the card's bar", async () => {
+  const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 600, height: 940 }, drawing: { x: 0, y: 40, width: 600, height: 900 } }, MOUSE_PIN)
+  commentOn(shown)
+  pressAt(shown, 560, 8)
+  const box = placedBox(boxOf(shown)!, SIZES["data-spot-box"]!)
+  const bar = placedBox(barOf(shown), SIZES["data-card-bar"]!)
+  expect([crossing(box, bar), box.x + box.width <= bar.x]).toEqual([false, true])
+})
+
 test("with the open part narrower than the comment's box, the box takes the open part's width less its margins", async () => {
   const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 300, height: 900 }, bubble: { x: 300, y: 0, width: 700, height: 600 } }, MOUSE_PIN)
   fireEvent.click(shown.view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
