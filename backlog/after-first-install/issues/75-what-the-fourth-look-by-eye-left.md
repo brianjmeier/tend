@@ -30,3 +30,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the fourth look by eye.
 2026-11-29: items 7 (the role menu closes when a role is chosen, and the focus goes back to its press) and 10 (the refused rename's field keeps its width) are built. On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install. The other ten are open.
+2026-11-29: items 1 (with AFTER-73: the phone's box takes the place that covers its pin least; the look's case, bubble at half or keyboard up, is a page test, as the layout bed could not stage it) and 2 (an open thread's Reply field comes right after its pin in Tab order) are built. On `brian/next-line`, not on main and in no install. Open: 3, 4, 5, 6, 8, 9, 11, 12.

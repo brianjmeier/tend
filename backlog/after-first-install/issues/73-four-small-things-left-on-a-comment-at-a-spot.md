@@ -1,5 +1,5 @@
 ID: AFTER-73
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -21,3 +21,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the report of the pins and spots round.
+2026-11-29: built (FD-R178). 1: one rule places a spot's box: beside the pin, then under, then over, the first that covers neither the pin nor the bar; with no free place, the one that covers its pin least, never taller than the open part. 2: on the phone a bar with no room beside its card stands on its own card's top-right corner, over no other card. 3: a pin's number is its rank over every spot thread on the page, resolved ones too, by when made; a draft keeps the number it was placed with on this device; no change on the wire. A sent draft's number can still change once, when its thread arrives: after an earlier draft was dropped, for two drafts sent in one letter, with two devices drafting at once. 4: a comment on a page as a whole floats under the bar on every kind of card, so the drawing does not move and the bar's presses stay. Not looked at by eye: the floating composer on a markdown page, a list and an ask. On `brian/next-line`, not on main and in no install.
