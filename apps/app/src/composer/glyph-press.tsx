@@ -2,12 +2,11 @@ import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 
-export type Look = "quiet" | "filled" | "on"
+export type Look = "quiet" | "filled"
 
 const LOOKS: Readonly<Record<Look, string>> = {
   quiet: "bg-transparent text-muted hover:bg-hover hover:text-ink",
   filled: "bg-ink text-paper",
-  on: "bg-selected text-ink",
 }
 
 export const withKey = (words: string, printed: string | null): string => (printed === null ? words : `${words} (${printed})`)

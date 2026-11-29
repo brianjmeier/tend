@@ -9,6 +9,7 @@ import { printedFor } from "../../../shell/keys"
 import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
+import { capture } from "../../../kit/pointer"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { readKept } from "../../../composer/stash"
@@ -35,10 +36,6 @@ const GRIPS: Readonly<Record<Grip, string>> = {
 const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"]
 
 const PHONE_GRIPS: readonly Grip[] = ["top"]
-
-const capture = (element: HTMLElement, pointer: number): void => {
-  if (typeof element.setPointerCapture === "function") element.setPointerCapture(pointer)
-}
 
 export type Bubble = { readonly kept: Kept; readonly show: (kept: Kept) => void; readonly keep: (kept: Kept) => void }
 

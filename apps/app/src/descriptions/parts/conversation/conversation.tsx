@@ -4,6 +4,7 @@ import { Conversation } from "../../../../../../packages/kit/src/parts/conversat
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
+import { capture } from "../../../kit/pointer"
 import { IconButton, pressClass } from "../../../kit/primitives"
 import { useScroll } from "../../../transcript/scroll"
 import { useWindowPorts } from "../../window"
@@ -38,10 +39,6 @@ type Viewed = { readonly pane: Size; readonly extent: Size; readonly kept: Kept 
 type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; readonly from: Point; readonly camera: Camera } | { readonly kind: "pinch"; readonly camera: Camera; readonly a: Point; readonly b: Point }
 
 const STILL: Moving = { kind: "still" }
-
-const capture = (element: HTMLElement, pointer: number): void => {
-  if (typeof element.setPointerCapture === "function") element.setPointerCapture(pointer)
-}
 
 function Bare({ held }: { readonly held: ReactNode }) {
   const drawnOn = useRef<HTMLDivElement | null>(null)

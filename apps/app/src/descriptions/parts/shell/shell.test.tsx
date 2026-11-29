@@ -33,7 +33,7 @@ test("a Shell's body column may shrink below what it holds, so the foot bar stay
 })
 
 test("a press in the Shell's chrome draws as it does on paper, and the chrome ground changes only the colours it is drawn in", () => {
-  const parts = 'Next("Tend"), Out("Out"), Jump("Jump"), Path("Where you are"), Open("Settings", "settings", "settings"), Gardens("Gardens")'
+  const parts = 'Out("Out"), Jump("Jump"), Path("Where you are"), Open("Settings", "settings", "settings"), Gardens("Gardens")'
   const looks = (root: ParentNode): readonly string[] => [...root.querySelectorAll("button, [role=treeitem], [role=treeitem] *")].map((one) => one.className)
   const paper = looks(drawnLiveAt(`root = Stack("stack", [${parts}])`, fixture(), at("t-moss")).view.container)
   cleanup()
