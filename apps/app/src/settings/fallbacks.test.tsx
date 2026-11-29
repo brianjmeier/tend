@@ -293,6 +293,19 @@ describe("a model card", () => {
     await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "low" }))
     expect((last(writes)[0]!["cards"] as readonly Json[])[1]).toEqual({ ...CAREFUL.cards[1], target: model("oak"), effort: "low" })
   })
+
+  test("Change… applies a model picked alone, with the card's effort when the model has it and the model's own when it has not, and stays open on the model's levels", async () => {
+    const PICKED = { ...CAREFUL, start: "q", cards: [modelCard("q", model("acme/large"), "high", 92, 0), modelCard("r", DEFAULT, "medium", 276, 0)], lines: [] }
+    const { view, writes } = await hosted(PICKED)
+    await fromMenu(card(mapRow("models", "careful"), "Starts here: acme/large · high"), "Change…")
+    const kept = view.getByRole("dialog", { name: "Change acme/large · high" })
+    await press(within(kept).getByRole("option", { name: "Oak" }))
+    expect([(last(writes)?.[0]?.["cards"] as readonly Json[] | undefined)?.[0], within(kept).queryByRole("group", { name: "Effort of Oak" }) !== null]).toEqual([{ ...PICKED.cards[0], target: model("oak"), effort: "high" }, true])
+    await press(within(kept).getByRole("button", { name: "Close" }))
+    await fromMenu(card(mapRow("models", "careful"), "The program's default · medium"), "Change…")
+    await press(within(view.getByRole("dialog", { name: "Change The program's default · medium" })).getByRole("option", { name: "Oak" }))
+    expect((last(writes)?.[0]?.["cards"] as readonly Json[] | undefined)?.[1]).toEqual({ ...PICKED.cards[1], target: model("oak"), effort: null })
+  })
 })
 
 describe("a line", () => {
