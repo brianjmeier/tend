@@ -279,6 +279,20 @@ describe("the board filled for a Tendy", () => {
     expect(gardenFactsOf(opened(REED), data, FIXTURE_NOW).header.facts).toEqual(["idle", "in Moss"])
   })
 
+  test("a fork that waits for its starter's turn to end says so in its own view's state and on its row in the sidebar, while the starter's turn runs", () => {
+    const waiting: Data = { ...fixture(), tendies: fixture().tendies.map((each) => (each.id === REED ? { ...each, line: "", state: { kind: "waits", forStep: "Moss's turn to end" } } : each)) }
+    const rows = (all: readonly TendyRowView[]): readonly TendyRowView[] => all.flatMap((row) => [row, ...rows(row.started)])
+    const row = rows(gardenTreeOf(waiting, FIXTURE_NOW)!.gardens).find((each) => each.id === REED)!
+    const facts = gardenFactsOf(opened(REED), waiting, FIXTURE_NOW)
+    expect([waiting.tendies.find((each) => each.id === MOSS)!.state.kind, facts.header.facts[0], facts.details.state.split(" · ")[0], row.line, row.state]).toEqual([
+      "working",
+      "waits for Moss's turn to end",
+      "Waits for Moss's turn to end",
+      "waits for Moss's turn to end",
+      "idle",
+    ])
+  })
+
   test("a Tendy on another machine than Home's is marked with its machine", () => {
     const [fern] = viewOf(filled(data, HOME), "gardens", "tendies").tendies.slice(1)
     expect(fern!.started[0]).toMatchObject({ id: EMBER, machine: "devbox" })
