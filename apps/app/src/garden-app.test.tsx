@@ -607,7 +607,7 @@ describe("the garden shell on the daemon's data", () => {
     fireEvent.click(await waitFor(() => gardenLine(TendyId.spelled("t-dusk-otter"))))
     expect(selected()).toBe("Willow")
     expect(within(canvas()).getByRole("status").textContent).toBe("Loading the page handoff")
-    await waitFor(() => expect(canvas().querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
+    await waitFor(() => expect(canvas().querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review"))
     expect(within(canvas()).getByRole("button", { name: /Copy/ })).toBeDefined()
   })
 
@@ -3742,7 +3742,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       cleanup()
       const paged = mountedIn(DUSK_OTTER, { stream: [described(fixture(), [[DUSK_OTTER, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
       if (widened) await wide(paged.scroll)
-      await waitFor(() => expect(boardColumn()!.querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
+      await waitFor(() => expect(boardColumn()!.querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review"))
       seen.push([widened, within(main()).queryByText(BARE), main().querySelector("[data-tendy-press]") !== null])
       cleanup()
     }
