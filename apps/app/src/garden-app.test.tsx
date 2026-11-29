@@ -3246,6 +3246,19 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     expect([within(head()).getByRole("heading", { level: 1 }).textContent, within(head()).queryByRole("alert")]).toEqual(["Moss", null])
   })
 
+  test("an empty name refused by Enter leaves the field as wide as the name it opened on, with the refusal beside or under it", async () => {
+    const EMPTY = "A Tendy needs a name: type one."
+    mountedIn(MOSS, { stream: [templated(fixture())], script: { ...RENAMES, "tendies.rename": (input) => (input.name === "" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: EMPTY } }) : answered({ kind: "done", done: { name: input.name } })) } })
+    const name = await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
+    await act(async () => void fireEvent.click(name, { detail: 0 }))
+    const opened = (field(head()) as HTMLInputElement).size
+    typed(head(), "")
+    await keyed(head(), "Enter")
+    await waitFor(() => expect(within(head()).getByRole("alert").textContent).toBe(EMPTY))
+    const box = field(head()) as HTMLInputElement
+    expect([opened, box.size, box.parentElement === within(head()).getByRole("alert").parentElement, box.parentElement!.classList.contains("flex-wrap")]).toEqual([4, 4, true, true])
+  })
+
   for (const { answer, sent } of [{ answer: "a refusal", sent: "Thistle" }, { answer: "a kept name", sent: "Rowan" }]) test(`${answer} that arrives after another Tendy's name was opened leaves that field open, with what is typed and the focus in it`, async () => {
     const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
     const name = await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
