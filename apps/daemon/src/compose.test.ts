@@ -8411,16 +8411,15 @@ describe("a Tendy's own garden, through the daemon's socket, with the real Build
 })
 
 describe("a Tendy forks itself, through the daemon's socket, with the real Builder role", () => {
-  test("garden.fork answers the new Tendy at once; a resting Builder's fork is taken then, and a program that does not fork starts it fresh, saying why in its first words", async () => {
+  test("garden.fork onto a program that cannot carry a conversation over is refused at the call in words the Tendy can act on, and nothing starts", async () => {
     const daemon = await buildersAtHome()
     await launched(daemon, 1)
     const token = tendyToken(daemon, 0)
-    const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { role: "builder", brief: "Check the second shelf.", place: "inside" } }))
-    await launched(daemon, 2)
-    const first = await until(async () => daemon.program.deliveries().map((one) => one.text).find((text) => text.endsWith("Your brief: Check the second shelf.")) ?? null, (seen) => seen !== null)
-    const resumed = daemon.program.launches().map((plan) => plan.resume)
+    const answer = await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { role: "builder", brief: "Check the second shelf.", place: "inside" } })
+    const launches = daemon.program.launches().length
+    const starter = (await rpcAnswer(daemon, "tendies.list", daemon.app, {})).find((one) => one.id === daemon.builder)!.name
     await daemon.stop()
-    expect([child !== null, resumed, first?.includes("started you as a fork of its conversation, but its conversation could not be forked (stand-in did not start: stand-in does not fork), so you start fresh and carry none of it.")]).toEqual([true, [null, null], true])
+    expect([answer, launches]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `stand-in cannot carry a conversation over into another Tendy, so the role builder cannot start as a fork of ${starter}: start this Tendy with garden.start, and put what it needs from this conversation in its brief` } }, 1])
   })
 })
 

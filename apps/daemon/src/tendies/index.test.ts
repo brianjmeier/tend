@@ -4887,6 +4887,15 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
+  test("a fork onto a program that cannot carry a conversation over is refused at the call, naming the program and pointing at garden.start, and nothing starts", async () => {
+    const b = await bench(fakeWorld(FAKE_START), OPEN)
+    const { starter } = await planning(b)
+    const lines = b.roster.lines().length
+    const refused = await forkUnder(b, starter, starter)
+    expect([refusalOf(refused), b.roster.lines().length, b.program.launches().length]).toEqual([["invalid", `stand-in cannot carry a conversation over into another Tendy, so the role builder cannot start as a fork of ${nameIn(b, starter)}: start this Tendy with garden.start, and put what it needs from this conversation in its brief`], lines, 1])
+    await b.stop()
+  })
+
   test("a starter ended before its turn does leaves its fork to start fresh, with one line from Tend saying so before its brief", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)
     const { starter } = await planning(b)
