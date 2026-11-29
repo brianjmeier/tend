@@ -265,7 +265,10 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     const content = world.current
     if (element === null || content === null) return
     const cards = cardsOn(content).map((card) => ({ region: card.region, box: scroll.box(card.element, content) }))
-    const asks = [...content.querySelectorAll<HTMLElement>("[data-ask]")].flatMap((ask) => (ask.dataset.ask === undefined ? [] : [{ region: ask.dataset.ask, box: scroll.box(ask, content) }]))
+    const asks = [...content.querySelectorAll<HTMLElement>("[data-ask]")].flatMap((ask) => {
+      const card = ask.closest<HTMLElement>("[data-card]")
+      return ask.dataset.ask === undefined || card === null ? [] : [{ region: ask.dataset.ask, box: scroll.box(card, content) }]
+    })
     const before = lastCards.current
     lastCards.current = cards
     setViewed((was) => {
