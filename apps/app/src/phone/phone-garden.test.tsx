@@ -7,7 +7,7 @@ import { answered, failed, fakeClient, type FakeClient, type Script } from "../.
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { KIT_VERSION } from "../../../../packages/kit/src/index"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
-import { GARDENER, PAGE_CONTRACT, PageId, PROCEDURES, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, PAGE_CONTRACT, PageId, PROCEDURES, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -371,6 +371,29 @@ describe("what a phone may not do is neither asked nor drawn", () => {
       await frame()
     })
     expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => (call.input as { readonly ask: string }).ask)).toEqual([ask.id])
+  })
+
+  test("on the phone a Tendy's ask naming a page of words on its canvas offers Show in the bubble at the whole screen, which folds the bubble to its smallest step and brings that page's card into view, marked", async () => {
+    const notes: PhonePage = { kind: "crossed", revision: 1, body: { kind: "markdown", markdown: "# Notes\n\nRound half to even on every invoice line." } }
+    const phone = () => {
+      const scroll = fakeScroll()
+      scroll.wide = 390
+      scroll.tall = 760
+      return scroll
+    }
+    const paged = pagedOnMoss(templated(fixture()))
+    const cap = paged.asks[0]!
+    const data: Data = { ...paged, asks: [{ ...cap, id: AskId.spelled("ask-moss-notes"), from: MOSS, argument: { kind: "page", region: RegionId.spelled("canvas") } }] }
+    mountedAs({ ...ON_A_PHONE, data, scroll: phone, script: { ...PHONE_SCRIPT, "boards.phonePage": () => answered(notes) } })
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    await opened(MOSS, "Moss")
+    const show = await waitFor(() => within(document.querySelector<HTMLElement>("[data-bubble]")!).getByRole("button", { name: "Show Notes" }))
+    await act(async () => {
+      fireEvent.click(show)
+      await frame()
+    })
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    expect([focused?.getAttribute("data-card"), focused?.closest(".outline-accent") !== null, within(document.querySelector<HTMLElement>("[data-bubble]")!).queryByRole("button", { name: "Make it bigger" }) !== null]).toEqual(["canvas", true, true])
   })
 
   test("a Builder's bubble on the phone offers Tend and Send in its row, each a glyph, and no Start a Tendy", async () => {

@@ -123,6 +123,19 @@ test("on a phone whose garden opens under half size, a wish from further out bri
   expect([zoomed, scale, await keptIn(stored)]).toEqual([0.33, 0.479, SEEN])
 })
 
+test("with the bubble at its largest step over the whole canvas, a wish folds the bubble to its smallest step and then brings the card in and marks it", async () => {
+  const shows = showsOf()
+  const view = await drawnShowing(shows)
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  ;[1, 2, 3, 4].forEach(() => {
+    const bigger = view.queryByRole("button", { name: "Make it bigger" })
+    if (bigger !== null) fireEvent.click(bigger)
+  })
+  const largest = view.queryByRole("button", { name: "Make it smaller" }) !== null
+  act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
+  expect([largest, view.queryByRole("button", { name: "Make it bigger" }) !== null, cameraOf(view), outlinedIn(view)]).toEqual([true, true, { x: 44, y: -344, scale: 1 }, ["canvas"]])
+})
+
 test("a wish for a card the garden does not hold moves nothing, marks nothing and says nothing, and is dropped when the garden is left", async () => {
   const shows = showsOf()
   const gone = RegionId.spelled("gone")
