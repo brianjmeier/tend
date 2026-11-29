@@ -132,3 +132,15 @@ test("a draw that failed keeps its tool line and is no card", () => {
   const view = drawnWithRows(BOARD, 1000, [failed])
   expect(rowsOf(view).textContent).not.toContain("Drew on the board")
 })
+
+test("a turn's card that goes away while hovered or focused, as when the bubble folds, takes its outline with it", () => {
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")])
+  const tendy = view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!
+  fireEvent.mouseEnter(within(rowsOf(view)).getByRole("button"))
+  fireEvent.click(tendy)
+  const foldedHovered = outlinedIn(view)
+  fireEvent.click(tendy)
+  fireEvent.focus(within(rowsOf(view)).getByRole("button"))
+  fireEvent.click(tendy)
+  expect([foldedHovered, outlinedIn(view)]).toEqual([[], []])
+})
