@@ -35,11 +35,13 @@ const SCRIPT: Script = {
   "boards.page": answersBodies(fixtureBodies()),
 }
 
-const mountedWith = (live: readonly LiveLine[], data: Data) => {
+type Stashes = Parameters<typeof GardenApp>[0]["stashes"]
+
+const mountedWith = (live: readonly LiveLine[], data: Data, stashes: Stashes = () => NOWHERE, scroll = fakeScroll()) => {
   const client = fakeClient({ live, reachable: true, script: SCRIPT, stream: [data] })
   render(
     <GardenApp
-      stashes={() => NOWHERE}
+      stashes={stashes}
       stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
@@ -51,7 +53,7 @@ const mountedWith = (live: readonly LiveLine[], data: Data) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()} visibility={fakeVisibility()}
+      scroll={scroll} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
@@ -154,6 +156,67 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await waitFor(() => expect(draftWords()).toEqual(["Kept for later."]))
     expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment not sent")).toBeDefined()
     expect(sent("comments.send")).toEqual([])
+  })
+})
+
+describe("unsent comments are kept on this device through a reload", () => {
+  const kept = () => {
+    const held = new Map<string, string>()
+    return (key: string) => ({ read: () => held.get(key) ?? null, write: (text: string) => void held.set(key, text) })
+  }
+  const drawn = () => {
+    const scroll = fakeScroll()
+    scroll.placeOf = (element) => (element.hasAttribute("data-spot-layer") ? { width: 400, height: 800 } : null)
+    return scroll
+  }
+  const sendLine = () => canvas().querySelector<HTMLElement>("[data-send-line]")?.textContent ?? null
+  const pins = () => [...canvas().querySelectorAll<HTMLElement>("[data-spot-pin]")].map((pin) => [pin.textContent, pin.getAttribute("data-spot-pin")])
+  const REED = TendyId.spelled("t-reed")
+  const thistle = (): HTMLElement => {
+    const line = within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Thistle/ })).find((one) => one !== null)
+    if (line === undefined || line === null) throw new Error("no tree named Gardens lists Thistle yet")
+    return line
+  }
+  const openReed = async () => {
+    fireEvent.click(await waitFor(() => thistle()))
+    await waitFor(() => expect(document.querySelector("[data-conversation] iframe")).not.toBeNull())
+  }
+  const drafted = async (stashes: ReturnType<typeof kept>) => {
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    fireEvent.click(pageCard())
+    fireEvent.click(within(canvas()).getByRole("button", { name: /^Comment on / }), { detail: 1 })
+    fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-layer]")!, { offsetX: 100, offsetY: 400 })
+    keyed("Move this up.", "Comment")
+    fireEvent.click(pageCard())
+    fireEvent.click(within(canvas()).getByRole("button", { name: /^Comment on / }))
+    keyed("Clear handoff.", "Comment")
+    return [draftWords(), pins(), sendLine()]
+  }
+
+  test("a draft on a spot and one on the whole card come back after the page is mounted again, behind the spot's pin with its number, counted in the Send line", async () => {
+    const stashes = kept()
+    const before = await drafted(stashes)
+    expect(before).toEqual([["Clear handoff.", "Move this up."], [["1", "25% 50%"]], "2 comments not sentSend"])
+    cleanup()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    expect([draftWords(), pins(), sendLine()]).toEqual(before)
+  })
+
+  test("a kept draft whose card is gone when the page comes back is dropped, and no Send line is left", async () => {
+    const stashes = kept()
+    await drafted(stashes)
+    cleanup()
+    const gone = fixture()
+    mountedWith([], { ...gone, drawn: gone.drawn.filter((one) => one.by !== REED), pages: gone.pages.filter((one) => one.tendy !== REED) }, stashes, drawn())
+    fireEvent.click(await waitFor(() => thistle()))
+    await waitFor(() => expect(document.querySelector("[data-conversation]")).not.toBeNull())
+    expect([document.querySelector("[data-draft]"), document.querySelector("[data-send-line]")]).toEqual([null, null])
+    cleanup()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    expect([draftWords(), sendLine()]).toEqual([[], null])
   })
 })
 
