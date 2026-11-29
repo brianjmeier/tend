@@ -12,7 +12,7 @@ export const STOP_GRACE_MS = 5_000
 
 export const waitsOnThePerson = (data: Data, tendy: TendyId): boolean => data.tendies.find((one) => one.id === tendy)?.state.kind === "waitingOnYou"
 
-export type Pressing = "none" | "asking" | "waiting" | "late"
+type Pressing = "none" | "asking" | "waiting" | "late"
 
 export const escStops = (stopTurns: boolean, data: Data, tendy: TendyId, pressing: Pressing): boolean => stopTurns && turnOpen(data, tendy) && !waitsOnThePerson(data, tendy) && pressing === "none"
 
