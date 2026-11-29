@@ -100,6 +100,7 @@ type Bench = {
   touches(): number
   rows(tendy: TendyId): Promise<readonly Json[]>
   stop(): Promise<void>
+  forkRead(): void
 }
 
 type Setup = {
@@ -122,11 +123,12 @@ type Setup = {
   readonly listed: readonly ProgramName[]
   readonly silent: readonly ProgramName[]
   readonly compactsInATurn: boolean
+  readonly forksRead: "at-launch" | "when-released"
 }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch" }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -158,6 +160,27 @@ const unnamed = (program: FakeProgram, silent: (plan: LaunchPlan) => boolean): F
         ...inner,
         events: async function* (): AsyncIterable<ProgramEvent> {
           for await (const event of inner.events()) if (event.kind !== "resumable") yield event
+        },
+      },
+    }
+  },
+})
+
+const readsLate = (program: FakeProgram, read: Promise<void>): FakeProgram => ({
+  ...program,
+  launch: async (plan, signal) => {
+    const launched = await program.launch(plan, signal)
+    if (launched.kind !== "running" || plan.resume?.kind !== "fork") return launched
+    const inner = launched.running
+    return {
+      kind: "running",
+      running: {
+        ...inner,
+        events: async function* (): AsyncIterable<ProgramEvent> {
+          for await (const event of inner.events()) {
+            if (event.kind === "resumable") await read
+            yield event
+          }
         },
       },
     }
@@ -207,7 +230,9 @@ const compactingInATurn = (program: FakeProgram): FakeProgram => ({
 const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened: OpenedTendies; readonly bench: Omit<Bench, "roster"> }> => {
   const played = fakeProgram("claude-code", setup.name, setup.can, fake.world)
   const named = unnamed(setup.compactsInATurn ? compactingInATurn(played) : played, (plan) => !setup.names || setup.silent.includes(plan.route.program))
-  const program: Program = setup.launches ? named : refusing(named)
+  const reading = Promise.withResolvers<void>()
+  const reads = setup.forksRead === "when-released" ? readsLate(named, reading.promise) : named
+  const program: Program = setup.launches ? reads : refusing(reads)
   const runtime = createDaemonRuntime()
   const writer = await stateWriter(fake.world)
   let touches = 0
@@ -273,7 +298,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     await runtime.dispose()
     await writer.close()
   }
-  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, repinned, trees, asked, waits, holds, dismissed, touches: () => touches, rows, stop } }
+  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, repinned, trees, asked, waits, holds, dismissed, touches: () => touches, rows, stop, forkRead: () => reading.resolve() } }
 }
 
 const rootless = async (fake: FakeWorld, setup: Setup): Promise<Bench> => {
