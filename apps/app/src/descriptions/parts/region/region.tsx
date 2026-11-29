@@ -1,13 +1,14 @@
 import { Region } from "../../../../../../packages/kit/src/parts/region/region"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
-import { nameOf } from "../../region-kinds/regions"
+import { CARD, nameOf } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
 import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
 import { Card, regionAbout } from "../../card"
+import { useCanvasSeat } from "../../selection"
 
 export const cardNameOf = (shown: BoardRegion): string => {
   const view = shown.view
@@ -35,6 +36,7 @@ export function Changes({ shown }: { readonly shown: BoardRegion }) {
 export function Shown({ shown, live, body }: { readonly shown: BoardRegion; readonly live: Live; readonly body: "drawn" | "not drawn" }) {
   const look = useCardLook(shown.region.id)
   const proposed = shown.proposals.length > 0
+  const framed = useCanvasSeat() !== null && body === "drawn" && shown.view !== null && shown.view.shape !== "drawing" && shown.view.shape !== "canvas"
   return (
     <Card
       tendy={live.here}
@@ -42,8 +44,8 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
       name={cardNameOf(shown)}
       proposals={shown.proposals}
       as="section"
-      look={cx("flex min-w-0 flex-col gap-2 empty:hidden", look)}
-      marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}
+      look={cx("flex min-w-0 flex-col gap-2 empty:hidden", look, framed ? CARD : "")}
+      marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}) } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}
     >
       <Changes shown={shown} />
       {body === "not drawn" || (proposed && emptyCanvas(shown)) ? null : <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />}
