@@ -48,6 +48,11 @@ function NameField({ tendy, name, renaming, act, onKeyed }: { readonly tendy: Te
     if (event.key === "Escape") named(name)
   }
   const refusal = renaming.refusal
+  useEffect(() => {
+    const field = box.current
+    if (refusal === null || field === null || field.ownerDocument.activeElement === field) return
+    named(name)
+  }, [refusal])
   return (
     <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-2">
       <input
