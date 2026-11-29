@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import { decodedOr, letter, list, shownRegions, struct, text, type CommentAbout, type Letter, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { decodedOr, decodeWith, letter, list, nullable, shownRegions, struct, text, whole, type CommentAbout, type Letter, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { isAboutTendy } from "../../../../packages/view/src/waiting"
 import type { Ids } from "../../../../packages/world/src/index"
@@ -9,7 +9,7 @@ import { readKept, writeKept } from "../composer/stash"
 import { outcomeOf } from "../outcome"
 import type { Place } from "../shell/tabs"
 
-export type Draft = { readonly id: string; readonly tendy: TendyId; readonly about: CommentAbout; readonly body: string }
+export type Draft = { readonly id: string; readonly tendy: TendyId; readonly about: CommentAbout; readonly body: string; readonly number: number | null }
 
 export type Sending =
   | { readonly kind: "going"; readonly key: string }
@@ -24,7 +24,7 @@ export type Book = {
 
 export type Drafting = {
   readonly book: Book
-  readonly add: (tendy: TendyId, about: CommentAbout, body: string) => void
+  readonly add: (tendy: TendyId, about: CommentAbout, body: string, number: number | null) => void
   readonly reword: (draft: string, body: string) => void
   readonly remove: (draft: string) => void
   readonly keepUnsent: (spot: string, words: string) => void
@@ -59,15 +59,34 @@ const settledBy = (book: Book, waiting: readonly WaitingCall[]): Book =>
     return { ...was, sends: new Map(was.sends).set(tendy, { kind: "refused", key: sending.key, why: refused.why }) }
   }, book)
 
-type Kept = { readonly id: string; readonly letter: Letter }
+type Before = { readonly id: string; readonly letter: Letter }
 
-const KEPT = list(struct<Kept>({ id: text, letter }))
+type Kept = Before & { readonly number: number | null }
 
-const keptDrafts = (place: Place): readonly Draft[] =>
-  decodedOr(KEPT, readKept(place), []).flatMap((kept) => kept.letter.comments.map((comment) => ({ id: kept.id, tendy: kept.letter.to, about: comment.about, body: comment.body })))
+const KEPT_BEFORE = list(struct<Before>({ id: text, letter }))
+
+const KEPT = list(struct<Kept>({ id: text, letter, number: nullable(whole) }))
+
+const spotPageOf = (kept: Before): string | null => {
+  const about = kept.letter.comments[0]?.about
+  return about !== undefined && about.kind === "page" && about.on.kind === "spot" ? JSON.stringify([kept.letter.to, about.page]) : null
+}
+
+const numberedOnce = (before: readonly Before[]): readonly Kept[] =>
+  before.map((kept, at) => {
+    const page = spotPageOf(kept)
+    return { ...kept, number: page === null ? null : before.slice(0, at + 1).filter((one) => spotPageOf(one) === page).length }
+  })
+
+const keptDrafts = (place: Place): readonly Draft[] => {
+  const raw = readKept(place)
+  const read = decodeWith(KEPT, raw)
+  const kept = read.kind === "decoded" ? read.value : numberedOnce(decodedOr(KEPT_BEFORE, raw, []))
+  return kept.flatMap((one) => one.letter.comments.map((comment) => ({ id: one.id, tendy: one.letter.to, about: comment.about, body: comment.body, number: one.number })))
+}
 
 const keptOf = (book: Book): readonly Kept[] =>
-  book.drafts.filter((draft) => book.sends.get(draft.tendy)?.kind !== "going" && book.sends.get(draft.tendy)?.kind !== "waits").map((draft) => ({ id: draft.id, letter: letterOf(draft.tendy, [draft]) }))
+  book.drafts.filter((draft) => book.sends.get(draft.tendy)?.kind !== "going" && book.sends.get(draft.tendy)?.kind !== "waits").map((draft) => ({ id: draft.id, letter: letterOf(draft.tendy, [draft]), number: draft.number }))
 
 const standsIn = (data: Data, draft: Draft): boolean => {
   const about = draft.about
@@ -107,9 +126,9 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
   }
   return {
     book,
-    add: (tendy, about, body) => {
+    add: (tendy, about, body, number) => {
       const id = ids.mint()
-      setBook((was) => ({ ...was, drafts: [...was.drafts, { id, tendy, about, body }] }))
+      setBook((was) => ({ ...was, drafts: [...was.drafts, { id, tendy, about, body, number }] }))
     },
     reword: (id, body) => setBook((was) => ({ ...was, drafts: was.drafts.map((draft) => (draft.id === id ? { ...draft, body } : draft)) })),
     remove: (id) =>

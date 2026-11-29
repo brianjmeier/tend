@@ -71,8 +71,6 @@ const placed = <T,>(items: readonly T[], onOfItem: (item: T) => On, blocks: read
 
 const spotsIn = (ons: readonly On[]): readonly SpotOn[] => [...new Map(ons.flatMap((on) => (on.kind === "spot" ? [[spotKeyOf(on), on] as const] : []))).values()]
 
-const numberedOn = (was: ReadonlyMap<string, number>, spots: readonly string[]): ReadonlyMap<string, number> =>
-  spots.reduce((held, spot) => (held.has(spot) ? held : new Map(held).set(spot, Math.max(0, ...held.values()) + 1)), was)
 
 
 type Spots = {
@@ -229,15 +227,18 @@ export function CommentablePage({
     onOf,
     blocks,
   )
-  const numbering = useRef<ReadonlyMap<string, number>>(new Map())
-  numbering.current = numberedOn(
-    numbering.current,
-    spotsIn([...[...open].sort((one, other) => Date.parse(one.item.at) - Date.parse(other.item.at)).map((one) => threadOn(one.item)), ...drafts.map((one) => onOf(one.item)), ...(composing === null ? [] : [composing.on])]).map(spotKeyOf),
-  )
-  const named = (spot: string): string | null => {
-    const number = numbering.current.get(spot)
-    return number === undefined ? null : pinName(number)
-  }
+  const spotted = mine
+    .flatMap((thread) => {
+      const on = threadOn(thread)
+      return on.kind === "spot" ? [{ spot: spotKeyOf(on), at: Date.parse(thread.at), id: thread.id }] : []
+    })
+    .sort((one, other) => one.at - other.at || one.id.localeCompare(other.id))
+  const numbers = [...spotted.map((one, at) => [one.spot, at + 1] as const), ...drafts.flatMap((one) => (one.item.number === null ? [] : [[one.spot, one.item.number] as const]))].reduce<ReadonlyMap<string, number>>((held, [spot, number]) => (held.has(spot) ? held : new Map(held).set(spot, number)), new Map())
+  const given = useRef(0)
+  given.current = Math.max(given.current, ...numbers.values())
+  const next = Math.max(spotted.length, given.current) + 1
+  const numberOf = (spot: string): number => numbers.get(spot) ?? next
+  const named = (spot: string): string | null => (numbers.has(spot) || (composing !== null && composing.on.kind === "spot" && composing.spot === spot) ? pinName(numberOf(spot)) : null)
   const [seek, setSeek] = useState<ThreadId | null>(null)
   useEffect(() => {
     if (aim === null || aim.tendy !== tendy || aim.page !== page) return
@@ -308,7 +309,7 @@ export function CommentablePage({
         onKeep={(words) => drafting.keepUnsent(spotKey(now.spot), words)}
         onCommit={(words) => {
           if (now.editing === null) {
-            drafting.add(tendy, { kind: "page", page, on: now.on }, words)
+            drafting.add(tendy, { kind: "page", page, on: now.on }, words, now.on.kind === "spot" ? numberOf(now.spot) : null)
             drafting.keepUnsent(spotKey(now.spot), "")
           }
           if (now.editing !== null) drafting.reword(now.editing.id, words)
@@ -332,7 +333,7 @@ export function CommentablePage({
 
   const marks: Marks = {
     aiming,
-    pins: spotsIn([...open.map((each) => threadOn(each.item)), ...drafts.map((each) => onOf(each.item)), ...(composing === null ? [] : [composing.on])]).map((on) => ({ on, number: numbering.current.get(spotKeyOf(on)) ?? 0 })),
+    pins: spotsIn([...open.map((each) => threadOn(each.item)), ...drafts.map((each) => onOf(each.item)), ...(composing === null ? [] : [composing.on])]).map((on) => ({ on, number: numberOf(spotKeyOf(on)) })),
     open: beside,
     box: beside === null ? null : <Spot spot={beside} spots={spots} />,
     onAim: (on) => {

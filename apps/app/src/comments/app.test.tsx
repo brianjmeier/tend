@@ -253,6 +253,15 @@ describe("unsent comments are kept on this device through a reload", () => {
     expect([placed, reloaded, again.sent("comments.send").length, shown.sent("comments.send").length, pins()]).toEqual([[["2", "25% 50%"]], [["2", "25% 50%"]], 1, 0, [["2", "25% 50%"]]])
   })
 
+  test("drafts kept on this device before pins kept their numbers are numbered once, in the order they were kept", async () => {
+    const stashes = kept()
+    const spotAt = (id: string, x: number) => ({ id, letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: "invoice-preview", on: { kind: "spot", x, y: 50 } }, body: `At ${x}.` }] } })
+    stashes("tend.comments.drafts.window").write(JSON.stringify([spotAt("d-1", 75), spotAt("d-2", 25)]))
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    expect(pins()).toEqual([["1", "75% 50%"], ["2", "25% 50%"]])
+  })
+
   test("a kept draft whose card is gone when the page comes back is dropped, and no Send line is left", async () => {
     const stashes = kept()
     await drafted(stashes)

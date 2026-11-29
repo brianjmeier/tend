@@ -34,7 +34,7 @@ export function CardComments({ tendy, about, name, writing, onClose }: { readonl
       onKeep={(words) => drafting.keepUnsent(unsentKey, words)}
       onCommit={(words) => {
         if (editing === null) {
-          drafting.add(tendy, about, words)
+          drafting.add(tendy, about, words, null)
           drafting.keepUnsent(unsentKey, "")
         }
         if (editing !== null) drafting.reword(editing.id, words)

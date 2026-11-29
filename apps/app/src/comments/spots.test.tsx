@@ -153,7 +153,7 @@ test("the draft, then the thread from the data, sit behind that same pin", async
 
 for (const [how, pinPx] of [["a mouse", MOUSE_PIN], ["touch", TOUCH_PIN]] as const) {
   test(`with ${how}, two pins that would meet step apart by the size of the pin that is seen, numbered in the order they were made`, async () => {
-    const shown = await mounted(withThreads([threadAt("th-low", 50, 80, "2026-11-11T11:28:00.000Z"), threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 26, 50, "2026-11-11T11:28:00.000Z")]), {}, pinPx)
+    const shown = await mounted(withThreads([threadAt("th-low", 50, 80, "2026-11-11T11:26:00.000Z"), threadAt("th-a", 25, 50, "2026-11-11T11:27:00.000Z"), threadAt("th-b", 26, 50, "2026-11-11T11:28:00.000Z")]), {}, pinPx)
     expect(pinsOf(shown)).toEqual([
       ["1", "300px", "720px"],
       ["2", "150px", "450px"],
