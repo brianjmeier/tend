@@ -1,7 +1,7 @@
 # UPK-500 — A toolkit's code reads a Tendy's last calls with their outcomes
 
 ID: UPK-500
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-11-28
 Project: upkeep
@@ -33,3 +33,4 @@ of a Tendy it cannot see.
 (`checked`, `refused`); `apps/daemon/src/runtime/index.ts`.
 
 ## Comments
+- 2026-11-28: built. Added `tend.calls(tendy)` beside `tend.refused()`, returning `{ kind: "calls", calls }` in chronological order or `{ kind: "refused", why }` for Tendies outside `visibleEntry` or on another machine. Kept in the daemon's state document under `partKey(["runtime", "calls"])` via `apps/daemon/src/runtime/calls.ts`, bounded to 20 calls per Tendy, 128 UTF-8 bytes per call name, 512 UTF-8 bytes per outcome words, and 64 KiB total kept bytes (dropping oldest entries from oldest-active Tendies first). An older daemon preserves the unknown `runtime/calls` part unread across its commits.
