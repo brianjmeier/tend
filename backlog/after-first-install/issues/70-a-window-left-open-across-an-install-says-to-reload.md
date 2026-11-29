@@ -1,0 +1,19 @@
+ID: AFTER-70
+Status: ready-for-agent
+Type: bug
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# A window left open across an install says to reload, not which part is missing
+
+**Why**: When an install adds a part to the data the page draws from, a desktop window that was left open keeps the older page and reads "names a part, appearances, that the document does not have" (or the like for any new part). Every new part has caused this since descriptions came in; the phone already has an "outdated" screen for the same case.
+
+**What**: A window whose page is older than the daemon it talks to says so in one sentence a person can act on, with the press that reloads it, the way the phone says it is outdated. It never shows the name of a part.
+
+**How it is proved**: A page test on the fake: the data names a part the page does not know; the window shows the sentence and the press, and the press reloads.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/night-theme-VERDICTS.md`, the question for the owner.
+
+## Comments
+2026-11-29: filed from the review of the live theme (AFTER-59), which adds one such part.

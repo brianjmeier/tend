@@ -174,6 +174,8 @@ What follows the install.
 | [AFTER-67 — A words page can be read to its end, and its text copied](after-first-install/issues/67-a-words-page-can-be-read-to-its-end-and-its-text-copied.md) | bug | ready-for-agent |
 | [AFTER-68 — The name in the head strip says how it is renamed](after-first-install/issues/68-the-name-in-the-head-strip-says-how-it-is-renamed.md) | bug | ready-for-agent |
 | [AFTER-69 — Three small looks: the folder picker's path twice, the zoom presses' steps, the comment field's focus ring](after-first-install/issues/69-three-small-looks-the-folder-pickers-path-the-zoom-steps-the-focus-ring.md) | bug | ready-for-agent |
+| [AFTER-70 — A window left open across an install says to reload, not which part is missing](after-first-install/issues/70-a-window-left-open-across-an-install-says-to-reload.md) | bug | ready-for-agent |
+| [AFTER-71 — The rename field in the head strip shows where the focus is](after-first-install/issues/71-the-rename-field-shows-where-the-focus-is.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
