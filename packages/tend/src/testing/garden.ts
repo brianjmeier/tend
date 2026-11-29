@@ -150,6 +150,7 @@ export type Recorded = {
   readonly pages: readonly Paged[]
   readonly threads: readonly Thread[]
   readonly starts: readonly Started[]
+  readonly forks: readonly TendyId[]
   readonly ends: readonly Ended[]
   readonly pushes: readonly Pushed[]
   readonly squashes: readonly Squashed[]
@@ -263,6 +264,7 @@ const emptyRecord = (): Kept => ({
   pages: [],
   threads: [],
   starts: [],
+  forks: [],
   ends: [],
   pushes: [],
   squashes: [],
