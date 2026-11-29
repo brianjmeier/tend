@@ -25,7 +25,7 @@ type Answered = { readonly question: string; readonly words: string; readonly to
 const askedOf = (live: Live, id: string): Asked | null => {
   const view = ownAskIn(live, id)
   const ask = live.data.asks.find((one) => one.id === id)
-  return view === null || ask === undefined ? null : { view, why: ask.context, signIn: askPage(ask.field) }
+  return view === null || ask === undefined ? null : { view, why: view.why ?? "", signIn: askPage(ask.field) }
 }
 
 const replyWords = (reply: AskReply, question: AskQuestionView): string => {

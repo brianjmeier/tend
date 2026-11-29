@@ -1,5 +1,5 @@
 ID: AFTER-63
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the fix round of the second look by eye at the canvas line.
+2026-11-29: built on brian/night-reads: one place, askerWords in packages/view/src/asks.ts, makes "<Tendy> asks"; a program's ask is headed by it (the program's own title is no longer drawn, except as the message of an ask with nothing to answer), and the arrow, the Need line, the waiting line and the ask card's label ask the same place.

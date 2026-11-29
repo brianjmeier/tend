@@ -33,9 +33,16 @@ const sendsOnPick = (ask: Ask): boolean => {
   return ask.questions.length === 1 && only !== undefined && !only.several && only.ownWords === "none" && only.options.length > 0
 }
 
-const titleOf = (ask: Ask): string => (ask.askedBy === "program" ? ask.context : (ask.questions[0]?.question ?? ask.context))
+export const askerWords = (name: string): string => `${name} asks`
 
-const whyOf = (ask: Ask): string | null => (ask.context === titleOf(ask) || ask.context.trim() === "" ? null : ask.context)
+const titleOf = (ask: Ask, tendy: Tendy): string => (ask.askedBy === "program" ? askerWords(tendy.name) : (ask.questions[0]?.question ?? ask.context))
+
+const toldOf = (ask: Ask): string => (ask.askedBy === "program" && ask.questions.length > 0 ? "" : ask.context)
+
+const whyOf = (ask: Ask, tendy: Tendy): string | null => {
+  const told = toldOf(ask)
+  return told === titleOf(ask, tendy) || told.trim() === "" ? null : told
+}
 
 const firstLine = (words: string): string => words.split("\n")[0] ?? ""
 
@@ -72,9 +79,9 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   holdsUp: ask.holdsUp,
   changed: changedOf(ask, now),
   overdue: ask.overdue ? `Past its time by ${ageOf(ask.answerBy, now)}, and still waiting` : null,
-  title: titleOf(ask),
+  title: titleOf(ask, tendy),
   line: askLineOf(ask),
-  why: whyOf(ask),
+  why: whyOf(ask, tendy),
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
   dismiss: ask.askedBy === "program" ? { kind: "dismiss", ask: ask.id } : null,

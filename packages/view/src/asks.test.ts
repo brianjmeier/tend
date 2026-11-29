@@ -51,7 +51,7 @@ describe("a program's question, seen as an ask", () => {
       holdsUp: null,
       changed: null,
       overdue: null,
-      title: "Claude Code asks",
+      title: "Linden asks",
       line: "Which checks? And one more question.",
       why: null,
       questions: [
@@ -76,9 +76,9 @@ describe("a program's question, seen as an ask", () => {
     })
   })
 
-  test("an ask with nothing to pick is only its title and a dismissal", () => {
+  test("an ask with nothing to pick is headed by its Tendy, says what the program told, and is only a dismissal", () => {
     const [view] = viewsOf(holding([NOTHING]), WREN)
-    expect([view?.title, view?.questions, view?.sendsOnPick, view?.dismiss]).toEqual([NOTHING.context, [], false, { kind: "dismiss", ask: NOTHING.id }])
+    expect([view?.title, view?.why, view?.questions, view?.sendsOnPick, view?.dismiss]).toEqual(["Linden asks", NOTHING.context, [], false, { kind: "dismiss", ask: NOTHING.id }])
   })
 
   test("a dismissal waiting for a link holds the card as an answer does", () => {
@@ -138,7 +138,7 @@ describe("an ask's one line, what is being asked", () => {
 
   test("is what a waiting ask's view names it by in one line", () => {
     const [view] = viewsOf(holding([GROUP]), WREN)
-    expect([view?.title, view?.line]).toEqual(["Claude Code asks", "Which checks? And one more question."])
+    expect([view?.title, view?.line]).toEqual(["Linden asks", "Which checks? And one more question."])
   })
 })
 

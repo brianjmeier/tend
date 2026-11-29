@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent } from "react"
 
-import { NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
+import { askerWords, NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView } from "../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "./answering"
 import { AskStanding } from "./standing"
@@ -151,7 +151,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
     <article
       data-ask={ask.key}
       tabIndex={0}
-      aria-label={`${who.name} asks: ${ask.title}`}
+      aria-label={`${askerWords(who.name)}: ${ask.title}`}
       aria-keyshortcuts={spots.length === 0 ? undefined : spots.filter((spot) => spot.question === (cursor?.question ?? 0)).map((spot) => spot.key).join(" ")}
       className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1", FOCUS_RING)}
       onKeyDown={onKeyDown}

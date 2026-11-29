@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { tendyAsks } from "../../../../../../packages/view/src/asks"
+import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
 import type { AskView, Data } from "../../../../../../packages/view/src/index"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
@@ -34,7 +34,7 @@ function Closed({ ask, own, onOpen }: { readonly ask: AskView; readonly own: boo
       <AlertMark size={15} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">{ask.title}</span>
-        {own ? null : <span className="text-meta text-muted">{ask.who.name} asks</span>}
+        {own ? null : <span className="text-meta text-muted">{askerWords(ask.who.name)}</span>}
       </span>
       <PressButton look="plain" glyph="chevron_d" word="Open" onPress={onOpen} />
     </div>

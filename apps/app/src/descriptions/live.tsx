@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
-import { askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
+import { askerWords, askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenFactsOf, gardenLineOf, gardenPathOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
 import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
@@ -96,7 +96,7 @@ export const asksUnder = (live: Live, id: TendyId): readonly AskView[] => {
 
 export type Needed = { readonly key: string; readonly asker: string; readonly line: string; readonly alone: string; readonly on: "you" | "link"; readonly open: Act }
 
-export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask.who.id, line: `${ask.who.name} asks: ${ask.line}`, alone: ask.line, on: "you", open: ask.open })
+export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask.who.id, line: `${askerWords(ask.who.name)}: ${ask.line}`, alone: ask.line, on: "you", open: ask.open })
 
 export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
   const { data } = live
