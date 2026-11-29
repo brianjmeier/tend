@@ -829,7 +829,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("plugins.look", "app", (input, _as, signal) => plugins.look(input, signal)),
       procedure("plugins.press", "app", (input, _as, signal) => plugins.press(input, signal)),
       reading("folders.list", "app", async (input) => {
-        const known = () => knownFoldersOf({ machine, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
+        const known = () => knownFoldersOf({ machine, worktrees: composition.worktrees, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)
         return read.kind === "listed" ? answered(read.listing) : { kind: "refused", error: "invalid", why: read.why }
       }),

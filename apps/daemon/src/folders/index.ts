@@ -49,13 +49,21 @@ const namedFolder = (listed: ListedSetting): readonly string[] => {
 
 export type Knowing = {
   readonly machine: MachineId
+  readonly worktrees: string
   readonly entries: readonly Pick<RosterEntry, "id" | "machine" | "worktree">[]
   readonly here: readonly ListedSetting[]
   readonly listed: (garden: TendyId) => readonly ListedSetting[]
 }
 
-export const knownFoldersOf = ({ machine, entries, here, listed }: Knowing): readonly string[] => {
+const underWorktrees = (path: string, worktrees: string): boolean => {
+  const clean = folderPathOf(path)
+  const root = folderPathOf(worktrees)
+  if (clean === null || root === null || root === "/") return false
+  return clean === root || clean.startsWith(`${root}/`)
+}
+
+export const knownFoldersOf = ({ machine, worktrees, entries, here, listed }: Knowing): readonly string[] => {
   const kept = entries.filter((entry) => entry.machine === machine)
   const known = [...[...here, ...kept.flatMap((entry) => listed(entry.id))].flatMap(namedFolder), ...kept.flatMap((entry) => (entry.worktree === null ? [] : [entry.worktree]))]
-  return [...new Set(known)].sort()
+  return [...new Set(known)].filter((path) => !underWorktrees(path, worktrees)).sort()
 }
