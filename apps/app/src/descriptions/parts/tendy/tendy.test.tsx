@@ -7,13 +7,13 @@ import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_IN_VIEW } from "../../live"
-import { UNSTORED, type Talking } from "../../seats"
+import type { Talking } from "../../seats"
 import { windowOf } from "../../window"
 import { drawnWith, portsFor, SEEN_SEATS, talkShownFor, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { MOSS_GARDEN, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 import { fakeScroll } from "../../../../test-support/scroll"
-import type { Json } from "../../../../../../packages/protocol/src/index"
-import type { Stored, StoredRead } from "../../../stored/stored"
+import { manualClock } from "../../../../../../packages/world/src/fake"
+import type { Stashes } from "../../../composer/stash"
 
 afterEach(cleanup)
 
@@ -24,13 +24,23 @@ const NOTHING_WAITS = (): Data => {
   return { ...data, asks: [], waiting: [], deletions: [], tendies: data.tendies.map((one) => ({ ...one, proposedName: null })) }
 }
 
-const drawnAt = (width: number, tall: number, data: Data, stored: Stored = UNSTORED) => {
+const FERN_GARDEN = TendyId.spelled("t-fern")
+
+const keptIn = (entries: Readonly<Record<string, string>>) => {
+  const kept = new Map(Object.entries(entries))
+  const writes: (readonly [string, unknown])[] = []
+  const stashes: Stashes = (key) => ({ read: () => kept.get(key) ?? null, write: (text) => void (kept.set(key, text), writes.push([key, JSON.parse(text)])) })
+  return { stashes, writes }
+}
+
+const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, here: TendyId) => {
   const scroll = fakeScroll()
   scroll.wide = width
   scroll.tall = tall
+  const clock = manualClock(0)
   const talks = new Map<TendyId, Talking>()
   const beside = {
-    stored,
+    ...SEEN_SEATS.beside,
     talk: talkShownFor,
     drawn: (tendy: TendyId, talking: Talking) => {
       talks.set(tendy, talking)
@@ -39,10 +49,12 @@ const drawnAt = (width: number, tall: number, data: Data, stored: Stored = UNSTO
       }
     },
   }
-  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }), seats: { ...SEEN_SEATS, beside } }
+  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, stashes }), seats: { ...SEEN_SEATS, beside } }
   const view = drawnWith(ALONE, ports)
-  return { view, scroll, talks }
+  return { view, scroll, talks, clock }
 }
+
+const drawnAt = (width: number, tall: number, data: Data) => drawnKept(width, tall, data, keptIn({}).stashes, MOSS_GARDEN)
 
 type View = ReturnType<typeof drawnAt>["view"]
 
@@ -160,81 +172,96 @@ test("the garden's keys reach the bubble: talk opens it, and a fold is offered o
 test("with no conversation handed in, as on a page that is not a garden, no Tendy stands in the corner", () => {
   const scroll = fakeScroll()
   const ports = { ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }
-  const view = drawnWith(ALONE, { ...ports, seats: { ...SEEN_SEATS, beside: { talk: null, drawn: () => () => {}, stored: UNSTORED } } })
+  const view = drawnWith(ALONE, { ...ports, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, talk: null, drawn: () => () => {} } } })
   expect(view.container.querySelector("[data-tendy-press]")).toBeNull()
 })
 
-const heldStore = (writing: string | null) => {
-  const heard: ((read: StoredRead) => void)[] = []
-  const written: (readonly [string, Json | null])[] = []
-  const stored: Stored = {
-    read: () => new Promise(() => {}),
-    write: async (key, value) => {
-      written.push([key, value])
-      return writing
-    },
-    follow: (key, told) => {
-      written.push([`follow ${key}`, null])
-      heard.push(told)
-      return () => {}
-    },
-  }
-  const answer = (read: StoredRead) => act(() => heard.forEach((told) => told(read)))
-  return { stored, written, answer }
-}
+const MOSS_KEY = "tend.bubble.t-moss"
 
 const KEPT_OPEN = { open: true, width: 0.5, height: 0.25 }
 
-test("the bubble shows folded until the store answers for its garden, then as the person left it", () => {
-  const { stored, written, answer } = heldStore(null)
-  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
-  const before = [bubbleOf(view), tendyOf(view).getAttribute("aria-expanded"), written]
-  answer({ kind: "read", value: KEPT_OPEN })
-  expect([before, sizeOf(view)]).toEqual([[null, "false", [["follow tend.bubble.t-moss", null]]], ["484px", "128px"]])
+test("the bubble opens as this device left it for its garden, read as the garden is drawn", () => {
+  const { stashes, writes } = keptIn({ [MOSS_KEY]: JSON.stringify(KEPT_OPEN) })
+  const { view } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
+  expect([sizeOf(view), tendyOf(view).getAttribute("aria-expanded"), writes]).toEqual([["484px", "128px"], "true", []])
 })
 
-test("opening, stepping and folding the bubble each keep its fold and its size, as shares, under its garden's key", () => {
-  const { stored, written, answer } = heldStore(null)
-  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
-  answer({ kind: "read", value: null })
-  fireEvent.click(tendyOf(view))
-  step(view)
-  fireEvent.click(tendyOf(view))
-  expect(written.slice(1)).toEqual([
-    ["tend.bubble.t-moss", { open: true, width: 1 / 3, height: 1 }],
-    ["tend.bubble.t-moss", { open: true, width: 400 / 968, height: 1 }],
-    ["tend.bubble.t-moss", { open: false, width: 400 / 968, height: 1 }],
+test("the bubble's size and its fold come back on this device after the garden is drawn again", () => {
+  const { stashes } = keptIn({})
+  const first = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
+  fireEvent.click(tendyOf(first.view))
+  step(first.view)
+  const shown = sizeOf(first.view)
+  act(() => first.clock.advance(300))
+  cleanup()
+  const again = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN).view
+  expect([sizeOf(again), tendyOf(again).getAttribute("aria-expanded")]).toEqual([shown, "true"])
+})
+
+test("two gardens keep two bubbles, each under its own key", () => {
+  const { stashes, writes } = keptIn({ [MOSS_KEY]: JSON.stringify(KEPT_OPEN) })
+  const fern = drawnKept(1000, 600, NOTHING_WAITS(), stashes, FERN_GARDEN)
+  const folded = bubbleOf(fern.view)
+  fireEvent.click(tendyOf(fern.view))
+  act(() => fern.clock.advance(300))
+  cleanup()
+  const moss = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN).view
+  expect([folded, writes.map(([key]) => key), sizeOf(moss)]).toEqual([null, ["tend.bubble.t-fern"], ["484px", "128px"]])
+})
+
+test("broken text in this device's stash reads as nothing kept: the bubble stands folded and opens at reading size", () => {
+  const shown = ["{not json", JSON.stringify({ open: true, width: 600, height: 0.25 }), JSON.stringify([1, 2])].map((text) => {
+    const { view } = drawnKept(1600, 600, NOTHING_WAITS(), keptIn({ [MOSS_KEY]: text }).stashes, MOSS_GARDEN)
+    const folded = bubbleOf(view)
+    fireEvent.click(tendyOf(view))
+    const opened = sizeOf(view)
+    cleanup()
+    return [folded, opened]
+  })
+  expect(shown).toEqual([
+    [null, ["523px", "512px"]],
+    [null, ["523px", "512px"]],
+    [null, ["523px", "512px"]],
   ])
 })
 
-test("a drag shows the size as it goes and keeps it once, where the pointer lets go", () => {
-  const { stored, written, answer } = heldStore(null)
-  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
-  answer({ kind: "read", value: KEPT_OPEN })
-  const handle = view.container.querySelector<HTMLElement>('[data-grip="corner"]')!
-  fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500, clientY: 500 })
-  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 450, clientY: 450 })
-  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 400, clientY: 400 })
-  const shown = sizeOf(view)
-  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 400, clientY: 400 })
-  expect([shown, written.length]).toEqual([["584px", "228px"], 2])
+test("nothing is written while the person changes nothing, nor when the garden closes", () => {
+  const { stashes, writes } = keptIn({ [MOSS_KEY]: JSON.stringify(KEPT_OPEN) })
+  const { clock } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
+  act(() => clock.advance(1000))
+  cleanup()
+  expect(writes).toEqual([])
 })
 
-test("what another window keeps for the garden's bubble is shown here as it is heard", () => {
-  const { stored, answer } = heldStore(null)
-  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
-  answer({ kind: "read", value: KEPT_OPEN })
-  const open = bubbleOf(view) !== null
-  answer({ kind: "read", value: { ...KEPT_OPEN, open: false } })
-  expect([open, bubbleOf(view)]).toEqual([true, null])
-})
-
-test("a store that refuses leaves the bubble working in this window and says nothing of it", async () => {
-  const { stored, answer } = heldStore("The store is not reachable.")
-  const { view } = drawnAt(1000, 600, NOTHING_WAITS(), stored)
-  answer({ kind: "refused", why: "The store is not reachable." })
+test("opening, stepping and folding keep the bubble once, 300 ms after the last change, as shares under its garden's key", () => {
+  const { stashes, writes } = keptIn({})
+  const { view, clock } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
   fireEvent.click(tendyOf(view))
   step(view)
-  await act(async () => {})
-  expect([sizeOf(view), view.container.textContent!.includes("not reachable"), view.queryByRole("alert")]).toEqual([["400px", "512px"], false, null])
+  fireEvent.click(tendyOf(view))
+  act(() => clock.advance(299))
+  const early = writes.length
+  act(() => clock.advance(1))
+  expect([early, writes.map(([key]) => key), Object.keys(writes[0]![1] as object)]).toEqual([0, [MOSS_KEY], ["open", "width", "height"]])
+})
+
+test("a change not yet kept when the garden closes is kept as it closes", () => {
+  const { stashes, writes } = keptIn({})
+  const { view } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
+  fireEvent.click(tendyOf(view))
+  cleanup()
+  expect(writes.map(([key, value]) => [key, (value as { readonly open: boolean }).open])).toEqual([[MOSS_KEY, true]])
+})
+
+test("a drag shows the size as it goes and is kept once, after the pointer lets go", () => {
+  const { stashes, writes } = keptIn({ [MOSS_KEY]: JSON.stringify(KEPT_OPEN) })
+  const { view, clock } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
+  const handle = view.container.querySelector<HTMLElement>('[data-grip="corner"]')!
+  fireEvent.pointerDown(handle, { pointerId: 1, button: 0, buttons: 1, clientX: 500, clientY: 500 })
+  fireEvent.pointerMove(handle, { pointerId: 1, buttons: 1, clientX: 450, clientY: 450 })
+  fireEvent.pointerMove(handle, { pointerId: 1, buttons: 1, clientX: 400, clientY: 400 })
+  const shown = sizeOf(view)
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 400, clientY: 400 })
+  act(() => clock.advance(300))
+  expect([shown, writes.length]).toEqual([["584px", "228px"], 1])
 })
