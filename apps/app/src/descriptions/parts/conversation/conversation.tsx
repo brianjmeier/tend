@@ -133,7 +133,7 @@ function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; rea
   )
 }
 
-function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly over: (pane: Size) => ReactNode }) {
+function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly covers: (pane: Size) => boolean; readonly over: (pane: Size) => ReactNode }) {
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
@@ -258,6 +258,7 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
   const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
   const open = openPartOf(pane, measured.covered)
+  const covering = covers(pane)
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
     light: setLit,
@@ -297,15 +298,15 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
         </HoldsContext.Provider>
       </div>
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
-      <Compass pointers={compassOf(changed, camera, pane, measured.covered)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
-      <CardsContext.Provider value={beside}>{over(pane)}</CardsContext.Provider>
+      <Compass pointers={covering ? [] : compassOf(changed, camera, pane, measured.covered)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
+      <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
     </div>
   )
 }
 
 function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
   const bubble = useBubble(tendy)
-  return <Canvas tendy={tendy} held={held} over={(pane) => (coversPane(bubble.kept, pane) ? <CardsContext.Provider value={null}><Corner tendy={tendy} pane={pane} bubble={bubble} /></CardsContext.Provider> : <Corner tendy={tendy} pane={pane} bubble={bubble} />)} />
+  return <Canvas tendy={tendy} held={held} covers={(pane) => coversPane(bubble.kept, pane)} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
 }
 
 export const DrawnConversation = drawn(Conversation, ({ props, held }) => {
