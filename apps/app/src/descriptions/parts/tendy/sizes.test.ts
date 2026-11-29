@@ -89,3 +89,12 @@ test("what the store holds is read as a bubble only when it is one, and anything
     keptBubbleOf([1, 2]),
   ]).toEqual([{ open: true, width: 0.5, height: 0.25 }, { open: false, width: 0.5, height: 0.25 }, CLOSED, CLOSED, CLOSED, CLOSED])
 })
+
+test("on a pane of a two-pane split the step press skips a step that would change the bubble by less than 24 px", () => {
+  const pane = { width: 640, height: 700 }
+  const reading = { ...CLOSED, open: true }
+  expect([pixelsOf(reading, pane), pixelsOf(stepOf(reading, pane).to, pane)]).toEqual([
+    { width: 400, height: 612 },
+    { width: 608, height: 612 },
+  ])
+})
