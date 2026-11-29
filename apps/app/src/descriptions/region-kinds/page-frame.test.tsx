@@ -23,6 +23,8 @@ import { Card } from "../card"
 import { CommentsGiven } from "../../../test-support/comments"
 import { seqIds } from "../../../../../packages/world/src/fake"
 import { FIXTURE_NOW } from "../../../../../packages/view/src/fake"
+import { WordsContext, type Words } from "../../transcript/markdown"
+import { NO_TENDY_REFS } from "../../transcript/tendy-refs"
 
 const NONCE = "8641975320"
 
@@ -455,6 +457,37 @@ describe("a page's frame", () => {
     const commenting = within(card).queryAllByRole("textbox", { name: "Comment" }).length
     fireEvent.keyDown(card, { key: "Escape" })
     expect([taken, commenting, card.hasAttribute("data-selected")]).toEqual([[true, true, "-1"], 1, false])
+  })
+
+  test("without scripts in a selected card puts the words of its page on the clipboard from the card's bar, and says so, or says the clipboard refused; an unselected card offers no copy", async () => {
+    const copied: string[] = []
+    const said: unknown[] = []
+    const refusing = { now: false }
+    const words: Words = { open: () => {}, copy: async (text) => (refusing.now ? Promise.reject(new Error("no")) : void copied.push(text)), file: async () => ({ kind: "opened" }), notice: (notice) => void said.push(notice), tendies: NO_TENDY_REFS, machine: null }
+    const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
+    const { container } = drawnWith(
+      <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
+        <WordsContext.Provider value={words}>
+          <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Seeds" }} name="Seeds" proposals={[]} as="div" look="" marks={{}}>
+            <PressesIn presses={recordedPresses(client.call).presses}>
+              <StartNotesContext.Provider value={memoryNotes().notes}>
+                <PageFrame title="Seeds, by Willow" name="Seeds" body={{ kind: "html", html: "<h1>Seeds</h1><p>Sow in <b>spring</b>.</p>" }} on={ON} tendyName="Willow" />
+              </StartNotesContext.Provider>
+            </PressesIn>
+          </Card>
+        </WordsContext.Provider>
+      </CommentsGiven>,
+    ).view
+    const card = container.querySelector<HTMLElement>("[data-card]")!
+    fireEvent.load(container.querySelector("iframe")!)
+    const unselected = within(card).queryAllByRole("button", { name: "Copy the words of Seeds" }).length
+    fireEvent.click(card)
+    fireEvent.click(within(card).getByRole("button", { name: "Copy the words of Seeds" }))
+    await waitFor(() => expect(said.length).toBe(1))
+    refusing.now = true
+    fireEvent.click(within(card).getByRole("button", { name: "Copy the words of Seeds" }))
+    await waitFor(() => expect(said.length).toBe(2))
+    expect([unselected, copied, said]).toEqual([0, ["Seeds\nSow in spring."], [{ words: "Copied the words of Seeds", tone: "info" }, { words: "The clipboard refused", tone: "error" }]])
   })
 
   test("with scripts is drawn no more once its page grows with its frame: after the size as far past the frame as the one before, ten more such sizes its page posts change nothing until the person shows the rest", () => {
