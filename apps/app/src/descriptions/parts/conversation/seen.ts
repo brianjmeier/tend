@@ -78,6 +78,11 @@ const halfShown = (card: Box, pane: Size, covered: Box): boolean => {
 
 export const inView = (card: Box, pane: Size, covered: Box, scale: number): boolean => scale >= LEAST_SCALE && halfShown(card, pane, covered)
 
+export const clearOf = (open: Box, foot: readonly Box[]): Box => {
+  const bottom = foot.filter((box) => areaOf(overlapOf(box, open)) > 0).reduce((least, box) => Math.min(least, box.y), open.y + open.height)
+  return { ...open, height: Math.max(0, bottom - open.y) }
+}
+
 const beyondOf = (card: Box, open: Box): { readonly edge: Edge; readonly by: number } | null => {
   const across = card.x + card.width / 2
   const down = card.y + card.height / 2
@@ -91,8 +96,7 @@ const beyondOf = (card: Box, open: Box): { readonly edge: Edge; readonly by: num
   return far.by > 0 ? far : null
 }
 
-export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, covered: Box): readonly Pointer[] => {
-  const open = openPartOf(pane, covered)
+export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, covered: Box, open: Box): readonly Pointer[] => {
   const out = cards.flatMap((card) => {
     const shown = onScreen(card.box, camera)
     const beyond = halfShown(shown, pane, covered) ? null : beyondOf(shown, open)

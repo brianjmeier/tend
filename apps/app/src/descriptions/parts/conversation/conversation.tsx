@@ -22,7 +22,7 @@ import { nameOf } from "../../region-kinds/regions"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { centredOn, compassOf, compassWords, inView, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
+import { centredOn, clearOf, compassOf, compassWords, inView, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
 const LEAST_TALL = 420
@@ -47,9 +47,9 @@ type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; re
 
 const STILL: Moving = { kind: "still" }
 
-type Measured = { readonly cards: readonly Card[]; readonly covered: Box }
+type Measured = { readonly cards: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[] }
 
-const NOTHING_MEASURED_YET: Measured = { cards: [], covered: NO_BOX }
+const NOTHING_MEASURED_YET: Measured = { cards: [], covered: NO_BOX, foot: [] }
 
 const sameMeasured = (one: Measured, other: Measured): boolean => JSON.stringify(one) === JSON.stringify(other)
 
@@ -119,7 +119,7 @@ function Bare({ held }: { readonly held: ReactNode }) {
 function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size }) {
   const stepped = (power: number): void => onCamera(wheelCamera(camera, { deltaX: 0, deltaY: -100 * power, zoom: true, at: centreOf(pane) }))
   return (
-    <div className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
+    <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       <IconButton name="minus" label="Zoom out" size={14} box={24} className="" onClick={() => stepped(-1)} />
       <button type="button" aria-label="Back to 100 %" title="Back to 100 %" className={cx(pressClass("quiet"), "tabular-nums")} onClick={() => onCamera(scaledAbout(camera, 1, centreOf(pane)))}>
         {`${Math.round(camera.scale * 100)} %`}
@@ -248,7 +248,8 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       return region === undefined ? [] : [{ region, box: scroll.box(card, content) }]
     })
     const bubble = element.querySelector<HTMLElement>("[data-bubble]")
-    const next: Measured = { cards, covered: bubble === null ? NO_BOX : scroll.box(bubble, element) }
+    const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
+    const next: Measured = { cards, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot }
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
   const [lit, setLit] = useState<string | null>(null)
@@ -257,7 +258,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const changed = measured.cards.filter((card) => unseen.has(card.region))
   const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
-  const open = openPartOf(pane, measured.covered)
+  const open = clearOf(openPartOf(pane, measured.covered), measured.foot)
   const covering = covers(pane)
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
@@ -298,7 +299,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
         </HoldsContext.Provider>
       </div>
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
-      <Compass pointers={covering ? [] : compassOf(changed, camera, pane, measured.covered)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
+      <Compass pointers={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
     </div>
   )
