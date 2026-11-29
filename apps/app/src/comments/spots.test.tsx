@@ -71,7 +71,7 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>) => {
   }
   const view = render(<Drawn />)
   await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull())
-  const card = view.container.querySelector<HTMLElement>('[data-card="invoice-preview"]')!
+  const card = view.container.querySelector<HTMLElement>('[data-card="canvas"]')!
   return {
     view,
     card,
