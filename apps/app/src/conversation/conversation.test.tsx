@@ -933,6 +933,15 @@ describe("the conversation region", () => {
     expect(document.querySelector("[data-taken-back]")).toBeNull()
   })
 
+  test("Escape while a stop is under way is left to what Esc does when nothing runs, so the bubble around the conversation can fold, and asks for no second stop", async () => {
+    const { client } = talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) }, MOSS, fixture(), [])
+    const field = await box()
+    const first = fireEvent.keyDown(field, { key: "Escape" })
+    expect(await body().findByRole("button", { name: "Stopping Moss…" })).toBeDefined()
+    const second = fireEvent.keyDown(field, { key: "Escape" })
+    expect([first, second, callsOf(client.calls, "tendies.stop")]).toEqual([false, true, 1])
+  })
+
   test("Escape on a resting Tendy with nothing queued stops nothing", async () => {
     const { client } = talking({ ...hostingScript(HOSTING) }, REED, resting(fixture(), REED, { kind: "idle" }), [])
     fireEvent.keyDown(await box(), { key: "Escape" })
