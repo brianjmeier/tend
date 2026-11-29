@@ -52,7 +52,7 @@ function NameField({ tendy, name, renaming, act, onKeyed }: { readonly tendy: Te
     const field = box.current
     if (refusal === null || field === null || field.ownerDocument.activeElement === field) return
     named(name)
-  }, [refusal])
+  }, [renaming])
   return (
     <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-2">
       <input
