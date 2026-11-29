@@ -176,7 +176,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       </Press>
     ) : null
   const places = useContext(PlacesContext)
-  const named = (page: PageId): string => (places === null ? page : places.named(page))
+  const named = (page: PageId): string => (places === null ? page : places.named.page(page))
   const shown = aboutKept(from, about)
   switch (shown.kind) {
     case "nothing":

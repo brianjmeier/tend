@@ -12,7 +12,7 @@ export const pageShown = (data: Data, tendy: TendyId, page: PageId): boolean =>
 export const usePlaces = (data: Data, tendy: TendyId): Places | null => {
   const commenting = useContext(CommentsContext)
   const namedCard = useNamedCard()
-  return useMemo(() => (commenting === null ? null : { shows: (page: PageId) => pageShown(data, tendy, page), named: (page: PageId) => namedCard(commenting.naming(tendy), tendy).page(page), open: (thread) => {
+  return useMemo(() => (commenting === null ? null : { shows: (page: PageId) => pageShown(data, tendy, page), named: namedCard(commenting.naming(tendy), tendy), open: (thread) => {
     if (thread.about.kind === "page") commenting.aimAt({ tendy, page: thread.about.page, thread: thread.id })
   } }), [commenting, data, tendy, namedCard])
 }

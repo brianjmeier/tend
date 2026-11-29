@@ -57,7 +57,7 @@ const headings = (root: HTMLElement): readonly (string | null)[] => [...root.que
 
 const placesSeeing = (shown: readonly PageId[]) => {
   const opened: ThreadAbout[] = []
-  const places: Places = { shows: (page) => shown.includes(page), named: (page) => (page === PLAN ? "The plan" : "Pond notes"), open: (thread) => void opened.push(thread) }
+  const places: Places = { shows: (page) => shown.includes(page), named: { page: (page) => (page === PLAN ? "The plan" : "Pond notes"), region: (region) => (region === "databases" ? "Bean rows" : region), ask: (ask) => (ask === "ask-7" ? { from: FERN, question: "Dig the east end deeper?", waiting: true } : null) }, open: (thread) => void opened.push(thread) }
   return { places, opened }
 }
 
@@ -119,14 +119,14 @@ describe("a letter about comments", () => {
     expect(headings(view.container)).toEqual(["2 comments onThe plan, Pond notesWhich Friday?"])
   })
 
-  test("a letter on cards names a part by its words, a region and an ask plainly, and each place is the card as a whole, with no press", () => {
+  test("a letter on cards names each card as its head does: a part by its words, a region or a proposal by its card's name, an ask by its question; each place is the card as a whole, with no press", () => {
     const cards: readonly ThreadAbout[] = [
       { id: ThreadId.spelled("th-part"), about: { kind: "part", name: "Working here" }, body: "Still needed?" },
       { id: ThreadId.spelled("th-region"), about: { kind: "region", region: RegionId.spelled("databases") }, body: "Drop one." },
       { id: ThreadId.spelled("th-ask"), about: { kind: "ask", ask: AskId.spelled("ask-7") }, body: "Not yet." },
     ]
     const view = held(<Entry n={0} row={comments(cards)} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, placesSeeing([PLAN]).places)
-    expect(headings(view.container)).toEqual(["3 comments onWorking here, a region of the board, an askStill needed?"])
+    expect(headings(view.container)).toEqual(["3 comments onWorking here, Bean rows, Dig the east end deeper?Still needed?"])
     fireEvent.click(view.getByRole("button", { name: /3 comments on/ }))
     expect([...view.container.querySelectorAll<HTMLElement>("[data-comment-place]")].map((place) => [place.tagName, place.textContent])).toEqual([
       ["SPAN", "The card as a whole"],
