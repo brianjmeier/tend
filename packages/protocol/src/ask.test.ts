@@ -12,6 +12,7 @@ const anAsk = (options: readonly unknown[]): unknown => ({
   holdsUp: "the import of tickets",
   version: 1,
   changes: [],
+  argument: { kind: "none" },
   context: "Two ticket sources.",
   questions: [{ question: "Which wins?", options, several: false, ownWords: "none" }],
   wait: { kind: "blocks" },
@@ -53,6 +54,13 @@ describe("an ask", () => {
     const decoded = decodeWith(ask, { ...(anAsk([option("Linear", true)]) as object), version: 2, changes: [change] })
     expect(decoded).toEqual({ kind: "decoded", value: expect.objectContaining({ key: "ticket-source", holdsUp: "the import of tickets", version: 2, changes: [change] }) })
     expect(decodeWith(ask, { ...(anAsk([]) as object), changes: [{ ...change, options: "some" }] }).kind).toBe("refused")
+  })
+
+  test("is refused on the wire without its argument, and names a page of its asker's board or none", () => {
+    const { argument: _, ...without } = anAsk([]) as Record<string, unknown>
+    const paged = decodeWith(ask, { ...(anAsk([]) as object), argument: { kind: "page", region: "canvas" } })
+    expect(decodeWith(ask, without).kind).toBe("refused")
+    expect(paged).toEqual({ kind: "decoded", value: expect.objectContaining({ argument: { kind: "page", region: "canvas" } }) })
   })
 
   test("an ask kept before it had a key reads with no key, no holds-up line, as its first version, never changed", () => {

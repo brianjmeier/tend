@@ -478,6 +478,20 @@ describe("revising an ask", () => {
     const second = await opened(fake, roster, recording().send)
     expect(second.asks.open().map((one) => [one.id, one.key, one.holdsUp, one.version, one.changes])).toEqual([[id, null, null, 1, []]])
   })
+
+  test("an ask kept before asks named a page reads as naming none", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([FERN, MOSS])
+    const first = await opened(fake, roster, recording().send)
+    const id = await raised(first, FERN, BLOCKS)
+    await first.asks.stop()
+    const part = partOf(first.writer, id) as { readonly ask: Record<string, Json> }
+    const { argument: _argument, ...older } = part.ask
+    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, { ...part, ask: older } as unknown as Json]]))
+    await first.writer.close()
+    const second = await opened(fake, roster, recording().send)
+    expect(second.asks.open().map((one) => [one.id, one.argument])).toEqual([[id, { kind: "none" }]])
+  })
 })
 
 describe("withdrawing and closing an ask", () => {
