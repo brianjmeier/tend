@@ -28,7 +28,7 @@ import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import type { FramedBody } from "../../../../apps/app/src/descriptions/region-kinds/page-frame"
-import { CanvasShown } from "../../../../apps/app/src/descriptions/region-kinds/regions"
+import { CanvasShown, RENDERS } from "../../../../apps/app/src/descriptions/region-kinds/regions"
 import { PressesIn } from "../../../../apps/app/src/descriptions/presses"
 import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -573,4 +573,21 @@ const measureGardenEdges = async (): Promise<readonly string[]> => {
   return found
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges }) })
+const measureCardsAligned = async (): Promise<readonly string[]> => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: fixed; left: 0; top: 0; width: 1000px; z-index: 10; display: flex; flex-direction: column; gap: 12px"
+  document.body.append(holder)
+  const tendy = PAGED_ON.board.tendy
+  const window = { ...WINDOW, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body: { kind: "html", html: "<p>The beds</p>" } }) }, stream: [] }).call) }
+  const view = { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing: { kind: "page", tendy, page: PageId.spelled("beds"), format: "html", revision: 1, on: PAGED_ON } } } as const
+  const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: [createElement("div", { key: "own", "data-own": "" }, createElement(CanvasShown, { title: "The garden's own", view, padded: false })), createElement("div", { key: "region", "data-in-region": "" }, RENDERS.canvas({ title: "A region", view }))] }) }))
+  await settled(ROUNDS, () => holder.querySelectorAll("[data-drawing-card]").length === 2)
+  const own = holder.querySelector<HTMLElement>("[data-own] [data-drawing-card]")?.getBoundingClientRect()
+  const region = holder.querySelector<HTMLElement>("[data-in-region] [data-drawing-card]")?.getBoundingClientRect()
+  root.unmount()
+  holder.remove()
+  if (own === undefined || region === undefined) return ["the two cards were not drawn"]
+  return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
+}
+
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges }) })
