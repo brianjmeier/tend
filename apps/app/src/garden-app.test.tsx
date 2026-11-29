@@ -2646,7 +2646,7 @@ describe("the design's keys", () => {
     await waitFor(() => expect(gardenOf().querySelector("[data-proposal]")).toBeNull())
     const card = gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!
     const said = (words: string) => gardenOf().textContent!.split(words).length - 1
-    expect([card.querySelector("h3")?.textContent ?? null, said("Nothing is drawn on it yet."), said("Nothing is drawn on this canvas yet."), document.activeElement === card]).toEqual(["Pantry", 1, 0, true])
+    expect([card.querySelector("h3")?.textContent ?? null, said("Nothing is drawn on it yet."), said("Nothing is drawn on this board yet."), document.activeElement === card]).toEqual(["Pantry", 1, 0, true])
   })
 
   test("a selected card that goes takes its selection with it: after Drop on Moss's proposed Pantry the next Esc stops Moss's run", async () => {
@@ -3625,12 +3625,10 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     cleanup()
     const builder = mountedIn(REED, { stream: [described(fixture(), [[REED, GARDEN_TEMPLATE]])].map((data) => ({ ...data, drawn: data.drawn.filter((one) => one.by !== REED) })), script: NO_TRANSCRIPT })
     await wide(builder.scroll)
-    await waitFor(() => expect(within(boardColumn()!).getByText("Nothing is drawn on this canvas yet.")).toBeDefined())
-    expect(within(main()).queryByText(BARE)).toBeNull()
+    await waitFor(() => expect(within(boardColumn()!).getAllByText(BARE).length).toBe(1))
   })
 
   test("a lead's garden draws its canvas in the board column, wide and narrow: with nothing drawn it says so once, and with a page it shows the page", async () => {
-    const NO_CANVAS = "Nothing is drawn on this canvas yet."
     const empty = (): Data => {
       const base = fixture()
       return described({ ...base, drawn: base.drawn.filter((one) => one.by !== REED) }, [[REED, LEAD_TEMPLATE]])
@@ -3639,25 +3637,24 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     for (const widened of [true, false]) {
       const bare = mountedIn(REED, { stream: [empty()], script: NO_TRANSCRIPT })
       if (widened) await wide(bare.scroll)
-      await waitFor(() => expect(within(boardColumn()!).getByText(NO_CANVAS)).toBeDefined())
-      seen.push([widened, within(main()).getAllByText(NO_CANVAS).length, within(main()).queryByText(BARE), main().querySelector("[data-tendy-press]") !== null])
+      await waitFor(() => expect(within(boardColumn()!).getByText(BARE)).toBeDefined())
+      seen.push([widened, within(main()).getAllByText(BARE).length, main().querySelector("[data-tendy-press]") !== null])
       cleanup()
       const paged = mountedIn(DUSK_OTTER, { stream: [described(fixture(), [[DUSK_OTTER, LEAD_TEMPLATE]])], script: NO_TRANSCRIPT })
       if (widened) await wide(paged.scroll)
       await waitFor(() => expect(boardColumn()!.querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
-      seen.push([widened, within(main()).queryByText(NO_CANVAS), within(main()).queryByText(BARE), main().querySelector("[data-tendy-press]") !== null])
+      seen.push([widened, within(main()).queryByText(BARE), main().querySelector("[data-tendy-press]") !== null])
       cleanup()
     }
     expect(seen).toEqual([
-      [true, 1, null, true],
-      [true, null, null, true],
-      [false, 1, null, true],
-      [false, null, null, true],
+      [true, 1, true],
+      [true, null, true],
+      [false, 1, true],
+      [false, null, true],
     ])
   })
 
   test("a canvas that holds a card does not say nothing is drawn on it, an ask's card or another drawing's alike, wide and narrow", async () => {
-    const NO_CANVAS = "Nothing is drawn on this canvas yet."
     const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
     const unpaged = (data: Data, kept: (one: Data["drawn"][number]) => boolean): Data => ({ ...data, drawn: data.drawn.filter(kept) })
     const askOnly = (): Data => unpaged({ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }, (one) => one.by !== MOSS)
@@ -3669,8 +3666,8 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
         const { scroll } = mountedIn(MOSS, { stream: [data()], script: NO_TRANSCRIPT })
         if (widened) await wide(scroll)
         await waitFor(() => expect(main().querySelector("[data-tendy-press]")).not.toBeNull())
-        await waitFor(() => expect(main().querySelector("[data-page], [data-region-part], [data-ask]") !== null || within(main()).queryByText(NO_CANVAS) !== null).toBe(true))
-        seen.push([widened, name, main().querySelector('[data-ask="ask-moss"]') !== null, within(main()).queryAllByText(NO_CANVAS).length])
+        await waitFor(() => expect(main().querySelector("[data-page], [data-region-part], [data-ask]") !== null || within(main()).queryByText(BARE) !== null).toBe(true))
+        seen.push([widened, name, main().querySelector('[data-ask="ask-moss"]') !== null, within(main()).queryAllByText(BARE).length])
         cleanup()
       }
     }

@@ -18,7 +18,7 @@ import { askIn, boardIn, useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { Corner, useBubble } from "../tendy/tendy"
 import { coversPane } from "../tendy/sizes"
-import { nameOf } from "../../region-kinds/regions"
+import { nameOf, NOTHING_DRAWN } from "../../region-kinds/regions"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
@@ -33,7 +33,6 @@ const LEAST_TALL = 420
 
 const DOT_PX = 18
 
-const BARE = "Nothing is drawn on this board yet."
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
@@ -133,7 +132,7 @@ function Bare({ held }: { readonly held: ReactNode }) {
       <div ref={drawnOn} className="contents">
         {held}
       </div>
-      {bare ? <EmptyPlace title={BARE} says={null} /> : null}
+      {bare ? <EmptyPlace title={NOTHING_DRAWN} says={null} /> : null}
     </>
   )
 }

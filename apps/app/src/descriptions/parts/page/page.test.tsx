@@ -50,7 +50,7 @@ test("a Page draws the page the Tendy in view drew into that region, by its Tend
 
 test("a Page of a region the Tendy has drawn nothing in says so, and one naming a region its garden lacks draws one plain line", () => {
   const reed = drawnPage('root = Stack("stack", [Page("canvas")])', TendyId.spelled("t-fern"), fixture()).view
-  expect(reed.getByText("Nothing is drawn on this canvas yet.")).toBeTruthy()
+  expect(reed.getByText("Nothing is drawn on this board yet.")).toBeTruthy()
   expect(reed.container.querySelector("[data-canvas]")).toBeNull()
   cleanup()
   const away = drawnPage('root = Stack("stack", [Page("elsewhere")])', OTTER, fixture()).view
@@ -61,12 +61,12 @@ test("an empty canvas drawn through Regions is the same one quiet line a Page dr
   const FERN = TendyId.spelled("t-fern")
   const given = fixture()
   const proposing = drawnPage('root = Stack("stack", [Regions()])', FERN, given).view
-  const repeated = [proposing.container.querySelector("[data-proposal]") !== null, proposing.queryByText("Nothing is drawn on this canvas yet.")]
+  const repeated = [proposing.container.querySelector("[data-proposal]") !== null, proposing.queryByText("Nothing is drawn on this board yet.")]
   cleanup()
   const unproposed: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [] } } : one)) }
   const quiet = (text: string): string => {
     const view = drawnPage(text, FERN, unproposed).view
-    const line = view.getByText("Nothing is drawn on this canvas yet.")
+    const line = view.getByText("Nothing is drawn on this board yet.")
     const said = [line.outerHTML, view.container.querySelector("[data-empty-state]") === null, view.container.querySelector('[class*="min-h-[420px]"]') === null].join(" ")
     cleanup()
     return said

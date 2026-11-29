@@ -922,7 +922,7 @@ function Conversation() {
   return null
 }
 
-const NO_CANVAS = "Nothing is drawn on this canvas yet."
+export const NOTHING_DRAWN = "Nothing is drawn on this board yet."
 
 const NOTHING_ON_IT = "Nothing is drawn on it yet."
 
@@ -940,7 +940,7 @@ export function CanvasShown({ title, view }: { readonly title: string | null; re
         <p className="m-0 text-meta text-muted">{NOTHING_ON_IT}</p>
       </article>
     )
-  if (view.drawn === null) return <p className="m-0 text-meta text-muted">{NO_CANVAS}</p>
+  if (view.drawn === null) return <p className="m-0 text-meta text-muted">{NOTHING_DRAWN}</p>
   return (
     <div className="relative flex min-w-0 flex-col" data-canvas={view.tendy}>
       <DrawingCard title={title} view={view.drawn} />

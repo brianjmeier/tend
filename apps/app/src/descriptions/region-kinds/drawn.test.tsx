@@ -77,7 +77,7 @@ const region = (drawn: Shown) => {
 
 describe("a canvas", () => {
   test("nobody drew on says it has nothing yet", async () => {
-    expect((await canvas(null)).textContent).toBe("Nothing is drawn on this canvas yet.")
+    expect((await canvas(null)).textContent).toBe("Nothing is drawn on this board yet.")
   })
 
   test("with a markdown page shows its heading, list and code as elements, under a head naming the page and who drew it, with no Comment press until its card is selected", async () => {
@@ -86,7 +86,7 @@ describe("a canvas", () => {
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once.", "Credits too."])
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
     expect(shownOn.querySelector("header")!.textContent).toBe("handoff · Willow drew this · just now")
-    expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
+    expect(shownOn.textContent).not.toContain("Nothing is drawn on this board yet.")
   })
 
   test("with an html page says who drew it and when above the frame, as a markdown page and a view do", async () => {

@@ -52,7 +52,7 @@ describe("Page of a garden's canvas", () => {
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once, at the end.", "Credits use the same rule.", "A <script> in a line name is shown as text."])
     expect(shownOn.querySelector("script")).toBeNull()
     expect(shownOn.querySelector("[data-drawing-card] header")!.textContent).toBe("handoff · Willow drew this · 1h ago")
-    expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
+    expect(shownOn.textContent).not.toContain("Nothing is drawn on this board yet.")
   })
 
   test("with an html page shows it in a frame that runs nothing and reaches nothing, at the widest a drawing may be until it is measured", async () => {
