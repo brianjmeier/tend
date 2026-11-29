@@ -10,7 +10,8 @@ import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { GardenApp, HOME_OPENING } from "../../../../apps/app/src/garden-app"
 import { openingOf, type Opening } from "../../../../apps/app/src/shell/tabs"
 import { NO_ALERTS } from "../../../../apps/app/src/asks/alerts"
-import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
+import { browserScroll } from "../../../../apps/app/src/browser-window"
+import type { Visibility } from "../../../../apps/app/src/transcript/visibility"
 import { seenKey } from "../../../../apps/app/src/descriptions/seen-key"
 import { revealInBrowser } from "../../../../apps/app/src/files/downloads"
 import { relayReach, WINDOW_REACH, type GardenReach } from "../../../../apps/app/src/kit/offered"
@@ -47,6 +48,15 @@ const RENDERED_MS = 1_000
 
 const STEPS = 6
 
+const SEEN_AFTER_MS = 1_000
+
+const SHOWN: Visibility = {
+  watch: (changed) => {
+    changed("shown")
+    return () => {}
+  },
+}
+
 const OUTLINE_PX = 4
 
 const MARGIN_PX = 44
@@ -81,6 +91,7 @@ const RULES = {
   tapped: "a pin placed by a tap on the phone has its middle within the seen pin's size of the tap",
   headBar: "a selected card with only its head in the pane has its bar inside the open part",
   row: "a comment letter's line in the bubble has no cut text",
+  seen: "a changed card showing at least half of what the open part can show as its garden opens loses its outline a second later, with no zoom",
   ring: "the Start sheet's Name field in a window keeps the solid outline its focus ring draws with",
 } as const
 
@@ -219,6 +230,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, st
   document.body.append(holder)
   const screens = screensOf(screenOf(named), document.documentElement)
   const stored = fakeStored()
+  const clock = manualClock(FIXTURE_NOW)
   scene.seen.forEach((tendy) => void stored.write(seenKey(tendy), {}))
   const script = {
     "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
@@ -234,7 +246,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, st
       stored,
       starts: memoryNotes().notes,
       client,
-      clock: manualClock(FIXTURE_NOW),
+      clock,
       every: () => () => {},
       opening: openingInto(scene.into),
       viewer: { timeZone: "UTC", locale: "en-US" },
@@ -243,7 +255,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, st
       appearance: { chosen: () => face, face: () => face, choose: async () => null, watch: () => () => {} },
       ids: seqIds(),
       scroll: browserScroll,
-      visibility: browserVisibility,
+      visibility: SHOWN,
       files: pickingNothing,
       reveal: revealInBrowser,
       alerts: NO_ALERTS,
@@ -257,6 +269,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, st
   return {
     holder,
     thrown,
+    clock,
     remove: () => {
       root.unmount()
       screens.stop()
@@ -738,7 +751,27 @@ const reopenFound = async (scene: Scene, named: Named, face: Face, where: string
   return { ...NOTHING_HANDLED, reopens: reads.length, found: drifted.length === 0 ? [] : [{ rule: "reopen", said: `${where}: the zoom was left at ${left} and read ${reads.join(", then ")} on reopening` }] }
 }
 
-type Seen = { readonly found: readonly Finding[]; readonly outlined: number; readonly pressed: number; readonly steps: number; readonly asks: number; readonly homes: number; readonly bars: number; readonly sends: number; readonly reopens: number; readonly spots: number; readonly phones: number; readonly headBars: number; readonly rows: number; readonly fixers: number }
+const halfIn = (card: Box, open: Box): boolean => {
+  const shown = { left: Math.max(card.left, open.left), top: Math.max(card.top, open.top), right: Math.min(card.right, open.right), bottom: Math.min(card.bottom, open.bottom) }
+  const least = Math.min(card.right - card.left, open.right - open.left) * Math.min(card.bottom - card.top, open.bottom - open.top)
+  return least > 0 && areaOf(shown) * 2 >= least
+}
+
+const seenAtOpeningOn = async (scene: Scene, named: Named, face: Face, where: string): Promise<{ readonly seens: number; readonly found: readonly Finding[] }> => {
+  const { drawn, ready } = await openedOn(scene, named, face, new Map())
+  const holder = drawn.holder
+  const open = openOn(holder)
+  const changed = open === null ? [] : [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card].outline-accent")].filter((card) => halfIn(boxOf(card), open))
+  drawn.clock.advance(SEEN_AFTER_MS)
+  await rendered()
+  const zoom = zoomOn(holder)
+  const kept = changed.filter((card) => card.classList.contains("outline-accent")).map((card) => ({ rule: "seen" as const, said: `${where}: at ${zoom} the changed card ${card.dataset.card} shows at least half of what the open part can show at ${said(boxOf(card))} and keeps its outline a second after the garden opened` }))
+  drawn.remove()
+  if (!ready) return { seens: 0, found: [{ rule: "seen", said: `${where}: the garden was not drawn to look at` }] }
+  return { seens: changed.length, found: kept }
+}
+
+type Seen = { readonly found: readonly Finding[]; readonly outlined: number; readonly pressed: number; readonly steps: number; readonly asks: number; readonly homes: number; readonly bars: number; readonly sends: number; readonly reopens: number; readonly spots: number; readonly phones: number; readonly headBars: number; readonly rows: number; readonly fixers: number; readonly seens: number }
 
 const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => {
   const where = `${scene.name}, ${named.name}, ${face}`
@@ -749,7 +782,7 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   if (!ready || panel === null) {
     drawn.remove()
     const threw = drawn.thrown.length === 0 ? "" : `, and it threw ${drawn.thrown.slice(0, 2).join("; ")}`
-    return { found: [{ rule: "inside", said: `${where}: the page drew ${panel === null ? "no pane holding a Tendy" : "no ask's card on its canvas"}${threw}` }], outlined: 0, pressed: 0, steps: 0, asks: 0, homes: 0, bars: 0, sends: 0, reopens: 0, spots: 0, phones: 0, headBars: 0, rows: 0, fixers: 0 }
+    return { found: [{ rule: "inside", said: `${where}: the page drew ${panel === null ? "no pane holding a Tendy" : "no ask's card on its canvas"}${threw}` }], outlined: 0, pressed: 0, steps: 0, asks: 0, homes: 0, bars: 0, sends: 0, reopens: 0, spots: 0, phones: 0, headBars: 0, rows: 0, fixers: 0, seens: 0 }
   }
   const pane = boxOf(panel)
   found.push(...placedFound(holder, `${where}, folded`, pane), ...apartFound(holder, `${where}, folded`))
@@ -790,8 +823,9 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   const reopened = handles ? await reopenFound(scene, named, face, where) : NOTHING_HANDLED
   const spotted = handles ? await spotsOn(named, face) : NOTHING_HANDLED
   const fixed = handles && !named.touch ? await fixerOn(named) : { fixers: 0, found: [] }
-  found.push(...handled.found, ...reopened.found, ...spotted.found, ...fixed.found)
-  return { found, outlined: outline.outlined, pressed, steps: sizes.length, asks: asked.asks, homes: garden ? 0 : sizes.length, bars: handled.bars, sends: handled.sends, reopens: reopened.reopens, spots: spotted.spots, phones: spotted.phones, headBars: handled.headBars, rows, fixers: fixed.fixers }
+  const seenAt = handles ? await seenAtOpeningOn(scene, named, face, where) : { seens: 0, found: [] }
+  found.push(...handled.found, ...reopened.found, ...spotted.found, ...fixed.found, ...seenAt.found)
+  return { found, outlined: outline.outlined, pressed, steps: sizes.length, asks: asked.asks, homes: garden ? 0 : sizes.length, bars: handled.bars, sends: handled.sends, reopens: reopened.reopens, spots: spotted.spots, phones: spotted.phones, headBars: handled.headBars, rows, fixers: fixed.fixers, seens: seenAt.seens }
 }
 
 const RINGS: Scene = SCENES.find((one) => one.into.kind === "home")!
@@ -867,7 +901,8 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const headBars = seen.reduce((count, one) => count + one.headBars, 0)
   const rows = seen.reduce((count, one) => count + one.rows, 0)
   const fixers = seen.reduce((count, one) => count + one.fixers, 0)
-  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, ring: rings }
+  const seens = seen.reduce((count, one) => count + one.seens, 0)
+  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings }
   const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
   const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
@@ -891,6 +926,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     tapped: `${phones} phone drawings measured a pin tapped beside two others standing within its seen size of the tap`,
     headBar: `${headBars} times a selected card with only its head in the pane kept its bar inside the open part`,
     row: `${rows} comment letter lines in the bubble measured whole, nothing cut`,
+    seen: `${seens} changed cards showing at least half of what the open part can show as their garden opened each lost its outline a second later with no zoom`,
     ring: `${rings} Name fields in the Start sheet read with a solid outline for their focus ring`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
