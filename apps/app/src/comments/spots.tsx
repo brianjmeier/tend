@@ -38,7 +38,7 @@ const PIN_SIZES = "[--pin-seen:24px] [--pin-press:var(--pin-seen)] touch:[--pin-
 
 const PIN_PRESS = "absolute z-[1] flex size-[calc(var(--pin-press)*var(--pin-grow))] -translate-y-full cursor-pointer items-center justify-center rounded-full ml-[calc((var(--pin-seen)-var(--pin-press))/2*var(--pin-grow))] mt-[calc((var(--pin-press)-var(--pin-seen))/2*var(--pin-grow))]"
 
-const PIN_SEEN = "flex size-[calc(var(--pin-seen)*var(--pin-grow))] items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card"
+const PIN_SEEN = "pointer-events-none flex size-[calc(var(--pin-seen)*var(--pin-grow))] items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card"
 
 function SpotBox({ at, pin, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
   const scroll = useScroll()
