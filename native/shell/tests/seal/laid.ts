@@ -53,6 +53,8 @@ const MARGIN_PX = 44
 
 const LEEWAY_PX = 1
 
+const CUT_PX = 60
+
 const MOSS = TendyId.spelled("t-moss")
 
 const RULES = {
@@ -85,7 +87,7 @@ const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): Tran
 
 const TALKING: LiveLine = { kind: "stand", epoch: "e-laid", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
 
-const POND_NOTES = `# Pond notes\n\n${Array.from({ length: 60 }, (_, n) => `Bed ${n} by the pond wants water before noon.`).join("\n\n")}`
+const POND_NOTES = `# Pond notes\n\n${Array.from({ length: 60 }, (_, n) => `Bed ${n} by the pond wants water before noon, and the reeds along its east bank want cutting back before the frost comes in.`).join("\n\n")}`
 
 const bodiesWithTallNotes = (): readonly FixtureBody[] => fixtureBodies().map((one) => (one.tendy === MOSS ? { ...one, body: { kind: "markdown", markdown: POND_NOTES } } : one))
 
@@ -410,12 +412,21 @@ const coveredWords = (holder: HTMLElement, where: string): readonly Finding[] =>
   if (bar === null) return []
   const box = boxOf(bar)
   const under = wordBoxes(holder).filter((one) => crossing(one.box, box))
-  return under.length === 0 ? [] : [{ rule: "bar", said: `${where}: the bar at ${said(box)} covers ${under.length} words, first ${JSON.stringify(under.slice(0, 3).map((one) => one.word))}` }]
+  const others = cardsIn(holder).filter((one) => one.key !== holder.querySelector<HTMLElement>("[data-card][data-selected]")?.dataset.card && crossing(one.box, box))
+  return [
+    ...(under.length === 0 ? [] : [{ rule: "bar" as const, said: `${where}: the bar at ${said(box)} covers ${under.length} words, first ${JSON.stringify(under.slice(0, 3).map((one) => one.word))}` }]),
+    ...others.map((one) => ({ rule: "bar" as const, said: `${where}: the bar at ${said(box)} lies over ${one.key} at ${said(one.box)}` })),
+  ]
 }
 
 const panned = async (holder: HTMLElement, down: number): Promise<void> => {
   holder.querySelector<HTMLElement>("[data-conversation]")?.dispatchEvent(new WheelEvent("wheel", { deltaY: down, bubbles: true, cancelable: true }))
   await settledOn(holder)
+}
+
+const inOpen = (holder: HTMLElement, card: HTMLElement): boolean => {
+  const open = openOn(holder)
+  return open !== null && crossing(boxOf(card), open)
 }
 
 type Handled = { readonly found: readonly Finding[]; readonly bars: number; readonly sends: number; readonly reopens: number }
@@ -424,14 +435,39 @@ const NOTHING_HANDLED: Handled = { found: [], bars: 0, sends: 0, reopens: 0 }
 
 const handledFound = async (holder: HTMLElement, where: string): Promise<Handled> => {
   const found: Finding[] = []
-  const card = [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card]")].filter((one) => one.closest("[data-ask]") === null && one.querySelector("[data-ask]") === null).sort((one, other) => boxOf(one).top - boxOf(other).top)[0]
-  const head = card?.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6") ?? null
-  if (card === undefined || head === null) return { ...NOTHING_HANDLED, found: [{ rule: "bar", said: `${where}: no card with a head stood on the canvas to select` }] }
-  head.click()
-  await settledOn(holder)
+  const cards = [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card]")].filter((one) => one.closest("[data-ask]") === null && one.querySelector("[data-ask]") === null && one.querySelector("h1, h2, h3, h4, h5, h6") !== null && inOpen(holder, one)).sort((one, other) => boxOf(other).top - boxOf(one).top)
+  const card = cards[cards.length - 1]
+  if (card === undefined) return { ...NOTHING_HANDLED, found: [{ rule: "bar", said: `${where}: no card with a head stood on the canvas to select` }] }
+  let bars = 0
+  for (const one of cards) {
+    one.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6")?.click()
+    await settledOn(holder)
+    const drawn = holder.querySelector("[data-card-bar]") !== null
+    if (!drawn) found.push({ rule: "bar", said: `${where}: selecting ${one.dataset.card} drew no bar` })
+    found.push(...coveredWords(holder, `${where}, ${one.dataset.card} selected`))
+    bars += drawn ? 1 : 0
+  }
+  const stacked = cardsIn(holder).filter((one) => cardsIn(holder).some((other) => other.key !== one.key && one.box.top - other.box.bottom >= 0 && one.box.top - other.box.bottom < CUT_PX))
+  const lower = [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card]")].find((one) => stacked.some((close) => close.key === one.dataset.card) && one.closest("[data-ask]") === null && one.querySelector("h1, h2, h3, h4, h5, h6") !== null)
+  const room = openOn(holder)
+  if (lower !== undefined && room !== null) {
+    await panned(holder, boxOf(lower).top - room.top - CUT_PX * 3)
+    lower.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6")?.click()
+    await settledOn(holder)
+    const drawn = holder.querySelector("[data-card-bar]") !== null
+    if (!drawn) found.push({ rule: "bar", said: `${where}: ${lower.dataset.card}, just below another card at ${said(boxOf(lower))}, drew no bar` })
+    found.push(...coveredWords(holder, `${where}, ${lower.dataset.card} selected just below another card`))
+    bars += drawn ? 1 : 0
+    card.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6")?.click()
+    await settledOn(holder)
+  }
+  const before = openOn(holder)
+  await panned(holder, before === null ? 0 : boxOf(card).top - before.top + CUT_PX)
+  const cut = holder.querySelector("[data-card-bar]") !== null
+  if (!cut) found.push({ rule: "bar", said: `${where}: ${card.dataset.card}, cut by the open part's top at ${said(boxOf(card))}, drew no bar` })
+  found.push(...coveredWords(holder, `${where}, ${card.dataset.card} cut by the open part's top`))
+  bars += cut ? 1 : 0
   const bar = holder.querySelector<HTMLElement>("[data-card-bar]")
-  if (bar === null) found.push({ rule: "bar", said: `${where}: selecting ${card.dataset.card} drew no bar` })
-  found.push(...coveredWords(holder, `${where}, ${card.dataset.card} selected`))
   bar?.querySelector<HTMLElement>('button[aria-label^="Comment on"]')?.click()
   await settledOn(holder)
   const box = card.querySelector<HTMLInputElement | HTMLTextAreaElement>('[aria-label="Comment"]')
@@ -453,7 +489,7 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
     const under = send === null || after === null ? [] : cardsIn(holder).filter((one) => crossing(one.box, after) && crossing(one.box, boxOf(send)))
     found.push(...under.map((one) => ({ rule: "send" as const, said: `${where}: after the arrow "${aim}" ${one.key} lies at ${said(one.box)}, under the Send line at ${said(boxOf(send!))}` })))
   }
-  return { found, bars: (bar === null ? 0 : 1) + (out ? 1 : 0), sends: line === null ? 0 : aims.length, reopens: 0 }
+  return { found, bars: bars + (out ? 1 : 0), sends: line === null ? 0 : aims.length, reopens: 0 }
 }
 
 type Opened = { readonly drawn: ReturnType<typeof drawnOn>; readonly panel: HTMLElement | null; readonly ready: boolean }
