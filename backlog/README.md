@@ -173,7 +173,7 @@ What follows the install.
 | [AFTER-66 — A Tendy on a linked machine is not called "not loaded" for a role that machine has](after-first-install/issues/66-a-tendy-on-a-linked-machine-is-not-called-not-loaded-for-a-role-that-machine-has.md) | bug | in-review |
 | [AFTER-67 — A words page can be read to its end, and its text copied](after-first-install/issues/67-a-words-page-can-be-read-to-its-end-and-its-text-copied.md) | bug | in-review |
 | [AFTER-68 — The name in the head strip says how it is renamed](after-first-install/issues/68-the-name-in-the-head-strip-says-how-it-is-renamed.md) | bug | in-review |
-| [AFTER-69 — Three small looks: the folder picker's path twice, the zoom presses' steps, the comment field's focus ring](after-first-install/issues/69-three-small-looks-the-folder-pickers-path-the-zoom-steps-the-focus-ring.md) | bug | ready-for-agent |
+| [AFTER-69 — Three small looks: the folder picker's path twice, the zoom presses' steps, the comment field's focus ring](after-first-install/issues/69-three-small-looks-the-folder-pickers-path-the-zoom-steps-the-focus-ring.md) | bug | in-review |
 | [AFTER-70 — A window left open across an install says to reload, not which part is missing](after-first-install/issues/70-a-window-left-open-across-an-install-says-to-reload.md) | bug | in-review |
 | [AFTER-71 — The rename field in the head strip shows where the focus is](after-first-install/issues/71-the-rename-field-shows-where-the-focus-is.md) | bug | in-review |
 | [AFTER-72 — Every kit field shows where the focus is](after-first-install/issues/72-every-kit-field-shows-where-the-focus-is.md) | bug | in-review |
@@ -182,7 +182,7 @@ What follows the install.
 | [AFTER-75 — What the fourth look by eye left](after-first-install/issues/75-what-the-fourth-look-by-eye-left.md) | bug | ready-for-agent |
 | [AFTER-76 — A borderless field in a box of its own shows where the focus is](after-first-install/issues/76-a-borderless-field-in-a-box-shows-where-the-focus-is.md) | bug | needs-info |
 | [AFTER-77 — A page is never named by its id, while it loads or where it did not cross](after-first-install/issues/77-a-page-is-never-named-by-its-id.md) | bug | ready-for-agent |
-| [AFTER-78 — After Stop, a program that is still working reads Idle](after-first-install/issues/78-after-stop-a-program-still-working-reads-idle.md) | bug | needs-info |
+| [AFTER-78 — After Stop, a program that is still working reads Idle](after-first-install/issues/78-after-stop-a-program-still-working-reads-idle.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
