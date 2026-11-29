@@ -16,7 +16,7 @@ What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks,
 | [BNC-01 — The test of a board in a chat's place, run on what is built](board-not-chat/issues/01-the-test-run-on-what-is-built.md) | task | ready-for-human |
 | [BNC-02 — Needs you shows what a Tendy went ahead on apart from what blocks it](board-not-chat/issues/02-what-a-tendy-went-ahead-on-stands-apart.md) | task | in-review |
 | [BNC-03 — A question changes in place, says why, and says what it holds up](board-not-chat/issues/03-a-question-changes-in-place.md) | task | in-review |
-| [BNC-04 — A question opens the page that holds its argument](board-not-chat/issues/04-a-question-opens-its-argument.md) | task | todo |
+| [BNC-04 — A question opens the page that holds its argument](board-not-chat/issues/04-a-question-opens-its-argument.md) | task | in-review |
 | [BNC-05 — Words you write on a question reach the Tendy as your typed line](board-not-chat/issues/05-words-on-a-question-are-your-typed-line.md) | task | in-review |
 | [BNC-06 — A question past its time tells you again, once](board-not-chat/issues/06-a-question-past-its-time-tells-you-again.md) | task | in-review |
 | [BNC-07 — A Tendy says where it stands in one line that replaces the last](board-not-chat/issues/07-a-tendy-says-where-it-stands.md) | task | in-review |
@@ -143,7 +143,7 @@ What follows the install.
 | [AFTER-36 — Start over acts at once and nothing brings the conversation back](after-first-install/issues/36-start-over-has-no-way-back.md) | improvement | ready-for-agent |
 | [AFTER-37 — A page a Tendy drew shows as an empty place on the phone](after-first-install/issues/37-every-page-a-tendy-drew-crosses-to-the-phone.md) | feature | ready-for-agent |
 | [AFTER-38 — A Fixer says each step twice, on the pull request and as its standing](after-first-install/issues/38-a-fixers-standing-comes-from-the-step-it-reports.md) | task | in-review |
-| [AFTER-39 — An ask that names a page cannot take you to that page](after-first-install/issues/39-an-asks-page-opens-on-the-canvas.md) | feature | todo |
+| [AFTER-39 — An ask that names a page cannot take you to that page](after-first-install/issues/39-an-asks-page-opens-on-the-canvas.md) | feature | in-review |
 | [AFTER-40 — A Gardener's program stands in an empty folder and cannot read its garden's code](after-first-install/issues/40-what-a-gardener-stands-in.md) | task | in-review |
 | [AFTER-41 — The app has nowhere to keep a small fact that follows the person across devices](after-first-install/issues/41-the-daemon-keeps-small-facts-under-a-key.md) | feature | in-review |
 | [AFTER-42 — The repository picker offers Tendies' worktrees as repositories](after-first-install/issues/42-the-repository-picker-offers-tendies-worktrees.md) | bug | in-review |

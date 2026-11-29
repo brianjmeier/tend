@@ -1,5 +1,5 @@
 ID: BNC-04
-Status: todo
+Status: in-review
 Type: task
 Created: 2026-11-24
 Blocked by: BNC-03
@@ -17,3 +17,4 @@ Spec: [A board, not a chat](../spec.md), built by [the plan](../plan.md) as ASK-
 
 ## Comments
 - 2026-11-28: Taken out of brian/night-asks after review. Its press opened the asker's tab, the same as the card's Open press, so the card offered two presses that did one thing, and the page it named was never reached. It needs a tab that can open on a region first: a region on the `tendy` case of `Subject` in `packages/protocol/src/view.ts`, which the board scrolls to when the tab opens.
+- 2026-11-29: back, with AFTER-39: the argument is on the wire again and its press now does something of its own, bringing the named page's card into view on the asker's canvas. On `brian/next-line` (whole suite green at `4687d15322`), not on main and in no install.

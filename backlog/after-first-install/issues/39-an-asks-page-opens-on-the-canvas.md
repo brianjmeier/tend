@@ -1,5 +1,5 @@
 ID: AFTER-39
-Status: todo
+Status: in-review
 Type: feature
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: waits for the canvas.
+2026-11-29: built (FD-R175, FD-R180). An ask can name a page of its own garden again (one field back on the wire; only the ask tool can set it, and a region that holds no page of the asker is refused). Its card, the garden's Decision and the bubble offer "Show <the page's name>" (tooltip "Bring <name> into view on <asker>'s canvas"), which opens the asker's garden and brings that card into the open part, marked as a card link marks it, at the zoom the garden opens at when the canvas was below what can be read. It steps a bubble that covers the whole canvas down first. It works on the phone. It is absent when the ask names no page, the page is gone, or the asker draws no canvas (Home's own ask). A wish to show a card is dropped when the garden is left. Decided by the fixer: whether a board draws a canvas is read from its description (the other way, a flag on the board, would move the wire). Not looked at by eye. On `brian/next-line` (whole suite green at `4687d15322`), not on main and in no install.
