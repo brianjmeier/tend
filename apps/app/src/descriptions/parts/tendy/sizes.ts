@@ -15,8 +15,6 @@ export const GAP_PX = 8
 
 const COMPOSER_PX = 400
 
-const LEAST_WIDE_PX = 280
-
 const PHONE_ROOM_BELOW = 520
 
 const EVEN = 0.001
@@ -55,9 +53,11 @@ const holds = (step: Share, kept: Share): boolean => step.width >= kept.width - 
 
 const same = (step: Share, kept: Share): boolean => Math.abs(step.width - kept.width) < EVEN && Math.abs(step.height - kept.height) < EVEN
 
+const shownOf = (kept: Kept, pane: Size): Share => ({ width: shareOf(pixelsOf(kept, pane).width, roomOf(pane).width), height: kept.height })
+
 export const stepOf = (kept: Kept, pane: Size): Step => {
   const all = stepsIn(pane)
-  const at = onPhone(pane) ? { ...kept, width: 1 } : kept
+  const at = shownOf(kept, pane)
   const next = all.find((step) => holds(step, at) && !same(step, at))
   if (next === undefined) return { to: { ...kept, ...all[0]! }, words: SMALLER, grows: false }
   return { to: { ...kept, ...next }, words: BIGGER, grows: true }
@@ -65,7 +65,7 @@ export const stepOf = (kept: Kept, pane: Size): Step => {
 
 export const pixelsOf = (kept: Kept, pane: Size): Size => {
   const room = roomOf(pane)
-  const width = onPhone(pane) ? room.width : Math.min(room.width, Math.max(LEAST_WIDE_PX, kept.width * room.width))
+  const width = onPhone(pane) ? room.width : Math.min(room.width, Math.max(COMPOSER_PX, kept.width * room.width))
   return { width: Math.round(width), height: Math.round(kept.height * room.height) }
 }
 
