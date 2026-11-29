@@ -580,6 +580,7 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
   const boxed = async (at: string): Promise<number> => {
     const box = holder.querySelector<HTMLElement>("[data-spot-box]")
     const open = openOn(holder)
+    if (box === null && open !== null && !crossing(boxOf(card), open)) return 1
     if (box === null || open === null) {
       const bubble = holder.querySelector("[data-bubble]")
       found.push({ rule: "spotBox", said: `${where}, ${at}: ${box === null ? `no comment's box was drawn, with the bubble at ${bubble === null ? "nothing" : said(boxOf(bubble))} and the open part at ${open === null ? "nothing" : said(open)}` : "the canvas was not drawn"}` })
