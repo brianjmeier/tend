@@ -1,4 +1,4 @@
-import { isRecord, nameOfComponent, type BoardKit, type CarryRole, type ComponentId, type Json, type KeptBoard, type RoleBoard, type RoleId, type RolesStarted, type TendyId } from "../../protocol/src/index"
+import { isRecord, nameOfComponent, roleNameOf, type BoardKit, type CarryRole, type ComponentId, type Json, type KeptBoard, type RoleBoard, type RoleId, type RolesStarted, type TendyId } from "../../protocol/src/index"
 
 export type StartsReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly started: RolesStarted } | { readonly kind: "refused"; readonly why: string }
 
@@ -34,7 +34,7 @@ const CHOOSE_A_BOARD = "Choose a board"
 
 type Seen = { readonly roles: readonly CarryRole[]; readonly kits: readonly BoardKit[]; readonly here: TendyId; readonly nameOf: (at: TendyId) => string }
 
-const roleName = (seen: Seen, role: RoleId): string => seen.roles.find((one) => one.id === role)?.name ?? role
+const roleName = (seen: Seen, role: RoleId): string => seen.roles.find((one) => one.id === role)?.name ?? roleNameOf(role)
 
 const kitLabel = (seen: Seen, kit: BoardKit): string => {
   const twinned = seen.kits.some((other) => other.id !== kit.id && other.name === kit.name)
@@ -103,7 +103,7 @@ const rowOf = (seen: Seen, started: RoleBoard): StartRow => {
   return {
     role: started.role,
     name: roleName(seen, started.role),
-    gone: loaded ? null : `No role called ${started.role} is loaded now.`,
+    gone: loaded ? null : `No role called ${roleName(seen, started.role)} is loaded now.`,
     said: loaded ? saidOf(seen, started) : null,
     head,
     lines: all.length > 1 ? all : [],

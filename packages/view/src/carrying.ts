@@ -1,4 +1,4 @@
-import { isRecord, type Carriable, type CarryRole, type Carrying, type Json, type RoleId, type RolesCarried, type TendyId, type ToolkitId } from "../../protocol/src/index"
+import { isRecord, roleNameOf, type Carriable, type CarryRole, type Carrying, type Json, type RoleId, type RolesCarried, type TendyId, type ToolkitId } from "../../protocol/src/index"
 
 export type CarriedReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly carried: RolesCarried } | { readonly kind: "refused"; readonly why: string }
 
@@ -22,7 +22,7 @@ const NONE_ADDED = "No toolkit is added to a role here."
 
 type Seen = { readonly roles: readonly CarryRole[]; readonly here: TendyId; readonly nameOf: (at: TendyId) => string; readonly carriable: readonly Carriable[] }
 
-const roleName = (seen: Seen, role: RoleId): string => seen.roles.find((one) => one.id === role)?.name ?? role
+const roleName = (seen: Seen, role: RoleId): string => seen.roles.find((one) => one.id === role)?.name ?? roleNameOf(role)
 
 const placeWords = (seen: Seen, at: TendyId): string => (at === seen.here ? "here" : `in ${seen.nameOf(at)}`)
 
@@ -67,7 +67,7 @@ const addsOf = (seen: Seen, role: RoleId, gone: boolean, carried: readonly Carry
 const rowOf = (seen: Seen, role: RoleId, all: readonly Carrying[]): CarryRow => {
   const carried = all.filter((one) => one.role === role)
   const gone = carried.some((one) => one.fault === "role")
-  return { role, name: roleName(seen, role), gone: gone ? `No role called ${role} is loaded now.` : null, lines: carried.map((one) => lineOf(seen, one)), adds: addsOf(seen, role, gone, carried) }
+  return { role, name: roleName(seen, role), gone: gone ? `No role called ${roleName(seen, role)} is loaded now.` : null, lines: carried.map((one) => lineOf(seen, one)), adds: addsOf(seen, role, gone, carried) }
 }
 
 const rolesShown = (roles: readonly CarryRole[], carried: readonly Carrying[], adding: RoleId | null): readonly RoleId[] => {
