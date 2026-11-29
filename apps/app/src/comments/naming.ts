@@ -1,20 +1,25 @@
-import { askKeptOf, regionNameOf, shownRegions, titleOf, type CardNaming, type PageId, type TendyId } from "../../../../packages/protocol/src/index"
+import { askKeptOf, regionNameOf, shownRegions, titleOf, type At, type CardNaming, type PageId, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
+
+export type CardFacts = CardNaming & { readonly drawnAt: (page: PageId) => At | null }
+
+const latest = (times: readonly At[]): At | null => times.reduce<At | null>((was, one) => (was === null || Date.parse(one) > Date.parse(was) ? one : was), null)
 
 export const namingIn =
   (data: Data) =>
-  (tendy: TendyId): CardNaming => {
+  (tendy: TendyId): CardFacts => {
     const kept = data.tendies.find((one) => one.id === tendy)
     const regions = kept === undefined ? [] : shownRegions(kept.board)
-    const showing = (page: PageId): readonly string[] => data.drawn.flatMap((one) => (one.by === tendy && one.view.kind === "page" && one.view.page === page ? [one.region] : []))
+    const drawnOf = (page: PageId) => data.drawn.filter((one) => one.by === tendy && one.view.kind === "page" && one.view.page === page)
     return {
-      page: (page) => regionNameOf(regions, showing(page), page),
+      page: (page) => regionNameOf(regions, drawnOf(page).map((one) => one.region), page),
       region: (region) => titleOf(regions, region),
       ask: (ask) => {
         const held = data.asks.find((one) => one.id === ask)
         return held === undefined ? null : askKeptOf(held, true)
       },
+      drawnAt: (page) => latest(drawnOf(page).flatMap((one) => (one.at === null ? [] : [one.at]))),
     }
   }
 
-export const NO_NAMING = (): CardNaming => ({ page: (page) => page, region: (region) => region, ask: () => null })
+export const NO_NAMING = (): CardFacts => ({ page: (page) => page, region: (region) => region, ask: () => null, drawnAt: () => null })

@@ -1,8 +1,9 @@
 import { createContext, useContext } from "react"
 
-import type { CardNaming, Hand, PageId, TendyId, Thread, ThreadId, WaitingCall } from "../../../../packages/protocol/src/index"
+import type { Hand, PageId, TendyId, Thread, ThreadId, WaitingCall } from "../../../../packages/protocol/src/index"
 import type { ViewerClock } from "../transcript/turn-time"
 import type { Drafting } from "./book"
+import type { CardFacts } from "./naming"
 
 export type Aim = { readonly tendy: TendyId; readonly page: PageId; readonly thread: ThreadId }
 
@@ -11,7 +12,7 @@ export type Commenting = {
   readonly threads: readonly Thread[]
   readonly waiting: readonly WaitingCall[]
   readonly whoOf: (hand: Hand) => string
-  readonly naming: (tendy: TendyId) => CardNaming
+  readonly naming: (tendy: TendyId) => CardFacts
   readonly now: number
   readonly viewer: ViewerClock
   readonly aim: Aim | null
