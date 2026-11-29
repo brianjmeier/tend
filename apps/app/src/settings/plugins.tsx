@@ -81,12 +81,12 @@ const sheetKey = (sheet: PluginSheet): string => `${sheet.kind}:${sheet.name}`
 
 function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readonly onPress: () => void; readonly onAway: () => void }) {
   const words = sheetWords(sheet)
-  const root = useRef<HTMLElement>(null)
+  const presses = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    root.current?.querySelector<HTMLElement>("button")?.focus()
+    presses.current?.querySelector<HTMLElement>("button:last-child")?.focus()
   }, [])
   return (
-    <section ref={root} aria-label={words.title} className="flex flex-col gap-2 rounded-press border border-line bg-card p-3 text-ui" onKeyDown={closesOnEscape(onAway, NOTHING_MORE)}>
+    <section aria-label={words.title} className="flex flex-col gap-2 rounded-press border border-line bg-card p-3 text-ui" onKeyDown={closesOnEscape(onAway, NOTHING_MORE)}>
       <span className="font-medium">{words.title}</span>
       {words.said.map((line) => (
         <p key={line} className="m-0 break-words">
@@ -101,7 +101,7 @@ function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readon
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap items-center gap-2">
+      <div ref={presses} className="flex flex-wrap items-center gap-2">
         <Press kind="primary" icon={PLUGIN_GLYPH[sheet.kind]} onClick={onPress}>
           {words.press}
         </Press>
