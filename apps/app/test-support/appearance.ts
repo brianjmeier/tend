@@ -4,8 +4,6 @@ export type FakeAppearanceEdge = AppearanceEdge & {
   readonly stored: () => Appearance | null
   readonly painted: () => readonly Face[]
   readonly machineTurns: (dark: boolean) => void
-  readonly chosenElsewhere: (appearance: Appearance) => void
-  readonly shownAgain: () => void
 }
 
 export type KeptBy = { readonly kind: "daemon"; readonly holds: Appearance | null; readonly refuses: string | null } | { readonly kind: "unreachable" }
@@ -15,7 +13,6 @@ export const fakeAppearanceEdge = (kept: KeptBy, machineDark: boolean): FakeAppe
   let dark = machineDark
   const painted: Face[] = []
   const machine: (() => void)[] = []
-  const shown: (() => void)[] = []
   return {
     read: async () => (kept.kind === "daemon" ? stored : null),
     write: async (appearance) => {
@@ -26,7 +23,6 @@ export const fakeAppearanceEdge = (kept: KeptBy, machineDark: boolean): FakeAppe
     },
     machineDark: () => dark,
     onMachine: (changed) => void machine.push(changed),
-    onShown: (again) => void shown.push(again),
     paint: (face) => void painted.push(face),
     stored: () => stored,
     painted: () => painted,
@@ -34,10 +30,6 @@ export const fakeAppearanceEdge = (kept: KeptBy, machineDark: boolean): FakeAppe
       dark = next
       machine.forEach((changed) => changed())
     },
-    chosenElsewhere: (appearance) => {
-      stored = appearance
-    },
-    shownAgain: () => shown.forEach((again) => again()),
   }
 }
 

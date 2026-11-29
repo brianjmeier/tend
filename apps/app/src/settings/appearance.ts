@@ -1,8 +1,9 @@
-import type { Call } from "../../../../packages/client/src/index"
-import { SettingId } from "../../../../packages/protocol/src/index"
+import type { Call, Client } from "../../../../packages/client/src/index"
+import { APPEARANCE_CHOICES, SettingId, type Appearance } from "../../../../packages/protocol/src/index"
+import { appearanceHere, type Data } from "../../../../packages/view/src/index"
 import { noticeOf, outcomeOf } from "../outcome"
 
-export type Appearance = "light" | "dark" | "system"
+export type { Appearance }
 
 export type Face = "light" | "dark"
 
@@ -16,7 +17,6 @@ export type AppearanceKept = {
 export type AppearanceEdge = AppearanceKept & {
   readonly machineDark: () => boolean
   readonly onMachine: (changed: () => void) => void
-  readonly onShown: (shown: () => void) => void
   readonly paint: (face: Face) => void
 }
 
@@ -27,9 +27,9 @@ export type Appearances = {
   readonly watch: (changed: () => void) => () => void
 }
 
-const APPEARANCES: readonly Appearance[] = ["light", "dark", "system"]
+export type KeptAppearance = Appearances & { readonly heard: (data: Data) => void }
 
-const appearanceIn = (value: unknown): Appearance | null => APPEARANCES.find((appearance) => appearance === value) ?? null
+const appearanceIn = (value: unknown): Appearance | null => APPEARANCE_CHOICES.find((appearance) => appearance === value) ?? null
 
 export const appearanceKept = (call: Call): AppearanceKept => ({
   read: async () => {
@@ -40,9 +40,10 @@ export const appearanceKept = (call: Call): AppearanceKept => ({
   write: async (appearance) => noticeOf(await call("settings.writeHere", { id: APPEARANCE_SETTING, path: [], value: appearance })),
 })
 
-export const keptAppearance = async (edge: AppearanceEdge): Promise<Appearances> => {
+export const keptAppearance = async (edge: AppearanceEdge): Promise<KeptAppearance> => {
   let chosen = (await edge.read()) ?? "system"
   const watchers = new Set<() => void>()
+  let writing = 0
   const machine = (): Face => (edge.machineDark() ? "dark" : "light")
   const face = (): Face => (chosen === "system" ? machine() : chosen)
   const paint = (): void => edge.paint(face())
@@ -57,18 +58,15 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<Appearances>
     paint()
     watchers.forEach((changed) => changed())
   })
-  edge.onShown(() => {
-    void edge.read().then((read) => {
-      if (read !== null && read !== chosen) become(read)
-    })
-  })
   return {
     chosen: () => chosen,
     face,
     choose: async (appearance) => {
       const was = chosen
       become(appearance)
+      writing += 1
       const refusal = await edge.write(appearance)
+      writing -= 1
       if (refusal !== null && chosen === appearance) become(was)
       return refusal
     },
@@ -78,5 +76,18 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<Appearances>
         watchers.delete(changed)
       }
     },
+    heard: (data) => {
+      const kept = appearanceHere(data)
+      if (writing === 0 && kept !== null && kept !== chosen) become(kept)
+    },
   }
 }
+
+export const hearing = (client: Client, appearance: KeptAppearance): Client => ({
+  ...client,
+  data: (signal, seen) =>
+    client.data(signal, (data) => {
+      appearance.heard(data)
+      seen(data)
+    }),
+})

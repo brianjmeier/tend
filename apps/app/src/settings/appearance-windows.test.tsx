@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type FakeClient } from "../../../../packages/client/src/fake"
+import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
@@ -18,16 +19,13 @@ import { DESK_SCREENS } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeVisibility } from "../../test-support/visibility"
-import { appearanceKept, keptAppearance, type Appearance } from "./appearance"
+import { appearanceKept, hearing, keptAppearance, type Appearance } from "./appearance"
 
 afterEach(cleanup)
 
 const HERE = "local"
 
-const saying = (appearance: Appearance) => {
-  const data = { ...fixture(), appearances: [{ machine: HERE, appearance }] }
-  return data
-}
+const saying = (appearance: Appearance): Data => ({ ...fixture(), appearances: [{ machine: HERE, appearance }] })
 
 const listedAs = (value: Appearance) =>
   answered([{ setting: { id: "appearance", path: [], label: "Appearance", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "system", items: null }])
@@ -40,7 +38,7 @@ const windowOn = async (client: FakeClient) => {
       stashes={() => ({ read: () => null, write: () => {} })}
       stored={fakeStored()}
       starts={memoryNotes().notes}
-      client={client}
+      client={hearing(client, appearance)}
       clock={manualClock(FIXTURE_NOW)}
       every={() => () => {}}
       opening={HOME_OPENING}

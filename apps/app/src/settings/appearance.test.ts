@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
 import { answered, failed, fakeClient, type Frame } from "../../../../packages/client/src/fake"
+import type { Data } from "../../../../packages/view/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge, type FakeAppearanceEdge } from "../../test-support/appearance"
 import { appearanceKept, keptAppearance, type Appearance } from "./appearance"
+
+const saying = (appearances: Data["appearances"]): Data => ({ ...fixture(), appearances })
 
 const holding = (holds: Appearance): FakeAppearanceEdge => fakeAppearanceEdge({ kind: "daemon", holds, refuses: null }, false)
 
@@ -48,21 +52,30 @@ describe("the appearance the daemon keeps for this machine (from packages/render
     expect(edge.painted().at(-1)).toBe("dark")
   })
 
-  test("a choice made in another window is taken when this one is shown again, and those watching hear it", async () => {
+  test("a choice made in another window is taken from the data as it comes, only the appearance of the machine the window talks to, and those watching hear it", async () => {
     const edge = holding("light")
     const appearance = await keptAppearance(edge)
     const heard: string[] = []
     const stop = appearance.watch(() => heard.push(appearance.chosen()))
-    edge.chosenElsewhere("dark")
-    edge.shownAgain()
-    await Promise.resolve()
-    await Promise.resolve()
+    appearance.heard(saying([{ machine: "local", appearance: "dark" }]))
+    appearance.heard(saying([{ machine: "local", appearance: "dark" }]))
+    appearance.heard(saying([{ machine: "devbox", appearance: "light" }]))
+    appearance.heard(saying([]))
     stop()
-    edge.chosenElsewhere("system")
-    edge.shownAgain()
-    await Promise.resolve()
-    await Promise.resolve()
+    appearance.heard(saying([{ machine: "devbox", appearance: "dark" }, { machine: "local", appearance: "system" }]))
     expect([heard, edge.painted()]).toEqual([["dark"], ["light", "dark", "light"]])
+  })
+
+  test("while this window's own choice is being written, the data sent before it is not taken back", async () => {
+    const edge = holding("light")
+    const written = Promise.withResolvers<void>()
+    const appearance = await keptAppearance({ ...edge, write: (chosen) => written.promise.then(() => edge.write(chosen)) })
+    const chosen = appearance.choose("dark")
+    appearance.heard(saying([{ machine: "local", appearance: "light" }]))
+    written.resolve()
+    await chosen
+    appearance.heard(saying([{ machine: "local", appearance: "dark" }]))
+    expect([appearance.chosen(), edge.painted()]).toEqual(["dark", ["light", "dark"]])
   })
 
   test("the face shown is the one painted, and those watching hear the machine turn while System is chosen, but not while a face is chosen", async () => {

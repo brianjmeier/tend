@@ -30,7 +30,7 @@ import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./phone/st
 import type { Opening } from "./shell/tabs"
 import type { Appearances } from "./settings/appearance"
 import type { UpdatesPort } from "./updates/updates"
-import { appearanceKept, keptAppearance } from "./settings/appearance"
+import { appearanceKept, hearing, keptAppearance } from "./settings/appearance"
 import { boardOfQuery, boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
 import { revealInBrowser } from "./files/downloads"
 import type { BoardWindows, Place } from "./shell/tabs"
@@ -152,14 +152,13 @@ const files: FilePorts = {
   read: async (file) => new Uint8Array(await file.arrayBuffer()),
 }
 
-const paintedOn = (shownAgain: Links["shown"]) => ({
+const paintedOn = {
   machineDark: () => dark.matches,
   onMachine: (changed: () => void) => dark.addEventListener("change", changed),
-  onShown: (shown: () => void) => void shownAgain(shown),
   paint: (face: string) => {
     document.documentElement.dataset.appearance = face
   },
-})
+}
 
 const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
@@ -196,25 +195,25 @@ const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<voi
   const commands = shell === null ? null : shellCommandsIn(window)
   const main = shell !== null && boardOfQuery(window.location.search) === null
   const updates = commands === null || !main ? null : updatesPortOf(commands)
-  const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn(shownIn(window, WINDOW_SHOWN)) })
+  const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn })
   const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellOf(shell), onShown: (shown) => void shownIn(window, WINDOW_SHOWN)(shown) })
-  drawn(garden(bindings, openingFor(bindings.windows), appearance, updates, overlay, reach))
+  drawn(garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach))
 }
 
 const startOverlay = async (shell: Shell): Promise<void> => {
   const said = (why: unknown): void => console.error(why)
   const client = bindingsOf(shell, browserBindings(realClient(window.location.origin)), said).client
   const tray = trayIn(window, said)
-  const appearance = await keptAppearance({ ...appearanceKept(client.call), ...paintedOn(shownIn(window, WINDOW_SHOWN)) })
+  const appearance = await keptAppearance({ ...appearanceKept(client.call), ...paintedOn })
   if (tray === null) return
   document.documentElement.dataset.overlay = ""
-  drawn(<OverlayApp client={client} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} />)
+  drawn(<OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} />)
 }
 
 const startPhone = async (links: Links): Promise<void> => {
   const named = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints)
   const { appearance: followed } = phoneWordsFor(named.device)
-  const appearance = await keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn(links.shown) })
+  const appearance = await keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn })
   const opening = openingFor(browserWindows)
   drawn(
     <PhoneApp
