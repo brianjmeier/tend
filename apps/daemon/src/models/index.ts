@@ -13,6 +13,7 @@ import {
   landing as landingCodec,
   limitKindWords,
   modelChoiceWords,
+  modelOfTarget,
   list,
   pinnedOn,
   nullable,
@@ -209,6 +210,13 @@ const allOf = (words: readonly string[]): string => (words.length < 2 ? words.jo
 
 const cardsWords = (cards: readonly AccountsMap["cards"][number][]): string => `${cards.length === 1 ? "the card" : "the cards"} ${allOf(cards.map(accountCardWords))}`
 
+const fenceStep = (step: string, ticked: number, fencedOnly: number): string => {
+  if (ticked > 0 && fencedOnly > 0) return `${step}, or change the fence.`
+  if (ticked > 0) return `${step}.`
+  if (fencedOnly > 0) return "Change the fence."
+  return `${step}, and change the fence too.`
+}
+
 export const models = (options: ModelsOptions): Models => {
   const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, credentials, words } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
@@ -278,13 +286,15 @@ export const models = (options: ModelsOptions): Models => {
     const served = orderOf(walkOf(pair, ANYTHING, () => true), null)
     const servesNone = pair.accounts.cards.filter((card) => !served.some((route) => sameAccount(accountOf(route), card)))
     if (servesNone.length === 0) return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`
+    const fenced = pair.accounts.cards.filter((card) => !servesNone.includes(card) || pair.models.cards.every((asked) => fenceRefuses(fence, { program: card.program, credential: card.credential, model: modelOfTarget(asked.target), effort: null }) !== null))
     const names = pair.models.cards.map((card) => targetWords(card.target)).filter((name, at, all) => all.indexOf(name) === at)
     const asked = names.length === 1 ? `${names.join("")}, the model the Models map ${pair.models.name} asks for` : `any of ${allOf(names)}, the models the Models map ${pair.models.name} asks for`
     const tick = names.length === 1 ? `Tick ${names.join("")}` : "Tick one of them"
-    const unserved = cardsWords(servesNone)
-    const fenceRefused = pair.accounts.cards.filter((card) => !servesNone.includes(card))
-    if (fenceRefused.length === 0) return `No card of the Accounts map ${map} serves ${asked}, so ${words.role(role)} cannot start. ${tick} under "Models served…" on ${unserved}, or change the Models map, under Fallbacks.`
-    return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: ${unserved} ${servesNone.length === 1 ? "does" : "do"} not serve ${asked}, and the role's fence refuses ${cardsWords(fenceRefused)}. ${tick} under "Models served…" on ${unserved}, or change the Models map under Fallbacks, or the fence.`
+    const ticked = servesNone.filter((card) => !fenced.includes(card))
+    const step = `${tick} under "Models served…" on ${cardsWords(ticked.length === 0 ? servesNone : ticked)}, or change the Models map, under Fallbacks`
+    if (fenced.length === 0) return `No card of the Accounts map ${map} serves ${asked}, so ${words.role(role)} cannot start. ${step}.`
+    const facts = `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: ${cardsWords(servesNone)} ${servesNone.length === 1 ? "does" : "do"} not serve ${asked}, and the role's fence refuses ${cardsWords(fenced)}.`
+    return `${facts} ${fenceStep(step, ticked.length, fenced.filter((card) => !servesNone.includes(card)).length)}`
   }
 
   const startOf = (garden: TendyId, role: RoleId, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): Start => {
