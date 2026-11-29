@@ -30,7 +30,7 @@ const machineOfGarden = (data: Data, garden: TendyId): string => {
 export const repositoryOfGarden = (data: Data, garden: TendyId): GardenRepository | null => data.repositories.find((one) => one.garden === garden) ?? null
 
 const backFrom = (data: Data, garden: TendyId, above: From): string => {
-  if (above.kind === "unheard") return `Use ${nameIn(data, above.at)}'s repository, once ${nameIn(data, above.at)}'s machine is heard from`
+  if (above.kind === "unheard") return `Use ${nameIn(data, above.at)}'s repository, once ${machineOfGarden(data, above.at)} is heard from`
   if (above.kind === "chosen") {
     const value = repositoryOfGarden(data, above.at)?.repository ?? ""
     return value === "" ? `Use ${nameIn(data, above.at)}'s choice: no repository` : `Use ${nameIn(data, above.at)}'s repository: ${repositoryName(value)}`
