@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 
-import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
+import { BUILDER, type Picked, type RoleId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
 import { cx } from "../kit/icons"
@@ -78,8 +78,9 @@ export function SpawnTendyDialog({
   readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null) => Promise<Spawned>
   readonly onCancel: () => void
 }) {
-  const [chosen, setChosen] = useState<RoleId | null>(roles[0]?.value ?? null)
-  const role = roles.find((each) => each.value === chosen) ?? roles[0] ?? null
+  const [chosen, setChosen] = useState<RoleId>(BUILDER)
+  const role = roles.find((each) => each.value === chosen) ?? null
+  const roleWords = role === null ? "Choose a role" : role.label
   const [on, setOn] = useState(machine)
   const place = machines.find((each) => each.value === on) ?? null
   const [name, setName] = useState("")
@@ -141,10 +142,10 @@ export function SpawnTendyDialog({
           }
         >
           <IntakeLine label="Role">
-            {role === null ? (
+            {roles.length === 0 ? (
               <span className="text-meta text-muted">No role can be given to a new Tendy.</span>
             ) : (
-              <IntakeChoice value={role.label} icon="users" options={roles} onChoose={setChosen} />
+              <IntakeChoice value={roleWords} icon="users" options={roles} onChoose={setChosen} />
             )}
           </IntakeLine>
           {machines.length > 1 ? (

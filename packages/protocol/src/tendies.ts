@@ -5,6 +5,8 @@ import { workState, type WorkState } from "./state"
 
 export const GARDENER = RoleId.spelled("gardener")
 
+export const BUILDER = RoleId.spelled("builder")
+
 export const HOME_BOARD = ComponentId.spelled("board.home")
 
 export const WORKER_BOARD = ComponentId.spelled("board.garden")
