@@ -163,6 +163,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   held.current = mine
   useEffect(() => () => (held.current ? select(null) : undefined), [select])
   const comment = (how: How): void => {
+    if (element.current !== null) seat?.bring(element.current)
     if (claimed !== null) return claimed(how, inner)
     setWriting(true)
   }
