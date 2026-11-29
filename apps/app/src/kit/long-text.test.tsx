@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
 import { LongText } from "./long-text"
+import { FOCUS_RING } from "./primitives"
 
 afterEach(cleanup)
 
@@ -47,4 +48,10 @@ test("Save on text left as it was given writes nothing, so a setting at its defa
   const view = render(<LongText label="Layout" value={'{\n  "columns": 2\n}'} json={true} onSave={(text) => saved.push(text)} onCancel={() => {}} />)
   fireEvent.click(view.getByRole("button", { name: "Save" }))
   expect(saved).toEqual([])
+})
+
+test("long text draws the app's one focus ring and nothing takes it off", () => {
+  const view = render(<LongText label="Checkout recipe" value={RECIPE} json={false} onSave={() => {}} onCancel={() => {}} />)
+  const box = view.getByRole("textbox", { name: "Checkout recipe" })
+  expect([FOCUS_RING.split(" ").filter((one) => !box.classList.contains(one)), box.classList.contains("outline-none")]).toEqual([[], false])
 })

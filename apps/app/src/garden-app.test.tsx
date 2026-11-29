@@ -17,6 +17,7 @@ import { LINKS_EVERY_MS } from "./first-page"
 import { NOWHERE, openingOf, type Opening, type OpenTab } from "./shell/tabs"
 import { HOME, opened, split, workspaceOf, workspaceText } from "./shell/layout"
 import { TOAST_MS } from "./kit/refusal"
+import { FOCUS_RING } from "./kit/primitives"
 import { frame, openMenu } from "../test-support/dom"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
 import { FOUR_KINDS, markBeside, markOf } from "../test-support/program-marks"
@@ -3171,6 +3172,14 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     })
     const entered = field(head())!
     expect([tip, byPress, [entered.value, document.activeElement === entered, entered.selectionStart, entered.selectionEnd]]).toEqual(["Rename Moss (R)", ["Moss", true, 0, 4], ["Moss", true, 0, 4]])
+  })
+
+  test("the head's name field draws the app's one focus ring and nothing takes it off", async () => {
+    mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    const name = await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
+    await act(async () => void fireEvent.click(name, { detail: 1 }))
+    const opened = field(head())!
+    expect([FOCUS_RING.split(" ").filter((one) => !opened.classList.contains(one)), opened.classList.contains("outline-none")]).toEqual([[], false])
   })
 
   test("the head of the garden in view holds no Rename press, and R there still opens the head's own field", async () => {
