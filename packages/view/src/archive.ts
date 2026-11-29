@@ -42,7 +42,7 @@ const searched = (rows: readonly Row[], query: string): readonly Row[] => {
   return named.length > 0 ? named : matched
 }
 
-type Seen = Pick<Data, "roles" | "tendies" | "machines" | "machineRoles">
+type Seen = Pick<Data, "tendies" | "machines" | "machineRoles">
 
 const namesIn = (lines: readonly ArchivedLine[], data: Seen) => {
   const names = new Map<TendyId, string>([...lines.map((line) => [line.id, line.name] as const), ...data.tendies.map((tendy) => [tendy.id, tendy.name] as const)])
