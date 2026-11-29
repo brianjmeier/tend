@@ -301,3 +301,10 @@ test("a card brought in by Tab that stands flush against the open part's edge la
   act(() => cardNamed(view, "plan").focus())
   expect(cameraOf(view)).toEqual({ x: 44, y: 44 + 22, scale: 1 })
 })
+
+test("a selected card's outline follows its card's corners, in ink, thicker and farther out than a changed card's 2 px accent outline", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  fireEvent.click(cardNamed(view, "plan"))
+  const marks = ["rounded-card", "data-selected:outline-ink", "outline-[3px]", "outline-offset-4", "outline-2", "outline-offset-2"]
+  expect(marks.map((mark) => cardNamed(view, "plan").classList.contains(mark))).toEqual([true, true, true, true, false, false])
+})
