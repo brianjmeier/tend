@@ -2,9 +2,10 @@ import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { useState } from "react"
 
 import { answered, fakeClient, type Script } from "../../../../../../packages/client/src/fake"
-import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies, type FixtureBody } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
@@ -46,18 +47,21 @@ const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<strin
   const recorded = recordedPresses(client.call)
   const ids = seqIds()
   const opened: string[] = []
+  const given: { set: (next: Data) => void } = { set: () => {} }
   function Drawn() {
+    const [shown, setShown] = useState(data)
+    given.set = setShown
     const drafting = useDrafting(client.call, ids, [])
     const window = windowOf({
       ...windowFactsOn(client.call, data.pages),
       scroll,
       outside: { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }) },
-      comments: { drafting, threads: data.threads, waiting: [], whoOf: whoOf(data), naming: namingIn(data), now: FIXTURE_NOW },
+      comments: { drafting, threads: shown.threads, waiting: [], whoOf: whoOf(shown), naming: namingIn(shown), now: FIXTURE_NOW },
     })
-    return <Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
+    return <Surface text={text} ports={{ ...portsFor({ data: shown, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
   }
   const view = render(<Drawn />)
-  return { view, acts: recorded.seen, opened, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
+  return { view, acts: recorded.seen, opened, redrawn: (next: Data) => act(() => given.set(next)), sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
 }
 
 type View = ReturnType<typeof drawnIn>["view"]
@@ -313,4 +317,13 @@ test("a card wider than the open part, brought in by Tab from far to the left, l
   const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: -1500, y: 100, width: 1400, height: 200 } })
   act(() => cardNamed(view, "plan").focus())
   expect(cameraOf(view)).toEqual({ x: 1500 + 4, y: 24, scale: 1 })
+})
+
+test("when a selected card goes, the focus goes to the canvas, so Tab and Esc go on from there", () => {
+  const data = fixture()
+  const { view, redrawn } = drawnIn(MOSS_GARDEN, data, { plan: { x: 0, y: 100, width: 600, height: 200 } })
+  act(() => cardNamed(view, "plan").focus())
+  const selected = selectedCards(view)
+  redrawn({ ...data, drawn: data.drawn.filter((one) => one.region !== RegionId.spelled("plan")) })
+  expect([selected, document.activeElement === groundOf(view)]).toEqual([["plan"], true])
 })
