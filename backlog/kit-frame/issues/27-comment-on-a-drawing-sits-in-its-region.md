@@ -1,5 +1,5 @@
 ID: FRAME-27
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Spec: [The app drawn from the kit](../spec.md)
@@ -28,3 +28,4 @@ Spec: [The app drawn from the kit](../spec.md)
 2026-11-28: The wire and the daemon now take a comment on any card: a drawn page (whole, a block, a spot), a region of the board, or a part the page draws by its title; threads kept before read as page comments. boards.keep makes one proposed region real at once beside Lock layout. The app half (the bar, Keep and Comment on every card, the pin) is still to build, so the status stays.
 2026-11-28: Review fixes on the wire, on brian/night-framespot: one ask is its own kind ({ kind: "ask", ask }), checked by the daemon as one the receiving Tendy asked and worded from its question whole; the region kind names no card and reads the board's title at the send; a waiting proposal takes a region comment; a card name holding a line break is refused; Keep on a proposal that needs earlier ones says to keep those first or press "Lock layout", and one that changes nothing is simply applied. Status stays ready-for-agent: the app half is not built.
 2026-11-29: On brian/night-commentwire, from brian/canvas-line: the spot's wire and S8 (a comment is about a page, a region, a part or an ask; kept threads read as page comments) came over in one squashed merge of brian/night-framespot. S9 adds the app's keep act: it calls boards.keep with its board and proposal and is offered beside Drop, Discard and Lock layout, with no press drawn until the bar. Status stays ready-for-agent: the bar and the pin are not built.
+2026-11-29: On brian/night-point, from brian/canvas-line: S10 is built. A press or keyboard focus selects a card, and Esc or a press on the ground clears it. Its bar holds Comment on every card, plus Keep and Drop for a proposed change. A comment on a whole card, or on a markdown block in it, reads back as the sentence its Tendy reads and goes with one Send. The page's Comment mode, "The page as a whole" and the open-thread count are gone. S11 (a spot with its pin) is not built, so it is still to do in this ticket.
