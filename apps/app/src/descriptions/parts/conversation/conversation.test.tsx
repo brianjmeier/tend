@@ -303,7 +303,7 @@ test("at the end of the ladder the press keeps the keyboard's focus, its words c
   const before = [percentOf(view), plus.getAttribute("aria-label")]
   fireEvent.keyDown(plus, { key: "Enter" })
   fireEvent.click(plus)
-  const reached = [percentOf(view), document.activeElement === zoomPress(view, "in"), zoomPress(view, "in").title, zoomPress(view, "in").getAttribute("aria-disabled"), zoomPress(view, "in").disabled]
+  const reached = [percentOf(view), document.activeElement === zoomPress(view, "in"), zoomPress(view, "in").getAttribute("aria-label"), zoomPress(view, "in").getAttribute("aria-disabled"), zoomPress(view, "in").disabled]
   fireEvent.click(zoomPress(view, "in"))
   zoomPress(view, "in").blur()
   zoomPress(view, "in").focus()
@@ -312,6 +312,26 @@ test("at the end of the ladder the press keeps the keyboard's focus, its words c
     ["300 %", true, "Zoom in no further: 300 % is the largest size a press reaches", "true", false],
     "300 %",
     true,
+  ])
+})
+
+test("a zoom press at an end dims its glyph, not itself, so its focus ring is drawn at full strength; the zoom corner's presses show the app's own tooltip with their whole words, not the browser's", async () => {
+  const { view } = drawnAt(1000, fixture())
+  ;[1, 2, 3].forEach(() => fireEvent.click(zoomPress(view, "in")))
+  const plus = zoomPress(view, "in")
+  const dimmed = [plus.className.includes("opacity"), plus.querySelector("[data-glyph]")!.closest("[class*='opacity-40']") !== null]
+  const presses = [plus, zoomPress(view, "out"), view.getByRole("button", { name: "Back to 100 %" }), view.getByRole("button", { name: /^Fit / })]
+  const titled = presses.map((press) => press.hasAttribute("title"))
+  const tips: (string | null)[] = []
+  for (const press of presses) {
+    await act(async () => press.focus())
+    tips.push((await view.findByRole("tooltip")).textContent)
+    await act(async () => press.blur())
+  }
+  expect([dimmed, titled, tips]).toEqual([
+    [false, true],
+    [false, false, false, false],
+    ["Zoom in no further: 300 % is the largest size a press reaches", "Zoom out to 200 %", "Back to 100 %", "Fit the widest card across the canvas, from the top"],
   ])
 })
 
