@@ -1,0 +1,217 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+
+import { answered, fakeClient, type Script } from "../../../../../../packages/client/src/fake"
+import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { FIXTURE_NOW, fixture, fixtureBodies, type FixtureBody } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { seqIds } from "../../../../../../packages/world/src/fake"
+import { useDrafting } from "../../../comments/book"
+import { namingIn } from "../../../comments/naming"
+import { Surface } from "../../description"
+import { GARDEN_IN_VIEW } from "../../live"
+import { windowOf } from "../../window"
+import type { Box } from "../../../transcript/scroll"
+import { portsFor, SEEN_SEATS, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { MOSS_GARDEN, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { answersBodies } from "../../../../test-support/pages"
+import { fakeScroll } from "../../../../test-support/scroll"
+
+afterEach(cleanup)
+
+const FERN = TendyId.spelled("t-fern")
+
+const WILLOW = TendyId.spelled("t-dusk-otter")
+
+const TALK = 'root = Stack("stack", [Conversation("Talk", [Asks("inside"), Tendies("Working here"), Regions()])])'
+
+const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
+
+const scriptOf = (bodies: readonly FixtureBody[]): Script => ({ "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(bodies) })
+
+const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind
+
+const drawnIn = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>) => drawnWithBodies(here, data, boxes, fixtureBodies())
+
+const drawnWithBodies = (here: TendyId, data: Data, boxes: Readonly<Record<string, Box>>, bodies: readonly FixtureBody[]) => {
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: scriptOf(bodies) })
+  const scroll = fakeScroll()
+  scroll.wide = 1000
+  scroll.tall = 600
+  scroll.extent = { width: 600, height: 900 }
+  scroll.boxOf = (element) => boxes[element.getAttribute("data-card") ?? (element.hasAttribute("data-bubble") ? "bubble" : "")] ?? NOTHING
+  scroll.sizeOf = (element) => (element.hasAttribute("data-card-bar") ? { width: 80, height: 32 } : null)
+  const recorded = recordedPresses(client.call)
+  const ids = seqIds()
+  const opened: string[] = []
+  function Drawn() {
+    const drafting = useDrafting(client.call, ids, [])
+    const window = windowOf({
+      ...windowFactsOn(client.call, data.pages),
+      scroll,
+      outside: { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }) },
+      comments: { drafting, threads: data.threads, waiting: [], whoOf: whoOf(data), naming: namingIn(data), now: FIXTURE_NOW },
+    })
+    return <Surface text={TALK} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
+  }
+  const view = render(<Drawn />)
+  return { view, acts: recorded.seen, opened, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
+}
+
+type View = ReturnType<typeof drawnIn>["view"]
+
+const cardNamed = (view: View, name: string) => view.container.querySelector<HTMLElement>(`[data-card="${name}"]`)!
+
+const selectedCards = (view: View) => [...view.container.querySelectorAll("[data-card][data-selected]")].map((card) => card.getAttribute("data-card"))
+
+const barOf = (view: View) => view.container.querySelector<HTMLElement>("[data-card-bar]")
+
+const barPresses = (view: View) => [...(barOf(view)?.querySelectorAll("button") ?? [])].map((press) => [press.getAttribute("aria-label"), press.textContent, press.querySelector("svg") !== null])
+
+const groundOf = (view: View) => view.container.querySelector<HTMLElement>("[data-conversation]")!
+
+const worldOf = (view: View) => view.container.querySelector<HTMLElement>("[data-board-column]")!
+
+const rounded = (value: number): number => Math.round(value * 1000) / 1000
+
+const cameraOf = (view: View) => {
+  const [x, y, scale] = (worldOf(view).style.transform.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number)
+  return { x: rounded(x!), y: rounded(y!), scale: rounded(scale!) }
+}
+
+test("nothing on the canvas is selected at first and no Comment press stands anywhere on it", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  expect([selectedCards(view), view.queryAllByRole("button", { name: /^Comment/ }), barOf(view)]).toEqual([[], [], null])
+})
+
+test("a press on a card selects it, and its bar holds Comment: a glyph alone, named with its whole action and its key", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  fireEvent.click(within(cardNamed(view, "Working here")).getByRole("heading", { name: "Working here" }))
+  expect([selectedCards(view), barPresses(view)]).toEqual([["Working here"], [["Comment on Working here (M)", "", true]]])
+})
+
+test("a press on one of a card's own presses does that press and does not select the card", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  fireEvent.click(within(cardNamed(view, "Working here")).getAllByRole("button", { name: "Say…" })[0]!)
+  expect(selectedCards(view)).toEqual([])
+})
+
+test("Esc clears the selection, and so does a press on the ground", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const card = cardNamed(view, "Working here")
+  fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
+  fireEvent.keyDown(card, { key: "Escape" })
+  const afterEsc = selectedCards(view)
+  fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
+  fireEvent.click(groundOf(view))
+  expect([afterEsc, selectedCards(view)]).toEqual([[], []])
+})
+
+test("a drag that starts on a card pans the canvas and selects nothing", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const heading = within(cardNamed(view, "Working here")).getByRole("heading", { name: "Working here" })
+  fireEvent.pointerDown(heading, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
+  fireEvent.pointerMove(heading, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
+  fireEvent.pointerUp(heading, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
+  fireEvent.click(heading)
+  expect([cameraOf(view), selectedCards(view)]).toEqual([{ x: 84, y: 64, scale: 1 }, []])
+})
+
+test("every card is in the Tab order in the canvas's order, a card focused by keyboard is selected, and one out of the open part is brought in by the shortest move", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { Plan: { x: 0, y: 900, width: 600, height: 200 } })
+  const cards = [...view.container.querySelectorAll<HTMLElement>("[data-card]")].filter((card) => card.childElementCount > 0)
+  const order = cards.map((card) => [card.getAttribute("data-card"), card.tabIndex])
+  act(() => cardNamed(view, "Plan").focus())
+  expect([order, selectedCards(view), cameraOf(view)]).toEqual([
+    [
+      ["Working here", 0],
+      ["Plan", 0],
+    ],
+    ["Plan"],
+    { x: 24, y: -500, scale: 1 },
+  ])
+})
+
+test("M comments on the selected card, and an M typed into its comment box is only a letter", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const card = cardNamed(view, "Working here")
+  fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
+  fireEvent.keyDown(card, { key: "m" })
+  const box = within(card).getByRole("textbox", { name: "Comment" })
+  fireEvent.keyDown(box, { key: "m" })
+  expect([within(card).getAllByRole("textbox", { name: "Comment" }).length, within(card).getByText("On Working here") !== null]).toEqual([1, true])
+})
+
+test("a comment on Working here shows the sentence Moss reads, and one Send sends it as a comment on that card", () => {
+  const { view, sent } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const card = cardNamed(view, "Working here")
+  fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Working here (M)" }))
+  const box = within(card).getByRole("textbox", { name: "Comment" })
+  fireEvent.change(box, { target: { value: "Is fern still needed?" } })
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+  const draft = card.querySelector<HTMLElement>("[data-draft]")!
+  const line = view.container.querySelector<HTMLElement>("[data-canvas-send] [data-send-line]")!
+  expect([within(draft).getByText("Moss reads:") !== null, draft.querySelector("p")!.textContent, within(line).getByText("1 comment not sent") !== null]).toEqual([true, "On Working here: Is fern still needed?", true])
+  fireEvent.click(within(line).getByRole("button", { name: "Send" }))
+  expect(sent("comments.send")).toEqual([{ letter: { kind: "comments", to: MOSS_GARDEN, comments: [{ about: { kind: "part", name: "Working here" }, body: "Is fern still needed?" }] }, key: "id-2" }])
+})
+
+test("a region's card comments on the region, and the draft names it by its title", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const card = cardNamed(view, "Plan")
+  fireEvent.click(card)
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Plan (M)" }))
+  const box = within(card).getByRole("textbox", { name: "Comment" })
+  fireEvent.change(box, { target: { value: "Drop the second one." } })
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+  expect(card.querySelector("[data-draft] p")!.textContent).toBe("On Plan: Drop the second one.")
+})
+
+test("a proposed card says once what the change does, holds no empty-canvas words, and keeps Keep and Drop in its bar, which send keep and drop", () => {
+  const { view, acts } = drawnIn(FERN, fixture(), {})
+  const card = cardNamed(view, "canvas")
+  const unselected = [card.textContent, within(card).queryAllByRole("button", { name: /Keep|Drop/ }).length]
+  fireEvent.click(card)
+  const presses = barPresses(view)
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' }))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
+  expect([unselected, presses, acts]).toEqual([
+    ['Proposed by Fern · removes "canvas"', 0],
+    [
+      ["Comment on canvas (M)", "", true],
+      ['Keep what Fern proposed: removes "canvas"', "", true],
+      ['Drop what Fern proposed: removes "canvas"', "", true],
+    ],
+    [
+      { kind: "keep", tendy: FERN, proposal: "p-pairing-1" },
+      { kind: "drop", tendy: FERN, proposal: "p-pairing-1" },
+    ],
+  ])
+})
+
+test("the bar stands at its card's top right inside the open part, and never under the Tendy's bubble", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { Plan: { x: 900, y: -50, width: 400, height: 200 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
+  fireEvent.click(cardNamed(view, "Plan"))
+  const placed = () => {
+    const style = barOf(view)!.parentElement!.style
+    return [style.left, style.top]
+  }
+  const alone = placed()
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  expect([alone, placed()]).toEqual([
+    ["920px", "0px"],
+    ["520px", "0px"],
+  ])
+})
+
+test("a link in a markdown card opens nothing while the card is not selected, and opens the app's way once it is", async () => {
+  const bodies = fixtureBodies().map((one) => (one.tendy === WILLOW ? { ...one, body: { kind: "markdown" as const, markdown: "Read [the invoice rules](https://example.invalid/invoices) first." } } : one))
+  const { view, opened } = drawnWithBodies(WILLOW, fixture(), {}, bodies)
+  fireEvent.click(await view.findByRole("link", { name: "the invoice rules" }))
+  const first = [...opened]
+  fireEvent.click(view.getByRole("link", { name: "the invoice rules" }))
+  expect([first, opened, selectedCards(view)]).toEqual([[], ["https://example.invalid/invoices"], ["handoff"]])
+})

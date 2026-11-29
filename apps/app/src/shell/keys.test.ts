@@ -152,7 +152,7 @@ describe("the shell's keys", () => {
     expect(shellCommandOf(press("Enter"), { ...OPENS, owner: "dialog" })).toBeNull()
   })
 
-  test("Settings lists the garden's keys with the rest, comment mode on a page among them under M", () => {
+  test("Settings lists the garden's keys with the rest, commenting on what is selected among them under M", () => {
     const garden = KEY_ROWS.filter((row) => row.group === "Garden").map((row) => `${row.keys.printed} ${row.words}`)
     expect(garden).toEqual([
       "R Rename",
@@ -166,7 +166,7 @@ describe("the shell's keys", () => {
       "Esc Stop the run, put talk away, or step out",
       "← ↑ → ↓ Move between what is here",
       "↵ · Space Open what is focused",
-      "M Comment on a page",
+      "M Comment on what is selected",
     ])
   })
 

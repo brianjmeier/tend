@@ -1079,8 +1079,9 @@ describe("the garden shell on the daemon's data", () => {
     const proposed = await waitFor(() => document.querySelector(`[data-proposals="databases"] [data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
     const layout = document.querySelector('[data-layout="changes"]') as HTMLElement
 
+    fireEvent.click(proposed.closest<HTMLElement>("[data-card]")!)
     await act(async () => {
-      fireEvent.click(within(proposed).getByRole("button", { name: "Drop" }))
+      fireEvent.click(within(document.body).getByRole("button", { name: /^Drop what / }))
       fireEvent.click(within(layout).getByRole("button", { name: "Discard" }))
       fireEvent.click(within(layout).getByRole("button", { name: "Lock layout" }))
       await frame()
@@ -1107,8 +1108,9 @@ describe("the garden shell on the daemon's data", () => {
     mounted({ stream: [homeProposing()] })
     const proposed = await waitFor(() => document.querySelector(`[data-proposals="databases"] [data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
 
+    fireEvent.click(proposed.closest<HTMLElement>("[data-card]")!)
     await act(async () => {
-      fireEvent.click(within(proposed).getByRole("button", { name: "Drop" }))
+      fireEvent.click(within(document.body).getByRole("button", { name: /^Drop what / }))
       await frame()
     })
     expect(strip()!.textContent).toContain("no procedure boards.drop")
@@ -2260,12 +2262,26 @@ describe("what waits on the person in the garden in view is always drawn", () =>
     await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
   })
 
-  test("a change proposed to a region a template's own part draws says what it changes, and its own Drop drops that one change", async () => {
+  test("a change proposed to a region a template's own part draws says what it changes, and its card's own Drop drops that one change", async () => {
     const { client } = mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.drop": () => answered({ kind: "done", done: { dropped: "p-pairing-1" } }) } })
     const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
-    expect(change.textContent).toContain("Proposed by Fern · removes this")
-    fireEvent.click(within(change).getByRole("button", { name: /Drop/ }))
+    expect(change.textContent).toBe('Proposed by Fern · removes "canvas"')
+    fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
+    fireEvent.click(within(document.body).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
     await waitFor(() => expect(callsTo(client, "boards.drop")).toEqual([{ board: { kind: "tendy", tendy: FERN }, proposal: "p-pairing-1" }]))
+  })
+
+  test("a Keep the daemon refuses is said beside the card's bar in the daemon's words, and the change stays proposed", async () => {
+    mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "refused", reasons: ["The board changed since you looked."] }) } })
+    const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
+    fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
+    fireEvent.click(within(document.body).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' }))
+    const said = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-card-bar] [role=alert]")
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect([said.textContent, strip(), main().querySelector('[data-proposals="canvas"]') !== null]).toEqual(["The board changed since you looked.", null, true])
   })
 
   test("a description that draws only its own words still draws its garden's question, the name its Tendy proposes, and its regions after it", async () => {
@@ -2505,6 +2521,18 @@ describe("the design's keys", () => {
     await pressed("Escape", gardenOf())
     expect(selected()).toBe("Home")
     expect(callsTo(client, "tendies.stop")).toHaveLength(1)
+  })
+
+  test("Esc clears a selected card before it stops Moss's run; the next Esc stops it", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    const card = await waitFor(() => gardenOf().querySelector<HTMLElement>("[data-card]")!)
+    fireEvent.click(card)
+    const chosen = card.hasAttribute("data-selected")
+    await pressed("Escape", card)
+    expect([chosen, gardenOf().querySelector("[data-selected]"), callsTo(client, "tendies.stop")]).toEqual([true, null, []])
+    await pressed("Escape", gardenOf())
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
   })
 
   test("Esc with the bubble folded and the bubble's Stop are one stopper for Moss: after either, the other says Stopping Moss… and no second stop is sent", async () => {

@@ -18,32 +18,39 @@ test("Region draws one region of the garden in view as its board draws it: Needs
   expect([view.container.querySelectorAll("[data-name]").length, view.container.querySelectorAll("[data-waiting-call]").length]).toEqual([1, 2])
 })
 
-test("Region shows each change proposed to it, and Drop sends the drop", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), TendyId.spelled("t-fern"))
-  const proposal = view.container.querySelector("[data-proposal]")!
-  expect(proposal.textContent).toContain("removes this")
-  fireEvent.click(view.getByRole("button", { name: "Drop" }))
-  expect(seen.acts).toEqual([{ kind: "drop", tendy: TendyId.spelled("t-fern"), proposal: proposal.getAttribute("data-proposal")! }])
-})
+const proposalCard = (view: { container: HTMLElement }) => view.container.querySelector("[data-proposal]")!.closest<HTMLElement>("[data-card]")!
 
-test("Region's Keep and Drop each carry a glyph: Keep settles the change in place and sends nothing, and Drop sends the drop with the Tendy and the change", () => {
+test("Region shows each change proposed to it in its card, with no press until the card is selected; selected, its bar's Drop sends the drop", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
-  const proposal = view.container.querySelector("[data-proposal]") as HTMLElement
-  const keep = within(proposal).getByRole("button", { name: "Keep" })
-  expect([keep, within(proposal).getByRole("button", { name: "Drop" })].every((press) => press.querySelector("svg") !== null)).toBe(true)
-  fireEvent.click(keep)
-  expect([within(proposal).queryByRole("button", { name: "Keep" }), proposal.textContent?.startsWith("Kept · Proposed by"), seen.acts]).toEqual([null, true, []])
-  fireEvent.click(within(proposal).getByRole("button", { name: "Drop" }))
-  expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: proposal.getAttribute("data-proposal")! }])
+  const proposal = view.container.querySelector("[data-proposal]")!
+  const card = proposalCard(view)
+  expect([proposal.textContent, within(card).queryAllByRole("button").length]).toEqual(['Proposed by Fern · removes "canvas"', 0])
+  fireEvent.click(card)
+  fireEvent.click(within(card).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
+  expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-1" }])
 })
 
-test("Region lists each change waiting on one region with its own Keep and Drop, and a Drop sends only its own", () => {
+test("Region's bar holds Keep and Drop as glyphs named with their whole action, and Keep sends the keep with the Tendy and the change", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
+  fireEvent.click(proposalCard(view))
+  const bar = within(view.getByRole("toolbar", { name: "What you can do with canvas" }))
+  const presses = bar.getAllByRole("button")
+  expect(presses.map((press) => [press.getAttribute("aria-label"), press.textContent, press.querySelector("svg") !== null])).toEqual([
+    ["Comment on canvas (M)", "", true],
+    ['Keep what Fern proposed: removes "canvas"', "", true],
+    ['Drop what Fern proposed: removes "canvas"', "", true],
+  ])
+  fireEvent.click(presses[1]!)
+  expect(seen.acts).toEqual([{ kind: "keep", tendy: FERN, proposal: "p-pairing-1" }])
+})
+
+test("Region lists each change waiting on one region with its own Keep and Drop in the bar, and a Drop sends only its own", () => {
   const given = fixture()
   const twice: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [...one.board.proposals, { ...one.board.proposals[0]!, id: "p-pairing-2" }] } } : one)) }
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', twice, FERN)
-  const proposals = [...view.container.querySelectorAll("[data-proposal]")]
-  expect([proposals.map((one) => one.getAttribute("data-proposal")), view.getAllByRole("button", { name: "Keep" }).length]).toEqual([["p-pairing-1", "p-pairing-2"], 2])
-  fireEvent.click(within(proposals[1] as HTMLElement).getByRole("button", { name: "Drop" }))
+  fireEvent.click(proposalCard(view))
+  expect(view.getAllByRole("button", { name: /^Keep what/ }).length).toBe(2)
+  fireEvent.click(view.getAllByRole("button", { name: /^Drop what/ })[1]!)
   expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-2" }])
 })
 

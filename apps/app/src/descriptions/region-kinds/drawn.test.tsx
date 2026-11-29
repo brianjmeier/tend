@@ -80,17 +80,17 @@ describe("a canvas", () => {
     expect((await canvas(null)).textContent).toBe("Nothing is drawn on this canvas yet.")
   })
 
-  test("with a markdown page shows its heading, list and code as elements, under a head naming the page, who drew it and the Comment press", async () => {
+  test("with a markdown page shows its heading, list and code as elements, under a head naming the page and who drew it, with no Comment press until its card is selected", async () => {
     const shownOn = await canvas(by(markdownPage))
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once.", "Credits too."])
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
-    expect(shownOn.querySelector("header")!.textContent).toBe("handoff · Willow drew this · just nowComment")
+    expect(shownOn.querySelector("header")!.textContent).toBe("handoff · Willow drew this · just now")
     expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
   })
 
   test("with an html page says who drew it and when above the frame, as a markdown page and a view do", async () => {
-    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("handoff · Willow drew this · just nowComment")
+    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("handoff · Willow drew this · just now")
   })
 
   test("with a markdown page lets no html through: a script tag in it is words", async () => {
@@ -127,7 +127,7 @@ describe("a canvas", () => {
 describe("a drawing region", () => {
   test("keeps its title and who drew it over a markdown page, and lets no html through", async () => {
     const shownOn = await region(by(markdownPage))
-    expect(shownOn.querySelector("header")!.textContent).toBe("Plan · Willow drew this · just nowComment")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Plan · Willow drew this · just now")
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect(shownOn.querySelector("script")).toBeNull()
   })
@@ -173,7 +173,7 @@ describe("a drawing region", () => {
     const unknownCanvas = (await canvas(madeBy(null, viewed(words)))).textContent!.includes("drew this")
     expect([...headers, unknownCanvas]).toEqual([
       "Plan · the Presses toolkit drew this · just now",
-      "Plan · the Presses toolkit drew this · just nowComment",
+      "Plan · the Presses toolkit drew this · just now",
       "Plan · Drawn just now",
       false,
     ])

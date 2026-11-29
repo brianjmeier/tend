@@ -84,7 +84,9 @@ const keyed = (words: string, name: string) => {
   fireEvent.keyDown(box(name), { key: "Enter", metaKey: true })
 }
 
-const draftWords = () => [...canvas().querySelectorAll("[data-draft] p")].map((each) => each.textContent)
+const draftWords = () => [...canvas().querySelectorAll("[data-draft] p")].map((each) => (each.textContent ?? "").slice((each.textContent ?? "").indexOf(": ") + 2))
+
+const pageCard = (): HTMLElement => canvas().querySelector<HTMLElement>("[data-commentable]")!.closest<HTMLElement>("[data-card]")!
 
 const threadsAfter = (data: Data, threads: readonly Thread[]): Data => ({ ...data, threads: [...data.threads, ...threads] })
 
@@ -102,20 +104,19 @@ describe("comments on a Tendy's page, on the fake's data", () => {
   test("by keyboard alone: comment on two blocks and the page, send them as one letter, then answer, resolve and reopen the thread", async () => {
     const { client, sent } = mounted()
     await openOtter()
-    const comment = within(canvas()).getByRole("button", { name: "Comment" })
-    comment.focus({ preventScroll: true })
-    fireEvent.keyDown(comment, { key: "m" })
+    act(() => pageCard().focus({ preventScroll: true }))
     const targets = () => [...canvas().querySelectorAll<HTMLElement>("[data-comment-target]")]
     targets()[0]!.focus({ preventScroll: true })
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
     fireEvent.keyDown(document.activeElement!, { key: "Enter" })
+    fireEvent.keyDown(document.activeElement!, { key: "m" })
     keyed("Who asked?", "Comment")
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
     fireEvent.keyDown(document.activeElement!, { key: "Enter" })
+    fireEvent.keyDown(document.activeElement!, { key: "m" })
     keyed("Credits too?", "Comment")
-    targets()[0]!.focus({ preventScroll: true })
-    fireEvent.click(document.activeElement!)
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    fireEvent.keyDown(document.activeElement!, { key: "m" })
     keyed("Clear handoff.", "Comment")
     expect(draftWords()).toEqual(["Clear handoff.", "Who asked?", "Credits too?"])
     fireEvent.click(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByRole("button", { name: "Send" }))
@@ -142,8 +143,8 @@ describe("comments on a Tendy's page, on the fake's data", () => {
   test("drafts survive stepping out and back and a lost connection, and nothing is sent", async () => {
     const { client, sent } = mounted()
     await openOtter()
-    fireEvent.click(within(canvas()).getByRole("button", { name: "Comment" }))
-    fireEvent.click(within(canvas()).getByRole("button", { name: "The page as a whole" }))
+    fireEvent.click(pageCard())
+    fireEvent.click(within(canvas()).getByRole("button", { name: /^Comment on / }))
     keyed("Kept for later.", "Comment")
     fireEvent.click(within(within(document.body).getByRole("navigation", { name: "Where you are" })).getByRole("button", { name: "Home" }))
     await waitFor(() => expect(canvas()).toBeNull())

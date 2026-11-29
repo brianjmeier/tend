@@ -58,7 +58,11 @@ const board = (frames: () => Frame) => {
   return { client, view, calls, show: (shows: Shows) => view.rerender(ui(shows)), text: () => view.container.textContent ?? "" }
 }
 
-const comment = (view: ReturnType<typeof board>["view"]) => within(view.container).queryByRole("button", { name: "Comment" })
+const comment = (view: ReturnType<typeof board>["view"]) => {
+  const card = view.container.querySelector<HTMLElement>("[data-card]")
+  if (card !== null && !card.hasAttribute("data-selected")) fireEvent.click(card)
+  return within(view.container).queryByRole("button", { name: /^Comment on / })
+}
 
 const released = async (release: () => void): Promise<void> => {
   await act(async () => release())
@@ -274,7 +278,8 @@ describe("an html page on a canvas, in its card", () => {
       expect(found).not.toBeNull()
       return found!
     })
-    fireEvent.click(within(view.container).getByRole("button", { name: "Comment" }))
+    fireEvent.click(view.container.querySelector<HTMLElement>("[data-card]")!)
+    fireEvent.click(within(view.container).getByRole("button", { name: /^Comment on / }))
     const composer = within(view.container).getByRole("textbox", { name: "Comment" })
     expect([loading, refused, inset(composer), inset(frame)]).toEqual([true, true, true, true])
   })
@@ -367,8 +372,9 @@ describe("the words held, across the app", () => {
     mountedWith(client, { ...WINDOW_REACH, offered: { ...WINDOW_REACH.offered, commentPages: false } })
     await openOtter()
     const page = canvas().querySelector("[data-commentable]") as HTMLElement
-    fireEvent.keyDown(page, { key: "n" })
-    expect([within(canvas()).queryByRole("button", { name: "Comment" }) === null, page.dataset.commentMode, canvas().querySelectorAll("[data-thread]").length, client.calls.filter((call) => call.name.startsWith("comments.")).length]).toEqual([true, "off", 0, 0])
+    fireEvent.click(page.closest<HTMLElement>("[data-card]")!)
+    fireEvent.keyDown(page.closest<HTMLElement>("[data-card]")!, { key: "m" })
+    expect([within(canvas()).queryByRole("button", { name: /Comment/ }), within(canvas()).queryByRole("textbox", { name: "Comment" }), canvas().querySelectorAll("[data-thread]").length, client.calls.filter((call) => call.name.startsWith("comments.")).length]).toEqual([null, null, 0, 0])
   })
 
   test("a lost connection changes nothing: the body already held stays shown, and nothing is fetched again", async () => {

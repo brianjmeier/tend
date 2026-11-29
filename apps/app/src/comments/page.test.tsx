@@ -106,19 +106,31 @@ const waitingOn = (id: string, procedure: WaitingCall["procedure"], about: Waiti
 
 const sendWaiting = (refused: WaitingCall["refused"]): WaitingCall => waitingOn("call-7", "comments.send", { kind: "tendy", tendy: OTTER }, refused)
 
-const press = (region: HTMLElement) => within(region).getByRole("button", { name: "Comment" })
+const cardOf = (region: HTMLElement) => region.closest<HTMLElement>("[data-card]")!
+const commentPress = (region: HTMLElement) => within(cardOf(region)).getByRole("button", { name: /^Comment on/ })
 const target = (region: HTMLElement, spot: string) => region.querySelector(`[data-comment-target="${spot}"]`) as HTMLElement
 const composer = (region: HTMLElement) => within(region).queryByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement | null
 const type = (box: HTMLTextAreaElement, words: string) => fireEvent.change(box, { target: { value: words } })
 const commit = (box: HTMLTextAreaElement) => fireEvent.keyDown(box, { key: "Enter", metaKey: true })
-const drafts = (region: HTMLElement) => [...region.querySelectorAll("[data-draft]")].map((draft) => draft.querySelector("p")!.textContent)
+const bodyOf = (sentence: string) => sentence.slice(sentence.indexOf(": ") + 2)
+const drafts = (region: HTMLElement) => [...region.querySelectorAll("[data-draft]")].map((draft) => bodyOf(draft.querySelector("p")!.textContent ?? ""))
 const sendLine = (region: HTMLElement) => region.querySelector("[data-send-line]") as HTMLElement | null
 
-const drafted = (region: HTMLElement, spot: string, words: string) => {
+const opened = (region: HTMLElement, spot: string) => {
   fireEvent.click(target(region, spot))
+  fireEvent.click(commentPress(region))
+}
+
+const drafted = (region: HTMLElement, spot: string, words: string) => {
+  opened(region, spot)
   const box = composer(region)!
   type(box, words)
   commit(box)
+}
+
+const onWhole = (region: HTMLElement) => {
+  if (region.querySelector('[data-comment-target][aria-pressed="true"]') !== null) fireEvent.keyDown(cardOf(region), { key: "Escape" })
+  fireEvent.click(commentPress(region))
 }
 
 const selectIn = (element: Element, words: string) => {
@@ -133,45 +145,47 @@ const selectIn = (element: Element, words: string) => {
   document.getSelection()!.addRange(range)
 }
 
-describe("comment mode", () => {
-  test("the Comment press says whether it is on and carries a glyph; M turns it on and Esc off while the region is focused, and N does not", async () => {
+describe("selecting the page", () => {
+  test("no Comment press and no block control shows until the card is selected; selected, its bar's Comment is a glyph named with its whole action and its key, M comments on the page as a whole, and Esc clears the selection", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    expect(press(region()).getAttribute("aria-pressed")).toBe("false")
-    expect(press(region()).querySelector("svg")).not.toBeNull()
-    fireEvent.click(press(region()))
-    expect(press(region()).getAttribute("aria-pressed")).toBe("true")
-    fireEvent.click(press(region()))
-    expect(press(region()).getAttribute("aria-pressed")).toBe("false")
-    fireEvent.keyDown(region(), { key: "n" })
-    expect(region().getAttribute("data-comment-mode")).toBe("off")
-    fireEvent.keyDown(region(), { key: "m" })
-    expect(region().getAttribute("data-comment-mode")).toBe("on")
-    fireEvent.keyDown(region(), { key: "Escape" })
-    expect(region().getAttribute("data-comment-mode")).toBe("off")
+    const before = [within(cardOf(region())).queryAllByRole("button", { name: /Comment/ }).length, region().querySelector("[data-comment-target]")]
+    fireEvent.click(cardOf(region()))
+    const comment = commentPress(region())
+    const shown = [comment.getAttribute("aria-label"), comment.textContent, comment.querySelector("svg") !== null]
+    fireEvent.keyDown(cardOf(region()), { key: "n" })
+    const afterN = composer(region())
+    fireEvent.keyDown(cardOf(region()), { key: "m" })
+    const onPage = within(region()).getByText("On the page as a whole") !== null
+    fireEvent.keyDown(composer(region())!, { key: "Escape" })
+    fireEvent.keyDown(cardOf(region()), { key: "Escape" })
+    expect([before, shown, afterN, onPage, cardOf(region()).hasAttribute("data-selected"), within(cardOf(region())).queryAllByRole("button", { name: /^Comment on/ }).length]).toEqual([[0, null], ["Comment on Handoff (M)", "", true], null, true, false, 0])
   })
 
-  test("M typed into a text field, or with ⌘ held, does not turn it on", async () => {
+  test("M typed into a text field, or with ⌘ held, opens nothing", async () => {
     const { region } = await mounted(markdown, [threadOf("th-1", { kind: "page" }, {})], DONE)
+    fireEvent.click(cardOf(region()))
     fireEvent.keyDown(within(region()).getByRole("textbox", { name: "Reply" }), { key: "m" })
-    fireEvent.keyDown(region(), { key: "m", metaKey: true })
-    expect(region().getAttribute("data-comment-mode")).toBe("off")
+    fireEvent.keyDown(cardOf(region()), { key: "m", metaKey: true })
+    expect(composer(region())).toBeNull()
   })
 
-  test("off, a press on a block opens nothing and no block is a control", async () => {
+  test("a first press on a block selects the card, not the block, and opens nothing", async () => {
     const { region } = await mounted(markdown, [], DONE)
     fireEvent.click(region().querySelector('[data-block="p:nth-of-type(1)"] p')!)
-    expect(composer(region())).toBeNull()
-    expect(region().querySelector("[data-comment-target]")).toBeNull()
+    expect([composer(region()), cardOf(region()).hasAttribute("data-selected"), region().querySelector('[data-comment-target][aria-pressed="true"]')]).toEqual([null, true, null])
   })
 
-  test("on, a drag that selects words in a block opens nothing", async () => {
+  test("in the selected card a drag that selects words in a block selects that block and opens nothing until Comment", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     selectIn(target(region(), "p:nth-of-type(1)"), "half to even")
     fireEvent.click(target(region(), "p:nth-of-type(1)"))
-    expect(composer(region())).toBeNull()
+    const before = composer(region())
+    fireEvent.click(commentPress(region()))
+    expect([before, commentPress(region()).getAttribute("aria-label"), within(region()).getByText('On the words "half to even"') !== null]).toEqual([null, "Comment on the block you selected in Handoff (M)", true])
   })
-  test("Esc with the mode off is left to the page", async () => {
+
+  test("Esc with nothing selected is left to the page", async () => {
     const { region } = await mounted(markdown, [], DONE)
     expect(fireEvent.keyDown(region(), { key: "Escape" })).toBe(true)
   })
@@ -184,26 +198,26 @@ describe("comment mode", () => {
 })
 
 describe("a comment on a markdown block", () => {
-  test("opens its composer under the block, and ⌘↵ makes a draft quoting the block's words", async () => {
+  test("opens its composer under the block, and ⌘↵ makes a draft whose sentence names the page and quotes the block's words", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
-    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    fireEvent.click(cardOf(region()))
+    opened(region(), "p:nth-of-type(1)")
     const box = composer(region())!
     expect(box.closest('[data-block="p:nth-of-type(1)"]')).not.toBeNull()
     expect(within(region()).getByText('On the words "The invoice lines now round half to even."')).toBeDefined()
     type(box, "Who asked for this?")
     commit(box)
-    expect(composer(region())).toBeNull()
-    expect(drafts(region())).toEqual(["Who asked for this?"])
-    expect(region().querySelector('[data-block="p:nth-of-type(1)"] [data-draft]')!.textContent).toContain("Not sent")
+    const draft = region().querySelector('[data-block="p:nth-of-type(1)"] [data-draft]') as HTMLElement
+    expect([composer(region()), draft.querySelector("p")!.textContent, within(draft).getByText("Willow reads:") !== null, draft.textContent!.startsWith("Not sent")]).toEqual([null, 'On handoff, on the words "The invoice lines now round half to even.": Who asked for this?', true, true])
   })
 
-  test("quotes the words selected inside the block when Enter opens it", async () => {
+  test("quotes the words selected inside the block when Enter selects it", async () => {
     const { region, sent } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     const block = target(region(), "p:nth-of-type(1)")
     selectIn(block, "half to even")
     fireEvent.keyDown(block, { key: "Enter" })
+    fireEvent.click(commentPress(region()))
     expect(within(region()).getByText('On the words "half to even"')).toBeDefined()
     type(composer(region())!, "Banker's rounding?")
     commit(composer(region())!)
@@ -215,16 +229,16 @@ describe("a comment on a markdown block", () => {
 
   test("a selection in another block is not this block's quote", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     selectIn(target(region(), "p:nth-of-type(2)"), "finance")
-    fireEvent.click(target(region(), "h1:nth-of-type(1)"))
+    opened(region(), "h1:nth-of-type(1)")
     expect(within(region()).getByText('On the words "Rounding handed to review"')).toBeDefined()
   })
 
   test("blank words commit nothing and keep the composer open", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
-    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    fireEvent.click(cardOf(region()))
+    opened(region(), "p:nth-of-type(1)")
     type(composer(region())!, "   ")
     commit(composer(region())!)
     fireEvent.click(within(region()).getByRole("button", { name: "Add comment" }))
@@ -232,41 +246,41 @@ describe("a comment on a markdown block", () => {
     expect(composer(region())).not.toBeNull()
   })
 
-  test("only Enter or Space on the block itself opens it: another key, or Enter on a press inside it, opens nothing", async () => {
+  test("only Enter or Space on the block itself selects it: another key, or Enter on a press inside it, selects nothing", async () => {
     const { region } = await mounted({ kind: "markdown", markdown: "```ts\nconst rounded = 1\n```" }, [], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     fireEvent.keyDown(target(region(), "pre:nth-of-type(1)"), { key: "a" })
     fireEvent.keyDown(within(target(region(), "pre:nth-of-type(1)")).getByRole("button", { name: /Copy/ }), { key: "Enter" })
-    expect(composer(region())).toBeNull()
+    const before = target(region(), "pre:nth-of-type(1)").getAttribute("aria-pressed")
     fireEvent.keyDown(target(region(), "pre:nth-of-type(1)"), { key: " " })
-    expect(within(region()).getByText('On the words "const rounded = 1"')).toBeDefined()
+    fireEvent.click(commentPress(region()))
+    expect([before, within(region()).getByText('On the words "const rounded = 1"') !== null]).toEqual(["false", true])
   })
 
-  test("Esc closes the composer and keeps what was typed for the next time it opens on that block", async () => {
+  test("Esc closes the composer, keeps the card and the block selected, and keeps what was typed for the next time it opens on that block", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
-    fireEvent.click(target(region(), "ul:nth-of-type(1)"))
+    fireEvent.click(cardOf(region()))
+    opened(region(), "ul:nth-of-type(1)")
     type(composer(region())!, "half a thought")
     fireEvent.keyDown(composer(region())!, { key: "Escape" })
-    expect(composer(region())).toBeNull()
-    expect(region().getAttribute("data-comment-mode")).toBe("on")
-    fireEvent.click(target(region(), "ul:nth-of-type(1)"))
+    expect([composer(region()), cardOf(region()).hasAttribute("data-selected"), target(region(), "ul:nth-of-type(1)").getAttribute("aria-pressed")]).toEqual([null, true, "true"])
+    opened(region(), "ul:nth-of-type(1)")
     expect(composer(region())!.value).toBe("half a thought")
     expect(drafts(region())).toEqual([])
   })
 
-  test("Tab and the arrow keys move between the page as a whole and every block, in page order", async () => {
+  test("Tab and the arrow keys move between every block of the selected card, in page order", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     const order = [...region().querySelectorAll("[data-comment-target]")].map((each) => each.getAttribute("data-comment-target"))
-    expect(order).toEqual(["page", "h1:nth-of-type(1)", "p:nth-of-type(1)", "ul:nth-of-type(1)", "p:nth-of-type(2)"])
+    expect(order).toEqual(["h1:nth-of-type(1)", "p:nth-of-type(1)", "ul:nth-of-type(1)", "p:nth-of-type(2)"])
     expect([...region().querySelectorAll("[data-comment-target]")].every((each) => (each as HTMLElement).tabIndex === 0)).toBe(true)
-    target(region(), "page").focus({ preventScroll: true })
-    fireEvent.keyDown(target(region(), "page"), { key: "ArrowDown" })
-    expect(document.activeElement).toBe(target(region(), "h1:nth-of-type(1)"))
+    target(region(), "h1:nth-of-type(1)").focus({ preventScroll: true })
+    fireEvent.keyDown(target(region(), "h1:nth-of-type(1)"), { key: "ArrowDown" })
+    expect(document.activeElement).toBe(target(region(), "p:nth-of-type(1)"))
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
     fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" })
-    expect(document.activeElement).toBe(target(region(), "h1:nth-of-type(1)"))
+    expect(document.activeElement).toBe(target(region(), "p:nth-of-type(1)"))
     target(region(), "p:nth-of-type(2)").focus({ preventScroll: true })
     expect(fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })).toBe(true)
     expect(document.activeElement).toBe(target(region(), "p:nth-of-type(2)"))
@@ -274,38 +288,39 @@ describe("a comment on a markdown block", () => {
 
   test("an arrow key typed in a box under a block moves nothing", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
-    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    fireEvent.click(cardOf(region()))
+    opened(region(), "p:nth-of-type(1)")
     expect(fireEvent.keyDown(composer(region())!, { key: "ArrowDown" })).toBe(true)
     expect(document.activeElement).toBe(composer(region()))
   })
 
   test("rewording a draft leaves the block's unsent words as they were", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     drafted(region(), "p:nth-of-type(2)", "first words")
-    fireEvent.click(target(region(), "p:nth-of-type(2)"))
+    opened(region(), "p:nth-of-type(2)")
     type(composer(region())!, "unsent words")
     fireEvent.keyDown(composer(region())!, { key: "Escape" })
     fireEvent.click(within(region().querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Edit" }))
     type(composer(region())!, "reworded")
     fireEvent.keyDown(composer(region())!, { key: "Escape" })
-    fireEvent.click(target(region(), "p:nth-of-type(2)"))
+    opened(region(), "p:nth-of-type(2)")
     expect(composer(region())!.value).toBe("unsent words")
     expect(drafts(region())).toEqual(["first words"])
   })
 
-  test("turning Comment off closes an open composer", async () => {
+  test("clearing the selection closes an open composer", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
-    fireEvent.click(target(region(), "p:nth-of-type(1)"))
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
+    opened(region(), "p:nth-of-type(1)")
+    fireEvent.keyDown(cardOf(region()), { key: "Escape" })
+    fireEvent.keyDown(cardOf(region()), { key: "Escape" })
     expect(composer(region())).toBeNull()
   })
 
   test("a draft is reworded and deleted from its own presses", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     drafted(region(), "p:nth-of-type(2)", "first words")
     fireEvent.click(within(region().querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Edit" }))
     expect(composer(region())!.value).toBe("first words")
@@ -319,22 +334,23 @@ describe("a comment on a markdown block", () => {
 })
 
 describe("a comment on the page as a whole", () => {
-  test("on markdown opens from the first control, under the heading", async () => {
+  test("on markdown is what Comment opens with no block selected, above the blocks", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
-    fireEvent.click(within(region()).getByRole("button", { name: "The page as a whole" }))
+    fireEvent.click(cardOf(region()))
+    onWhole(region())
     expect(within(region()).getByText("On the page as a whole")).toBeDefined()
     expect(composer(region())!.closest("[data-block]")).toBeNull()
     type(composer(region())!, "Good handoff.")
     commit(composer(region())!)
-    expect(region().querySelector('[data-comments-on="page"] [data-draft]')).not.toBeNull()
+    expect(region().querySelector('[data-comments-on="page"] [data-draft] p')!.textContent).toBe("On handoff, on the page as a whole: Good handoff.")
   })
 
-  test("on html is what the Comment press opens at once, and the page offers nothing else", async () => {
+  test("on html is what Comment opens, and the page offers no block to select", async () => {
     const { region, sent } = await mounted(html, [], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
+    fireEvent.keyDown(cardOf(region()), { key: "m" })
     expect(within(region()).getByText("On the page as a whole")).toBeDefined()
-    expect([...region().querySelectorAll("[data-comment-target]")].map((each) => each.getAttribute("data-comment-target"))).toEqual(["page"])
+    expect(region().querySelectorAll("[data-comment-target]").length).toBe(0)
     expect(region().querySelector("iframe")!.getAttribute("sandbox")).toBe("allow-same-origin")
     type(composer(region())!, "The total is right.")
     commit(composer(region())!)
@@ -345,10 +361,10 @@ describe("a comment on the page as a whole", () => {
 
 describe("Send", () => {
   const three = (region: HTMLElement) => {
-    fireEvent.click(press(region))
+    fireEvent.click(cardOf(region))
     drafted(region, "h1:nth-of-type(1)", "one")
     drafted(region, "p:nth-of-type(2)", "two")
-    fireEvent.click(within(region).getByRole("button", { name: "The page as a whole" }))
+    onWhole(region)
     type(composer(region)!, "three")
     commit(composer(region)!)
   }
@@ -448,7 +464,7 @@ describe("Send", () => {
   test("drafts made while an earlier send to the same Tendy waits cannot be sent until it no longer waits", async () => {
     const { region, waits } = await mounted(markdown, [], DONE)
     waits([sendWaiting(null)])
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     drafted(region(), "h1:nth-of-type(1)", "one")
     expect(within(sendLine(region())!).getByRole("status").textContent).toBe("Earlier comments wait for the link to devbox.")
     expect(within(sendLine(region())!).queryByRole("button", { name: "Send" })).toBeNull()
@@ -474,7 +490,7 @@ describe("Send", () => {
 
   test("the line goes, and the next draft offers Send without the old refusal", async () => {
     const { region } = await mounted(markdown, [], { ...DONE, "comments.send": () => failed(409, "refused", "Willow is not running") })
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     drafted(region(), "h1:nth-of-type(1)", "one")
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
     await within(sendLine(region())!).findByRole("alert")
@@ -515,10 +531,10 @@ describe("threads from the data", () => {
     expect(region().querySelector("[data-pin]")).toBeNull()
   })
 
-  test("the heading counts the open ones; resolved ones stay out of the flow and are listed in the Resolved fold with who resolved them", async () => {
+  test("the heading counts nothing; resolved ones stay out of the flow and are listed in the Resolved fold with who resolved them", async () => {
     const resolved = threadOf("th-done", on("ul:nth-of-type(1)", "Credits"), { resolved: { by: { kind: "tendy", tendy: OTTER }, at: "2026-11-11T11:25:00.000Z" } })
     const { region } = await mounted(markdown, [onEven, resolved, threadOf("th-page", { kind: "page" }, {})], DONE)
-    expect(region().querySelector("header")!.textContent).toContain("2 open threads")
+    expect(region().querySelector("header")!.textContent).not.toContain("open thread")
     expect(region().querySelector('[data-thread="th-done"]')).toBeNull()
     expect(region().querySelector('[data-block="ul:nth-of-type(1)"] [data-pin]')).toBeNull()
     const fold = within(region().querySelector("[data-resolved-fold]") as HTMLElement).getByRole("button", { name: /Resolved/ })
@@ -533,7 +549,7 @@ describe("threads from the data", () => {
   test("pins are numbered down the page and drawn inside their block's own box, counting drafts too", async () => {
     const later = threadOf("th-later", on("p:nth-of-type(2)", "finance"), {})
     const { region } = await mounted(markdown, [later, onEven], DONE)
-    fireEvent.click(press(region()))
+    fireEvent.click(cardOf(region()))
     drafted(region(), "ul:nth-of-type(1)", "a draft")
     const pins = [...region().querySelectorAll("[data-pin]")].map((pin) => [pin.closest("[data-block]")!.getAttribute("data-block"), pin.textContent])
     expect(pins).toEqual([
@@ -644,13 +660,13 @@ describe("answering a thread", () => {
 describe("focus", () => {
   test("opening, committing and closing ask every focus not to scroll", async () => {
     const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(press(region()))
-    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    fireEvent.click(cardOf(region()))
+    opened(region(), "p:nth-of-type(1)")
     expect(document.activeElement).toBe(composer(region()))
     type(composer(region())!, "words")
     commit(composer(region())!)
     expect(document.activeElement).toBe(target(region(), "p:nth-of-type(1)"))
-    fireEvent.click(target(region(), "ul:nth-of-type(1)"))
+    opened(region(), "ul:nth-of-type(1)")
     fireEvent.keyDown(composer(region())!, { key: "Escape" })
     expect(document.activeElement).toBe(target(region(), "ul:nth-of-type(1)"))
     expect(focusAsked.length).toBeGreaterThanOrEqual(4)
