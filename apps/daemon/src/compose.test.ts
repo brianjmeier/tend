@@ -10417,7 +10417,7 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
 })
 
 describe("a toolkit's code reads the facts of the daemon it runs in, and runs its own tool on the machine keeping Home", () => {
-  const FACTS = `import { defineToolkit, done, type Json } from "tend"
+  const FACTS = `import { defineToolkit, done, refused, type Json } from "tend"
 
 export default defineToolkit({
   id: "facts",
@@ -10428,6 +10428,16 @@ export default defineToolkit({
     here: { says: "This machine and its build.", input: {}, onlyReads: true, call: async (tend) => done("here", { machine: tend.machine, build: tend.build }) },
     atHome: { says: "The machine keeping Home and its build.", input: {}, onlyReads: true, call: async (tend) => tend.onMachine("local", "facts.here", {}) },
     runsOn: { says: "What each Tendy on the roster runs on.", input: {}, onlyReads: true, call: async (tend) => done("runsOn", tend.roster().entries.map((entry) => [entry.id, entry.runsOn]) as unknown as Json) },
+    troubles: {
+      says: "Health's troubles on this machine.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => {
+        const read = tend.troubles()
+        return read.kind === "troubles" ? done("groups", read.groups as unknown as Json) : refused("denied", read.why)
+      },
+    },
+    crash: { says: "Throws once so Health records a trouble.", input: {}, onlyReads: true, call: async () => { throw new Error("the pantry shelf stuck") } },
   },
   listens: [],
   publishes: {},
@@ -10444,7 +10454,7 @@ export default defineToolkit({
     await cp(ACCEPTANCE, code, { recursive: true })
     await writeFile(`${code}/toolkits/facts.ts`, FACTS)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "facts.here", "facts.atHome", "facts.runsOn"]`))
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "facts.here", "facts.atHome", "facts.runsOn", "facts.troubles", "facts.crash"]`))
     const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const root = await homeOf(pair.home)
     const far = await startOn(pair.home, root, "devbox", "yolo")
@@ -10485,4 +10495,24 @@ export default defineToolkit({
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect([fault?.id, fault?.procedure, cut.kind === "refused" ? cut.refusal.why : null]).toEqual(["local", "tools.run", "the link to local is down, so tools.run got no answer"])
   }, 60_000)
+
+  test("a trouble Health groups shows to a toolkit's tool on that machine with the same words and count, and a second one of the same kind raises the count", async () => {
+    const { pair, farToken } = await factsPair()
+    const homeToken = lastToken(pair.home)
+    await factsCall(pair, farToken, "facts.crash")
+    const onceTool = await factsCall(pair, farToken, "facts.troubles")
+    const onceHealth = await rpcAnswer(pair.home, "daemon.report", pair.home.app, { machine: "devbox" })
+    const onceOnHome = await rpcAnswer(pair.home, "tools.call", homeToken, { call: "facts.troubles", input: {} })
+    await factsCall(pair, farToken, "facts.crash")
+    const twiceTool = await factsCall(pair, farToken, "facts.troubles")
+    const twiceHealth = await rpcAnswer(pair.home, "daemon.report", pair.home.app, { machine: "devbox" })
+    await pair.stop()
+    const groupsOf = (read: Json): readonly Json[] => ((read as { readonly done: { readonly groups: readonly Json[] } }).done.groups)
+    const crashOf = (groups: readonly { readonly subject: string }[]) => groups.find((one) => one.subject === "facts.crash crashed") ?? null
+    expect(crashOf(groupsOf(onceTool) as readonly { readonly subject: string }[])).toEqual(crashOf(onceHealth.groups))
+    expect((crashOf(onceHealth.groups) as { readonly count: number } | null)?.count).toBe(1)
+    expect(crashOf(groupsOf(twiceTool) as readonly { readonly subject: string }[])).toEqual(crashOf(twiceHealth.groups))
+    expect((crashOf(twiceHealth.groups) as { readonly count: number } | null)?.count).toBe(2)
+    expect(onceOnHome.kind === "done" ? crashOf(onceOnHome.done.groups as readonly { readonly subject: string }[]) : "refused").toBeNull()
+  }, 30_000)
 })

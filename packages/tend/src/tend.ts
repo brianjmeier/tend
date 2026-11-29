@@ -21,6 +21,7 @@ import {
   type PageBody,
   type Refusal,
   type Region,
+  type ReportedGroup,
   type SourceRead,
   type TendyId,
   type Thread,
@@ -72,6 +73,8 @@ export const unseenBoardWords = (tendy: TendyId): string => `${tendy} is no Tend
 export type CodeHere = { readonly sdk: string; readonly yours: YourFolder }
 
 export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
+
+export type TroublesRead = { readonly kind: "troubles"; readonly groups: readonly ReportedGroup[] } | { readonly kind: "refused"; readonly why: string }
 
 export type ListenerText = { readonly id: string; readonly every: number; readonly when: string; readonly then: string }
 
@@ -135,6 +138,7 @@ export type Tend = {
   step<T>(name: string, work: () => Promise<T>): Promise<T>
   checked(): readonly Allowed[]
   refused(): readonly RefusedCall[]
+  troubles(): TroublesRead
 }
 
 export type Host = {
@@ -184,6 +188,7 @@ export type Host = {
   covered(tend: Tend): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   refused(tend: Tend): readonly RefusedCall[]
+  troubles(tend: Tend): readonly ReportedGroup[]
 }
 
 export type Opening = {
@@ -243,6 +248,8 @@ const resultRefusal = (outcome: string, words: string): string | null => {
 const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: you read your own result and those of the Tendies beside you in your garden and below you`
 
 export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"
+
+export const TROUBLES_BY_A_TOOLKIT = "only a toolkit's own code reads Health's troubles on its machine: a Tendy, a role and the person do not"
 
 const notItsOwnWords = (toolkit: ToolkitId, call: CallName): string => `${toolkit} runs only its own tools on a machine, and ${call} is ${toolkitOf(call)}'s`
 
@@ -406,6 +413,7 @@ export const openTend = (opening: Opening): Opened => {
     step: (name, work) => host.step(tend, name, work),
     checked: () => allowed,
     refused: () => host.refused(tend),
+    troubles: () => (toolkit === null ? { kind: "refused", why: TROUBLES_BY_A_TOOLKIT } : { kind: "troubles", groups: host.troubles(tend) }),
   }
   return { tend, end: () => ending.abort(new Error("the run ended")) }
 }

@@ -365,6 +365,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     onMachine: async () => refused("unreachable", "no tool runs on another machine on the daemon's bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: owed,
+    troubles: () => [],
   })
   const looking = listeners({
     shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry.toolkits())),

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { BuildId, RoleId, TendyId, type Answer } from "../../protocol/src/index"
+import { BuildId, RoleId, TendyId, type Answer, type ReportedGroup } from "../../protocol/src/index"
 import { fakeWorld } from "../../world/src/fake"
 import { localMachine } from "../../world/src/index"
 import { doneAll } from "./answers"
-import { ListenerId } from "./ids"
+import { ListenerId, ToolkitId } from "./ids"
 import { personCaller, toolkitCaller, type Caller, type MadeBy } from "./ports"
-import { GIVEN_BY_A_TENDY, openTend, parsePlace, PLACES, placeWords, type Host, type Store, type Tend } from "./tend"
+import { GIVEN_BY_A_TENDY, openTend, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
 
 describe("a start's place", () => {
   test("reads inside and beside, and nothing else", () => {
@@ -77,5 +77,23 @@ describe("a give", () => {
     expect(asked).toEqual([])
     expect((await opened(tendy, { kind: "caller" }).give("/work/sheet.csv", "The numbers")).kind).toBe("done")
     expect(asked).toEqual(["give /work/sheet.csv The numbers"])
+  })
+})
+
+describe("troubles", () => {
+  const TENDY = TendyId.spelled("t-quiet-heron")
+  const ROLE = RoleId.spelled("builder")
+  const TOOLKIT = ToolkitId.spelled("upkeep")
+  const GROUP: ReportedGroup = { kind: "error", reason: "failed", subject: "upkeep.file crashed", words: "upkeep.file crashed: disk full", count: 2, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:01:00.000Z" }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const host = new Proxy({} as Host, { get: () => () => [GROUP] })
+  const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
+  const opened = (caller: Caller, toolkit: ToolkitId | null): Tend => openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), world: fakeWorld(0).world, store, allowed: [], toolkit }).tend
+
+  test("only a toolkit's own code reads Health's troubles: a Tendy's own hand and the person are refused in words", () => {
+    expect(opened(tendy, null).troubles()).toEqual({ kind: "refused", why: TROUBLES_BY_A_TOOLKIT })
+    expect(opened(personCaller(TENDY), null).troubles()).toEqual({ kind: "refused", why: TROUBLES_BY_A_TOOLKIT })
+    expect(opened(toolkitCaller(TENDY), TOOLKIT).troubles()).toEqual({ kind: "troubles", groups: [GROUP] })
+    expect(opened(tendy, TOOLKIT).troubles()).toEqual({ kind: "troubles", groups: [GROUP] })
   })
 })

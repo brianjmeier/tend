@@ -237,6 +237,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
+    troubles: () => [],
   })
   const schedule = listeners({
     world: fake.world,

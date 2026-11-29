@@ -995,6 +995,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const seen = new Set(seenBy(roster.roster(), tend.caller.who).entries.map((entry) => entry.id))
       return refusals.filter((one) => seen.has(one.tendy))
     },
+    troubles: () => [],
   }
 
   const heldPages = (tendy: TendyId): HeldPage[] => {

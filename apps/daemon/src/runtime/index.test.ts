@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
@@ -26,7 +26,7 @@ const BUILDER = TendyId.spelled("t-builder")
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
 
 
-const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
+const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: readonly ReportedGroup[] = []) => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const starts: string[] = []
@@ -101,6 +101,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
+    troubles: () => troubles,
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts, runner, held, stopsAfterKeeping }
@@ -181,5 +182,16 @@ describe("a start under a key", () => {
     const { runner, starts } = await composed("yolo", [])
     const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.startOnce("k".repeat(PART_KEY_LONGEST), "reviewer", "Look it over.", "inside")).catch((error: unknown) => String(error))
     expect([answer, starts]).toEqual([refused("invalid", START_KEY_TOO_LONG), []] as never)
+  })
+})
+
+describe("Health's troubles", () => {
+  test("a toolkit's hand reads Health's troubles on this machine, while a Tendy's own hand is refused in words", async () => {
+    const GROUP: ReportedGroup = { kind: "error", reason: "failed", subject: "shelf.put crashed", words: "shelf.put crashed: disk full", count: 1, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:00:00.000Z" }
+    const { runner } = await composed("yolo", [], [GROUP])
+    const asToolkit = openTend(runner.toolkitHand(HOME, ToolkitId.spelled("shelf"), { kind: "caller" })).tend.troubles()
+    const asTendy = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend.troubles()
+    expect(asToolkit).toEqual({ kind: "troubles", groups: [GROUP] })
+    expect(asTendy.kind).toBe("refused")
   })
 })
