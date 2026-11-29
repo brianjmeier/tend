@@ -58,8 +58,7 @@ export type Knowing = {
 const underWorktrees = (path: string, worktrees: string): boolean => {
   const clean = folderPathOf(path)
   const root = folderPathOf(worktrees)
-  if (clean === null || root === null || root === "/") return false
-  return clean === root || clean.startsWith(`${root}/`)
+  return clean !== null && root !== null && (clean === root || clean.startsWith(`${root}/`))
 }
 
 export const knownFoldersOf = ({ machine, worktrees, entries, here, listed }: Knowing): readonly string[] => {
