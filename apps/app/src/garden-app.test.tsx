@@ -7,9 +7,9 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
@@ -2626,6 +2626,27 @@ describe("the design's keys", () => {
     const after = [card.querySelector("textarea") !== null, card.hasAttribute("data-selected")]
     await pressed("Escape", document.activeElement ?? document.body)
     expect([after, card.hasAttribute("data-selected")]).toEqual([[false, true], false])
+  })
+
+  test("a kept proposal that adds Pantry reads as that card: its name in its head and once that nothing is drawn on it yet, never the canvas's own empty words, and the focus stays on it", async () => {
+    const pantry = { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
+    const proposal = { id: "p-moss-1", edit: { kind: "add", region: pantry }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
+    const mossIn = (data: Data, change: (tendy: Tendy) => Tendy): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? change(tendy) : tendy)) })
+    const proposed = mossIn(fixture(), (tendy) => ({ ...tendy, board: { ...tendy.board, proposals: [proposal] } }))
+    const kept = mossIn(fixture(), (tendy) => {
+      const added = addRegion(tendy.board.template, pantry as never, CATALOGUE)
+      if (added.kind !== "template") throw new Error(added.reasons.join("\n"))
+      return { ...tendy, board: lockedBoard(added.template) }
+    })
+    const { client } = mounted({ stream: [proposed], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "changed" }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(await waitFor(() => gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!))
+    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: 'Keep what Moss proposed: adds "Pantry"' })))
+    await act(async () => client.show(kept))
+    await waitFor(() => expect(gardenOf().querySelector("[data-proposal]")).toBeNull())
+    const card = gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!
+    const said = (words: string) => gardenOf().textContent!.split(words).length - 1
+    expect([card.querySelector("h3")?.textContent ?? null, said("Nothing is drawn on it yet."), said("Nothing is drawn on this canvas yet."), document.activeElement === card]).toEqual(["Pantry", 1, 0, true])
   })
 
   test("a selected card that goes takes its selection with it: after Drop on Moss's proposed Pantry the next Esc stops Moss's run", async () => {
