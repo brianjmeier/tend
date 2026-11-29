@@ -184,7 +184,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   }
   const saidOf = (tendy: Tendy): string => [standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
   const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" ? faceOf(tendy.state).word : "", saidOf(tendy)].find(isWords) ?? ""
-  const pickable: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
+  const pickableOn = (machine: string): readonly Choice<RoleId>[] => rolesOn(data, machine).filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
     under.helping === null && under.machine === tendy.machine && !growsFrom((id) => byId.get(id)?.parent ?? undefined, under.id, tendy.id)
@@ -192,7 +192,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent ?? owner.id
     if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [] }
-    return { role: tendy.role, roles: pickable, parent, parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))] }
+    return { role: tendy.role, roles: pickableOn(tendy.machine), parent, parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))] }
   }
 
   const rowOf = (tendy: Tendy): TendyRowView => {
@@ -214,7 +214,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       helpers: helpersOf(tendy.id).map(rowOf),
     }
   }
-  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf, pickable }
+  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf }
 }
 
 export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly palette: Palette; readonly subject: Subject }

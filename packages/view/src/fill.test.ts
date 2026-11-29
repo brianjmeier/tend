@@ -646,7 +646,7 @@ describe("where a row may move", () => {
   })
 
   test("while no role may be given, a row offers none to move to", () => {
-    const none = { ...data, roles: data.roles.map((role) => ({ ...role, pickable: false })) }
+    const none = { ...data, machineRoles: data.machineRoles.map((one) => ({ ...one, roles: one.roles.map((role) => ({ ...role, pickable: false })) })) }
     expect(viewOf(filled(none, HOME), "gardens", "tendies").tendies[0]!.moves.roles).toEqual([])
   })
 })
