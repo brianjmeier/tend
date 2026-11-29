@@ -94,7 +94,7 @@ import { nowAt, parseBranch, parseRefName, thrownWords, type Branch, type Machin
 import type { Models } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import type { History, Launched, Launching, RunRecord, Runs } from "../runs/index"
-import { elsewhereWords, forkedWords, forkIn, forkKey, freshWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unforkedWords, waitingWords } from "./forks"
+import { forkedWords, forkIn, forkKey, freshWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unforkedWords, waitingWords } from "./forks"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Claim, Doc, PartKey, Writer } from "../state/index"
@@ -728,8 +728,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const forkRefusal = (of: TendyId, runsOn: ProgramName, role: RoleId): Refused | null => {
-    const far = elsewhere().find((one) => one.id === of)
-    if (far !== undefined) return refusedWith("invalid", elsewhereWords(far.name, far.machine, machine))
     const starter = live(of)
     if (!isLive(starter)) return starter
     const held = starter.conversation?.program ?? starter.routes?.on.program ?? runsOn
