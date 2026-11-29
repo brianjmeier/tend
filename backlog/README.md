@@ -156,6 +156,7 @@ What follows the install.
 | [AFTER-49 — A model picked in the Models map applies when it is picked](after-first-install/issues/49-a-model-picked-in-the-models-map-applies-when-picked.md) | bug | ready-for-agent |
 | [AFTER-50 — An Accounts card moved to another program drops the models it served](after-first-install/issues/50-an-accounts-card-moved-to-another-program-drops-the-models-it-served.md) | bug | ready-for-agent |
 | [AFTER-51 — A fork that waits for its starter's turn says so where the person looks](after-first-install/issues/51-a-fork-that-waits-says-so-where-the-person-looks.md) | task | ready-for-agent |
+| [AFTER-52 — A Tendy whose role is not listed is named in words, not by the role's id](after-first-install/issues/52-a-tendy-whose-role-is-not-listed-is-named-in-words.md) | bug | ready-for-agent |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
