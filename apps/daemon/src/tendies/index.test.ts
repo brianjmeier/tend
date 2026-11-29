@@ -2279,7 +2279,7 @@ describe("the person starts a Tendy over", () => {
     const over = await b.roster.startOver(tendy, PERSON)
     const after = recordOf(b, tendy)
     const rows = await b.rows(tendy)
-    expect([over, after.conversation, b.writer.doc().revision, b.ran.live(tendy), b.program.launches().length]).toEqual([{ kind: "done", done: { startedOver: tendy } as never }, null, revision + 1, null, 1])
+    expect([over, after.conversation, b.writer.doc().revision, b.ran.live(tendy), b.program.launches().length]).toEqual([{ kind: "done", done: { startedOver: tendy, setAside: true } as never }, null, revision + 1, null, 1])
     expect({ ...after, conversation: before.conversation } as Json).toEqual(before)
     expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null, files: [], how: { kind: "typed" } }, { kind: "person", words: "build it", id: sayOf("build it"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "startedOver" }])
     await b.stop()
