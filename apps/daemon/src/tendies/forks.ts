@@ -1,0 +1,40 @@
+import { decodeWith, struct, TendyId as TendyIdCodec, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { partKey } from "../runtime/stores"
+import type { Doc, PartKey } from "../state/index"
+
+type Fork = { readonly of: TendyId }
+
+const forkCodec = struct<Fork>({ of: TendyIdCodec })
+
+export const forkKey = (tendy: TendyId): PartKey => partKey(["forked", tendy])
+
+export const forkIn = (doc: Doc, tendy: TendyId): TendyId | null => {
+  const kept = doc.part(forkKey(tendy))
+  if (kept === null) return null
+  const decoded = decodeWith(forkCodec, kept)
+  return decoded.kind === "decoded" ? decoded.value.of : null
+}
+
+export type Becoming = { readonly name: string; readonly role: RoleId; readonly folder: string; readonly starter: string; readonly brief: string }
+
+export const forkedWords = (to: Becoming): string =>
+  `You are ${to.name} now, a Tendy wearing the role ${to.role}, and you work in ${to.folder}. Everything above this message was ${to.starter}'s conversation: ${to.starter} started you as a fork of itself and goes on with its own work, so what was asked of ${to.starter} there is not yours to do. Your brief: ${to.brief}`
+
+export const freshWords = (to: Becoming, why: string): string =>
+  `You are ${to.name}, a Tendy wearing the role ${to.role}, and you work in ${to.folder}. ${to.starter} started you as a fork of its conversation, but ${why}, so you start fresh and carry none of it. Your brief: ${to.brief}`
+
+export const STARTER_ENDED = "it ended before its turn did"
+
+export const STARTER_UNNAMED = "its program never named that conversation"
+
+export const unforkedWords = (why: string): string => `its conversation could not be forked (${why})`
+
+export const turnToEnd = (starter: string): string => `${starter}'s turn to end`
+
+export const waitingWords = (name: string, starter: string): string => `${name} starts as a fork of ${starter} once ${starter}'s turn ends: speak to it then`
+
+export const otherProgramWords = (starter: string, held: string, role: RoleId, runs: string): string =>
+  `a fork carries ${starter}'s conversation, which is ${held}'s, and the role ${role} runs on ${runs}: a conversation is one program's, so start this Tendy fresh with garden.start, or fork it into a role that runs on ${held}`
+
+export const elsewhereWords = (starter: string, on: string, here: string): string =>
+  `${starter} runs on ${on}, and its conversation is kept there: a Tendy started on ${here} starts fresh, or as a fork on ${on}`

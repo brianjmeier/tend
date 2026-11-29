@@ -4841,6 +4841,11 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
   }
   const texts = (b: Bench): readonly string[] => b.program.deliveries().map((one) => one.text)
+  const turnEnds = (b: Bench, starter: TendyId): Promise<void> =>
+    until(() => {
+      b.program.carryOn()
+      return b.roster.state(starter).kind === "idle"
+    })
   const forkUnder = async (b: Bench, starter: TendyId, parent: TendyId): Promise<Answer> => b.roster.startForked({ name: null, role: BUILDER, parent, brief: "build the first shelf", machine: "local", route: null }, starter)
 
   const planning = async (b: Bench): Promise<{ readonly starter: TendyId; readonly held: ResumeToken }> => {
@@ -4861,7 +4866,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const forked = startedTendy(await forkUnder(b, starter, starter))
     const waiting = [b.roster.state(forked), b.program.launches().length, b.ran.live(forked)]
     const spoken = await b.roster.say({ tendy: forked, words: "hello", id: sayOf("hello"), goes: "now", files: [] }, [])
-    b.program.carryOn()
+    await turnEnds(b, starter)
     await until(() => texts(b).length === 2)
     const plan = b.program.launches().at(-1)!
     const own = await named(b, forked)
@@ -4910,8 +4915,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const { starter } = await planning(b)
     const forked = startedTendy(await forkUnder(b, starter, starter))
     const ended = await b.roster.end(forked, { kind: "tendy", tendy: starter }, "not needed after all")
-    b.program.carryOn()
-    await rested(b, starter)
+    await turnEnds(b, starter)
     await settle()
     expect([ended.kind, b.program.launches().length]).toEqual(["done", 1])
     await b.stop()
