@@ -83,6 +83,13 @@ describe("the composer box", () => {
     expect(sent).toEqual(["put jam on the shelf", "put jam on the shelf"])
   })
 
+  test("what it runs on says its whole words in the kit's tooltip and its name, so a row too narrow for them can show the program's mark alone", async () => {
+    const { view } = composing(false, chosen({ program: "pi-stand-in", model: "plain", effort: null, kind: "pi" }))
+    const press = view.getByRole("button", { name: "Runs on: pi-stand-in · plain" })
+    fireEvent.focus(press)
+    expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Runs on: pi-stand-in · plain", false])
+  })
+
   test("a composing ⏎ is left to the IME", () => {
     const { sent, field } = composing(false)
     fireEvent.change(field, { target: { value: "にほん" } })
