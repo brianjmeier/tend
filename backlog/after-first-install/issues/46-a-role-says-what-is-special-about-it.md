@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: filed from Brian's answer on AFTER-22. Built after AFTER-22 is on main.
+2026-11-28: AFTER-22 is built: the Gardener sits by id among Tend's own roles, the one test finds it by id, and Start a Tendy no longer preselects the first role. What still reads a position or a magic number, from that build's report: `paletteOf` in `packages/view/src/index.ts` and its callers in `asks.ts` and `fill.ts` (slot 0 means Home's colours); `roleInfos` in `apps/daemon/src/registry/index.ts` makes every other slot from the role's place among all roles sorted by id, so a folder role whose id sorts early shifts a shipped role's colour; `RoleInfo.slot` on the wire and the fixtures that number slots by hand; `toolkitsPicked`, whose order follows the roles' order; and Start a Tendy's default, which is the constant `BUILDER` in `packages/protocol/src/tendies.ts` where the role should say it of itself.
