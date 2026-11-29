@@ -1,0 +1,19 @@
+ID: AFTER-61
+Status: ready-for-agent
+Type: task
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# What the looks by eye check runs as a test of real boxes
+
+**Why**: Two looks by eye at the canvas line found thirty-one things the suite could not see, and one fix made without looking broke something else: the bubble taller than the window, Home's Tendy above the window, an ask 30 px wide. All are layout: where a box really ends up in a real engine. The tests hand sizes in and read the page as text, so a class that collapses a box passes.
+
+**What**: A bed that draws the app's page on its fake data in a real web view at named window sizes and reads real boxes, with one check per rule the looks found: the bubble and the Tendy lie inside the pane at every step; the bubble's head and composer are wholly in view; an ask's card is at least as wide as its words need; the zoom corner, the arrows, the Tendy and the bubble do not overlap; a card's outline is its card's box; Home's bubble is under the head strip. On the hidden WKWebView the seal bed already drives (`bun run test:seal`), with no new dependency; if that cannot be done, the ticket stops and says what it would take.
+
+**How it is proved**: Each check fails on the commit before its fix and passes after (the commits are named in the two look-fix reports). The bed runs in the install's test groups in under two minutes.
+
+**Ref**: reports `/Users/brianmeier/dev/tend-worktrees/canvas-line-LOOK-REPORT.md` and `/Users/brianmeier/dev/tend-worktrees/canvas-line-LOOK2-REPORT.md`; the seal bed, `native/shell/tests/seal/`.
+
+## Comments
+2026-11-29: filed from the second look by eye at the canvas line on a scratch daemon.
