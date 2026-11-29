@@ -19,6 +19,10 @@ afterEach(cleanup)
 
 const ALONE = 'root = Stack("stack", [Tendy()])'
 
+type Shown = { readonly asks: Asked; readonly transcript: string }
+
+const LONG_TALK = Array.from({ length: 400 }, (_, at) => `Line ${at} of a conversation far taller than any pane.`)
+
 const NOTHING_WAITS = (): Data => {
   const data = fixture()
   return { ...data, asks: [], waiting: [], deletions: [], tendies: data.tendies.map((one) => ({ ...one, proposedName: null })) }
@@ -41,8 +45,13 @@ const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, he
   const talks = new Map<TendyId, Talking>()
   const beside = {
     ...SEEN_SEATS.beside,
-    talk: (tendy: TendyId, asked: Asked) => (
-      <div data-asked={asked}>{talkShownFor(tendy)}</div>
+    talk: (tendy: TendyId, shown: Asked | Shown) => (
+      <div data-asked={typeof shown === "string" ? shown : shown.asks} data-transcript={typeof shown === "string" ? "shown" : shown.transcript}>
+        {talkShownFor(tendy)}
+        {LONG_TALK.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
     ),
     drawn: (tendy: TendyId, talking: Talking) => {
       talks.set(tendy, talking)
@@ -353,4 +362,49 @@ test("a garden whose Tendy is not in the data, as on a linked machine not heard 
   const data = NOTHING_WAITS()
   const { view } = drawnAt(1000, 600, { ...data, tendies: data.tendies.filter((one) => one.id !== MOSS_GARDEN) })
   expect([view.container.querySelector("[data-tendy-corner]")?.textContent, view.container.querySelector("[data-tendy-press]")]).toEqual(["The garden in view is not here.", null])
+})
+
+const stepsSeen = (width: number, tall: number, steps: number) => {
+  const { view } = drawnAt(width, tall, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  const seen = () => {
+    const bubble = bubbleOf(view)!
+    return [bubble.style.width, bubble.style.height, bubble.style.maxHeight, bubble.querySelector("[data-transcript]")!.getAttribute("data-transcript"), bubble.className.split(" ").includes("min-h-min")]
+  }
+  const first = seen()
+  return [
+    first,
+    ...Array.from({ length: steps }, () => {
+      step(view)
+      return seen()
+    }),
+  ]
+}
+
+test("at 1440 by 900, with a conversation far taller than the pane, every step press changes the bubble's size, it is never taller than its kept size or the room above the Tendy, and the composer alone draws no transcript", () => {
+  const seen = stepsSeen(1440, 900, 5)
+  expect([seen, new Set(seen.map((one) => `${one[0]} ${one[1]}`)).size]).toEqual([
+    [
+      ["469px", "812px", "812px", "shown", false],
+      ["939px", "812px", "812px", "shown", false],
+      ["1408px", "812px", "812px", "shown", false],
+      ["400px", "", "812px", "hidden", false],
+      ["400px", "325px", "812px", "shown", false],
+      ["469px", "812px", "812px", "shown", false],
+    ],
+    5,
+  ])
+})
+
+test("at 380 by 820, with a conversation far taller than the screen, every step press changes the bubble's size, it is never taller than the room above the Tendy, and the composer alone draws no transcript", () => {
+  const seen = stepsSeen(380, 820, 3)
+  expect([seen, new Set(seen.map((one) => `${one[0]} ${one[1]}`)).size]).toEqual([
+    [
+      ["348px", "732px", "732px", "shown", false],
+      ["348px", "", "732px", "hidden", false],
+      ["348px", "366px", "732px", "shown", false],
+      ["348px", "732px", "732px", "shown", false],
+    ],
+    3,
+  ])
 })
