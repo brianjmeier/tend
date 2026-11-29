@@ -22,7 +22,7 @@ import { nameOf } from "../../region-kinds/regions"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { centredOn, clearOf, compassOf, compassWords, inView, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
+import { broughtIn, clearOf, compassOf, compassWords, inView, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, measuredKept, readCamera, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
 const LEAST_TALL = 420
@@ -267,7 +267,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       const card = measured.cards.find((one) => one.region === region)
       const element = world.current === null ? null : cardIn(world.current, region)
       if (card === undefined || element === null) return
-      moveTo(centredOn(card.box, camera, open))
+      moveTo(broughtIn(card.box, camera, open))
       element.tabIndex = -1
       element.focus({ preventScroll: true })
     },
@@ -299,7 +299,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
         </HoldsContext.Provider>
       </div>
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
-      <Compass pointers={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
+      <Compass pointers={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)} open={open} pane={pane} onGo={(box) => moveTo(broughtIn(box, camera, open))} />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
     </div>
   )

@@ -112,7 +112,16 @@ export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, co
 
 export const compassWords = (pointer: Pointer): string => (pointer.count === 1 ? `A changed drawing ${WHERE[pointer.edge]}: go to it` : `${pointer.count} changed drawings ${WHERE[pointer.edge]}: go to the nearest`)
 
-export const centredOn = (box: Box, camera: Camera, open: Box): Camera => ({ ...camera, x: open.x + open.width / 2 - (box.x + box.width / 2) * camera.scale, y: open.y + open.height / 2 - (box.y + box.height / 2) * camera.scale })
+const shortestShift = (start: number, length: number, from: number, room: number): number => {
+  const lowest = Math.min(from, from + room - length)
+  const highest = Math.max(from, from + room - length)
+  return Math.min(Math.max(start, lowest), highest) - start
+}
+
+export const broughtIn = (box: Box, camera: Camera, open: Box): Camera => {
+  const shown = onScreen(box, camera)
+  return { ...camera, x: camera.x + shortestShift(shown.x, shown.width, open.x, open.width), y: camera.y + shortestShift(shown.y, shown.height, open.y, open.height) }
+}
 
 const keptOf = (value: Json | null): Kept | null => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null
