@@ -1104,7 +1104,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(strip()!.textContent).toBe("The board changed since you looked. Look again first.")
   })
 
-  test("a layout change the daemon does not answer shows why in the strip", async () => {
+  test("a Drop the daemon does not answer says why beside the card's bar, where Keep says its refusal, and the strip stays empty", async () => {
     mounted({ stream: [homeProposing()] })
     const proposed = await waitFor(() => document.querySelector(`[data-proposals="databases"] [data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
 
@@ -1113,7 +1113,8 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(within(document.body).getByRole("button", { name: /^Drop what / }))
       await frame()
     })
-    expect(strip()!.textContent).toContain("no procedure boards.drop")
+    const said = await waitFor(() => document.querySelector<HTMLElement>("[data-card-bar] [role=alert]")!.textContent)
+    expect([said?.includes("no procedure boards.drop"), strip()]).toEqual([true, null])
   })
 
   test("a start over the daemon does leaves the strip empty", async () => {
