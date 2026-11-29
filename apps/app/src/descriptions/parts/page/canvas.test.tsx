@@ -5,7 +5,7 @@ import { cleanup, waitFor } from "@testing-library/react"
 
 import { fakeClient } from "../../../../../../packages/client/src/fake"
 import { TendyId, type View } from "../../../../../../packages/protocol/src/index"
-import { fixture, fixtureBodies, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import { fixture, fixtureBodies, FIXTURE_NOW, type FixtureBody } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
 import { drawnWith } from "../../../../test-support/boards"
@@ -24,8 +24,8 @@ const CANVAS = 'root = Stack("stack", [Page("canvas")])'
 
 const POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`
 
-const canvasOf = async (here: TendyId, data: Data): Promise<HTMLElement> => {
-  const client = fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(fixtureBodies()) }, stream: [] })
+const canvasOf = async (here: TendyId, data: Data, bodies: readonly FixtureBody[]): Promise<HTMLElement> => {
+  const client = fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] })
   const { view } = drawnWith(
     <WindowOf call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(fixtureBodies())} now={FIXTURE_NOW}>
       {(window) => <Surface text={CANVAS} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}), window }} />}
@@ -47,7 +47,7 @@ const unheld = (): Data => {
 
 describe("Page of a garden's canvas", () => {
   test("with a markdown page shows its heading, list and code as elements in a card whose head names the page and who drew it, with no Comment press until the card is selected, and lets no html through", async () => {
-    const shownOn = await canvasOf(OTTER, fixture())
+    const shownOn = await canvasOf(OTTER, fixture(), fixtureBodies())
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once, at the end.", "Credits use the same rule.", "A <script> in a line name is shown as text."])
     expect(shownOn.querySelector("script")).toBeNull()
@@ -56,21 +56,31 @@ describe("Page of a garden's canvas", () => {
   })
 
   test("with an html page shows it in a frame that runs nothing and reaches nothing, at the widest a drawing may be until it is measured", async () => {
-    const frame = (await canvasOf(REED, fixture())).querySelector("iframe")!
+    const frame = (await canvasOf(REED, fixture(), fixtureBodies())).querySelector("iframe")!
     expect(frame.getAttribute("sandbox")).toBe("allow-same-origin")
     expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
     expect([frame.style.width, frame.style.height]).toEqual(["720px", "160px"])
   })
 
   test("with a page whose body is not here says so in words", async () => {
-    const shownOn = await canvasOf(OTTER, unheld())
+    const shownOn = await canvasOf(OTTER, unheld(), fixtureBodies())
     expect(shownOn.textContent).toBe("handoff · Willow drew this · 1h agoThe page's words have not arrived.")
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
   test("with a view shows its words and who drew it, and lets no html through", async () => {
-    const shownOn = await canvasOf(OTTER, viewOnCanvas({ kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off. A <script>alert(1)</script> stays words." }] }))
+    const shownOn = await canvasOf(OTTER, viewOnCanvas({ kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off. A <script>alert(1)</script> stays words." }] }), fixtureBodies())
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off. A <script>alert(1)</script> stays words."])
     expect([shownOn.querySelector("script"), shownOn.querySelector("[data-drawing-card] header")!.textContent]).toEqual([null, "canvas · Willow drew this · 1h ago"])
+  })
+
+  test("a page's head is the page's own title, else a markdown page's first heading, else its id in words", async () => {
+    const titled = fixtureBodies().map((one) => (one.tendy === REED && one.body.kind === "html" ? { ...one, body: { kind: "html" as const, html: one.body.html.replace("<head>", "<head><title>Invoice 1042, for the plan</title>") } } : one))
+    const headOf = async (here: TendyId, bodies: readonly FixtureBody[]) => {
+      const head = (await canvasOf(here, fixture(), bodies)).querySelector("[data-drawing-card] header h3")!.textContent
+      cleanup()
+      return head
+    }
+    expect([await headOf(REED, titled), await headOf(OTTER, fixtureBodies()), await headOf(REED, fixtureBodies())]).toEqual(["Invoice 1042, for the plan", "Rounding handed to review", "Invoice preview"])
   })
 })
