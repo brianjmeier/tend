@@ -57,6 +57,11 @@ describe("the repository line on a garden's board", () => {
     ])
   })
 
+  test("under a garden on another machine whose choice is not heard yet, the way back waits on that machine named as the strip names it, not on the garden", () => {
+    const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(MOSS), { kind: "unheard", at: EMBER }))
+    expect(repositoryLineOf(data, MOSS)?.back).toBe("Use Poppy's repository, once devbox is heard from")
+  })
+
   test("the way back reads as the settings rows read it", () => {
     expect([backWords(at(JUNIPER)), backWords(NONE)]).toEqual(["Use what is above", "Use the default"])
   })
