@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { askKeptOf, BODY_CHARS, CARD_NAME_CHARS, commentSentence, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, type AskKept, type CardNaming, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
+import { askKeptOf, BODY_CHARS, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, type AskKept, type CardNaming, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
 import { decodeWith } from "./decode"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import { PROCEDURES } from "./procedures"
@@ -192,6 +192,11 @@ describe("the letter a Tendy is mailed", () => {
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n"),
     )
+  })
+
+  test("a page shown in a region with no title is named to its Tendy by the page's own id, the handle it drew it by", () => {
+    const untitled = namedBy((page) => regionNameOf([{ id: "canvas", title: null }], ["canvas"], page))
+    expect(letterWords([threadOf("th-4", onPage(PageId.spelled("invoice-preview"), "Shorter, please."))], untitled).split("\n\n")[1]).toBe('Thread th-4, on your page "invoice-preview":\nOn invoice-preview, on the page as a whole: Shorter, please.')
   })
 
   test("the person's reply recalls the thread's first 160 characters", () => {
