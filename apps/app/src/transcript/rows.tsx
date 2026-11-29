@@ -135,7 +135,7 @@ function Place({ thread }: { readonly thread: ThreadAbout }) {
       <span className="shrink-0">
         <Icon name="pin" size={11} />
       </span>
-      <span className="truncate">{aboutPlaceWords(thread.about)}</span>
+      <span className="[overflow-wrap:anywhere]">{aboutPlaceWords(thread.about)}</span>
     </>
   )
   if (places === null || thread.about.kind !== "page" || !places.shows(thread.about.page))
@@ -152,7 +152,7 @@ function Place({ thread }: { readonly thread: ThreadAbout }) {
 }
 
 function PageName({ pages }: { readonly pages: readonly string[] }) {
-  return <span className="truncate text-ink">{[...new Set(pages)].join(", ")}</span>
+  return <span className="text-ink [overflow-wrap:anywhere]">{[...new Set(pages)].join(", ")}</span>
 }
 
 const commentsOn = (count: number): string => `${count} ${count === 1 ? "comment" : "comments"} on`

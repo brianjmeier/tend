@@ -15,7 +15,7 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
         role={fold === null ? undefined : "button"}
         aria-expanded={fold === null ? undefined : fold.open}
         tabIndex={fold === null ? undefined : 0}
-        className={cx("flex h-6 min-w-0 items-center gap-2 rounded-chip text-meta text-muted", fold !== null && "cursor-pointer", FOCUS_RING)}
+        className={cx("flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 rounded-chip text-meta text-muted", fold !== null && "cursor-pointer", FOCUS_RING)}
         onClick={toggle}
         onKeyDown={(event) => {
           if (toggle === undefined || (event.key !== "Enter" && event.key !== " ")) return
@@ -58,10 +58,10 @@ export function FoldedHeading({ icon, verb, party, gist }: { readonly icon: Icon
         <Icon name={icon} size={12} />
       </span>
       <span className="shrink-0 whitespace-nowrap font-medium">{verb}</span>
-      <span className="flex min-w-0 max-w-[45%] shrink-0 items-center phone:max-w-[62%] [&>*]:max-w-full" onClick={keepToParty} onKeyDown={keepToParty}>
+      <span className="flex min-w-0 items-center [overflow-wrap:anywhere] [&>*]:max-w-full" onClick={keepToParty} onKeyDown={keepToParty}>
         {party}
       </span>
-      <span className="min-w-0 truncate text-faint" data-folded-gist="">
+      <span className="min-w-0 text-faint [overflow-wrap:anywhere]" data-folded-gist="">
         {gist}
       </span>
     </>
