@@ -19,6 +19,7 @@ import {
   type Reading,
   type RegionId,
   type RoleId,
+  offeredFirstIn,
   type RoleInfo,
   type RolePalette,
   type Shape,
@@ -126,7 +127,7 @@ export type Palette = RolePalette | "unlisted"
 export const paletteOf = (role: RoleInfo | undefined): Palette => (role === undefined ? "unlisted" : role.palette)
 
 export const offeredFirstOf = (roles: readonly RoleInfo[]): RoleId | null => {
-  const saying = roles.filter((role) => role.pickable && role.offeredFirst)
+  const saying = offeredFirstIn(roles)
   return saying.length === 1 ? saying[0]!.id : null
 }
 

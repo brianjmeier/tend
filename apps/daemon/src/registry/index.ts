@@ -1,4 +1,4 @@
-import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, parseTemplate, pluginsLockOf, PLUGINS_LOCK, writtenForWords, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
+import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, offeredFirstIn, parseTemplate, pluginsLockOf, PLUGINS_LOCK, writtenForWords, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -36,7 +36,7 @@ export const toolkitsInUse = (code: Registry, holding: Holding, entries: readonl
 
 export const listedOf = (held: Holds): readonly Listed[] => toolsHeld(held).map(({ call, tool }) => ({ call, target: null, mcp: mcpName(call), says: tool.says, input: expandToJsonSchema(tool.input) }))
 
-export type FolderCame = { readonly names: FolderNames; readonly toolkits: readonly ToolkitId[] }
+export type FolderCame = { readonly names: FolderNames; readonly toolkits: readonly ToolkitId[]; readonly notes: readonly string[] }
 
 export type CameFrom = (folder: string) => FolderCame
 
@@ -234,6 +234,16 @@ const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<strin
   return ordered.map((role): RoleInfo => ({ id: role.id, name: nameOf(role.id), palette: role.palette, offeredFirst: role.offeredFirst, pickable: wearable(role.id), worksIn: shownWorksIn(role.worksIn) }))
 }
 
+const offeredFirstNotes = (infos: readonly RoleInfo[], found: ReadonlyMap<string, Found<Role>>, code: string): readonly string[] => {
+  const saying = offeredFirstIn(infos)
+  const heldHere = (role: RoleInfo): boolean => {
+    const one = found.get(role.id)
+    return one !== undefined && one.yours && one.code === code
+  }
+  if (saying.length < 2 || !saying.some(heldHere)) return []
+  return [`${new Intl.ListFormat("en-GB", { type: "conjunction" }).format(saying.map((role) => role.name))} ${saying.length === 2 ? "both" : "all"} say Start a Tendy offers them first, and only one role can be offered first: Start a Tendy asks you to choose a role until one of them stops saying so`]
+}
+
 const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: readonly Toolkit[]): Map<string, Toolkit> => {
   const toolkits = valuesOf(found)
   for (const toolkit of provided) {
@@ -391,7 +401,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
       listing: (id) => listedOf(roleHeld(registry, id)),
       supervising: () => supervising,
     }
-    return { kind: "loaded", registry, refused: refusedOf(refused), from: (code) => ({ names: { roles: idsFrom(found, code), toolkits: namesFrom(foundToolkits, code) }, toolkits: idsFrom(foundToolkits, code) }) }
+    return { kind: "loaded", registry, refused: refusedOf(refused), from: (code) => ({ names: { roles: idsFrom(found, code), toolkits: namesFrom(foundToolkits, code) }, toolkits: idsFrom(foundToolkits, code), notes: offeredFirstNotes(infos, found, code) }) }
   } catch (error) {
     if (error instanceof Refused) return { kind: "refused", why: error.message }
     throw error

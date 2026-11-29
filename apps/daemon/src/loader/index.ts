@@ -304,7 +304,8 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
         ...state,
         folders: state.folders.map((line): FolderLine => {
           const came = current.from(line.folder.path)
-          return { ...line, holds: came.names, toolkits: came.toolkits }
+          const noted = line.kind === "current" ? { ...line, notes: [...line.notes, ...came.notes] } : line
+          return { ...noted, holds: came.names, toolkits: came.toolkits }
         }),
       }),
       reread: fresh,
