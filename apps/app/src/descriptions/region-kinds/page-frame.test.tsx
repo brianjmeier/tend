@@ -1,7 +1,7 @@
 import "../../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import { Profiler } from "react"
 
 import { PAGE_CONTRACT, RegionId, TendyId, type Press } from "../../../../../packages/protocol/src/index"
@@ -23,8 +23,6 @@ import { Card } from "../card"
 import { CommentsGiven } from "../../../test-support/comments"
 import { seqIds } from "../../../../../packages/world/src/fake"
 import { FIXTURE_NOW } from "../../../../../packages/view/src/fake"
-import { WordsContext } from "../../transcript/markdown"
-import { NO_TENDY_REFS } from "../../transcript/tendy-refs"
 
 const NONCE = "8641975320"
 
@@ -411,36 +409,28 @@ describe("a page's frame", () => {
     expect([frame().className.split(" ").includes("pointer-events-none"), frame().getAttribute("tabindex")]).toEqual([true, "-1"])
   })
 
-  test("without scripts in a selected card takes the pointer and a place in the Tab order, and a web link in it opens the app's way while any other link opens nothing", () => {
-    const opened: string[] = []
+  test("without scripts in a selected card still takes neither the pointer nor a place in the Tab order, so the focus stays on the card, where M comments on it and Esc clears it", () => {
     const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
     const { container } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-        <WordsContext.Provider value={{ open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }}>
-          <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Pick" }} name="Pick" proposals={[]} as="div" look="" marks={{}}>
-            <PressesIn presses={recordedPresses(client.call).presses}>
-              <StartNotesContext.Provider value={memoryNotes().notes}>
-                <PageFrame title="Pick" body={{ kind: "html", html: "<p>Links</p>" }} on={ON} tendyName="Willow" />
-              </StartNotesContext.Provider>
-            </PressesIn>
-          </Card>
-        </WordsContext.Provider>
+        <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Pick" }} name="Pick" proposals={[]} as="div" look="" marks={{}}>
+          <PressesIn presses={recordedPresses(client.call).presses}>
+            <StartNotesContext.Provider value={memoryNotes().notes}>
+              <PageFrame title="Pick" body={{ kind: "html", html: "<p><a href='https://example.test/read'>Read</a></p>" }} on={ON} tendyName="Willow" />
+            </StartNotesContext.Provider>
+          </PressesIn>
+        </Card>
       </CommentsGiven>,
     ).view
-    fireEvent.click(container.querySelector("[data-card]")!)
+    const card = container.querySelector<HTMLElement>("[data-card]")!
+    fireEvent.click(card)
     const frame = container.querySelector("iframe")!
     fireEvent.load(frame)
-    const inside = frame.contentDocument!
-    const linked = (href: string): HTMLAnchorElement => {
-      const link = inside.createElement("a")
-      link.setAttribute("href", href)
-      link.textContent = href
-      inside.body.append(link)
-      return link
-    }
-    const press = (link: HTMLAnchorElement): boolean => link.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }))
-    const clicks = [press(linked("https://example.test/read")), press(linked("javascript:alert(1)"))]
-    expect([frame.className.split(" ").includes("pointer-events-none"), frame.getAttribute("tabindex"), opened, clicks]).toEqual([false, "0", ["https://example.test/read"], [false, false]])
+    const taken = [card.hasAttribute("data-selected"), frame.className.split(" ").includes("pointer-events-none"), frame.getAttribute("tabindex")]
+    fireEvent.keyDown(card, { key: "m" })
+    const commenting = within(card).queryAllByRole("textbox", { name: "Comment" }).length
+    fireEvent.keyDown(card, { key: "Escape" })
+    expect([taken, commenting, card.hasAttribute("data-selected")]).toEqual([[true, true, "-1"], 1, false])
   })
 
   test("with scripts is drawn no more once it is at 720 by 4,000: after the size that reaches the cap, ten ever larger sizes its page posts change nothing", () => {
