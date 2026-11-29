@@ -5635,6 +5635,49 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     expect([plans.length, plans[0]!.resume, plans[1]!.resume, plans[1]!.guidance.items.at(-1), plans[2]!.resume?.kind]).toEqual([3, null, null, "Your brief: build the shelf", "continue"])
     expect(rows.slice(0, noted.length)).toEqual([...noted])
   })
+
+  const overOn = async (): Promise<{ readonly daemon: Daemon; readonly tendy: TendyId; readonly before: readonly TranscriptRow[] }> => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null })).body as Answer)!
+    daemon.program.play([{ kind: "say", text: "planting" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    await until(() => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }), (state) => state.kind === "idle")
+    const before = await rowsOf(daemon, tendy)
+    await rpc(daemon, "tendies.startOver", daemon.app, { tendy })
+    return { daemon, tendy, before }
+  }
+
+  test("a start over brought back stands as it was before it, and the next words continue the conversation it set aside, not a fresh one", async () => {
+    const { daemon, tendy, before } = await overOn()
+    const back = await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })
+    const rows = await rowsOf(daemon, tendy)
+    daemon.program.play([{ kind: "say", text: "still planting" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] })
+    const plans = await until(async () => daemon.program.launches(), (launched) => launched.length >= 2)
+    await daemon.stop()
+    expect(back.body).toEqual({ kind: "done", done: { broughtBack: tendy } })
+    expect([rows.slice(0, before.length), rows.slice(before.length).map((row) => row.kind)]).toEqual([[...before], ["wentBack"]])
+    expect([plans.length, plans[1]!.resume?.kind]).toEqual([2, "continue"])
+  })
+
+  test("a start over is not brought back once something is said in the new conversation, nor where nothing was started over, and each refusal says why", async () => {
+    const { daemon, tendy } = await overOn()
+    const never = await rpc(daemon, "tendies.bringBack", daemon.app, { tendy: await homeOf(daemon) })
+    daemon.program.play([{ kind: "say", text: "fresh" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.at(-1)?.kind === "agent")
+    const said = await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })
+    const listed = await rpcAnswer(daemon, "tendies.list", daemon.app, {})
+    const name = listed.find((one) => one.id === tendy)!.name
+    const home = listed.find((one) => one.parent === null)!.name
+    await daemon.stop()
+    expect([never.body, said.body]).toEqual([
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${home} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend` } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${name}'s earlier conversation was not brought back: something was already said in the new one, and bringing the earlier one back would lose it` } },
+    ])
+  })
 })
 
 describe("the person goes back to an earlier message, through the daemon's socket", () => {
