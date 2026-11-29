@@ -2486,6 +2486,21 @@ describe("the design's keys", () => {
     expect(stopIn()).toBeNull()
   })
 
+  test("Esc never stops a Tendy that waits on the person: with its ask open, Esc in the bubble's composer folds the bubble, sends no stop and the ask stays; its Stop and its fold then say whether Esc acts", async () => {
+    const programAsked = { ...fixture(), asks: fixture().asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, askedBy: "program" as const, context: "Pi asks" } : ask)) }
+    const { client } = mounted({ stream: [programAsked], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(await waitFor(() => within(sideTree()).getByRole("treeitem", { name: "Linden" })))
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    const bubble = talk()
+    const stop = within(bubble).getByRole("button", { name: /^Stop Linden/ })
+    const fold = within(frameOf()).getByRole("button", { name: /^Fold Linden's bubble/ })
+    const said = [stop.getAttribute("aria-label"), fold.getAttribute("aria-label")]
+    const box = await within(bubble).findByRole("textbox", { name: "Message" })
+    await pressed("Escape", box)
+    expect([said, callsTo(client, "tendies.stop"), body().queryByRole("dialog", { name: "Talking to Linden" }), client.calls.some((call) => call.name === "asks.dismiss")]).toEqual([["Stop Linden", "Fold Linden's bubble (Esc)"], [], null, false])
+  })
+
   test("the bubble opens with the focus in its composer", async () => {
     mounted({ script: NO_TRANSCRIPT })
     fireEvent.click(await waitFor(() => within(frameOf()).getByRole("button", { name: "Say something to Juniper (S)" })))
