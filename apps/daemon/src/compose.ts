@@ -19,8 +19,8 @@ import { madeHere, refusedUnder } from "./boot/folder"
 import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
 import { comments } from "./comments/index"
-import type { Diagnostics, Stamp } from "./diagnostics/index"
-import { isStartPhase, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
+import type { Diagnostics, LogGroup, Stamp } from "./diagnostics/index"
+import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
 import { draws } from "./draws/index"
 import { KIT_DESCRIBER } from "../../../packages/kit/src/index"
 import { descriptions } from "./descriptions/index"
@@ -602,8 +602,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
     owing: owed,
-    troubles: () => [],
+    troubles: () => reportedGroupsOf(healthGroups()),
   })
+  const healthGroups = (): readonly LogGroup[] => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()]
   calls = running
   const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
   schedule = looking
@@ -806,7 +807,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return recorded.kind === "recorded" ? answered(doneOf("recorded", input.row)) : { kind: "refused", error: "invalid", why: recorded.why }
       }),
       procedure("machines.links", "app", async () => machines.links()),
-      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: () => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()] })),
+      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: healthGroups })),
       procedure("machines.press", "app", (input) => machines.press(input)),
       reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
       procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),

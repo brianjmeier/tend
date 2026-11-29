@@ -199,7 +199,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
+  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -544,7 +544,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),
     refused: (tend) => refusedSeen(judged.refusals(), seenBy(lookup.now(), tend.caller.who)),
-    troubles: () => [],
+    troubles: () => troubles(),
   }
 
   const pressedOf = (madeBy: MadeBy): Pressed | null => (madeBy.kind === "pressed" ? madeBy.pressed : null)

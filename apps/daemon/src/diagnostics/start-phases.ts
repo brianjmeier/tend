@@ -1,6 +1,6 @@
-import type { At, BuildId, DaemonReport } from "../../../../packages/protocol/src/index"
+import type { At, BuildId, DaemonReport, ReportedGroup } from "../../../../packages/protocol/src/index"
 import { stampOf } from "../../../../packages/world/src/index"
-import type { Diagnostics, Stamp } from "./index"
+import type { Diagnostics, LogGroup, Stamp } from "./index"
 
 export const START_PHASES = ["the folder", "the state document", "the code", "the Tendies", "the modules", "the socket", "the revive"] as const
 
@@ -32,9 +32,12 @@ export const stepsOf = (phase: Diagnostics["phase"]): Steps => {
 
 export const isStartPhase = (name: string): name is StartPhase => (START_PHASES as readonly string[]).includes(name)
 
+export const reportedGroupsOf = (groups: readonly LogGroup[]): readonly ReportedGroup[] =>
+  groups.map((group) => ({ kind: group.kind, reason: group.reason, subject: group.subject, words: group.words, count: group.count, firstSeen: stampOf(group.firstSeen), lastSeen: stampOf(group.lastSeen) }))
+
 export const reportOf = (buildId: BuildId, startedAt: At, phases: readonly Stamp[], diagnostics: Pick<Diagnostics, "groups">): DaemonReport => ({
   build: buildId,
   startedAt,
   phases: phases.map((stamp) => ({ name: stamp.name, ms: Math.round(stamp.ms) })),
-  groups: diagnostics.groups().map((group) => ({ kind: group.kind, reason: group.reason, subject: group.subject, words: group.words, count: group.count, firstSeen: stampOf(group.firstSeen), lastSeen: stampOf(group.lastSeen) })),
+  groups: reportedGroupsOf(diagnostics.groups()),
 })

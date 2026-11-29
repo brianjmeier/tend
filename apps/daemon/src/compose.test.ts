@@ -2330,7 +2330,8 @@ const composedWith = async (code: string, build: (under: string) => Build, repoO
   const runtime = createDaemonRuntime()
   const world = shaping.world(tunnelStandIn(helperStandIn(realWorld()), under), machine)
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, compact: true }, world)
-  const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: shaping.secrets(machine), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
+  const watched = diagnosed(world).diagnostics
+  const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => { watched.report(what, error); reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }, repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: shaping.secrets(machine), sdk: ROOT, buildId: BUILD, diagnostics: watched })
   return { runtime, composed, program, machine }
 }
 
@@ -10497,7 +10498,8 @@ export default defineToolkit({
   }, 60_000)
 
   test("a trouble Health groups shows to a toolkit's tool on that machine with the same words and count, and a second one of the same kind raises the count", async () => {
-    const { pair, farToken } = await factsPair()
+    const { pair, root, farToken } = await factsPair()
+    await startOn(pair.home, root, "local", "yolo")
     const homeToken = lastToken(pair.home)
     await factsCall(pair, farToken, "facts.crash")
     const onceTool = await factsCall(pair, farToken, "facts.troubles")
