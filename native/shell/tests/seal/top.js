@@ -1,5 +1,5 @@
 const WAIT_MS = 25_000
-const WATCHDOG_MS = 45_000
+const WATCHDOG_MS = LAID_OUT ? 110_000 : 45_000
 const SETTLE_MS = 2_500
 const SECRET = "seal-parent-secret"
 
@@ -210,4 +210,17 @@ const run = async () => {
   await reported({ rows, nonce: NONCE })
 }
 
-run().catch((error) => reported({ rows: [...rows, { line: 0, attack: "the test bed's own script", outcome: "reached", detail: String(error) }], nonce: NONCE }))
+const sized = (width, height) => window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "seal.size", body: JSON.stringify({ width, height }) })
+
+const laidOut = async () => {
+  const began = performance.now()
+  const checks = await tendFraming.measureLaidOut(sized, (line) => row(0, "the layout bed drew the page", "tried", line))
+  checks.forEach((check, at) => {
+    row(at + 1, check.rule, check.found.length === 0 ? "blocked" : "tried", check.found.length === 0 ? check.seen : `${check.found.length} found, each in a row of its own`)
+    for (const one of check.found) row(at + 1, check.rule, "reached", one)
+  })
+  row(0, "how long the layout bed took to draw and measure the page", "tried", `${((performance.now() - began) / 1000).toFixed(1)} s`)
+  await reported({ rows, nonce: NONCE })
+}
+
+;(LAID_OUT ? laidOut() : run()).catch((error) => reported({ rows: [...rows, { line: 0, attack: "the test bed's own script", outcome: "reached", detail: String(error) }], nonce: NONCE }))

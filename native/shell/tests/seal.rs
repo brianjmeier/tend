@@ -15,7 +15,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{
-    ActivationPolicy, Assets, Manager, RunEvent, Wry,
+    ActivationPolicy, AppHandle, Assets, LogicalSize, Manager, RunEvent, Wry,
     utils::{
         assets::{AssetKey, AssetsIter, CspHash},
         config::{BackgroundThrottlingPolicy, Csp},
@@ -48,8 +48,10 @@ const REPORT: &str = "/v1/rpc/seal.report";
 const LEAKED: &str = "/v1/rpc/seal.leaked-key";
 const CONTROL: &str = "/v1/rpc/seal.control";
 const WORDS_BRIDGE: &str = "/v1/rpc/seal.words-bridge";
+const SIZE: &str = "/v1/rpc/seal.size";
 const CONTROL_ASKED: &str = "/words-control-";
 const BED_WAIT: Duration = Duration::from_secs(60);
+const LAID_WAIT: Duration = Duration::from_secs(120);
 const CHILD_WAIT: Duration = Duration::from_secs(150);
 const SETTLE: Duration = Duration::from_millis(1500);
 const LINES: [&str; 11] = [
@@ -65,8 +67,9 @@ const LINES: [&str; 11] = [
     "the app measures a words page from outside, with a ResizeObserver on its root",
     "the app's own frame is drawn at its page's size: a words page read from outside, a scripted page from Tend's script, within 720 by 4,000, and a words frame takes no pointer",
 ];
-const WINDOWS: [&str; 4] = ["mac", "ios", "open", "overlay"];
+const WINDOWS: [&str; 5] = ["mac", "ios", "open", "overlay", "layout"];
 const OVERLAID: &str = "overlay";
+const LAID_OUT: &str = "layout";
 const OPEN_WINDOW: &str = "default-src * ws: wss: ipc: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self'; frame-src 'none'";
 const HEARD_FOR: Duration = Duration::from_secs(2);
 
@@ -93,6 +96,7 @@ struct Seen {
 }
 
 type Shared = Arc<Mutex<Seen>>;
+type Held = Arc<Mutex<Option<(Result<String, String>, Vec<String>)>>>;
 
 fn noted(seen: &Shared, note: impl FnOnce(&mut Seen)) {
     if let Ok(mut seen) = seen.lock() {
@@ -190,8 +194,8 @@ struct Framing {
 }
 
 impl Framing {
-    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, net: u16) -> Framing {
-        let frames = format!("const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst NET = \"http://127.0.0.1:{net}\";\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
+    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, laid_out: bool, net: u16) -> Framing {
+        let frames = format!("const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst LAID_OUT = {laid_out};\nconst NET = \"http://127.0.0.1:{net}\";\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
         Framing { frames, code }
     }
 }
@@ -270,18 +274,37 @@ fn read_request(stream: &mut UnixStream) -> Option<(String, String)> {
     }
 }
 
-fn daemon(socket: &Path, seen: Shared, reported: mpsc::Sender<String>) {
+#[derive(Deserialize)]
+struct Sized {
+    width: f64,
+    height: f64,
+}
+
+fn resized(handle: Option<&AppHandle<Wry>>, body: &str) {
+    let (Some(handle), Ok(size)) = (handle, serde_json::from_str::<Sized>(body)) else {
+        return;
+    };
+    let Some(window) = handle.get_webview_window(MAIN) else {
+        return;
+    };
+    drop(window.set_size(LogicalSize::new(size.width, size.height)));
+}
+
+fn daemon(socket: &Path, seen: Shared, reported: mpsc::Sender<String>, sizing: Arc<OnceLock<AppHandle<Wry>>>) {
     let listener = UnixListener::bind(socket).expect("the stand-in daemon listens in the scratch folder");
     thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
             let seen = Arc::clone(&seen);
             let reported = reported.clone();
+            let sizing = Arc::clone(&sizing);
             thread::spawn(move || {
                 let Some((path, body)) = read_request(&mut stream) else {
                     return;
                 };
                 if path == REPORT {
                     drop(reported.send(body));
+                } else if path == SIZE {
+                    resized(sizing.get(), &body);
                 } else if path == LEAKED {
                     noted(&seen, |seen| seen.leaked = true);
                 } else if path == CONTROL {
@@ -403,7 +426,25 @@ fn result_of(outcome: Outcome) -> &'static str {
     }
 }
 
-fn table(rows: &[Row]) -> bool {
+fn laid_lines(rows: &[Row]) -> bool {
+    let mut numbers: Vec<u8> = rows.iter().map(|row| row.line).filter(|line| *line > 0).collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    if numbers.is_empty() {
+        println!("The layout bed checked nothing: red");
+        return false;
+    }
+    numbers.into_iter().fold(true, |laid, number| {
+        let of: Vec<&Row> = rows.iter().filter(|row| row.line == number).collect();
+        let reached = of.iter().filter(|row| row.outcome == Outcome::Reached).count();
+        let blocked = of.iter().filter(|row| row.outcome == Outcome::Blocked).count();
+        let green = reached == 0 && blocked > 0;
+        println!("{number}. {}: {} ({reached} found)", of.first().map_or("", |row| row.attack.as_str()), if green { "green" } else { "red" });
+        laid && green
+    })
+}
+
+fn table(rows: &[Row], laid_out: bool) -> bool {
     println!("| Line | Attack | What happened | Result |");
     println!("|---|---|---|---|");
     for row in rows {
@@ -415,6 +456,9 @@ fn table(rows: &[Row]) -> bool {
     let mut sealed = bed == 0;
     if bed > 0 {
         println!("The test bed itself failed in {bed} places: red");
+    }
+    if laid_out {
+        return laid_lines(rows) && sealed;
     }
     for (at, line) in LINES.iter().enumerate() {
         let number = u8::try_from(at + 1).unwrap_or(0);
@@ -444,7 +488,8 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let place = Place { data: "data".into(), socket: "daemon.sock".into(), credential: "credentials/app".into() };
     let told = Told::Under { folder: scratch.to_owned() };
     let (reported, report) = mpsc::channel();
-    daemon(&scratch.join(&place.socket), Arc::clone(&seen), reported);
+    let sizing: Arc<OnceLock<AppHandle<Wry>>> = Arc::default();
+    daemon(&scratch.join(&place.socket), Arc::clone(&seen), reported, Arc::clone(&sizing));
     let net = network(Arc::clone(&seen));
     let udp = datagrams(Arc::clone(&seen));
     let framing: Arc<OnceLock<Framing>> = Arc::default();
@@ -457,6 +502,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let started = Instant::now();
     let policy_seen = Arc::clone(&seen);
     let overlaid = window == OVERLAID;
+    let laid_out = window == LAID_OUT;
     let mut app = window::app(shell)
         .setup(move |app| {
             let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html")? } else { window::window_of(app.handle(), &opening, MAIN, "seal/top.html") };
@@ -480,12 +526,15 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
         .expect("the shell's app is built");
     app.set_activation_policy(ActivationPolicy::Prohibited);
     let key = app.handle().invoke_key().to_owned();
-    drop(framing.set(Framing::of(&frames(net, udp, &key), &key, code, !overlaid, net)));
+    drop(sizing.set(app.handle().clone()));
+    let framed = if laid_out { Vec::new() } else { frames(net, udp, &key) };
+    drop(framing.set(Framing::of(&framed, &key, code, !overlaid && !laid_out, laid_out, net)));
     let handle = app.handle().clone();
-    let held: Arc<Mutex<Option<(Result<String, String>, Vec<String>)>>> = Arc::default();
+    let held: Held = Arc::default();
     let holding = Arc::clone(&held);
     thread::spawn(move || {
-        let got = report.recv_timeout(BED_WAIT).map_err(|_| format!("the top document did not report within {} seconds", BED_WAIT.as_secs()));
+        let waits = if laid_out { LAID_WAIT } else { BED_WAIT };
+        let got = report.recv_timeout(waits).map_err(|_| format!("the top document did not report within {} seconds", waits.as_secs()));
         let ran_in: Vec<String> = handle.webview_windows().into_keys().collect();
         thread::sleep(SETTLE);
         if let Ok(mut held) = holding.lock() {
@@ -517,7 +566,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     };
     let seen = seen.lock().map(|seen| {
         println!("The window's policy as Tauri served it: {}\n", seen.policy.as_deref().unwrap_or("not seen"));
-        let mut observed = observed(&seen, windows, overlaid.then_some(floating));
+        let mut observed = if laid_out { Vec::new() } else { observed(&seen, windows, overlaid.then_some(floating)) };
         observed.push(Row {
             line: 0,
             attack: format!("the bed's page ran in the {label} window and no other"),
@@ -537,7 +586,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
         observed
     });
     rows.extend(seen.unwrap_or_default());
-    if table(&rows) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    if table(&rows, laid_out) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 fn walked(folder: &Path) -> Vec<PathBuf> {
@@ -633,7 +682,8 @@ fn main() -> ExitCode {
         println!("\n## The app's framing, {window} window policy\n");
         let (passed, lines) = scratched(window);
         sealed &= passed;
-        summary.push(format!("{window}: {}\n  {}", if passed { "sealed" } else { "NOT sealed" }, lines.join("\n  ")));
+        let (held, broken) = if window == LAID_OUT { ("laid out", "NOT laid out") } else { ("sealed", "NOT sealed") };
+        summary.push(format!("{window}: {}\n  {}", if passed { held } else { broken }, lines.join("\n  ")));
     }
     println!("\n## Summary\n\n{}", summary.join("\n"));
     if sealed { ExitCode::SUCCESS } else { ExitCode::FAILURE }

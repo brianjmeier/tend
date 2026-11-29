@@ -51,6 +51,7 @@ import { TendyAlone } from "../../../../apps/app/src/tendy-alone"
 import { IN_THE_GARDEN } from "../../../../apps/app/src/descriptions/place"
 import type { Shown } from "../../../../apps/app/src/descriptions/seats"
 import type { Face } from "../../../../apps/app/src/settings/appearance"
+import { measureLaidOut } from "./laid"
 
 const timers = browserClock
 
@@ -630,4 +631,4 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges }) })
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
