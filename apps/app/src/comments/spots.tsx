@@ -1,15 +1,15 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { onWords, type On } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
-import type { Size } from "../kit/measure"
+import { clamp, type Size } from "../kit/measure"
 import { FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { useCanvasSeat } from "../descriptions/selection"
-import { useScroll } from "../transcript/scroll"
+import { useScroll, useSizeOf } from "../transcript/scroll"
 import { focusKept } from "./context"
-import { clamp, placeBeside, spreadPins } from "./pins"
+import { placeBeside, spreadPins } from "./pins"
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>
 
@@ -28,26 +28,9 @@ export const MarksContext = createContext<Marks | null>(null)
 
 export const spotKeyOf = (on: SpotOn): string => `${on.x}% ${on.y}%`
 
-const NOTHING: Size = { width: 0, height: 0 }
-
 const shareOf = (offset: number, length: number): number => (length > 0 ? Math.round(clamp((offset / length) * 100, 0, 100) * 10) / 10 : 0)
 
 const PIN = "absolute z-[1] flex size-[calc(24px*var(--pin-grow))] -translate-y-full cursor-pointer items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card touch:size-[calc(44px*var(--pin-grow))]"
-
-const useSizeOf = (element: HTMLElement | null, read: (element: HTMLElement) => Size): Size => {
-  const scroll = useScroll()
-  const [size, setSize] = useState<Size>(NOTHING)
-  useLayoutEffect(() => {
-    if (element === null) return
-    const measured = (): void => {
-      const next = read(element)
-      setSize((was) => (was.width === next.width && was.height === next.height ? was : next))
-    }
-    measured()
-    return scroll.resized(element, measured)
-  }, [element, scroll])
-  return size
-}
 
 function SpotBox({ at, pin, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
   const scroll = useScroll()

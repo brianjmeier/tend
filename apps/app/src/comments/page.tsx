@@ -60,11 +60,10 @@ const spotOf = (on: On, blocks: readonly PageBlock[]): { readonly spot: string; 
   return { spot: WHOLE, changed: spot.changed ? WORDS_CHANGED : null }
 }
 
-const placed = <T,>(items: readonly T[], onOfItem: (item: T) => On, blocks: readonly PageBlock[], drawnAfter: (item: T) => boolean): readonly Placed<T>[] =>
+const placed = <T,>(items: readonly T[], onOfItem: (item: T) => On, blocks: readonly PageBlock[]): readonly Placed<T>[] =>
   items.map((item) => {
-    const on = onOfItem(item)
-    const where = spotOf(on, blocks)
-    return { item, spot: where.spot, changed: on.kind === "spot" && drawnAfter(item) ? DRAWING_CHANGED : where.changed }
+    const where = spotOf(onOfItem(item), blocks)
+    return { item, spot: where.spot, changed: where.changed }
   })
 
 const spotsIn = (ons: readonly On[]): readonly SpotOn[] => [...new Map(ons.flatMap((on) => (on.kind === "spot" ? [[spotKeyOf(on), on] as const] : []))).values()]
@@ -197,13 +196,11 @@ export function CommentablePage({
     mine.filter((thread) => thread.resolved === null),
     threadOn,
     blocks,
-    (thread) => olderThan(thread.at),
-  )
+  ).map((one) => (threadOn(one.item).kind === "spot" && olderThan(one.item.at) ? { ...one, changed: DRAWING_CHANGED } : one))
   const drafts = placed(
     drafting.book.drafts.filter((draft) => comments && draft.tendy === tendy && draft.about.kind === "page" && draft.about.page === page),
     onOf,
     blocks,
-    () => false,
   )
   const [seek, setSeek] = useState<ThreadId | null>(null)
   useEffect(() => {

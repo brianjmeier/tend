@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react"
+import { createContext, useContext, useLayoutEffect, useState } from "react"
 
 import type { Size } from "../kit/measure"
 
@@ -27,4 +27,21 @@ export const useScroll = (): Scroll => {
   const scroll = useContext(ScrollContext)
   if (scroll === null) throw new Error("a transcript is drawn inside a ScrollContext")
   return scroll
+}
+
+const NOTHING: Size = { width: 0, height: 0 }
+
+export const useSizeOf = (element: HTMLElement | null, read: (element: HTMLElement) => Size): Size => {
+  const scroll = useScroll()
+  const [size, setSize] = useState<Size>(NOTHING)
+  useLayoutEffect(() => {
+    if (element === null) return
+    const measured = (): void => {
+      const next = read(element)
+      setSize((was) => (was.width === next.width && was.height === next.height ? was : next))
+    }
+    measured()
+    return scroll.resized(element, measured)
+  }, [element, scroll])
+  return size
 }

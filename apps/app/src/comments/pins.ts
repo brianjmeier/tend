@@ -1,11 +1,11 @@
+import { clamp } from "../kit/measure"
+
 const GAP_PX = 12
 const MARGIN_PX = 8
 
 type Place = { readonly left: number; readonly top: number }
 
 type Room = { readonly width: number; readonly height: number }
-
-export const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high)
 
 const steppedAside = (left: number, top: number, placed: readonly Place[], step: number): number => {
   const hit = placed.find((other) => Math.abs(other.left - left) < step && Math.abs(other.top - top) < step)

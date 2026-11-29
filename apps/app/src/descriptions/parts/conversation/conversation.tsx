@@ -6,7 +6,7 @@ import { Conversation } from "../../../../../../packages/kit/src/parts/conversat
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
-import type { Size } from "../../../kit/measure"
+import { clamp, type Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
 import { useOffered } from "../../../kit/offered"
 import { FOCUS_RING, IconButton, pressClass } from "../../../kit/primitives"
@@ -62,8 +62,6 @@ const EDGE_PX = 12
 const BESIDE: Readonly<Record<Edge, string>> = { up: "translateX(calc(-150% - 4px))", down: "translateX(calc(-150% - 4px))", right: "translateY(calc(-150% - 4px))", left: "translateY(calc(-150% - 4px))" }
 
 const BAR_GAP_PX = 4
-
-const between = (value: number, least: number, most: number): number => Math.min(Math.max(value, least), most)
 
 const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> = {
   up: (open) => ({ left: open.x + open.width / 2, top: open.y + EDGE_PX, transform: "translateX(-50%)" }),
@@ -315,8 +313,8 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     barOf: (card, bar) => {
       if (covering || world.current === null) return null
       const shown = onScreen(scroll.box(card, world.current), camera)
-      const right = between(shown.x + shown.width, open.x + bar.width, open.x + open.width)
-      return { left: right - bar.width, top: between(shown.y - bar.height - BAR_GAP_PX, open.y, open.y + open.height - bar.height) }
+      const right = clamp(shown.x + shown.width, open.x + bar.width, open.x + open.width)
+      return { left: right - bar.width, top: clamp(shown.y - bar.height - BAR_GAP_PX, open.y, open.y + open.height - bar.height) }
     },
     besideOf: (drawing, at, pin, box) => {
       if (covering || world.current === null) return null

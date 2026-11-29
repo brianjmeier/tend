@@ -1,5 +1,5 @@
 import type { Place } from "../../../shell/tabs"
-import type { Size } from "../../../kit/measure"
+import { clamp, type Size } from "../../../kit/measure"
 import { readKept } from "../../../composer/stash"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Box } from "../../../transcript/scroll"
@@ -19,9 +19,7 @@ export type WheelDelta = { readonly deltaX: number; readonly deltaY: number; rea
 
 export const cameraKey = (tendy: TendyId): string => `tend.canvas.camera.${tendy}`
 
-const clamp = (low: number, high: number, value: number): number => Math.min(high, Math.max(low, value))
-
-const zoomed = (scale: number): number => clamp(ZOOM_MIN, ZOOM_MAX, scale)
+const zoomed = (scale: number): number => clamp(scale, ZOOM_MIN, ZOOM_MAX)
 
 const unitOf = (mode: number, page: number): number => {
   if (mode === 1) return WHEEL_LINE_PX
@@ -94,7 +92,7 @@ export const showsAny = (camera: Camera, extent: Size, pane: Size): boolean =>
 
 const keptOn = (at: number, start: number, length: number, from: number, span: number): number => {
   const least = Math.min(KEPT_IN_VIEW_PX, length)
-  return clamp(from + least - length, from + span - least, at + start) - start
+  return clamp(at + start, from + least - length, from + span - least) - start
 }
 
 const keptBy = (camera: Camera, held: Box, open: Box): Camera => ({

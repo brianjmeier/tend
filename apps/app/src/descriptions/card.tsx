@@ -5,13 +5,12 @@ import { RegionId, type CommentAbout, type TendyId } from "../../../../packages/
 import type { ProposalView } from "../../../../packages/view/src/index"
 import { CardComments } from "../comments/card"
 import { cx, Icon, type IconName } from "../kit/icons"
-import type { Size } from "../kit/measure"
 import { useOffered } from "../kit/offered"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { KEY_ROWS, ownsLetters } from "../shell/keys"
-import { useScroll } from "../transcript/scroll"
+import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useLive } from "./live"
 import { useCanvasSeat, useSelection, type CanvasSeat } from "./selection"
 
@@ -58,8 +57,6 @@ export const COMMENT_KEY = commentKey()
 const PRESSES = "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]"
 
 const SELECTED = "outline-2 outline-offset-2 data-selected:outline-ink"
-
-const NOTHING: Size = { width: 0, height: 0 }
 
 export type CardShape = {
   readonly tendy: TendyId
@@ -120,22 +117,12 @@ function Choices({ shape, onRefused }: { readonly shape: CardShape; readonly onR
 function Bar({ shape, inner, card, seat, commentable, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly onComment: (how: How) => void }) {
   const scroll = useScroll()
   const arranges = useOffered().arrangeBoards
-  const own = useRef<HTMLDivElement | null>(null)
-  const [size, setSize] = useState<Size>(NOTHING)
+  const [own, setOwn] = useState<HTMLDivElement | null>(null)
+  const size = useSizeOf(own, scroll.size)
   const [refused, setRefused] = useState<string | null>(null)
-  useLayoutEffect(() => {
-    const element = own.current
-    if (element === null) return
-    const read = (): void => {
-      const next = scroll.size(element)
-      setSize((was) => (was.width === next.width && was.height === next.height ? was : next))
-    }
-    read()
-    return scroll.resized(element, read)
-  }, [scroll])
   const choosing = arranges && shape.proposals.length > 0
   const drawn = (
-    <div ref={own} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
+    <div ref={setOwn} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
       <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
         {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
         {choosing ? <Choices shape={shape} onRefused={setRefused} /> : null}
