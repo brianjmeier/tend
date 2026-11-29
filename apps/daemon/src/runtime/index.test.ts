@@ -27,7 +27,7 @@ const BUILDER = TendyId.spelled("t-builder")
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
 
 
-const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: readonly ReportedGroup[] = []) => {
+const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: readonly ReportedGroup[]) => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const CRASH = CallName.spelled("shelf.crash")
@@ -125,14 +125,14 @@ const valueOf = (answer: Answer): Json => (answer.kind === "done" ? answer.done 
 
 describe("the runtime's one call", () => {
   test("runs a tool the Tendy's role picks, as that Tendy, and what it stores is there for the next call", async () => {
-    const { calls } = await composed("yolo", [])
+    const { calls } = await composed("yolo", [], [])
     const put = await calls.call(BUILDER, "shelf.put", { item: "jam" })
     const peek = await calls.call(BUILDER, "shelf.peek", {})
     expect([valueOf(put), valueOf(peek)]).toEqual([{ items: ["jam"] }, { items: ["jam"] }])
   })
 
   test("a tool that runs is held under its call's name, and a call refused before it runs holds nothing", async () => {
-    const { calls, held } = await composed("yolo", [])
+    const { calls, held } = await composed("yolo", [], [])
     await calls.call(BUILDER, "shelf.put", { item: "jam" })
     await calls.call(BUILDER, "shelf.count", {})
     await calls.call(BUILDER, "shelf.put", { item: 3 })
@@ -140,7 +140,7 @@ describe("the runtime's one call", () => {
   })
 
   test("refuses a call the role does not pick, a name that is no call, an input of the wrong shape and a Tendy not on the roster, which answers unknown", async () => {
-    const { calls } = await composed("yolo", [])
+    const { calls } = await composed("yolo", [], [])
     const answers = await Promise.all([
       calls.call(BUILDER, "shelf.count", {}),
       calls.call(BUILDER, "shelf", {}),
@@ -151,7 +151,7 @@ describe("the runtime's one call", () => {
   })
 
   test("the toolkit that supervises every Tendy rules before the tool runs, with nothing picked: it lets a read through and keeps a write from running", async () => {
-    const { calls } = await composed("reviewing", [])
+    const { calls } = await composed("reviewing", [], [])
     const read = await calls.call(BUILDER, "shelf.peek", {})
     const write = await calls.call(BUILDER, "shelf.put", { item: "poison" })
     const after = await calls.call(BUILDER, "shelf.peek", {})
@@ -160,7 +160,7 @@ describe("the runtime's one call", () => {
   })
 
   test("a tool's own start reaches the roster as the calling Tendy's, and its mail goes out in that Tendy's hand", async () => {
-    const { calls, starts } = await composed("yolo", [])
+    const { calls, starts } = await composed("yolo", [], [])
     const started = await calls.call(BUILDER, "crew.start", { role: "reviewer", brief: "look it over", place: "inside" })
     const mailed = await calls.call(BUILDER, "crew.mail", { to: "t-home", body: "hello" })
     expect([kindOf(started), starts, kindOf(mailed)]).toEqual(["done", [`${BUILDER} started reviewer under ${BUILDER}: look it over`], "done"])
@@ -173,7 +173,7 @@ describe("what a supervisor's hand covers", () => {
   const BELOW = TendyId.spelled("t-below")
 
   test("a supervisor's hand covering its owner reads that Tendy alone, one covering the garden reads it and those below, and a Tendy's hand reads nothing", async () => {
-    const { runner } = await composed("reviewing", [entry(BELOW, "builder", BUILDER)])
+    const { runner } = await composed("reviewing", [entry(BELOW, "builder", BUILDER)], [])
     const covered = (covers: "owner" | "garden") => openTend(runner.supervisorHand({ toolkit: SAFETY, owner: BUILDER, covers }, { kind: "caller" })).tend.covered().map((one) => one.id)
     const builder = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend
     expect([covered("owner"), covered("garden"), builder.covered()]).toEqual([[BUILDER], [BUILDER, BELOW], []])
@@ -182,7 +182,7 @@ describe("what a supervisor's hand covers", () => {
 
 describe("a start under a key", () => {
   test("its claim under the key is kept in the one commit that keeps the Tendy, so a start whose answer was lost once it was kept answers that Tendy when the key is asked again", async () => {
-    const { runner, starts, stopsAfterKeeping } = await composed("yolo", [])
+    const { runner, starts, stopsAfterKeeping } = await composed("yolo", [], [])
     const asBuilder = <T>(work: (tend: Tend) => Promise<T>): Promise<T> => withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), work)
     stopsAfterKeeping.add("Look it over.")
     const lost = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside")).catch((error: unknown) => String(error))
@@ -192,7 +192,7 @@ describe("a start under a key", () => {
   })
 
   test("a key too long to keep is refused in words that say the bound, and nothing starts", async () => {
-    const { runner, starts } = await composed("yolo", [])
+    const { runner, starts } = await composed("yolo", [], [])
     const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.startOnce("k".repeat(PART_KEY_LONGEST), "reviewer", "Look it over.", "inside")).catch((error: unknown) => String(error))
     expect([answer, starts]).toEqual([refused("invalid", START_KEY_TOO_LONG), []] as never)
   })
@@ -212,7 +212,7 @@ describe("Health's troubles", () => {
 describe("recent calls", () => {
   test("a Tendy's recent calls keep done, refused with its words, and failed outcomes, and refuse Tendies on another machine or out of reach", async () => {
     const AWAY = TendyId.spelled("t-away")
-    const { calls, runner } = await composed("yolo", [{ ...entry(AWAY, "builder", HOME), machine: "devbox" as never }])
+    const { calls, runner } = await composed("yolo", [{ ...entry(AWAY, "builder", HOME), machine: "devbox" as never }], [])
     await calls.call(BUILDER, "shelf.put", { item: "jam" })
     await calls.call(BUILDER, "shelf.unknown", {})
     await calls.call(BUILDER, "shelf.crash", {})

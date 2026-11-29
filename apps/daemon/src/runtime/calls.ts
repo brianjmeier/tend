@@ -78,16 +78,22 @@ export type RecentCalls = {
   record(tendy: TendyId, entry: RecentCall): Promise<void>
 }
 
+const callsOf = (kept: readonly KeptTendyCalls[], tendy: TendyId): readonly RecentCall[] => kept.filter((one) => one.tendy === tendy).flatMap((one) => one.calls)
+
 export const openRecentCalls = (writer: Writer, report: Report): RecentCalls => {
-  const raw = writer.doc().part(RECENT_CALLS) ?? []
-  const read = decodeWith(keptTendyCallsCodec, raw)
-  if (read.kind === "refused") report(`the recent calls kept at ${RECENT_CALLS} do not read, so the call tail starts empty`, new Error(read.why))
-  let kept: KeptTendyCalls[] = read.kind === "decoded" ? trimmedToBounds(read.value) : []
+  const keptOf = (part: Json | null): KeptTendyCalls[] => {
+    if (part === null) return []
+    const read = decodeWith(keptTendyCallsCodec, part)
+    if (read.kind === "decoded") return trimmedToBounds(read.value)
+    report(`the recent calls kept at ${RECENT_CALLS} do not read, so the call tail starts empty`, new Error(read.why))
+    return []
+  }
+  let kept = keptOf(writer.doc().part(RECENT_CALLS))
 
   return {
-    of: (tendy) => kept.find((one) => one.tendy === tendy)?.calls ?? [],
+    of: (tendy) => callsOf(kept, tendy),
     record: (tendy, entry) => {
-      const prior = kept.find((one) => one.tendy === tendy)?.calls ?? []
+      const prior = callsOf(kept, tendy)
       const others = kept.filter((one) => one.tendy !== tendy)
       kept = trimmedToBounds([...others, { tendy, calls: [...prior, boundedCall(entry)].slice(-CALLS_PER_TENDY) }])
       return writer
