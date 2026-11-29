@@ -193,6 +193,8 @@ export type Tendies = {
 
 const READ_MS = 60_000
 
+const FORK_WAIT_MS = 30_000
+
 export type Hosted = { readonly kind: "hosting"; readonly hosting: TendyHosting } | Refused
 
 export type Woken = { readonly kind: "awake" } | { readonly kind: "asleep"; readonly why: string }
@@ -1786,7 +1788,21 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return saidOnce(entry.id, read, readWords(read, remote))
   }
 
+  const forksTaken = (tendy: TendyId): Promise<void> => {
+    takeForks(tendy)
+    const taking = alive().flatMap((one) => (forkIn(writer.doc(), one.id) === tendy ? (relaunching.get(one.id) ?? []) : []))
+    if (taking.length === 0) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      const timer = world.clock.setTimeout(resolve, FORK_WAIT_MS)
+      void Promise.allSettled(taking).then(() => {
+        world.clock.clearTimeout(timer)
+        resolve()
+      })
+    })
+  }
+
   const ready = async (tendy: TendyId): Promise<string | null> => {
+    await forksTaken(tendy)
     const entry = find(tendy)
     if (entry === null || entry.kind !== "live" || entry.worktree === null || !reads(entry.role)) return null
     const bounded = new AbortController()
